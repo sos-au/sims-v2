@@ -207,14 +207,39 @@ The entire stack is containerised using Docker and orchestrated with Docker Comp
 
 ## 7. Migration from Legacy SIMS
 
-The current system is a Django 4.2 monolith backed by SQLite. The transformation is phased so that the legacy system remains live in parallel - no hard cutover until each module is independently validated.
+The current system is a Django 4.2 monolith backed by SQLite. The transformation is phased so that the legacy system remains live in parallel - no hard cutover until each module is independently validated. The first phase focuses entirely on replacing existing functionality like-for-like before any new capabilities are introduced.
 
-| Phase | Scope | Key deliverable |
-|---|---|---|
-| **1: Foundation** | Infrastructure, auth, core data model | FastAPI + MySQL + Clerk running; Sevadars, Centres, Codes, Users migrated |
-| **2: Core Modules** | Seva, Attendance, Sangat/Members | Day-to-day operations running on new platform |
-| **3: Reporting and QR** | Allocation reports, QR check-in, PDF/CSV export | All reporting and check-in workflows migrated |
-| **4: Decommission** | Traffic cutover, legacy retirement | Django app retired; all traffic on new stack |
+### Phase 1: Replace Existing Functionality
+
+The goal of Phase 1 is to rebuild everything the current SIMS already does on the new stack - same features, better foundation. No new modules are introduced in this phase. The legacy system stays live throughout and is only decommissioned once each area has been validated by users.
+
+This phase covers:
+
+- **Sevadar management** - profiles, skills, certificates, ID cards, documents, and availability
+- **Seva assignments** - allocating sevadars to events and seva areas, managing roles and status
+- **Attendance** - check-in and check-out via QR code or manual entry
+- **Sangat and members** - person and family records, addresses, membership
+- **Configuration** - centres, codes and lookup values, user accounts and role assignments
+- **Allocation** - demand planning per event and seva area
+- **Reports** - attendance, seva, and allocation reports with CSV and PDF export
+
+At the end of Phase 1, the new platform is functionally equivalent to the current system and the legacy Django application is retired.
+
+### Phase 2: Reporting and Analytics
+
+Phase 2 introduces a dedicated reporting and analytics layer that goes beyond the basic tabular exports available today. This includes dashboards for centre coordinators and national administrators, trend analysis across events and seva areas, attendance patterns over time, and the ability to build and save custom reports. Data is surfaced in real time from the operational database with no manual export steps.
+
+### Phase 3: Tour Module
+
+Phase 3 adds a new Tour Module to manage the full lifecycle of national and regional tours. This is net-new functionality not present in the current system. Key capabilities include:
+
+- **Expression of Interest (EOI)** - sevadars can submit an EOI to volunteer for a tour, with configurable questions and eligibility checks
+- **Seva assignment** - coordinators review EOIs and assign sevadars to specific seva roles for the tour, with visibility across all participating centres
+- **Sevadar prashad management** - tracking and managing prashad distribution to sevadars during a tour, including allocation quantities and distribution status
+
+### Phase 4: Rotation Module
+
+Phase 4 introduces a Rotation Module to support the annual process of rotating sevadars between centres. This is a structured workflow that allows national administrators to plan, review, and confirm centre rotations on a yearly cycle. The module manages the full process from generating rotation proposals based on current assignments and availability through to final confirmation and updating sevadar records accordingly.
 
 ---
 
