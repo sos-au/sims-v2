@@ -239,7 +239,7 @@ Phase 3 adds a new Tour Module to manage the full lifecycle of national and regi
 
 ### Phase 4: Rotation Module
 
-Phase 4 introduces a Rotation Module to support the annual process of rotating sevadars between centres. This is a structured workflow that allows national administrators to plan, review, and confirm centre rotations on a yearly cycle. The module manages the full process from generating rotation proposals based on current assignments and availability through to final confirmation and updating sevadar records accordingly.
+Phase 4 introduces a Rotation Module to support the annual process of rotating sevadars within a centre. This is a centre-level process, managed by centre administrators rather than national administrators. The module handles the full cycle from generating rotation proposals based on current seva assignments and sevadar availability, through review and approval, to final confirmation and updating sevadar records. Each centre runs its own rotation independently on its own schedule.
 
 ---
 
