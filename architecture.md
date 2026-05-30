@@ -71,27 +71,32 @@ The transformation replaces a Python/Django backend and SQLite database with a m
 ## 3. High-Level Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    User Browser                          │
-└─────────────────────────┬───────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────┐
-│          Cloudflare  (WAF · DDoS · CDN · SSL)            │
-└────────────────┬────────────────────┬───────────────────┘
-                 │                    │
-                 ▼                    ▼
-┌───────────────────────┐  ┌──────────────────────────────┐
-│   Next.js Frontend    │  │      FastAPI Backend          │
-│  Azure Static Web Apps│  │  Azure App Service (Docker)   │
-└───────────────────────┘  └──────────┬───────────────────┘
-         │  API calls                 │
-         │  (HTTPS + JWT)             ├──► MySQL Database
-         └───────────────────────────►│    Azure DB for MySQL
-                                      │
-                                      └──► Clerk
-                                           Identity & SSO
-                                           (sims.org.au)
+┌──────────────────────────────────────────────────────────┐
+│                     User Browser                          │
+└──────────────────────────┬───────────────────────────────┘
+                           │
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│           Cloudflare  (WAF · DDoS · CDN · SSL)            │
+└──────────────────────────┬───────────────────────────────┘
+                           │
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│                  Next.js Frontend                         │
+│               Azure Static Web Apps                       │
+└──────────────────────────┬───────────────────────────────┘
+                           │
+                           │  API calls (HTTPS + JWT)
+                           │  via Cloudflare
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│                   FastAPI Backend                         │
+│              Azure App Service (Docker)                   │
+└──────────┬───────────────────────────────────────────────┘
+           │
+           ├──► MySQL Database  (Azure Database for MySQL)
+           │
+           └──► Clerk  (Identity & SSO — sims.org.au)
 ```
 
 All traffic flows through Cloudflare. The frontend and backend are independently deployable. The database has no public endpoint — only the App Service VNet can reach it.
