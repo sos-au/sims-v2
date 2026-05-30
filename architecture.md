@@ -1,6 +1,6 @@
-# SIMS Transformation — High-Level Architecture
+# SIMS Transformation: High-Level Architecture
 
-> Radha Soami Satsang Beas — Australia | Version 1.0 | May 2025
+> Radha Soami Satsang Beas, Australia | Version 1.0 | May 2025
 
 ---
 
@@ -11,7 +11,7 @@
 3. [High-Level Architecture](#3-high-level-architecture)
 4. [Security](#4-security)
 5. [Multi-Centre Data Model](#5-multi-centre-data-model)
-6. [Deployment & Infrastructure](#6-deployment--infrastructure)
+6. [Deployment and Infrastructure](#6-deployment-and-infrastructure)
 7. [Migration from Legacy SIMS](#7-migration-from-legacy-sims)
 8. [Key Design Principles](#8-key-design-principles)
 
@@ -19,7 +19,7 @@
 
 ## 1. Overview
 
-SIMS (Seva Information Management System) is being modernised from a Django monolith into a cloud-native, API-first platform. The new architecture prioritises security, multi-centre data isolation, and long-term operational flexibility — including the ability to run entirely on private infrastructure if cloud hosting is unavailable or unsuitable.
+SIMS (Seva Information Management System) is being modernised from a Django monolith into a cloud-native, API-first platform. The new architecture prioritises security, multi-centre data isolation, and long-term operational flexibility - including the ability to run entirely on private infrastructure if cloud hosting is unavailable or unsuitable.
 
 The transformation replaces a Python/Django backend and SQLite database with a modern, scalable stack built on FastAPI, MySQL, React/Next.js, and Clerk-based identity management, fronted by Cloudflare for edge security and performance.
 
@@ -45,9 +45,9 @@ The transformation replaces a Python/Django backend and SQLite database with a m
 
 ### 2.3 Database
 
-- **Primary:** MySQL 8.x (Azure Database for MySQL — Flexible Server)
+- **Primary:** MySQL 8.x (Azure Database for MySQL - Flexible Server)
 - Schema and query design kept ANSI-compatible with PostgreSQL to allow a future engine swap with minimal rework
-- Migrations managed via Alembic — version-controlled, reviewable, and reversible
+- Migrations managed via Alembic - version-controlled, reviewable, and reversible
 - Azure-managed automated backups with point-in-time restore
 
 ### 2.4 Authentication & Identity
@@ -56,11 +56,11 @@ The transformation replaces a Python/Django backend and SQLite database with a m
 - Clerk handles sign-in, multi-factor authentication, session management, and user directory
 - JWT tokens issued by Clerk are cryptographically verified on every FastAPI request
 - Supports social logins and future identity federation (e.g. Google Workspace per centre) without code changes
-- Scoped to `sims.org.au` — external identities (e.g. national volunteers, auditors) can be granted access at any time without architectural changes
+- Scoped to `sims.org.au` - external identities (e.g. national volunteers, auditors) can be granted access at any time without architectural changes
 
 ### 2.5 CDN & Edge Security
 
-- **Cloudflare** sits in front of all traffic — both frontend and backend
+- **Cloudflare** sits in front of all traffic - both frontend and backend
 - DDoS protection, Web Application Firewall (WAF), and bot mitigation at the edge
 - SSL/TLS termination and certificate lifecycle management via Cloudflare
 - Rate limiting and geo-blocking configurable without code deploys
@@ -96,16 +96,16 @@ The transformation replaces a Python/Django backend and SQLite database with a m
            │
            ├──► MySQL Database  (Azure Database for MySQL)
            │
-           └──► Clerk  (Identity & SSO — sims.org.au)
+           └──► Clerk  (Identity & SSO - sims.org.au)
 ```
 
-All traffic flows through Cloudflare. The frontend and backend are independently deployable. The database has no public endpoint — only the App Service VNet can reach it.
+All traffic flows through Cloudflare. The frontend and backend are independently deployable. The database has no public endpoint - only the App Service VNet can reach it.
 
 | Layer | Component | Technology |
 |---|---|---|
 | Edge | CDN, WAF, DDoS, SSL | Cloudflare |
 | Frontend | Web application | React + Next.js (Azure Static Web Apps) |
-| Backend | REST API | FastAPI / Python (Azure App Service — Docker) |
+| Backend | REST API | FastAPI / Python (Azure App Service - Docker) |
 | Identity | SSO, MFA, JWT issuance | Clerk (sims.org.au) |
 | Database | Persistent store | MySQL 8.x (Azure Database for MySQL) |
 | Secrets | Credential management | Azure Key Vault |
@@ -118,7 +118,7 @@ All traffic flows through Cloudflare. The frontend and backend are independently
 
 ### 4.1 Authentication
 
-All requests to the backend must carry a valid Clerk-issued JWT. The FastAPI dependency layer verifies the token signature, expiry, and organisation claim on every endpoint before any handler logic runs. No server-side session cookies — the architecture is stateless and token-based throughout.
+All requests to the backend must carry a valid Clerk-issued JWT. The FastAPI dependency layer verifies the token signature, expiry, and organisation claim on every endpoint before any handler logic runs. No server-side session cookies - the architecture is stateless and token-based throughout.
 
 ### 4.2 Role-Based Access Control (RBAC)
 
@@ -130,13 +130,13 @@ Access is enforced at three independent levels. All three must pass for a reques
 | **Resource-level** | Which rows a user's query may return | A Melbourne coordinator's query is automatically filtered to Melbourne records only |
 | **Field-level** | Which fields are included in a response | Emergency contacts and health notes are stripped unless the caller has the `sensitive-fields` permission |
 
-Permissions are stored in the database and evaluated at request time — no hard-coded role lists in source code. New roles or field-level rules are added via configuration without a redeployment.
+Permissions are stored in the database and evaluated at request time - no hard-coded role lists in source code. New roles or field-level rules are added via configuration without a redeployment.
 
 ### 4.3 Network Security
 
 - Cloudflare WAF blocks OWASP Top 10 attack vectors (SQL injection, XSS, CSRF, etc.) at the edge before traffic reaches the origin
 - Azure App Service runs inside a Virtual Network (VNet); the MySQL database has no public IP
-- All secrets (database credentials, Clerk API keys, etc.) are stored in Azure Key Vault and injected as environment variables at runtime — never committed to source control
+- All secrets (database credentials, Clerk API keys, etc.) are stored in Azure Key Vault and injected as environment variables at runtime - never committed to source control
 - HTTPS enforced end-to-end; HTTP is redirected to HTTPS at the Cloudflare edge
 - Clerk enforces MFA and session expiry policies centrally
 
@@ -148,13 +148,13 @@ Every create, update, and delete operation is stamped with the acting user ID an
 
 ## 5. Multi-Centre Data Model
 
-SIMS serves multiple centres across Australia — Sydney, Melbourne, Perth, Adelaide, and others. The platform natively supports both centre-scoped operations and consolidated national views.
+SIMS serves multiple centres across Australia - Sydney, Melbourne, Perth, Adelaide, and others. The platform natively supports both centre-scoped operations and consolidated national views.
 
 - Every record is tagged with a `centre_id` at the time of creation
 - A user's Clerk token carries their centre membership and role assignments for each centre
 - **Centre-scoped users** (e.g. a Melbourne coordinator) can only read and write records belonging to their own centre(s)
 - **National-level roles** (e.g. National Admin, National Viewer) can query across all centres and access consolidated reports
-- Multi-centre membership is supported — a single user can hold roles in more than one centre simultaneously
+- Multi-centre membership is supported - a single user can hold roles in more than one centre simultaneously
 - Centre permissions compose cleanly: granting national-viewer access does not override or diminish centre-admin write permissions
 - New centres can be added via the admin interface with no code changes
 
@@ -168,15 +168,15 @@ SIMS serves multiple centres across Australia — Sydney, Melbourne, Perth, Adel
 
 ---
 
-## 6. Deployment & Infrastructure
+## 6. Deployment and Infrastructure
 
-### 6.1 Cloud — Primary
+### 6.1 Cloud (Primary)
 
 | Component | Azure Service |
 |---|---|
 | Backend API | App Service (Docker container) |
 | Frontend | Static Web Apps |
-| Database | Azure Database for MySQL — Flexible Server |
+| Database | Azure Database for MySQL - Flexible Server |
 | Secrets | Azure Key Vault |
 | Container registry | Azure Container Registry (ACR) |
 | Monitoring & tracing | Azure Monitor + Application Insights |
@@ -192,23 +192,23 @@ The entire stack is containerised using Docker and orchestrated with Docker Comp
 
 ## 7. Migration from Legacy SIMS
 
-The current system is a Django 4.2 monolith backed by SQLite. The transformation is phased so that the legacy system remains live in parallel — no hard cutover until each module is independently validated.
+The current system is a Django 4.2 monolith backed by SQLite. The transformation is phased so that the legacy system remains live in parallel - no hard cutover until each module is independently validated.
 
 | Phase | Scope | Key deliverable |
 |---|---|---|
-| **1 — Foundation** | Infrastructure, auth, core data model | FastAPI + MySQL + Clerk running; Sevadars, Centres, Codes, Users migrated |
-| **2 — Core Modules** | Seva, Attendance, Sangat/Members | Day-to-day operations running on new platform |
-| **3 — Reporting & QR** | Allocation reports, QR check-in, PDF/CSV export | All reporting and check-in workflows migrated |
-| **4 — Decommission** | Traffic cutover, legacy retirement | Django app retired; all traffic on new stack |
+| **1: Foundation** | Infrastructure, auth, core data model | FastAPI + MySQL + Clerk running; Sevadars, Centres, Codes, Users migrated |
+| **2: Core Modules** | Seva, Attendance, Sangat/Members | Day-to-day operations running on new platform |
+| **3: Reporting and QR** | Allocation reports, QR check-in, PDF/CSV export | All reporting and check-in workflows migrated |
+| **4: Decommission** | Traffic cutover, legacy retirement | Django app retired; all traffic on new stack |
 
 ---
 
 ## 8. Key Design Principles
 
-- **API-first:** All business logic lives in FastAPI. The Next.js frontend is a consumer like any other — no logic baked into the UI layer.
+- **API-first:** All business logic lives in FastAPI. The Next.js frontend is a consumer like any other - no logic baked into the UI layer.
 - **Centre isolation by default:** Data scoping is enforced in the data access layer, not just the UI, so it cannot be bypassed by a crafted API call.
 - **Stateless backend:** No server-side sessions. The backend scales horizontally without coordination.
-- **Database portability:** MySQL now, PostgreSQL later — ORM abstractions and ANSI-compatible SQL ensure a low-friction future migration.
+- **Database portability:** MySQL now, PostgreSQL later - ORM abstractions and ANSI-compatible SQL ensure a low-friction future migration.
 - **Observable:** Structured JSON logging and distributed tracing via Application Insights from day one.
 - **Self-hostable:** Docker-first packaging means the organisation is never locked into a single cloud provider or vendor.
 - **Security by default:** Every endpoint requires authentication. RBAC is enforced at route, resource, and field level. Secrets are never in source code.
