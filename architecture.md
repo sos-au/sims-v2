@@ -132,7 +132,18 @@ Access is enforced at three independent levels. All three must pass for a reques
 
 Permissions are stored in the database and evaluated at request time - no hard-coded role lists in source code. New roles or field-level rules are added via configuration without a redeployment.
 
-The platform ships with a set of default roles (National Admin, National Viewer, Centre Admin, Coordinator, Viewer) that cover common access patterns out of the box. Administrators can also create fully custom roles, selecting exactly which routes, resources, and fields each role can access. Custom roles can be scoped to a single centre or across multiple centres, and can be assigned to users at any time. This makes it straightforward to model one-off access needs - such as a read-only auditor role for a specific centre, or a reporting-only role for an external volunteer - without touching code.
+The platform ships with a set of default roles (National Admin, National Viewer, Centre Admin, Coordinator, Viewer) that cover common access patterns out of the box. These are described in detail in Section 5.
+
+#### Custom Roles
+
+Administrators can create fully custom roles directly from the admin interface without any code changes or redeployment. When creating a custom role, an administrator selects:
+
+- **Which modules are accessible** - for example, attendance only, or seva management and reporting but not user administration
+- **What level of access applies** - read-only, read/write, or full control including delete
+- **Which fields are visible** - sensitive fields such as emergency contacts, health notes, and ID card details can be hidden on a per-role basis
+- **Which centres the role applies to** - a custom role can be scoped to a single centre, a subset of centres, or granted national access
+
+Once created, a custom role can be assigned to any number of users and updated at any time. Changes take effect immediately without requiring users to log out. This makes it straightforward to model access needs that fall outside the default roles - for example, a read-only auditor scoped to a single centre, a reporting-only role for an external volunteer, or a temporary role granted for a specific event and revoked afterwards.
 
 ### 4.3 Network Security
 
