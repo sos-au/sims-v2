@@ -84,19 +84,19 @@ The transformation replaces a Python/Django backend and SQLite database with a m
 ┌──────────────────────────────────────────────────────────┐
 │                  Next.js Frontend                         │
 │               Azure Static Web Apps                       │
-└──────────────────────────┬───────────────────────────────┘
-                           │
-                           │  API calls (HTTPS + JWT)
-                           │  via Cloudflare
-                           ▼
-┌──────────────────────────────────────────────────────────┐
-│                   FastAPI Backend                         │
-│              Azure App Service (Docker)                   │
-└──────────┬───────────────────────────────────────────────┘
+└──────────┬────────────────────────────────────┬──────────┘
+           │                                    │
+           │  API calls (HTTPS + JWT)           │ sign-in UI
+           │  via Cloudflare                    │ session + JWT issuance
+           ▼                                    ▼
+┌─────────────────────────┐       ┌─────────────────────────┐
+│    FastAPI Backend       │       │         Clerk            │
+│  Azure App Service       │──────►│   Identity & SSO         │
+│      (Docker)            │       │     sims.org.au          │
+└──────────┬───────────────┘       └─────────────────────────┘
+           │         JWT verification
            │
-           ├──► MySQL Database  (Azure Database for MySQL)
-           │
-           └──► Clerk  (Identity & SSO - sims.org.au)
+           └──► MySQL Database  (Azure Database for MySQL)
 ```
 
 All traffic flows through Cloudflare. The frontend and backend are independently deployable. The database has no public endpoint - only the App Service VNet can reach it.
