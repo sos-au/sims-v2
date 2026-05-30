@@ -241,6 +241,8 @@ Phase 3 adds a new Tour Module to manage the full lifecycle of national and regi
 
 Phase 4 introduces a Rotation Module to support the annual process of rotating sevadars within a centre. This is a centre-level process, managed by centre administrators rather than national administrators. The module handles the full cycle from generating rotation proposals based on current seva assignments and sevadar availability, through review and approval, to final confirmation and updating sevadar records. Each centre runs its own rotation independently on its own schedule.
 
+For centres that maintain a waitlist, the rotation process also incorporates waitlist management - identifying sevadars on the waitlist who are available and eligible, and bringing them into active seva assignments as part of the rotation. This ensures that waitlisted sevadars are considered alongside existing sevadars when positions are reviewed, and that the waitlist is kept current as rotations are confirmed.
+
 ---
 
 ## 8. Key Design Principles
