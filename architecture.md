@@ -1,6 +1,6 @@
 # SIMS Transformation: High-Level Architecture
 
-> Radha Soami Satsang Beas, Australia | Version 1.0 | May 2025
+> Radha Soami Satsang Beas, Australia | Version 1.0 | May 2026
 
 ---
 
@@ -132,6 +132,8 @@ Access is enforced at three independent levels. All three must pass for a reques
 
 Permissions are stored in the database and evaluated at request time - no hard-coded role lists in source code. New roles or field-level rules are added via configuration without a redeployment.
 
+The platform ships with a set of default roles (National Admin, National Viewer, Centre Admin, Coordinator, Viewer) that cover common access patterns out of the box. Administrators can also create fully custom roles, selecting exactly which routes, resources, and fields each role can access. Custom roles can be scoped to a single centre or across multiple centres, and can be assigned to users at any time. This makes it straightforward to model one-off access needs - such as a read-only auditor role for a specific centre, or a reporting-only role for an external volunteer - without touching code.
+
 ### 4.3 Network Security
 
 - Cloudflare WAF blocks OWASP Top 10 attack vectors (SQL injection, XSS, CSRF, etc.) at the edge before traffic reaches the origin
@@ -158,12 +160,14 @@ SIMS serves multiple centres across Australia - Sydney, Melbourne, Perth, Adelai
 - Centre permissions compose cleanly: granting national-viewer access does not override or diminish centre-admin write permissions
 - New centres can be added via the admin interface with no code changes
 
-| Role | Scope | Typical user |
+The following roles are available by default. Administrators can create additional custom roles as needed.
+
+| Default Role | Scope | Typical user |
 |---|---|---|
 | National Admin | Full read/write across all centres | National coordinator |
 | National Viewer | Read-only across all centres | Auditor, national report reviewer |
 | Centre Admin | Full read/write within their centre(s) | Sydney centre manager |
-| Coordinator | Read/write for seva & attendance in their centre | Team leader |
+| Coordinator | Read/write for seva and attendance in their centre | Team leader |
 | Viewer | Read-only within their centre | Volunteer helper with reporting access |
 
 ---
