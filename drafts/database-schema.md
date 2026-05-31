@@ -597,22 +597,24 @@ seva_demand
 
 #### `sevadar_attendance`
 
-Renames `Attendance` to avoid ambiguity with `sangat_attendance`.
+Attendance is recorded directly against the sevadar and the event - not against a seva assignment. A sevadar shows up to an event; that fact is independent of which area they were assigned to. The area they worked in that day is captured optionally but is not the anchor for the attendance record.
 
 ```sql
 sevadar_attendance
   id              UUID PK
-  seva_id         UUID FK seva NOT NULL
+  sevadar_id      UUID FK sevadar NOT NULL
+  event_id        UUID FK event NOT NULL
+  seva_area_id    UUID FK seva_area NULL    -- which area they worked in that session (optional)
   scheduled_at    TIMESTAMP
   checked_in_at   TIMESTAMP
   checked_out_at  TIMESTAMP
   check_in_method ENUM('QR','MANUAL','IMPORT') DEFAULT 'MANUAL'
   notes           TEXT
   -- audit
-  INDEX (checked_in_at)
+  INDEX (sevadar_id, checked_in_at)
 ```
 
-**Why:** The `status` column/property collision is removed entirely. Status is now purely derived: null `checked_in_at` = not checked in; `checked_in_at` set + null `checked_out_at` = checked in; both set = checked out. `check_in_method` tracks whether a scan, manual entry, or CSV import created the record.
+Status is derived: null `checked_in_at` = not checked in; `checked_in_at` set + null `checked_out_at` = checked in; both set = checked out. Attendance history for a sevadar is a simple query on `sevadar_id` - no join through seva assignments needed. This also means attendance is not lost if a seva assignment is later changed or closed.
 
 #### `sangat_attendance`
 
