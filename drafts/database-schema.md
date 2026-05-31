@@ -536,27 +536,26 @@ Replaces the confusing `Seva_Area_Detail` model. A simple self-referencing hiera
 
 There are four top-level categories seeded at deploy time:
 
-| code | name | rotation_eligible |
-|---|---|---|
-| `SATSANG` | Satsang | Yes - primary rotation category |
-| `PROPERTY` | Property | Yes - rotation can apply |
-| `TOUR` | Tour | No - tour assignments are event-based |
-| `NATIONAL` | National | No - national seva managed separately |
+| code | name |
+|---|---|
+| `SATSANG` | Satsang |
+| `PROPERTY` | Property |
+| `TOUR` | Tour |
+| `NATIONAL` | National |
 
 ```sql
 seva_area
-  id                  UUID PK
-  parent_id           UUID FK seva_area NULL    -- NULL means top-level category
-  event_type_id       UUID FK event_type NOT NULL
-  name                VARCHAR(100) NOT NULL
-  code                VARCHAR(30) UNIQUE NOT NULL
-  depth               TINYINT NOT NULL DEFAULT 0  -- 0=category, 1=area, 2=sub-area
-  rotation_eligible   BOOLEAN DEFAULT FALSE        -- whether this category participates in rotation
-  is_active           BOOLEAN DEFAULT TRUE
+  id            UUID PK
+  parent_id     UUID FK seva_area NULL    -- NULL means top-level category
+  event_type_id UUID FK event_type NOT NULL
+  name          VARCHAR(100) NOT NULL
+  code          VARCHAR(30) UNIQUE NOT NULL
+  depth         TINYINT NOT NULL DEFAULT 0  -- 0=category, 1=area, 2=sub-area
+  is_active     BOOLEAN DEFAULT TRUE
   -- audit
 ```
 
-`rotation_eligible` is set at the category level (depth=0) and inherited by all child areas. Rotation cycles for Satsang and Property are supported. Tour and National areas are excluded since those assignments are managed through the tour module or nationally, not through the per-centre annual rotation.
+Which categories participate in rotation is not fixed in the schema. When a coordinator creates a rotation cycle they select the category via `rotation_cycle.category_area_id`. This keeps the decision at runtime - Satsang is most common, Property can also apply, and nothing prevents running a rotation for any other category in future.
 
 **Why:** The legacy `Seva_Area_Detail` mixed FKs to Codes and a plain `CharField` to represent a 4-level hierarchy. This self-referencing table is a standard tree structure - easy to query, easy to extend with new levels, and every node is the same type.
 
