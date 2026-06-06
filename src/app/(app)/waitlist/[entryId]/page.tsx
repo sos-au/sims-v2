@@ -16,6 +16,7 @@ import {
   useLogContactAttempt,
   useUpdateWaitlistEntry,
   useWaitlistEntry,
+  type WaitlistPatch,
 } from '@/lib/waitlist-api'
 import type { ContactAttempt, ContactMethod, WaitlistDetail } from '@/lib/api-types'
 
@@ -153,21 +154,8 @@ export default function WaitlistDetailPage() {
         </div>
       </div>
 
-      {/* summary grid */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: 12,
-          marginBottom: 24,
-        }}
-      >
-        <KV label="Wednesday available" value={w.wednesday_available ? 'Yes' : 'No'} good={!!w.wednesday_available} />
-        <KV label="Transport" value={w.transport_mode ? (TRANSPORT_LABEL[w.transport_mode] ?? w.transport_mode) : '—'} />
-        <KV label="Available now" value={w.is_available == null ? '—' : w.is_available ? 'Yes' : 'No'} good={w.is_available ?? undefined} />
-        <KV label="Family arrangement" value={w.family_arrangement || (w.has_family_dependent ? 'Has dependents' : '—')} />
-        <KV label="Added date" value={fmtFullDate(w.original_waitlisted_at) ?? '—'} />
-      </div>
+      {/* summary grid — editable inline */}
+      <EditableSummary w={w} />
 
       {/* two-column body: caller + log form on the left, timeline on the right */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
@@ -200,6 +188,82 @@ function KV({ label, value, good }: { label: string; value: React.ReactNode; goo
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
     <h3 style={{ fontSize: 13, fontWeight: 700, margin: '0 0 10px', color: 'var(--ink-soft)' }}>{children}</h3>
+  )
+}
+
+function EditCell({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="card card-pad" style={{ padding: '11px 14px' }}>
+      <div className="faint" style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', marginBottom: 7 }}>
+        {label}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function YesNo({ value, onChange }: { value: boolean | null; onChange: (v: boolean) => void }) {
+  return (
+    <div className="seg" style={{ padding: 2 }}>
+      <button className={value === true ? 'on' : ''} style={{ padding: '4px 14px' }} onClick={() => onChange(true)}>
+        Yes
+      </button>
+      <button className={value === false ? 'on' : ''} style={{ padding: '4px 14px' }} onClick={() => onChange(false)}>
+        No
+      </button>
+    </div>
+  )
+}
+
+/** Summary fields, editable inline — each control PATCHes the entry directly. */
+function EditableSummary({ w }: { w: WaitlistDetail }) {
+  const update = useUpdateWaitlistEntry(w.id)
+  const patch = (body: WaitlistPatch) => update.mutate(body)
+  const [family, setFamily] = React.useState(w.family_arrangement ?? '')
+  React.useEffect(() => setFamily(w.family_arrangement ?? ''), [w.family_arrangement])
+
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+        gap: 12,
+        marginBottom: 24,
+      }}
+    >
+      <EditCell label="Wednesday available">
+        <YesNo value={w.wednesday_available} onChange={(v) => patch({ wednesday_available: v })} />
+      </EditCell>
+      <EditCell label="Available now">
+        <YesNo value={w.is_available} onChange={(v) => patch({ is_available: v })} />
+      </EditCell>
+      <EditCell label="Transport">
+        <select
+          value={w.transport_mode ?? ''}
+          onChange={(e) => patch({ transport_mode: e.target.value || null })}
+          style={inputStyle}
+        >
+          <option value="">—</option>
+          {Object.entries(TRANSPORT_LABEL).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </EditCell>
+      <EditCell label="Family arrangement">
+        <input
+          value={family}
+          onChange={(e) => setFamily(e.target.value)}
+          onBlur={() => {
+            if (family !== (w.family_arrangement ?? '')) patch({ family_arrangement: family || null })
+          }}
+          placeholder="—"
+          style={inputStyle}
+        />
+      </EditCell>
+      <KV label="Added date" value={fmtFullDate(w.original_waitlisted_at) ?? '—'} />
+    </div>
   )
 }
 

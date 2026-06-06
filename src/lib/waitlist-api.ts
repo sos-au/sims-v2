@@ -14,8 +14,18 @@ import type {
   ContactAttempt,
   ContactAttemptCreate,
   WaitlistDetail,
-  WaitlistEntryUpdate,
 } from '@/lib/api-types'
+
+/** Editable waitlist fields (kept local; superset of api-types' WaitlistEntryUpdate). */
+export interface WaitlistPatch {
+  assigned_caller_id?: string | null
+  status?: string
+  wednesday_available?: boolean | null
+  is_available?: boolean | null
+  transport_mode?: string | null
+  has_family_dependent?: boolean | null
+  family_arrangement?: string | null
+}
 
 /** Fetch one waitlist entry by ID — enriched detail (member + caller + contact log). */
 export function useWaitlistEntry(entryId: string | undefined) {
@@ -50,7 +60,7 @@ export function useLogContactAttempt(entryId: string) {
 export function useUpdateWaitlistEntry(entryId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (body: WaitlistEntryUpdate) => {
+    mutationFn: async (body: WaitlistPatch) => {
       const { data } = await api.patch<WaitlistDetail>(`/api/v1/waitlist/${entryId}`, body)
       return data
     },
