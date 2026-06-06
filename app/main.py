@@ -26,6 +26,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
+    # Allow any localhost port in dev (frontend runs on 3001, may shift) so we
+    # don't have to maintain an exact port allowlist locally.
+    allow_origin_regex=r"http://localhost:\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
