@@ -1,8 +1,10 @@
 """Sevadar endpoints.
 
-GET  /sevadars       — paginated sevadar list enriched with member info and current active seva area
-POST /sevadars       — register a member as a sevadar
-GET  /sevadars/{id}  — get a single sevadar record (includes skills + certificates)
+GET   /sevadars                  — paginated sevadar list enriched with member info and current active seva area
+POST  /sevadars                  — register a member as a sevadar
+GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
+GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
+POST  /sevadars/{id}/seva        — add a new ACTIVE seva (event auto-resolved from area + sevadar's centre)
 """
 
 from __future__ import annotations
@@ -20,6 +22,8 @@ from app.models.member import GenderEnum, Member, MemberStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import SevdarCreate, SevdarRead, SevdarStatus, Sevadar
+from app.services import seva_service
+from app.services.seva_service import SevaCreateBody, SevaRecord
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 
@@ -777,3 +781,42 @@ def register_sevadar(
     db.commit()
     db.refresh(sd)
     return get_sevadar(db=db, current_user=current_user, sevadar_id=sd.id)
+
+
+# ---------------------------------------------------------------------------
+# Seva management (nested under a sevadar) — logic lives in seva_service.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{sevadar_id}/seva", response_model=list[SevaRecord])
+def list_sevadar_seva(
+    *, db: SessionDep, current_user: CurrentUser, sevadar_id: str
+) -> list[SevaRecord]:
+    """List the sevadar's seva (active + past), newest first.
+
+    Each row carries its id (for edit/finish), resolved category/area/sub_area,
+    role, status, dates and the event name.  Attendance Register rows are
+    excluded (same as the seva-history view).
+    """
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    return seva_service.list_seva_for_sevadar(db, sevadar_id)
+
+
+@router.post(
+    "/{sevadar_id}/seva", response_model=SevaRecord, status_code=status.HTTP_201_CREATED
+)
+def create_sevadar_seva(
+    *, db: SessionDep, current_user: CurrentUser, sevadar_id: str, body: SevaCreateBody
+) -> SevaRecord:
+    """Create an ACTIVE seva for the sevadar.
+
+    The event is auto-resolved: an active event at the sevadar's centre whose
+    event_type matches the chosen seva-area leaf (first by name if several;
+    422 if none).
+    """
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    return seva_service.create_seva_for_sevadar(db, sevadar_id, body, current_user.id)

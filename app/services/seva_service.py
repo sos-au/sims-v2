@@ -1,0 +1,267 @@
+"""Seva management service — list / create / update a sevadar's seva.
+
+Keeps the nontrivial logic (area-name resolution, event auto-resolution,
+enum validation) out of the route handlers in ``app/api/routes/seva.py``.
+
+Domain notes:
+- A ``seva`` row is (sevadar_id, event_id, seva_area_id, role, status,
+  start_date, end_date).  ``event_id`` and ``seva_area_id`` are NOT NULL.
+- ``seva_area`` is a 3-level tree: depth0=category, depth1=area,
+  depth2=sub-area (LEAF).  ``seva.seva_area_id`` points at a depth-2 leaf.
+  Each node carries an ``event_type_id``.
+- A sevadar's centre is resolved via sevadar -> member -> centre.  Member is
+  read via raw SQL because the legacy mixed-case ``title`` enum breaks ORM
+  ``Member`` loads.
+- "Attendance Register" rows are admin noise and are excluded from the list,
+  mirroring the seva-history behaviour.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Optional
+
+from fastapi import HTTPException, status
+from sqlalchemy import text
+from sqlmodel import SQLModel, select
+
+from app.models.seva import Seva, SevaRole, SevaStatus
+from app.models.seva_area import Event, SevaArea
+
+# Administrative seva-area names excluded from the management list (same set the
+# sevadar seva-history view excludes).
+EXCLUDED_AREA_NAMES = {"Attendance Register"}
+
+
+# ---------------------------------------------------------------------------
+# API schemas
+# ---------------------------------------------------------------------------
+
+
+class SevaRecord(SQLModel):
+    """One seva row, enriched with resolved area names + event name."""
+
+    id: str
+    seva_area_id: str
+    category: Optional[str] = None
+    area: Optional[str] = None
+    sub_area: Optional[str] = None
+    role: str
+    status: str
+    start_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+    end_date: Optional[str] = None
+    event_id: str
+    event_name: Optional[str] = None
+
+
+class SevaCreateBody(SQLModel):
+    seva_area_id: str
+    role: str = SevaRole.SEVADAR.value
+    start_date: Optional[date] = None
+
+
+class SevaUpdateBody(SQLModel):
+    seva_area_id: Optional[str] = None
+    role: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    status: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _resolve_area_names(db, area_id: str | None) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """Walk leaf -> area -> category, returning (category, area, sub_area).
+
+    Mirrors ``sevadars._resolve_area_names`` but returns a plain tuple so this
+    module stays free of the sevadars route's response schema.
+    """
+    if area_id is None:
+        return None, None, None
+    leaf = db.get(SevaArea, area_id)
+    if leaf is None:
+        return None, None, None
+    if leaf.depth == 2:
+        area_node = db.get(SevaArea, leaf.parent_id)
+        category_node = db.get(SevaArea, area_node.parent_id) if area_node else None
+        return (
+            category_node.name if category_node else None,
+            area_node.name if area_node else None,
+            leaf.name,
+        )
+    if leaf.depth == 1:
+        parent = db.get(SevaArea, leaf.parent_id)
+        return (parent.name if parent else None, leaf.name, None)
+    return (leaf.name, None, None)
+
+
+def _to_record(db, seva: Seva) -> SevaRecord:
+    """Build the enriched API record for a single seva row."""
+    category, area, sub_area = _resolve_area_names(db, seva.seva_area_id)
+    event = db.get(Event, seva.event_id)
+    return SevaRecord(
+        id=seva.id,
+        seva_area_id=seva.seva_area_id,
+        category=category,
+        area=area,
+        sub_area=sub_area,
+        role=seva.role.value,
+        status=seva.status.value,
+        start_date=seva.start_date.isoformat() if seva.start_date else None,
+        end_date=seva.end_date.isoformat() if seva.end_date else None,
+        event_id=seva.event_id,
+        event_name=event.name if event else None,
+    )
+
+
+def _sevadar_centre_id(db, sevadar_id: str) -> str:
+    """Resolve a sevadar's centre via sevadar -> member -> centre.
+
+    Member is read with raw SQL to dodge the legacy ``title`` enum ORM issue.
+    """
+    row = db.execute(
+        text(
+            "SELECT m.centre_id FROM sevadar s "
+            "JOIN member m ON m.id = s.member_id "
+            "WHERE s.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    if row is None or row[0] is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Sevadar (or its member's centre) not found.",
+        )
+    return row[0]
+
+
+def _parse_role(value: str) -> SevaRole:
+    try:
+        return SevaRole(value)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid role: {value}. Allowed: {[r.value for r in SevaRole]}",
+        )
+
+
+def _parse_status(value: str) -> SevaStatus:
+    try:
+        return SevaStatus(value)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid status: {value}. Allowed: {[s.value for s in SevaStatus]}",
+        )
+
+
+def _require_leaf_area(db, seva_area_id: str) -> SevaArea:
+    leaf = db.get(SevaArea, seva_area_id)
+    if leaf is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="seva_area_id not found.",
+        )
+    return leaf
+
+
+# ---------------------------------------------------------------------------
+# Service operations
+# ---------------------------------------------------------------------------
+
+
+def list_seva_for_sevadar(db, sevadar_id: str) -> list[SevaRecord]:
+    """All seva for the sevadar (active + past), newest first.
+
+    Excludes the Attendance Register admin artifact (same as seva history).
+    """
+    sevas = db.exec(
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id)
+        .order_by(Seva.start_date.desc())
+    ).all()
+    records: list[SevaRecord] = []
+    for seva in sevas:
+        node = db.get(SevaArea, seva.seva_area_id)
+        if node is not None and node.name in EXCLUDED_AREA_NAMES:
+            continue
+        records.append(_to_record(db, seva))
+    return records
+
+
+def create_seva_for_sevadar(
+    db, sevadar_id: str, body: SevaCreateBody, current_user_id: str
+) -> SevaRecord:
+    """Create an ACTIVE seva for the sevadar with an auto-resolved event.
+
+    Event resolution: find an active ``event`` at the sevadar's centre whose
+    ``event_type_id`` matches the chosen leaf's ``event_type_id``.  If several
+    match, pick the first by name; if none, 422.
+    """
+    leaf = _require_leaf_area(db, body.seva_area_id)
+    role = _parse_role(body.role)
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+
+    event = db.exec(
+        select(Event)
+        .where(
+            Event.centre_id == centre_id,
+            Event.event_type_id == leaf.event_type_id,
+            Event.is_active == True,  # noqa: E712
+        )
+        .order_by(Event.name)
+    ).first()
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No matching event for this area at the sevadar's centre.",
+        )
+
+    seva = Seva(
+        sevadar_id=sevadar_id,
+        event_id=event.id,
+        seva_area_id=body.seva_area_id,
+        role=role,
+        status=SevaStatus.ACTIVE,
+        start_date=body.start_date,
+        created_by=current_user_id,
+        updated_by=current_user_id,
+    )
+    db.add(seva)
+    db.commit()
+    db.refresh(seva)
+    return _to_record(db, seva)
+
+
+def update_seva(
+    db, seva_id: str, body: SevaUpdateBody, current_user_id: str
+) -> SevaRecord:
+    """Patch seva fields (edit + finish). Validates role/status/area."""
+    seva = db.get(Seva, seva_id)
+    if seva is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found."
+        )
+
+    data = body.model_dump(exclude_unset=True)
+
+    if "seva_area_id" in data and data["seva_area_id"] is not None:
+        _require_leaf_area(db, data["seva_area_id"])
+        seva.seva_area_id = data["seva_area_id"]
+    if "role" in data and data["role"] is not None:
+        seva.role = _parse_role(data["role"])
+    if "status" in data and data["status"] is not None:
+        seva.status = _parse_status(data["status"])
+    if "start_date" in data:
+        seva.start_date = data["start_date"]
+    if "end_date" in data:
+        seva.end_date = data["end_date"]
+
+    seva.updated_by = current_user_id
+    db.add(seva)
+    db.commit()
+    db.refresh(seva)
+    return _to_record(db, seva)
