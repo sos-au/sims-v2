@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.models.member import GenderEnum, Member
+from app.models.member import GenderEnum, Member, MemberStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import SevdarCreate, SevdarRead, SevdarStatus, Sevadar
@@ -122,6 +122,21 @@ class SevadarUpdate(SQLModel):
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
+
+
+class SevadarRegister(SQLModel):
+    """Create a brand-new member + sevadar in one step (Add sevadar form)."""
+
+    centre_id: str
+    first_name: str
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
+    status: str = "ACTIVE"
 
 
 # ---------------------------------------------------------------------------
@@ -596,3 +611,42 @@ def update_sevadar(
     db.commit()
 
     return get_sevadar(db=db, current_user=current_user, sevadar_id=sevadar_id)
+
+
+@router.post("/register", response_model=SevadarDetail, status_code=status.HTTP_201_CREATED)
+def register_sevadar(
+    *, db: SessionDep, current_user: CurrentUser, body: SevadarRegister
+) -> SevadarDetail:
+    """Create a new member and a sevadar record for them in one step."""
+    member = Member(
+        centre_id=body.centre_id,
+        first_name=body.first_name,
+        last_name=body.last_name,
+        gender=body.gender,
+        mobile=body.mobile,
+        alt_phone=body.alt_phone,
+        email=body.email,
+        status=MemberStatus.ACTIVE,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(member)
+    db.commit()
+    db.refresh(member)
+
+    try:
+        sd_status = SevdarStatus(body.status)
+    except ValueError:
+        sd_status = SevdarStatus.ACTIVE
+    sd = Sevadar(
+        member_id=member.id,
+        status=sd_status,
+        birth_year=body.birth_year,
+        current_occupation=body.current_occupation,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(sd)
+    db.commit()
+    db.refresh(sd)
+    return get_sevadar(db=db, current_user=current_user, sevadar_id=sd.id)
