@@ -90,6 +90,7 @@ export interface Sevadar {
   gender: string | null
   mobile: string | null
   status: string
+  role: string | null
   centre_id: string
   seva_continuous_start_date: string | null
   current_seva: {

@@ -10,7 +10,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
-import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
+import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { useSevadar } from '@/lib/people-api'
 import type { SevadarDetail } from '@/lib/api-types'
 
@@ -191,6 +191,7 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
           <Row label="Mobile" value={s.mobile ?? '—'} icon="phone" />
           <Row label="Email" value={s.email ?? '—'} icon="mail" />
           <Row label="Status" value={STATUS_LABEL[s.status] ?? s.status} />
+          <Row label="Role" value={roleLabel(s.role)} />
           <Row label="Centre" value={centreName || '—'} icon="mapPin" />
           <Row
             label="Current seva"

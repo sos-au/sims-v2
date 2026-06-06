@@ -241,3 +241,21 @@ export const ACTION_ORDER = ['KEEP', 'ROTATE', 'NEW', 'DISCONTINUE'] as const
 export function fullName(first: string | null, last: string | null): string {
   return [first, last].filter(Boolean).join(' ') || 'Unknown'
 }
+
+/** Map the seva role enum to the labels used on the ground. */
+const ROLE_LABELS: Record<string, string> = {
+  LEAD: 'Head Sevadar',
+  ASSISTANT_COORDINATOR: 'Second Incharge',
+  COORDINATOR: 'Coordinator',
+  SEVADAR: 'Sevadar',
+}
+
+export function roleLabel(role: string | null | undefined): string {
+  if (!role) return '—'
+  return ROLE_LABELS[role] ?? role
+}
+
+/** True for leadership roles worth highlighting in a list. */
+export function isLeadRole(role: string | null | undefined): boolean {
+  return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR' || role === 'COORDINATOR'
+}

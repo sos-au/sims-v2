@@ -8,7 +8,7 @@
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
-import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
+import { Avatar, Badge, GenderTag, fullName, isLeadRole, roleLabel } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import { useSevadars } from '@/lib/people-api'
 import type { Sevadar } from '@/lib/api-types'
@@ -148,6 +148,9 @@ export default function SevadarsPage() {
                         <div className="row" style={{ gap: 7 }}>
                           <span style={{ fontWeight: 700, color: 'var(--ink)' }}>{name}</span>
                           <GenderTag g={s.gender} />
+                          {isLeadRole(s.role) && (
+                            <Badge kind="indigo">{roleLabel(s.role)}</Badge>
+                          )}
                         </div>
                         <div className="faint" style={{ fontSize: 12 }}>
                           {s.id.slice(0, 8)}
