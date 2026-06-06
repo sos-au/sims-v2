@@ -18,7 +18,7 @@ from app.api.deps import CurrentUser, SessionDep
 from app.models.member import GenderEnum, Member
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import SevdarCreate, SevdarRead, Sevadar
+from app.models.sevadar import SevdarCreate, SevdarRead, SevdarStatus, Sevadar
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 
@@ -103,6 +103,24 @@ class SevadarDetail(SQLModel):
     skills: list[str] = []  # skill names, sorted
     certificates: list[CertItem] = []
     seva_history: list[SevaHistoryItem] = []
+
+
+class SevadarUpdate(SQLModel):
+    """Editable fields on the sevadar profile (member contact + sevadar info).
+
+    All optional — only fields present in the request are updated.
+    """
+
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    status: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
+    previous_occupation: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -534,3 +552,45 @@ def get_sevadar(
         certificates=certificates,
         seva_history=_get_seva_history_for_sevadar(db, sd.id),
     )
+
+
+@router.patch("/{sevadar_id}", response_model=SevadarDetail)
+def update_sevadar(
+    *, db: SessionDep, current_user: CurrentUser, sevadar_id: str, body: SevadarUpdate
+) -> SevadarDetail:
+    """Update a sevadar's editable member-contact and sevadar fields."""
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+
+    data = body.model_dump(exclude_unset=True)
+
+    # Member fields via raw SQL (avoid the legacy mixed-case title enum ORM issue)
+    member_cols: dict[str, object] = {}
+    for k in ("first_name", "last_name", "gender", "mobile", "alt_phone", "email"):
+        if k in data:
+            v = data[k]
+            member_cols[k] = v.value if hasattr(v, "value") else v
+    if member_cols:
+        sets = ", ".join(f"{c} = :{c}" for c in member_cols)
+        params = dict(member_cols)
+        params["mid"] = sd.member_id
+        db.execute(text(f"UPDATE member SET {sets} WHERE id = :mid"), params)
+
+    # Sevadar fields
+    if "status" in data and data["status"]:
+        try:
+            sd.status = SevdarStatus(data["status"])
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid status: {data['status']}",
+            )
+    for k in ("birth_year", "current_occupation", "previous_occupation"):
+        if k in data:
+            setattr(sd, k, data[k])
+    sd.updated_by = current_user.id
+    db.add(sd)
+    db.commit()
+
+    return get_sevadar(db=db, current_user=current_user, sevadar_id=sevadar_id)
