@@ -7,6 +7,7 @@ GET  /sevadars/{id}  — get a single sevadar record (includes skills + certific
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from typing import Optional
 
@@ -92,12 +93,15 @@ class SevadarDetail(SQLModel):
     role: Optional[str] = None
     centre_id: Optional[str] = None
     centre_name: Optional[str] = None
+    suburb: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: bool = False
     current_occupation: Optional[str] = None
+    previous_occupation: Optional[str] = None
     induction_completed: bool = False
     verified: bool = False
+    general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
     availability: list[str] = []  # weekdays, e.g. ["WED", "SAT", "SUN"]
@@ -106,22 +110,42 @@ class SevadarDetail(SQLModel):
     seva_history: list[SevaHistoryItem] = []
 
 
-class SevadarUpdate(SQLModel):
-    """Editable fields on the sevadar profile (member contact + sevadar info).
+class CertEdit(SQLModel):
+    certificate_type_id: str
+    id_number: Optional[str] = None
+    expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
 
-    All optional — only fields present in the request are updated.
+
+class SevadarUpdate(SQLModel):
+    """Editable fields across the whole sevadar profile.
+
+    All optional — only fields present in the request are updated. The list
+    fields (availability, skill_ids, certificates), when present, REPLACE the
+    sevadar's existing rows.
     """
 
+    # member contact
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
+    suburb: Optional[str] = None
+    # sevadar details
     status: Optional[str] = None
     birth_year: Optional[int] = None
+    year_initiated: Optional[int] = None
+    is_initiated: Optional[bool] = None
+    induction_completed: Optional[bool] = None
+    verified: Optional[bool] = None
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
+    general_comments: Optional[str] = None
+    # sub-resources (replace-on-present)
+    availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
+    skill_ids: Optional[list[str]] = None
+    certificates: Optional[list[CertEdit]] = None
 
 
 class SevadarRegister(SQLModel):
@@ -482,6 +506,24 @@ def create_sevadar(
     return SevdarRead.model_validate(sd, from_attributes=True)
 
 
+@router.get("/skill-catalog")
+def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+    """All active skills, for the edit-form picker."""
+    rows = db.execute(
+        text("SELECT id, name FROM skill WHERE is_active = 1 ORDER BY name")
+    ).all()
+    return [{"id": r[0], "name": r[1]} for r in rows]
+
+
+@router.get("/cert-type-catalog")
+def cert_type_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+    """All certificate types, for the edit-form picker."""
+    rows = db.execute(
+        text("SELECT id, name FROM certificate_type ORDER BY name")
+    ).all()
+    return [{"id": r[0], "name": r[1]} for r in rows]
+
+
 @router.get("/{sevadar_id}", response_model=SevadarDetail)
 def get_sevadar(
     *, db: SessionDep, current_user: CurrentUser, sevadar_id: str
@@ -519,6 +561,15 @@ def get_sevadar(
         ).first()
         centre_name = crow[0] if crow else None
 
+    sub_row = db.execute(
+        text(
+            "SELECT suburb FROM member_address "
+            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+        ),
+        {"mid": sd.member_id},
+    ).first()
+    suburb = sub_row[0] if sub_row else None
+
     exclude_event_type_ids = {
         et.id
         for et in db.exec(
@@ -552,12 +603,15 @@ def get_sevadar(
         role=role,
         centre_id=centre_id,
         centre_name=centre_name,
+        suburb=suburb,
         birth_year=sd.birth_year,
         year_initiated=sd.year_initiated,
         is_initiated=sd.is_initiated,
         current_occupation=sd.current_occupation,
+        previous_occupation=sd.previous_occupation,
         induction_completed=sd.induction_completed,
         verified=sd.verified,
+        general_comments=sd.general_comments,
         seva_continuous_start_date=(
             sd.seva_continuous_start_date.isoformat()
             if sd.seva_continuous_start_date
@@ -594,7 +648,32 @@ def update_sevadar(
         params["mid"] = sd.member_id
         db.execute(text(f"UPDATE member SET {sets} WHERE id = :mid"), params)
 
-    # Sevadar fields
+    # Suburb -> the member's primary member_address (upsert)
+    if "suburb" in data:
+        existing = db.execute(
+            text(
+                "SELECT id FROM member_address "
+                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+            ),
+            {"mid": sd.member_id},
+        ).first()
+        if existing:
+            db.execute(
+                text("UPDATE member_address SET suburb = :s WHERE id = :aid"),
+                {"s": data["suburb"], "aid": existing[0]},
+            )
+        elif data["suburb"]:
+            db.execute(
+                text(
+                    "INSERT INTO member_address "
+                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    " created_at, updated_at) "
+                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "mid": sd.member_id, "s": data["suburb"]},
+            )
+
+    # Sevadar scalar fields
     if "status" in data and data["status"]:
         try:
             sd.status = SevdarStatus(data["status"])
@@ -603,13 +682,61 @@ def update_sevadar(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Invalid status: {data['status']}",
             )
-    for k in ("birth_year", "current_occupation", "previous_occupation"):
+    for k in (
+        "birth_year", "year_initiated", "is_initiated", "induction_completed",
+        "verified", "current_occupation", "previous_occupation", "general_comments",
+    ):
         if k in data:
             setattr(sd, k, data[k])
     sd.updated_by = current_user.id
     db.add(sd)
-    db.commit()
 
+    # Sub-resources — when present, REPLACE existing rows
+    if data.get("availability") is not None:
+        db.execute(
+            text("DELETE FROM sevadar_availability WHERE sevadar_id = :sid"), {"sid": sd.id}
+        )
+        for wd in data["availability"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
+                    "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "wd": wd},
+            )
+
+    if data.get("skill_ids") is not None:
+        db.execute(text("DELETE FROM sevadar_skill WHERE sevadar_id = :sid"), {"sid": sd.id})
+        for skid in data["skill_ids"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
+            )
+
+    if data.get("certificates") is not None:
+        db.execute(
+            text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sd.id}
+        )
+        for c in data["certificates"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_certificate (id, sevadar_id, "
+                    "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
+                    "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "ctid": c["certificate_type_id"],
+                    "idn": c.get("id_number") or None,
+                    "exp": c.get("expiry_date") or None,
+                },
+            )
+
+    db.commit()
     return get_sevadar(db=db, current_user=current_user, sevadar_id=sevadar_id)
 
 
