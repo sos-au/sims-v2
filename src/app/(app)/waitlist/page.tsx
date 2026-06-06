@@ -29,12 +29,6 @@ function statusLabel(s: string) {
     .replace(/^\w/, (c) => c.toUpperCase())
 }
 
-// "[5 contact attempt(s)] ..." -> 5
-function attemptCount(notes: string | null): number {
-  const m = (notes ?? '').match(/\[(\d+)\s+contact attempt/)
-  return m ? Number(m[1]) : 0
-}
-
 export default function WaitlistPage() {
   const { centre, centreId } = useCentre()
   const router = useRouter()
@@ -79,6 +73,7 @@ export default function WaitlistPage() {
               <th>Wednesday</th>
               <th>Transport</th>
               <th>Status</th>
+              <th>Caller</th>
               <th style={{ textAlign: 'center' }}>Contact</th>
               <th style={{ width: 40 }}></th>
             </tr>
@@ -86,21 +81,21 @@ export default function WaitlistPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">Loading waitlist…</span>
                 </td>
               </tr>
             )}
             {!isLoading && list.length === 0 && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">No one on the waitlist for this centre.</span>
                 </td>
               </tr>
             )}
             {list.map((w) => {
               const name = fullName(w.first_name, w.last_name)
-              const tries = attemptCount(w.notes)
+              const tries = w.contact_count
               return (
                 <tr key={w.id} onClick={() => router.push(`/waitlist/${w.id}`)}>
                   <td>
@@ -155,6 +150,18 @@ export default function WaitlistPage() {
                   </td>
                   <td>
                     <Badge kind={statusKind[w.status] ?? 'gray'}>{statusLabel(w.status)}</Badge>
+                  </td>
+                  <td>
+                    {w.assigned_caller ? (
+                      <div className="row" style={{ gap: 8 }}>
+                        <Avatar name={w.assigned_caller} size={24} />
+                        <span style={{ fontSize: 13, color: 'var(--ink)' }}>{w.assigned_caller}</span>
+                      </div>
+                    ) : (
+                      <span className="faint" style={{ fontSize: 12.5, fontStyle: 'italic' }}>
+                        Unassigned
+                      </span>
+                    )}
                   </td>
                   <td style={{ textAlign: 'center' }}>
                     <span

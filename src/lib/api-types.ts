@@ -248,6 +248,9 @@ export interface WaitlistEntry {
   original_waitlisted_at: string | null
   is_available: boolean | null
   notes: string | null
+  assigned_caller: string | null
+  assigned_caller_id: string | null
+  contact_count: number
 }
 
 export interface WaitlistListResponse {
