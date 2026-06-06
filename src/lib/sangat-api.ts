@@ -7,9 +7,20 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api'
-import type { FamilyItem, MembersResponse } from '@/lib/api-types'
+import type { FamilyItem, MemberDetail, MembersResponse } from '@/lib/api-types'
 
 export type MemberFilter = 'all' | 'sevadars' | 'non_sevadars'
+
+export function useMember(memberId: string | undefined) {
+  return useQuery({
+    queryKey: ['member', memberId],
+    enabled: !!memberId,
+    queryFn: async () => {
+      const { data } = await api.get<MemberDetail>(`/api/v1/members/${memberId}`)
+      return data
+    },
+  })
+}
 
 export function useMembers(params: {
   centreId: string | null

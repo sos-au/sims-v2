@@ -1,0 +1,180 @@
+'use client'
+
+/**
+ * Sangat member profile — FULL PAGE. Works for every member (sevadar or not).
+ * For sevadars it links through to the richer sevadar profile.
+ */
+import * as React from 'react'
+import Link from 'next/link'
+import { useParams, useRouter } from 'next/navigation'
+import { Icon } from '@/components/icon'
+import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
+import { useMember } from '@/lib/sangat-api'
+
+const STATUS_LABEL: Record<string, string> = {
+  ACTIVE: 'Active',
+  INACTIVE: 'Inactive',
+  DECEASED: 'Deceased',
+  MOVED: 'Moved',
+}
+
+function fmtPhone(p?: string | null) {
+  if (!p) return '—'
+  const d = p.replace(/\s/g, '')
+  if (/^04\d{8}$/.test(d)) return d.slice(0, 4) + ' ' + d.slice(4, 7) + ' ' + d.slice(7)
+  return p
+}
+
+function Row({ label, value, icon }: { label: string; value: React.ReactNode; icon?: string }) {
+  return (
+    <div className="row" style={{ gap: 12, padding: '9px 0', borderBottom: '1px solid var(--line-soft)' }}>
+      <span className="row faint" style={{ fontSize: 13, width: 150, gap: 8, flexShrink: 0 }}>
+        {icon && <Icon name={icon} style={{ width: 15, height: 15 }} />}
+        {label}
+      </span>
+      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>{value}</span>
+    </div>
+  )
+}
+
+export default function MemberProfilePage() {
+  const params = useParams<{ memberId: string }>()
+  const router = useRouter()
+  const { data: m, isLoading, isError } = useMember(params.memberId)
+
+  if (!m) {
+    return (
+      <div className="page page-wide fade-in">
+        <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
+          <Link className="btn btn-ghost btn-sm" href="/sangat">
+            <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Sangat
+          </Link>
+        </div>
+        <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
+          <span className="faint">{isError ? 'Member not found.' : isLoading ? 'Loading member…' : 'Member not found.'}</span>
+        </div>
+      </div>
+    )
+  }
+
+  const name = fullName(m.first_name, m.last_name)
+
+  return (
+    <div className="page page-wide fade-in">
+      {/* breadcrumb */}
+      <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
+        <Link className="btn btn-ghost btn-sm" href="/sangat">
+          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Sangat
+        </Link>
+        <span className="faint">/</span>
+        <span className="muted" style={{ fontWeight: 600 }}>{name}</span>
+      </div>
+
+      {/* header card */}
+      <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
+        <div style={{ background: 'oklch(0.32 0.035 274)', color: 'white', padding: '24px 28px' }}>
+          <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>
+            <Avatar name={name} size={76} square />
+            <div className="grow" style={{ flex: 1 }}>
+              <div className="row" style={{ gap: 10 }}>
+                <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: '-0.4px' }}>{name}</h1>
+                <GenderTag g={m.gender} />
+              </div>
+              <div
+                className="row"
+                style={{ gap: 14, marginTop: 8, fontSize: 13, color: 'oklch(0.82 0.02 274)', flexWrap: 'wrap' }}
+              >
+                {m.family_label && <span>{m.family_label}</span>}
+                {m.age != null && (
+                  <>
+                    <span>·</span>
+                    <span>{m.age} yrs</span>
+                  </>
+                )}
+                {m.suburb && (
+                  <>
+                    <span>·</span>
+                    <span>{m.suburb}</span>
+                  </>
+                )}
+              </div>
+              <div className="row" style={{ gap: 8, marginTop: 14 }}>
+                {m.is_sevadar ? (
+                  <Badge kind="gray" dot="var(--indigo)">
+                    Sevadar{m.seva_area ? ` · ${m.seva_area}` : ''}
+                  </Badge>
+                ) : (
+                  <Badge kind="gray" dot="var(--ink-faint)">Community member</Badge>
+                )}
+                <Badge kind="gray">{STATUS_LABEL[m.status] ?? m.status}</Badge>
+              </div>
+            </div>
+            {m.is_sevadar && m.sevadar_id && (
+              <Link
+                className="btn btn-sm"
+                href={`/sevadars/${m.sevadar_id}`}
+                style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+              >
+                <Icon name="people" style={{ width: 15, height: 15 }} /> Sevadar profile
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* body */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
+        <div>
+          <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>Contact details</h2>
+          <Row label="Full name" value={name} icon="user" />
+          <Row label="Gender" value={m.gender ?? '—'} />
+          <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
+          <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
+          <Row label="Email" value={m.email || '—'} icon="mail" />
+          <Row label="Suburb" value={m.suburb ?? '—'} icon="mapPin" />
+          <Row label="Contact pref." value={m.contact_preference === 'UNSPECIFIED' ? '—' : m.contact_preference} />
+          {m.comments && <Row label="Comments" value={m.comments} />}
+        </div>
+
+        <div>
+          <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>
+            Household{m.family_label ? ` · ${m.family_label}` : ''}
+          </h2>
+          {m.household.length === 0 ? (
+            <div className="card card-pad">
+              <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+                Not linked to a household, or the only recorded member.
+              </p>
+            </div>
+          ) : (
+            <div className="card" style={{ overflow: 'hidden' }}>
+              {m.household.map((h, i) => {
+                const hname = fullName(h.first_name, h.last_name)
+                return (
+                  <div
+                    key={h.id}
+                    className="row"
+                    style={{
+                      gap: 11,
+                      padding: '11px 15px',
+                      borderTop: i === 0 ? 'none' : '1px solid var(--line-soft)',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => router.push(`/sangat/${h.id}`)}
+                  >
+                    <Avatar name={hname} size={30} />
+                    <span className="grow" style={{ flex: 1, fontWeight: 600, fontSize: 13.5, color: 'var(--ink)' }}>
+                      {hname}
+                    </span>
+                    {h.is_sevadar && <Badge kind="indigo">Sevadar</Badge>}
+                    <Icon name="chevRight" style={{ width: 15, height: 15, color: 'var(--ink-faint)' }} />
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

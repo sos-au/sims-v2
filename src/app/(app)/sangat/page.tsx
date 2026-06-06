@@ -125,13 +125,8 @@ export default function SangatPage() {
               )}
               {members?.items.map((m) => {
                 const name = fullName(m.first_name, m.last_name)
-                const clickable = m.is_sevadar && m.sevadar_id
                 return (
-                  <tr
-                    key={m.id}
-                    style={clickable ? undefined : { cursor: 'default' }}
-                    onClick={() => clickable && router.push(`/sevadars/${m.sevadar_id}`)}
-                  >
+                  <tr key={m.id} onClick={() => router.push(`/sangat/${m.id}`)}>
                     <td>
                       <div className="row" style={{ gap: 11 }}>
                         <Avatar name={name} size={36} />

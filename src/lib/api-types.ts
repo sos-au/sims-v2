@@ -164,6 +164,21 @@ export interface MembersResponse {
   items: MemberListItem[]
 }
 
+export interface HouseholdMember {
+  id: string
+  first_name: string | null
+  last_name: string | null
+  is_sevadar: boolean
+}
+
+export interface MemberDetail extends MemberListItem {
+  email: string | null
+  alt_phone: string | null
+  contact_preference: string
+  comments: string | null
+  household: HouseholdMember[]
+}
+
 export interface FamilyMemberRef {
   id: string
   first_name: string | null
