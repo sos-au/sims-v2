@@ -16,10 +16,18 @@ from sqlmodel import SQLModel, select
 from app.api.deps import CurrentUser, SessionDep
 from app.models.member import GenderEnum, Member
 from app.models.seva import Seva, SevaStatus
-from app.models.seva_area import Event, SevaArea
+from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import SevdarCreate, SevdarRead, Sevadar
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
+
+# Seva that is administrative/non-operational noise — excluded when resolving a
+# sevadar's "current area" for list/table views:
+#   - "Attendance Register" is an auto-created admin seva (~1.6k sevadars carry it)
+#   - any seva under the "Master Tour" (MASTR) event type is master seva, not
+#     a real ongoing area
+EXCLUDED_AREA_NAMES = {"Attendance Register"}
+EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
 
 
 # ---------------------------------------------------------------------------
@@ -82,9 +90,17 @@ def _resolve_area_names(db, area_id: str | None) -> SevaAreaSummary:
 
 
 def _get_active_seva_for_sevadar(
-    db, sevadar_id: str, category_id: str | None = None
+    db,
+    sevadar_id: str,
+    category_id: str | None = None,
+    exclude_event_type_ids: set[str] | None = None,
 ) -> tuple[str | None, str | None]:
-    """Return (seva_area_id, category_root_id) for the sevadar's most recent active seva."""
+    """Return (seva_area_id, category_root_id) for the sevadar's most recent active seva.
+
+    Skips administrative/non-operational seva (Attendance Register, Master Tour)
+    so the resolved "current area" reflects real ongoing seva.
+    """
+    exclude_event_type_ids = exclude_event_type_ids or set()
     stmt = (
         select(Seva)
         .where(Seva.sevadar_id == sevadar_id, Seva.status == SevaStatus.ACTIVE)
@@ -96,11 +112,15 @@ def _get_active_seva_for_sevadar(
 
     for seva in sevas:
         area_id = seva.seva_area_id
-        # Walk up to find root category
         node = db.get(SevaArea, area_id)
         if node is None:
             continue
-        # Walk to root
+        # Filter out administrative / master-tour noise
+        if node.name in EXCLUDED_AREA_NAMES:
+            continue
+        if node.event_type_id in exclude_event_type_ids:
+            continue
+        # Walk up to find root category
         current = node
         while current.parent_id is not None:
             current = db.get(SevaArea, current.parent_id)
@@ -136,6 +156,14 @@ def list_sevadars(
     Supports filtering by centre_id, category (root seva area name), sevadar status,
     and a free-text search on member name.
     """
+    # Event types to exclude from "current area" resolution (Master Tour)
+    exclude_event_type_ids = {
+        et.id
+        for et in db.exec(
+            select(EventType).where(EventType.code.in_(EXCLUDED_EVENT_TYPE_CODES))
+        ).all()
+    }
+
     # Resolve category to its root SevaArea id if provided
     category_root_id: str | None = None
     category_leaf_ids: set[str] | None = None
@@ -218,8 +246,10 @@ def list_sevadars(
         except ValueError:
             gender = None
 
-        # Get active seva area
-        area_id, _ = _get_active_seva_for_sevadar(db, sd.id, category_root_id)
+        # Get active seva area (skipping Attendance Register / Master Tour)
+        area_id, _ = _get_active_seva_for_sevadar(
+            db, sd.id, category_root_id, exclude_event_type_ids
+        )
         current_seva = _resolve_area_names(db, area_id) if area_id else None
 
         items.append(
