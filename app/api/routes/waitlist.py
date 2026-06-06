@@ -1,12 +1,15 @@
 """Waitlist endpoints.
 
-GET  /waitlist       — list waitlist entries enriched with member name/gender
-POST /waitlist       — add a member to a waitlist
-GET  /waitlist/{id}  — get a single waitlist entry with restrictions and contact attempts
+GET   /waitlist                       — list waitlist entries enriched with member name/gender
+POST  /waitlist                       — add a member to a waitlist
+GET   /waitlist/{id}                  — enriched waitlist detail (member, caller, contact log)
+PATCH /waitlist/{id}                  — update assigned caller / status
+POST  /waitlist/{id}/contact-attempts — log a contact attempt (Call/SMS/Email/In person)
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -14,9 +17,12 @@ from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.models.member import GenderEnum, Member
+from app.models.member import GenderEnum
 from app.models.waitlist import (
+    ContactMethod,
+    ContactOutcome,
     TransportMode,
+    WaitlistContactAttempt,
     WaitlistEntry,
     WaitlistEntryCreate,
     WaitlistEntryRead,
@@ -27,7 +33,7 @@ router = APIRouter(prefix="/waitlist", tags=["waitlist"])
 
 
 # ---------------------------------------------------------------------------
-# Response schema
+# Response schemas
 # ---------------------------------------------------------------------------
 
 
@@ -46,6 +52,165 @@ class WaitlistListItem(SQLModel):
     original_waitlisted_at: str
     is_available: Optional[bool]
     notes: Optional[str]
+
+
+class CallerRef(SQLModel):
+    id: str
+    name: str
+
+
+class ContactAttemptRead(SQLModel):
+    id: str
+    method: Optional[ContactMethod]
+    outcome: Optional[ContactOutcome]
+    notes: Optional[str]
+    attempted_at: str  # ISO
+    by_name: Optional[str]
+
+
+class WaitlistDetail(SQLModel):
+    # waitlist fields
+    id: str
+    member_id: str
+    position: int
+    status: WaitlistStatus
+    wednesday_available: Optional[bool]
+    transport_mode: Optional[TransportMode]
+    has_family_dependent: Optional[bool]
+    family_arrangement: Optional[str]
+    original_waitlisted_at: str  # ISO
+    is_available: Optional[bool]
+    notes: Optional[str]
+    # member projection
+    first_name: Optional[str]
+    last_name: Optional[str]
+    gender: Optional[GenderEnum]
+    mobile: Optional[str]
+    email: Optional[str]
+    suburb: Optional[str]
+    is_sevadar: bool
+    sevadar_id: Optional[str]
+    # assigned caller
+    assigned_caller: Optional[CallerRef]
+    # contact log (newest first)
+    contact_attempts: list[ContactAttemptRead]
+
+
+# ---------------------------------------------------------------------------
+# Body schemas
+# ---------------------------------------------------------------------------
+
+
+class ContactAttemptCreate(SQLModel):
+    method: ContactMethod
+    notes: Optional[str] = None
+    outcome: Optional[str] = None
+
+
+class WaitlistEntryUpdate(SQLModel):
+    assigned_caller_id: Optional[str] = None
+    status: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _user_name(db, user_id: Optional[str]) -> Optional[str]:
+    """Resolve a user id to a display name (first+last, falling back to email)."""
+    if not user_id:
+        return None
+    row = db.execute(
+        text("SELECT first_name, last_name, email FROM user WHERE id = :uid"),
+        {"uid": user_id},
+    ).first()
+    if row is None:
+        return None
+    first, last, email = row
+    name = " ".join(p for p in (first, last) if p).strip()
+    return name or email
+
+
+def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
+    """Assemble the enriched WaitlistDetail for a single entry."""
+    # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
+    mrow = db.execute(
+        text("SELECT first_name, last_name, gender, mobile, email FROM member WHERE id = :mid"),
+        {"mid": entry.member_id},
+    ).first()
+    first_name = last_name = gender_raw = mobile = email = None
+    if mrow is not None:
+        first_name, last_name, gender_raw, mobile, email = mrow
+
+    try:
+        gender = GenderEnum(gender_raw) if gender_raw else None
+    except ValueError:
+        gender = None
+
+    sub_row = db.execute(
+        text(
+            "SELECT suburb FROM member_address "
+            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+        ),
+        {"mid": entry.member_id},
+    ).first()
+    suburb = sub_row[0] if sub_row else None
+
+    sev_row = db.execute(
+        text("SELECT id FROM sevadar WHERE member_id = :mid LIMIT 1"),
+        {"mid": entry.member_id},
+    ).first()
+    sevadar_id = sev_row[0] if sev_row else None
+
+    # Assigned caller
+    assigned_caller: Optional[CallerRef] = None
+    if entry.assigned_caller_id:
+        cname = _user_name(db, entry.assigned_caller_id)
+        if cname is not None:
+            assigned_caller = CallerRef(id=entry.assigned_caller_id, name=cname)
+
+    # Contact attempts, newest first
+    attempts = db.exec(
+        select(WaitlistContactAttempt)
+        .where(WaitlistContactAttempt.waitlist_entry_id == entry.id)
+        .order_by(WaitlistContactAttempt.attempted_at.desc())
+    ).all()
+    attempt_items = [
+        ContactAttemptRead(
+            id=a.id,
+            method=a.method,
+            outcome=a.outcome,
+            notes=a.notes,
+            attempted_at=a.attempted_at.isoformat(),
+            by_name=_user_name(db, a.attempted_by),
+        )
+        for a in attempts
+    ]
+
+    return WaitlistDetail(
+        id=entry.id,
+        member_id=entry.member_id,
+        position=entry.position,
+        status=entry.status,
+        wednesday_available=entry.wednesday_available,
+        transport_mode=entry.transport_mode,
+        has_family_dependent=entry.has_family_dependent,
+        family_arrangement=entry.family_arrangement,
+        original_waitlisted_at=entry.original_waitlisted_at.isoformat(),
+        is_available=entry.is_available,
+        notes=entry.notes,
+        first_name=first_name,
+        last_name=last_name,
+        gender=gender,
+        mobile=mobile,
+        email=email,
+        suburb=suburb,
+        is_sevadar=sevadar_id is not None,
+        sevadar_id=sevadar_id,
+        assigned_caller=assigned_caller,
+        contact_attempts=attempt_items,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -133,11 +298,87 @@ def add_to_waitlist(
     return WaitlistEntryRead.model_validate(entry, from_attributes=True)
 
 
-@router.get("/{entry_id}", response_model=WaitlistEntryRead)
+@router.get("/{entry_id}", response_model=WaitlistDetail)
 def get_waitlist_entry(
     *, db: SessionDep, current_user: CurrentUser, entry_id: str
-) -> WaitlistEntryRead:
+) -> WaitlistDetail:
     entry = db.get(WaitlistEntry, entry_id)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
-    return WaitlistEntryRead.model_validate(entry, from_attributes=True)
+    return _build_detail(db, entry)
+
+
+@router.post(
+    "/{entry_id}/contact-attempts",
+    response_model=ContactAttemptRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def log_contact_attempt(
+    *, db: SessionDep, current_user: CurrentUser, entry_id: str, body: ContactAttemptCreate
+) -> ContactAttemptRead:
+    entry = db.get(WaitlistEntry, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+
+    outcome: Optional[ContactOutcome] = None
+    if body.outcome:
+        try:
+            outcome = ContactOutcome(body.outcome)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid outcome: {body.outcome}",
+            )
+
+    attempt = WaitlistContactAttempt(
+        waitlist_entry_id=entry.id,
+        attempted_at=datetime.utcnow(),
+        attempted_by=current_user.id,
+        method=body.method,
+        outcome=outcome,
+        notes=body.notes,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
+
+    return ContactAttemptRead(
+        id=attempt.id,
+        method=attempt.method,
+        outcome=attempt.outcome,
+        notes=attempt.notes,
+        attempted_at=attempt.attempted_at.isoformat(),
+        by_name=_user_name(db, attempt.attempted_by),
+    )
+
+
+@router.patch("/{entry_id}", response_model=WaitlistDetail)
+def update_waitlist_entry(
+    *, db: SessionDep, current_user: CurrentUser, entry_id: str, body: WaitlistEntryUpdate
+) -> WaitlistDetail:
+    entry = db.get(WaitlistEntry, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+
+    data = body.model_dump(exclude_unset=True)
+
+    if "assigned_caller_id" in data:
+        entry.assigned_caller_id = data["assigned_caller_id"]  # may be None to clear
+
+    if "status" in data and data["status"] is not None:
+        try:
+            entry.status = WaitlistStatus(data["status"])
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid status: {data['status']}",
+            )
+
+    entry.updated_by = current_user.id
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+
+    return _build_detail(db, entry)

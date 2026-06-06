@@ -7,11 +7,17 @@ GET  /users/{id}/roles  — list centre roles for a user
 """
 
 from fastapi import APIRouter, HTTPException, status
+from sqlmodel import SQLModel, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.models.user import RoleRead, UserRead
+from app.models.user import RoleRead, User, UserRead
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+class UserRef(SQLModel):
+    id: str
+    name: str
 
 
 @router.get("/me", response_model=UserRead)
@@ -19,9 +25,21 @@ def get_me(*, db: SessionDep, current_user: CurrentUser) -> UserRead:
     raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
 
 
-@router.get("", response_model=list[UserRead])
-def list_users(*, db: SessionDep, current_user: CurrentUser) -> list[UserRead]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+@router.get("", response_model=list[UserRef])
+def list_users(*, db: SessionDep, current_user: CurrentUser) -> list[UserRef]:
+    """Active users as {id, name} — for caller / assignee pickers.
+
+    name = first+last, falling back to email when no name is recorded.
+    """
+    users = db.exec(
+        select(User).where(User.is_active == True)  # noqa: E712
+    ).all()
+    refs: list[UserRef] = []
+    for u in users:
+        name = " ".join(p for p in (u.first_name, u.last_name) if p).strip()
+        refs.append(UserRef(id=u.id, name=name or u.email))
+    refs.sort(key=lambda r: r.name.lower())
+    return refs
 
 
 @router.get("/{user_id}/roles", response_model=list[RoleRead])

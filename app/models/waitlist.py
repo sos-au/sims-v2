@@ -33,6 +33,13 @@ class ContactOutcome(str, Enum):
     ACCEPTED = "ACCEPTED"
 
 
+class ContactMethod(str, Enum):
+    CALL = "CALL"
+    SMS = "SMS"
+    EMAIL = "EMAIL"
+    IN_PERSON = "IN_PERSON"
+
+
 # ---------------------------------------------------------------------------
 # WaitlistType
 # ---------------------------------------------------------------------------
@@ -129,7 +136,8 @@ class WaitlistContactAttempt(AuditBase, table=True):
     )
     attempted_at: datetime = Field(nullable=False)
     attempted_by: str = Field(foreign_key="user.id", max_length=36, nullable=False)
-    outcome: ContactOutcome = Field(nullable=False)
+    method: Optional[ContactMethod] = Field(default=None, nullable=True)
+    outcome: Optional[ContactOutcome] = Field(default=None, nullable=True)
     notes: Optional[str] = Field(default=None, nullable=True)
 
     # Relationships
