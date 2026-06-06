@@ -1,0 +1,130 @@
+/**
+ * TypeScript types mirroring the live SIMS backend (http://localhost:8000/api/v1).
+ * Verified against the running API on 2026-06-05.
+ */
+
+export type RotationAction = 'KEEP' | 'ROTATE' | 'NEW' | 'DISCONTINUE' | 'REMOVE_FROM_WAITLIST'
+export type ProposalStatus = 'DRAFT' | 'CONFIRMED'
+
+export interface Centre {
+  id: string
+  name: string
+  code: string
+  state: string
+  street_address?: string | null
+  suburb?: string | null
+  postcode?: string | null
+  is_active: boolean
+  notes?: string | null
+}
+
+export interface SevaAreaNode {
+  id: string
+  parent_id: string | null
+  event_type_id: string | null
+  name: string
+  code: string
+  depth: number
+  is_active: boolean
+  children: SevaAreaNode[]
+}
+
+export interface AreaRef {
+  category: string | null
+  area: string | null
+  sub_area: string | null
+}
+
+/** Aggregated lead-feedback summary attached to a proposal (list endpoint only). */
+export interface ProposalFeedback {
+  count: number
+  avg_rating: number | null
+  wants_to_continue: boolean | null
+  can_attend_wednesday: boolean | null
+  recommends_actions: RotationAction[]
+}
+
+export interface RotationProposal {
+  id: string
+  rotation_cycle_id: string
+  member_id: string
+  first_name: string | null
+  last_name: string | null
+  gender: string | null
+  since_year: number | null
+  current_area: AreaRef | null
+  proposed_area: AreaRef | null
+  current_seva_area_id: string | null
+  proposed_seva_area_id: string | null
+  current_seva_start_date: string | null
+  action: RotationAction
+  from_waitlist: boolean
+  discontinuation_reason: string | null
+  status: ProposalStatus
+  confirmed_at: string | null
+  comments: string | null
+  feedback: ProposalFeedback | null
+}
+
+export interface RotationCycle {
+  id: string
+  centre_id: string
+  category_area_id: string
+  name: string
+  cycle_year: number
+  status: string
+  opens_at: string | null
+  target_close_at: string | null
+  confirmed_at: string | null
+  notes: string | null
+  total_proposals: number
+  confirmed_proposals: number
+  by_action: Partial<Record<RotationAction, number>>
+}
+
+export interface Sevadar {
+  id: string
+  member_id: string
+  first_name: string | null
+  last_name: string | null
+  gender: string | null
+  status: string
+  centre_id: string
+  seva_continuous_start_date: string | null
+  current_seva: {
+    category: string | null
+    area: string | null
+    sub_area: string | null
+    seva_area_id: string | null
+  } | null
+}
+
+export interface SevadarListResponse {
+  total: number
+  items: Sevadar[]
+}
+
+export interface WaitlistEntry {
+  id: string
+  member_id: string
+  first_name: string | null
+  last_name: string | null
+  gender: string | null
+  centre_id: string
+  waitlist_type_id: string | null
+  position: number | null
+  status: string
+  wednesday_available: boolean | null
+  transport_mode: string | null
+  original_waitlisted_at: string | null
+  is_available: boolean | null
+  notes: string | null
+}
+
+/** Body for PUT /rotation/proposals/{id} — change the action or proposed area. */
+export interface ProposalUpdate {
+  action?: RotationAction
+  proposed_seva_area_id?: string | null
+  comments?: string | null
+  discontinuation_reason?: string | null
+}

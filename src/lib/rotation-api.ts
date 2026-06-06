@@ -1,0 +1,186 @@
+'use client'
+
+/**
+ * Rotation planner data layer — TanStack Query hooks against the live backend.
+ *
+ * Verified API semantics (2026-06-05):
+ *  - GET  /rotation/cycles?centre_id=        -> RotationCycle[]
+ *  - GET  /rotation/cycles/{id}              -> RotationCycle
+ *  - GET  /rotation/cycles/{id}/proposals    -> RotationProposal[]
+ *  - PUT  /rotation/proposals/{id}           -> change action / proposed_seva_area_id
+ *  - POST /rotation/proposals/{id}/finalise  -> TOGGLES status DRAFT <-> CONFIRMED
+ *  - POST /rotation/proposals/{id}/feedback  -> creates a lead-feedback row
+ *  - POST /rotation/cycles/{id}/confirm      -> 400 unless every proposal is CONFIRMED
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import api from '@/lib/api'
+import type {
+  ProposalUpdate,
+  RotationAction,
+  RotationCycle,
+  RotationProposal,
+} from '@/lib/api-types'
+
+export const rotationKeys = {
+  cycles: (centreId: string) => ['rotation', 'cycles', centreId] as const,
+  cycle: (cycleId: string) => ['rotation', 'cycle', cycleId] as const,
+  proposals: (cycleId: string) => ['rotation', 'proposals', cycleId] as const,
+}
+
+export function useRotationCycles(centreId: string | null) {
+  return useQuery({
+    queryKey: rotationKeys.cycles(centreId ?? ''),
+    enabled: !!centreId,
+    queryFn: async () => {
+      const { data } = await api.get<RotationCycle[]>('/api/v1/rotation/cycles', {
+        params: { centre_id: centreId },
+      })
+      return data
+    },
+  })
+}
+
+export function useRotationCycle(cycleId: string | null) {
+  return useQuery({
+    queryKey: rotationKeys.cycle(cycleId ?? ''),
+    enabled: !!cycleId,
+    queryFn: async () => {
+      const { data } = await api.get<RotationCycle>(`/api/v1/rotation/cycles/${cycleId}`)
+      return data
+    },
+  })
+}
+
+export function useProposals(cycleId: string | null) {
+  return useQuery({
+    queryKey: rotationKeys.proposals(cycleId ?? ''),
+    enabled: !!cycleId,
+    queryFn: async () => {
+      const { data } = await api.get<RotationProposal[]>(
+        `/api/v1/rotation/cycles/${cycleId}/proposals`,
+      )
+      return data
+    },
+  })
+}
+
+/**
+ * Change a proposal's action and/or proposed area. Optimistically patches the
+ * proposals cache so the board + summary counts update instantly, like the
+ * prototype. Rolls back on error.
+ */
+export function useUpdateProposal(cycleId: string) {
+  const qc = useQueryClient()
+  const key = rotationKeys.proposals(cycleId)
+  return useMutation({
+    mutationFn: async ({ id, body }: { id: string; body: ProposalUpdate }) => {
+      const { data } = await api.put<RotationProposal>(`/api/v1/rotation/proposals/${id}`, body)
+      return data
+    },
+    onMutate: async ({ id, body }) => {
+      await qc.cancelQueries({ queryKey: key })
+      const prev = qc.getQueryData<RotationProposal[]>(key)
+      qc.setQueryData<RotationProposal[]>(key, (old) =>
+        (old ?? []).map((p) => (p.id === id ? applyUpdate(p, body) : p)),
+      )
+      return { prev }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(key, ctx.prev)
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: key })
+      qc.invalidateQueries({ queryKey: rotationKeys.cycle(cycleId) })
+    },
+  })
+}
+
+/** Toggle a proposal's finalised state (status DRAFT <-> CONFIRMED). */
+export function useFinaliseProposal(cycleId: string) {
+  const qc = useQueryClient()
+  const key = rotationKeys.proposals(cycleId)
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data } = await api.post<RotationProposal>(
+        `/api/v1/rotation/proposals/${id}/finalise`,
+      )
+      return data
+    },
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: key })
+      const prev = qc.getQueryData<RotationProposal[]>(key)
+      qc.setQueryData<RotationProposal[]>(key, (old) =>
+        (old ?? []).map((p) =>
+          p.id === id ? { ...p, status: p.status === 'CONFIRMED' ? 'DRAFT' : 'CONFIRMED' } : p,
+        ),
+      )
+      return { prev }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(key, ctx.prev)
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: key })
+      qc.invalidateQueries({ queryKey: rotationKeys.cycle(cycleId) })
+    },
+  })
+}
+
+export interface FeedbackBody {
+  member_id: string
+  seva_area_id: string
+  submitted_at: string
+  attendance_rating?: number
+  punctuality_rating?: number
+  follows_instructions_rating?: number
+  responsible_rating?: number
+  team_player_rating?: number
+  takes_initiative_rating?: number
+  wants_to_continue?: boolean
+  can_attend_wednesday?: boolean
+  recommends_action?: RotationAction
+  comment?: string
+}
+
+export function useSubmitFeedback(cycleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, body }: { id: string; body: FeedbackBody }) => {
+      const { data } = await api.post(`/api/v1/rotation/proposals/${id}/feedback`, body)
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) })
+    },
+  })
+}
+
+export function useConfirmCycle(cycleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post(`/api/v1/rotation/cycles/${cycleId}/confirm`)
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: rotationKeys.cycle(cycleId) })
+      qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) })
+    },
+  })
+}
+
+function applyUpdate(p: RotationProposal, body: ProposalUpdate): RotationProposal {
+  const next = { ...p }
+  if (body.action !== undefined) next.action = body.action
+  if (body.proposed_seva_area_id !== undefined)
+    next.proposed_seva_area_id = body.proposed_seva_area_id
+  if (body.comments !== undefined) next.comments = body.comments
+  if (body.discontinuation_reason !== undefined)
+    next.discontinuation_reason = body.discontinuation_reason
+  // Discontinue clears the proposed area in the prototype's mental model.
+  if (next.action === 'DISCONTINUE') {
+    next.proposed_area = null
+    next.proposed_seva_area_id = null
+  }
+  return next
+}

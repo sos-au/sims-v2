@@ -1,20 +1,9 @@
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
 import { ClerkProvider } from '@clerk/nextjs'
 import { ReactQueryProvider } from '@/components/providers/react-query-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { DEV_NO_AUTH } from '@/lib/auth-config'
 import './globals.css'
-
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
-})
-
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-})
 
 export const metadata: Metadata = {
   title: 'SIMS — Seva Information Management System',
@@ -26,15 +15,12 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // Public Sans is loaded via the @import in globals.css; the base layer sets
+  // the paper background + ink foreground, so no bg override here.
   const tree = (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col bg-slate-50">
-        <ReactQueryProvider>
-          {children}
-        </ReactQueryProvider>
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full">
+        <ReactQueryProvider>{children}</ReactQueryProvider>
         <Toaster />
       </body>
     </html>

@@ -1,0 +1,427 @@
+'use client'
+
+/**
+ * Rotation board (kanban), table, and split views — faithful ports of the
+ * prototype's Kanban / TableView / SplitView. The ⋯ move menu and the table
+ * finalise checkbox call the live mutations; moving a card optimistically
+ * updates the summary counts.
+ */
+import * as React from 'react'
+import { Icon } from '@/components/icon'
+import { Avatar, Badge, GenderTag, RatingDots, ACTION_META, ACTION_ORDER, fullName } from '@/components/primitives'
+import { useFinaliseProposal, useUpdateProposal } from '@/lib/rotation-api'
+import type { RotationAction, RotationProposal } from '@/lib/api-types'
+
+const M = ACTION_META
+
+interface ViewProps {
+  proposals: RotationProposal[]
+  cycleId: string
+  onOpen: (p: RotationProposal) => void
+}
+
+/* ---------------- KANBAN ---------------- */
+export function Kanban({ proposals, cycleId, onOpen }: ViewProps) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, alignItems: 'start' }}>
+      {ACTION_ORDER.map((a) => {
+        const items = proposals.filter((p) => p.action === a)
+        return (
+          <div
+            key={a}
+            style={{ background: 'var(--paper-2)', borderRadius: 14, border: '1px solid var(--line)', minHeight: 200 }}
+          >
+            <div
+              className="row"
+              style={{
+                gap: 8,
+                padding: '12px 14px',
+                borderBottom: '2px solid ' + M[a].color,
+                position: 'sticky',
+                top: 0,
+                background: 'var(--paper-2)',
+                borderRadius: '14px 14px 0 0',
+                zIndex: 1,
+              }}
+            >
+              <span className="badge-dot" style={{ background: M[a].color, width: 9, height: 9 }} />
+              <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>{M[a].label}</span>
+              <span
+                className="tnum"
+                style={{
+                  marginLeft: 'auto',
+                  fontWeight: 700,
+                  fontSize: 13,
+                  color: 'var(--ink-mute)',
+                  background: 'var(--surface)',
+                  borderRadius: 20,
+                  padding: '1px 9px',
+                  border: '1px solid var(--line)',
+                }}
+              >
+                {items.length}
+              </span>
+            </div>
+            <div className="col" style={{ gap: 9, padding: 10 }}>
+              {items.map((p) => (
+                <KanbanCard key={p.id} p={p} cycleId={cycleId} onOpen={onOpen} />
+              ))}
+              {items.length === 0 && (
+                <div className="faint" style={{ fontSize: 12.5, textAlign: 'center', padding: '20px 0' }}>
+                  No sevadars
+                </div>
+              )}
+              {a === 'NEW' && (
+                <button className="chip" style={{ borderStyle: 'dashed', justifyContent: 'center', padding: '9px' }}>
+                  <Icon name="plus" /> Bring in from waitlist
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: string; onOpen: (p: RotationProposal) => void }) {
+  const [menu, setMenu] = React.useState(false)
+  const update = useUpdateProposal(cycleId)
+  const name = fullName(p.first_name, p.last_name)
+  const finalised = p.status === 'CONFIRMED'
+  const fb = p.feedback
+
+  const move = (a: RotationAction) => {
+    update.mutate({ id: p.id, body: { action: a } })
+    setMenu(false)
+  }
+
+  return (
+    <div
+      className="card"
+      style={{ padding: '11px 12px', boxShadow: 'var(--shadow-sm)', borderLeft: '3px solid ' + M[p.action].color, cursor: 'pointer', position: 'relative' }}
+      onClick={() => onOpen(p)}
+    >
+      <div className="row" style={{ gap: 9, marginBottom: 9 }}>
+        <Avatar name={name} size={30} />
+        <div className="grow" style={{ flex: 1, minWidth: 0 }}>
+          <div className="row" style={{ gap: 6, minWidth: 0 }}>
+            <span
+              style={{ fontWeight: 700, fontSize: 13, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+            >
+              {name}
+            </span>
+            <span style={{ flexShrink: 0 }}>
+              <GenderTag g={p.gender} />
+            </span>
+          </div>
+          <div className="faint" style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {p.since_year ? 'since ' + p.since_year : 'new'}
+            {p.from_waitlist && ' · from waitlist'}
+          </div>
+        </div>
+        <button
+          className="icon-btn"
+          style={{ width: 26, height: 26 }}
+          onClick={(e) => {
+            e.stopPropagation()
+            setMenu((m) => !m)
+          }}
+        >
+          <Icon name="dots" style={{ width: 16, height: 16 }} />
+        </button>
+        {menu && (
+          <>
+            <div style={{ position: 'fixed', inset: 0, zIndex: 4 }} onClick={(e) => { e.stopPropagation(); setMenu(false) }} />
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                right: 8,
+                top: 38,
+                zIndex: 5,
+                background: 'var(--surface)',
+                border: '1px solid var(--line-strong)',
+                borderRadius: 10,
+                boxShadow: 'var(--shadow-lg)',
+                padding: 5,
+                width: 160,
+              }}
+            >
+              <div className="faint" style={{ fontSize: 10.5, fontWeight: 700, padding: '4px 8px', textTransform: 'uppercase' }}>
+                Move to
+              </div>
+              {ACTION_ORDER.map((a) => (
+                <button
+                  key={a}
+                  className="nav-item"
+                  style={{ color: 'var(--ink)', padding: '7px 8px', fontSize: 13 }}
+                  onClick={() => move(a)}
+                >
+                  <span className="badge-dot" style={{ background: M[a].color, width: 8, height: 8 }} />
+                  {M[a].label}
+                  {p.action === a && (
+                    <span style={{ marginLeft: 'auto', color: 'var(--indigo)' }}>
+                      <Icon name="check" style={{ width: 14, height: 14 }} />
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* area transition */}
+      <div className="row" style={{ gap: 6, fontSize: 11.5, marginBottom: fb ? 9 : 0, flexWrap: 'wrap' }}>
+        {p.current_area?.area && (
+          <span className="chip" style={{ padding: '2px 7px', fontSize: 11, background: 'var(--surface-2)' }}>
+            {p.current_area.area}
+          </span>
+        )}
+        {p.action === 'ROTATE' && p.proposed_area?.area && (
+          <>
+            <Icon name="arrowRight" style={{ width: 13, height: 13, color: M.ROTATE.color }} />
+            <span
+              className="chip"
+              style={{ padding: '2px 7px', fontSize: 11, background: M.ROTATE.tint, borderColor: M.ROTATE.line, color: 'oklch(0.42 0.1 55)' }}
+            >
+              {p.proposed_area.area}
+            </span>
+          </>
+        )}
+        {p.action === 'NEW' && p.proposed_area?.area && (
+          <span
+            className="chip"
+            style={{ padding: '2px 7px', fontSize: 11, background: M.NEW.tint, borderColor: M.NEW.line, color: 'oklch(0.38 0.09 158)' }}
+          >
+            → {p.proposed_area.area}
+          </span>
+        )}
+      </div>
+
+      {/* feedback footer */}
+      {fb && fb.count > 0 ? (
+        <div className="row" style={{ gap: 8, paddingTop: 8, borderTop: '1px solid var(--line-soft)' }}>
+          {fb.avg_rating != null && <RatingDots value={Math.round(fb.avg_rating)} />}
+          <span className="tnum" style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-soft)' }}>
+            {fb.avg_rating != null ? fb.avg_rating.toFixed(1) : '—'}
+          </span>
+          {fb.can_attend_wednesday && (
+            <span title="Available Wednesday" className="badge gray" style={{ padding: '1px 6px', fontSize: 10.5 }}>
+              Wed
+            </span>
+          )}
+          <span style={{ marginLeft: 'auto' }}>
+            {finalised ? (
+              <span style={{ color: 'var(--ok)' }} title="Finalised">
+                <Icon name="checkCircle" style={{ width: 16, height: 16 }} />
+              </span>
+            ) : (
+              <span className="faint" title="Open">
+                <Icon name="clock" style={{ width: 15, height: 15 }} />
+              </span>
+            )}
+          </span>
+        </div>
+      ) : (
+        <div className="row" style={{ gap: 6, paddingTop: 8, borderTop: '1px solid var(--line-soft)' }}>
+          <span className="faint" style={{ fontSize: 11.5 }}>
+            Awaiting lead feedback
+          </span>
+          <span style={{ marginLeft: 'auto' }}>
+            {finalised ? (
+              <span style={{ color: 'var(--ok)' }}>
+                <Icon name="checkCircle" style={{ width: 16, height: 16 }} />
+              </span>
+            ) : null}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- TABLE ---------------- */
+export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
+  const finalise = useFinaliseProposal(cycleId)
+  return (
+    <div className="card" style={{ overflow: 'hidden' }}>
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th>Sevadar</th>
+            <th>Current area</th>
+            <th>Proposed</th>
+            <th>New area</th>
+            <th>Lead feedback</th>
+            <th>Continue?</th>
+            <th style={{ textAlign: 'center' }}>Final</th>
+          </tr>
+        </thead>
+        <tbody>
+          {proposals.map((p) => {
+            const name = fullName(p.first_name, p.last_name)
+            const fb = p.feedback
+            const finalised = p.status === 'CONFIRMED'
+            return (
+              <tr key={p.id} onClick={() => onOpen(p)}>
+                <td>
+                  <div className="row" style={{ gap: 9 }}>
+                    <Avatar name={name} size={30} />
+                    <div>
+                      <div className="row" style={{ gap: 6 }}>
+                        <b style={{ color: 'var(--ink)' }}>{name}</b>
+                        <GenderTag g={p.gender} />
+                      </div>
+                      <div className="faint" style={{ fontSize: 11.5 }}>
+                        {p.since_year ? 'since ' + p.since_year : 'new'}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td>{p.current_area?.area ?? <span className="faint">—</span>}</td>
+                <td>
+                  <Badge kind={M[p.action].cls}>
+                    <span className="badge-dot" style={{ background: M[p.action].color }} />
+                    {M[p.action].label}
+                  </Badge>
+                </td>
+                <td>{p.proposed_area?.area ?? <span className="faint">—</span>}</td>
+                <td>
+                  {fb && fb.count > 0 && fb.avg_rating != null ? (
+                    <div className="row" style={{ gap: 7 }}>
+                      <RatingDots value={Math.round(fb.avg_rating)} />
+                      <span className="tnum faint" style={{ fontSize: 12 }}>
+                        {fb.avg_rating.toFixed(1)}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="faint" style={{ fontSize: 12.5 }}>
+                      Awaiting
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {fb && fb.wants_to_continue != null ? (
+                    fb.wants_to_continue ? (
+                      <Badge kind="ok">Yes</Badge>
+                    ) : (
+                      <Badge kind="danger">No</Badge>
+                    )
+                  ) : (
+                    <span className="faint">—</span>
+                  )}
+                </td>
+                <td style={{ textAlign: 'center' }}>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      finalise.mutate(p.id)
+                    }}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                  >
+                    <span style={{ color: finalised ? 'var(--ok)' : 'var(--line-strong)' }}>
+                      <Icon name="checkCircle" style={{ width: 20, height: 20 }} />
+                    </span>
+                  </button>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/* ---------------- SPLIT ---------------- */
+export function SplitView({
+  proposals,
+  cycleId,
+  onOpen,
+  areaNames,
+}: ViewProps & { areaNames: string[] }) {
+  return (
+    <div className="card" style={{ overflow: 'hidden' }}>
+      <div
+        className="row"
+        style={{
+          background: 'var(--surface-2)',
+          borderBottom: '1px solid var(--line)',
+          fontWeight: 700,
+          fontSize: 12,
+          textTransform: 'uppercase',
+          letterSpacing: '.5px',
+          color: 'var(--ink-mute)',
+        }}
+      >
+        <div style={{ flex: 1, padding: '12px 18px' }}>Current team</div>
+        <div style={{ width: 1, background: 'var(--line)' }} />
+        <div style={{ flex: 1, padding: '12px 18px' }}>New team (proposed)</div>
+      </div>
+      {areaNames.map((ar) => {
+        const cur = proposals.filter((p) => p.current_area?.area === ar)
+        const next = proposals.filter((p) => p.proposed_area?.area === ar && p.action !== 'DISCONTINUE')
+        if (!cur.length && !next.length) return null
+        return (
+          <div key={ar} style={{ borderBottom: '1px solid var(--line)' }}>
+            <div style={{ padding: '8px 18px', background: 'var(--indigo-tint2)', fontWeight: 700, fontSize: 12.5, color: 'var(--indigo-700)' }}>
+              {ar} ·{' '}
+              <span className="faint">
+                {cur.length} → {next.length}
+              </span>
+            </div>
+            <div className="row" style={{ alignItems: 'stretch' }}>
+              <div style={{ flex: 1, padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {cur.map((p) => (
+                  <MiniCard key={p.id} p={p} onOpen={onOpen} side="cur" />
+                ))}
+                {!cur.length && <div className="faint" style={{ fontSize: 12, padding: 8 }}>—</div>}
+              </div>
+              <div style={{ width: 1, background: 'var(--line)' }} />
+              <div style={{ flex: 1, padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {next.map((p) => (
+                  <MiniCard key={p.id} p={p} onOpen={onOpen} side="new" />
+                ))}
+                {!next.length && <div className="faint" style={{ fontSize: 12, padding: 8 }}>—</div>}
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function MiniCard({ p, onOpen, side }: { p: RotationProposal; onOpen: (p: RotationProposal) => void; side: 'cur' | 'new' }) {
+  const name = fullName(p.first_name, p.last_name)
+  const show =
+    side === 'new'
+      ? p.action === 'NEW' || p.action === 'ROTATE'
+      : p.action === 'ROTATE' || p.action === 'DISCONTINUE'
+  return (
+    <div
+      onClick={() => onOpen(p)}
+      className="row"
+      style={{
+        gap: 8,
+        padding: '7px 9px',
+        borderRadius: 9,
+        background: 'var(--surface)',
+        border: '1px solid var(--line)',
+        borderLeft: '3px solid ' + M[p.action].color,
+        cursor: 'pointer',
+      }}
+    >
+      <Avatar name={name} size={26} />
+      <span
+        className="grow"
+        style={{ flex: 1, fontWeight: 600, fontSize: 12.5, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+      >
+        {name}
+      </span>
+      {show && <Badge kind={M[p.action].cls}>{M[p.action].label}</Badge>}
+    </div>
+  )
+}
