@@ -81,6 +81,7 @@ class SevadarDetail(SQLModel):
     verified: bool = False
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
+    availability: list[str] = []  # weekdays, e.g. ["WED", "SAT", "SUN"]
 
 
 # ---------------------------------------------------------------------------
@@ -364,6 +365,12 @@ def get_sevadar(
     )
     current_seva = _resolve_area_names(db, area_id) if area_id else None
 
+    avail_rows = db.execute(
+        text("SELECT weekday FROM sevadar_availability WHERE sevadar_id = :sid"),
+        {"sid": sd.id},
+    ).all()
+    availability = [r[0] for r in avail_rows]
+
     return SevadarDetail(
         id=sd.id,
         member_id=sd.member_id,
@@ -388,4 +395,5 @@ def get_sevadar(
             else None
         ),
         current_seva=current_seva,
+        availability=availability,
     )
