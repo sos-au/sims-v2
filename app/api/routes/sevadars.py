@@ -138,7 +138,7 @@ def _resolve_area_names(db, area_id: str | None) -> SevaAreaSummary:
 def _get_active_seva_for_sevadar(
     db,
     sevadar_id: str,
-    category_id: str | None = None,
+    category_root_ids: set[str] | None = None,
     exclude_event_type_ids: set[str] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
     """Return (seva_area_id, category_root_id, role) for the sevadar's most recent active seva.
@@ -174,7 +174,7 @@ def _get_active_seva_for_sevadar(
                 break
         root_id = current.id if current else None
 
-        if category_id is None or root_id == category_id:
+        if category_root_ids is None or root_id in category_root_ids:
             return area_id, root_id, seva.role.value
 
     return None, None, None
@@ -317,23 +317,23 @@ def list_sevadars(
         ).all()
     }
 
-    # Resolve category to its root SevaArea id if provided
-    category_root_id: str | None = None
+    # Resolve category to ALL its root SevaArea ids (a category name can have
+    # one node per event type, e.g. Administration under Regular Seva AND Master
+    # Tour) so filtering aggregates across every matching node.
+    category_root_ids: set[str] | None = None
     category_leaf_ids: set[str] | None = None
 
     if category is not None:
-        root = db.exec(
-            select(SevaArea).where(SevaArea.name == category, SevaArea.depth == 0)
-        ).first()
-        if root is None:
+        roots = db.exec(
+            select(SevaArea.id).where(SevaArea.name == category, SevaArea.depth == 0)
+        ).all()
+        if not roots:
             return SevadarListResponse(total=0, items=[])
-        category_root_id = root.id
-        # Gather all leaf ids under this category for filtering
-        area_ids = [
-            r for r in db.exec(
-                select(SevaArea.id).where(SevaArea.parent_id == category_root_id)
-            ).all()
-        ]
+        category_root_ids = set(roots)
+        # Gather all leaf ids under any matching root (depth1 areas + depth2 leaves)
+        area_ids = db.exec(
+            select(SevaArea.id).where(SevaArea.parent_id.in_(list(category_root_ids)))
+        ).all()
         leaf_ids_list = db.exec(
             select(SevaArea.id).where(SevaArea.parent_id.in_(area_ids))
         ).all() if area_ids else []
@@ -404,7 +404,7 @@ def list_sevadars(
 
         # Get active seva area (skipping Attendance Register / Master Tour)
         area_id, _, role = _get_active_seva_for_sevadar(
-            db, sd.id, category_root_id, exclude_event_type_ids
+            db, sd.id, category_root_ids, exclude_event_type_ids
         )
         current_seva = _resolve_area_names(db, area_id) if area_id else None
 
