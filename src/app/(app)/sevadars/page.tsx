@@ -14,7 +14,7 @@ import { Pagination } from '@/components/pagination'
 import { useSevadars } from '@/lib/people-api'
 import type { Sevadar } from '@/lib/api-types'
 
-const CATEGORIES = ['All', 'Satsang', 'Property', 'Tour', 'Administration']
+const CATEGORIES = ['All', 'Satsang', 'Property', 'Administration', 'Master Tour', 'Spiritual', 'National']
 const STATUSES = ['All', 'ACTIVE', 'INACTIVE', 'BLOCKED', 'PENDING']
 const STATUS_LABEL: Record<string, string> = {
   All: 'All',
