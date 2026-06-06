@@ -11,9 +11,8 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
-import { useCentre } from '@/components/centre-context'
-import { useSevadars } from '@/lib/people-api'
-import type { Sevadar } from '@/lib/api-types'
+import { useSevadar } from '@/lib/people-api'
+import type { SevadarDetail } from '@/lib/api-types'
 
 const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
@@ -33,11 +32,8 @@ function statusBadge(s: string) {
 
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>()
-  const { centre, centreId } = useCentre()
-  const { data } = useSevadars({ centreId })
+  const { data: s, isLoading, isError } = useSevadar(params.sevadarId)
   const [tab, setTab] = React.useState<Tab>('Overview')
-
-  const s = data?.items.find((x) => x.id === params.sevadarId)
 
   if (!s) {
     return (
@@ -48,12 +44,15 @@ export default function SevadarProfilePage() {
           </Link>
         </div>
         <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
-          <span className="faint">Loading sevadar… (or not found in {centre?.name})</span>
+          <span className="faint">
+            {isError ? 'Sevadar not found.' : isLoading ? 'Loading sevadar…' : 'Sevadar not found.'}
+          </span>
         </div>
       </div>
     )
   }
 
+  const centreName = s.centre_name ?? ''
   const name = fullName(s.first_name, s.last_name)
   const since = s.seva_continuous_start_date
     ? new Date(s.seva_continuous_start_date).getFullYear()
@@ -135,11 +134,11 @@ export default function SevadarProfilePage() {
 
       {/* body */}
       <div className="fade-in" key={tab}>
-        {tab === 'Overview' && <Overview s={s} centreName={centre?.name ?? ''} />}
+        {tab === 'Overview' && <Overview s={s} centreName={centreName} />}
         {tab === 'Skills & Certs' && <SkillsCerts />}
         {tab === 'Availability' && <Availability />}
         {tab === 'Seva history' && <SevaHistory s={s} />}
-        {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centre?.name ?? ''} />}
+        {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centreName} />}
       </div>
     </div>
   )
@@ -182,18 +181,20 @@ function Row({ label, value, icon }: { label: string; value: React.ReactNode; ic
   )
 }
 
-function Overview({ s, centreName }: { s: Sevadar; centreName: string }) {
+function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
       <div>
         <Section title="Personal details">
           <Row label="Full name" value={fullName(s.first_name, s.last_name)} icon="user" />
           <Row label="Gender" value={s.gender ?? '—'} />
+          <Row label="Mobile" value={s.mobile ?? '—'} icon="phone" />
+          <Row label="Email" value={s.email ?? '—'} icon="mail" />
           <Row label="Status" value={STATUS_LABEL[s.status] ?? s.status} />
-          <Row label="Centre" value={centreName} icon="mapPin" />
+          <Row label="Centre" value={centreName || '—'} icon="mapPin" />
           <Row
             label="Current seva"
-            value={s.current_seva ? `${s.current_seva.area}` : 'None'}
+            value={s.current_seva?.area ? s.current_seva.area : 'None'}
           />
         </Section>
       </div>
@@ -290,7 +291,7 @@ function Availability() {
   )
 }
 
-function SevaHistory({ s }: { s: Sevadar }) {
+function SevaHistory({ s }: { s: SevadarDetail }) {
   const hist = [
     {
       year: s.seva_continuous_start_date
@@ -333,7 +334,7 @@ function SevaHistory({ s }: { s: Sevadar }) {
   )
 }
 
-function IdQr({ s, name, centreName }: { s: Sevadar; name: string; centreName: string }) {
+function IdQr({ s, name, centreName }: { s: SevadarDetail; name: string; centreName: string }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
       <Section title="ID Card">

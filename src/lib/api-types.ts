@@ -104,6 +104,19 @@ export interface SevadarListResponse {
   items: Sevadar[]
 }
 
+/** GET /sevadars/{id} — enriched, fetched by ID (not centre-scoped). */
+export interface SevadarDetail extends Sevadar {
+  mobile: string | null
+  email: string | null
+  centre_name: string | null
+  birth_year: number | null
+  year_initiated: number | null
+  is_initiated: boolean
+  current_occupation: string | null
+  induction_completed: boolean
+  verified: boolean
+}
+
 export interface WaitlistEntry {
   id: string
   member_id: string

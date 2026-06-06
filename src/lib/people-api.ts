@@ -8,7 +8,7 @@
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api'
 import { useCentre } from '@/components/centre-context'
-import type { SevadarListResponse, WaitlistEntry } from '@/lib/api-types'
+import type { SevadarDetail, SevadarListResponse, WaitlistEntry } from '@/lib/api-types'
 
 export function useSevadars(params: {
   centreId: string | null
@@ -27,6 +27,18 @@ export function useSevadars(params: {
           ...(search ? { search } : {}),
         },
       })
+      return data
+    },
+  })
+}
+
+/** Fetch one sevadar by ID — enriched, NOT centre-scoped, so a profile always loads. */
+export function useSevadar(sevadarId: string | undefined) {
+  return useQuery({
+    queryKey: ['sevadar', sevadarId],
+    enabled: !!sevadarId,
+    queryFn: async () => {
+      const { data } = await api.get<SevadarDetail>(`/api/v1/sevadars/${sevadarId}`)
       return data
     },
   })
