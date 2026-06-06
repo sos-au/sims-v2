@@ -1,0 +1,25 @@
+"""Central API router — mounts all feature routers under /api/v1."""
+
+from fastapi import APIRouter
+
+from app.api.routes import (
+    centres,
+    members,
+    rotation,
+    seva,
+    seva_areas,
+    sevadars,
+    users,
+    waitlist,
+)
+
+api_router = APIRouter(prefix="/api/v1")
+
+api_router.include_router(centres.router)
+api_router.include_router(members.router)
+api_router.include_router(sevadars.router)
+api_router.include_router(seva_areas.router)
+api_router.include_router(seva.router)
+api_router.include_router(users.router)
+api_router.include_router(waitlist.router)
+api_router.include_router(rotation.router)

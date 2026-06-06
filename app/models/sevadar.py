@@ -1,0 +1,80 @@
+"""Sevadar model — a Member who performs seva."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from enum import Enum
+from typing import Optional
+
+from sqlmodel import Field, Relationship, SQLModel
+
+from app.models.base import AuditBase
+
+
+class SevdarStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+    BLOCKED = "BLOCKED"
+    PENDING = "PENDING"
+
+
+class Sevadar(AuditBase, table=True):
+    __tablename__ = "sevadar"
+
+    member_id: str = Field(
+        foreign_key="member.id", max_length=36, unique=True, nullable=False, index=True
+    )
+    status: SevdarStatus = Field(default=SevdarStatus.PENDING, nullable=False)
+    birth_year: Optional[int] = Field(default=None, nullable=True)
+    year_initiated: Optional[int] = Field(default=None, nullable=True)
+    is_initiated: bool = Field(default=False, nullable=False)
+    current_occupation: Optional[str] = Field(default=None, max_length=100)
+    previous_occupation: Optional[str] = Field(default=None, max_length=100)
+    relevant_experience_yrs: Optional[Decimal] = Field(default=None, nullable=True)
+    induction_completed: bool = Field(default=False, nullable=False)
+    qr_code: Optional[str] = Field(default=None, max_length=64, unique=True, nullable=True)
+    general_comments: Optional[str] = Field(default=None, nullable=True)
+    seva_continuous_start_date: Optional[date] = Field(default=None, nullable=True)
+    verified: bool = Field(default=False, nullable=False)
+    last_verified_at: Optional[date] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+
+    # Relationships
+    member: Optional["Member"] = Relationship(back_populates="sevadar")  # noqa: F821
+    seva_assignments: list["Seva"] = Relationship(back_populates="sevadar")  # noqa: F821
+
+
+# ---------------------------------------------------------------------------
+# API schemas
+# ---------------------------------------------------------------------------
+
+
+class SevdarCreate(SQLModel):
+    member_id: str
+    status: SevdarStatus = SevdarStatus.PENDING
+    birth_year: Optional[int] = None
+    year_initiated: Optional[int] = None
+    is_initiated: bool = False
+    current_occupation: Optional[str] = None
+    previous_occupation: Optional[str] = None
+    relevant_experience_yrs: Optional[Decimal] = None
+    induction_completed: bool = False
+    general_comments: Optional[str] = None
+    seva_continuous_start_date: Optional[date] = None
+
+
+class SevdarRead(SQLModel):
+    id: str
+    member_id: str
+    status: SevdarStatus
+    birth_year: Optional[int]
+    year_initiated: Optional[int]
+    is_initiated: bool
+    current_occupation: Optional[str]
+    previous_occupation: Optional[str]
+    relevant_experience_yrs: Optional[Decimal]
+    induction_completed: bool
+    qr_code: Optional[str]
+    general_comments: Optional[str]
+    seva_continuous_start_date: Optional[date]
+    verified: bool
+    last_verified_at: Optional[date]
