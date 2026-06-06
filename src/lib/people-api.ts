@@ -5,10 +5,37 @@
  *  - GET /sevadars?centre_id=&category=&search=  -> { total, items: Sevadar[] }
  *  - GET /waitlist?centre_id=                     -> WaitlistEntry[]
  */
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 import { useCentre } from '@/components/centre-context'
 import type { SevadarDetail, SevadarListResponse, WaitlistEntry } from '@/lib/api-types'
+
+export interface SevadarUpdate {
+  first_name?: string | null
+  last_name?: string | null
+  gender?: string | null
+  mobile?: string | null
+  alt_phone?: string | null
+  email?: string | null
+  status?: string
+  birth_year?: number | null
+  current_occupation?: string | null
+  previous_occupation?: string | null
+}
+
+export function useUpdateSevadar(sevadarId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: SevadarUpdate) => {
+      const { data } = await api.patch<SevadarDetail>(`/api/v1/sevadars/${sevadarId}`, body)
+      return data
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(['sevadar', sevadarId], data)
+      qc.invalidateQueries({ queryKey: ['sevadars'] })
+    },
+  })
+}
 
 export function useSevadars(params: {
   centreId: string | null

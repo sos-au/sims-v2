@@ -106,12 +106,13 @@ export default function SevadarProfilePage() {
               <div className="row" style={{ gap: 8, marginTop: 14 }}>{statusBadge(s.status)}</div>
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button className="btn btn-sm" style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}>
+              <Link
+                className="btn btn-sm"
+                href={`/sevadars/${s.id}/edit`}
+                style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+              >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
-              </button>
-              <button className="btn btn-sm" style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}>
-                <Icon name="download" style={{ width: 15, height: 15 }} /> Export
-              </button>
+              </Link>
             </div>
           </div>
           <div className="tabs" style={{ borderBottom: 'none' }}>

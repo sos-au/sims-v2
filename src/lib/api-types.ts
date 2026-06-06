@@ -128,6 +128,7 @@ export interface SevaHistoryItem {
 
 export interface SevadarDetail extends Sevadar {
   mobile: string | null
+  alt_phone: string | null
   email: string | null
   centre_name: string | null
   birth_year: number | null
