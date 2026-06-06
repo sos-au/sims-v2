@@ -142,6 +142,47 @@ export interface SevadarDetail extends Sevadar {
   seva_history: SevaHistoryItem[]
 }
 
+// ---- Sangat (community members + households) ----
+export interface MemberListItem {
+  id: string
+  first_name: string | null
+  last_name: string | null
+  gender: string | null
+  mobile: string | null
+  status: string
+  suburb: string | null
+  is_sevadar: boolean
+  sevadar_id: string | null
+  seva_area: string | null
+  family_id: string | null
+  family_label: string | null
+  age: number | null
+}
+
+export interface MembersResponse {
+  total: number
+  items: MemberListItem[]
+}
+
+export interface FamilyMemberRef {
+  id: string
+  first_name: string | null
+  last_name: string | null
+  is_sevadar: boolean
+  relationship: string | null
+}
+
+export interface FamilyItem {
+  id: string
+  suburb: string | null
+  state: string | null
+  postcode: string | null
+  centre_id: string | null
+  member_count: number
+  sevadar_count: number
+  members: FamilyMemberRef[]
+}
+
 export interface WaitlistEntry {
   id: string
   member_id: string
