@@ -52,6 +52,9 @@ class WaitlistListItem(SQLModel):
     original_waitlisted_at: str
     is_available: Optional[bool]
     notes: Optional[str]
+    assigned_caller: Optional[str] = None
+    assigned_caller_id: Optional[str] = None
+    contact_count: int = 0
 
 
 class CallerRef(SQLModel):
@@ -265,6 +268,32 @@ def list_waitlist(
         for mrow in mrows:
             member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3])
 
+    # Batch the real contact-attempt counts (the "tries" shown in the list) so logging
+    # an attempt on the detail page is reflected here — not the stale legacy notes prefix.
+    entry_ids = [e.id for e in entries]
+    contact_counts: dict[str, int] = {}
+    caller_lookup: dict[str, str] = {}
+    if entry_ids:
+        eph = ",".join(f"'{eid}'" for eid in entry_ids)
+        crows = db.execute(
+            text(
+                f"SELECT waitlist_entry_id, COUNT(*) FROM waitlist_contact_attempt "
+                f"WHERE waitlist_entry_id IN ({eph}) GROUP BY waitlist_entry_id"
+            )
+        ).all()
+        for crow in crows:
+            contact_counts[crow[0]] = crow[1]
+
+        caller_ids = {e.assigned_caller_id for e in entries if e.assigned_caller_id}
+        if caller_ids:
+            cph = ",".join(f"'{cid}'" for cid in caller_ids)
+            urows = db.execute(
+                text(f"SELECT id, first_name, last_name, email FROM user WHERE id IN ({cph})")
+            ).all()
+            for urow in urows:
+                name = " ".join(p for p in (urow[1], urow[2]) if p).strip() or urow[3]
+                caller_lookup[urow[0]] = name
+
     items: list[WaitlistListItem] = []
     for entry in entries:
         minfo = member_lookup.get(entry.member_id, (None, None, None))
@@ -290,6 +319,9 @@ def list_waitlist(
                 original_waitlisted_at=entry.original_waitlisted_at.isoformat(),
                 is_available=entry.is_available,
                 notes=entry.notes,
+                assigned_caller=caller_lookup.get(entry.assigned_caller_id),
+                assigned_caller_id=entry.assigned_caller_id,
+                contact_count=contact_counts.get(entry.id, 0),
             )
         )
 
