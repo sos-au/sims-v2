@@ -57,6 +57,7 @@ export default function WaitlistPage() {
               <th style={{ width: 56 }}>#</th>
               <th>Member</th>
               <th>Wednesday</th>
+              <th>Available now</th>
               <th>Transport</th>
               <th>Caller</th>
               <th style={{ textAlign: 'center' }}>Contact</th>
@@ -66,14 +67,14 @@ export default function WaitlistPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">Loading waitlist…</span>
                 </td>
               </tr>
             )}
             {!isLoading && list.length === 0 && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">No one on the waitlist for this centre.</span>
                 </td>
               </tr>
@@ -123,6 +124,19 @@ export default function WaitlistPage() {
                   </td>
                   <td>
                     {w.wednesday_available ? (
+                      <Badge kind="ok">
+                        <Icon name="check" /> Yes
+                      </Badge>
+                    ) : (
+                      <Badge kind="gray">No</Badge>
+                    )}
+                  </td>
+                  <td>
+                    {w.is_available === null ? (
+                      <span className="faint" style={{ fontSize: 13 }}>
+                        —
+                      </span>
+                    ) : w.is_available ? (
                       <Badge kind="ok">
                         <Icon name="check" /> Yes
                       </Badge>
