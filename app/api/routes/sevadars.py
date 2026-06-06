@@ -50,6 +50,16 @@ class CertItem(SQLModel):
     status: str  # "VALID" | "EXPIRING" | "EXPIRED" | "NONE"
 
 
+class SevaHistoryItem(SQLModel):
+    category: Optional[str] = None
+    area: Optional[str] = None
+    sub_area: Optional[str] = None
+    role: Optional[str] = None
+    status: str  # ACTIVE | CLOSED | INACTIVE
+    start_date: Optional[str] = None  # ISO or null
+    end_date: Optional[str] = None
+
+
 class SevadarListItem(SQLModel):
     id: str
     member_id: str
@@ -92,6 +102,7 @@ class SevadarDetail(SQLModel):
     availability: list[str] = []  # weekdays, e.g. ["WED", "SAT", "SUN"]
     skills: list[str] = []  # skill names, sorted
     certificates: list[CertItem] = []
+    seva_history: list[SevaHistoryItem] = []
 
 
 # ---------------------------------------------------------------------------
@@ -243,6 +254,37 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             )
         )
     return result
+
+
+def _get_seva_history_for_sevadar(db, sevadar_id: str) -> list["SevaHistoryItem"]:
+    """All seva for the sevadar (active + past), newest first.
+
+    Excludes the Attendance Register admin artifact; everything else (including
+    closed/past seva and Pool) is real history worth showing.
+    """
+    sevas = db.exec(
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id)
+        .order_by(Seva.start_date.desc())
+    ).all()
+    items: list[SevaHistoryItem] = []
+    for seva in sevas:
+        node = db.get(SevaArea, seva.seva_area_id)
+        if node is not None and node.name in EXCLUDED_AREA_NAMES:
+            continue
+        area = _resolve_area_names(db, seva.seva_area_id)
+        items.append(
+            SevaHistoryItem(
+                category=area.category,
+                area=area.area,
+                sub_area=area.sub_area,
+                role=seva.role.value,
+                status=seva.status.value,
+                start_date=seva.start_date.isoformat() if seva.start_date else None,
+                end_date=seva.end_date.isoformat() if seva.end_date else None,
+            )
+        )
+    return items
 
 
 # ---------------------------------------------------------------------------
@@ -487,4 +529,5 @@ def get_sevadar(
         availability=availability,
         skills=skills,
         certificates=certificates,
+        seva_history=_get_seva_history_for_sevadar(db, sd.id),
     )
