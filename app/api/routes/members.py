@@ -1,12 +1,15 @@
-"""Member endpoints — sangat read views.
+"""Member endpoints — sangat read + write views.
 
-GET  /members            — paginated member list with sevadar and family enrichment
-GET  /members/{id}       — member detail including household
-GET  /families           — family list with member roster
+GET   /members            — paginated member list with sevadar and family enrichment
+POST  /members            — create a new sangat member (optionally with a primary address)
+GET   /members/{id}       — member detail including household
+PATCH /members/{id}       — update an existing member's contact / status fields
+GET   /families           — family list with member roster
 """
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from typing import Optional
 
@@ -16,6 +19,7 @@ from sqlmodel import SQLModel
 
 from app.api.deps import CurrentUser, SessionDep
 from app.models.centre import AustralianState
+from app.models.member import GenderEnum, Member, MemberStatus
 
 router = APIRouter(prefix="/members", tags=["members"])
 
@@ -71,6 +75,46 @@ class MemberDetail(SQLModel):
     family_label: Optional[str] = None
     age: Optional[int] = None
     household: list[HouseholdMember] = []
+
+
+class MemberUpdate(SQLModel):
+    """Editable fields on a sangat member (contact + status + suburb).
+
+    All optional — only fields present in the request are updated. Mirrors
+    SevadarUpdate in sevadars.py. Member columns are written via raw SQL (the
+    legacy mixed-case ``title`` enum breaks ORM Member loads); ``suburb`` maps
+    onto the member's primary member_address row.
+    """
+
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    status: Optional[str] = None
+    comments: Optional[str] = None
+    contact_preference: Optional[str] = None
+    suburb: Optional[str] = None
+
+
+class MemberCreate2(SQLModel):
+    """Create a brand-new sangat member (Add member form).
+
+    Named ``MemberCreate2`` to avoid clashing with ``MemberCreate`` in
+    app.models.member. Mirrors SevadarRegister in sevadars.py but without the
+    sevadar half — a plain member, optionally with a primary suburb.
+    """
+
+    centre_id: str
+    first_name: str
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    suburb: Optional[str] = None
+    comments: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -343,14 +387,12 @@ def list_members(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{member_id}", response_model=MemberDetail)
-def get_member(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    member_id: str,
-) -> MemberDetail:
-    """Get one member with full contact info and household."""
+def _build_member_detail(db, member_id: str) -> MemberDetail:
+    """Assemble the full MemberDetail (contact + sevadar + family + household).
+
+    Shared by GET /members/{id}, and reused by PATCH/POST so a write returns the
+    same enriched shape the read endpoint produces. Raises 404 if not found.
+    """
     exclude_et_ids = _get_exclude_et_ids(db)
     current_year = date.today().year
 
@@ -453,6 +495,179 @@ def get_member(
         age=age,
         household=household,
     )
+
+
+@router.get("/{member_id}", response_model=MemberDetail)
+def get_member(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    member_id: str,
+) -> MemberDetail:
+    """Get one member with full contact info and household."""
+    return _build_member_detail(db, member_id)
+
+
+# ---------------------------------------------------------------------------
+# POST /members
+# ---------------------------------------------------------------------------
+
+
+@router.post("", response_model=MemberDetail, status_code=status.HTTP_201_CREATED)
+def create_member(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    body: MemberCreate2,
+) -> MemberDetail:
+    """Create a new sangat member, optionally with a primary address suburb.
+
+    The Member row is created via ORM (a brand-new row is ORM-safe — only loads
+    of legacy rows with mixed-case ``title`` values break). If ``suburb`` is
+    given, a primary member_address is created alongside it.
+    """
+    member = Member(
+        centre_id=body.centre_id,
+        first_name=body.first_name,
+        last_name=body.last_name,
+        gender=body.gender,
+        mobile=body.mobile,
+        alt_phone=body.alt_phone,
+        email=body.email,
+        comments=body.comments,
+        status=MemberStatus.ACTIVE,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(member)
+    db.commit()
+    db.refresh(member)
+
+    suburb = (body.suburb or "").strip()
+    if suburb:
+        db.execute(
+            text(
+                "INSERT INTO member_address "
+                "(id, member_id, address_type, suburb, country, is_primary, "
+                " created_by, created_at, updated_by, updated_at) "
+                "VALUES (:id, :mid, 'HOME', :suburb, 'Australia', 1, "
+                " :uid, NOW(), :uid, NOW())"
+            ),
+            {
+                "id": str(uuid.uuid4()),
+                "mid": member.id,
+                "suburb": suburb,
+                "uid": current_user.id,
+            },
+        )
+        db.commit()
+
+    return _build_member_detail(db, member.id)
+
+
+# ---------------------------------------------------------------------------
+# PATCH /members/{id}
+# ---------------------------------------------------------------------------
+
+
+@router.patch("/{member_id}", response_model=MemberDetail)
+def update_member(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    member_id: str,
+    body: MemberUpdate,
+) -> MemberDetail:
+    """Update an existing member's contact / status fields (and suburb).
+
+    Member columns are written via raw SQL (mirrors sevadars.py — the legacy
+    mixed-case ``title`` enum breaks ORM Member loads). ``suburb`` updates the
+    member's primary member_address, inserting one if none exists.
+    """
+    # Ensure the member exists (raw SQL — avoid the title enum ORM issue)
+    exists = db.execute(
+        text("SELECT id FROM member WHERE id = :mid"), {"mid": member_id}
+    ).first()
+    if exists is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+
+    data = body.model_dump(exclude_unset=True)
+
+    # Validate status against MemberStatus before writing
+    if "status" in data and data["status"] is not None:
+        try:
+            data["status"] = MemberStatus(data["status"]).value
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid status: {data['status']}",
+            )
+
+    # Member columns — everything except suburb (which lives on member_address)
+    member_cols: dict[str, object] = {}
+    for k in (
+        "first_name",
+        "last_name",
+        "gender",
+        "mobile",
+        "alt_phone",
+        "email",
+        "status",
+        "comments",
+        "contact_preference",
+    ):
+        if k in data:
+            v = data[k]
+            member_cols[k] = v.value if hasattr(v, "value") else v
+
+    if member_cols:
+        member_cols["updated_by"] = current_user.id
+        sets = ", ".join(f"{c} = :{c}" for c in member_cols)
+        params = dict(member_cols)
+        params["mid"] = member_id
+        db.execute(
+            text(f"UPDATE member SET {sets}, updated_at = NOW() WHERE id = :mid"),
+            params,
+        )
+
+    # Suburb -> primary member_address (update if present, else insert)
+    if "suburb" in data:
+        suburb_val = data["suburb"]
+        addr_row = db.execute(
+            text(
+                "SELECT id FROM member_address "
+                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+            ),
+            {"mid": member_id},
+        ).first()
+        if addr_row is not None:
+            db.execute(
+                text(
+                    "UPDATE member_address SET suburb = :suburb, "
+                    "updated_by = :uid, updated_at = NOW() WHERE id = :aid"
+                ),
+                {"suburb": suburb_val, "uid": current_user.id, "aid": addr_row[0]},
+            )
+        else:
+            db.execute(
+                text(
+                    "INSERT INTO member_address "
+                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    " created_by, created_at, updated_by, updated_at) "
+                    "VALUES (:id, :mid, 'HOME', :suburb, 'Australia', 1, "
+                    " :uid, NOW(), :uid, NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "mid": member_id,
+                    "suburb": suburb_val,
+                    "uid": current_user.id,
+                },
+            )
+
+    db.commit()
+
+    return _build_member_detail(db, member_id)
 
 
 # ---------------------------------------------------------------------------
