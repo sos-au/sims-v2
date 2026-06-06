@@ -1,40 +1,559 @@
-"""Member endpoints.
+"""Member endpoints — sangat read views.
 
-GET  /members       — list members (filterable by centre_id, status)
-POST /members       — create a new member
-GET  /members/{id}  — get a single member with addresses
+GET  /members            — paginated member list with sevadar and family enrichment
+GET  /members/{id}       — member detail including household
+GET  /families           — family list with member roster
 """
 
+from __future__ import annotations
+
+from datetime import date
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import text
+from sqlmodel import SQLModel
 
 from app.api.deps import CurrentUser, SessionDep
-from app.models.member import MemberCreate, MemberRead
+from app.models.centre import AustralianState
 
 router = APIRouter(prefix="/members", tags=["members"])
 
+# ---------------------------------------------------------------------------
+# Response schemas
+# ---------------------------------------------------------------------------
 
-@router.get("", response_model=list[MemberRead])
+
+class MemberListItem(SQLModel):
+    id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    gender: Optional[str] = None          # "M" | "F" | "O" | "U" | null
+    mobile: Optional[str] = None
+    status: str
+    suburb: Optional[str] = None          # from primary member_address
+    is_sevadar: bool
+    sevadar_id: Optional[str] = None
+    seva_area: Optional[str] = None       # "Category · Area" for active non-noise seva
+    family_id: Optional[str] = None
+    family_label: Optional[str] = None   # "<LastName> family" or suburb fallback
+    age: Optional[int] = None            # current year - birth_year (sevadar only)
+
+
+class MemberListResponse(SQLModel):
+    total: int
+    items: list[MemberListItem]
+
+
+class HouseholdMember(SQLModel):
+    id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    is_sevadar: bool
+
+
+class MemberDetail(SQLModel):
+    id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    gender: Optional[str] = None
+    mobile: Optional[str] = None
+    email: Optional[str] = None
+    alt_phone: Optional[str] = None
+    status: str
+    suburb: Optional[str] = None
+    contact_preference: Optional[str] = None
+    comments: Optional[str] = None
+    is_sevadar: bool
+    sevadar_id: Optional[str] = None
+    seva_area: Optional[str] = None
+    family_id: Optional[str] = None
+    family_label: Optional[str] = None
+    age: Optional[int] = None
+    household: list[HouseholdMember] = []
+
+
+# ---------------------------------------------------------------------------
+# Families router (declared here; mounted via families_router below)
+# ---------------------------------------------------------------------------
+
+families_router = APIRouter(prefix="/families", tags=["families"])
+
+
+class FamilyMemberItem(SQLModel):
+    id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    is_sevadar: bool
+    relationship: Optional[str] = None
+
+
+class FamilyItem(SQLModel):
+    id: str
+    suburb: Optional[str] = None
+    state: Optional[AustralianState] = None
+    postcode: Optional[str] = None
+    centre_id: Optional[str] = None
+    member_count: int
+    sevadar_count: int
+    members: list[FamilyMemberItem] = []
+
+
+# ---------------------------------------------------------------------------
+# Internal helpers
+# ---------------------------------------------------------------------------
+
+# Seva noise exclusions (mirrors sevadars.py constants)
+_EXCLUDED_AREA_NAMES = {"Attendance Register"}
+_EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+
+
+def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> Optional[str]:
+    """Return "Category · Area" string for the sevadar's most recent active non-noise seva."""
+    rows = db.execute(
+        text(
+            "SELECT sv.seva_area_id "
+            "FROM seva sv "
+            "WHERE sv.sevadar_id = :sid AND sv.status = 'ACTIVE' "
+            "ORDER BY sv.start_date DESC"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+
+    for row in rows:
+        area_id = row[0]
+        if area_id is None:
+            continue
+
+        area_row = db.execute(
+            text("SELECT name, parent_id, depth, event_type_id FROM seva_area WHERE id = :aid"),
+            {"aid": area_id},
+        ).first()
+        if area_row is None:
+            continue
+
+        area_name, parent_id, depth, event_type_id = area_row
+
+        if area_name in _EXCLUDED_AREA_NAMES:
+            continue
+        if event_type_id in exclude_et_ids:
+            continue
+
+        # Resolve display label: walk up to get category / area names
+        if depth == 2:
+            # sub_area -> area -> category
+            parent = db.execute(
+                text("SELECT name, parent_id FROM seva_area WHERE id = :pid"),
+                {"pid": parent_id},
+            ).first()
+            if parent:
+                grandparent = db.execute(
+                    text("SELECT name FROM seva_area WHERE id = :gid"),
+                    {"gid": parent[1]},
+                ).first()
+                category = grandparent[0] if grandparent else None
+                area = parent[0]
+                return f"{category} · {area}" if category else area
+        elif depth == 1:
+            parent = db.execute(
+                text("SELECT name FROM seva_area WHERE id = :pid"),
+                {"pid": parent_id},
+            ).first()
+            category = parent[0] if parent else None
+            return f"{category} · {area_name}" if category else area_name
+        else:
+            # depth == 0: root category itself
+            return area_name
+
+    return None
+
+
+def _get_exclude_et_ids(db) -> set[str]:
+    rows = db.execute(
+        text("SELECT id FROM event_type WHERE code IN ('MASTR')")
+    ).all()
+    return {r[0] for r in rows}
+
+
+def _family_label(last_name: Optional[str], suburb: Optional[str]) -> Optional[str]:
+    """Produce a readable family label."""
+    if last_name:
+        return f"{last_name} family"
+    if suburb:
+        return suburb
+    return None
+
+
+# ---------------------------------------------------------------------------
+# GET /members
+# ---------------------------------------------------------------------------
+
+
+@router.get("", response_model=MemberListResponse)
 def list_members(
     *,
     db: SessionDep,
     current_user: CurrentUser,
-    centre_id: str | None = Query(default=None),
-    status_filter: str | None = Query(default=None, alias="status"),
+    centre_id: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
-) -> list[MemberRead]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+) -> MemberListResponse:
+    """List all members enriched with sevadar and family data.
+
+    Scoped by centre_id. Searchable by first/last name. Filterable by
+    sevadar status. Uses raw SQL to project member fields and avoid the
+    legacy mixed-case 'title' enum issue.
+    """
+    exclude_et_ids = _get_exclude_et_ids(db)
+    current_year = date.today().year
+
+    # Build WHERE clauses
+    where_parts: list[str] = []
+    params: dict = {}
+
+    if centre_id:
+        where_parts.append("m.centre_id = :centre_id")
+        params["centre_id"] = centre_id
+
+    if search:
+        where_parts.append(
+            "(m.first_name LIKE :search OR m.last_name LIKE :search)"
+        )
+        params["search"] = f"%{search}%"
+
+    # Sevadar filter join clause
+    filter_val = (filter or "all").lower()
+    if filter_val == "sevadars":
+        join_clause = "JOIN sevadar sv ON sv.member_id = m.id"
+    elif filter_val == "non_sevadars":
+        join_clause = "LEFT JOIN sevadar sv ON sv.member_id = m.id"
+        where_parts.append("sv.id IS NULL")
+    else:
+        join_clause = "LEFT JOIN sevadar sv ON sv.member_id = m.id"
+
+    where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
+
+    # Count query
+    count_sql = f"""
+        SELECT COUNT(DISTINCT m.id)
+        FROM member m
+        {join_clause}
+        {where_sql}
+    """
+    total_row = db.execute(text(count_sql), params).first()
+    total = total_row[0] if total_row else 0
+
+    # Main query — project only safe columns; avoid the title enum
+    main_sql = f"""
+        SELECT
+            m.id,
+            m.first_name,
+            m.last_name,
+            m.gender,
+            m.mobile,
+            m.status,
+            sv.id     AS sevadar_id,
+            sv.birth_year
+        FROM member m
+        {join_clause}
+        {where_sql}
+        ORDER BY m.last_name, m.first_name
+        LIMIT :limit OFFSET :offset
+    """
+    params["limit"] = limit
+    params["offset"] = offset
+    member_rows = db.execute(text(main_sql), params).all()
+
+    if not member_rows:
+        return MemberListResponse(total=total, items=[])
+
+    member_ids = [r[0] for r in member_rows]
+
+    # Batch-load primary address suburb for all returned members
+    placeholders = ",".join(f"'{mid}'" for mid in member_ids)
+    addr_rows = db.execute(
+        text(
+            f"SELECT member_id, suburb FROM member_address "
+            f"WHERE member_id IN ({placeholders}) AND is_primary = 1"
+        )
+    ).all()
+    member_suburb: dict[str, str] = {r[0]: r[1] for r in addr_rows if r[1]}
+
+    # Batch-load family membership for all returned members
+    fam_rows = db.execute(
+        text(
+            f"SELECT fm.member_id, fm.family_id, f.suburb AS f_suburb "
+            f"FROM family_member fm "
+            f"JOIN family f ON f.id = fm.family_id "
+            f"WHERE fm.member_id IN ({placeholders})"
+        )
+    ).all()
+    member_family: dict[str, tuple] = {}  # member_id -> (family_id, family_suburb)
+    for r in fam_rows:
+        member_family[r[0]] = (r[1], r[2])
+
+    items: list[MemberListItem] = []
+    for row in member_rows:
+        mid, first_name, last_name, gender_raw, mobile, member_status, sevadar_id, birth_year = row
+
+        is_sevadar = sevadar_id is not None
+        age: Optional[int] = None
+        if is_sevadar and birth_year:
+            age = current_year - birth_year
+
+        # seva_area label — one per-sevadar query (acceptable for paginated 50-row pages)
+        seva_area: Optional[str] = None
+        if is_sevadar:
+            seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
+
+        suburb = member_suburb.get(mid)
+        fam_data = member_family.get(mid)
+        family_id = fam_data[0] if fam_data else None
+        fam_suburb = fam_data[1] if fam_data else None
+        family_label = _family_label(last_name, fam_suburb) if family_id else None
+
+        items.append(
+            MemberListItem(
+                id=mid,
+                first_name=first_name,
+                last_name=last_name,
+                gender=gender_raw,
+                mobile=mobile,
+                status=member_status,
+                suburb=suburb,
+                is_sevadar=is_sevadar,
+                sevadar_id=sevadar_id,
+                seva_area=seva_area,
+                family_id=family_id,
+                family_label=family_label,
+                age=age,
+            )
+        )
+
+    return MemberListResponse(total=total, items=items)
 
 
-@router.post("", response_model=MemberRead, status_code=status.HTTP_201_CREATED)
-def create_member(
-    *, db: SessionDep, current_user: CurrentUser, body: MemberCreate
-) -> MemberRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+# ---------------------------------------------------------------------------
+# GET /members/{id}
+# ---------------------------------------------------------------------------
 
 
-@router.get("/{member_id}", response_model=MemberRead)
+@router.get("/{member_id}", response_model=MemberDetail)
 def get_member(
-    *, db: SessionDep, current_user: CurrentUser, member_id: str
-) -> MemberRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    member_id: str,
+) -> MemberDetail:
+    """Get one member with full contact info and household."""
+    exclude_et_ids = _get_exclude_et_ids(db)
+    current_year = date.today().year
+
+    row = db.execute(
+        text(
+            "SELECT m.id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
+            "m.alt_phone, m.status, m.contact_preference, m.comments "
+            "FROM member m WHERE m.id = :mid"
+        ),
+        {"mid": member_id},
+    ).first()
+
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+
+    mid, first_name, last_name, gender_raw, mobile, email, alt_phone, m_status, contact_pref, comments = row
+
+    # Primary address suburb
+    addr_row = db.execute(
+        text(
+            "SELECT suburb FROM member_address "
+            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+        ),
+        {"mid": mid},
+    ).first()
+    suburb = addr_row[0] if addr_row else None
+
+    # Sevadar enrichment
+    sv_row = db.execute(
+        text("SELECT id, birth_year FROM sevadar WHERE member_id = :mid LIMIT 1"),
+        {"mid": mid},
+    ).first()
+    is_sevadar = sv_row is not None
+    sevadar_id: Optional[str] = None
+    age: Optional[int] = None
+    seva_area: Optional[str] = None
+    if is_sevadar:
+        sevadar_id = sv_row[0]
+        birth_year = sv_row[1]
+        if birth_year:
+            age = current_year - birth_year
+        seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
+
+    # Family membership
+    fam_row = db.execute(
+        text(
+            "SELECT fm.family_id, f.suburb AS f_suburb "
+            "FROM family_member fm JOIN family f ON f.id = fm.family_id "
+            "WHERE fm.member_id = :mid LIMIT 1"
+        ),
+        {"mid": mid},
+    ).first()
+    family_id: Optional[str] = None
+    family_label: Optional[str] = None
+    household: list[HouseholdMember] = []
+
+    if fam_row:
+        family_id = fam_row[0]
+        fam_suburb = fam_row[1]
+        family_label = _family_label(last_name, fam_suburb)
+
+        # Household = other members in the same family
+        hh_rows = db.execute(
+            text(
+                "SELECT fm2.member_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
+                "FROM family_member fm2 "
+                "JOIN member m2 ON m2.id = fm2.member_id "
+                "LEFT JOIN sevadar sv2 ON sv2.member_id = fm2.member_id "
+                "WHERE fm2.family_id = :fid AND fm2.member_id != :mid"
+            ),
+            {"fid": family_id, "mid": mid},
+        ).all()
+        for hr in hh_rows:
+            household.append(
+                HouseholdMember(
+                    id=hr[0],
+                    first_name=hr[1],
+                    last_name=hr[2],
+                    is_sevadar=bool(hr[3]),
+                )
+            )
+
+    return MemberDetail(
+        id=mid,
+        first_name=first_name,
+        last_name=last_name,
+        gender=gender_raw,
+        mobile=mobile,
+        email=email,
+        alt_phone=alt_phone,
+        status=m_status,
+        suburb=suburb,
+        contact_preference=contact_pref,
+        comments=comments,
+        is_sevadar=is_sevadar,
+        sevadar_id=sevadar_id,
+        seva_area=seva_area,
+        family_id=family_id,
+        family_label=family_label,
+        age=age,
+        household=household,
+    )
+
+
+# ---------------------------------------------------------------------------
+# GET /families
+# ---------------------------------------------------------------------------
+
+
+@families_router.get("", response_model=list[FamilyItem])
+def list_families(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    centre_id: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None, description="Search by suburb"),
+) -> list[FamilyItem]:
+    """List families with their member roster. Ordered by suburb then member count."""
+    where_parts: list[str] = []
+    params: dict = {}
+
+    if centre_id:
+        where_parts.append("f.centre_id = :centre_id")
+        params["centre_id"] = centre_id
+
+    if search:
+        where_parts.append("f.suburb LIKE :search")
+        params["search"] = f"%{search}%"
+
+    where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
+
+    family_rows = db.execute(
+        text(
+            f"SELECT f.id, f.suburb, f.state, f.postcode, f.centre_id "
+            f"FROM family f "
+            f"{where_sql} "
+            f"ORDER BY f.suburb, f.id"
+        ),
+        params,
+    ).all()
+
+    if not family_rows:
+        return []
+
+    family_ids = [r[0] for r in family_rows]
+    placeholders = ",".join(f"'{fid}'" for fid in family_ids)
+
+    # Batch-load all family_member rows with member name + sevadar flag
+    member_rows = db.execute(
+        text(
+            f"SELECT fm.family_id, fm.member_id, fm.relationship, "
+            f"m.first_name, m.last_name, "
+            f"(sv.id IS NOT NULL) AS is_sv "
+            f"FROM family_member fm "
+            f"JOIN member m ON m.id = fm.member_id "
+            f"LEFT JOIN sevadar sv ON sv.member_id = fm.member_id "
+            f"WHERE fm.family_id IN ({placeholders}) "
+            f"ORDER BY fm.family_id, m.last_name, m.first_name"
+        )
+    ).all()
+
+    # Group by family_id
+    family_members_map: dict[str, list] = {fid: [] for fid in family_ids}
+    for mr in member_rows:
+        fid = mr[0]
+        if fid in family_members_map:
+            family_members_map[fid].append(mr)
+
+    result: list[FamilyItem] = []
+    for frow in family_rows:
+        fid, suburb, state_raw, postcode, f_centre_id = frow
+        members_data = family_members_map.get(fid, [])
+
+        try:
+            state = AustralianState(state_raw) if state_raw else None
+        except ValueError:
+            state = None
+
+        member_list: list[FamilyMemberItem] = []
+        sevadar_count = 0
+        for mr in members_data:
+            _, member_id, relationship, first_name, last_name, is_sv = mr
+            is_sv_bool = bool(is_sv)
+            if is_sv_bool:
+                sevadar_count += 1
+            member_list.append(
+                FamilyMemberItem(
+                    id=member_id,
+                    first_name=first_name,
+                    last_name=last_name,
+                    is_sevadar=is_sv_bool,
+                    relationship=relationship,
+                )
+            )
+
+        result.append(
+            FamilyItem(
+                id=fid,
+                suburb=suburb,
+                state=state,
+                postcode=postcode,
+                centre_id=f_centre_id,
+                member_count=len(member_list),
+                sevadar_count=sevadar_count,
+                members=member_list,
+            )
+        )
+
+    return result

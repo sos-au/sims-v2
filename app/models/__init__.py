@@ -5,6 +5,7 @@ Any module that creates a Session and flushes/commits should import from here
 """
 
 from app.models.centre import Centre  # noqa: F401
+from app.models.family import Family, FamilyMember  # noqa: F401
 from app.models.member import Member, MemberAddress  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,

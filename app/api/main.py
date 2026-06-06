@@ -17,6 +17,7 @@ api_router = APIRouter(prefix="/api/v1")
 
 api_router.include_router(centres.router)
 api_router.include_router(members.router)
+api_router.include_router(members.families_router)
 api_router.include_router(sevadars.router)
 api_router.include_router(seva_areas.router)
 api_router.include_router(seva.router)
