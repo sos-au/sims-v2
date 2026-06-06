@@ -366,13 +366,52 @@ function Availability({ availability }: { availability: string[] }) {
   )
 }
 
-function histYears(h: SevaHistoryItem): string {
-  const sy = h.start_date ? new Date(h.start_date).getFullYear() : null
-  const ey = h.end_date ? new Date(h.end_date).getFullYear() : null
-  if (h.status === 'ACTIVE') return sy ? `${sy} – now` : 'Current'
-  if (sy && ey) return sy === ey ? `${sy}` : `${sy} – ${ey}`
-  if (sy) return `${sy}`
-  return '—'
+function fmtFullDate(iso: string | null): string | null {
+  if (!iso) return null
+  return new Date(iso).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function dateRange(h: SevaHistoryItem): string {
+  const start = fmtFullDate(h.start_date) ?? '—'
+  const end = fmtFullDate(h.end_date) ?? (h.status === 'ACTIVE' ? 'present' : '—')
+  return `${start} – ${end}`
+}
+
+function durationLabel(from: Date, to: Date): string {
+  let months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth())
+  if (to.getDate() < from.getDate()) months -= 1
+  months = Math.max(0, months)
+  const y = Math.floor(months / 12)
+  const m = months % 12
+  if (y && m) return `${y} yr ${m} mo`
+  if (y) return `${y} yr`
+  return `${Math.max(1, m)} mo`
+}
+
+const GAP_TOLERANCE_MS = 60 * 24 * 3600 * 1000 // ignore gaps under ~2 months (seva transitions)
+
+/**
+ * True gaps = periods with NO seva at all. Merge all seva intervals
+ * (end = end_date, or "now" while active) and flag any hole before an entry's
+ * start that the running coverage doesn't cover.
+ */
+function computeGaps(history: SevaHistoryItem[]): Map<SevaHistoryItem, { from: Date; to: Date }> {
+  const dated = history.filter((h) => h.start_date)
+  const asc = [...dated].sort(
+    (a, b) => new Date(a.start_date!).getTime() - new Date(b.start_date!).getTime()
+  )
+  const now = new Date()
+  const gaps = new Map<SevaHistoryItem, { from: Date; to: Date }>()
+  let coverageEnd: Date | null = null
+  for (const e of asc) {
+    const start = new Date(e.start_date!)
+    const end = e.end_date ? new Date(e.end_date) : now
+    if (coverageEnd && start.getTime() - coverageEnd.getTime() > GAP_TOLERANCE_MS) {
+      gaps.set(e, { from: coverageEnd, to: start })
+    }
+    if (!coverageEnd || end > coverageEnd) coverageEnd = end
+  }
+  return gaps
 }
 
 function SevaHistory({ s }: { s: SevadarDetail }) {
@@ -388,6 +427,7 @@ function SevaHistory({ s }: { s: SevadarDetail }) {
       </Section>
     )
   }
+  const gaps = computeGaps(history)
   return (
     <Section title="Seva history">
       <div style={{ position: 'relative', paddingLeft: 26 }}>
@@ -397,33 +437,67 @@ function SevaHistory({ s }: { s: SevadarDetail }) {
         {history.map((h, i) => {
           const active = h.status === 'ACTIVE'
           const areaLabel = [h.category, h.sub_area ?? h.area].filter(Boolean).join(' · ')
+          const gap = gaps.get(h)
           return (
-            <div key={i} style={{ position: 'relative', marginBottom: 18 }}>
-              <span
-                style={{
-                  position: 'absolute',
-                  left: -26,
-                  top: 3,
-                  width: 14,
-                  height: 14,
-                  borderRadius: '50%',
-                  background: active ? 'var(--indigo)' : 'var(--surface)',
-                  border: '2px solid ' + (active ? 'var(--indigo)' : 'var(--line-strong)'),
-                }}
-              />
-              <div className="row" style={{ gap: 10 }}>
-                <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>
-                  {histYears(h)}
-                </span>
-                {active && <Badge kind="ok">Active</Badge>}
-                {h.role && h.role !== 'SEVADAR' && (
-                  <Badge kind="indigo">{roleLabel(h.role)}</Badge>
-                )}
+            <React.Fragment key={i}>
+              <div style={{ position: 'relative', marginBottom: 18 }}>
+                <span
+                  style={{
+                    position: 'absolute',
+                    left: -26,
+                    top: 3,
+                    width: 14,
+                    height: 14,
+                    borderRadius: '50%',
+                    background: active ? 'var(--indigo)' : 'var(--surface)',
+                    border: '2px solid ' + (active ? 'var(--indigo)' : 'var(--line-strong)'),
+                  }}
+                />
+                <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>
+                    {dateRange(h)}
+                  </span>
+                  {active && <Badge kind="ok">Active</Badge>}
+                  {!active && <Badge kind="gray">{h.status === 'CLOSED' ? 'Closed' : 'Inactive'}</Badge>}
+                  {h.role && h.role !== 'SEVADAR' && <Badge kind="indigo">{roleLabel(h.role)}</Badge>}
+                </div>
+                <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>
+                  {areaLabel || 'Seva'} · {roleLabel(h.role)}
+                </div>
               </div>
-              <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>
-                {areaLabel || 'Seva'} · {roleLabel(h.role)}
-              </div>
-            </div>
+              {gap && (
+                <div style={{ position: 'relative', marginBottom: 18 }}>
+                  <span
+                    style={{
+                      position: 'absolute',
+                      left: -23,
+                      top: 2,
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: 'var(--warn)',
+                    }}
+                  />
+                  <div
+                    className="row"
+                    style={{
+                      gap: 8,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: 'oklch(0.46 0.12 60)',
+                      background: 'var(--warn-tint)',
+                      border: '1px dashed var(--rotate-line)',
+                      borderRadius: 8,
+                      padding: '6px 10px',
+                      display: 'inline-flex',
+                    }}
+                  >
+                    <Icon name="clock" style={{ width: 14, height: 14 }} />
+                    {durationLabel(gap.from, gap.to)} gap — no recorded seva
+                  </div>
+                </div>
+              )}
+            </React.Fragment>
           )
         })}
       </div>
