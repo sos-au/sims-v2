@@ -218,7 +218,12 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
 # ---------------------------------------------------------------------------
 
 
-@router.get("", response_model=list[WaitlistListItem])
+class WaitlistListResponse(SQLModel):
+    total: int
+    items: list[WaitlistListItem]
+
+
+@router.get("", response_model=WaitlistListResponse)
 def list_waitlist(
     *,
     db: SessionDep,
@@ -228,7 +233,9 @@ def list_waitlist(
     status_filter: str | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
-) -> list[WaitlistListItem]:
+) -> WaitlistListResponse:
+    from sqlmodel import func
+
     stmt = select(WaitlistEntry).where(WaitlistEntry.deleted_at.is_(None))
 
     if centre_id is not None:
@@ -238,6 +245,7 @@ def list_waitlist(
     if status_filter is not None:
         stmt = stmt.where(WaitlistEntry.status == status_filter)
 
+    total = db.exec(select(func.count()).select_from(stmt.subquery())).one()
     stmt = stmt.order_by(WaitlistEntry.position).offset(offset).limit(limit)
     entries = db.exec(stmt).all()
 
@@ -280,7 +288,7 @@ def list_waitlist(
             )
         )
 
-    return items
+    return WaitlistListResponse(total=total, items=items)
 
 
 @router.post("", response_model=WaitlistEntryRead, status_code=status.HTTP_201_CREATED)
