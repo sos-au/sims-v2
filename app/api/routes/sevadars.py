@@ -153,7 +153,12 @@ class SevadarUpdate(SQLModel):
 
 
 class SevadarRegister(SQLModel):
-    """Create a brand-new member + sevadar in one step (Add sevadar form)."""
+    """Create a brand-new member + sevadar in one step (Add sevadar form).
+
+    Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
+    full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
+    required; everything else (including the list sub-resources) is optional.
+    """
 
     centre_id: str
     first_name: str
@@ -162,9 +167,20 @@ class SevadarRegister(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
+    suburb: Optional[str] = None
     birth_year: Optional[int] = None
+    year_initiated: Optional[int] = None
+    is_initiated: bool = False
+    induction_completed: bool = False
+    verified: bool = False
     current_occupation: Optional[str] = None
+    previous_occupation: Optional[str] = None
+    general_comments: Optional[str] = None
     status: str = "ACTIVE"
+    # sub-resources — inserted on create when provided
+    availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
+    skill_ids: Optional[list[str]] = None
+    certificates: Optional[list[CertEdit]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -773,13 +789,75 @@ def register_sevadar(
         member_id=member.id,
         status=sd_status,
         birth_year=body.birth_year,
+        year_initiated=body.year_initiated,
+        is_initiated=body.is_initiated,
+        induction_completed=body.induction_completed,
+        verified=body.verified,
         current_occupation=body.current_occupation,
+        previous_occupation=body.previous_occupation,
+        general_comments=body.general_comments,
         created_by=current_user.id,
         updated_by=current_user.id,
     )
     db.add(sd)
     db.commit()
     db.refresh(sd)
+
+    # Suburb -> the member's primary member_address. A brand-new member has no
+    # address yet, so this is always an insert (mirrors the upsert in
+    # update_sevadar).
+    if body.suburb:
+        db.execute(
+            text(
+                "INSERT INTO member_address "
+                "(id, member_id, address_type, suburb, country, is_primary, "
+                " created_at, updated_at) "
+                "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+            ),
+            {"id": str(uuid.uuid4()), "mid": member.id, "s": body.suburb},
+        )
+
+    # Sub-resources — insert rows when provided (same SQL as update_sevadar).
+    if body.availability:
+        for wd in body.availability:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
+                    "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "wd": wd},
+            )
+
+    if body.skill_ids:
+        for skid in body.skill_ids:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
+            )
+
+    if body.certificates:
+        for c in body.certificates:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_certificate (id, sevadar_id, "
+                    "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
+                    "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "ctid": c.certificate_type_id,
+                    "idn": c.id_number or None,
+                    "exp": c.expiry_date or None,
+                },
+            )
+
+    if body.suburb or body.availability or body.skill_ids or body.certificates:
+        db.commit()
+
     return get_sevadar(db=db, current_user=current_user, sevadar_id=sd.id)
 
 
