@@ -218,10 +218,13 @@ def list_members(
         params["centre_id"] = centre_id
 
     if search:
-        where_parts.append(
-            "(m.first_name LIKE :search OR m.last_name LIKE :search)"
-        )
-        params["search"] = f"%{search}%"
+        # Match each search word against first OR last name (so a full name
+        # like "Ekamjit Ghoman" matches across the two columns, in any order).
+        for i, word in enumerate(search.split()):
+            where_parts.append(
+                f"(m.first_name LIKE :sw{i} OR m.last_name LIKE :sw{i})"
+            )
+            params[f"sw{i}"] = f"%{word}%"
 
     # Sevadar filter join clause
     filter_val = (filter or "all").lower()

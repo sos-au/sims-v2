@@ -349,10 +349,13 @@ def list_sevadars(
         stmt = stmt.where(Sevadar.status == status_filter)
 
     if search is not None:
-        term = f"%{search}%"
-        stmt = stmt.where(
-            (Member.first_name.like(term)) | (Member.last_name.like(term))
-        )
+        # Each search word must match first OR last name, so a full name
+        # ("Ekamjit Ghoman") matches across the two columns in any order.
+        for word in search.split():
+            w = f"%{word}%"
+            stmt = stmt.where(
+                (Member.first_name.like(w)) | (Member.last_name.like(w))
+            )
 
     if category_leaf_ids is not None:
         # Only include sevadars who have an active seva in this category
