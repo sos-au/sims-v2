@@ -3,6 +3,14 @@
 /**
  * Add sevadar — FULL PAGE form. Creates a new member + sevadar in one step,
  * scoped to the current centre, then opens the new profile.
+ *
+ * At full parity with the Edit form — every editable part of the profile is
+ * captured here, just starting blank (no seeding):
+ *  - Personal details (incl. suburb)
+ *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
+ *  - Skills          (toggleable chips, sent as skill_ids)
+ *  - Availability    (7 weekday chips, sent as availability codes)
+ *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  */
 import * as React from 'react'
 import Link from 'next/link'
@@ -10,7 +18,12 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
-import { useRegisterSevadar, type SevadarRegister } from '@/lib/people-api'
+import {
+  useRegisterSevadar,
+  useSkillCatalog,
+  useCertTypeCatalog,
+  type SevadarRegister,
+} from '@/lib/people-api'
 
 const inputStyle: React.CSSProperties = {
   border: '1px solid var(--line-strong)',
@@ -21,6 +34,30 @@ const inputStyle: React.CSSProperties = {
   background: 'var(--surface)',
   outline: 'none',
   width: '100%',
+}
+
+const WEEKDAYS: { code: string; label: string }[] = [
+  { code: 'MON', label: 'Mon' },
+  { code: 'TUE', label: 'Tue' },
+  { code: 'WED', label: 'Wed' },
+  { code: 'THU', label: 'Thu' },
+  { code: 'FRI', label: 'Fri' },
+  { code: 'SAT', label: 'Sat' },
+  { code: 'SUN', label: 'Sun' },
+]
+
+/** One editable certificate row in local form state. */
+interface CertRow {
+  key: string
+  certificate_type_id: string
+  id_number: string
+  expiry_date: string
+}
+
+let certKeySeq = 0
+function blankCertRow(): CertRow {
+  certKeySeq += 1
+  return { key: `cert-${certKeySeq}`, certificate_type_id: '', id_number: '', expiry_date: '' }
 }
 
 function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
@@ -35,10 +72,61 @@ function Field({ label, required, children }: { label: string; required?: boolea
   )
 }
 
+/** A labelled checkbox toggle styled to match the design language. */
+function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: (v: boolean) => void
+}) {
+  return (
+    <label
+      className="row"
+      style={{
+        gap: 10,
+        cursor: 'pointer',
+        padding: '10px 12px',
+        borderRadius: 10,
+        border: '1px solid ' + (checked ? 'var(--indigo-tint)' : 'var(--line)'),
+        background: checked ? 'var(--indigo-tint2)' : 'var(--surface)',
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          display: 'inline-grid',
+          placeItems: 'center',
+          width: 22,
+          height: 22,
+          borderRadius: 6,
+          flexShrink: 0,
+          background: checked ? 'var(--indigo)' : 'var(--paper-2)',
+          color: checked ? 'white' : 'var(--line-strong)',
+          border: '1px solid ' + (checked ? 'var(--indigo)' : 'var(--line-strong)'),
+        }}
+      >
+        {checked && <Icon name="check" style={{ width: 14, height: 14 }} />}
+      </span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ position: 'absolute', opacity: 0, width: 0, height: 0 }}
+      />
+      <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>{label}</span>
+    </label>
+  )
+}
+
 export default function AddSevadarPage() {
   const router = useRouter()
   const { centre, centreId } = useCentre()
   const register = useRegisterSevadar()
+  const { data: skillCatalog = [] } = useSkillCatalog()
+  const { data: certCatalog = [] } = useCertTypeCatalog()
 
   const [form, setForm] = React.useState<SevadarRegister>({
     centre_id: '',
@@ -48,29 +136,62 @@ export default function AddSevadarPage() {
     mobile: '',
     alt_phone: '',
     email: '',
+    suburb: '',
     birth_year: null,
+    year_initiated: null,
+    is_initiated: false,
+    induction_completed: false,
+    verified: false,
     current_occupation: '',
+    previous_occupation: '',
+    general_comments: '',
     status: 'ACTIVE',
   })
+  const [skillIds, setSkillIds] = React.useState<string[]>([])
+  const [days, setDays] = React.useState<string[]>([])
+  const [certs, setCerts] = React.useState<CertRow[]>([])
 
-  const set = (k: keyof SevadarRegister, v: string | number | null) =>
+  const set = (k: keyof SevadarRegister, v: string | number | boolean | null) =>
     setForm((f) => ({ ...f, [k]: v }))
+
+  const toggleSkill = (id: string) =>
+    setSkillIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+
+  const toggleDay = (code: string) =>
+    setDays((cur) => (cur.includes(code) ? cur.filter((x) => x !== code) : [...cur, code]))
+
+  const setCert = (key: string, patch: Partial<CertRow>) =>
+    setCerts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+
+  const addCert = () => setCerts((cur) => [...cur, blankCertRow()])
+
+  const removeCert = (key: string) => setCerts((cur) => cur.filter((r) => r.key !== key))
 
   const canSave = !!centreId && !!(form.first_name ?? '').trim()
 
   const onSave = () => {
     if (!centreId) return toast.error('Select a centre first')
     if (!(form.first_name ?? '').trim()) return toast.error('First name is required')
-    register.mutate(
-      { ...form, centre_id: centreId },
-      {
-        onSuccess: (data) => {
-          toast.success('Sevadar created')
-          router.push(`/sevadars/${data.id}`)
-        },
-        onError: () => toast.error('Could not create sevadar'),
-      }
-    )
+    const payload: SevadarRegister = {
+      ...form,
+      centre_id: centreId,
+      availability: days,
+      skill_ids: skillIds,
+      certificates: certs
+        .filter((r) => r.certificate_type_id)
+        .map((r) => ({
+          certificate_type_id: r.certificate_type_id,
+          id_number: r.id_number.trim() || null,
+          expiry_date: r.expiry_date || null,
+        })),
+    }
+    register.mutate(payload, {
+      onSuccess: (data) => {
+        toast.success('Sevadar created')
+        router.push(`/sevadars/${data.id}`)
+      },
+      onError: () => toast.error('Could not create sevadar'),
+    })
   }
 
   return (
@@ -89,6 +210,7 @@ export default function AddSevadarPage() {
         </div>
       </div>
 
+      {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Personal details</h2>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -123,6 +245,16 @@ export default function AddSevadarPage() {
           <Field label="Email">
             <input style={inputStyle} value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />
           </Field>
+          <Field label="Suburb">
+            <input style={inputStyle} value={form.suburb ?? ''} onChange={(e) => set('suburb', e.target.value)} />
+          </Field>
+        </div>
+      </div>
+
+      {/* 2. Sevadar details */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Sevadar details</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
           <Field label="Current occupation">
             <input
               style={inputStyle}
@@ -130,12 +262,21 @@ export default function AddSevadarPage() {
               onChange={(e) => set('current_occupation', e.target.value)}
             />
           </Field>
-        </div>
-      </div>
-
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Sevadar status</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <Field label="Previous occupation">
+            <input
+              style={inputStyle}
+              value={form.previous_occupation ?? ''}
+              onChange={(e) => set('previous_occupation', e.target.value)}
+            />
+          </Field>
+          <Field label="Year initiated">
+            <input
+              style={inputStyle}
+              type="number"
+              value={form.year_initiated ?? ''}
+              onChange={(e) => set('year_initiated', e.target.value ? Number(e.target.value) : null)}
+            />
+          </Field>
           <Field label="Status">
             <select style={inputStyle} value={form.status ?? 'ACTIVE'} onChange={(e) => set('status', e.target.value)}>
               <option value="ACTIVE">Active</option>
@@ -145,8 +286,161 @@ export default function AddSevadarPage() {
             </select>
           </Field>
         </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr 1fr',
+            gap: 12,
+            marginTop: 16,
+          }}
+        >
+          <Toggle label="Is initiated" checked={!!form.is_initiated} onChange={(v) => set('is_initiated', v)} />
+          <Toggle
+            label="Induction completed"
+            checked={!!form.induction_completed}
+            onChange={(v) => set('induction_completed', v)}
+          />
+          <Toggle label="Verified" checked={!!form.verified} onChange={(v) => set('verified', v)} />
+        </div>
+
+        <div style={{ marginTop: 16 }}>
+          <Field label="General comments">
+            <textarea
+              style={{ ...inputStyle, minHeight: 92, resize: 'vertical', lineHeight: 1.5 }}
+              value={form.general_comments ?? ''}
+              onChange={(e) => set('general_comments', e.target.value)}
+            />
+          </Field>
+        </div>
       </div>
 
+      {/* 3. Skills */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Skills</h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+          Select every skill this sevadar holds.
+        </p>
+        {skillCatalog.length === 0 ? (
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>Loading skills…</p>
+        ) : (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {skillCatalog.map((sk) => {
+              const on = skillIds.includes(sk.id)
+              return (
+                <button
+                  key={sk.id}
+                  type="button"
+                  className={'chip' + (on ? ' on' : '')}
+                  onClick={() => toggleSkill(sk.id)}
+                >
+                  {on && <Icon name="check" />}
+                  {sk.name}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 4. Availability */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Weekly availability</h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+          Tap the days this sevadar is generally available.
+        </p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {WEEKDAYS.map((d) => {
+            const on = days.includes(d.code)
+            return (
+              <button
+                key={d.code}
+                type="button"
+                className={'chip' + (on ? ' on' : '')}
+                onClick={() => toggleDay(d.code)}
+                style={{ minWidth: 64, justifyContent: 'center' }}
+              >
+                {on && <Icon name="check" />}
+                {d.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* 5. Certificates */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+          <h2 className="sec" style={{ fontSize: 14 }}>Certificates &amp; licences</h2>
+          <button type="button" className="btn btn-soft btn-sm" onClick={addCert}>
+            <Icon name="plus" /> Add certificate
+          </button>
+        </div>
+        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+          Each row records a certificate type, its reference number, and expiry.
+        </p>
+
+        {certs.length === 0 ? (
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No certificates yet. Use “Add certificate” to record one.
+          </p>
+        ) : (
+          <div className="col" style={{ gap: 12 }}>
+            {certs.map((row) => (
+              <div
+                key={row.key}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1.6fr 1fr 1fr auto',
+                  gap: 10,
+                  alignItems: 'end',
+                }}
+              >
+                <Field label="Certificate type">
+                  <select
+                    style={inputStyle}
+                    value={row.certificate_type_id}
+                    onChange={(e) => setCert(row.key, { certificate_type_id: e.target.value })}
+                  >
+                    <option value="">Select type…</option>
+                    {certCatalog.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="ID / licence no.">
+                  <input
+                    style={inputStyle}
+                    value={row.id_number}
+                    onChange={(e) => setCert(row.key, { id_number: e.target.value })}
+                  />
+                </Field>
+                <Field label="Expiry date">
+                  <input
+                    style={inputStyle}
+                    type="date"
+                    value={row.expiry_date}
+                    onChange={(e) => setCert(row.key, { expiry_date: e.target.value })}
+                  />
+                </Field>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => removeCert(row.key)}
+                  aria-label="Remove certificate"
+                  style={{ height: 38 }}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* sticky footer */}
       <div
         className="row"
         style={{

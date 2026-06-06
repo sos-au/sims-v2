@@ -52,9 +52,19 @@ export interface SevadarRegister {
   mobile?: string | null
   alt_phone?: string | null
   email?: string | null
+  suburb?: string | null
   birth_year?: number | null
+  year_initiated?: number | null
+  is_initiated?: boolean
+  induction_completed?: boolean
+  verified?: boolean
   current_occupation?: string | null
+  previous_occupation?: string | null
+  general_comments?: string | null
   status?: string
+  availability?: string[]
+  skill_ids?: string[]
+  certificates?: CertificateInput[]
 }
 
 export function useRegisterSevadar() {
