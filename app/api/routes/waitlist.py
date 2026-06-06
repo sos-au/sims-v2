@@ -110,6 +110,11 @@ class ContactAttemptCreate(SQLModel):
 class WaitlistEntryUpdate(SQLModel):
     assigned_caller_id: Optional[str] = None
     status: Optional[str] = None
+    wednesday_available: Optional[bool] = None
+    is_available: Optional[bool] = None
+    transport_mode: Optional[str] = None
+    has_family_dependent: Optional[bool] = None
+    family_arrangement: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -383,6 +388,23 @@ def update_waitlist_entry(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Invalid status: {data['status']}",
             )
+
+    if "transport_mode" in data:
+        tm = data["transport_mode"]
+        if tm in (None, ""):
+            entry.transport_mode = None
+        else:
+            try:
+                entry.transport_mode = TransportMode(tm)
+            except ValueError:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid transport mode: {tm}",
+                )
+
+    for field in ("wednesday_available", "is_available", "has_family_dependent", "family_arrangement"):
+        if field in data:
+            setattr(entry, field, data[field])
 
     entry.updated_by = current_user.id
     db.add(entry)
