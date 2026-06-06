@@ -48,6 +48,7 @@ class SevadarListItem(SQLModel):
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
+    mobile: Optional[str] = None
     status: str
     centre_id: str
     seva_continuous_start_date: Optional[str] = None
@@ -248,19 +249,19 @@ def list_sevadars(
         placeholders = ",".join(f"'{mid}'" for mid in member_ids)
         rows = db.execute(
             text(
-                f"SELECT id, first_name, last_name, gender, centre_id "
+                f"SELECT id, first_name, last_name, gender, centre_id, mobile "
                 f"FROM member WHERE id IN ({placeholders})"
             )
         ).all()
         for row in rows:
-            member_info[row[0]] = (row[1], row[2], row[3], row[4])
+            member_info[row[0]] = (row[1], row[2], row[3], row[4], row[5])
 
     items: list[SevadarListItem] = []
     for sd in sevadars:
         minfo = member_info.get(sd.member_id)
         if minfo is None:
             continue
-        first_name, last_name, gender_raw, centre_id = minfo
+        first_name, last_name, gender_raw, centre_id, mobile = minfo
 
         try:
             gender = GenderEnum(gender_raw) if gender_raw else None
@@ -280,6 +281,7 @@ def list_sevadars(
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
+                mobile=mobile,
                 status=sd.status.value,
                 centre_id=centre_id,
                 seva_continuous_start_date=(
