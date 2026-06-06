@@ -33,7 +33,7 @@ export default function DashboardPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centreName} Centre · Today</div>
-          <h1 className="title">Sat Sri Akal, Coordinator</h1>
+          <h1 className="title">Dashboard</h1>
           <p className="subtitle">Here is what is happening across {centreName} this week.</p>
         </div>
         <div className="row" style={{ gap: 10 }}>
