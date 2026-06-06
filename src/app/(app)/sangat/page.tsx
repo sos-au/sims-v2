@@ -6,6 +6,7 @@
  * centre-scoped via the centre switcher.
  */
 import * as React from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
@@ -53,6 +54,11 @@ export default function SangatPage() {
           <p className="subtitle">
             The wider community. Sevadars are a subset; members belong to households.
           </p>
+        </div>
+        <div className="row" style={{ gap: 10 }}>
+          <Link className="btn btn-primary" href="/sangat/new">
+            <Icon name="plus" /> Add member
+          </Link>
         </div>
       </div>
 

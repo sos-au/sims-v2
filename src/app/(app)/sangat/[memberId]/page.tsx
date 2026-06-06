@@ -109,15 +109,24 @@ export default function MemberProfilePage() {
                 <Badge kind="gray">{STATUS_LABEL[m.status] ?? m.status}</Badge>
               </div>
             </div>
-            {m.is_sevadar && m.sevadar_id && (
+            <div className="row" style={{ gap: 8 }}>
               <Link
                 className="btn btn-sm"
-                href={`/sevadars/${m.sevadar_id}`}
+                href={`/sangat/${m.id}/edit`}
                 style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
               >
-                <Icon name="people" style={{ width: 15, height: 15 }} /> Sevadar profile
+                <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
-            )}
+              {m.is_sevadar && m.sevadar_id && (
+                <Link
+                  className="btn btn-sm"
+                  href={`/sevadars/${m.sevadar_id}`}
+                  style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                >
+                  <Icon name="people" style={{ width: 15, height: 15 }} /> Sevadar profile
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </div>
