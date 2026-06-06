@@ -24,7 +24,10 @@ class User(AuditBase, table=True):
     last_login_at: Optional[datetime] = Field(default=None, nullable=True)
 
     # Relationships
-    centre_roles: list["UserCentreRole"] = Relationship(back_populates="user")
+    centre_roles: list["UserCentreRole"] = Relationship(
+        back_populates="user",
+        sa_relationship_kwargs={"foreign_keys": "[UserCentreRole.user_id]"},
+    )
 
 
 # ---------------------------------------------------------------------------

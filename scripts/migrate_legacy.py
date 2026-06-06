@@ -1,0 +1,447 @@
+"""Migrate the legacy Django/SQLite SIMS database into the new MySQL schema.
+
+Runs INSIDE the app container (has SQLModel + pymysql + DB_URL env):
+
+    docker compose exec -T app python scripts/migrate_legacy.py
+
+Reads ./legacy_db.sqlite3 (mounted at /app/legacy_db.sqlite3), writes to MySQL.
+Idempotent: wipes target tables first, so it can be re-run safely.
+
+Scope: this migrates the full breadth the CURRENT schema supports —
+centres, members (+ primary address), sevadars, the seva-area hierarchy,
+events, seva assignments, and the waitlist — across every centre.
+
+Deferred (no target tables yet; later modules): emergency contacts, skills,
+certificates, documents, languages, availability, ID cards, families,
+attendance, tours, demand/allocation.
+"""
+
+import os
+import sqlite3
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import text
+from sqlmodel import Session, create_engine
+
+import app.models.rotation  # noqa: F401  (register rotation tables)
+import app.models.user  # noqa: F401  (register user/role tables referenced by FKs)
+from app.models.centre import AustralianState, Centre
+from app.models.member import (
+    AddressType,
+    ContactPreference,
+    GenderEnum,
+    Member,
+    MemberAddress,
+    MemberStatus,
+    TitleEnum,
+)
+from app.models.seva import Seva, SevaRole, SevaStatus
+from app.models.seva_area import Event, EventType, SevaArea
+from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
+
+SQLITE_PATH = os.environ.get("LEGACY_DB", "/app/legacy_db.sqlite3")
+DB_URL = os.environ["DB_URL"]
+
+# ---------------------------------------------------------------------------
+# Mapping helpers
+# ---------------------------------------------------------------------------
+
+CENTRE_CODES = {
+    "Sydney": "SYD", "Melbourne": "MEL", "Perth": "PER", "Adelaide": "ADL",
+    "Brisbane": "BNE", "Darwin": "DRW", "Hobart": "HBA", "Launceston": "LST",
+}
+
+
+def parse_date(v):
+    if not v:
+        return None
+    if isinstance(v, (date, datetime)):
+        return v.date() if isinstance(v, datetime) else v
+    s = str(v)[:10]
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def map_gender(sd):
+    if not sd:
+        return None
+    s = sd.strip().lower()
+    if s.startswith("female"):
+        return GenderEnum.F
+    if s.startswith("male"):
+        return GenderEnum.M
+    return GenderEnum.U
+
+
+def map_title(sd):
+    return {"Mr": TitleEnum.MR, "Mrs": TitleEnum.MRS, "Ms": TitleEnum.MS,
+            "Dr": TitleEnum.DR}.get((sd or "").strip(), TitleEnum.OTHER)
+
+
+def map_member_status(fv):
+    return {
+        "SACTIVE": MemberStatus.ACTIVE, "SINACTI": MemberStatus.INACTIVE,
+        "OPTOUT": MemberStatus.INACTIVE, "LEFTCO": MemberStatus.MOVED,
+        "MOVEINT": MemberStatus.MOVED,
+    }.get(fv, MemberStatus.ACTIVE)
+
+
+def map_sevadar_status(fv):
+    return {
+        "ACTIVE": SevdarStatus.ACTIVE, "BLOCK": SevdarStatus.BLOCKED,
+        "CLOSED": SevdarStatus.INACTIVE, "INACTIV": SevdarStatus.INACTIVE,
+        "ONBREAK": SevdarStatus.INACTIVE, "DRAFT": SevdarStatus.PENDING,
+    }.get(fv, SevdarStatus.PENDING)
+
+
+def map_seva_status(fv):
+    return {
+        "ACTV": SevaStatus.ACTIVE, "CLOSD": SevaStatus.CLOSED,
+        "INACTV": SevaStatus.INACTIVE, "P2014": SevaStatus.INACTIVE,
+    }.get(fv, SevaStatus.ACTIVE)
+
+
+def map_seva_role(fv):
+    return {
+        "SEVADAR": SevaRole.SEVADAR, "HSEVADR": SevaRole.LEAD,
+        "2ND_INC": SevaRole.ASSISTANT_COORDINATOR, "RELISVDR": SevaRole.SEVADAR,
+        "EXTCNTR": SevaRole.SEVADAR,
+    }.get(fv, SevaRole.COORDINATOR if fv else SevaRole.SEVADAR)
+
+
+def map_transport(fv):
+    return {"CAR": TransportMode.OWN_CAR, "TRAIN": TransportMode.PUBLIC}.get(fv)
+
+
+def map_waitlist_status(fv):
+    return {
+        "ALLOCTD": WaitlistStatus.ACCEPTED, "CANCLD": WaitlistStatus.DECLINED,
+        "COMMINT": WaitlistStatus.CONTACTED, "INTRSTD": WaitlistStatus.WAITING,
+        "REDYALC": WaitlistStatus.WAITING, "RELISTD": WaitlistStatus.WAITING,
+    }.get(fv, WaitlistStatus.WAITING)
+
+
+def map_contact_pref(v):
+    if v is None:
+        return ContactPreference.UNSPECIFIED
+    return ContactPreference.YES if v else ContactPreference.NO
+
+
+def new_id():
+    return str(uuid.uuid4())
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+WIPE_ORDER = [
+    "rotation_lead_feedback", "rotation_proposal", "rotation_cycle",
+    "waitlist_contact_attempt", "waitlist_seva_restriction", "waitlist_entry",
+    "waitlist_type", "seva", "event", "seva_area", "event_type",
+    "member_address", "sevadar", "member", "centre",
+]
+
+
+def main():
+    lite = sqlite3.connect(SQLITE_PATH)
+    lite.row_factory = sqlite3.Row
+    engine = create_engine(DB_URL)
+
+    # Preload Codes: field_value -> short_description
+    code_desc = {}
+    for r in lite.execute("SELECT field_value, short_description FROM configmgmt_codes"):
+        code_desc[r["field_value"]] = r["short_description"]
+
+    with engine.connect() as conn:
+        conn.execute(text("SET FOREIGN_KEY_CHECKS=0"))
+        for t in WIPE_ORDER:
+            conn.execute(text(f"DELETE FROM {t}"))
+        conn.execute(text("SET FOREIGN_KEY_CHECKS=1"))
+        conn.commit()
+
+    counts = {}
+    with Session(engine) as db:
+        # --- Centres ---
+        centre_map = {}
+        centre_state = {}
+        rows = lite.execute("""
+            SELECT c.centre_id, c.centre_name, c.notes, a.street_address,
+                   a.suburb, a.state_id, a.pin
+            FROM configmgmt_centre c
+            LEFT JOIN configmgmt_address a ON a.address_id = c.centre_address_id
+        """).fetchall()
+        for r in rows:
+            cid = new_id()
+            name = r["centre_name"].strip().title()
+            state = r["state_id"] if r["state_id"] in AustralianState.__members__ else None
+            centre_map[r["centre_id"]] = cid
+            centre_state[r["centre_id"]] = state
+            db.add(Centre(
+                id=cid, name=name,
+                code=CENTRE_CODES.get(name, name[:3].upper()),
+                state=AustralianState(state) if state else None,
+                street_address=r["street_address"], suburb=r["suburb"],
+                postcode=str(r["pin"])[:4] if r["pin"] else None,
+                is_active=True, notes=r["notes"],
+            ))
+        db.commit()
+        counts["centre"] = len(centre_map)
+
+        # --- Event types (from Codes 'Event Type') ---
+        et_map = {}
+        for r in lite.execute(
+            "SELECT field_value, short_description FROM configmgmt_codes "
+            "WHERE field_name='Event Type'"
+        ):
+            eid = new_id()
+            et_map[r["field_value"]] = eid
+            db.add(EventType(id=eid, code=r["field_value"][:20],
+                             name=r["short_description"], is_active=True))
+        db.commit()
+
+        def ensure_et(fv):
+            if fv not in et_map:
+                eid = new_id()
+                et_map[fv] = eid
+                db.add(EventType(id=eid, code=str(fv)[:20],
+                                 name=code_desc.get(fv, str(fv)), is_active=True))
+                db.commit()
+            return et_map[fv]
+
+        # --- Seva-area hierarchy (category > area > sub-area) ---
+        cat_nodes = {}    # (et_fv, cat_fv) -> uuid
+        area_nodes = {}   # (et_fv, cat_fv, area_fv) -> uuid
+        leaf_map = {}     # seva_area_detail.id -> uuid
+        used_codes = set()
+
+        def uniq_code(base):
+            code = base[:30]
+            i = 1
+            while code in used_codes:
+                suffix = f"~{i}"
+                code = (base[:30 - len(suffix)] + suffix)
+                i += 1
+            used_codes.add(code)
+            return code
+
+        details = lite.execute("""
+            SELECT id, event_type_id, category_id, seva_area_id, seva_sub_area
+            FROM sevamgmt_seva_area_detail
+        """).fetchall()
+        for d in details:
+            et_fv, cat_fv, area_fv = d["event_type_id"], d["category_id"], d["seva_area_id"]
+            et_id = ensure_et(et_fv)
+            # depth 0 — category
+            ck = (et_fv, cat_fv)
+            if ck not in cat_nodes:
+                nid = new_id()
+                cat_nodes[ck] = nid
+                db.add(SevaArea(id=nid, parent_id=None, event_type_id=et_id,
+                                name=code_desc.get(cat_fv, str(cat_fv)),
+                                code=uniq_code(f"{et_fv}.{cat_fv}"), depth=0, is_active=True))
+            # depth 1 — area
+            ak = (et_fv, cat_fv, area_fv)
+            if ak not in area_nodes:
+                nid = new_id()
+                area_nodes[ak] = nid
+                db.add(SevaArea(id=nid, parent_id=cat_nodes[ck], event_type_id=et_id,
+                                name=code_desc.get(area_fv, str(area_fv)),
+                                code=uniq_code(f"{et_fv}.{cat_fv}.{area_fv}"), depth=1,
+                                is_active=True))
+            # depth 2 — sub-area (leaf = the seva_area_detail row)
+            leaf_id = new_id()
+            leaf_map[d["id"]] = leaf_id
+            db.add(SevaArea(id=leaf_id, parent_id=area_nodes[ak], event_type_id=et_id,
+                            name=(d["seva_sub_area"] or code_desc.get(area_fv, "")),
+                            code=uniq_code(f"SAD{d['id']}"), depth=2, is_active=True))
+        db.commit()
+        counts["seva_area"] = len(cat_nodes) + len(area_nodes) + len(leaf_map)
+
+        # --- Events ---
+        event_map = {}
+        for r in lite.execute(
+            "SELECT id, name, type_id, centre_id, start_date, end_date FROM sevamgmt_event"
+        ):
+            if r["centre_id"] not in centre_map:
+                continue
+            eid = new_id()
+            event_map[r["id"]] = eid
+            db.add(Event(id=eid, centre_id=centre_map[r["centre_id"]],
+                         event_type_id=ensure_et(r["type_id"]),
+                         name=r["name"][:200], start_date=parse_date(r["start_date"]),
+                         end_date=parse_date(r["end_date"]), is_active=True))
+        db.commit()
+        counts["event"] = len(event_map)
+
+        # --- Members (+ primary address) ---
+        member_map = {}
+        addr_count = 0
+        persons = lite.execute("""
+            SELECT p.id, p.first_name, p.middle_name, p.last_name, p.nick_name,
+                   p.gender_id, p.title_id, p.centre_id, p.mobile, p.home_phone,
+                   p.status_id, p.comments, p.contact_preference,
+                   a.street_address, a.suburb, a.state_id, a.pin
+            FROM sangat_person p
+            LEFT JOIN configmgmt_address a ON a.address_id = p.address_id
+        """).fetchall()
+        for i, r in enumerate(persons, 1):
+            if r["centre_id"] not in centre_map:
+                continue
+            mid = new_id()
+            member_map[r["id"]] = mid
+            db.add(Member(
+                id=mid, centre_id=centre_map[r["centre_id"]],
+                first_name=(r["first_name"] or None), last_name=(r["last_name"] or None),
+                middle_name=r["middle_name"], preferred_name=r["nick_name"],
+                gender=map_gender(code_desc.get(r["gender_id"])),
+                title=map_title(code_desc.get(r["title_id"])),
+                mobile=r["mobile"], alt_phone=r["home_phone"],
+                status=map_member_status(r["status_id"]),
+                contact_preference=map_contact_pref(r["contact_preference"]),
+                comments=r["comments"],
+            ))
+            if r["suburb"]:
+                addr_count += 1
+                st = r["state_id"] if r["state_id"] in AustralianState.__members__ else None
+                db.add(MemberAddress(
+                    id=new_id(), member_id=mid, address_type=AddressType.HOME,
+                    street_address=r["street_address"], suburb=r["suburb"],
+                    state=AustralianState(st) if st else None,
+                    postcode=str(r["pin"])[:4] if r["pin"] else None, is_primary=True,
+                ))
+            if i % 1000 == 0:
+                db.commit()
+        db.commit()
+        counts["member"] = len(member_map)
+        counts["member_address"] = addr_count
+
+        # --- Sevadars ---
+        sevadar_map = {}
+        sevadar_person = {}
+        qr_seen = set()
+        for i, r in enumerate(lite.execute("""
+            SELECT id, person_id, status_id, birth_year, year_initiated, initiated,
+                   current_occupation, previous_occupation, relevant_experience,
+                   induction_completed, qr_code, general_comments, verified, last_verify_date
+            FROM sevamgmt_sevadar
+        """).fetchall(), 1):
+            if r["person_id"] not in member_map:
+                continue
+            sid = new_id()
+            sevadar_map[r["id"]] = sid
+            sevadar_person[r["id"]] = r["person_id"]
+            qr = (r["qr_code"] or "").strip()
+            if not qr or qr in qr_seen or len(qr) > 64:
+                qr = None
+            else:
+                qr_seen.add(qr)
+            db.add(Sevadar(
+                id=sid, member_id=member_map[r["person_id"]],
+                status=map_sevadar_status(r["status_id"]),
+                birth_year=r["birth_year"], year_initiated=r["year_initiated"],
+                is_initiated=bool(r["initiated"]),
+                current_occupation=r["current_occupation"],
+                previous_occupation=r["previous_occupation"],
+                relevant_experience_yrs=r["relevant_experience"],
+                induction_completed=bool(r["induction_completed"]),
+                qr_code=qr, general_comments=r["general_comments"],
+                verified=bool(r["verified"]), last_verified_at=parse_date(r["last_verify_date"]),
+            ))
+            if i % 1000 == 0:
+                db.commit()
+        db.commit()
+        counts["sevadar"] = len(sevadar_map)
+
+        # --- Seva assignments ---
+        seva_n = 0
+        skipped = 0
+        for i, r in enumerate(lite.execute("""
+            SELECT sevadar_id, event_id, assigned_team_id, role_id, status_id,
+                   start_date, end_date, comments
+            FROM sevamgmt_seva
+        """).fetchall(), 1):
+            if (r["sevadar_id"] not in sevadar_map or r["event_id"] not in event_map
+                    or r["assigned_team_id"] not in leaf_map):
+                skipped += 1
+                continue
+            db.add(Seva(
+                id=new_id(), sevadar_id=sevadar_map[r["sevadar_id"]],
+                event_id=event_map[r["event_id"]],
+                seva_area_id=leaf_map[r["assigned_team_id"]],
+                role=map_seva_role(r["role_id"]), status=map_seva_status(r["status_id"]),
+                start_date=parse_date(r["start_date"]), end_date=parse_date(r["end_date"]),
+                comments=r["comments"],
+            ))
+            seva_n += 1
+            if i % 1000 == 0:
+                db.commit()
+        db.commit()
+        counts["seva"] = seva_n
+        counts["seva_skipped"] = skipped
+
+        # --- Waitlist ---
+        wl_type_id = new_id()
+        db.add(WaitlistType(id=wl_type_id, code="SATSANG", name="Satsang Seva", centre_id=None))
+        db.commit()
+
+        wl_n = 0
+        seen_member = set()
+        for pos, r in enumerate(lite.execute("""
+            SELECT w.sevadar_id, w.can_reach_on_time, w.transport_id, w.family_dependent,
+                   w.family_arrangement, w.caller_comments, w.caller_attempts,
+                   w.original_waitlist_on, w.revised_waitlist_on, w.available, w.status_id
+            FROM sevamgmt_waitlist w
+        """).fetchall(), 1):
+            if r["sevadar_id"] not in sevadar_map:
+                continue
+            person_id = sevadar_person.get(r["sevadar_id"])
+            member_id = member_map.get(person_id)
+            if not member_id or member_id in seen_member:
+                continue
+            seen_member.add(member_id)
+            # centre = the member's centre (look up the person row)
+            prow = lite.execute("SELECT centre_id FROM sangat_person WHERE id=?",
+                                (person_id,)).fetchone()
+            centre_id = centre_map.get(prow["centre_id"]) if prow else None
+            if not centre_id:
+                continue
+            notes = r["caller_comments"]
+            if r["caller_attempts"]:
+                pre = f"[{r['caller_attempts']} contact attempt(s)] "
+                notes = pre + (notes or "")
+            db.add(WaitlistEntry(
+                id=new_id(), member_id=member_id, waitlist_type_id=wl_type_id,
+                centre_id=centre_id, position=pos,
+                status=map_waitlist_status(r["status_id"]),
+                can_reach_on_time=(None if r["can_reach_on_time"] is None
+                                   else bool(r["can_reach_on_time"])),
+                transport_mode=map_transport(r["transport_id"]),
+                has_family_dependent=(None if r["family_dependent"] is None
+                                      else bool(r["family_dependent"])),
+                family_arrangement=r["family_arrangement"],
+                original_waitlisted_at=parse_date(r["original_waitlist_on"]) or date.today(),
+                revised_waitlisted_at=parse_date(r["revised_waitlist_on"]),
+                is_available=(None if r["available"] is None else bool(r["available"])),
+                notes=notes,
+            ))
+            wl_n += 1
+        db.commit()
+        counts["waitlist_entry"] = wl_n
+
+    lite.close()
+
+    print("\n=== Migration complete ===")
+    for k in ["centre", "seva_area", "event", "member", "member_address",
+              "sevadar", "seva", "seva_skipped", "waitlist_entry"]:
+        print(f"  {k:18s} {counts.get(k, 0):>6}")
+
+
+if __name__ == "__main__":
+    main()

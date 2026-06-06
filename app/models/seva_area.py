@@ -50,12 +50,13 @@ class SevaArea(AuditBase, table=True):
 
     # Relationships
     event_type: Optional[EventType] = Relationship(back_populates="seva_areas")
+    parent: Optional["SevaArea"] = Relationship(
+        back_populates="children",
+        sa_relationship_kwargs={"remote_side": "SevaArea.id"},
+    )
     children: list["SevaArea"] = Relationship(
-        sa_relationship_kwargs={
-            "foreign_keys": "[SevaArea.parent_id]",
-            "backref": "parent",
-            "lazy": "selectin",
-        }
+        back_populates="parent",
+        sa_relationship_kwargs={"lazy": "selectin"},
     )
 
 
