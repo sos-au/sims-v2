@@ -23,6 +23,30 @@ export interface SevadarUpdate {
   previous_occupation?: string | null
 }
 
+export interface SevadarRegister {
+  centre_id: string
+  first_name: string
+  last_name?: string | null
+  gender?: string | null
+  mobile?: string | null
+  alt_phone?: string | null
+  email?: string | null
+  birth_year?: number | null
+  current_occupation?: string | null
+  status?: string
+}
+
+export function useRegisterSevadar() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: SevadarRegister) => {
+      const { data } = await api.post<SevadarDetail>('/api/v1/sevadars/register', body)
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sevadars'] }),
+  })
+}
+
 export function useUpdateSevadar(sevadarId: string) {
   const qc = useQueryClient()
   return useMutation({

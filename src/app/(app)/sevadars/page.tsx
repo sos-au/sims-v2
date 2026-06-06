@@ -6,6 +6,7 @@
  * the full-page profile.
  */
 import * as React from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, isLeadRole, roleLabel } from '@/components/primitives'
@@ -79,12 +80,9 @@ export default function SevadarsPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
-          <button className="btn btn-ghost">
-            <Icon name="download" /> Export
-          </button>
-          <button className="btn btn-primary">
+          <Link className="btn btn-primary" href="/sevadars/new">
             <Icon name="plus" /> Add sevadar
-          </button>
+          </Link>
         </div>
       </div>
 
