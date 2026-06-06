@@ -107,6 +107,15 @@ export interface SevadarListResponse {
 }
 
 /** GET /sevadars/{id} — enriched, fetched by ID (not centre-scoped). */
+export type CertStatus = 'VALID' | 'EXPIRING' | 'EXPIRED' | 'NONE'
+
+export interface CertItem {
+  name: string
+  id_number: string | null
+  expiry_date: string | null
+  status: CertStatus
+}
+
 export interface SevadarDetail extends Sevadar {
   mobile: string | null
   email: string | null
@@ -118,6 +127,8 @@ export interface SevadarDetail extends Sevadar {
   induction_completed: boolean
   verified: boolean
   availability: string[]
+  skills: string[]
+  certificates: CertItem[]
 }
 
 export interface WaitlistEntry {

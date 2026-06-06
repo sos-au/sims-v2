@@ -12,7 +12,7 @@ import { useParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { useSevadar } from '@/lib/people-api'
-import type { SevadarDetail } from '@/lib/api-types'
+import type { CertItem, CertStatus, SevadarDetail } from '@/lib/api-types'
 
 const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
@@ -135,7 +135,9 @@ export default function SevadarProfilePage() {
       {/* body */}
       <div className="fade-in" key={tab}>
         {tab === 'Overview' && <Overview s={s} centreName={centreName} />}
-        {tab === 'Skills & Certs' && <SkillsCerts />}
+        {tab === 'Skills & Certs' && (
+          <SkillsCerts skills={s.skills ?? []} certificates={s.certificates ?? []} />
+        )}
         {tab === 'Availability' && <Availability availability={s.availability} />}
         {tab === 'Seva history' && <SevaHistory s={s} />}
         {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centreName} />}
@@ -221,15 +223,73 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
   )
 }
 
-function SkillsCerts() {
+const CERT_BADGE: Record<CertStatus, { kind: 'ok' | 'warn' | 'danger' | 'gray'; label: string }> = {
+  VALID: { kind: 'ok', label: 'Valid' },
+  EXPIRING: { kind: 'warn', label: 'Expiring' },
+  EXPIRED: { kind: 'danger', label: 'Expired' },
+  NONE: { kind: 'gray', label: 'No expiry' },
+}
+
+function fmtDate(iso: string | null) {
+  if (!iso) return null
+  const d = new Date(iso)
+  return d.toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function SkillsCerts({ skills, certificates }: { skills: string[]; certificates: CertItem[] }) {
   return (
-    <Section title="Skills & certificates">
-      <div className="card card-pad">
-        <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-          Skills, languages and certificate records are not yet exposed by the API for this sevadar.
-        </p>
-      </div>
-    </Section>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
+      <Section title="Skills">
+        {skills.length === 0 ? (
+          <div className="card card-pad">
+            <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+              No skills recorded for this sevadar.
+            </p>
+          </div>
+        ) : (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {skills.map((sk) => (
+              <span key={sk} className="chip" style={{ cursor: 'default' }}>
+                {sk}
+              </span>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Certificates & licences">
+        {certificates.length === 0 ? (
+          <div className="card card-pad">
+            <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+              No certificates recorded for this sevadar.
+            </p>
+          </div>
+        ) : (
+          <div className="col" style={{ gap: 10 }}>
+            {certificates.map((c, i) => {
+              const badge = CERT_BADGE[c.status]
+              const expiry = fmtDate(c.expiry_date)
+              return (
+                <div key={c.name + i} className="card card-pad" style={{ padding: '13px 15px' }}>
+                  <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>
+                        {c.name}
+                      </div>
+                      <div className="faint" style={{ fontSize: 12, marginTop: 3 }}>
+                        {c.id_number ? `No. ${c.id_number}` : 'No reference'}
+                        {expiry ? ` · expires ${expiry}` : ''}
+                      </div>
+                    </div>
+                    <Badge kind={badge.kind}>{badge.label}</Badge>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Section>
+    </div>
   )
 }
 
