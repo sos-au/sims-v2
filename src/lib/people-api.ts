@@ -10,6 +10,12 @@ import api from '@/lib/api'
 import { useCentre } from '@/components/centre-context'
 import type { SevadarDetail, SevadarListResponse, WaitlistEntry } from '@/lib/api-types'
 
+export interface CertificateInput {
+  certificate_type_id: string
+  id_number?: string | null
+  expiry_date?: string | null
+}
+
 export interface SevadarUpdate {
   first_name?: string | null
   last_name?: string | null
@@ -17,10 +23,25 @@ export interface SevadarUpdate {
   mobile?: string | null
   alt_phone?: string | null
   email?: string | null
+  suburb?: string | null
   status?: string
   birth_year?: number | null
+  year_initiated?: number | null
+  is_initiated?: boolean
+  induction_completed?: boolean
+  verified?: boolean
   current_occupation?: string | null
   previous_occupation?: string | null
+  general_comments?: string | null
+  availability?: string[]
+  skill_ids?: string[]
+  certificates?: CertificateInput[]
+}
+
+/** A catalog entry — used for skills and certificate types. */
+export interface CatalogItem {
+  id: string
+  name: string
 }
 
 export interface SevadarRegister {
@@ -97,6 +118,30 @@ export function useSevadar(sevadarId: string | undefined) {
     enabled: !!sevadarId,
     queryFn: async () => {
       const { data } = await api.get<SevadarDetail>(`/api/v1/sevadars/${sevadarId}`)
+      return data
+    },
+  })
+}
+
+/** All skills, for the edit-form skill picker. Returns [{id, name}]. */
+export function useSkillCatalog() {
+  return useQuery({
+    queryKey: ['skill-catalog'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data } = await api.get<CatalogItem[]>('/api/v1/sevadars/skill-catalog')
+      return data
+    },
+  })
+}
+
+/** All certificate types, for the edit-form certificate picker. Returns [{id, name}]. */
+export function useCertTypeCatalog() {
+  return useQuery({
+    queryKey: ['cert-type-catalog'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data } = await api.get<CatalogItem[]>('/api/v1/sevadars/cert-type-catalog')
       return data
     },
   })

@@ -131,12 +131,15 @@ export interface SevadarDetail extends Sevadar {
   alt_phone: string | null
   email: string | null
   centre_name: string | null
+  suburb: string | null
   birth_year: number | null
   year_initiated: number | null
   is_initiated: boolean
   current_occupation: string | null
+  previous_occupation: string | null
   induction_completed: boolean
   verified: boolean
+  general_comments: string | null
   availability: string[]
   skills: string[]
   certificates: CertItem[]
