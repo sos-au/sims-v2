@@ -20,6 +20,7 @@ function fmtPhone(p?: string | null) {
 }
 
 type View = 'members' | 'households'
+const PAGE_SIZE = 50
 
 export default function SangatPage() {
   const { centreId, centre } = useCentre()
@@ -27,11 +28,22 @@ export default function SangatPage() {
   const [view, setView] = React.useState<View>('members')
   const [search, setSearch] = React.useState('')
   const [filter, setFilter] = React.useState<MemberFilter>('all')
+  const [page, setPage] = React.useState(0)
 
-  const { data: members, isLoading: membersLoading } = useMembers({ centreId, search, filter })
+  React.useEffect(() => setPage(0), [search, filter, centreId])
+
+  const { data: members, isLoading: membersLoading, isFetching: membersFetching } = useMembers({
+    centreId,
+    search,
+    filter,
+    offset: page * PAGE_SIZE,
+    limit: PAGE_SIZE,
+  })
   const { data: families } = useFamilies({ centreId })
 
-  const sevadarCount = members?.items.filter((m) => m.is_sevadar).length ?? 0
+  const total = members?.total ?? 0
+  const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1
+  const rangeEnd = Math.min(total, (page + 1) * PAGE_SIZE)
 
   return (
     <div className="page page-wide fade-in">
@@ -47,9 +59,8 @@ export default function SangatPage() {
 
       {/* stat strip */}
       <div className="row" style={{ gap: 14, marginBottom: 20, flexWrap: 'wrap' }}>
-        <Stat label="Members" value={members?.total ?? '—'} />
+        <Stat label="Members" value={total ? total.toLocaleString() : '—'} />
         <Stat label="Households" value={families?.length ?? '—'} />
-        <Stat label="Sevadars (this page)" value={sevadarCount} />
       </div>
 
       {/* toolbar */}
@@ -97,6 +108,7 @@ export default function SangatPage() {
       </div>
 
       {view === 'members' ? (
+        <>
         <div className="card" style={{ overflow: 'hidden' }}>
           <table className="tbl">
             <thead>
@@ -170,6 +182,33 @@ export default function SangatPage() {
             </tbody>
           </table>
         </div>
+        {total > PAGE_SIZE && (
+          <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
+            <span className="muted" style={{ fontSize: 13 }}>
+              Showing <b className="tnum">{rangeStart.toLocaleString()}</b>–
+              <b className="tnum">{rangeEnd.toLocaleString()}</b> of{' '}
+              <b className="tnum">{total.toLocaleString()}</b>
+              {membersFetching && <span className="faint"> · loading…</span>}
+            </span>
+            <div className="row" style={{ gap: 8 }}>
+              <button
+                className="btn btn-ghost btn-sm"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Previous
+              </button>
+              <button
+                className="btn btn-ghost btn-sm"
+                disabled={rangeEnd >= total}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next <Icon name="chevRight" style={{ width: 15, height: 15 }} />
+              </button>
+            </div>
+          </div>
+        )}
+        </>
       ) : (
         <Households families={families} />
       )}

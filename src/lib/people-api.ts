@@ -14,17 +14,24 @@ export function useSevadars(params: {
   centreId: string | null
   category?: string
   search?: string
+  status?: string
+  offset?: number
+  limit?: number
 }) {
-  const { centreId, category, search } = params
+  const { centreId, category, search, status, offset = 0, limit = 50 } = params
   return useQuery({
-    queryKey: ['sevadars', centreId, category ?? '', search ?? ''],
+    queryKey: ['sevadars', centreId, category ?? '', search ?? '', status ?? '', offset, limit],
     enabled: !!centreId,
+    placeholderData: (prev) => prev, // keep prior page visible while the next loads
     queryFn: async () => {
       const { data } = await api.get<SevadarListResponse>('/api/v1/sevadars', {
         params: {
           centre_id: centreId,
           ...(category && category !== 'All' ? { category } : {}),
           ...(search ? { search } : {}),
+          ...(status && status !== 'All' ? { status } : {}),
+          offset,
+          limit,
         },
       })
       return data

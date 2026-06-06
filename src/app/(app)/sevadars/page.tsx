@@ -14,13 +14,15 @@ import { useSevadars } from '@/lib/people-api'
 import type { Sevadar } from '@/lib/api-types'
 
 const CATEGORIES = ['All', 'Satsang', 'Property', 'Tour', 'Administration']
-const STATUSES = ['All', 'ACTIVE', 'ON_LEAVE', 'INACTIVE']
+const STATUSES = ['All', 'ACTIVE', 'INACTIVE', 'BLOCKED', 'PENDING']
 const STATUS_LABEL: Record<string, string> = {
   All: 'All',
   ACTIVE: 'Active',
-  ON_LEAVE: 'On Leave',
   INACTIVE: 'Inactive',
+  BLOCKED: 'Blocked',
+  PENDING: 'Pending',
 }
+const PAGE_SIZE = 50
 
 function fmtPhone(p?: string | null) {
   if (!p) return ''
@@ -32,7 +34,7 @@ function fmtPhone(p?: string | null) {
 function statusBadge(s: string) {
   const label = STATUS_LABEL[s] ?? s
   if (s === 'ACTIVE') return <Badge kind="gray" dot="var(--indigo)">{label}</Badge>
-  if (s === 'ON_LEAVE') return <Badge kind="gray" dot="var(--warn)">{label}</Badge>
+  if (s === 'BLOCKED') return <Badge kind="gray" dot="var(--danger)">{label}</Badge>
   return <Badge kind="gray" dot="var(--ink-faint)">{label}</Badge>
 }
 
@@ -43,15 +45,28 @@ export default function SevadarsPage() {
   const [debounced, setDebounced] = React.useState('')
   const [cat, setCat] = React.useState('All')
   const [status, setStatus] = React.useState('All')
+  const [page, setPage] = React.useState(0)
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300)
     return () => clearTimeout(t)
   }, [q])
 
-  const { data, isLoading } = useSevadars({ centreId, category: cat, search: debounced })
+  // Any filter/search change resets to the first page.
+  React.useEffect(() => setPage(0), [debounced, cat, status, centreId])
+
+  const { data, isLoading, isFetching } = useSevadars({
+    centreId,
+    category: cat,
+    search: debounced,
+    status,
+    offset: page * PAGE_SIZE,
+    limit: PAGE_SIZE,
+  })
   const items: Sevadar[] = data?.items ?? []
-  const filtered = items.filter((s) => status === 'All' || s.status === status)
+  const total = data?.total ?? 0
+  const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1
+  const rangeEnd = Math.min(total, (page + 1) * PAGE_SIZE)
 
   return (
     <div className="page page-wide fade-in">
@@ -106,7 +121,7 @@ export default function SevadarsPage() {
           ))}
         </div>
         <span className="muted grow" style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: 600 }}>
-          {filtered.length} results
+          {total.toLocaleString()} results
         </span>
       </div>
 
@@ -130,14 +145,14 @@ export default function SevadarsPage() {
                 </td>
               </tr>
             )}
-            {!isLoading && filtered.length === 0 && (
+            {!isLoading && items.length === 0 && (
               <tr>
                 <td colSpan={5} style={{ textAlign: 'center', padding: '32px', cursor: 'default' }}>
                   <span className="faint">No sevadars match these filters.</span>
                 </td>
               </tr>
             )}
-            {filtered.map((s) => {
+            {items.map((s) => {
               const name = fullName(s.first_name, s.last_name)
               return (
                 <tr key={s.id} onClick={() => router.push(`/sevadars/${s.id}`)}>
@@ -187,6 +202,34 @@ export default function SevadarsPage() {
           </tbody>
         </table>
       </div>
+
+      {/* pagination */}
+      {total > PAGE_SIZE && (
+        <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
+          <span className="muted" style={{ fontSize: 13 }}>
+            Showing <b className="tnum">{rangeStart.toLocaleString()}</b>–
+            <b className="tnum">{rangeEnd.toLocaleString()}</b> of{' '}
+            <b className="tnum">{total.toLocaleString()}</b>
+            {isFetching && <span className="faint"> · loading…</span>}
+          </span>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              className="btn btn-ghost btn-sm"
+              disabled={page === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Previous
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              disabled={rangeEnd >= total}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next <Icon name="chevRight" style={{ width: 15, height: 15 }} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

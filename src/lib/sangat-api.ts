@@ -26,17 +26,22 @@ export function useMembers(params: {
   centreId: string | null
   search?: string
   filter?: MemberFilter
+  offset?: number
+  limit?: number
 }) {
-  const { centreId, search, filter = 'all' } = params
+  const { centreId, search, filter = 'all', offset = 0, limit = 50 } = params
   return useQuery({
-    queryKey: ['members', centreId, search ?? '', filter],
+    queryKey: ['members', centreId, search ?? '', filter, offset, limit],
     enabled: !!centreId,
+    placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<MembersResponse>('/api/v1/members', {
         params: {
           centre_id: centreId,
           ...(search ? { search } : {}),
           ...(filter !== 'all' ? { filter } : {}),
+          offset,
+          limit,
         },
       })
       return data
