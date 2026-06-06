@@ -116,6 +116,16 @@ export interface CertItem {
   status: CertStatus
 }
 
+export interface SevaHistoryItem {
+  category: string | null
+  area: string | null
+  sub_area: string | null
+  role: string | null
+  status: string // ACTIVE | CLOSED | INACTIVE
+  start_date: string | null
+  end_date: string | null
+}
+
 export interface SevadarDetail extends Sevadar {
   mobile: string | null
   email: string | null
@@ -129,6 +139,7 @@ export interface SevadarDetail extends Sevadar {
   availability: string[]
   skills: string[]
   certificates: CertItem[]
+  seva_history: SevaHistoryItem[]
 }
 
 export interface WaitlistEntry {

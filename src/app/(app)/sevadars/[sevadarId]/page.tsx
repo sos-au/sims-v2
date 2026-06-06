@@ -12,7 +12,7 @@ import { useParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { useSevadar } from '@/lib/people-api'
-import type { CertItem, CertStatus, SevadarDetail } from '@/lib/api-types'
+import type { CertItem, CertStatus, SevadarDetail, SevaHistoryItem } from '@/lib/api-types'
 
 const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
@@ -366,44 +366,66 @@ function Availability({ availability }: { availability: string[] }) {
   )
 }
 
+function histYears(h: SevaHistoryItem): string {
+  const sy = h.start_date ? new Date(h.start_date).getFullYear() : null
+  const ey = h.end_date ? new Date(h.end_date).getFullYear() : null
+  if (h.status === 'ACTIVE') return sy ? `${sy} – now` : 'Current'
+  if (sy && ey) return sy === ey ? `${sy}` : `${sy} – ${ey}`
+  if (sy) return `${sy}`
+  return '—'
+}
+
 function SevaHistory({ s }: { s: SevadarDetail }) {
-  const hist = [
-    {
-      year: s.seva_continuous_start_date
-        ? `${new Date(s.seva_continuous_start_date).getFullYear()}–now`
-        : 'Current',
-      area: s.current_seva ? `${s.current_seva.category} · ${s.current_seva.area}` : 'No active seva',
-      role: 'Sevadar',
-    },
-  ]
+  const history = s.seva_history ?? []
+  if (history.length === 0) {
+    return (
+      <Section title="Seva history">
+        <div className="card card-pad">
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No seva history recorded for this sevadar.
+          </p>
+        </div>
+      </Section>
+    )
+  }
   return (
     <Section title="Seva history">
       <div style={{ position: 'relative', paddingLeft: 26 }}>
         <div
           style={{ position: 'absolute', left: 6, top: 6, bottom: 14, width: 2, background: 'var(--line)' }}
         />
-        {hist.map((h, i) => (
-          <div key={i} style={{ position: 'relative', marginBottom: 18 }}>
-            <span
-              style={{
-                position: 'absolute',
-                left: -26,
-                top: 3,
-                width: 14,
-                height: 14,
-                borderRadius: '50%',
-                background: i === 0 ? 'var(--indigo)' : 'var(--surface)',
-                border: '2px solid var(--indigo)',
-              }}
-            />
-            <div className="row" style={{ gap: 10 }}>
-              <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>{h.year}</span>
+        {history.map((h, i) => {
+          const active = h.status === 'ACTIVE'
+          const areaLabel = [h.category, h.sub_area ?? h.area].filter(Boolean).join(' · ')
+          return (
+            <div key={i} style={{ position: 'relative', marginBottom: 18 }}>
+              <span
+                style={{
+                  position: 'absolute',
+                  left: -26,
+                  top: 3,
+                  width: 14,
+                  height: 14,
+                  borderRadius: '50%',
+                  background: active ? 'var(--indigo)' : 'var(--surface)',
+                  border: '2px solid ' + (active ? 'var(--indigo)' : 'var(--line-strong)'),
+                }}
+              />
+              <div className="row" style={{ gap: 10 }}>
+                <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>
+                  {histYears(h)}
+                </span>
+                {active && <Badge kind="ok">Active</Badge>}
+                {h.role && h.role !== 'SEVADAR' && (
+                  <Badge kind="indigo">{roleLabel(h.role)}</Badge>
+                )}
+              </div>
+              <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>
+                {areaLabel || 'Seva'} · {roleLabel(h.role)}
+              </div>
             </div>
-            <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>
-              {h.area} · {h.role}
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </Section>
   )
