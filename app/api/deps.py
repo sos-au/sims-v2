@@ -4,17 +4,24 @@ Provides:
 - SessionDep     — SQLModel session injected via Depends
 - CurrentUser    — authenticated User row resolved from Clerk JWT
 - verify_roles() — decorator factory that checks UserCentreRole permissions
+
+Development bypass:
+  When APP_ENV=development, if there is no valid Bearer token OR the header
+  X-Dev-User: 1 is present, we resolve to a singleton dev user
+  (email=dev@sims.org.au, clerk_user_id=dev-local).  This allows all
+  endpoints to be exercised with plain curl without Clerk.
 """
 
 from collections.abc import Generator
 from functools import wraps
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlmodel import Session, select
 
+from app.core.config import settings
 from app.core.database import get_session
 from app.core.security import verify_clerk_token
 from app.models.user import User, UserCentreRole
@@ -29,14 +36,60 @@ SessionDep = Annotated[Session, Depends(get_session)]
 # Auth
 # ---------------------------------------------------------------------------
 
-_bearer_scheme = HTTPBearer(auto_error=True)
+# auto_error=False so we get None rather than 401 when no Bearer is present
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+_DEV_CLERK_ID = "dev-local"
+_DEV_EMAIL = "dev@sims.org.au"
+
+
+def _get_or_create_dev_user(db: Session) -> User:
+    """Get-or-create the singleton development user."""
+    user = db.exec(select(User).where(User.clerk_user_id == _DEV_CLERK_ID)).first()
+    if user is None:
+        user = User(
+            clerk_user_id=_DEV_CLERK_ID,
+            email=_DEV_EMAIL,
+            first_name="Dev",
+            last_name="User",
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return user
 
 
 def _get_current_user(
+    request: Request,
     db: SessionDep,
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer_scheme)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    x_dev_user: Annotated[str | None, Header(alias="X-Dev-User")] = None,
 ) -> User:
-    """Verify Clerk JWT and return the matching User row."""
+    """Verify Clerk JWT and return the matching User row.
+
+    In development mode, falls back to a singleton dev user when no valid
+    Bearer token is present or when X-Dev-User: 1 header is supplied.
+    """
+    is_dev = settings.APP_ENV == "development"
+
+    # --- Dev bypass: explicit header or no token at all ---
+    if is_dev:
+        use_dev = x_dev_user is not None
+        if not use_dev and (credentials is None or not credentials.credentials):
+            use_dev = True
+
+        if use_dev:
+            return _get_or_create_dev_user(db)
+
+    # --- Normal Clerk verification path ---
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     try:
         claims = verify_clerk_token(credentials.credentials)
     except (JWTError, ValueError) as exc:
@@ -104,6 +157,10 @@ def verify_roles(*role_names: str):
                     "verify_roles requires 'db: SessionDep' and 'current_user: CurrentUser' "
                     "in the handler signature."
                 )
+
+            # In development, the dev user bypasses role checks
+            if settings.APP_ENV == "development" and current_user.clerk_user_id == _DEV_CLERK_ID:
+                return func(*args, **kwargs)
 
             stmt = (
                 select(UserCentreRole)

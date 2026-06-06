@@ -1,40 +1,270 @@
 """Sevadar endpoints.
 
-GET  /sevadars       — list sevadars (filterable by status, centre_id)
+GET  /sevadars       — paginated sevadar list enriched with member info and current active seva area
 POST /sevadars       — register a member as a sevadar
 GET  /sevadars/{id}  — get a single sevadar record
 """
 
+from __future__ import annotations
+
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import text
+from sqlmodel import SQLModel, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.models.sevadar import SevdarCreate, SevdarRead
+from app.models.member import GenderEnum, Member
+from app.models.seva import Seva, SevaStatus
+from app.models.seva_area import Event, SevaArea
+from app.models.sevadar import SevdarCreate, SevdarRead, Sevadar
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 
 
-@router.get("", response_model=list[SevdarRead])
+# ---------------------------------------------------------------------------
+# Response schema
+# ---------------------------------------------------------------------------
+
+
+class SevaAreaSummary(SQLModel):
+    category: Optional[str] = None
+    area: Optional[str] = None
+    sub_area: Optional[str] = None
+    seva_area_id: Optional[str] = None
+
+
+class SevadarListItem(SQLModel):
+    id: str
+    member_id: str
+    first_name: Optional[str]
+    last_name: Optional[str]
+    gender: Optional[GenderEnum]
+    status: str
+    centre_id: str
+    seva_continuous_start_date: Optional[str] = None
+    current_seva: Optional[SevaAreaSummary] = None
+
+
+class SevadarListResponse(SQLModel):
+    total: int
+    items: list[SevadarListItem]
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _resolve_area_names(db, area_id: str | None) -> SevaAreaSummary:
+    if area_id is None:
+        return SevaAreaSummary()
+    leaf = db.get(SevaArea, area_id)
+    if leaf is None:
+        return SevaAreaSummary(seva_area_id=area_id)
+    if leaf.depth == 2:
+        area_node = db.get(SevaArea, leaf.parent_id)
+        category_node = db.get(SevaArea, area_node.parent_id) if area_node else None
+        return SevaAreaSummary(
+            category=category_node.name if category_node else None,
+            area=area_node.name if area_node else None,
+            sub_area=leaf.name,
+            seva_area_id=area_id,
+        )
+    elif leaf.depth == 1:
+        parent = db.get(SevaArea, leaf.parent_id)
+        return SevaAreaSummary(
+            category=parent.name if parent else None,
+            area=leaf.name,
+            seva_area_id=area_id,
+        )
+    return SevaAreaSummary(category=leaf.name, seva_area_id=area_id)
+
+
+def _get_active_seva_for_sevadar(
+    db, sevadar_id: str, category_id: str | None = None
+) -> tuple[str | None, str | None]:
+    """Return (seva_area_id, category_root_id) for the sevadar's most recent active seva."""
+    stmt = (
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id, Seva.status == SevaStatus.ACTIVE)
+        .order_by(Seva.start_date.desc())
+    )
+    sevas = db.exec(stmt).all()
+    if not sevas:
+        return None, None
+
+    for seva in sevas:
+        area_id = seva.seva_area_id
+        # Walk up to find root category
+        node = db.get(SevaArea, area_id)
+        if node is None:
+            continue
+        # Walk to root
+        current = node
+        while current.parent_id is not None:
+            current = db.get(SevaArea, current.parent_id)
+            if current is None:
+                break
+        root_id = current.id if current else None
+
+        if category_id is None or root_id == category_id:
+            return area_id, root_id
+
+    return None, None
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+
+@router.get("", response_model=SevadarListResponse)
 def list_sevadars(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     centre_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
     status_filter: str | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, description="Search by first or last name"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
-) -> list[SevdarRead]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+) -> SevadarListResponse:
+    """List sevadars, enriched with member name/gender and current active seva area.
+
+    Supports filtering by centre_id, category (root seva area name), sevadar status,
+    and a free-text search on member name.
+    """
+    # Resolve category to its root SevaArea id if provided
+    category_root_id: str | None = None
+    category_leaf_ids: set[str] | None = None
+
+    if category is not None:
+        root = db.exec(
+            select(SevaArea).where(SevaArea.name == category, SevaArea.depth == 0)
+        ).first()
+        if root is None:
+            return SevadarListResponse(total=0, items=[])
+        category_root_id = root.id
+        # Gather all leaf ids under this category for filtering
+        area_ids = [
+            r for r in db.exec(
+                select(SevaArea.id).where(SevaArea.parent_id == category_root_id)
+            ).all()
+        ]
+        leaf_ids_list = db.exec(
+            select(SevaArea.id).where(SevaArea.parent_id.in_(area_ids))
+        ).all() if area_ids else []
+        category_leaf_ids = set(leaf_ids_list) | set(area_ids)
+
+    # Build base sevadar query
+    stmt = select(Sevadar).join(Member, Member.id == Sevadar.member_id)
+
+    if centre_id is not None:
+        stmt = stmt.where(Member.centre_id == centre_id)
+
+    if status_filter is not None:
+        stmt = stmt.where(Sevadar.status == status_filter)
+
+    if search is not None:
+        term = f"%{search}%"
+        stmt = stmt.where(
+            (Member.first_name.like(term)) | (Member.last_name.like(term))
+        )
+
+    if category_leaf_ids is not None:
+        # Only include sevadars who have an active seva in this category
+        stmt = stmt.join(
+            Seva,
+            (Seva.sevadar_id == Sevadar.id)
+            & (Seva.status == SevaStatus.ACTIVE)
+            & (Seva.seva_area_id.in_(list(category_leaf_ids))),
+        )
+
+    # Count total
+    from sqlmodel import func
+    count_stmt = select(func.count()).select_from(stmt.subquery())
+    total = db.exec(count_stmt).one()
+
+    # Paginate
+    stmt = stmt.order_by(Member.last_name, Member.first_name).offset(offset).limit(limit)
+    sevadars = db.exec(stmt).all()
+
+    # Build lookup of member_id -> (first_name, last_name, gender, centre_id)
+    # Use raw SQL to avoid enum deserialization issues with legacy 'title' values.
+    member_ids = [sd.member_id for sd in sevadars]
+    member_info: dict[str, tuple] = {}
+    if member_ids:
+        placeholders = ",".join(f"'{mid}'" for mid in member_ids)
+        rows = db.execute(
+            text(
+                f"SELECT id, first_name, last_name, gender, centre_id "
+                f"FROM member WHERE id IN ({placeholders})"
+            )
+        ).all()
+        for row in rows:
+            member_info[row[0]] = (row[1], row[2], row[3], row[4])
+
+    items: list[SevadarListItem] = []
+    for sd in sevadars:
+        minfo = member_info.get(sd.member_id)
+        if minfo is None:
+            continue
+        first_name, last_name, gender_raw, centre_id = minfo
+
+        try:
+            gender = GenderEnum(gender_raw) if gender_raw else None
+        except ValueError:
+            gender = None
+
+        # Get active seva area
+        area_id, _ = _get_active_seva_for_sevadar(db, sd.id, category_root_id)
+        current_seva = _resolve_area_names(db, area_id) if area_id else None
+
+        items.append(
+            SevadarListItem(
+                id=sd.id,
+                member_id=sd.member_id,
+                first_name=first_name,
+                last_name=last_name,
+                gender=gender,
+                status=sd.status.value,
+                centre_id=centre_id,
+                seva_continuous_start_date=(
+                    sd.seva_continuous_start_date.isoformat()
+                    if sd.seva_continuous_start_date
+                    else None
+                ),
+                current_seva=current_seva,
+            )
+        )
+
+    return SevadarListResponse(total=total, items=items)
 
 
 @router.post("", response_model=SevdarRead, status_code=status.HTTP_201_CREATED)
 def create_sevadar(
     *, db: SessionDep, current_user: CurrentUser, body: SevdarCreate
 ) -> SevdarRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    existing = db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A sevadar record already exists for this member.",
+        )
+    sd = Sevadar(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
+    db.add(sd)
+    db.commit()
+    db.refresh(sd)
+    return SevdarRead.model_validate(sd, from_attributes=True)
 
 
 @router.get("/{sevadar_id}", response_model=SevdarRead)
 def get_sevadar(
     *, db: SessionDep, current_user: CurrentUser, sevadar_id: str
 ) -> SevdarRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    return SevdarRead.model_validate(sd, from_attributes=True)

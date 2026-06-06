@@ -1,0 +1,304 @@
+"""Rotation service — business logic for RotationCycle and RotationProposal.
+
+Kept out of route handlers to remain testable and reusable.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any
+
+import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
+
+from sqlalchemy import text
+from sqlmodel import Session, select, func
+
+from app.models.member import Member, GenderEnum
+from app.models.rotation import (
+    CycleStatus,
+    ProposalAction,
+    ProposalStatus,
+    RotationCycle,
+    RotationLeadFeedback,
+    RotationProposal,
+)
+from app.models.seva import Seva, SevaStatus
+from app.models.seva_area import SevaArea
+from app.models.sevadar import Sevadar
+from app.models.user import User
+
+
+# ---------------------------------------------------------------------------
+# Cycle helpers
+# ---------------------------------------------------------------------------
+
+
+def get_cycle_or_404(db: Session, cycle_id: str) -> RotationCycle:
+    cycle = db.get(RotationCycle, cycle_id)
+    from fastapi import HTTPException, status
+
+    if cycle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rotation cycle not found")
+    return cycle
+
+
+def build_cycle_summary(db: Session, cycle: RotationCycle) -> dict[str, Any]:
+    """Return a summary dict with proposal counts keyed by action and confirmation status."""
+    proposals = db.exec(
+        select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle.id)
+    ).all()
+
+    total = len(proposals)
+    confirmed = sum(1 for p in proposals if p.status == ProposalStatus.CONFIRMED)
+    by_action: dict[str, int] = {}
+    for p in proposals:
+        by_action[p.action.value] = by_action.get(p.action.value, 0) + 1
+
+    return {
+        "total_proposals": total,
+        "confirmed_proposals": confirmed,
+        "by_action": by_action,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Generate proposals
+# ---------------------------------------------------------------------------
+
+
+def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: str) -> int:
+    """Create KEEP proposals for every active sevadar in cycle's centre+category
+    who does not already have a proposal in this cycle.
+
+    Returns the number of newly created proposals.
+    """
+    # Collect member_ids already in this cycle
+    existing_member_ids = set(
+        db.exec(
+            select(RotationProposal.member_id).where(
+                RotationProposal.rotation_cycle_id == cycle.id
+            )
+        ).all()
+    )
+
+    # Walk the seva_area tree: find all depth-2 leaves under the category
+    # category_area_id is a depth-0 node
+    category_id = cycle.category_area_id
+
+    # depth-1 areas under this category
+    area_ids = list(
+        db.exec(
+            select(SevaArea.id).where(
+                SevaArea.parent_id == category_id,
+                SevaArea.depth == 1,
+            )
+        ).all()
+    )
+
+    # depth-2 leaves under those areas
+    leaf_ids = list(
+        db.exec(
+            select(SevaArea.id).where(
+                SevaArea.parent_id.in_(area_ids),
+                SevaArea.depth == 2,
+            )
+        ).all()
+    )
+
+    # Also include depth-1 areas directly used as leaves (in case tree is 2 levels)
+    all_leaf_ids = set(leaf_ids) | set(area_ids)
+
+    if not all_leaf_ids:
+        return 0
+
+    # Find active sevas in this centre for those leaf areas
+    # We need sevadar -> member -> centre join
+    # centre comes from the event's centre
+    from app.models.seva_area import Event  # noqa: avoid circular at module level
+
+    stmt = (
+        select(
+            Seva.sevadar_id,
+            Seva.seva_area_id,
+            Seva.start_date,
+            Member.id.label("member_id"),
+        )
+        .join(Sevadar, Sevadar.id == Seva.sevadar_id)
+        .join(Member, Member.id == Sevadar.member_id)
+        .join(Event, Event.id == Seva.event_id)
+        .where(
+            Seva.status == SevaStatus.ACTIVE,
+            Seva.seva_area_id.in_(list(all_leaf_ids)),
+            Event.centre_id == cycle.centre_id,
+            Member.centre_id == cycle.centre_id,
+        )
+    )
+
+    rows = db.exec(stmt).all()
+
+    # Deduplicate: one proposal per member; pick most recent seva
+    member_seva: dict[str, tuple[str, date | None]] = {}
+    for row in rows:
+        member_id = row.member_id
+        if member_id not in member_seva:
+            member_seva[member_id] = (row.seva_area_id, row.start_date)
+        else:
+            existing_date = member_seva[member_id][1]
+            new_date = row.start_date
+            # prefer the later start_date
+            if new_date is not None and (existing_date is None or new_date > existing_date):
+                member_seva[member_id] = (row.seva_area_id, new_date)
+
+    created_count = 0
+    for member_id, (area_id, start_date) in member_seva.items():
+        if member_id in existing_member_ids:
+            continue
+        proposal = RotationProposal(
+            rotation_cycle_id=cycle.id,
+            member_id=member_id,
+            current_seva_area_id=area_id,
+            current_seva_start_date=start_date,
+            proposed_seva_area_id=area_id,
+            action=ProposalAction.KEEP,
+            status=ProposalStatus.DRAFT,
+            created_by=created_by,
+            updated_by=created_by,
+        )
+        db.add(proposal)
+        created_count += 1
+
+    db.commit()
+    return created_count
+
+
+# ---------------------------------------------------------------------------
+# Area name resolution helpers
+# ---------------------------------------------------------------------------
+
+
+def resolve_area_names(db: Session, area_id: str | None) -> dict[str, str | None]:
+    """Return {category, area, sub_area} names for a leaf seva_area id."""
+    if area_id is None:
+        return {"category": None, "area": None, "sub_area": None}
+
+    leaf = db.get(SevaArea, area_id)
+    if leaf is None:
+        return {"category": None, "area": None, "sub_area": None}
+
+    if leaf.depth == 2:
+        area = db.get(SevaArea, leaf.parent_id)
+        if area is None:
+            return {"category": None, "area": None, "sub_area": leaf.name}
+        category = db.get(SevaArea, area.parent_id)
+        return {
+            "category": category.name if category else None,
+            "area": area.name,
+            "sub_area": leaf.name,
+        }
+    elif leaf.depth == 1:
+        parent = db.get(SevaArea, leaf.parent_id)
+        return {
+            "category": parent.name if parent else None,
+            "area": leaf.name,
+            "sub_area": None,
+        }
+    else:
+        return {"category": leaf.name, "area": None, "sub_area": None}
+
+
+# ---------------------------------------------------------------------------
+# Proposal board item builder
+# ---------------------------------------------------------------------------
+
+
+def _fetch_member_basic(db: Session, member_id: str) -> tuple[str | None, str | None, str | None]:
+    """Return (first_name, last_name, gender) without ORM to avoid legacy title enum issues."""
+    row = db.execute(
+        text("SELECT first_name, last_name, gender FROM member WHERE id = :mid"),
+        {"mid": member_id},
+    ).first()
+    if row is None:
+        return None, None, None
+    return row[0], row[1], row[2]
+
+
+def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[str, Any]:
+    """Build the enriched dict for a single proposal (used in the board view)."""
+    first_name, last_name, gender_raw = _fetch_member_basic(db, proposal.member_id)
+
+    # Sevadar for continuous start date
+    sevadar = db.exec(
+        select(Sevadar).where(Sevadar.member_id == proposal.member_id)
+    ).first()
+
+    since_date = (
+        sevadar.seva_continuous_start_date if sevadar and sevadar.seva_continuous_start_date
+        else proposal.current_seva_start_date
+    )
+    since_year = since_date.year if since_date else None
+
+    current_area_names = resolve_area_names(db, proposal.current_seva_area_id)
+    proposed_area_names = resolve_area_names(db, proposal.proposed_seva_area_id)
+
+    # Feedback summary (average of 6 ratings across all lead feedback)
+    feedback_rows = db.exec(
+        select(RotationLeadFeedback).where(
+            RotationLeadFeedback.rotation_proposal_id == proposal.id
+        )
+    ).all()
+
+    feedback_summary: dict[str, Any] | None = None
+    if feedback_rows:
+        ratings_fields = [
+            "rating_attendance",
+            "rating_punctuality",
+            "rating_follows_instructions",
+            "rating_responsible",
+            "rating_team_player",
+            "rating_takes_initiative",
+        ]
+        all_ratings = []
+        for fb in feedback_rows:
+            for field in ratings_fields:
+                val = getattr(fb, field)
+                if val is not None:
+                    all_ratings.append(val)
+
+        avg_rating = round(sum(all_ratings) / len(all_ratings), 2) if all_ratings else None
+
+        wants_to_continue_values = [fb.wants_to_continue for fb in feedback_rows if fb.wants_to_continue is not None]
+        can_attend_values = [fb.can_attend_wednesday for fb in feedback_rows if fb.can_attend_wednesday is not None]
+        recommends_values = [fb.recommends_action.value for fb in feedback_rows if fb.recommends_action is not None]
+
+        feedback_summary = {
+            "count": len(feedback_rows),
+            "avg_rating": avg_rating,
+            "wants_to_continue": wants_to_continue_values[0] if len(set(str(v) for v in wants_to_continue_values)) == 1 else None,
+            "can_attend_wednesday": can_attend_values[0] if len(set(str(v) for v in can_attend_values)) == 1 else None,
+            "recommends_actions": list(set(recommends_values)),
+        }
+
+    return {
+        "id": proposal.id,
+        "rotation_cycle_id": proposal.rotation_cycle_id,
+        "member_id": proposal.member_id,
+        "first_name": first_name,
+        "last_name": last_name,
+        "gender": gender_raw,
+        "since_year": since_year,
+        "current_area": current_area_names,
+        "proposed_area": proposed_area_names,
+        "current_seva_area_id": proposal.current_seva_area_id,
+        "proposed_seva_area_id": proposal.proposed_seva_area_id,
+        "current_seva_start_date": (
+            proposal.current_seva_start_date.isoformat()
+            if proposal.current_seva_start_date else None
+        ),
+        "action": proposal.action.value,
+        "from_waitlist": proposal.from_waitlist,
+        "discontinuation_reason": proposal.discontinuation_reason,
+        "status": proposal.status.value,
+        "confirmed_at": proposal.confirmed_at.isoformat() if proposal.confirmed_at else None,
+        "comments": proposal.comments,
+        "feedback": feedback_summary,
+    }

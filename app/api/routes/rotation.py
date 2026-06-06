@@ -1,53 +1,255 @@
 """Rotation endpoints.
 
-POST /rotation/cycles                              — create a rotation cycle
-GET  /rotation/cycles                              — list rotation cycles
-GET  /rotation/cycles/{cycle_id}                   — get a single cycle
-POST /rotation/cycles/{cycle_id}/proposals         — add proposals to a cycle
-GET  /rotation/cycles/{cycle_id}/proposals         — list proposals for a cycle
-PUT  /rotation/proposals/{proposal_id}             — update a proposal (draft)
-POST /rotation/proposals/{proposal_id}/feedback    — submit lead feedback
-POST /rotation/cycles/{cycle_id}/confirm           — confirm a cycle (marks all proposals CONFIRMED)
+POST /rotation/cycles                                  — create a rotation cycle
+GET  /rotation/cycles                                  — list cycles (with summary counts)
+GET  /rotation/cycles/{cycle_id}                       — get a single cycle + summary
+POST /rotation/cycles/{cycle_id}/generate-proposals    — auto-create KEEP proposals
+GET  /rotation/cycles/{cycle_id}/proposals             — enriched proposal board view
+PUT  /rotation/proposals/{proposal_id}                 — update a proposal (draft)
+POST /rotation/proposals/{proposal_id}/finalise        — toggle DRAFT/CONFIRMED
+POST /rotation/proposals/{proposal_id}/feedback        — upsert lead feedback
+POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle (all proposals must be CONFIRMED)
 """
 
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any, Optional
+
 from fastapi import APIRouter, HTTPException, Query, status
+from sqlmodel import SQLModel, select
 
 from app.api.deps import CurrentUser, SessionDep
 from app.models.rotation import (
+    CycleStatus,
     LeadFeedbackCreate,
-    RotationCycleCreate,
-    RotationCycleRead,
+    ProposalAction,
+    ProposalStatus,
+    RecommendedAction,
+    RotationCycle,
+    RotationLeadFeedback,
+    RotationProposal,
     RotationProposalCreate,
     RotationProposalRead,
     RotationProposalUpdate,
+)
+from app.models.seva_area import SevaArea
+from app.services.rotation_service import (
+    build_cycle_summary,
+    build_proposal_board_item,
+    generate_proposals_for_cycle,
+    get_cycle_or_404,
 )
 
 router = APIRouter(prefix="/rotation", tags=["rotation"])
 
 
-@router.post("/cycles", response_model=RotationCycleRead, status_code=status.HTTP_201_CREATED)
+# ---------------------------------------------------------------------------
+# Request/Response schemas
+# ---------------------------------------------------------------------------
+
+
+class CycleCreateRequest(SQLModel):
+    """Like RotationCycleCreate but with optional name (auto-generated if absent)."""
+
+    centre_id: str
+    category_area_id: str
+    cycle_year: int
+    name: Optional[str] = None
+    opens_at: Optional[date] = None
+    target_close_at: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class CycleSummary(SQLModel):
+    id: str
+    centre_id: str
+    category_area_id: str
+    name: str
+    cycle_year: int
+    status: str
+    opens_at: Optional[date] = None
+    target_close_at: Optional[date] = None
+    confirmed_at: Optional[date] = None
+    notes: Optional[str] = None
+    total_proposals: int = 0
+    confirmed_proposals: int = 0
+    by_action: dict[str, int] = {}
+
+
+class GenerateProposalsResponse(SQLModel):
+    created: int
+    message: str
+
+
+# ---------------------------------------------------------------------------
+# Cycles
+# ---------------------------------------------------------------------------
+
+
+@router.post("/cycles", response_model=CycleSummary, status_code=status.HTTP_201_CREATED)
 def create_cycle(
-    *, db: SessionDep, current_user: CurrentUser, body: RotationCycleCreate
-) -> RotationCycleRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    *, db: SessionDep, current_user: CurrentUser, body: CycleCreateRequest
+) -> CycleSummary:
+    """Create a new RotationCycle.  auto-generates `name` if absent."""
+    # Validate category_area_id is depth-0
+    cat_area = db.get(SevaArea, body.category_area_id)
+    if cat_area is None or cat_area.depth != 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="category_area_id must reference a depth-0 (category) seva_area.",
+        )
+
+    # Auto-generate name
+    from app.models.centre import Centre
+    centre = db.get(Centre, body.centre_id)
+    if centre is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+
+    # Check unique constraint
+    existing = db.exec(
+        select(RotationCycle).where(
+            RotationCycle.centre_id == body.centre_id,
+            RotationCycle.category_area_id == body.category_area_id,
+            RotationCycle.cycle_year == body.cycle_year,
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A rotation cycle already exists for this centre/category/year.",
+        )
+
+    name = body.name or f"{centre.name} {cat_area.name} {body.cycle_year} Rotation"
+
+    cycle = RotationCycle(
+        centre_id=body.centre_id,
+        category_area_id=body.category_area_id,
+        name=name,
+        cycle_year=body.cycle_year,
+        opens_at=body.opens_at,
+        target_close_at=body.target_close_at,
+        notes=body.notes,
+        status=CycleStatus.DRAFT,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(cycle)
+    db.commit()
+    db.refresh(cycle)
+
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )
 
 
-@router.get("/cycles", response_model=list[RotationCycleRead])
+@router.get("/cycles", response_model=list[CycleSummary])
 def list_cycles(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     centre_id: str | None = Query(default=None),
     cycle_year: int | None = Query(default=None),
-) -> list[RotationCycleRead]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+) -> list[CycleSummary]:
+    stmt = select(RotationCycle)
+    if centre_id is not None:
+        stmt = stmt.where(RotationCycle.centre_id == centre_id)
+    if cycle_year is not None:
+        stmt = stmt.where(RotationCycle.cycle_year == cycle_year)
+
+    cycles = db.exec(stmt.order_by(RotationCycle.cycle_year.desc(), RotationCycle.name)).all()
+    result = []
+    for cycle in cycles:
+        summary = build_cycle_summary(db, cycle)
+        result.append(
+            CycleSummary(
+                id=cycle.id,
+                centre_id=cycle.centre_id,
+                category_area_id=cycle.category_area_id,
+                name=cycle.name,
+                cycle_year=cycle.cycle_year,
+                status=cycle.status.value,
+                opens_at=cycle.opens_at,
+                target_close_at=cycle.target_close_at,
+                confirmed_at=cycle.confirmed_at,
+                notes=cycle.notes,
+                **summary,
+            )
+        )
+    return result
 
 
-@router.get("/cycles/{cycle_id}", response_model=RotationCycleRead)
+@router.get("/cycles/{cycle_id}", response_model=CycleSummary)
 def get_cycle(
     *, db: SessionDep, current_user: CurrentUser, cycle_id: str
-) -> RotationCycleRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+) -> CycleSummary:
+    cycle = get_cycle_or_404(db, cycle_id)
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )
+
+
+@router.post(
+    "/cycles/{cycle_id}/generate-proposals",
+    response_model=GenerateProposalsResponse,
+)
+def generate_proposals(
+    *, db: SessionDep, current_user: CurrentUser, cycle_id: str
+) -> GenerateProposalsResponse:
+    """Auto-create KEEP proposals for every active sevadar in this cycle's centre+category
+    who does not already have a proposal in this cycle."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    created = generate_proposals_for_cycle(db, cycle, created_by=current_user.id)
+    return GenerateProposalsResponse(
+        created=created,
+        message=f"Created {created} new proposals.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Proposals
+# ---------------------------------------------------------------------------
+
+
+@router.get("/cycles/{cycle_id}/proposals")
+def list_proposals(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    cycle_id: str,
+    action: str | None = Query(default=None),
+) -> list[dict[str, Any]]:
+    """Return enriched proposals for the board view."""
+    cycle = get_cycle_or_404(db, cycle_id)
+
+    stmt = select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    if action is not None:
+        stmt = stmt.where(RotationProposal.action == action)
+
+    proposals = db.exec(stmt).all()
+    return [build_proposal_board_item(db, p) for p in proposals]
 
 
 @router.post(
@@ -58,18 +260,31 @@ def get_cycle(
 def add_proposal(
     *, db: SessionDep, current_user: CurrentUser, cycle_id: str, body: RotationProposalCreate
 ) -> RotationProposalRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    """Manually add a single proposal to a cycle."""
+    cycle = get_cycle_or_404(db, cycle_id)
 
+    existing = db.exec(
+        select(RotationProposal).where(
+            RotationProposal.rotation_cycle_id == cycle_id,
+            RotationProposal.member_id == body.member_id,
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A proposal already exists for this member in this cycle.",
+        )
 
-@router.get("/cycles/{cycle_id}/proposals", response_model=list[RotationProposalRead])
-def list_proposals(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    cycle_id: str,
-    action: str | None = Query(default=None),
-) -> list[RotationProposalRead]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    proposal = RotationProposal(
+        rotation_cycle_id=cycle_id,
+        **body.model_dump(),
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(proposal)
+    db.commit()
+    db.refresh(proposal)
+    return RotationProposalRead.model_validate(proposal, from_attributes=True)
 
 
 @router.put("/proposals/{proposal_id}", response_model=RotationProposalRead)
@@ -80,7 +295,52 @@ def update_proposal(
     proposal_id: str,
     body: RotationProposalUpdate,
 ) -> RotationProposalRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+
+    updates = body.model_dump(exclude_unset=True)
+
+    # If action = DISCONTINUE, clear proposed area
+    if updates.get("action") == ProposalAction.DISCONTINUE:
+        updates["proposed_seva_area_id"] = None
+
+    for field, value in updates.items():
+        setattr(proposal, field, value)
+
+    proposal.updated_by = current_user.id
+    db.add(proposal)
+    db.commit()
+    db.refresh(proposal)
+    return RotationProposalRead.model_validate(proposal, from_attributes=True)
+
+
+@router.post("/proposals/{proposal_id}/finalise", response_model=RotationProposalRead)
+def finalise_proposal(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    proposal_id: str,
+) -> RotationProposalRead:
+    """Toggle proposal status between DRAFT and CONFIRMED."""
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+
+    if proposal.status == ProposalStatus.DRAFT:
+        proposal.status = ProposalStatus.CONFIRMED
+        proposal.confirmed_by = current_user.id
+        proposal.confirmed_at = datetime.utcnow()
+    else:
+        proposal.status = ProposalStatus.DRAFT
+        proposal.confirmed_by = None
+        proposal.confirmed_at = None
+
+    proposal.updated_by = current_user.id
+    db.add(proposal)
+    db.commit()
+    db.refresh(proposal)
+    return RotationProposalRead.model_validate(proposal, from_attributes=True)
 
 
 @router.post(
@@ -94,11 +354,83 @@ def submit_feedback(
     proposal_id: str,
     body: LeadFeedbackCreate,
 ) -> dict:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+    """Upsert lead feedback for a proposal from the current user."""
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+
+    # Upsert: find existing feedback from this lead
+    existing = db.exec(
+        select(RotationLeadFeedback).where(
+            RotationLeadFeedback.rotation_proposal_id == proposal_id,
+            RotationLeadFeedback.lead_id == current_user.id,
+        )
+    ).first()
+
+    if existing is not None:
+        for field, value in body.model_dump().items():
+            setattr(existing, field, value)
+        existing.updated_by = current_user.id
+        feedback = existing
+    else:
+        feedback = RotationLeadFeedback(
+            rotation_proposal_id=proposal_id,
+            lead_id=current_user.id,
+            **body.model_dump(),
+            created_by=current_user.id,
+            updated_by=current_user.id,
+        )
+        db.add(feedback)
+
+    db.commit()
+    db.refresh(feedback)
+    return {"id": feedback.id, "rotation_proposal_id": feedback.rotation_proposal_id}
 
 
-@router.post("/cycles/{cycle_id}/confirm", response_model=RotationCycleRead)
+@router.post("/cycles/{cycle_id}/confirm", response_model=CycleSummary)
 def confirm_cycle(
     *, db: SessionDep, current_user: CurrentUser, cycle_id: str
-) -> RotationCycleRead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented yet")
+) -> CycleSummary:
+    """Confirm a cycle.  All proposals must have status=CONFIRMED first.
+    Returns HTTP 409 with a clear message if any proposals are still DRAFT.
+    """
+    cycle = get_cycle_or_404(db, cycle_id)
+
+    all_proposals = db.exec(
+        select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    ).all()
+
+    if not all_proposals:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cycle has no proposals. Generate proposals before confirming.",
+        )
+
+    draft_count = sum(1 for p in all_proposals if p.status == ProposalStatus.DRAFT)
+    if draft_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{draft_count} proposal(s) are still DRAFT. Finalise all proposals before confirming the cycle.",
+        )
+
+    cycle.status = CycleStatus.CONFIRMED
+    cycle.confirmed_at = date.today()
+    cycle.updated_by = current_user.id
+    db.add(cycle)
+    db.commit()
+    db.refresh(cycle)
+
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )
