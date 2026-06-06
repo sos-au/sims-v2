@@ -262,7 +262,7 @@ def list_members(
         FROM member m
         {join_clause}
         {where_sql}
-        ORDER BY m.last_name, m.first_name
+        ORDER BY m.first_name, m.last_name
         LIMIT :limit OFFSET :offset
     """
     params["limit"] = limit

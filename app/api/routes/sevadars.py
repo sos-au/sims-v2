@@ -371,8 +371,8 @@ def list_sevadars(
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = db.exec(count_stmt).one()
 
-    # Paginate
-    stmt = stmt.order_by(Member.last_name, Member.first_name).offset(offset).limit(limit)
+    # Paginate (order by the displayed name — first then last)
+    stmt = stmt.order_by(Member.first_name, Member.last_name).offset(offset).limit(limit)
     sevadars = db.exec(stmt).all()
 
     # Build lookup of member_id -> (first_name, last_name, gender, centre_id)
