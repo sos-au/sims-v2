@@ -2,11 +2,12 @@
 
 GET  /sevadars       — paginated sevadar list enriched with member info and current active seva area
 POST /sevadars       — register a member as a sevadar
-GET  /sevadars/{id}  — get a single sevadar record
+GET  /sevadars/{id}  — get a single sevadar record (includes skills + certificates)
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -40,6 +41,13 @@ class SevaAreaSummary(SQLModel):
     area: Optional[str] = None
     sub_area: Optional[str] = None
     seva_area_id: Optional[str] = None
+
+
+class CertItem(SQLModel):
+    name: str
+    id_number: Optional[str] = None
+    expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+    status: str  # "VALID" | "EXPIRING" | "EXPIRED" | "NONE"
 
 
 class SevadarListItem(SQLModel):
@@ -82,6 +90,8 @@ class SevadarDetail(SQLModel):
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
     availability: list[str] = []  # weekdays, e.g. ["WED", "SAT", "SUN"]
+    skills: list[str] = []  # skill names, sorted
+    certificates: list[CertItem] = []
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +167,82 @@ def _get_active_seva_for_sevadar(
             return area_id, root_id, seva.role.value
 
     return None, None, None
+
+
+def _get_skills_for_sevadar(db, sevadar_id: str) -> list[str]:
+    """Return sorted list of skill names for the given sevadar."""
+    rows = db.execute(
+        text(
+            "SELECT sk.name FROM sevadar_skill ss "
+            "JOIN skill sk ON sk.id = ss.skill_id "
+            "WHERE ss.sevadar_id = :sid "
+            "ORDER BY sk.name"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    return [r[0] for r in rows]
+
+
+def _cert_status(expiry_date: Optional[date]) -> str:
+    """Derive certificate validity status relative to today."""
+    if expiry_date is None:
+        return "NONE"
+    today = date.today()
+    if expiry_date < today:
+        return "EXPIRED"
+    delta = (expiry_date - today).days
+    if delta <= 30:
+        return "EXPIRING"
+    return "VALID"
+
+
+def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
+    """Return certificates for the sevadar, de-duped by cert type keeping latest expiry."""
+    rows = db.execute(
+        text(
+            "SELECT ct.name, sc.id_number, sc.expiry_date "
+            "FROM sevadar_certificate sc "
+            "JOIN certificate_type ct ON ct.id = sc.certificate_type_id "
+            "WHERE sc.sevadar_id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+
+    # De-dupe by name: keep the row with the latest expiry_date.
+    # None expiry sorts AFTER real dates so a real expiry always wins over None.
+    best: dict[str, tuple] = {}  # name -> (id_number, expiry_date)
+    for row in rows:
+        cert_name, id_number, expiry_raw = row[0], row[1], row[2]
+        expiry: Optional[date] = None
+        if expiry_raw:
+            try:
+                expiry = date.fromisoformat(str(expiry_raw)[:10])
+            except ValueError:
+                expiry = None
+
+        if cert_name not in best:
+            best[cert_name] = (id_number, expiry)
+        else:
+            existing_expiry = best[cert_name][1]
+            # Prefer the row with a real (non-None) expiry; among two real
+            # expiry dates, prefer the later one.
+            if expiry is not None and (
+                existing_expiry is None or expiry > existing_expiry
+            ):
+                best[cert_name] = (id_number, expiry)
+
+    result: list[CertItem] = []
+    for cert_name in sorted(best):
+        id_number, expiry = best[cert_name]
+        result.append(
+            CertItem(
+                name=cert_name,
+                id_number=id_number or None,
+                expiry_date=expiry.isoformat() if expiry else None,
+                status=_cert_status(expiry),
+            )
+        )
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -371,6 +457,9 @@ def get_sevadar(
     ).all()
     availability = [r[0] for r in avail_rows]
 
+    skills = _get_skills_for_sevadar(db, sd.id)
+    certificates = _get_certificates_for_sevadar(db, sd.id)
+
     return SevadarDetail(
         id=sd.id,
         member_id=sd.member_id,
@@ -396,4 +485,6 @@ def get_sevadar(
         ),
         current_seva=current_seva,
         availability=availability,
+        skills=skills,
+        certificates=certificates,
     )

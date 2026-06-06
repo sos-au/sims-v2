@@ -66,6 +66,59 @@ class SevadarAvailability(AuditBase, table=True):
 
 
 # ---------------------------------------------------------------------------
+# Skill models
+# ---------------------------------------------------------------------------
+
+
+class Skill(AuditBase, table=True):
+    __tablename__ = "skill"
+
+    code: str = Field(max_length=20, unique=True, index=True, nullable=False)
+    name: str = Field(max_length=100, nullable=False)
+    category: Optional[str] = Field(default=None, max_length=50, nullable=True)
+    is_active: bool = Field(default=True, nullable=False)
+
+
+class SevadarSkill(AuditBase, table=True):
+    __tablename__ = "sevadar_skill"
+
+    sevadar_id: str = Field(
+        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
+    )
+    skill_id: str = Field(
+        foreign_key="skill.id", max_length=36, nullable=False, index=True
+    )
+
+
+# ---------------------------------------------------------------------------
+# Certificate models
+# ---------------------------------------------------------------------------
+
+
+class CertificateType(AuditBase, table=True):
+    __tablename__ = "certificate_type"
+
+    name: str = Field(max_length=100, nullable=False)
+    requires_id_number: bool = Field(default=False, nullable=False)
+    requires_expiry: bool = Field(default=False, nullable=False)
+    show_on_report: bool = Field(default=False, nullable=False)
+
+
+class SevadarCertificate(AuditBase, table=True):
+    __tablename__ = "sevadar_certificate"
+
+    sevadar_id: str = Field(
+        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
+    )
+    certificate_type_id: str = Field(
+        foreign_key="certificate_type.id", max_length=36, nullable=False, index=True
+    )
+    id_number: Optional[str] = Field(default=None, max_length=100, nullable=True)
+    expiry_date: Optional[date] = Field(default=None, nullable=True)
+    document_url: Optional[str] = Field(default=None, max_length=500, nullable=True)
+
+
+# ---------------------------------------------------------------------------
 # API schemas
 # ---------------------------------------------------------------------------
 

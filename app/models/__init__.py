@@ -13,7 +13,13 @@ from app.models.rotation import (  # noqa: F401
 )
 from app.models.seva import Seva  # noqa: F401
 from app.models.seva_area import Event, EventType, SevaArea  # noqa: F401
-from app.models.sevadar import Sevadar  # noqa: F401
+from app.models.sevadar import (  # noqa: F401
+    CertificateType,
+    Sevadar,
+    SevadarCertificate,
+    SevadarSkill,
+    Skill,
+)
 from app.models.user import (  # noqa: F401
     Permission,
     Role,
