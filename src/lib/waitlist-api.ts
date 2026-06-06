@@ -1,0 +1,75 @@
+'use client'
+
+/**
+ * Waitlist detail data layer — hooks for the dedicated waitlist detail page.
+ *  - GET   /waitlist/{id}                  -> WaitlistDetail (member, caller, contact log)
+ *  - POST  /waitlist/{id}/contact-attempts -> log a contact attempt
+ *  - PATCH /waitlist/{id}                  -> assign caller / change status
+ *  - GET   /users                          -> [{id, name}] for the caller picker
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import api from '@/lib/api'
+import type {
+  Caller,
+  ContactAttempt,
+  ContactAttemptCreate,
+  WaitlistDetail,
+  WaitlistEntryUpdate,
+} from '@/lib/api-types'
+
+/** Fetch one waitlist entry by ID — enriched detail (member + caller + contact log). */
+export function useWaitlistEntry(entryId: string | undefined) {
+  return useQuery({
+    queryKey: ['waitlist-entry', entryId],
+    enabled: !!entryId,
+    queryFn: async () => {
+      const { data } = await api.get<WaitlistDetail>(`/api/v1/waitlist/${entryId}`)
+      return data
+    },
+  })
+}
+
+/** Log a contact attempt against an entry; invalidates the detail so the log refreshes. */
+export function useLogContactAttempt(entryId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: ContactAttemptCreate) => {
+      const { data } = await api.post<ContactAttempt>(
+        `/api/v1/waitlist/${entryId}/contact-attempts`,
+        body
+      )
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['waitlist-entry', entryId] })
+    },
+  })
+}
+
+/** Update an entry's assigned caller and/or status; primes the detail cache on success. */
+export function useUpdateWaitlistEntry(entryId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: WaitlistEntryUpdate) => {
+      const { data } = await api.patch<WaitlistDetail>(`/api/v1/waitlist/${entryId}`, body)
+      return data
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(['waitlist-entry', entryId], data)
+      // The list shows status — keep it fresh too.
+      qc.invalidateQueries({ queryKey: ['waitlist'] })
+    },
+  })
+}
+
+/** All active users as {id, name} — for the caller picker. */
+export function useCallers() {
+  return useQuery({
+    queryKey: ['callers'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data } = await api.get<Caller[]>('/api/v1/users')
+      return data
+    },
+  })
+}

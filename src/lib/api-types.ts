@@ -219,6 +219,63 @@ export interface WaitlistEntry {
   notes: string | null
 }
 
+// ---- Waitlist detail (GET /waitlist/{id}) ----
+export type ContactMethod = 'CALL' | 'SMS' | 'EMAIL' | 'IN_PERSON'
+export type ContactOutcome = 'NO_ANSWER' | 'LEFT_MESSAGE' | 'SPOKE' | 'DECLINED' | 'ACCEPTED'
+
+/** A user available to be assigned as a caller — {id, name}. */
+export interface Caller {
+  id: string
+  name: string
+}
+
+export interface ContactAttempt {
+  id: string
+  method: ContactMethod | null
+  outcome: ContactOutcome | null
+  notes: string | null
+  attempted_at: string // ISO
+  by_name: string | null
+}
+
+/** Enriched waitlist detail — member projection + caller + contact log. */
+export interface WaitlistDetail {
+  id: string
+  member_id: string
+  position: number
+  status: string
+  wednesday_available: boolean | null
+  transport_mode: string | null
+  has_family_dependent: boolean | null
+  family_arrangement: string | null
+  original_waitlisted_at: string // ISO
+  is_available: boolean | null
+  notes: string | null
+  first_name: string | null
+  last_name: string | null
+  gender: string | null
+  mobile: string | null
+  email: string | null
+  suburb: string | null
+  is_sevadar: boolean
+  sevadar_id: string | null
+  assigned_caller: Caller | null
+  contact_attempts: ContactAttempt[]
+}
+
+/** Body for POST /waitlist/{id}/contact-attempts. */
+export interface ContactAttemptCreate {
+  method: ContactMethod
+  notes?: string | null
+  outcome?: string | null
+}
+
+/** Body for PATCH /waitlist/{id} — assign a caller or change status. */
+export interface WaitlistEntryUpdate {
+  assigned_caller_id?: string | null
+  status?: string
+}
+
 /** Body for PUT /rotation/proposals/{id} — change the action or proposed area. */
 export interface ProposalUpdate {
   action?: RotationAction

@@ -2,8 +2,8 @@
 
 /**
  * Waitlist — sangat members waiting to be brought into active seva, ordered by
- * queue position. Clicking a row opens that member's full profile (consistent
- * with the sevadar / sangat lists).
+ * queue position. Clicking a row opens that entry's dedicated waitlist detail
+ * page (member/waitlist summary, assigned caller, contact log).
  */
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
@@ -82,7 +82,7 @@ export default function WaitlistPage() {
               const name = fullName(w.first_name, w.last_name)
               const tries = attemptCount(w.notes)
               return (
-                <tr key={w.id} onClick={() => router.push(`/sangat/${w.member_id}`)}>
+                <tr key={w.id} onClick={() => router.push(`/waitlist/${w.id}`)}>
                   <td>
                     <span
                       className="tnum"

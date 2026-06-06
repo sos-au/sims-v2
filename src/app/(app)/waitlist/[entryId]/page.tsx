@@ -1,0 +1,355 @@
+'use client'
+
+/**
+ * Waitlist entry detail — FULL PAGE. Replaces the old behaviour of jumping
+ * straight to the member profile. Shows the waitlist/member summary, an
+ * assigned-caller picker, a contact-attempt logger, and a contact-log timeline.
+ */
+import * as React from 'react'
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import { toast } from 'sonner'
+import { Icon } from '@/components/icon'
+import { Avatar, Badge, GenderTag, fullName, inputStyle } from '@/components/primitives'
+import {
+  useCallers,
+  useLogContactAttempt,
+  useUpdateWaitlistEntry,
+  useWaitlistEntry,
+} from '@/lib/waitlist-api'
+import type { ContactAttempt, ContactMethod, WaitlistDetail } from '@/lib/api-types'
+
+const statusKind: Record<string, 'ok' | 'warn' | 'indigo' | 'gray'> = {
+  WAITING: 'indigo',
+  CONTACTED: 'ok',
+  ACCEPTED: 'ok',
+  DECLINED: 'gray',
+  REMOVED: 'gray',
+}
+
+function statusLabel(s: string) {
+  return s
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase())
+}
+
+// Segmented control labels <-> API ContactMethod enum
+const METHODS: { label: string; value: ContactMethod }[] = [
+  { label: 'Call', value: 'CALL' },
+  { label: 'SMS', value: 'SMS' },
+  { label: 'Email', value: 'EMAIL' },
+  { label: 'In person', value: 'IN_PERSON' },
+]
+const METHOD_LABEL: Record<ContactMethod, string> = {
+  CALL: 'Call',
+  SMS: 'SMS',
+  EMAIL: 'Email',
+  IN_PERSON: 'In person',
+}
+
+const TRANSPORT_LABEL: Record<string, string> = {
+  OWN_CAR: 'Own car',
+  PUBLIC: 'Public transport',
+  CARPOOL: 'Carpool',
+  BUS: 'Bus',
+  OTHER: 'Other',
+}
+
+function fmtFullDate(iso: string | null): string | null {
+  if (!iso) return null
+  return new Date(iso).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function fmtShortDate(iso: string | null): string {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
+}
+
+export default function WaitlistDetailPage() {
+  const params = useParams<{ entryId: string }>()
+  const { data: w, isLoading, isError } = useWaitlistEntry(params.entryId)
+
+  if (!w) {
+    return (
+      <div className="page page-wide fade-in">
+        <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
+          <Link className="btn btn-ghost btn-sm" href="/waitlist">
+            <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Waitlist
+          </Link>
+        </div>
+        <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
+          <span className="faint">
+            {isError ? 'Waitlist entry not found.' : isLoading ? 'Loading…' : 'Waitlist entry not found.'}
+          </span>
+        </div>
+      </div>
+    )
+  }
+
+  const name = fullName(w.first_name, w.last_name)
+
+  return (
+    <div className="page page-wide fade-in">
+      {/* breadcrumb */}
+      <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
+        <Link className="btn btn-ghost btn-sm" href="/waitlist">
+          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Waitlist
+        </Link>
+        <span className="faint">/</span>
+        <span className="muted" style={{ fontWeight: 600 }}>{name}</span>
+      </div>
+
+      {/* header band */}
+      <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
+        <div style={{ background: 'oklch(0.32 0.035 274)', color: 'white', padding: '24px 28px' }}>
+          <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>
+            <Avatar name={name} size={76} square />
+            <div className="grow" style={{ flex: 1 }}>
+              <div className="row" style={{ gap: 10 }}>
+                <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: '-0.4px' }}>{name}</h1>
+                <GenderTag g={w.gender} />
+              </div>
+              <div
+                className="row"
+                style={{ gap: 14, marginTop: 8, fontSize: 13, color: 'oklch(0.82 0.02 274)', flexWrap: 'wrap' }}
+              >
+                <span>Waitlist position #{w.position}</span>
+                {w.original_waitlisted_at && (
+                  <>
+                    <span>·</span>
+                    <span>Added {fmtFullDate(w.original_waitlisted_at)}</span>
+                  </>
+                )}
+              </div>
+              <div className="row" style={{ gap: 8, marginTop: 14 }}>
+                <Badge kind={statusKind[w.status] ?? 'gray'}>{statusLabel(w.status)}</Badge>
+                {w.is_sevadar ? (
+                  <Badge kind="gray" dot="var(--indigo)">Sevadar</Badge>
+                ) : (
+                  <Badge kind="gray" dot="var(--ink-faint)">Community member</Badge>
+                )}
+              </div>
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <Link
+                className="btn btn-sm"
+                href={`/sangat/${w.member_id}`}
+                style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+              >
+                <Icon name="user" style={{ width: 15, height: 15 }} /> View member profile
+              </Link>
+              {w.is_sevadar && w.sevadar_id && (
+                <Link
+                  className="btn btn-sm"
+                  href={`/sevadars/${w.sevadar_id}`}
+                  style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                >
+                  <Icon name="people" style={{ width: 15, height: 15 }} /> Sevadar profile
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* summary grid */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gap: 12,
+          marginBottom: 24,
+        }}
+      >
+        <KV label="Wednesday available" value={w.wednesday_available ? 'Yes' : 'No'} good={!!w.wednesday_available} />
+        <KV label="Transport" value={w.transport_mode ? (TRANSPORT_LABEL[w.transport_mode] ?? w.transport_mode) : '—'} />
+        <KV label="Available now" value={w.is_available == null ? '—' : w.is_available ? 'Yes' : 'No'} good={w.is_available ?? undefined} />
+        <KV label="Family arrangement" value={w.family_arrangement || (w.has_family_dependent ? 'Has dependents' : '—')} />
+        <KV label="Added date" value={fmtFullDate(w.original_waitlisted_at) ?? '—'} />
+      </div>
+
+      {/* two-column body: caller + log form on the left, timeline on the right */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
+        <div>
+          <AssignedCaller w={w} />
+          <LogAttempt entryId={w.id} />
+        </div>
+        <div>
+          <ContactLog attempts={w.contact_attempts} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function KV({ label, value, good }: { label: string; value: React.ReactNode; good?: boolean }) {
+  return (
+    <div className="card card-pad" style={{ padding: '11px 14px' }}>
+      <div className="faint" style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase' }}>{label}</div>
+      <div className="row" style={{ gap: 6, marginTop: 4 }}>
+        {good !== undefined && (
+          <span className="badge-dot" style={{ background: good ? 'var(--ok)' : 'var(--ink-faint)', width: 8, height: 8 }} />
+        )}
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>{value}</span>
+      </div>
+    </div>
+  )
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h3 style={{ fontSize: 13, fontWeight: 700, margin: '0 0 10px', color: 'var(--ink-soft)' }}>{children}</h3>
+  )
+}
+
+function AssignedCaller({ w }: { w: WaitlistDetail }) {
+  const { data: callers = [] } = useCallers()
+  const update = useUpdateWaitlistEntry(w.id)
+  const assignedId = w.assigned_caller?.id ?? null
+
+  const pick = (id: string) => {
+    if (update.isPending) return
+    // Clicking the already-assigned caller clears the assignment.
+    const next = id === assignedId ? null : id
+    update.mutate(
+      { assigned_caller_id: next },
+      {
+        onSuccess: () =>
+          toast.success(next ? 'Caller assigned' : 'Caller unassigned'),
+        onError: () => toast.error('Could not update the assigned caller'),
+      }
+    )
+  }
+
+  return (
+    <div style={{ marginBottom: 22 }}>
+      <SectionTitle>Assigned caller</SectionTitle>
+      {callers.length === 0 ? (
+        <p className="faint" style={{ fontSize: 13, margin: 0 }}>No callers available yet.</p>
+      ) : (
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {callers.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => pick(c.id)}
+              className={'chip' + (c.id === assignedId ? ' on' : '')}
+              disabled={update.isPending}
+            >
+              <Avatar name={c.name} size={20} /> {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="faint" style={{ fontSize: 12, marginTop: 9 }}>
+        Multiple callers may be assigned across the member&apos;s time on the waitlist.
+      </p>
+    </div>
+  )
+}
+
+function LogAttempt({ entryId }: { entryId: string }) {
+  const [method, setMethod] = React.useState<ContactMethod>('CALL')
+  const [note, setNote] = React.useState('')
+  const log = useLogContactAttempt(entryId)
+
+  const submit = () => {
+    if (log.isPending) return
+    const trimmed = note.trim()
+    log.mutate(
+      { method, notes: trimmed || null },
+      {
+        onSuccess: () => {
+          setNote('')
+          toast.success('Contact attempt logged')
+        },
+        onError: () => toast.error('Could not log the contact attempt'),
+      }
+    )
+  }
+
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <SectionTitle>Log a contact attempt</SectionTitle>
+      <div className="card card-pad" style={{ padding: 14 }}>
+        <div className="seg" style={{ marginBottom: 10 }}>
+          {METHODS.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              className={method === m.value ? 'on' : ''}
+              onClick={() => setMethod(m.value)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="What happened on this attempt?"
+          style={{ ...inputStyle, minHeight: 64, resize: 'vertical' }}
+        />
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
+          <button className="btn btn-primary btn-sm" onClick={submit} disabled={log.isPending}>
+            <Icon name="plus" style={{ width: 15, height: 15 }} /> {log.isPending ? 'Adding…' : 'Add to log'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ContactLog({ attempts }: { attempts: ContactAttempt[] }) {
+  return (
+    <div>
+      <SectionTitle>
+        Contact log <span className="faint">({attempts.length})</span>
+      </SectionTitle>
+      {attempts.length === 0 ? (
+        <div className="card card-pad">
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No contact attempts logged yet. Use the form to record the first one.
+          </p>
+        </div>
+      ) : (
+        <div style={{ position: 'relative', paddingLeft: 24 }}>
+          <div
+            style={{ position: 'absolute', left: 5, top: 6, bottom: 10, width: 2, background: 'var(--line)' }}
+          />
+          {attempts.map((a, i) => (
+            <div key={a.id} style={{ position: 'relative', marginBottom: 14 }}>
+              <span
+                style={{
+                  position: 'absolute',
+                  left: -24,
+                  top: 3,
+                  width: 12,
+                  height: 12,
+                  borderRadius: '50%',
+                  background: i === 0 ? 'var(--indigo)' : 'var(--surface)',
+                  border: '2px solid var(--indigo)',
+                }}
+              />
+              <div className="card card-pad" style={{ padding: '11px 14px' }}>
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                  <span className="row" style={{ gap: 7, fontSize: 12.5, fontWeight: 700 }}>
+                    <Badge kind="gray">{a.method ? METHOD_LABEL[a.method] : 'Contact'}</Badge>
+                    {a.by_name ?? 'Unknown'}
+                  </span>
+                  <span className="faint" style={{ fontSize: 12 }}>{fmtShortDate(a.attempted_at)}</span>
+                </div>
+                {a.notes ? (
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-soft)', lineHeight: 1.5 }}>{a.notes}</p>
+                ) : (
+                  <p className="faint" style={{ margin: 0, fontSize: 12.5, fontStyle: 'italic' }}>No note recorded.</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
