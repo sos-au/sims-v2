@@ -10,7 +10,10 @@ import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
+import { Pagination } from '@/components/pagination'
 import { useWaitlist } from '@/lib/people-api'
+
+const PAGE_SIZE = 50
 
 const statusKind: Record<string, 'ok' | 'warn' | 'indigo' | 'gray'> = {
   WAITING: 'indigo',
@@ -35,7 +38,15 @@ function attemptCount(notes: string | null): number {
 export default function WaitlistPage() {
   const { centre, centreId } = useCentre()
   const router = useRouter()
-  const { data: list = [], isLoading } = useWaitlist(centreId)
+  const [page, setPage] = React.useState(0)
+  React.useEffect(() => setPage(0), [centreId])
+  const { data, isLoading, isFetching } = useWaitlist({
+    centreId,
+    offset: page * PAGE_SIZE,
+    limit: PAGE_SIZE,
+  })
+  const list = data?.items ?? []
+  const total = data?.total ?? 0
 
   return (
     <div className="page page-wide fade-in">
@@ -49,6 +60,15 @@ export default function WaitlistPage() {
           </p>
         </div>
       </div>
+
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        isFetching={isFetching}
+        onPage={setPage}
+        style={{ marginBottom: 12 }}
+      />
 
       <div className="card" style={{ overflow: 'hidden' }}>
         <table className="tbl">
@@ -157,6 +177,15 @@ export default function WaitlistPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        isFetching={isFetching}
+        onPage={setPage}
+        style={{ marginTop: 16 }}
+      />
     </div>
   )
 }

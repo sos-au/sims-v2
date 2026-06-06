@@ -20,13 +20,13 @@ export default function DashboardPage() {
   const { data: cycles } = useRotationCycles(centreId)
   const cycle = cycles?.[0]
   const { data: proposals } = useProposals(cycle?.id ?? null)
-  const { data: waitlist } = useWaitlist(centreId)
+  const { data: waitlist } = useWaitlist({ centreId })
 
   const total = proposals?.length ?? cycle?.total_proposals ?? 0
   const finalised = proposals?.filter((p) => p.status === 'CONFIRMED').length ?? cycle?.confirmed_proposals ?? 0
   const byAction = (a: string) => proposals?.filter((p) => p.action === a).length ?? cycle?.by_action?.[a as keyof typeof cycle.by_action] ?? 0
-  const waitlistCount = waitlist?.length ?? 0
-  const uncontacted = waitlist?.filter((w) => (w.notes ?? '').includes('0 contact')).length ?? 0
+  const waitlistCount = waitlist?.total ?? 0
+  const uncontacted = waitlist?.items.filter((w) => (w.notes ?? '').includes('0 contact')).length ?? 0
 
   return (
     <div className="page fade-in">

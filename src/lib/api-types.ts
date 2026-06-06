@@ -219,6 +219,11 @@ export interface WaitlistEntry {
   notes: string | null
 }
 
+export interface WaitlistListResponse {
+  total: number
+  items: WaitlistEntry[]
+}
+
 // ---- Waitlist detail (GET /waitlist/{id}) ----
 export type ContactMethod = 'CALL' | 'SMS' | 'EMAIL' | 'IN_PERSON'
 export type ContactOutcome = 'NO_ANSWER' | 'LEFT_MESSAGE' | 'SPOKE' | 'DECLINED' | 'ACCEPTED'

@@ -8,7 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 import { useCentre } from '@/components/centre-context'
-import type { SevadarDetail, SevadarListResponse, WaitlistEntry } from '@/lib/api-types'
+import type { SevadarDetail, SevadarListResponse, WaitlistListResponse } from '@/lib/api-types'
 
 export interface CertificateInput {
   certificate_type_id: string
@@ -147,22 +147,28 @@ export function useCertTypeCatalog() {
   })
 }
 
-export function useWaitlist(centreId: string | null) {
+export function useWaitlist(params: {
+  centreId: string | null
+  offset?: number
+  limit?: number
+}) {
+  const { centreId, offset = 0, limit = 50 } = params
   return useQuery({
-    queryKey: ['waitlist', centreId],
+    queryKey: ['waitlist', centreId, offset, limit],
     enabled: !!centreId,
+    placeholderData: (prev) => prev,
     queryFn: async () => {
-      const { data } = await api.get<WaitlistEntry[]>('/api/v1/waitlist', {
-        params: { centre_id: centreId },
+      const { data } = await api.get<WaitlistListResponse>('/api/v1/waitlist', {
+        params: { centre_id: centreId, offset, limit },
       })
       return data
     },
   })
 }
 
-/** Lightweight count for the sidebar badge — scoped to the current centre. */
+/** Lightweight total for the sidebar badge — scoped to the current centre. */
 export function useWaitlistCount(): number {
   const { centreId } = useCentre()
-  const { data } = useWaitlist(centreId)
-  return data?.length ?? 0
+  const { data } = useWaitlist({ centreId, limit: 1 })
+  return data?.total ?? 0
 }
