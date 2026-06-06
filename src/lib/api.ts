@@ -7,10 +7,16 @@ const api = axios.create({
   },
 })
 
-// Inject Clerk auth token on every request
+const DEV_NO_AUTH = process.env.NEXT_PUBLIC_DEV_NO_AUTH === 'true'
+
+// Inject auth on every request.
 api.interceptors.request.use(async (config) => {
-  // getToken is available in client components via useAuth hook
-  // For server-side, token injection is done separately
+  // Local dev-no-auth mode: the backend resolves a dev user from this header.
+  if (DEV_NO_AUTH) {
+    config.headers['X-Dev-User'] = '1'
+    return config
+  }
+  // Otherwise attach the Clerk token (exposed by a client component via useAuth).
   const tokenGetter = (window as typeof window & { __clerkGetToken?: () => Promise<string | null> }).__clerkGetToken
   if (tokenGetter) {
     const token = await tokenGetter()

@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import { ClerkProvider } from '@clerk/nextjs'
 import { ReactQueryProvider } from '@/components/providers/react-query-provider'
 import { Toaster } from '@/components/ui/sonner'
+import { DEV_NO_AUTH } from '@/lib/auth-config'
 import './globals.css'
 
 const geistSans = Geist({
@@ -25,19 +26,20 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  return (
-    <ClerkProvider>
-      <html
-        lang="en"
-        className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-      >
-        <body className="min-h-full flex flex-col bg-slate-50">
-          <ReactQueryProvider>
-            {children}
-          </ReactQueryProvider>
-          <Toaster />
-        </body>
-      </html>
-    </ClerkProvider>
+  const tree = (
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col bg-slate-50">
+        <ReactQueryProvider>
+          {children}
+        </ReactQueryProvider>
+        <Toaster />
+      </body>
+    </html>
   )
+
+  // In local dev-no-auth mode we skip ClerkProvider entirely (no key required).
+  return DEV_NO_AUTH ? tree : <ClerkProvider>{tree}</ClerkProvider>
 }

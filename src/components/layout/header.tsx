@@ -9,6 +9,23 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useCurrentCentre } from '@/hooks/use-current-centre'
+import { DEV_NO_AUTH } from '@/lib/auth-config'
+
+function UserMenu() {
+  // Clerk's UserButton can't render without ClerkProvider, so in dev-no-auth
+  // mode we show a static placeholder instead.
+  if (DEV_NO_AUTH) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-slate-600">
+        <div className="grid h-7 w-7 place-items-center rounded-full bg-slate-700 text-xs font-semibold text-white">
+          DV
+        </div>
+        <span className="hidden sm:inline">Dev user</span>
+      </div>
+    )
+  }
+  return <UserButton />
+}
 
 // Placeholder centres — in production these come from the API
 const DEMO_CENTRES = [
@@ -43,7 +60,7 @@ export function Header() {
       </DropdownMenu>
 
       {/* User menu */}
-      <UserButton />
+      <UserMenu />
     </header>
   )
 }
