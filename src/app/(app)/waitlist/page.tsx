@@ -15,20 +15,6 @@ import { useWaitlist } from '@/lib/people-api'
 
 const PAGE_SIZE = 50
 
-const statusKind: Record<string, 'ok' | 'warn' | 'indigo' | 'gray'> = {
-  WAITING: 'indigo',
-  CONTACTED: 'ok',
-  AWAITING_CALLBACK: 'warn',
-  READY: 'ok',
-}
-
-function statusLabel(s: string) {
-  return s
-    .toLowerCase()
-    .replace(/_/g, ' ')
-    .replace(/^\w/, (c) => c.toUpperCase())
-}
-
 export default function WaitlistPage() {
   const { centre, centreId } = useCentre()
   const router = useRouter()
@@ -72,7 +58,6 @@ export default function WaitlistPage() {
               <th>Member</th>
               <th>Wednesday</th>
               <th>Transport</th>
-              <th>Status</th>
               <th>Caller</th>
               <th style={{ textAlign: 'center' }}>Contact</th>
               <th style={{ width: 40 }}></th>
@@ -81,14 +66,14 @@ export default function WaitlistPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">Loading waitlist…</span>
                 </td>
               </tr>
             )}
             {!isLoading && list.length === 0 && (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">No one on the waitlist for this centre.</span>
                 </td>
               </tr>
@@ -147,9 +132,6 @@ export default function WaitlistPage() {
                   </td>
                   <td>
                     <span style={{ fontSize: 13 }}>{w.transport_mode ?? '—'}</span>
-                  </td>
-                  <td>
-                    <Badge kind={statusKind[w.status] ?? 'gray'}>{statusLabel(w.status)}</Badge>
                   </td>
                   <td>
                     {w.assigned_caller ? (
