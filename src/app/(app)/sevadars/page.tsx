@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, isLeadRole, roleLabel } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
+import { Pagination } from '@/components/pagination'
 import { useSevadars } from '@/lib/people-api'
 import type { Sevadar } from '@/lib/api-types'
 
@@ -65,8 +66,6 @@ export default function SevadarsPage() {
   })
   const items: Sevadar[] = data?.items ?? []
   const total = data?.total ?? 0
-  const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1
-  const rangeEnd = Math.min(total, (page + 1) * PAGE_SIZE)
 
   return (
     <div className="page page-wide fade-in">
@@ -124,6 +123,15 @@ export default function SevadarsPage() {
           {total.toLocaleString()} results
         </span>
       </div>
+
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        isFetching={isFetching}
+        onPage={setPage}
+        style={{ marginBottom: 12 }}
+      />
 
       {/* table */}
       <div className="card" style={{ overflow: 'hidden' }}>
@@ -203,33 +211,14 @@ export default function SevadarsPage() {
         </table>
       </div>
 
-      {/* pagination */}
-      {total > PAGE_SIZE && (
-        <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
-          <span className="muted" style={{ fontSize: 13 }}>
-            Showing <b className="tnum">{rangeStart.toLocaleString()}</b>–
-            <b className="tnum">{rangeEnd.toLocaleString()}</b> of{' '}
-            <b className="tnum">{total.toLocaleString()}</b>
-            {isFetching && <span className="faint"> · loading…</span>}
-          </span>
-          <div className="row" style={{ gap: 8 }}>
-            <button
-              className="btn btn-ghost btn-sm"
-              disabled={page === 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-            >
-              <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Previous
-            </button>
-            <button
-              className="btn btn-ghost btn-sm"
-              disabled={rangeEnd >= total}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next <Icon name="chevRight" style={{ width: 15, height: 15 }} />
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        isFetching={isFetching}
+        onPage={setPage}
+        style={{ marginTop: 16 }}
+      />
     </div>
   )
 }

@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
+import { Pagination } from '@/components/pagination'
 import { useFamilies, useMembers, type MemberFilter } from '@/lib/sangat-api'
 
 function fmtPhone(p?: string | null) {
@@ -42,8 +43,6 @@ export default function SangatPage() {
   const { data: families } = useFamilies({ centreId })
 
   const total = members?.total ?? 0
-  const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1
-  const rangeEnd = Math.min(total, (page + 1) * PAGE_SIZE)
 
   return (
     <div className="page page-wide fade-in">
@@ -109,6 +108,14 @@ export default function SangatPage() {
 
       {view === 'members' ? (
         <>
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          isFetching={membersFetching}
+          onPage={setPage}
+          style={{ marginBottom: 12 }}
+        />
         <div className="card" style={{ overflow: 'hidden' }}>
           <table className="tbl">
             <thead>
@@ -182,32 +189,14 @@ export default function SangatPage() {
             </tbody>
           </table>
         </div>
-        {total > PAGE_SIZE && (
-          <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
-            <span className="muted" style={{ fontSize: 13 }}>
-              Showing <b className="tnum">{rangeStart.toLocaleString()}</b>–
-              <b className="tnum">{rangeEnd.toLocaleString()}</b> of{' '}
-              <b className="tnum">{total.toLocaleString()}</b>
-              {membersFetching && <span className="faint"> · loading…</span>}
-            </span>
-            <div className="row" style={{ gap: 8 }}>
-              <button
-                className="btn btn-ghost btn-sm"
-                disabled={page === 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-              >
-                <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Previous
-              </button>
-              <button
-                className="btn btn-ghost btn-sm"
-                disabled={rangeEnd >= total}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next <Icon name="chevRight" style={{ width: 15, height: 15 }} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          isFetching={membersFetching}
+          onPage={setPage}
+          style={{ marginTop: 16 }}
+        />
         </>
       ) : (
         <Households families={families} />
