@@ -86,6 +86,7 @@ class SevadarDetail(SQLModel):
     last_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
     email: Optional[str] = None
     status: str
     role: Optional[str] = None
@@ -482,14 +483,14 @@ def get_sevadar(
     # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
         text(
-            "SELECT first_name, last_name, gender, mobile, email, centre_id "
+            "SELECT first_name, last_name, gender, mobile, alt_phone, email, centre_id "
             "FROM member WHERE id = :mid"
         ),
         {"mid": sd.member_id},
     ).first()
-    first_name = last_name = gender_raw = mobile = email = centre_id = None
+    first_name = last_name = gender_raw = mobile = alt_phone = email = centre_id = None
     if row is not None:
-        first_name, last_name, gender_raw, mobile, email, centre_id = row
+        first_name, last_name, gender_raw, mobile, alt_phone, email, centre_id = row
 
     try:
         gender = GenderEnum(gender_raw) if gender_raw else None
@@ -530,6 +531,7 @@ def get_sevadar(
         last_name=last_name,
         gender=gender,
         mobile=mobile,
+        alt_phone=alt_phone,
         email=email,
         status=sd.status.value,
         role=role,
