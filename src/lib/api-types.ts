@@ -88,6 +88,7 @@ export interface Sevadar {
   first_name: string | null
   last_name: string | null
   gender: string | null
+  mobile: string | null
   status: string
   centre_id: string
   seva_continuous_start_date: string | null

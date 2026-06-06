@@ -172,7 +172,7 @@ export default function SevadarsPage() {
                       style={{ gap: 7, fontSize: 13, fontWeight: 600, color: 'var(--ink-soft)' }}
                     >
                       <Icon name="phone" style={{ width: 14, height: 14, color: 'var(--ink-faint)' }} />
-                      {fmtPhone(null) || '—'}
+                      {fmtPhone(s.mobile) || '—'}
                     </span>
                   </td>
                   <td>
