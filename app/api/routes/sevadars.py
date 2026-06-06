@@ -50,6 +50,7 @@ class SevadarListItem(SQLModel):
     gender: Optional[GenderEnum]
     mobile: Optional[str] = None
     status: str
+    role: Optional[str] = None
     centre_id: str
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
@@ -69,6 +70,7 @@ class SevadarDetail(SQLModel):
     mobile: Optional[str] = None
     email: Optional[str] = None
     status: str
+    role: Optional[str] = None
     centre_id: Optional[str] = None
     centre_name: Optional[str] = None
     birth_year: Optional[int] = None
@@ -116,8 +118,8 @@ def _get_active_seva_for_sevadar(
     sevadar_id: str,
     category_id: str | None = None,
     exclude_event_type_ids: set[str] | None = None,
-) -> tuple[str | None, str | None]:
-    """Return (seva_area_id, category_root_id) for the sevadar's most recent active seva.
+) -> tuple[str | None, str | None, str | None]:
+    """Return (seva_area_id, category_root_id, role) for the sevadar's most recent active seva.
 
     Skips administrative/non-operational seva (Attendance Register, Master Tour)
     so the resolved "current area" reflects real ongoing seva.
@@ -130,7 +132,7 @@ def _get_active_seva_for_sevadar(
     )
     sevas = db.exec(stmt).all()
     if not sevas:
-        return None, None
+        return None, None, None
 
     for seva in sevas:
         area_id = seva.seva_area_id
@@ -151,9 +153,9 @@ def _get_active_seva_for_sevadar(
         root_id = current.id if current else None
 
         if category_id is None or root_id == category_id:
-            return area_id, root_id
+            return area_id, root_id, seva.role.value
 
-    return None, None
+    return None, None, None
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +271,7 @@ def list_sevadars(
             gender = None
 
         # Get active seva area (skipping Attendance Register / Master Tour)
-        area_id, _ = _get_active_seva_for_sevadar(
+        area_id, _, role = _get_active_seva_for_sevadar(
             db, sd.id, category_root_id, exclude_event_type_ids
         )
         current_seva = _resolve_area_names(db, area_id) if area_id else None
@@ -283,6 +285,7 @@ def list_sevadars(
                 gender=gender,
                 mobile=mobile,
                 status=sd.status.value,
+                role=role,
                 centre_id=centre_id,
                 seva_continuous_start_date=(
                     sd.seva_continuous_start_date.isoformat()
@@ -356,7 +359,7 @@ def get_sevadar(
             select(EventType).where(EventType.code.in_(EXCLUDED_EVENT_TYPE_CODES))
         ).all()
     }
-    area_id, _ = _get_active_seva_for_sevadar(
+    area_id, _, role = _get_active_seva_for_sevadar(
         db, sd.id, None, exclude_event_type_ids
     )
     current_seva = _resolve_area_names(db, area_id) if area_id else None
@@ -370,6 +373,7 @@ def get_sevadar(
         mobile=mobile,
         email=email,
         status=sd.status.value,
+        role=role,
         centre_id=centre_id,
         centre_name=centre_name,
         birth_year=sd.birth_year,
