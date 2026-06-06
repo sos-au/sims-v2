@@ -184,41 +184,70 @@ function Row({ label, value, icon }: { label: string; value: React.ReactNode; ic
   )
 }
 
+function yesNo(v: boolean) {
+  return <Badge kind={v ? 'ok' : 'gray'}>{v ? 'Yes' : 'No'}</Badge>
+}
+
 function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
+  const age = s.birth_year ? new Date().getFullYear() - s.birth_year : null
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
       <div>
         <Section title="Personal details">
           <Row label="Full name" value={fullName(s.first_name, s.last_name)} icon="user" />
           <Row label="Gender" value={s.gender ?? '—'} />
+          <Row label="Birth year" value={s.birth_year ? `${s.birth_year}${age ? ` · ${age} yrs` : ''}` : '—'} />
           <Row label="Mobile" value={s.mobile ?? '—'} icon="phone" />
+          <Row label="Alt. phone" value={s.alt_phone ?? '—'} icon="phone" />
           <Row label="Email" value={s.email ?? '—'} icon="mail" />
-          <Row label="Status" value={STATUS_LABEL[s.status] ?? s.status} />
-          <Row label="Role" value={roleLabel(s.role)} />
+          <Row label="Suburb" value={s.suburb ?? '—'} icon="mapPin" />
           <Row label="Centre" value={centreName || '—'} icon="mapPin" />
-          <Row
-            label="Current seva"
-            value={s.current_seva?.area ? s.current_seva.area : 'None'}
-          />
         </Section>
       </div>
       <div>
-        <Section title="Sangat membership">
-          <div
-            className="card card-pad"
-            style={{ padding: '14px', background: 'var(--indigo-tint2)', borderColor: 'var(--indigo-tint)' }}
-          >
-            <div className="row" style={{ gap: 10 }}>
-              <Icon name="sangat" style={{ color: 'var(--indigo)', width: 22, height: 22, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>Member of the sangat</div>
-                <div className="faint" style={{ fontSize: 12 }}>
-                  Member ID {s.member_id.slice(0, 8)}
+        <Section title="Seva &amp; status">
+          <Row label="Status" value={STATUS_LABEL[s.status] ?? s.status} />
+          <Row label="Role" value={roleLabel(s.role)} />
+          <Row label="Current seva" value={s.current_seva?.area ? s.current_seva.area : 'None'} />
+          <Row label="Occupation" value={s.current_occupation ?? '—'} />
+          <Row
+            label="Initiated"
+            value={s.is_initiated ? (s.year_initiated ? `Yes · ${s.year_initiated}` : 'Yes') : 'No'}
+          />
+          <Row label="Induction completed" value={yesNo(s.induction_completed)} />
+          <Row label="Verified" value={yesNo(s.verified)} />
+        </Section>
+
+        <div style={{ marginTop: 22 }}>
+          <Section title="Sangat membership">
+            <div
+              className="card card-pad"
+              style={{ padding: '14px', background: 'var(--indigo-tint2)', borderColor: 'var(--indigo-tint)' }}
+            >
+              <div className="row" style={{ gap: 10 }}>
+                <Icon name="sangat" style={{ color: 'var(--indigo)', width: 22, height: 22, flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>Member of the sangat</div>
+                  <div className="faint" style={{ fontSize: 12 }}>
+                    Member ID {s.member_id.slice(0, 8)}
+                  </div>
                 </div>
               </div>
             </div>
+          </Section>
+        </div>
+
+        {s.general_comments && (
+          <div style={{ marginTop: 22 }}>
+            <Section title="Comments">
+              <div className="card card-pad" style={{ padding: '13px 15px', background: 'var(--surface-2)' }}>
+                <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-soft)' }}>
+                  {s.general_comments}
+                </p>
+              </div>
+            </Section>
           </div>
-        </Section>
+        )}
       </div>
     </div>
   )
