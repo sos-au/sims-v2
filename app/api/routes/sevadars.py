@@ -59,6 +59,27 @@ class SevadarListResponse(SQLModel):
     items: list[SevadarListItem]
 
 
+class SevadarDetail(SQLModel):
+    id: str
+    member_id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    email: Optional[str] = None
+    status: str
+    centre_id: Optional[str] = None
+    centre_name: Optional[str] = None
+    birth_year: Optional[int] = None
+    year_initiated: Optional[int] = None
+    is_initiated: bool = False
+    current_occupation: Optional[str] = None
+    induction_completed: bool = False
+    verified: bool = False
+    seva_continuous_start_date: Optional[str] = None
+    current_seva: Optional[SevaAreaSummary] = None
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -290,11 +311,75 @@ def create_sevadar(
     return SevdarRead.model_validate(sd, from_attributes=True)
 
 
-@router.get("/{sevadar_id}", response_model=SevdarRead)
+@router.get("/{sevadar_id}", response_model=SevadarDetail)
 def get_sevadar(
     *, db: SessionDep, current_user: CurrentUser, sevadar_id: str
-) -> SevdarRead:
+) -> SevadarDetail:
+    """Get one sevadar, enriched with member contact, centre, and current area.
+
+    Fetch by ID directly — not scoped to any centre — so a profile loads
+    regardless of which centre is selected in the UI.
+    """
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    return SevdarRead.model_validate(sd, from_attributes=True)
+
+    # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
+    row = db.execute(
+        text(
+            "SELECT first_name, last_name, gender, mobile, email, centre_id "
+            "FROM member WHERE id = :mid"
+        ),
+        {"mid": sd.member_id},
+    ).first()
+    first_name = last_name = gender_raw = mobile = email = centre_id = None
+    if row is not None:
+        first_name, last_name, gender_raw, mobile, email, centre_id = row
+
+    try:
+        gender = GenderEnum(gender_raw) if gender_raw else None
+    except ValueError:
+        gender = None
+
+    centre_name = None
+    if centre_id is not None:
+        crow = db.execute(
+            text("SELECT name FROM centre WHERE id = :cid"), {"cid": centre_id}
+        ).first()
+        centre_name = crow[0] if crow else None
+
+    exclude_event_type_ids = {
+        et.id
+        for et in db.exec(
+            select(EventType).where(EventType.code.in_(EXCLUDED_EVENT_TYPE_CODES))
+        ).all()
+    }
+    area_id, _ = _get_active_seva_for_sevadar(
+        db, sd.id, None, exclude_event_type_ids
+    )
+    current_seva = _resolve_area_names(db, area_id) if area_id else None
+
+    return SevadarDetail(
+        id=sd.id,
+        member_id=sd.member_id,
+        first_name=first_name,
+        last_name=last_name,
+        gender=gender,
+        mobile=mobile,
+        email=email,
+        status=sd.status.value,
+        centre_id=centre_id,
+        centre_name=centre_name,
+        birth_year=sd.birth_year,
+        year_initiated=sd.year_initiated,
+        is_initiated=sd.is_initiated,
+        current_occupation=sd.current_occupation,
+        induction_completed=sd.induction_completed,
+        verified=sd.verified,
+        seva_continuous_start_date=(
+            sd.seva_continuous_start_date.isoformat()
+            if sd.seva_continuous_start_date
+            else None
+        ),
+        current_seva=current_seva,
+    )
