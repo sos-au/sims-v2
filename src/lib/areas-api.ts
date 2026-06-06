@@ -28,3 +28,19 @@ export function useAreaNames(category = 'Satsang'): string[] {
   const root = data?.[0]
   return (root?.children ?? []).map((c) => c.name)
 }
+
+/**
+ * Full seva-area tree (ALL categories) for the dependent picker in the seva
+ * dialog. Returns every depth-0 root with nested `.children`. The picker walks
+ * category -> area -> sub-area (leaf) and excludes admin noise.
+ */
+export function useSevaAreaFullTree() {
+  return useQuery({
+    queryKey: ['seva-areas', 'all'],
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data } = await api.get<SevaAreaNode[]>('/api/v1/seva-areas')
+      return data
+    },
+  })
+}

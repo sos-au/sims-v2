@@ -126,6 +126,37 @@ export interface SevaHistoryItem {
   end_date: string | null
 }
 
+/** GET /sevadars/{id}/seva — one managed seva row (carries its id for edit/finish). */
+export interface SevaRecord {
+  id: string
+  seva_area_id: string
+  category: string | null
+  area: string | null
+  sub_area: string | null
+  role: string // SEVADAR | COORDINATOR | ASSISTANT_COORDINATOR | LEAD
+  status: string // ACTIVE | INACTIVE | CLOSED
+  start_date: string | null
+  end_date: string | null
+  event_id: string
+  event_name: string | null
+}
+
+/** Body for POST /sevadars/{id}/seva — event is auto-resolved server-side. */
+export interface SevaCreate {
+  seva_area_id: string
+  role: string
+  start_date?: string | null
+}
+
+/** Body for PATCH /seva/{id} — serves both edit and finish (CLOSED + end_date). */
+export interface SevaUpdate {
+  seva_area_id?: string
+  role?: string
+  start_date?: string | null
+  end_date?: string | null
+  status?: string
+}
+
 export interface SevadarDetail extends Sevadar {
   mobile: string | null
   alt_phone: string | null

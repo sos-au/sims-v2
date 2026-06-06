@@ -12,7 +12,10 @@ import { useParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { useSevadar } from '@/lib/people-api'
-import type { CertItem, CertStatus, SevadarDetail, SevaHistoryItem } from '@/lib/api-types'
+import { useSevaList } from '@/lib/seva-api'
+import { SevaDialog } from '@/components/sevadars/seva-dialog'
+import { FinishSevaDialog } from '@/components/sevadars/finish-seva-dialog'
+import type { CertItem, CertStatus, SevadarDetail, SevaRecord } from '@/lib/api-types'
 
 const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
@@ -140,7 +143,7 @@ export default function SevadarProfilePage() {
           <SkillsCerts skills={s.skills ?? []} certificates={s.certificates ?? []} />
         )}
         {tab === 'Availability' && <Availability availability={s.availability} />}
-        {tab === 'Seva history' && <SevaHistory s={s} />}
+        {tab === 'Seva history' && <SevaHistory sevadarId={s.id} />}
         {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centreName} />}
       </div>
     </div>
@@ -401,7 +404,7 @@ function fmtFullDate(iso: string | null): string | null {
   return new Date(iso).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function dateRange(h: SevaHistoryItem): string {
+function dateRange(h: SevaRecord): string {
   const start = fmtFullDate(h.start_date) ?? '—'
   const end = fmtFullDate(h.end_date) ?? (h.status === 'ACTIVE' ? 'present' : '—')
   return `${start} – ${end}`
@@ -425,13 +428,13 @@ const GAP_TOLERANCE_MS = 60 * 24 * 3600 * 1000 // ignore gaps under ~2 months (s
  * (end = end_date, or "now" while active) and flag any hole before an entry's
  * start that the running coverage doesn't cover.
  */
-function computeGaps(history: SevaHistoryItem[]): Map<SevaHistoryItem, { from: Date; to: Date }> {
+function computeGaps(history: SevaRecord[]): Map<SevaRecord, { from: Date; to: Date }> {
   const dated = history.filter((h) => h.start_date)
   const asc = [...dated].sort(
     (a, b) => new Date(a.start_date!).getTime() - new Date(b.start_date!).getTime()
   )
   const now = new Date()
-  const gaps = new Map<SevaHistoryItem, { from: Date; to: Date }>()
+  const gaps = new Map<SevaRecord, { from: Date; to: Date }>()
   let coverageEnd: Date | null = null
   for (const e of asc) {
     const start = new Date(e.start_date!)
@@ -444,93 +447,143 @@ function computeGaps(history: SevaHistoryItem[]): Map<SevaHistoryItem, { from: D
   return gaps
 }
 
-function SevaHistory({ s }: { s: SevadarDetail }) {
-  const history = s.seva_history ?? []
-  if (history.length === 0) {
-    return (
-      <Section title="Seva history">
+/**
+ * Seva management view — the timeline look, but driven by useSevaList (which
+ * carries each seva's id). Header "Add seva" button; each Active entry gets
+ * Finish + Edit; closed/past entries get Edit. Add/Edit/Finish open dialogs
+ * that mutate and invalidate, refreshing both this list and the profile.
+ */
+function SevaHistory({ sevadarId }: { sevadarId: string }) {
+  const { data: list, isLoading } = useSevaList(sevadarId)
+  const [addOpen, setAddOpen] = React.useState(false)
+  const [editSeva, setEditSeva] = React.useState<SevaRecord | null>(null)
+  const [finishSeva, setFinishSeva] = React.useState<SevaRecord | null>(null)
+
+  const history = list ?? []
+  const gaps = computeGaps(history)
+
+  const addButton = (
+    <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
+      <Icon name="plus" style={{ width: 15, height: 15 }} /> Add seva
+    </button>
+  )
+
+  return (
+    <Section title="Seva history" action={addButton}>
+      {isLoading ? (
         <div className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            No seva history recorded for this sevadar.
+            Loading seva…
           </p>
         </div>
-      </Section>
-    )
-  }
-  const gaps = computeGaps(history)
-  return (
-    <Section title="Seva history">
-      <div style={{ position: 'relative', paddingLeft: 26 }}>
-        <div
-          style={{ position: 'absolute', left: 6, top: 6, bottom: 14, width: 2, background: 'var(--line)' }}
-        />
-        {history.map((h, i) => {
-          const active = h.status === 'ACTIVE'
-          const areaLabel = [h.category, h.sub_area ?? h.area].filter(Boolean).join(' · ')
-          const gap = gaps.get(h)
-          return (
-            <React.Fragment key={i}>
-              <div style={{ position: 'relative', marginBottom: 18 }}>
-                <span
-                  style={{
-                    position: 'absolute',
-                    left: -26,
-                    top: 3,
-                    width: 14,
-                    height: 14,
-                    borderRadius: '50%',
-                    background: active ? 'var(--indigo)' : 'var(--surface)',
-                    border: '2px solid ' + (active ? 'var(--indigo)' : 'var(--line-strong)'),
-                  }}
-                />
-                <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>
-                    {dateRange(h)}
-                  </span>
-                  {active && <Badge kind="ok">Active</Badge>}
-                  {!active && <Badge kind="gray">{h.status === 'CLOSED' ? 'Closed' : 'Inactive'}</Badge>}
-                  {h.role && h.role !== 'SEVADAR' && <Badge kind="indigo">{roleLabel(h.role)}</Badge>}
-                </div>
-                <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>
-                  {areaLabel || 'Seva'} · {roleLabel(h.role)}
-                </div>
-              </div>
-              {gap && (
+      ) : history.length === 0 ? (
+        <div className="card card-pad">
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No seva recorded for this sevadar yet. Use “Add seva” to assign one.
+          </p>
+        </div>
+      ) : (
+        <div style={{ position: 'relative', paddingLeft: 26 }}>
+          <div
+            style={{ position: 'absolute', left: 6, top: 6, bottom: 14, width: 2, background: 'var(--line)' }}
+          />
+          {history.map((h) => {
+            const active = h.status === 'ACTIVE'
+            const areaLabel = [h.category, h.sub_area ?? h.area].filter(Boolean).join(' · ')
+            const gap = gaps.get(h)
+            return (
+              <React.Fragment key={h.id}>
                 <div style={{ position: 'relative', marginBottom: 18 }}>
                   <span
                     style={{
                       position: 'absolute',
-                      left: -23,
-                      top: 2,
-                      width: 8,
-                      height: 8,
+                      left: -26,
+                      top: 3,
+                      width: 14,
+                      height: 14,
                       borderRadius: '50%',
-                      background: 'var(--warn)',
+                      background: active ? 'var(--indigo)' : 'var(--surface)',
+                      border: '2px solid ' + (active ? 'var(--indigo)' : 'var(--line-strong)'),
                     }}
                   />
-                  <div
-                    className="row"
-                    style={{
-                      gap: 8,
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: 'oklch(0.46 0.12 60)',
-                      background: 'var(--warn-tint)',
-                      border: '1px dashed var(--rotate-line)',
-                      borderRadius: 8,
-                      padding: '6px 10px',
-                      display: 'inline-flex',
-                    }}
-                  >
-                    <Icon name="clock" style={{ width: 14, height: 14 }} />
-                    {durationLabel(gap.from, gap.to)} gap — no recorded seva
+                  <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                    <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>
+                        {dateRange(h)}
+                      </span>
+                      {active && <Badge kind="ok">Active</Badge>}
+                      {!active && (
+                        <Badge kind="gray">{h.status === 'CLOSED' ? 'Closed' : 'Inactive'}</Badge>
+                      )}
+                      {h.role && h.role !== 'SEVADAR' && <Badge kind="indigo">{roleLabel(h.role)}</Badge>}
+                    </div>
+                    <div className="row" style={{ gap: 6 }}>
+                      {active && (
+                        <button className="btn btn-ghost btn-sm" onClick={() => setFinishSeva(h)}>
+                          <Icon name="flag" style={{ width: 14, height: 14 }} /> Finish
+                        </button>
+                      )}
+                      <button className="btn btn-ghost btn-sm" onClick={() => setEditSeva(h)}>
+                        <Icon name="edit" style={{ width: 14, height: 14 }} /> Edit
+                      </button>
+                    </div>
+                  </div>
+                  <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>
+                    {areaLabel || 'Seva'} · {roleLabel(h.role)}
+                    {h.event_name ? ` · ${h.event_name}` : ''}
                   </div>
                 </div>
-              )}
-            </React.Fragment>
-          )
-        })}
-      </div>
+                {gap && (
+                  <div style={{ position: 'relative', marginBottom: 18 }}>
+                    <span
+                      style={{
+                        position: 'absolute',
+                        left: -23,
+                        top: 2,
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: 'var(--warn)',
+                      }}
+                    />
+                    <div
+                      className="row"
+                      style={{
+                        gap: 8,
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        color: 'oklch(0.46 0.12 60)',
+                        background: 'var(--warn-tint)',
+                        border: '1px dashed var(--rotate-line)',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                        display: 'inline-flex',
+                      }}
+                    >
+                      <Icon name="clock" style={{ width: 14, height: 14 }} />
+                      {durationLabel(gap.from, gap.to)} gap — no recorded seva
+                    </div>
+                  </div>
+                )}
+              </React.Fragment>
+            )
+          })}
+        </div>
+      )}
+
+      <SevaDialog open={addOpen} onOpenChange={setAddOpen} sevadarId={sevadarId} />
+      <SevaDialog
+        open={!!editSeva}
+        onOpenChange={(v) => !v && setEditSeva(null)}
+        sevadarId={sevadarId}
+        seva={editSeva}
+      />
+      <FinishSevaDialog
+        open={!!finishSeva}
+        onOpenChange={(v) => !v && setFinishSeva(null)}
+        sevadarId={sevadarId}
+        seva={finishSeva}
+      />
     </Section>
   )
 }
