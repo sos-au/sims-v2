@@ -1,17 +1,44 @@
 # SIMS - Proposed Database Schema
 
-> Version 1.0 | May 2026 | Draft - not for distribution
+> Version 1.1 | June 2026 | Draft — annotated with build status
 
 ---
 
 ## Table of Contents
 
+0. [Implementation Status](#0-implementation-status)
 1. [Problems with the Existing Schema](#1-problems-with-the-existing-schema)
 2. [Design Principles for the New Schema](#2-design-principles-for-the-new-schema)
 3. [Schema Overview](#3-schema-overview)
 4. [Table Definitions](#4-table-definitions)
 5. [Phase Coverage](#5-phase-coverage)
 6. [Migration Notes](#6-migration-notes)
+
+---
+
+## 0. Implementation Status
+
+> Added June 2026. The schema below is the full target design. The system was built **incrementally against it** — starting with the rotation-critical slice and adding tables as each feature landed — so at any point only a subset is live. This section records what is actually built.
+
+**Built — 27 tables, live on `main`:**
+
+| Group | Tables |
+|---|---|
+| Identity & access | `user`, `role`, `permission`, `role_permission`, `user_centre_role`, `centre` |
+| Community | `member`, `member_address`, `family`, `family_member` |
+| Sevadar | `sevadar`, `skill`, `sevadar_skill`, `certificate_type`, `sevadar_certificate`, `sevadar_availability` |
+| Events & seva | `event_type`, `event`, `seva_area`, `seva` |
+| Waitlist | `waitlist_type`, `waitlist_entry`, `waitlist_seva_restriction`, `waitlist_contact_attempt` |
+| Rotation | `rotation_cycle`, `rotation_proposal`, `rotation_lead_feedback` |
+
+**Not yet built — 15 tables, deferred to later phases / not yet needed:**
+`emergency_contact`, `language`, `sevadar_language`, `document_type`, `sevadar_document`, `sevadar_id_card`, `seva_demand`, and the attendance set (`sevadar_attendance`, `sangat_attendance`, `attendance_zone_type`, `attendance_zone_count`) and the Phase 3 tour set (`tour`, `tour_eoi`, `tour_assignment`, `tour_prashad`).
+
+**Deviations from this design, as built:**
+- `waitlist_contact_attempt` gained a `method` column (CALL / SMS / EMAIL / IN_PERSON) and its `outcome` was made nullable — the contact-log UI records *how* the caller reached out, and an attempt can be logged without a formal outcome. Reflected in §4.6.
+- UUID PKs are stored as `CHAR(36)` (MySQL has no native UUID type); enum columns are MySQL native `ENUM`s. Migrations are Alembic `0001`–`0005`.
+
+**Data migrated** from the legacy Django/SQLite system: 5,223 members, 2,383 sevadars, 7,184 seva, 291 waitlist, plus skills, certificates, weekday availability, and 249 families (all Melbourne — the legacy DB is effectively a single-centre dataset).
 
 ---
 
@@ -724,12 +751,13 @@ waitlist_contact_attempt
   waitlist_entry_id UUID FK waitlist_entry NOT NULL
   attempted_at      TIMESTAMP NOT NULL
   attempted_by      UUID FK user NOT NULL
-  outcome           ENUM('NO_ANSWER','LEFT_MESSAGE','SPOKE','DECLINED','ACCEPTED')
+  method            ENUM('CALL','SMS','EMAIL','IN_PERSON')                          -- how the caller reached out (added in build)
+  outcome           ENUM('NO_ANSWER','LEFT_MESSAGE','SPOKE','DECLINED','ACCEPTED')  -- nullable; an attempt can be logged without one
   notes             TEXT
   -- audit
 ```
 
-**Why:** The legacy model stored only a count (`caller_attempts`) and a single freetext blob. This table gives a complete history - who called, when, what was said. Multiple callers can be assigned to the same waitlist entry over time, and the full thread is preserved.
+**Why:** The legacy model stored only a count (`caller_attempts`) and a single freetext blob. This table gives a complete history - who called, how, when, what was said. Multiple callers can be assigned to the same waitlist entry over time, and the full thread is preserved. (`method` and nullable `outcome` were added during the build to back the contact-log UI — see §0.)
 
 ---
 
