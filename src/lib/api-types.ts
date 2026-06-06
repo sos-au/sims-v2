@@ -117,6 +117,7 @@ export interface SevadarDetail extends Sevadar {
   current_occupation: string | null
   induction_completed: boolean
   verified: boolean
+  availability: string[]
 }
 
 export interface WaitlistEntry {

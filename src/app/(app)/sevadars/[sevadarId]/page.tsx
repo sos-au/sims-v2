@@ -136,7 +136,7 @@ export default function SevadarProfilePage() {
       <div className="fade-in" key={tab}>
         {tab === 'Overview' && <Overview s={s} centreName={centreName} />}
         {tab === 'Skills & Certs' && <SkillsCerts />}
-        {tab === 'Availability' && <Availability />}
+        {tab === 'Availability' && <Availability availability={s.availability} />}
         {tab === 'Seva history' && <SevaHistory s={s} />}
         {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centreName} />}
       </div>
@@ -233,60 +233,74 @@ function SkillsCerts() {
   )
 }
 
-function Availability() {
-  const slots = ['am', 'pm', 'eve'] as const
-  const labels = { am: 'Morning', pm: 'Afternoon', eve: 'Evening' }
-  const days = [
-    { day: 'Wednesday', am: false, pm: true, eve: true },
-    { day: 'Saturday', am: true, pm: true, eve: false },
-    { day: 'Sunday', am: true, pm: true, eve: true },
-  ]
+const WEEKDAYS: { code: string; label: string }[] = [
+  { code: 'MON', label: 'Monday' },
+  { code: 'TUE', label: 'Tuesday' },
+  { code: 'WED', label: 'Wednesday' },
+  { code: 'THU', label: 'Thursday' },
+  { code: 'FRI', label: 'Friday' },
+  { code: 'SAT', label: 'Saturday' },
+  { code: 'SUN', label: 'Sunday' },
+]
+
+function Availability({ availability }: { availability: string[] }) {
+  const set = new Set(availability)
   return (
     <Section title="Weekly availability">
-      <div className="card" style={{ overflow: 'hidden' }}>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Day</th>
-              {slots.map((sl) => (
-                <th key={sl} style={{ textAlign: 'center' }}>
-                  {labels[sl]}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((d) => (
-              <tr key={d.day} style={{ cursor: 'default' }}>
-                <td style={{ fontWeight: 700, color: 'var(--ink)' }}>{d.day}</td>
-                {slots.map((sl) => (
-                  <td key={sl} style={{ textAlign: 'center' }}>
-                    {d[sl] ? (
-                      <span
-                        style={{
-                          display: 'inline-grid',
-                          placeItems: 'center',
-                          width: 26,
-                          height: 26,
-                          borderRadius: 7,
-                          background: 'var(--indigo-tint)',
-                          color: 'var(--indigo)',
-                        }}
-                      >
-                        <Icon name="check" style={{ width: 16, height: 16 }} />
-                      </span>
-                    ) : (
-                      <span style={{ color: 'var(--line-strong)' }}>—</span>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="faint" style={{ fontSize: 12.5, marginTop: 10 }}>
-        Wednesday availability is used by the rotation and waitlist modules to confirm mid-week seva.
+      {availability.length === 0 ? (
+        <div className="card card-pad">
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No availability has been recorded for this sevadar.
+          </p>
+        </div>
+      ) : (
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          {WEEKDAYS.map((d) => {
+            const on = set.has(d.code)
+            return (
+              <div
+                key={d.code}
+                className="col"
+                style={{
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '14px 18px',
+                  minWidth: 92,
+                  borderRadius: 12,
+                  border: '1px solid ' + (on ? 'var(--indigo-tint)' : 'var(--line)'),
+                  background: on ? 'var(--indigo-tint2)' : 'var(--surface)',
+                }}
+              >
+                <span
+                  style={{
+                    display: 'inline-grid',
+                    placeItems: 'center',
+                    width: 30,
+                    height: 30,
+                    borderRadius: 9,
+                    background: on ? 'var(--indigo)' : 'var(--paper-2)',
+                    color: on ? 'white' : 'var(--line-strong)',
+                  }}
+                >
+                  <Icon name={on ? 'check' : 'x'} style={{ width: 17, height: 17 }} />
+                </span>
+                <span
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    color: on ? 'var(--ink)' : 'var(--ink-faint)',
+                  }}
+                >
+                  {d.label}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <p className="faint" style={{ fontSize: 12.5, marginTop: 12 }}>
+        Recorded at the day level. Wednesday availability is used by the rotation and waitlist
+        modules to confirm mid-week seva.
       </p>
     </Section>
   )
