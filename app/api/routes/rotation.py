@@ -17,6 +17,7 @@ from datetime import date, datetime
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
 from app.api.deps import (
@@ -547,6 +548,38 @@ def submit_feedback(
     db.commit()
     db.refresh(feedback)
     return {"id": feedback.id, "rotation_proposal_id": feedback.rotation_proposal_id}
+
+
+@router.delete(
+    "/cycles/{cycle_id}",
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def delete_cycle(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> dict:
+    """Delete a rotation cycle and everything under it (proposals + lead feedback).
+
+    Hard delete — this is for removing a mistaken or abandoned cycle. Deleting a
+    CONFIRMED cycle is allowed but discards its record.
+    """
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+    # FK-safe order: lead_feedback -> proposals -> cycle.
+    db.execute(
+        text(
+            "DELETE f FROM rotation_lead_feedback f "
+            "JOIN rotation_proposal p ON p.id = f.rotation_proposal_id "
+            "WHERE p.rotation_cycle_id = :cid"
+        ),
+        {"cid": cycle_id},
+    )
+    db.execute(
+        text("DELETE FROM rotation_proposal WHERE rotation_cycle_id = :cid"),
+        {"cid": cycle_id},
+    )
+    db.execute(text("DELETE FROM rotation_cycle WHERE id = :cid"), {"cid": cycle_id})
+    db.commit()
+    return {"deleted": True}
 
 
 @router.post(
