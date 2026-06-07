@@ -7,9 +7,11 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
-import { useMember } from '@/lib/sangat-api'
+import { useCentre } from '@/components/centre-context'
+import { useMember, useFamilies, useAssignFamily } from '@/lib/sangat-api'
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: 'Active',
@@ -41,6 +43,11 @@ export default function MemberProfilePage() {
   const params = useParams<{ memberId: string }>()
   const router = useRouter()
   const { data: m, isLoading, isError } = useMember(params.memberId)
+  const { centreId } = useCentre()
+  const { data: families } = useFamilies({ centreId })
+  const assignFamily = useAssignFamily(params.memberId)
+  const [showFam, setShowFam] = React.useState(false)
+  const [famChoice, setFamChoice] = React.useState('')
 
   if (!m) {
     return (
@@ -146,9 +153,76 @@ export default function MemberProfilePage() {
         </div>
 
         <div>
-          <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>
-            Household{m.family_label ? ` · ${m.family_label}` : ''}
-          </h2>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 11 }}>
+            <h2 className="sec" style={{ fontSize: 14, margin: 0 }}>
+              Household{m.family_label ? ` · ${m.family_label}` : ''}
+            </h2>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowFam((v) => !v)}>
+              <Icon name="edit" style={{ width: 13, height: 13 }} />{' '}
+              {m.family_id ? 'Change family' : 'Assign family'}
+            </button>
+          </div>
+          {showFam && (
+            <div className="card card-pad" style={{ marginBottom: 12 }}>
+              <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select
+                  style={{
+                    border: '1px solid var(--line-strong)',
+                    borderRadius: 8,
+                    padding: '7px 10px',
+                    fontSize: 13,
+                    background: 'var(--surface)',
+                    color: 'var(--ink)',
+                    flex: 1,
+                    minWidth: 200,
+                  }}
+                  value={famChoice}
+                  onChange={(e) => setFamChoice(e.target.value)}
+                >
+                  <option value="">Select a family…</option>
+                  {families?.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.id.slice(0, 8)}… ·{' '}
+                      {f.members.map((mm) => mm.first_name).filter(Boolean).join(', ') ||
+                        f.suburb ||
+                        'empty'}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="btn btn-sm"
+                  disabled={!famChoice || assignFamily.isPending}
+                  onClick={() =>
+                    assignFamily.mutate(famChoice, {
+                      onSuccess: () => {
+                        toast.success('Family assigned')
+                        setFamChoice('')
+                        setShowFam(false)
+                      },
+                      onError: () => toast.error('Could not assign family'),
+                    })
+                  }
+                >
+                  Assign
+                </button>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  disabled={assignFamily.isPending}
+                  onClick={() =>
+                    assignFamily.mutate(null, {
+                      onSuccess: () => {
+                        toast.success('New family created')
+                        setShowFam(false)
+                      },
+                      onError: () => toast.error('Could not create family'),
+                    })
+                  }
+                >
+                  <Icon name="plus" style={{ width: 13, height: 13 }} /> New
+                </button>
+              </div>
+            </div>
+          )}
           {m.household.length === 0 ? (
             <div className="card card-pad">
               <p className="faint" style={{ fontSize: 13, margin: 0 }}>
