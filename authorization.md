@@ -166,6 +166,36 @@ centre-scoped role.
 `CLERK_WEBHOOK_SECRET` (format `whsec_…`) must be set in production; without it
 the webhook is accepted only in development.
 
+### Bootstrapping the first admin
+
+New signups default to `VIEWER`@NULL (no access), so the very first user would be
+locked out with no admin to promote them. Two bootstrap paths solve this:
+
+1. **`BOOTSTRAP_ADMIN_EMAILS` (preferred).** A comma-separated list of emails.
+   When `/users/sync` upserts a user whose primary email is in the list **and who
+   has zero role assignments**, they are granted `NATIONAL_ADMIN` (centre_id
+   NULL, no expiry) instead of the default role. Idempotent — an existing /
+   already-roled user is never re-granted.
+
+   ```bash
+   # set on the backend, then sign in with Clerk using that email:
+   BOOTSTRAP_ADMIN_EMAILS=you@example.com
+   ```
+   **Unset the env var once your founding admin is in place** (it only acts on
+   role-less users, but leaving it set means a revoked-to-zero admin could be
+   re-promoted on their next sync).
+
+2. **CLI fallback** — for when the webhook isn't reachable (e.g. local dev
+   without ngrok). Same idempotency (grants only when the user has zero roles);
+   the user must have signed in once so a `User` row exists:
+
+   ```bash
+   DB_URL=… python scripts/grant_admin.py you@example.com   # or a clerk_user_id
+   # inside docker:
+   docker compose exec -T -e PYTHONPATH=/app -w /app app \
+       python scripts/grant_admin.py you@example.com
+   ```
+
 ### Who can assign roles
 
 `role.assign` is held by `NATIONAL_ADMIN` and `CENTRE_ADMIN`. A **national**
