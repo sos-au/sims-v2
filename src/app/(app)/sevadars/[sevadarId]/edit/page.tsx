@@ -593,6 +593,109 @@ export default function EditSevadarPage() {
         )}
       </div>
 
+      {/* Emergency contacts */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+          <h2 className="sec" style={{ fontSize: 14 }}>Emergency contacts</h2>
+          <button type="button" className="btn btn-soft btn-sm" onClick={addContact}>
+            <Icon name="plus" /> Add contact
+          </button>
+        </div>
+        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+          Who to reach in an emergency. Mark the main person as primary.
+        </p>
+
+        {isUnder14 && (
+          <div
+            className="row"
+            style={{
+              gap: 8,
+              alignItems: 'center',
+              padding: '8px 12px',
+              marginBottom: 14,
+              borderRadius: 9,
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: 'var(--warn-ink, var(--ink))',
+              background: 'var(--warn-tint, var(--surface-2))',
+              border: '1px solid var(--warn-tint, var(--line))',
+            }}
+          >
+            <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0 }} />
+            Under 14 — a parent/guardian contact is required.
+          </div>
+        )}
+
+        {contacts.length === 0 ? (
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No emergency contacts yet. Use “Add contact” to record one.
+          </p>
+        ) : (
+          <div className="col" style={{ gap: 12 }}>
+            {contacts.map((row) => (
+              <div
+                key={row.key}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1.6fr 1fr 1fr auto auto',
+                  gap: 10,
+                  alignItems: 'end',
+                }}
+              >
+                <Field label="Name">
+                  <input
+                    style={inputStyle}
+                    value={row.name}
+                    onChange={(e) => setContact(row.key, { name: e.target.value })}
+                  />
+                </Field>
+                <Field label="Phone">
+                  <input
+                    style={inputStyle}
+                    value={row.phone}
+                    onChange={(e) => setContact(row.key, { phone: e.target.value })}
+                  />
+                </Field>
+                <Field label="Relationship">
+                  <select
+                    style={inputStyle}
+                    value={row.relationship}
+                    onChange={(e) => setContact(row.key, { relationship: e.target.value })}
+                  >
+                    <option value="">Select…</option>
+                    {RELATIONSHIPS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <label
+                  className="row"
+                  style={{ gap: 7, height: 38, alignItems: 'center', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--ink-soft)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={row.is_primary}
+                    onChange={(e) => setContact(row.key, { is_primary: e.target.checked })}
+                  />
+                  Primary
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => removeContact(row.key)}
+                  aria-label="Remove contact"
+                  style={{ height: 38 }}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* sticky footer */}
       <div
         className="row"
