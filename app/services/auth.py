@@ -19,6 +19,7 @@ from datetime import datetime
 
 from sqlmodel import Session, select
 
+from app.core.config import settings
 from app.models.role_enum import (
     PERMISSIONS,
     ROLE_META,
@@ -27,7 +28,8 @@ from app.models.role_enum import (
     permission_module,
     role_id,
 )
-from app.models.user import Permission, Role, RolePermission, UserCentreRole
+from app.models.role_enum import Role as RoleEnum
+from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 
 
 @dataclass(frozen=True)
@@ -137,6 +139,51 @@ def get_user_roles_and_permissions(
     national-scope permissions only. A missing user yields an empty set.
     """
     return set(get_effective_access(db, user_id).permissions_for(centre_id))
+
+
+# ---------------------------------------------------------------------------
+# Bootstrap — granting the first NATIONAL_ADMIN (chicken-and-egg).
+# ---------------------------------------------------------------------------
+
+
+def grant_national_admin(db: Session, user: User) -> bool:
+    """Grant NATIONAL_ADMIN (centre_id NULL, no expiry) to *user*.
+
+    Idempotent and safe: only grants when the user currently has **zero** role
+    assignments, so an existing admin / expired / already-scoped user is never
+    re-granted (and no duplicate rows accrue). Returns True iff a grant was made.
+    The caller need not commit — this commits its own insert.
+    """
+    existing = db.exec(
+        select(UserCentreRole).where(UserCentreRole.user_id == user.id)
+    ).first()
+    if existing is not None:
+        return False
+
+    role = db.exec(select(Role).where(Role.name == RoleEnum.NATIONAL_ADMIN.value)).first()
+    if role is None:
+        return False
+
+    db.add(
+        UserCentreRole(
+            user_id=user.id,
+            role_id=role.id,
+            centre_id=None,
+            expires_at=None,
+            granted_by=None,
+        )
+    )
+    db.commit()
+    return True
+
+
+def maybe_bootstrap_admin(db: Session, user: User) -> bool:
+    """Auto-grant NATIONAL_ADMIN when *user*'s email is in BOOTSTRAP_ADMIN_EMAILS
+    and they have no roles yet. Returns True iff a grant was made."""
+    emails = settings.bootstrap_admin_emails_list
+    if not emails or not user.email or user.email.lower() not in emails:
+        return False
+    return grant_national_admin(db, user)
 
 
 # ---------------------------------------------------------------------------
