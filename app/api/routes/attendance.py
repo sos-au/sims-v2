@@ -10,7 +10,7 @@ person's presence, never an inferred seva.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -20,15 +20,20 @@ from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
+    allowed_centre_ids,
     assert_centre_access,
     require_permission,
 )
 from app.models.attendance import (
+    AreaCount,
     AttendanceCreate,
+    AttendanceDashboard,
     AttendanceListResponse,
     AttendanceRecord,
     AttendanceSummary,
+    MonthCount,
     SevadarAttendance,
+    SevadarCount,
 )
 
 router = APIRouter(prefix="/sevadars", tags=["attendance"])
@@ -193,3 +198,100 @@ def record_attendance(
         {"id": att_id},
     ).first()
     return _record(row)
+
+
+# ---------------------------------------------------------------------------
+# Dashboard — aggregated attendance across a centre / period
+# ---------------------------------------------------------------------------
+
+dashboard_router = APIRouter(prefix="/attendance", tags=["attendance"])
+
+
+@dashboard_router.get(
+    "/dashboard",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def attendance_dashboard(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    seva_area_id: str | None = Query(default=None),
+    sevadar_id: str | None = Query(default=None),
+    top: int = Query(default=20, le=100),
+) -> AttendanceDashboard:
+    """Aggregated attendance over a period: totals, monthly breakdown, by seva
+    area, and top sevadars. All filters optional; ``from``/``to`` are inclusive.
+    """
+    scoped = allowed_centre_ids(access, centre_id)
+    if scoped is not None and not scoped:
+        return AttendanceDashboard(period_from=date_from, period_to=date_to)
+
+    where = ["att.deleted_at IS NULL"]
+    params: dict = {}
+    if scoped is not None:
+        ph = ",".join(f":c{i}" for i in range(len(scoped)))
+        where.append(f"m.centre_id IN ({ph})")
+        for i, cid in enumerate(scoped):
+            params[f"c{i}"] = cid
+    if date_from is not None:
+        where.append("att.start_time >= :dfrom")
+        params["dfrom"] = date_from
+    if date_to is not None:
+        where.append("att.start_time < :dto")
+        params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
+    if seva_area_id:
+        where.append("att.seva_area_id = :area")
+        params["area"] = seva_area_id
+    if sevadar_id:
+        where.append("att.sevadar_id = :sid")
+        params["sid"] = sevadar_id
+    w = " AND ".join(where)
+    base = (
+        "FROM sevadar_attendance att "
+        "JOIN sevadar sv ON sv.id = att.sevadar_id "
+        "JOIN member m ON m.id = sv.member_id "
+        "LEFT JOIN seva_area a ON a.id = att.seva_area_id "
+        f"WHERE {w}"
+    )
+
+    tot = db.execute(
+        text(f"SELECT COUNT(*) n, COUNT(DISTINCT att.sevadar_id) d {base}"), params
+    ).first()
+    months = db.execute(
+        text(
+            "SELECT CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
+            f"COUNT(*) n {base} AND att.start_time IS NOT NULL GROUP BY mo ORDER BY mo"
+        ),
+        params,
+    ).all()
+    areas = db.execute(
+        text(
+            f"SELECT att.seva_area_id aid, COALESCE(a.name, 'General') nm, COUNT(*) n {base} "
+            "GROUP BY att.seva_area_id, nm ORDER BY n DESC"
+        ),
+        params,
+    ).all()
+    sevadars = db.execute(
+        text(
+            "SELECT att.sevadar_id sid, "
+            "TRIM(CONCAT(COALESCE(m.first_name, ''), ' ', COALESCE(m.last_name, ''))) nm, "
+            f"COUNT(*) n {base} GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
+        ),
+        {**params, "top": top},
+    ).all()
+
+    return AttendanceDashboard(
+        total_sessions=int(tot.n or 0),
+        distinct_sevadars=int(tot.d or 0),
+        period_from=date_from,
+        period_to=date_to,
+        by_month=[MonthCount(month=r.mo, sessions=int(r.n)) for r in months],
+        by_area=[AreaCount(seva_area_id=r.aid, name=r.nm, sessions=int(r.n)) for r in areas],
+        by_sevadar=[
+            SevadarCount(sevadar_id=r.sid, name=(r.nm or "—"), sessions=int(r.n)) for r in sevadars
+        ],
+    )

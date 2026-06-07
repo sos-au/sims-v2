@@ -38,6 +38,7 @@ def clean_dt(v):
 
 # --- legacy lookup maps ----------------------------------------------------
 seva_sevadar = {r["id"]: r["sevadar_id"] for r in lite.execute("SELECT id, sevadar_id FROM sevamgmt_seva")}
+seva_team = {r["id"]: r["assigned_team_id"] for r in lite.execute("SELECT id, assigned_team_id FROM sevamgmt_seva")}
 sevadar_person = {r["id"]: r["person_id"] for r in lite.execute("SELECT id, person_id FROM sevamgmt_sevadar")}
 person_key = {
     r["id"]: key(r["first_name"], r["last_name"], r["mobile"])
@@ -55,13 +56,22 @@ with Session(engine) as s:
     ):
         new_by_key[key(r.fn, r.ln, r.mob)].add(r.sid)
 
+    # Legacy seva area -> new seva_area: migrate_legacy stamped each leaf area's
+    # code as 'SAD{seva_area_detail.id}', and a seva's assigned_team_id IS that
+    # detail id. Deleted areas (e.g. Attendance Register) won't be found, so
+    # their attendance keeps seva_area_id null -> shown as "General".
+    code_to_area = {
+        r.code: r.id
+        for r in s.execute(text("SELECT id, code FROM seva_area WHERE code LIKE 'SAD%'"))
+    }
+
     s.execute(text("DELETE FROM sevadar_attendance WHERE source = 'LEGACY'"))
     s.commit()
 
     ins = text(
         "INSERT INTO sevadar_attendance "
         "(id, sevadar_id, seva_area_id, scheduled_time, start_time, end_time, source, created_at, updated_at) "
-        "VALUES (:id, :sid, NULL, :sch, :st, :en, 'LEGACY', NOW(), NOW())"
+        "VALUES (:id, :sid, :area, :sch, :st, :en, 'LEGACY', NOW(), NOW())"
     )
     BATCH = 5000
     rows: list[dict] = []
@@ -81,6 +91,7 @@ with Session(engine) as s:
             {
                 "id": str(uuid.uuid4()),
                 "sid": next(iter(cands)),
+                "area": code_to_area.get(f"SAD{seva_team.get(r['seva_id'])}"),
                 "sch": clean_dt(r["scheduled_time"]),
                 "st": clean_dt(r["start_time"]),
                 "en": clean_dt(r["end_time"]),

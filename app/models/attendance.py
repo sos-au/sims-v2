@@ -8,7 +8,7 @@ only as optional context ("what they were doing"), never the primary link.
 Migrated from the legacy register by ``scripts/migrate_attendance.py``.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
@@ -83,3 +83,33 @@ class AttendanceCreate(SQLModel):
     scheduled_time: Optional[datetime] = None
     source: AttendanceSource = AttendanceSource.MANUAL
     seva_area_id: Optional[str] = None
+
+
+# ---- Dashboard (aggregated attendance) ----
+
+
+class MonthCount(SQLModel):
+    month: str  # 'YYYY-MM'
+    sessions: int
+
+
+class AreaCount(SQLModel):
+    seva_area_id: Optional[str] = None
+    name: str  # 'General' when the attendance has no specific area
+    sessions: int
+
+
+class SevadarCount(SQLModel):
+    sevadar_id: str
+    name: str
+    sessions: int
+
+
+class AttendanceDashboard(SQLModel):
+    total_sessions: int = 0
+    distinct_sevadars: int = 0
+    period_from: Optional[date] = None
+    period_to: Optional[date] = None
+    by_month: list[MonthCount] = []
+    by_area: list[AreaCount] = []
+    by_sevadar: list[SevadarCount] = []
