@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
+import { SuburbInput } from '@/components/suburb-input'
 import { useCreateMember, type MemberCreate } from '@/lib/sangat-api'
 
 const inputStyle: React.CSSProperties = {
@@ -119,7 +120,12 @@ export default function AddMemberPage() {
             </select>
           </Field>
           <Field label="Suburb">
-            <input style={inputStyle} value={form.suburb ?? ''} onChange={(e) => set('suburb', e.target.value)} />
+            <SuburbInput
+              value={form.suburb ?? ''}
+              onChange={(v) => set('suburb', v)}
+              state={centre?.state}
+              style={inputStyle}
+            />
           </Field>
           <Field label="Mobile">
             <input style={inputStyle} value={form.mobile ?? ''} onChange={(e) => set('mobile', e.target.value)} />

@@ -11,6 +11,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
+import { SuburbInput } from '@/components/suburb-input'
 import {
   useMember,
   useUpdateMember,
@@ -44,7 +45,7 @@ export default function EditMemberPage() {
   const router = useRouter()
   const { data: m, isLoading } = useMember(params.memberId)
   const update = useUpdateMember(params.memberId)
-  const { centreId } = useCentre()
+  const { centre, centreId } = useCentre()
   const { data: families } = useFamilies({ centreId })
   const assignFamily = useAssignFamily(params.memberId)
   const [famChoice, setFamChoice] = React.useState('')
@@ -145,7 +146,12 @@ export default function EditMemberPage() {
             </select>
           </Field>
           <Field label="Suburb">
-            <input style={inputStyle} value={form.suburb ?? ''} onChange={(e) => set('suburb', e.target.value)} />
+            <SuburbInput
+              value={form.suburb ?? ''}
+              onChange={(v) => set('suburb', v)}
+              state={centre?.state}
+              style={inputStyle}
+            />
           </Field>
           <Field label="Mobile">
             <input style={inputStyle} value={form.mobile ?? ''} onChange={(e) => set('mobile', e.target.value)} />
