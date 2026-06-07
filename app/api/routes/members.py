@@ -26,7 +26,13 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.centre import AustralianState
-from app.models.member import GenderEnum, Member, MemberStatus
+from app.models.member import (
+    ContactPreference,
+    GenderEnum,
+    Member,
+    MemberStatus,
+    TitleEnum,
+)
 
 router = APIRouter(prefix="/members", tags=["members"])
 
@@ -67,6 +73,8 @@ class MemberDetail(SQLModel):
     id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    title: Optional[str] = None
+    middle_name: Optional[str] = None
     gender: Optional[str] = None
     mobile: Optional[str] = None
     email: Optional[str] = None
@@ -99,6 +107,8 @@ class MemberUpdate(SQLModel):
 
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    title: Optional[TitleEnum] = None
+    middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -125,11 +135,14 @@ class MemberCreate2(SQLModel):
     centre_id: str
     first_name: str
     last_name: Optional[str] = None
+    title: Optional[TitleEnum] = None
+    middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
     suburb: Optional[str] = None
+    contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
@@ -502,7 +515,7 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         text(
             "SELECT m.id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
-            "m.birth_year, m.current_occupation "
+            "m.birth_year, m.current_occupation, m.title, m.middle_name "
             "FROM member m WHERE m.id = :mid"
         ),
         {"mid": member_id},
@@ -512,7 +525,7 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
 
     (mid, first_name, last_name, gender_raw, mobile, email, alt_phone, m_status,
-     contact_pref, comments, birth_year, current_occupation) = row
+     contact_pref, comments, birth_year, current_occupation, title, middle_name) = row
 
     # Age now derives from the member's own birth_year (no longer sevadar-only).
     age: Optional[int] = (current_year - birth_year) if birth_year else None
@@ -593,6 +606,8 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         id=mid,
         first_name=first_name,
         last_name=last_name,
+        title=title,
+        middle_name=middle_name,
         gender=gender_raw,
         mobile=mobile,
         email=email,
@@ -670,6 +685,8 @@ def create_member(
         mobile=body.mobile,
         alt_phone=body.alt_phone,
         email=body.email,
+        middle_name=body.middle_name,
+        contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
         comments=body.comments,
         birth_year=body.birth_year,
         current_occupation=body.current_occupation,
@@ -680,6 +697,18 @@ def create_member(
     db.add(member)
     db.commit()
     db.refresh(member)
+    # Capture the id as a plain string now: writing title below expires the ORM
+    # object, and any later attribute access would lazy-reload it — which fails on
+    # the title column (MySQL stores the value 'Mr' but SQLModel maps by name 'MR').
+    new_member_id = member.id
+
+    # title is written via raw SQL for the same reason — no ORM round-trip on title.
+    if body.title is not None:
+        db.execute(
+            text("UPDATE member SET title = :t WHERE id = :mid"),
+            {"t": body.title.value, "mid": new_member_id},
+        )
+        db.commit()
 
     suburb = (body.suburb or "").strip()
     if suburb:
@@ -693,7 +722,7 @@ def create_member(
             ),
             {
                 "id": str(uuid.uuid4()),
-                "mid": member.id,
+                "mid": new_member_id,
                 "suburb": suburb,
                 "uid": current_user.id,
             },
@@ -701,10 +730,10 @@ def create_member(
         db.commit()
 
     if body.on_waitlist:
-        _ensure_waitlist_entry(db, member.id, body.centre_id, current_user.id)
+        _ensure_waitlist_entry(db, new_member_id, body.centre_id, current_user.id)
         db.commit()
 
-    return _build_member_detail(db, member.id)
+    return _build_member_detail(db, new_member_id)
 
 
 # ---------------------------------------------------------------------------
@@ -761,6 +790,8 @@ def update_member(
         "mobile",
         "alt_phone",
         "email",
+        "title",
+        "middle_name",
         "status",
         "comments",
         "contact_preference",
