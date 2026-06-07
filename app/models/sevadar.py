@@ -143,6 +143,35 @@ class SevadarCertificate(AuditBase, table=True):
 
 
 # ---------------------------------------------------------------------------
+# Emergency contacts (unified — replaces legacy parent_1/2 + emergency fields;
+# parents are simply contacts with relationship=PARENT)
+# ---------------------------------------------------------------------------
+
+
+class EmergencyContactRelationship(str, Enum):
+    PARENT = "PARENT"
+    SPOUSE = "SPOUSE"
+    SIBLING = "SIBLING"
+    CHILD = "CHILD"
+    FAMILY = "FAMILY"
+    FRIEND = "FRIEND"
+    OTHER = "OTHER"
+
+
+class EmergencyContact(AuditBase, table=True):
+    __tablename__ = "emergency_contact"
+
+    sevadar_id: str = Field(
+        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
+    )
+    name: str = Field(max_length=100, nullable=False)
+    phone: Optional[str] = Field(default=None, max_length=20, nullable=True)
+    relationship: Optional[EmergencyContactRelationship] = Field(default=None, nullable=True)
+    is_primary: bool = Field(default=False, nullable=False)
+    notes: Optional[str] = Field(default=None, max_length=255, nullable=True)
+
+
+# ---------------------------------------------------------------------------
 # API schemas
 # ---------------------------------------------------------------------------
 

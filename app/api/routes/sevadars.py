@@ -62,6 +62,16 @@ class CertItem(SQLModel):
     status: str  # "VALID" | "EXPIRING" | "EXPIRED" | "NONE"
 
 
+class EmergencyContactItem(SQLModel):
+    """One emergency/parent contact (read shape)."""
+
+    name: str
+    phone: Optional[str] = None
+    relationship: Optional[str] = None  # PARENT | SPOUSE | … | FAMILY | FRIEND | OTHER
+    is_primary: bool = False
+    notes: Optional[str] = None
+
+
 class SevaHistoryItem(SQLModel):
     category: Optional[str] = None
     area: Optional[str] = None
@@ -119,6 +129,7 @@ class SevadarDetail(SQLModel):
     skills: list[str] = []  # skill names, sorted
     languages: list[str] = []  # language names, sorted
     certificates: list[CertItem] = []
+    emergency_contacts: list[EmergencyContactItem] = []
     seva_history: list[SevaHistoryItem] = []
 
 
@@ -126,6 +137,14 @@ class CertEdit(SQLModel):
     certificate_type_id: str
     id_number: Optional[str] = None
     expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+
+
+class EmergencyContactEdit(SQLModel):
+    name: str
+    phone: Optional[str] = None
+    relationship: Optional[str] = None
+    is_primary: bool = False
+    notes: Optional[str] = None
 
 
 class SevadarUpdate(SQLModel):
@@ -159,6 +178,7 @@ class SevadarUpdate(SQLModel):
     skill_ids: Optional[list[str]] = None
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
+    emergency_contacts: Optional[list[EmergencyContactEdit]] = None
 
 
 class SevadarRegister(SQLModel):
@@ -196,6 +216,7 @@ class SevadarRegister(SQLModel):
     skill_ids: Optional[list[str]] = None
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
+    emergency_contacts: Optional[list[EmergencyContactEdit]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -311,6 +332,24 @@ def _get_languages_for_sevadar(db, sevadar_id: str) -> list[str]:
         {"sid": sevadar_id},
     ).all()
     return [r[0] for r in rows]
+
+
+def _get_emergency_contacts_for_sevadar(db, sevadar_id: str) -> list[EmergencyContactItem]:
+    """Return emergency/parent contacts — primary first, then by name."""
+    rows = db.execute(
+        text(
+            "SELECT name, phone, relationship, is_primary, notes "
+            "FROM emergency_contact WHERE sevadar_id = :sid "
+            "ORDER BY is_primary DESC, name"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    return [
+        EmergencyContactItem(
+            name=r[0], phone=r[1], relationship=r[2], is_primary=bool(r[3]), notes=r[4]
+        )
+        for r in rows
+    ]
 
 
 def _cert_status(expiry_date: Optional[date]) -> str:
@@ -720,6 +759,7 @@ def get_sevadar(
         skills=skills,
         languages=languages,
         certificates=certificates,
+        emergency_contacts=_get_emergency_contacts_for_sevadar(db, sd.id),
         seva_history=_get_seva_history_for_sevadar(db, sd.id),
     )
 
@@ -852,6 +892,28 @@ def update_sevadar(
                     "ctid": c["certificate_type_id"],
                     "idn": c.get("id_number") or None,
                     "exp": c.get("expiry_date") or None,
+                },
+            )
+
+    if data.get("emergency_contacts") is not None:
+        db.execute(
+            text("DELETE FROM emergency_contact WHERE sevadar_id = :sid"), {"sid": sd.id}
+        )
+        for ec in data["emergency_contacts"]:
+            db.execute(
+                text(
+                    "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
+                    "relationship, is_primary, notes, created_at, updated_at) "
+                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "name": ec["name"],
+                    "phone": ec.get("phone") or None,
+                    "rel": ec.get("relationship") or None,
+                    "pri": 1 if ec.get("is_primary") else 0,
+                    "notes": ec.get("notes") or None,
                 },
             )
 
@@ -1019,7 +1081,33 @@ def register_sevadar(
                 },
             )
 
-    if body.suburb or body.availability or body.skill_ids or body.language_ids or body.certificates:
+    if body.emergency_contacts:
+        for ec in body.emergency_contacts:
+            db.execute(
+                text(
+                    "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
+                    "relationship, is_primary, notes, created_at, updated_at) "
+                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "name": ec.name,
+                    "phone": ec.phone or None,
+                    "rel": ec.relationship or None,
+                    "pri": 1 if ec.is_primary else 0,
+                    "notes": ec.notes or None,
+                },
+            )
+
+    if (
+        body.suburb
+        or body.availability
+        or body.skill_ids
+        or body.language_ids
+        or body.certificates
+        or body.emergency_contacts
+    ):
         db.commit()
 
     return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)
