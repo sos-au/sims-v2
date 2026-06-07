@@ -6,6 +6,7 @@ rows — parents as relationship=PARENT, the emergency contact as is_primary=Tru
 
 Idempotent. Run inside the app container:  python -m scripts.migrate_emergency_contacts
 """
+import re
 import sqlite3
 import uuid
 
@@ -14,6 +15,19 @@ from sqlmodel import Session, text
 from app.core.database import engine
 
 REL = {"FAMILY": "FAMILY", "FRIEND": "FRIEND"}  # legacy code -> enum (else OTHER)
+
+# Relationship specificity — when the same person appears in two legacy slots
+# (e.g. a parent listed as BOTH the emergency contact and parent_1), keep the
+# more informative label. PARENT/SPOUSE/SIBLING/CHILD beat the generic FAMILY/FRIEND.
+SPECIFICITY = {"PARENT": 3, "SPOUSE": 3, "SIBLING": 3, "CHILD": 3, "FAMILY": 1, "FRIEND": 1, "OTHER": 0}
+
+
+def nname(x: str | None) -> str:
+    return " ".join((x or "").strip().lower().split())
+
+
+def nphone(x: str | None) -> str:
+    return re.sub(r"\D", "", x or "")
 
 lite = sqlite3.connect("legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
@@ -61,13 +75,36 @@ with Session(engine) as s:
         if not sid:
             unmatched += 1
             continue
+        # Collect raw candidates from the three legacy slots.
+        cands = []  # (name, phone, rel, primary)
         if (r["ecn"] or "").strip():
             rel = REL.get((r["rel"] or "").strip().upper(), "OTHER")
-            add(s, sid, r["ecn"], r["ecp"], rel, True)
+            cands.append((r["ecn"], r["ecp"], rel, True))
         if (r["p1n"] or "").strip():
-            add(s, sid, r["p1n"], r["p1p"], "PARENT", False)
+            cands.append((r["p1n"], r["p1p"], "PARENT", False))
         if (r["p2n"] or "").strip():
-            add(s, sid, r["p2n"], r["p2p"], "PARENT", False)
+            cands.append((r["p2n"], r["p2p"], "PARENT", False))
+        # Dedupe per person: legacy frequently stores the parent as BOTH the
+        # emergency contact AND parent_1 (same name + phone), which would create
+        # two rows. Merge same-name entries whose phones match (or one is blank):
+        # primary = any, relationship = most specific, phone = first non-empty.
+        merged: list[dict] = []
+        for name, phone, rel, primary in cands:
+            kn, kp = nname(name), nphone(phone)
+            hit = next(
+                (g for g in merged if g["kn"] == kn and (g["kp"] == kp or not g["kp"] or not kp)),
+                None,
+            )
+            if hit is None:
+                merged.append({"kn": kn, "kp": kp, "name": name, "phone": phone, "rel": rel, "primary": primary})
+                continue
+            hit["primary"] = hit["primary"] or primary
+            if not (hit["phone"] or "").strip() and (phone or "").strip():
+                hit["phone"], hit["kp"] = phone, kp
+            if SPECIFICITY.get(rel, 0) > SPECIFICITY.get(hit["rel"], 0):
+                hit["rel"] = rel
+        for g in merged:
+            add(s, sid, g["name"], g["phone"], g["rel"], g["primary"])
     s.commit()
 
 print(f"emergency contacts inserted: {count['n']}")
