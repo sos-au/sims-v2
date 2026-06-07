@@ -90,12 +90,37 @@ export function useMembers(params: {
   centreId: string | null
   search?: string
   filter?: MemberFilter
+  gender?: string
+  status?: string
+  suburb?: string
+  onWaitlist?: boolean | null
   offset?: number
   limit?: number
 }) {
-  const { centreId, search, filter = 'all', offset = 0, limit = 50 } = params
+  const {
+    centreId,
+    search,
+    filter = 'all',
+    gender,
+    status,
+    suburb,
+    onWaitlist,
+    offset = 0,
+    limit = 50,
+  } = params
   return useQuery({
-    queryKey: ['members', centreId, search ?? '', filter, offset, limit],
+    queryKey: [
+      'members',
+      centreId,
+      search ?? '',
+      filter,
+      gender ?? '',
+      status ?? '',
+      suburb ?? '',
+      onWaitlist ?? '',
+      offset,
+      limit,
+    ],
     enabled: !!centreId,
     placeholderData: (prev) => prev,
     queryFn: async () => {
@@ -104,6 +129,10 @@ export function useMembers(params: {
           centre_id: centreId,
           ...(search ? { search } : {}),
           ...(filter !== 'all' ? { filter } : {}),
+          ...(gender ? { gender } : {}),
+          ...(status && status !== 'All' ? { status } : {}),
+          ...(suburb ? { suburb } : {}),
+          ...(onWaitlist != null ? { on_waitlist: onWaitlist } : {}),
           offset,
           limit,
         },

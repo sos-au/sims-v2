@@ -111,12 +111,36 @@ export function useSevadars(params: {
   category?: string
   search?: string
   status?: string
+  gender?: string
+  initiated?: boolean | null
+  verified?: boolean | null
   offset?: number
   limit?: number
 }) {
-  const { centreId, category, search, status, offset = 0, limit = 50 } = params
+  const {
+    centreId,
+    category,
+    search,
+    status,
+    gender,
+    initiated,
+    verified,
+    offset = 0,
+    limit = 50,
+  } = params
   return useQuery({
-    queryKey: ['sevadars', centreId, category ?? '', search ?? '', status ?? '', offset, limit],
+    queryKey: [
+      'sevadars',
+      centreId,
+      category ?? '',
+      search ?? '',
+      status ?? '',
+      gender ?? '',
+      initiated ?? '',
+      verified ?? '',
+      offset,
+      limit,
+    ],
     enabled: !!centreId,
     placeholderData: (prev) => prev, // keep prior page visible while the next loads
     queryFn: async () => {
@@ -126,6 +150,9 @@ export function useSevadars(params: {
           ...(category && category !== 'All' ? { category } : {}),
           ...(search ? { search } : {}),
           ...(status && status !== 'All' ? { status } : {}),
+          ...(gender ? { gender } : {}),
+          ...(initiated != null ? { initiated } : {}),
+          ...(verified != null ? { verified } : {}),
           offset,
           limit,
         },
@@ -185,17 +212,54 @@ export function useCertTypeCatalog() {
 
 export function useWaitlist(params: {
   centreId: string | null
+  search?: string
+  status?: string
+  wednesdayAvailable?: boolean | null
+  isAvailable?: boolean | null
+  transportMode?: string
+  assignedCallerId?: string
   offset?: number
   limit?: number
 }) {
-  const { centreId, offset = 0, limit = 50 } = params
+  const {
+    centreId,
+    search,
+    status,
+    wednesdayAvailable,
+    isAvailable,
+    transportMode,
+    assignedCallerId,
+    offset = 0,
+    limit = 50,
+  } = params
   return useQuery({
-    queryKey: ['waitlist', centreId, offset, limit],
+    queryKey: [
+      'waitlist',
+      centreId,
+      search ?? '',
+      status ?? '',
+      wednesdayAvailable ?? '',
+      isAvailable ?? '',
+      transportMode ?? '',
+      assignedCallerId ?? '',
+      offset,
+      limit,
+    ],
     enabled: !!centreId,
     placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<WaitlistListResponse>('/api/v1/waitlist', {
-        params: { centre_id: centreId, offset, limit },
+        params: {
+          centre_id: centreId,
+          ...(search ? { search } : {}),
+          ...(status && status !== 'All' ? { status } : {}),
+          ...(wednesdayAvailable != null ? { wednesday_available: wednesdayAvailable } : {}),
+          ...(isAvailable != null ? { is_available: isAvailable } : {}),
+          ...(transportMode ? { transport_mode: transportMode } : {}),
+          ...(assignedCallerId ? { assigned_caller_id: assignedCallerId } : {}),
+          offset,
+          limit,
+        },
       })
       return data
     },
