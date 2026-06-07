@@ -13,6 +13,8 @@ import { Can } from '@/components/can'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
+import { FilterSelect } from '@/components/filter-select'
+import { SuburbInput } from '@/components/suburb-input'
 import { useFamilies, useMembers, type MemberFilter } from '@/lib/sangat-api'
 
 function fmtPhone(p?: string | null) {
@@ -25,20 +27,54 @@ function fmtPhone(p?: string | null) {
 type View = 'members' | 'households'
 const PAGE_SIZE = 50
 
+const GENDER_OPTS = [
+  { value: 'M', label: 'Male' },
+  { value: 'F', label: 'Female' },
+  { value: 'O', label: 'Other' },
+  { value: 'U', label: 'Unspecified' },
+]
+const STATUS_OPTS = [
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+  { value: 'DECEASED', label: 'Deceased' },
+  { value: 'MOVED', label: 'Moved' },
+]
+const WAITLIST_OPTS = [
+  { value: 'true', label: 'On waitlist' },
+  { value: 'false', label: 'Not on waitlist' },
+]
+
 export default function SangatPage() {
   const { centreId, centre } = useCentre()
   const router = useRouter()
   const [view, setView] = React.useState<View>('members')
   const [search, setSearch] = React.useState('')
+  const [debounced, setDebounced] = React.useState('')
   const [filter, setFilter] = React.useState<MemberFilter>('all')
+  const [gender, setGender] = React.useState('')
+  const [status, setStatus] = React.useState('')
+  const [suburb, setSuburb] = React.useState('')
+  const [onWaitlist, setOnWaitlist] = React.useState('')
   const [page, setPage] = React.useState(0)
 
-  React.useEffect(() => setPage(0), [search, filter, centreId])
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebounced(search), 300)
+    return () => clearTimeout(t)
+  }, [search])
+
+  React.useEffect(
+    () => setPage(0),
+    [debounced, filter, gender, status, suburb, onWaitlist, centreId],
+  )
 
   const { data: members, isLoading: membersLoading, isFetching: membersFetching } = useMembers({
     centreId,
-    search,
+    search: debounced,
     filter,
+    gender: gender || undefined,
+    status: status || undefined,
+    suburb: suburb || undefined,
+    onWaitlist: onWaitlist === '' ? null : onWaitlist === 'true',
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   })
@@ -85,14 +121,14 @@ export default function SangatPage() {
           <div className="searchbar" style={{ maxWidth: 320 }}>
             <Icon name="search" />
             <input
-              placeholder="Search by name…"
+              placeholder="Search name or phone…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
         </div>
         {view === 'members' && (
-          <div className="row" style={{ gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+          <div className="row" style={{ gap: 10, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
             {(
               [
                 ['all', 'All'],
@@ -108,6 +144,37 @@ export default function SangatPage() {
                 {label}
               </button>
             ))}
+            <FilterSelect label="Gender" value={gender} onChange={setGender} options={GENDER_OPTS} />
+            <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUS_OPTS} />
+            <FilterSelect
+              label="Waitlist"
+              value={onWaitlist}
+              onChange={setOnWaitlist}
+              options={WAITLIST_OPTS}
+            />
+            <label
+              className="row"
+              style={{ gap: 6, alignItems: 'center', fontSize: 12.5, color: 'var(--ink-mute)' }}
+            >
+              <span style={{ fontWeight: 600 }}>Suburb</span>
+              <SuburbInput
+                value={suburb}
+                onChange={setSuburb}
+                state={centre?.state}
+                placeholder="Any suburb…"
+                style={{
+                  border: '1px solid var(--line)',
+                  borderRadius: 8,
+                  padding: '5px 9px',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  width: 150,
+                  color: 'var(--ink-soft)',
+                  background: 'var(--paper-2)',
+                  outline: 'none',
+                }}
+              />
+            </label>
             <span className="faint" style={{ fontSize: 12.5, marginLeft: 'auto', alignSelf: 'center' }}>
               {members?.total ?? 0} members
             </span>

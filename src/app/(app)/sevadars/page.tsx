@@ -13,6 +13,7 @@ import { Can } from '@/components/can'
 import { Avatar, Badge, GenderTag, fullName, isLeadRole, roleLabel } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
+import { FilterSelect } from '@/components/filter-select'
 import { useSevadars } from '@/lib/people-api'
 import type { Sevadar } from '@/lib/api-types'
 
@@ -25,6 +26,16 @@ const STATUS_LABEL: Record<string, string> = {
   BLOCKED: 'Blocked',
   PENDING: 'Pending',
 }
+const GENDER_OPTS = [
+  { value: 'M', label: 'Male' },
+  { value: 'F', label: 'Female' },
+  { value: 'O', label: 'Other' },
+  { value: 'U', label: 'Unspecified' },
+]
+const YES_NO_OPTS = [
+  { value: 'true', label: 'Yes' },
+  { value: 'false', label: 'No' },
+]
 const PAGE_SIZE = 50
 
 function fmtPhone(p?: string | null) {
@@ -48,6 +59,9 @@ export default function SevadarsPage() {
   const [debounced, setDebounced] = React.useState('')
   const [cat, setCat] = React.useState('All')
   const [status, setStatus] = React.useState('All')
+  const [gender, setGender] = React.useState('')
+  const [initiated, setInitiated] = React.useState('')
+  const [verified, setVerified] = React.useState('')
   const [page, setPage] = React.useState(0)
 
   React.useEffect(() => {
@@ -56,13 +70,19 @@ export default function SevadarsPage() {
   }, [q])
 
   // Any filter/search change resets to the first page.
-  React.useEffect(() => setPage(0), [debounced, cat, status, centreId])
+  React.useEffect(
+    () => setPage(0),
+    [debounced, cat, status, gender, initiated, verified, centreId],
+  )
 
   const { data, isLoading, isFetching } = useSevadars({
     centreId,
     category: cat,
     search: debounced,
     status,
+    gender: gender || undefined,
+    initiated: initiated === '' ? null : initiated === 'true',
+    verified: verified === '' ? null : verified === 'true',
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   })
@@ -97,7 +117,7 @@ export default function SevadarsPage() {
         <div className="searchbar" style={{ maxWidth: 320, flex: '1 1 240px' }}>
           <Icon name="search" />
           <input
-            placeholder="Search name, ID or area…"
+            placeholder="Search name or phone…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -119,6 +139,21 @@ export default function SevadarsPage() {
               {c}
             </button>
           ))}
+        </div>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <FilterSelect label="Gender" value={gender} onChange={setGender} options={GENDER_OPTS} />
+          <FilterSelect
+            label="Initiated"
+            value={initiated}
+            onChange={setInitiated}
+            options={YES_NO_OPTS}
+          />
+          <FilterSelect
+            label="Verified"
+            value={verified}
+            onChange={setVerified}
+            options={YES_NO_OPTS}
+          />
         </div>
         <span className="muted grow" style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: 600 }}>
           {total.toLocaleString()} results

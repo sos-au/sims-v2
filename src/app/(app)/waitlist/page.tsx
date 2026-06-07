@@ -11,17 +11,67 @@ import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
+import { FilterSelect } from '@/components/filter-select'
 import { useWaitlist } from '@/lib/people-api'
+import { useCallers } from '@/lib/waitlist-api'
 
 const PAGE_SIZE = 50
+
+const STATUS_OPTS = [
+  { value: 'WAITING', label: 'Waiting' },
+  { value: 'CONTACTED', label: 'Contacted' },
+  { value: 'ACCEPTED', label: 'Accepted' },
+  { value: 'DECLINED', label: 'Declined' },
+  { value: 'REMOVED', label: 'Removed' },
+]
+const TRANSPORT_OPTS = [
+  { value: 'OWN_CAR', label: 'Own car' },
+  { value: 'PUBLIC', label: 'Public transport' },
+  { value: 'CARPOOL', label: 'Carpool' },
+  { value: 'BUS', label: 'Bus' },
+  { value: 'OTHER', label: 'Other' },
+]
+const YES_NO_OPTS = [
+  { value: 'true', label: 'Yes' },
+  { value: 'false', label: 'No' },
+]
 
 export default function WaitlistPage() {
   const { centre, centreId } = useCentre()
   const router = useRouter()
+  const [q, setQ] = React.useState('')
+  const [debounced, setDebounced] = React.useState('')
+  const [status, setStatus] = React.useState('')
+  const [wednesday, setWednesday] = React.useState('')
+  const [available, setAvailable] = React.useState('')
+  const [transport, setTransport] = React.useState('')
+  const [caller, setCaller] = React.useState('')
   const [page, setPage] = React.useState(0)
-  React.useEffect(() => setPage(0), [centreId])
+
+  const { data: callers = [] } = useCallers()
+  const callerOpts = React.useMemo(
+    () => callers.map((c) => ({ value: c.id, label: c.name })),
+    [callers],
+  )
+
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebounced(q), 300)
+    return () => clearTimeout(t)
+  }, [q])
+
+  React.useEffect(
+    () => setPage(0),
+    [debounced, status, wednesday, available, transport, caller, centreId],
+  )
+
   const { data, isLoading, isFetching } = useWaitlist({
     centreId,
+    search: debounced,
+    status: status || undefined,
+    wednesdayAvailable: wednesday === '' ? null : wednesday === 'true',
+    isAvailable: available === '' ? null : available === 'true',
+    transportMode: transport || undefined,
+    assignedCallerId: caller || undefined,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   })
@@ -39,6 +89,52 @@ export default function WaitlistPage() {
             Members need not be sevadars yet.
           </p>
         </div>
+      </div>
+
+      {/* toolbar */}
+      <div
+        className="card card-pad"
+        style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}
+      >
+        <div className="searchbar" style={{ maxWidth: 320, flex: '1 1 240px' }}>
+          <Icon name="search" />
+          <input
+            placeholder="Search name or phone…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUS_OPTS} />
+          <FilterSelect
+            label="Wednesday"
+            value={wednesday}
+            onChange={setWednesday}
+            options={YES_NO_OPTS}
+          />
+          <FilterSelect
+            label="Available now"
+            value={available}
+            onChange={setAvailable}
+            options={YES_NO_OPTS}
+          />
+          <FilterSelect
+            label="Transport"
+            value={transport}
+            onChange={setTransport}
+            options={TRANSPORT_OPTS}
+          />
+          <FilterSelect
+            label="Caller"
+            value={caller}
+            onChange={setCaller}
+            options={callerOpts}
+            allLabel="Any caller"
+          />
+        </div>
+        <span className="muted grow" style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: 600 }}>
+          {total.toLocaleString()} results
+        </span>
       </div>
 
       <Pagination
