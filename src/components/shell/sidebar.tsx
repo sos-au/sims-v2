@@ -51,7 +51,6 @@ export function Sidebar({
     {
       section: 'Seva',
       items: [
-        { href: '/assignments', label: 'Assignments', icon: 'assign', perm: 'sevadar.read' },
         { href: '/attendance', label: 'Attendance', icon: 'attendance', perm: 'sevadar.read' },
         { href: '/reports', label: 'Allocation', icon: 'demand', perm: 'sevadar.read' },
       ],

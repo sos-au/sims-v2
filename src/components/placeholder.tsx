@@ -10,11 +10,6 @@ const META: Record<string, { icon: string; title: string; desc: string }> = {
     title: 'Sangat',
     desc: 'The broader community membership list — members can exist without being sevadars, grouped into families.',
   },
-  assignments: {
-    icon: 'assign',
-    title: 'Assignments',
-    desc: 'Roster sevadars into areas for a specific event and track demand versus assigned.',
-  },
   attendance: {
     icon: 'attendance',
     title: 'Attendance',
@@ -70,7 +65,7 @@ export function Placeholder({ routeKey }: { routeKey: string }) {
           </Link>
         </div>
         <p className="faint" style={{ fontSize: 12.5, marginTop: 24 }}>
-          Designed screens: Dashboard · Sevadars · Assignments · Attendance · Waitlist · Rotation
+          Designed screens: Dashboard · Sevadars · Attendance · Waitlist · Rotation
           planner · Lead feedback
         </p>
       </div>

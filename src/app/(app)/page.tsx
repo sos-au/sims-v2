@@ -40,9 +40,6 @@ export default function DashboardPage() {
           <Link className="btn btn-ghost" href="/attendance">
             <Icon name="qr" /> Check-in
           </Link>
-          <Link className="btn btn-primary" href="/assignments">
-            <Icon name="plus" /> New assignment
-          </Link>
         </div>
       </div>
 
