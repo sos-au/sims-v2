@@ -41,7 +41,7 @@ class MemberListItem(SQLModel):
     seva_area: Optional[str] = None       # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
     family_label: Optional[str] = None   # "<LastName> family" or suburb fallback
-    age: Optional[int] = None            # current year - birth_year (sevadar only)
+    age: Optional[int] = None            # current year - member.birth_year
 
 
 class MemberListResponse(SQLModel):
@@ -68,12 +68,16 @@ class MemberDetail(SQLModel):
     suburb: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     seva_area: Optional[str] = None
     family_id: Optional[str] = None
     family_label: Optional[str] = None
     age: Optional[int] = None
+    on_waitlist: bool = False
+    waitlist_entry_id: Optional[str] = None
     household: list[HouseholdMember] = []
 
 
@@ -96,6 +100,11 @@ class MemberUpdate(SQLModel):
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
     suburb: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
+    # Tick the seva waitlist on/off for this member (SATSANG, the centre's
+    # default waitlist). True ensures an entry exists; False soft-removes it.
+    on_waitlist: Optional[bool] = None
 
 
 class MemberCreate2(SQLModel):
@@ -115,6 +124,9 @@ class MemberCreate2(SQLModel):
     email: Optional[str] = None
     suburb: Optional[str] = None
     comments: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
+    on_waitlist: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +240,90 @@ def _family_label(last_name: Optional[str], suburb: Optional[str]) -> Optional[s
     return None
 
 
+# --- Waitlist tick-box helpers --------------------------------------------
+# The member form carries a single "on the seva waitlist" tick-box. It maps to
+# the centre's default (SATSANG) waitlist; ticking ensures an active entry,
+# unticking soft-removes it. Keyed to member (every sevadar is a member).
+
+
+def _satsang_type_id(db) -> Optional[str]:
+    """Resolve the default (SATSANG) waitlist type id."""
+    row = db.execute(
+        text("SELECT id FROM waitlist_type WHERE code = 'SATSANG' LIMIT 1")
+    ).first()
+    return row[0] if row else None
+
+
+def _next_waitlist_position(db, centre_id: str, type_id: str) -> int:
+    """Back-of-queue position: MAX(position)+1 for that centre + waitlist type."""
+    row = db.execute(
+        text(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM waitlist_entry "
+            "WHERE centre_id = :cid AND waitlist_type_id = :tid AND deleted_at IS NULL"
+        ),
+        {"cid": centre_id, "tid": type_id},
+    ).first()
+    return int(row[0]) if row else 1
+
+
+def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> None:
+    """Ensure the member has an active entry on the default waitlist (idempotent).
+
+    Revives a soft-deleted entry at the back of the queue, no-ops if already
+    active, else appends a fresh entry. Commit is the caller's responsibility.
+    """
+    type_id = _satsang_type_id(db)
+    if type_id is None:
+        return
+    existing = db.execute(
+        text(
+            "SELECT id, deleted_at FROM waitlist_entry "
+            "WHERE member_id = :mid AND waitlist_type_id = :tid LIMIT 1"
+        ),
+        {"mid": member_id, "tid": type_id},
+    ).first()
+    if existing is not None:
+        if existing[1] is not None:  # soft-deleted -> revive at the back
+            pos = _next_waitlist_position(db, centre_id, type_id)
+            db.execute(
+                text(
+                    "UPDATE waitlist_entry SET deleted_at = NULL, position = :pos, "
+                    "status = 'WAITING', updated_by = :uid, updated_at = NOW() "
+                    "WHERE id = :id"
+                ),
+                {"pos": pos, "uid": user_id, "id": existing[0]},
+            )
+        return  # already active -> no-op
+    db.execute(
+        text(
+            "INSERT INTO waitlist_entry "
+            "(id, member_id, waitlist_type_id, centre_id, position, status, "
+            " original_waitlisted_at, created_by, created_at, updated_by, updated_at) "
+            "VALUES (:id, :mid, :tid, :cid, :pos, 'WAITING', CURDATE(), "
+            " :uid, NOW(), :uid, NOW())"
+        ),
+        {
+            "id": str(uuid.uuid4()),
+            "mid": member_id,
+            "tid": type_id,
+            "cid": centre_id,
+            "pos": _next_waitlist_position(db, centre_id, type_id),
+            "uid": user_id,
+        },
+    )
+
+
+def _remove_waitlist_entry(db, member_id: str, user_id: str) -> None:
+    """Soft-remove any active waitlist entries for this member (untick)."""
+    db.execute(
+        text(
+            "UPDATE waitlist_entry SET deleted_at = NOW(), updated_by = :uid, "
+            "updated_at = NOW() WHERE member_id = :mid AND deleted_at IS NULL"
+        ),
+        {"mid": member_id, "uid": user_id},
+    )
+
+
 # ---------------------------------------------------------------------------
 # GET /members
 # ---------------------------------------------------------------------------
@@ -302,7 +398,7 @@ def list_members(
             m.mobile,
             m.status,
             sv.id     AS sevadar_id,
-            sv.birth_year
+            m.birth_year
         FROM member m
         {join_clause}
         {where_sql}
@@ -346,9 +442,7 @@ def list_members(
         mid, first_name, last_name, gender_raw, mobile, member_status, sevadar_id, birth_year = row
 
         is_sevadar = sevadar_id is not None
-        age: Optional[int] = None
-        if is_sevadar and birth_year:
-            age = current_year - birth_year
+        age: Optional[int] = (current_year - birth_year) if birth_year else None
 
         # seva_area label — one per-sevadar query (acceptable for paginated 50-row pages)
         seva_area: Optional[str] = None
@@ -399,7 +493,8 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
     row = db.execute(
         text(
             "SELECT m.id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
-            "m.alt_phone, m.status, m.contact_preference, m.comments "
+            "m.alt_phone, m.status, m.contact_preference, m.comments, "
+            "m.birth_year, m.current_occupation "
             "FROM member m WHERE m.id = :mid"
         ),
         {"mid": member_id},
@@ -408,7 +503,22 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
 
-    mid, first_name, last_name, gender_raw, mobile, email, alt_phone, m_status, contact_pref, comments = row
+    (mid, first_name, last_name, gender_raw, mobile, email, alt_phone, m_status,
+     contact_pref, comments, birth_year, current_occupation) = row
+
+    # Age now derives from the member's own birth_year (no longer sevadar-only).
+    age: Optional[int] = (current_year - birth_year) if birth_year else None
+
+    # Waitlist tick-box state — active entry on any (currently only SATSANG) waitlist.
+    wl_row = db.execute(
+        text(
+            "SELECT id FROM waitlist_entry "
+            "WHERE member_id = :mid AND deleted_at IS NULL LIMIT 1"
+        ),
+        {"mid": mid},
+    ).first()
+    on_waitlist = wl_row is not None
+    waitlist_entry_id = wl_row[0] if wl_row else None
 
     # Primary address suburb
     addr_row = db.execute(
@@ -420,20 +530,16 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
     ).first()
     suburb = addr_row[0] if addr_row else None
 
-    # Sevadar enrichment
+    # Sevadar enrichment (sevadar_id + active seva area; age/occupation are member-level now)
     sv_row = db.execute(
-        text("SELECT id, birth_year FROM sevadar WHERE member_id = :mid LIMIT 1"),
+        text("SELECT id FROM sevadar WHERE member_id = :mid LIMIT 1"),
         {"mid": mid},
     ).first()
     is_sevadar = sv_row is not None
     sevadar_id: Optional[str] = None
-    age: Optional[int] = None
     seva_area: Optional[str] = None
     if is_sevadar:
         sevadar_id = sv_row[0]
-        birth_year = sv_row[1]
-        if birth_year:
-            age = current_year - birth_year
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
     # Family membership
@@ -487,12 +593,16 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         suburb=suburb,
         contact_preference=contact_pref,
         comments=comments,
+        birth_year=birth_year,
+        current_occupation=current_occupation,
         is_sevadar=is_sevadar,
         sevadar_id=sevadar_id,
         seva_area=seva_area,
         family_id=family_id,
         family_label=family_label,
         age=age,
+        on_waitlist=on_waitlist,
+        waitlist_entry_id=waitlist_entry_id,
         household=household,
     )
 
@@ -535,6 +645,8 @@ def create_member(
         alt_phone=body.alt_phone,
         email=body.email,
         comments=body.comments,
+        birth_year=body.birth_year,
+        current_occupation=body.current_occupation,
         status=MemberStatus.ACTIVE,
         created_by=current_user.id,
         updated_by=current_user.id,
@@ -562,6 +674,10 @@ def create_member(
         )
         db.commit()
 
+    if body.on_waitlist:
+        _ensure_waitlist_entry(db, member.id, body.centre_id, current_user.id)
+        db.commit()
+
     return _build_member_detail(db, member.id)
 
 
@@ -586,10 +702,11 @@ def update_member(
     """
     # Ensure the member exists (raw SQL — avoid the title enum ORM issue)
     exists = db.execute(
-        text("SELECT id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT id, centre_id FROM member WHERE id = :mid"), {"mid": member_id}
     ).first()
     if exists is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    member_centre_id = exists[1]
 
     data = body.model_dump(exclude_unset=True)
 
@@ -615,6 +732,8 @@ def update_member(
         "status",
         "comments",
         "contact_preference",
+        "birth_year",
+        "current_occupation",
     ):
         if k in data:
             v = data[k]
@@ -664,6 +783,13 @@ def update_member(
                     "uid": current_user.id,
                 },
             )
+
+    # Waitlist tick-box — ensure / soft-remove the member's entry.
+    if "on_waitlist" in data and data["on_waitlist"] is not None:
+        if data["on_waitlist"]:
+            _ensure_waitlist_entry(db, member_id, member_centre_id, current_user.id)
+        else:
+            _remove_waitlist_entry(db, member_id, current_user.id)
 
     db.commit()
 

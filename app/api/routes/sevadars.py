@@ -560,14 +560,17 @@ def get_sevadar(
     # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
         text(
-            "SELECT first_name, last_name, gender, mobile, alt_phone, email, centre_id "
+            "SELECT first_name, last_name, gender, mobile, alt_phone, email, centre_id, "
+            "birth_year, current_occupation "
             "FROM member WHERE id = :mid"
         ),
         {"mid": sd.member_id},
     ).first()
     first_name = last_name = gender_raw = mobile = alt_phone = email = centre_id = None
+    m_birth_year = m_current_occupation = None
     if row is not None:
-        first_name, last_name, gender_raw, mobile, alt_phone, email, centre_id = row
+        (first_name, last_name, gender_raw, mobile, alt_phone, email, centre_id,
+         m_birth_year, m_current_occupation) = row
 
     try:
         gender = GenderEnum(gender_raw) if gender_raw else None
@@ -624,10 +627,10 @@ def get_sevadar(
         centre_id=centre_id,
         centre_name=centre_name,
         suburb=suburb,
-        birth_year=sd.birth_year,
+        birth_year=m_birth_year,
         year_initiated=sd.year_initiated,
         is_initiated=sd.is_initiated,
-        current_occupation=sd.current_occupation,
+        current_occupation=m_current_occupation,
         previous_occupation=sd.previous_occupation,
         induction_completed=sd.induction_completed,
         verified=sd.verified,
@@ -656,9 +659,13 @@ def update_sevadar(
 
     data = body.model_dump(exclude_unset=True)
 
-    # Member fields via raw SQL (avoid the legacy mixed-case title enum ORM issue)
+    # Member fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
+    # birth_year + current_occupation are person-level and live on member now.
     member_cols: dict[str, object] = {}
-    for k in ("first_name", "last_name", "gender", "mobile", "alt_phone", "email"):
+    for k in (
+        "first_name", "last_name", "gender", "mobile", "alt_phone", "email",
+        "birth_year", "current_occupation",
+    ):
         if k in data:
             v = data[k]
             member_cols[k] = v.value if hasattr(v, "value") else v
@@ -703,8 +710,8 @@ def update_sevadar(
                 detail=f"Invalid status: {data['status']}",
             )
     for k in (
-        "birth_year", "year_initiated", "is_initiated", "induction_completed",
-        "verified", "current_occupation", "previous_occupation", "general_comments",
+        "year_initiated", "is_initiated", "induction_completed",
+        "verified", "previous_occupation", "general_comments",
     ):
         if k in data:
             setattr(sd, k, data[k])
@@ -773,6 +780,8 @@ def register_sevadar(
         mobile=body.mobile,
         alt_phone=body.alt_phone,
         email=body.email,
+        birth_year=body.birth_year,
+        current_occupation=body.current_occupation,
         status=MemberStatus.ACTIVE,
         created_by=current_user.id,
         updated_by=current_user.id,
@@ -788,12 +797,10 @@ def register_sevadar(
     sd = Sevadar(
         member_id=member.id,
         status=sd_status,
-        birth_year=body.birth_year,
         year_initiated=body.year_initiated,
         is_initiated=body.is_initiated,
         induction_completed=body.induction_completed,
         verified=body.verified,
-        current_occupation=body.current_occupation,
         previous_occupation=body.previous_occupation,
         general_comments=body.general_comments,
         created_by=current_user.id,
