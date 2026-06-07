@@ -525,12 +525,16 @@ def list_sevadars(
             )
 
     if category_leaf_ids is not None:
-        # Only include sevadars who have an active seva in this category
-        stmt = stmt.join(
-            Seva,
-            (Seva.sevadar_id == Sevadar.id)
-            & (Seva.status == SevaStatus.ACTIVE)
-            & (Seva.seva_area_id.in_(list(category_leaf_ids))),
+        # Only include sevadars who have an active seva in this category. Use a
+        # correlated EXISTS rather than a JOIN: a JOIN returns the sevadar once
+        # per matching active seva, so anyone with 2+ sevas in the category was
+        # duplicated in the list (duplicate React keys) and double-counted in total.
+        stmt = stmt.where(
+            select(Seva.id)
+            .where(Seva.sevadar_id == Sevadar.id)
+            .where(Seva.status == SevaStatus.ACTIVE)
+            .where(Seva.seva_area_id.in_(list(category_leaf_ids)))
+            .exists()
         )
 
     # Count total
