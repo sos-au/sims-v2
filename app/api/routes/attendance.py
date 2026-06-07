@@ -107,11 +107,11 @@ def list_attendance(
     srow = db.execute(
         text(
             """
-            SELECT COUNT(*) AS n,
+            SELECT COUNT(DISTINCT DATE(start_time)) AS n,
                    COALESCE(SUM(TIMESTAMPDIFF(MINUTE, start_time, end_time)), 0) AS mins,
                    MAX(start_time) AS last_at,
                    MIN(start_time) AS first_at,
-                   SUM(CASE WHEN YEAR(start_time) = YEAR(CURDATE()) THEN 1 ELSE 0 END) AS this_year
+                   COUNT(DISTINCT CASE WHEN YEAR(start_time) = YEAR(CURDATE()) THEN DATE(start_time) END) AS this_year
             FROM sevadar_attendance
             WHERE sevadar_id = :sid AND deleted_at IS NULL
             """
@@ -358,18 +358,24 @@ def attendance_dashboard(
     )
 
     tot = db.execute(
-        text(f"SELECT COUNT(*) n, COUNT(DISTINCT att.sevadar_id) d {base}"), params
+        text(
+            "SELECT COUNT(DISTINCT att.sevadar_id, DATE(att.start_time)) n, "
+            f"COUNT(DISTINCT att.sevadar_id) d {base}"
+        ),
+        params,
     ).first()
     months = db.execute(
         text(
             "SELECT CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
-            f"COUNT(*) n {base} AND att.start_time IS NOT NULL GROUP BY mo ORDER BY mo"
+            f"COUNT(DISTINCT att.sevadar_id, DATE(att.start_time)) n {base} "
+            "AND att.start_time IS NOT NULL GROUP BY mo ORDER BY mo"
         ),
         params,
     ).all()
     areas = db.execute(
         text(
-            f"SELECT att.seva_area_id aid, COALESCE(a.name, 'General') nm, COUNT(*) n {base} "
+            "SELECT att.seva_area_id aid, COALESCE(a.name, 'General') nm, "
+            f"COUNT(DISTINCT att.sevadar_id, DATE(att.start_time)) n {base} "
             "GROUP BY att.seva_area_id, nm ORDER BY n DESC"
         ),
         params,
@@ -378,7 +384,7 @@ def attendance_dashboard(
         text(
             "SELECT att.sevadar_id sid, "
             "TRIM(CONCAT(COALESCE(m.first_name, ''), ' ', COALESCE(m.last_name, ''))) nm, "
-            f"COUNT(*) n {base} GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
+            f"COUNT(DISTINCT DATE(att.start_time)) n {base} GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
         ),
         {**params, "top": top},
     ).all()
@@ -393,7 +399,7 @@ def attendance_dashboard(
             text(
                 "SELECT att.sevadar_id sid, "
                 "CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
-                f"COUNT(*) n {base} AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
+                f"COUNT(DISTINCT DATE(att.start_time)) n {base} AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
                 "GROUP BY att.sevadar_id, mo"
             ),
             {**params, **sp},
