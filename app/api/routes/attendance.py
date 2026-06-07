@@ -4,7 +4,8 @@ GET  /sevadars/{id}/attendance  — attendance history (newest first) + summary 
 POST /sevadars/{id}/attendance  — record attendance (manual entry or QR check-in)
 
 Attendance is linked to the SEVADAR (not a seva). ``seva_area_id`` is optional
-context; on a check-in we stamp it from the sevadar's active seva when known.
+context, only set when a caller explicitly provides one — a check-in records the
+person's presence, never an inferred seva.
 """
 
 from __future__ import annotations
@@ -132,29 +133,18 @@ def record_attendance(
 ) -> AttendanceRecord:
     """Record one attendance row for a sevadar (manual entry or QR check-in).
 
-    ``start_time`` defaults to now. When ``seva_area_id`` is omitted we stamp the
-    sevadar's current active seva area as context (best-effort, nullable).
+    ``start_time`` defaults to now. ``seva_area_id`` is left unset unless the
+    caller explicitly provides one — attendance is the person's presence, not a
+    seva, so we never infer an area from their current seva.
     """
     centre = _sevadar_centre_id(db, sevadar_id)
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
 
-    area_id = body.seva_area_id
-    if area_id is None:
-        arow = db.execute(
-            text(
-                "SELECT seva_area_id FROM seva WHERE sevadar_id = :sid "
-                "AND status = 'ACTIVE' AND deleted_at IS NULL "
-                "ORDER BY start_date DESC LIMIT 1"
-            ),
-            {"sid": sevadar_id},
-        ).first()
-        area_id = arow[0] if arow else None
-
     att = SevadarAttendance(
         sevadar_id=sevadar_id,
-        seva_area_id=area_id,
+        seva_area_id=body.seva_area_id,
         scheduled_time=body.scheduled_time,
         start_time=body.start_time or datetime.utcnow(),
         end_time=body.end_time,
