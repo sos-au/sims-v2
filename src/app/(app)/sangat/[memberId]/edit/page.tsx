@@ -10,7 +10,14 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
-import { useMember, useUpdateMember, type MemberUpdate } from '@/lib/sangat-api'
+import { useCentre } from '@/components/centre-context'
+import {
+  useMember,
+  useUpdateMember,
+  useFamilies,
+  useAssignFamily,
+  type MemberUpdate,
+} from '@/lib/sangat-api'
 
 const inputStyle: React.CSSProperties = {
   border: '1px solid var(--line-strong)',
@@ -37,6 +44,10 @@ export default function EditMemberPage() {
   const router = useRouter()
   const { data: m, isLoading } = useMember(params.memberId)
   const update = useUpdateMember(params.memberId)
+  const { centreId } = useCentre()
+  const { data: families } = useFamilies({ centreId })
+  const assignFamily = useAssignFamily(params.memberId)
+  const [famChoice, setFamChoice] = React.useState('')
 
   const [form, setForm] = React.useState<MemberUpdate>({})
   const [ready, setReady] = React.useState(false)
@@ -198,6 +209,67 @@ export default function EditMemberPage() {
             </Field>
           </div>
         )}
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Family</h2>
+        <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
+          Families are identified by their UUID. Assign this member to an existing family, or
+          create a new one.
+        </p>
+        <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
+          Current family:{' '}
+          {m?.family_id ? (
+            <code style={{ fontSize: 12, color: 'var(--ink)' }}>{m.family_id}</code>
+          ) : (
+            <span>None</span>
+          )}
+        </div>
+        <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select
+            style={{ ...inputStyle, width: 'auto', minWidth: 280, flex: 1 }}
+            value={famChoice}
+            onChange={(e) => setFamChoice(e.target.value)}
+          >
+            <option value="">Select an existing family…</option>
+            {families?.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.id.slice(0, 8)}… ·{' '}
+                {f.members
+                  .map((mm) => mm.first_name)
+                  .filter(Boolean)
+                  .join(', ') || f.suburb || 'empty'}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn"
+            disabled={!famChoice || assignFamily.isPending}
+            onClick={() =>
+              assignFamily.mutate(famChoice, {
+                onSuccess: () => {
+                  toast.success('Family assigned')
+                  setFamChoice('')
+                },
+                onError: () => toast.error('Could not assign family'),
+              })
+            }
+          >
+            Assign
+          </button>
+          <button
+            className="btn btn-ghost"
+            disabled={assignFamily.isPending}
+            onClick={() =>
+              assignFamily.mutate(null, {
+                onSuccess: () => toast.success('New family created'),
+                onError: () => toast.error('Could not create family'),
+              })
+            }
+          >
+            <Icon name="plus" /> New family
+          </button>
+        </div>
       </div>
 
       {/* sticky footer */}

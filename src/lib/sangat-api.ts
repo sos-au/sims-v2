@@ -108,6 +108,26 @@ export function useMembers(params: {
   })
 }
 
+/** Assign the member to a family — pass a family id to join one, or null to mint a new UUID family. */
+export function useAssignFamily(memberId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (family_id: string | null) => {
+      const { data } = await api.post<MemberDetail>(
+        `/api/v1/members/${memberId}/family`,
+        { family_id }
+      )
+      return data
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(['member', memberId], data)
+      qc.invalidateQueries({ queryKey: ['member', memberId] })
+      qc.invalidateQueries({ queryKey: ['members'] })
+      qc.invalidateQueries({ queryKey: ['families'] })
+    },
+  })
+}
+
 export function useFamilies(params: { centreId: string | null; search?: string }) {
   const { centreId, search } = params
   return useQuery({
