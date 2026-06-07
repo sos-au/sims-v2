@@ -42,20 +42,23 @@ function statusBadge(s: string) {
 }
 
 /**
- * Check-in / check-out button. Reads today's state: not yet in -> "Check in
- * now"; checked in (open) -> "Check out"; already checked out today -> disabled
- * ("Checked in today") — one session per day.
+ * Check-in / check-out toggle. Shows "Check out" while a session is open,
+ * otherwise "Check in now" — you can check in and out multiple times a day.
  */
 function CheckInButton({ sevadarId }: { sevadarId: string }) {
   const { data: today } = useAttendanceToday(sevadarId)
   const checkIn = useRecordAttendance(sevadarId)
   const checkout = useCheckoutAttendance(sevadarId)
-  const status = today?.status ?? 'NONE'
+  const checkedIn = today?.status === 'CHECKED_IN'
   const busy = checkIn.isPending || checkout.isPending
-  const checkedOut = status === 'CHECKED_OUT'
 
   const act = () => {
-    if (status === 'NONE')
+    if (checkedIn)
+      checkout.mutate(undefined, {
+        onSuccess: () => toast.success('Checked out'),
+        onError: () => toast.error('Could not check out'),
+      })
+    else
       checkIn.mutate(
         { source: 'MANUAL' },
         {
@@ -63,39 +66,22 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
           onError: (e: unknown) =>
             toast.error(
               (e as { response?: { status?: number } })?.response?.status === 409
-                ? 'Already checked in today'
+                ? 'Already checked in — check out first'
                 : 'Could not check in',
             ),
         },
       )
-    else if (status === 'CHECKED_IN')
-      checkout.mutate(undefined, {
-        onSuccess: () => toast.success('Checked out'),
-        onError: () => toast.error('Could not check out'),
-      })
   }
-
-  const label = busy
-    ? 'Saving…'
-    : status === 'CHECKED_IN'
-      ? 'Check out'
-      : checkedOut
-        ? 'Checked in today'
-        : 'Check in now'
-  const bg = checkedOut
-    ? 'oklch(0.5 0.02 274)'
-    : status === 'CHECKED_IN'
-      ? 'oklch(0.58 0.14 55)'
-      : 'oklch(0.5 0.13 155)'
 
   return (
     <button
       className="btn btn-sm"
       onClick={act}
-      disabled={busy || checkedOut}
-      style={{ color: 'white', background: bg, opacity: checkedOut ? 0.75 : 1 }}
+      disabled={busy}
+      style={{ color: 'white', background: checkedIn ? 'oklch(0.58 0.14 55)' : 'oklch(0.5 0.13 155)' }}
     >
-      <Icon name={status === 'CHECKED_IN' ? 'clock' : 'check'} style={{ width: 15, height: 15 }} /> {label}
+      <Icon name={checkedIn ? 'clock' : 'check'} style={{ width: 15, height: 15 }} />{' '}
+      {busy ? 'Saving…' : checkedIn ? 'Check out' : 'Check in now'}
     </button>
   )
 }
