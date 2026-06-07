@@ -1,0 +1,156 @@
+"""Typed Role enum, the permission catalogue, and the role→permission matrix.
+
+This module is the single source of truth for SIMS authorization. The Alembic
+seed migration (``0007_seed_roles_permissions``) and the test harness both build
+the ``Role`` / ``Permission`` / ``RolePermission`` rows from the constants here,
+and the runtime auth helpers in :mod:`app.services.auth` read those rows back
+out of the database.
+
+Scope semantics (enforced in :mod:`app.services.auth`):
+
+* A role flagged ``is_national`` grants its permissions across *every* centre.
+* A non-national role assigned to a specific ``centre_id`` grants its
+  permissions only within that centre.
+* A non-national role assigned with ``centre_id = NULL`` grants *nothing* — this
+  is the deliberate state of a freshly provisioned ``VIEWER`` (see Phase C):
+  the user exists but sees nothing until an admin assigns a real, scoped role.
+"""
+
+from __future__ import annotations
+
+import uuid
+from enum import Enum
+
+
+class Role(str, Enum):
+    """The five SIMS roles. ``value`` matches the seeded ``role.name`` column."""
+
+    NATIONAL_ADMIN = "NATIONAL_ADMIN"
+    NATIONAL_VIEWER = "NATIONAL_VIEWER"
+    CENTRE_ADMIN = "CENTRE_ADMIN"
+    COORDINATOR = "COORDINATOR"
+    VIEWER = "VIEWER"
+
+
+# ---------------------------------------------------------------------------
+# Permission catalogue — code -> human-readable description.
+# The module (the part before the dot) is stored on the Permission row so the
+# admin UI can group permissions.  Kept tight: only what the existing routes
+# need, plus the read/write/delete triad per data module for forward use.
+# ---------------------------------------------------------------------------
+
+PERMISSIONS: dict[str, str] = {
+    "centre.read": "View centres",
+    "centre.write": "Create and edit centres",
+    "centre.delete": "Delete centres",
+    "member.read": "View sangat members",
+    "member.write": "Create and edit members",
+    "member.delete": "Delete members",
+    "sevadar.read": "View sevadars and their seva",
+    "sevadar.write": "Register and edit sevadars and seva",
+    "sevadar.delete": "Delete sevadars",
+    "rotation.read": "View rotation cycles and proposals",
+    "rotation.write": "Manage rotation cycles and proposals",
+    "rotation.delete": "Delete rotation data",
+    "waitlist.read": "View waitlists",
+    "waitlist.write": "Manage waitlist entries and contact attempts",
+    "waitlist.delete": "Delete waitlist entries",
+    "user.read": "View users",
+    "user.write": "Create and edit users",
+    "user.delete": "Deactivate or delete users",
+    "role.assign": "Assign and revoke roles",
+}
+
+ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
+READ_PERMISSIONS: frozenset[str] = frozenset(p for p in PERMISSIONS if p.endswith(".read"))
+
+# Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
+_CENTRE_ADMIN_MODULES = {"centre", "member", "sevadar", "rotation", "waitlist", "user"}
+
+
+def permission_module(code: str) -> str:
+    """The module a permission code belongs to (text before the first dot)."""
+    return code.split(".", 1)[0]
+
+
+_CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
+    p
+    for p in PERMISSIONS
+    if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
+) | {"role.assign"}
+
+_COORDINATOR_PERMS: frozenset[str] = frozenset(
+    {
+        "member.read",
+        "sevadar.read",
+        "sevadar.write",
+        "rotation.read",
+        "rotation.write",
+        "waitlist.read",
+        "waitlist.write",
+    }
+)
+
+
+# ---------------------------------------------------------------------------
+# Role → permission matrix
+# ---------------------------------------------------------------------------
+
+ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
+    Role.NATIONAL_ADMIN: ALL_PERMISSIONS,
+    Role.NATIONAL_VIEWER: READ_PERMISSIONS,
+    Role.CENTRE_ADMIN: _CENTRE_ADMIN_PERMS,
+    Role.COORDINATOR: _COORDINATOR_PERMS,
+    Role.VIEWER: READ_PERMISSIONS,
+}
+
+
+# ---------------------------------------------------------------------------
+# Role metadata — drives the seeded ``role`` rows.
+# ---------------------------------------------------------------------------
+
+ROLE_META: dict[Role, dict] = {
+    Role.NATIONAL_ADMIN: {
+        "description": "Full access across all centres.",
+        "is_national": True,
+        "is_default": False,
+    },
+    Role.NATIONAL_VIEWER: {
+        "description": "Read-only access across all centres.",
+        "is_national": True,
+        "is_default": False,
+    },
+    Role.CENTRE_ADMIN: {
+        "description": "Full read/write for assigned centre(s), plus role assignment.",
+        "is_national": False,
+        "is_default": False,
+    },
+    Role.COORDINATOR: {
+        "description": "Manage sevadars, rotation and waitlist for assigned centre(s).",
+        "is_national": False,
+        "is_default": False,
+    },
+    Role.VIEWER: {
+        "description": "Read-only access within assigned centre(s).",
+        "is_national": False,
+        "is_default": True,  # default role granted to newly provisioned users
+    },
+}
+
+# The role assigned to brand-new Clerk signups (with centre_id = NULL → no scope).
+DEFAULT_ROLE: Role = Role.VIEWER
+
+
+# ---------------------------------------------------------------------------
+# Stable IDs — derived from the role name / permission code so the seed
+# migration, downgrade and test harness all reference the same primary keys
+# without hard-coding opaque UUID literals.
+# ---------------------------------------------------------------------------
+
+
+def role_id(role: Role) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"sims:role:{role.value}"))
+
+
+def permission_id(code: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"sims:permission:{code}"))
