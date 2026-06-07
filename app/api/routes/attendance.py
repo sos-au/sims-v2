@@ -369,6 +369,23 @@ def attendance_dashboard(
         {**params, "top": top},
     ).all()
 
+    # Per-month breakdown for those sevadars (drives the by-month table).
+    months_by_sev: dict[str, dict[str, int]] = {}
+    top_ids = [r.sid for r in sevadars]
+    if top_ids:
+        ph = ",".join(f":s{i}" for i in range(len(top_ids)))
+        sp = {f"s{i}": sid for i, sid in enumerate(top_ids)}
+        for r in db.execute(
+            text(
+                "SELECT att.sevadar_id sid, "
+                "CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
+                f"COUNT(*) n {base} AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
+                "GROUP BY att.sevadar_id, mo"
+            ),
+            {**params, **sp},
+        ).all():
+            months_by_sev.setdefault(r.sid, {})[r.mo] = int(r.n)
+
     return AttendanceDashboard(
         total_sessions=int(tot.n or 0),
         distinct_sevadars=int(tot.d or 0),
@@ -377,6 +394,12 @@ def attendance_dashboard(
         by_month=[MonthCount(month=r.mo, sessions=int(r.n)) for r in months],
         by_area=[AreaCount(seva_area_id=r.aid, name=r.nm, sessions=int(r.n)) for r in areas],
         by_sevadar=[
-            SevadarCount(sevadar_id=r.sid, name=(r.nm or "—"), sessions=int(r.n)) for r in sevadars
+            SevadarCount(
+                sevadar_id=r.sid,
+                name=(r.nm or "—"),
+                sessions=int(r.n),
+                months=months_by_sev.get(r.sid, {}),
+            )
+            for r in sevadars
         ],
     )

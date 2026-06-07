@@ -111,7 +111,8 @@ class AreaCount(SQLModel):
 class SevadarCount(SQLModel):
     sevadar_id: str
     name: str
-    sessions: int
+    sessions: int  # total over the period
+    months: dict[str, int] = {}  # 'YYYY-MM' -> sessions that month
 
 
 class AttendanceDashboard(SQLModel):
