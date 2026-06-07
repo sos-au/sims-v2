@@ -36,7 +36,8 @@
 
 **Deviations from this design, as built:**
 - `waitlist_contact_attempt` gained a `method` column (CALL / SMS / EMAIL / IN_PERSON) and its `outcome` was made nullable — the contact-log UI records *how* the caller reached out, and an attempt can be logged without a formal outcome. Reflected in §4.6.
-- UUID PKs are stored as `CHAR(36)` (MySQL has no native UUID type); enum columns are MySQL native `ENUM`s. Migrations are Alembic `0001`–`0005`.
+- `birth_year` and `current_occupation` were **moved from `sevadar` to `member`** (migration `0006`). They are person-level facts, and the waitlist is keyed to `member` — a non-sevadar waitlist member needs to record them too. `member` is now the single source of truth; the API reroutes sevadar reads/writes to `member`, existing values were backfilled (2,383 birth years, 1,776 occupations), and the legacy `sevadar` columns are retained-but-frozen pending a later drop. This executes the §1.2 "God Object" decomposition. Reflected in §4.2 / §4.3.
+- UUID PKs are stored as `CHAR(36)` (MySQL has no native UUID type); enum columns are MySQL native `ENUM`s. Migrations are Alembic `0001`–`0006`.
 
 **Data migrated** from the legacy Django/SQLite system: 5,223 members, 2,383 sevadars, 7,184 seva, 291 waitlist, plus skills, certificates, weekday availability, and 249 families (all Melbourne — the legacy DB is effectively a single-centre dataset).
 
@@ -304,6 +305,8 @@ member
   preferred_name      VARCHAR(100)               -- was nick_name
   gender              ENUM('M','F','O','U')       -- U = unspecified
   title               ENUM('Mr','Mrs','Ms','Dr','Other')
+  birth_year          SMALLINT                    -- person-level; moved off sevadar in build (§0)
+  current_occupation  VARCHAR(100)                -- person-level; moved off sevadar in build (§0)
   mobile              VARCHAR(20)
   alt_phone           VARCHAR(20)
   email               VARCHAR(255)
@@ -315,7 +318,7 @@ member
   UNIQUE (first_name, mobile)
 ```
 
-**Why:** Gender, title, and status are now proper enums instead of FK to Codes. `preferred_name` replaces `nick_name`. `deleted_at` enables soft delete.
+**Why:** Gender, title, and status are now proper enums instead of FK to Codes. `preferred_name` replaces `nick_name`. `deleted_at` enables soft delete. `birth_year` and `current_occupation` live here (not on `sevadar`) because they are facts about the *person* — every sevadar is a member, and a sangat member can carry them while waitlisted before ever becoming a sevadar (see §0 / §4.3).
 
 #### `member_address`
 
@@ -378,11 +381,11 @@ sevadar
   id                        UUID PK
   member_id                 UUID FK member UNIQUE NOT NULL
   status                    ENUM('ACTIVE','INACTIVE','BLOCKED','PENDING') NOT NULL DEFAULT 'PENDING'
-  birth_year                SMALLINT NOT NULL
+  birth_year                SMALLINT                -- MOVED to member in build (frozen here, dropped later) — §0
   year_initiated            SMALLINT
   is_initiated              BOOLEAN NOT NULL DEFAULT FALSE
-  current_occupation        VARCHAR(100)
-  previous_occupation       VARCHAR(100)
+  current_occupation        VARCHAR(100)            -- MOVED to member in build (frozen here, dropped later) — §0
+  previous_occupation       VARCHAR(100)            -- stays on sevadar (seva-profile background, not current)
   relevant_experience_yrs   DECIMAL(4,1)
   induction_completed       BOOLEAN DEFAULT FALSE
   qr_code                   CHAR(64) UNIQUE         -- generated on first activation
@@ -397,7 +400,7 @@ sevadar
 
 `seva_continuous_start_date` records when the sevadar first began seva, tracked separately from individual `seva.start_date` entries. This is used during rotation to show total tenure and distinguish between someone who has done seva for 10 years vs someone who started last year and happens to be in the same area.
 
-**Why:** Birth year stays as a year integer (not a full date of birth) in keeping with the existing data. QR code remains as a column since it is used for physical ID cards and check-in - it should be generated once and be stable.
+**Why:** Birth year stays as a year integer (not a full date of birth) in keeping with the existing data. QR code remains as a column since it is used for physical ID cards and check-in - it should be generated once and be stable. **As built**, `birth_year` and `current_occupation` were relocated to `member` (§0 / §4.2) — they are person-level, and the waitlist (keyed to member) needs them for not-yet-sevadar members; the columns here are frozen and slated for removal. `previous_occupation` stays — it is seva-profile background rather than a current person fact.
 
 #### `emergency_contact`
 
