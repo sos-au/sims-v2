@@ -20,26 +20,30 @@
 
 > Added June 2026. The schema below is the full target design. The system was built **incrementally against it** — starting with the rotation-critical slice and adding tables as each feature landed — so at any point only a subset is live. This section records what is actually built.
 
-**Built — 27 tables, live on `main`:**
+**Built — 32 tables, live on `main`:**
 
 | Group | Tables |
 |---|---|
 | Identity & access | `user`, `role`, `permission`, `role_permission`, `user_centre_role`, `centre` |
-| Community | `member`, `member_address`, `family`, `family_member` |
-| Sevadar | `sevadar`, `skill`, `sevadar_skill`, `certificate_type`, `sevadar_certificate`, `sevadar_availability` |
+| Community | `member`, `member_address`, `family`, `family_member`, `suburb` |
+| Sevadar | `sevadar`, `skill`, `sevadar_skill`, `certificate_type`, `sevadar_certificate`, `sevadar_availability`, `language`, `sevadar_language`, `emergency_contact`, `sevadar_attendance` |
 | Events & seva | `event_type`, `event`, `seva_area`, `seva` |
 | Waitlist | `waitlist_type`, `waitlist_entry`, `waitlist_seva_restriction`, `waitlist_contact_attempt` |
 | Rotation | `rotation_cycle`, `rotation_proposal`, `rotation_lead_feedback` |
 
-**Not yet built — 15 tables, deferred to later phases / not yet needed:**
-`emergency_contact`, `language`, `sevadar_language`, `document_type`, `sevadar_document`, `sevadar_id_card`, `seva_demand`, and the attendance set (`sevadar_attendance`, `sangat_attendance`, `attendance_zone_type`, `attendance_zone_count`) and the Phase 3 tour set (`tour`, `tour_eoi`, `tour_assignment`, `tour_prashad`).
+**Not yet built — 11 tables, deferred to later phases / not yet needed:**
+`document_type`, `sevadar_document`, `sevadar_id_card`, `seva_demand`, the remaining attendance set (`sangat_attendance`, `attendance_zone_type`, `attendance_zone_count`) and the Phase 3 tour set (`tour`, `tour_eoi`, `tour_assignment`, `tour_prashad`).
 
 **Deviations from this design, as built:**
 - `waitlist_contact_attempt` gained a `method` column (CALL / SMS / EMAIL / IN_PERSON) and its `outcome` was made nullable — the contact-log UI records *how* the caller reached out, and an attempt can be logged without a formal outcome. Reflected in §4.6.
 - `birth_year` and `current_occupation` were **moved from `sevadar` to `member`** (migration `0006`). They are person-level facts, and the waitlist is keyed to `member` — a non-sevadar waitlist member needs to record them too. `member` is now the single source of truth; the API reroutes sevadar reads/writes to `member`, existing values were backfilled (2,383 birth years, 1,776 occupations), and the legacy `sevadar` columns are retained-but-frozen pending a later drop. This executes the §1.2 "God Object" decomposition. Reflected in §4.2 / §4.3.
-- UUID PKs are stored as `CHAR(36)` (MySQL has no native UUID type); enum columns are MySQL native `ENUM`s. Migrations are Alembic `0001`–`0006`.
+- A `suburb` reference table (migration `0008`) backs state-scoped suburb dropdowns, replacing free-text suburb entry.
+- The legacy free-text `other_languages` field was **dropped in favour of a clean `language` catalogue + `sevadar_language` M2M** (migration `0009`) — executes part of the §1.2 cleanup. 4,738 sevadar↔language links migrated; the messy free-text column was deliberately not carried over.
+- `emergency_contact` (migration `0010`) unifies the legacy flat `parent_1/2_*` + `emergency_contact_*` fields into one table (parents are contacts with `relationship=PARENT`). 2,041 contacts migrated; rows where the parent was *also* listed as the emergency contact were de-duplicated.
+- **Attendance is linked to the `sevadar`, not a seva** (migration `0011`). Legacy attendance hung off `seva_id`; all **122,528** historic rows were relinked directly to the sevadar (`sevadar_attendance`), with `seva_area_id` kept only as optional context and a `source` of MANUAL/QR/LEGACY. The legacy "Attendance Register" pseudo seva-area (a hack for recording attendance) was deleted. `attendance.*` permissions seeded in `0012`.
+- UUID PKs are stored as `CHAR(36)` (MySQL has no native UUID type); enum columns are MySQL native `ENUM`s. Migrations are Alembic `0001`–`0012`.
 
-**Data migrated** from the legacy Django/SQLite system: 5,223 members, 2,383 sevadars, 7,184 seva, 291 waitlist, plus skills, certificates, weekday availability, and 249 families (all Melbourne — the legacy DB is effectively a single-centre dataset).
+**Data migrated** from the legacy Django/SQLite system: 5,223 members, 2,383 sevadars, 7,184 seva, 291 waitlist, 122,528 attendance records, plus skills, certificates, languages, emergency contacts, weekday availability, and 249 families (all Melbourne — the legacy DB is effectively a single-centre dataset).
 
 ---
 
