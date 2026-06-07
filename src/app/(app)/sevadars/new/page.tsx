@@ -12,6 +12,7 @@
  *  - Languages       (toggleable chips, sent as language_ids)
  *  - Availability    (7 weekday chips, sent as availability codes)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
+ *  - Emergency contacts (repeatable rows, sent as {name, phone, relationship, is_primary})
  */
 import * as React from 'react'
 import Link from 'next/link'
@@ -61,6 +62,32 @@ let certKeySeq = 0
 function blankCertRow(): CertRow {
   certKeySeq += 1
   return { key: `cert-${certKeySeq}`, certificate_type_id: '', id_number: '', expiry_date: '' }
+}
+
+/** Relationship enum options for an emergency contact (value = UPPERCASE enum). */
+const RELATIONSHIPS: { value: string; label: string }[] = [
+  { value: 'PARENT', label: 'Parent' },
+  { value: 'SPOUSE', label: 'Spouse' },
+  { value: 'SIBLING', label: 'Sibling' },
+  { value: 'CHILD', label: 'Child' },
+  { value: 'FAMILY', label: 'Family' },
+  { value: 'FRIEND', label: 'Friend' },
+  { value: 'OTHER', label: 'Other' },
+]
+
+/** One editable emergency-contact row in local form state. */
+interface ContactRow {
+  key: string
+  name: string
+  phone: string
+  relationship: string
+  is_primary: boolean
+}
+
+let contactKeySeq = 0
+function blankContactRow(relationship = ''): ContactRow {
+  contactKeySeq += 1
+  return { key: `contact-${contactKeySeq}`, name: '', phone: '', relationship, is_primary: false }
 }
 
 function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
@@ -164,7 +191,13 @@ export default function AddSevadarPage() {
   const [langIds, setLangIds] = React.useState<string[]>([])
   const [days, setDays] = React.useState<string[]>([])
   const [certs, setCerts] = React.useState<CertRow[]>([])
+  const [contacts, setContacts] = React.useState<ContactRow[]>([])
   const [seeded, setSeeded] = React.useState(false)
+
+  // Under-14 emphasis: a parent/guardian contact is expected.
+  const age =
+    form.birth_year != null ? new Date().getFullYear() - form.birth_year : null
+  const isUnder14 = age != null && age < 14
 
   // Seed personal fields from the member once it loads (existing-member mode).
   React.useEffect(() => {
@@ -204,6 +237,16 @@ export default function AddSevadarPage() {
 
   const removeCert = (key: string) => setCerts((cur) => cur.filter((r) => r.key !== key))
 
+  const setContact = (key: string, patch: Partial<ContactRow>) =>
+    setContacts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+
+  // Default a new row's relationship to PARENT for under-14s, otherwise unset.
+  const addContact = () =>
+    setContacts((cur) => [...cur, blankContactRow(isUnder14 ? 'PARENT' : '')])
+
+  const removeContact = (key: string) =>
+    setContacts((cur) => cur.filter((r) => r.key !== key))
+
   const canSave = !!centreId && !!(form.first_name ?? '').trim()
 
   const onSave = () => {
@@ -222,6 +265,14 @@ export default function AddSevadarPage() {
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
+        })),
+      emergency_contacts: contacts
+        .filter((r) => r.name.trim())
+        .map((r) => ({
+          name: r.name.trim(),
+          phone: r.phone.trim() || null,
+          relationship: r.relationship || null,
+          is_primary: r.is_primary,
         })),
     }
     register.mutate(payload, {
@@ -507,6 +558,109 @@ export default function AddSevadarPage() {
                   className="btn btn-ghost btn-sm"
                   onClick={() => removeCert(row.key)}
                   aria-label="Remove certificate"
+                  style={{ height: 38 }}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 7. Emergency contacts */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+          <h2 className="sec" style={{ fontSize: 14 }}>Emergency contacts</h2>
+          <button type="button" className="btn btn-soft btn-sm" onClick={addContact}>
+            <Icon name="plus" /> Add contact
+          </button>
+        </div>
+        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+          Who to reach in an emergency. Mark the main person as primary.
+        </p>
+
+        {isUnder14 && (
+          <div
+            className="row"
+            style={{
+              gap: 8,
+              alignItems: 'center',
+              padding: '8px 12px',
+              marginBottom: 14,
+              borderRadius: 9,
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: 'var(--warn-ink, var(--ink))',
+              background: 'var(--warn-tint, var(--surface-2))',
+              border: '1px solid var(--warn-tint, var(--line))',
+            }}
+          >
+            <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0 }} />
+            Under 14 — a parent/guardian contact is required.
+          </div>
+        )}
+
+        {contacts.length === 0 ? (
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No emergency contacts yet. Use “Add contact” to record one.
+          </p>
+        ) : (
+          <div className="col" style={{ gap: 12 }}>
+            {contacts.map((row) => (
+              <div
+                key={row.key}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1.6fr 1fr 1fr auto auto',
+                  gap: 10,
+                  alignItems: 'end',
+                }}
+              >
+                <Field label="Name">
+                  <input
+                    style={inputStyle}
+                    value={row.name}
+                    onChange={(e) => setContact(row.key, { name: e.target.value })}
+                  />
+                </Field>
+                <Field label="Phone">
+                  <input
+                    style={inputStyle}
+                    value={row.phone}
+                    onChange={(e) => setContact(row.key, { phone: e.target.value })}
+                  />
+                </Field>
+                <Field label="Relationship">
+                  <select
+                    style={inputStyle}
+                    value={row.relationship}
+                    onChange={(e) => setContact(row.key, { relationship: e.target.value })}
+                  >
+                    <option value="">Select…</option>
+                    {RELATIONSHIPS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <label
+                  className="row"
+                  style={{ gap: 7, height: 38, alignItems: 'center', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--ink-soft)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={row.is_primary}
+                    onChange={(e) => setContact(row.key, { is_primary: e.target.checked })}
+                  />
+                  Primary
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => removeContact(row.key)}
+                  aria-label="Remove contact"
                   style={{ height: 38 }}
                 >
                   <Icon name="x" />

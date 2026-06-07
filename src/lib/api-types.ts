@@ -116,6 +116,14 @@ export interface CertItem {
   status: CertStatus
 }
 
+export interface EmergencyContact {
+  name: string
+  phone: string | null
+  relationship: string | null
+  is_primary: boolean
+  notes: string | null
+}
+
 export interface SevaHistoryItem {
   category: string | null
   area: string | null
@@ -175,6 +183,7 @@ export interface SevadarDetail extends Sevadar {
   skills: string[]
   languages: string[]
   certificates: CertItem[]
+  emergency_contacts: EmergencyContact[]
   seva_history: SevaHistoryItem[]
 }
 

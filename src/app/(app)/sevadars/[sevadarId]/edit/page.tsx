@@ -62,6 +62,32 @@ function blankCertRow(): CertRow {
   return { key: `cert-${certKeySeq}`, certificate_type_id: '', id_number: '', expiry_date: '' }
 }
 
+/** Relationship enum options for an emergency contact (value = UPPERCASE enum). */
+const RELATIONSHIPS: { value: string; label: string }[] = [
+  { value: 'PARENT', label: 'Parent' },
+  { value: 'SPOUSE', label: 'Spouse' },
+  { value: 'SIBLING', label: 'Sibling' },
+  { value: 'CHILD', label: 'Child' },
+  { value: 'FAMILY', label: 'Family' },
+  { value: 'FRIEND', label: 'Friend' },
+  { value: 'OTHER', label: 'Other' },
+]
+
+/** One editable emergency-contact row in local form state. */
+interface ContactRow {
+  key: string
+  name: string
+  phone: string
+  relationship: string
+  is_primary: boolean
+}
+
+let contactKeySeq = 0
+function blankContactRow(relationship = ''): ContactRow {
+  contactKeySeq += 1
+  return { key: `contact-${contactKeySeq}`, name: '', phone: '', relationship, is_primary: false }
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="col" style={{ gap: 6 }}>
@@ -134,7 +160,12 @@ export default function EditSevadarPage() {
   const [langIds, setLangIds] = React.useState<string[]>([])
   const [days, setDays] = React.useState<string[]>([])
   const [certs, setCerts] = React.useState<CertRow[]>([])
+  const [contacts, setContacts] = React.useState<ContactRow[]>([])
   const [ready, setReady] = React.useState(false)
+
+  // Under-14 emphasis: a parent/guardian contact is expected.
+  const age = s?.birth_year != null ? new Date().getFullYear() - s.birth_year : null
+  const isUnder14 = age != null && age < 14
 
   // Seed scalars + availability once the sevadar loads.
   React.useEffect(() => {
@@ -202,6 +233,23 @@ export default function EditSevadarPage() {
     }
   }, [s, certCatalog])
 
+  // Seed emergency-contact rows once the sevadar loads (no catalog needed).
+  const contactsSeeded = React.useRef(false)
+  React.useEffect(() => {
+    if (s && !contactsSeeded.current) {
+      setContacts(
+        (s.emergency_contacts ?? []).map((c) => ({
+          ...blankContactRow(),
+          name: c.name ?? '',
+          phone: c.phone ?? '',
+          relationship: c.relationship ?? '',
+          is_primary: c.is_primary ?? false,
+        }))
+      )
+      contactsSeeded.current = true
+    }
+  }, [s])
+
   const set = (k: keyof SevadarUpdate, v: string | number | boolean | null) =>
     setForm((f) => ({ ...f, [k]: v }))
 
@@ -221,6 +269,16 @@ export default function EditSevadarPage() {
 
   const removeCert = (key: string) => setCerts((cur) => cur.filter((r) => r.key !== key))
 
+  const setContact = (key: string, patch: Partial<ContactRow>) =>
+    setContacts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+
+  // Default a new row's relationship to PARENT for under-14s, otherwise unset.
+  const addContact = () =>
+    setContacts((cur) => [...cur, blankContactRow(isUnder14 ? 'PARENT' : '')])
+
+  const removeContact = (key: string) =>
+    setContacts((cur) => cur.filter((r) => r.key !== key))
+
   const onSave = () => {
     const payload: SevadarUpdate = {
       ...form,
@@ -233,6 +291,14 @@ export default function EditSevadarPage() {
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
+        })),
+      emergency_contacts: contacts
+        .filter((r) => r.name.trim())
+        .map((r) => ({
+          name: r.name.trim(),
+          phone: r.phone.trim() || null,
+          relationship: r.relationship || null,
+          is_primary: r.is_primary,
         })),
     }
     update.mutate(payload, {

@@ -16,6 +16,14 @@ export interface CertificateInput {
   expiry_date?: string | null
 }
 
+export interface EmergencyContactInput {
+  name: string
+  phone?: string | null
+  relationship?: string | null
+  is_primary?: boolean
+  notes?: string | null
+}
+
 export interface SevadarUpdate {
   first_name?: string | null
   last_name?: string | null
@@ -37,6 +45,7 @@ export interface SevadarUpdate {
   skill_ids?: string[]
   language_ids?: string[]
   certificates?: CertificateInput[]
+  emergency_contacts?: EmergencyContactInput[]
 }
 
 /** A catalog entry — used for skills, languages, and certificate types. */
@@ -69,6 +78,7 @@ export interface SevadarRegister {
   skill_ids?: string[]
   language_ids?: string[]
   certificates?: CertificateInput[]
+  emergency_contacts?: EmergencyContactInput[]
 }
 
 export function useRegisterSevadar() {
