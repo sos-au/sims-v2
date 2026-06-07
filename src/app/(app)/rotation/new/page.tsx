@@ -119,7 +119,7 @@ export default function NewRotationPage() {
     start.mutate(undefined, {
       onSuccess: (c) => {
         toast.success('Rotation started')
-        router.push(`/rotation?cycle=${c.id}`)
+        router.push(`/rotation/${c.id}`)
       },
       onError: (e) => toast.error(errMsg(e, 'Could not start rotation')),
     })

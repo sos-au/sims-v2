@@ -1,0 +1,205 @@
+'use client'
+
+/**
+ * Rotation board — the planner for ONE cycle (reached from the /rotation index).
+ * Kanban / Table / Split layouts; moving a card optimistically updates the
+ * summary; clicking a card opens the feedback Dialog (no drawers).
+ */
+import * as React from 'react'
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import { Icon } from '@/components/icon'
+import { useCentre } from '@/components/centre-context'
+import { useRotationCycle, useProposals, useConfirmCycle } from '@/lib/rotation-api'
+import { useAreaNames } from '@/lib/areas-api'
+import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
+import { Kanban, TableView, SplitView } from '@/components/rotation/board'
+import { FeedbackPanel } from '@/components/rotation/feedback-dialog'
+import { GenerateModal } from '@/components/rotation/generate-modal'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { toast } from 'sonner'
+import type { RotationProposal } from '@/lib/api-types'
+
+type Layout = 'kanban' | 'table' | 'split'
+
+export default function RotationBoardPage() {
+  const params = useParams<{ cycleId: string }>()
+  const cycleId = params.cycleId
+  const { centre } = useCentre()
+  const { data: cycle, isLoading: cycleLoading } = useRotationCycle(cycleId)
+  const { data: proposals = [], isLoading: propsLoading } = useProposals(cycleId)
+  const areaNames = useAreaNames('Satsang')
+  const confirmCycle = useConfirmCycle(cycleId)
+
+  const [layout, setLayout] = React.useState<Layout>('kanban')
+  const [area, setArea] = React.useState('All areas')
+  const [openId, setOpenId] = React.useState<string | null>(null)
+  const [genOpen, setGenOpen] = React.useState(false)
+
+  const areas = ['All areas', ...areaNames]
+
+  const view = React.useMemo(
+    () =>
+      proposals.filter(
+        (p) =>
+          area === 'All areas' ||
+          p.proposed_area?.area === area ||
+          p.current_area?.area === area,
+      ),
+    [proposals, area],
+  )
+
+  const finalised = proposals.filter((p) => p.status === 'CONFIRMED').length
+  const total = proposals.length
+  const stats = React.useMemo(() => computeStats(proposals), [proposals])
+  const allFinalised = total > 0 && finalised === total
+
+  const openProposal: RotationProposal | null = openId
+    ? proposals.find((p) => p.id === openId) ?? null
+    : null
+
+  const handleConfirm = () => {
+    confirmCycle.mutate(undefined, {
+      onSuccess: () => toast.success('Rotation cycle confirmed'),
+      onError: (e: unknown) => {
+        const msg =
+          (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+          'Could not confirm cycle'
+        toast.error(msg)
+      },
+    })
+  }
+
+  const back = (
+    <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
+      <Link className="btn btn-ghost btn-sm" href="/rotation">
+        <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> All rotations
+      </Link>
+    </div>
+  )
+
+  if (cycleLoading) {
+    return (
+      <div className="page page-wide fade-in">
+        {back}
+        <div className="empty card card-pad" style={{ padding: '70px 30px' }}>
+          <span className="faint">Loading rotation…</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (!cycle) {
+    return (
+      <div className="page page-wide fade-in">
+        {back}
+        <div className="empty card card-pad" style={{ padding: '70px 30px' }}>
+          <h1 className="title" style={{ marginBottom: 8 }}>Rotation not found</h1>
+          <p className="subtitle" style={{ margin: '0 auto' }}>
+            This rotation cycle no longer exists.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="page page-wide fade-in" style={{ paddingBottom: 40 }}>
+      {back}
+      {/* header */}
+      <div className="page-head" style={{ marginBottom: 18 }}>
+        <div>
+          <div className="eyebrow">
+            {centre?.name} · Rotation cycle {cycle.id.slice(0, 8)}
+          </div>
+          <h1 className="title">{cycle.name}</h1>
+          <p className="subtitle">
+            {cycle.status} · opened {fmtDate(cycle.opens_at)} · closes {fmtDate(cycle.target_close_at)}.
+          </p>
+        </div>
+        <div className="row" style={{ gap: 10 }}>
+          <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
+            <Icon name="download" /> Feedback forms
+          </button>
+          <button
+            className="btn btn-primary"
+            disabled={!allFinalised || confirmCycle.isPending}
+            onClick={handleConfirm}
+          >
+            <Icon name="check" /> Confirm rotation
+          </button>
+        </div>
+      </div>
+
+      {/* summary bar */}
+      <SummaryBar stats={stats} finalised={finalised} total={total} />
+
+      {/* toolbar */}
+      <div
+        className="row"
+        style={{ justifyContent: 'space-between', margin: '20px 0 14px', flexWrap: 'wrap', gap: 12 }}
+      >
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {areas.map((a) => (
+            <button key={a} onClick={() => setArea(a)} className={'chip' + (area === a ? ' on' : '')}>
+              {a}
+            </button>
+          ))}
+        </div>
+        <div className="seg">
+          {(
+            [
+              ['kanban', 'grid', 'Board'],
+              ['table', 'list', 'Table'],
+              ['split', 'split', 'Split'],
+            ] as const
+          ).map(([k, ic, lbl]) => (
+            <button key={k} className={layout === k ? 'on' : ''} onClick={() => setLayout(k)}>
+              <span className="row" style={{ gap: 6 }}>
+                <Icon name={ic} style={{ width: 14, height: 14 }} />
+                {lbl}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {propsLoading && (
+        <div className="empty card card-pad" style={{ padding: '50px 30px' }}>
+          <span className="faint">Loading {cycle.total_proposals} proposals…</span>
+        </div>
+      )}
+
+      {!propsLoading && layout === 'kanban' && (
+        <Kanban proposals={view} cycleId={cycleId} onOpen={(p) => setOpenId(p.id)} />
+      )}
+      {!propsLoading && layout === 'table' && (
+        <TableView proposals={view} cycleId={cycleId} onOpen={(p) => setOpenId(p.id)} />
+      )}
+      {!propsLoading && layout === 'split' && (
+        <SplitView
+          proposals={view}
+          cycleId={cycleId}
+          onOpen={(p) => setOpenId(p.id)}
+          areaNames={areaNames}
+        />
+      )}
+
+      {/* feedback dialog (replaces the prototype's drawer) */}
+      <Dialog open={!!openId} onOpenChange={(v) => !v && setOpenId(null)}>
+        <DialogContent showCloseButton={false} className="p-0 sm:max-w-[560px] overflow-hidden gap-0">
+          {openProposal && (
+            <FeedbackPanel p={openProposal} cycleId={cycleId} onClose={() => setOpenId(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <GenerateModal open={genOpen} onOpenChange={setGenOpen} areas={areaNames} />
+    </div>
+  )
+}
+
+function fmtDate(d: string | null): string {
+  if (!d) return '—'
+  return new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+}
