@@ -398,6 +398,7 @@ export interface SevadarCount {
   sevadar_id: string
   name: string
   sessions: number
+  months: Record<string, number> // 'YYYY-MM' -> sessions that month
 }
 export interface AttendanceDashboard {
   total_sessions: number

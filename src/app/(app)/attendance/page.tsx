@@ -9,7 +9,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useCentre } from '@/components/centre-context'
 import { useAttendanceDashboard } from '@/lib/attendance-api'
-import type { MonthCount } from '@/lib/api-types'
+import type { MonthCount, SevadarCount } from '@/lib/api-types'
 
 type Preset = 'month' | '12m' | 'year' | 'all' | 'custom'
 
@@ -130,17 +130,8 @@ export default function AttendanceDashboardPage() {
         )}
       </div>
 
-      {/* top sevadars */}
-      <Breakdown
-        title="Top sevadars"
-        total={total}
-        rows={sevadars.map((s) => ({
-          key: s.sevadar_id,
-          label: s.name,
-          value: s.sessions,
-          href: `/sevadars/${s.sevadar_id}`,
-        }))}
-      />
+      {/* sevadars, broken down by month */}
+      <SevadarMonthTable sevadars={sevadars} months={months} />
     </div>
   )
 }
@@ -193,49 +184,59 @@ function MonthBars({ data }: { data: MonthCount[] }) {
   )
 }
 
-interface Row {
-  key: string
-  label: string
-  value: number
-  href?: string
-}
-
-function Breakdown({ title, rows, total }: { title: string; rows: Row[]; total: number }) {
-  const max = Math.max(1, ...rows.map((r) => r.value))
+function SevadarMonthTable({ sevadars, months }: { sevadars: SevadarCount[]; months: MonthCount[] }) {
+  const cell: React.CSSProperties = { padding: '7px 10px', fontSize: 12.5, whiteSpace: 'nowrap' }
+  const num: React.CSSProperties = {
+    ...cell,
+    textAlign: 'center',
+    color: 'var(--ink-soft)',
+    fontVariantNumeric: 'tabular-nums',
+  }
   return (
     <div className="card card-pad">
       <h2 className="sec" style={{ fontSize: 14, marginBottom: 12 }}>
-        {title}
+        Sevadars
       </h2>
-      {rows.length === 0 ? (
+      {sevadars.length === 0 ? (
         <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-          No data for this period.
+          No attendance in this period.
         </p>
       ) : (
-        <div className="col" style={{ gap: 10 }}>
-          {rows.map((r) => {
-            const label = r.href ? (
-              <Link href={r.href} style={{ fontWeight: 600, color: 'var(--ink)' }}>
-                {r.label}
-              </Link>
-            ) : (
-              <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{r.label}</span>
-            )
-            return (
-              <div key={r.key}>
-                <div className="row" style={{ justifyContent: 'space-between', fontSize: 13, marginBottom: 3 }}>
-                  {label}
-                  <span className="faint tnum">
-                    {r.value.toLocaleString()}
-                    {total ? ` · ${Math.round((r.value / total) * 100)}%` : ''}
-                  </span>
-                </div>
-                <div style={{ height: 6, borderRadius: 4, background: 'var(--surface-2)', overflow: 'hidden' }}>
-                  <div style={{ width: `${(r.value / max) * 100}%`, height: '100%', background: 'var(--indigo)' }} />
-                </div>
-              </div>
-            )
-          })}
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 460 }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--line)' }}>
+                <th style={{ ...cell, textAlign: 'left', color: 'var(--ink-faint)', fontWeight: 700 }}>
+                  Sevadar
+                </th>
+                {months.map((m) => (
+                  <th key={m.month} style={{ ...num, fontWeight: 700, color: 'var(--ink-faint)' }}>
+                    {monthLabel(m.month)}
+                  </th>
+                ))}
+                <th style={{ ...num, fontWeight: 800, color: 'var(--ink)' }}>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sevadars.map((s) => (
+                <tr key={s.sevadar_id} style={{ borderBottom: '1px solid var(--line-soft)' }}>
+                  <td style={cell}>
+                    <Link href={`/sevadars/${s.sevadar_id}`} style={{ fontWeight: 600, color: 'var(--ink)' }}>
+                      {s.name}
+                    </Link>
+                  </td>
+                  {months.map((m) => (
+                    <td key={m.month} style={num}>
+                      {s.months[m.month] || ''}
+                    </td>
+                  ))}
+                  <td style={{ ...num, fontWeight: 800, color: 'var(--ink)' }}>
+                    {s.sessions.toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
