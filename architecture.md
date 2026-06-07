@@ -134,6 +134,8 @@ Permissions are stored in the database and evaluated at request time - no hard-c
 
 The platform ships with a set of default roles (National Admin, National Viewer, Centre Admin, Coordinator, Viewer) that cover common access patterns out of the box. These are described in detail in Section 5.
 
+> **Implementation reference.** The Phase 2 authorization build — the seeded role/permission matrix, the per-route permission gates, centre-level row isolation, Clerk-webhook provisioning, and the role-assignment admin UI — is documented in **[authorization.md](authorization.md)**, with a manual verification procedure in **[authorization-smoke-checklist.md](authorization-smoke-checklist.md)**. Route-level and resource-level (per-centre) enforcement are live today; field-level masking and admin-UI custom-role creation remain future work.
+
 #### Custom Roles
 
 Administrators can create fully custom roles directly from the admin interface without any code changes or redeployment. When creating a custom role, an administrator selects:
