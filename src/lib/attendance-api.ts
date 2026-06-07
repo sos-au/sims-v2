@@ -12,6 +12,7 @@ import type {
   AttendanceDashboard,
   AttendanceListResponse,
   AttendanceRecord,
+  AttendanceTodayStatus,
 } from '@/lib/api-types'
 
 export function useAttendance(
@@ -42,7 +43,42 @@ export function useRecordAttendance(sevadarId: string) {
       )
       return data
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', sevadarId] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['attendance', sevadarId] })
+      qc.invalidateQueries({ queryKey: ['attendance-today', sevadarId] })
+    },
+  })
+}
+
+/** Today's check-in state for the check-in/out button. */
+export function useAttendanceToday(sevadarId: string | undefined) {
+  return useQuery({
+    queryKey: ['attendance-today', sevadarId],
+    enabled: !!sevadarId,
+    queryFn: async () => {
+      const { data } = await api.get<AttendanceTodayStatus>(
+        `/api/v1/sevadars/${sevadarId}/attendance/today`,
+      )
+      return data
+    },
+  })
+}
+
+/** Close today's open check-in (sets end_time). */
+export function useCheckoutAttendance(sevadarId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<AttendanceRecord>(
+        `/api/v1/sevadars/${sevadarId}/attendance/checkout`,
+        {},
+      )
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['attendance', sevadarId] })
+      qc.invalidateQueries({ queryKey: ['attendance-today', sevadarId] })
+    },
   })
 }
 

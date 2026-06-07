@@ -376,6 +376,14 @@ export interface AttendanceCreate {
   seva_area_id?: string | null
 }
 
+export type AttendanceStatus = 'NONE' | 'CHECKED_IN' | 'CHECKED_OUT'
+export interface AttendanceTodayStatus {
+  status: AttendanceStatus
+  attendance_id: string | null
+  start_time: string | null
+  end_time: string | null
+}
+
 // ---- Attendance dashboard (aggregated) ----
 export interface MonthCount {
   month: string // 'YYYY-MM'

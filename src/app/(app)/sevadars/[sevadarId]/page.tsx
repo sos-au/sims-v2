@@ -15,7 +15,12 @@ import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { useSevadar } from '@/lib/people-api'
 import { useSevaList } from '@/lib/seva-api'
-import { useAttendance, useRecordAttendance } from '@/lib/attendance-api'
+import {
+  useAttendance,
+  useAttendanceToday,
+  useCheckoutAttendance,
+  useRecordAttendance,
+} from '@/lib/attendance-api'
 import { SevaDialog } from '@/components/sevadars/seva-dialog'
 import { FinishSevaDialog } from '@/components/sevadars/finish-seva-dialog'
 import type { AttendanceRecord, CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaRecord } from '@/lib/api-types'
@@ -36,11 +41,69 @@ function statusBadge(s: string) {
   return <Badge kind="gray" dot="var(--ink-faint)">{label}</Badge>
 }
 
+/**
+ * Check-in / check-out button. Reads today's state: not yet in -> "Check in
+ * now"; checked in (open) -> "Check out"; already checked out today -> disabled
+ * ("Checked in today") — one session per day.
+ */
+function CheckInButton({ sevadarId }: { sevadarId: string }) {
+  const { data: today } = useAttendanceToday(sevadarId)
+  const checkIn = useRecordAttendance(sevadarId)
+  const checkout = useCheckoutAttendance(sevadarId)
+  const status = today?.status ?? 'NONE'
+  const busy = checkIn.isPending || checkout.isPending
+  const checkedOut = status === 'CHECKED_OUT'
+
+  const act = () => {
+    if (status === 'NONE')
+      checkIn.mutate(
+        { source: 'MANUAL' },
+        {
+          onSuccess: () => toast.success('Checked in'),
+          onError: (e: unknown) =>
+            toast.error(
+              (e as { response?: { status?: number } })?.response?.status === 409
+                ? 'Already checked in today'
+                : 'Could not check in',
+            ),
+        },
+      )
+    else if (status === 'CHECKED_IN')
+      checkout.mutate(undefined, {
+        onSuccess: () => toast.success('Checked out'),
+        onError: () => toast.error('Could not check out'),
+      })
+  }
+
+  const label = busy
+    ? 'Saving…'
+    : status === 'CHECKED_IN'
+      ? 'Check out'
+      : checkedOut
+        ? 'Checked in today'
+        : 'Check in now'
+  const bg = checkedOut
+    ? 'oklch(0.5 0.02 274)'
+    : status === 'CHECKED_IN'
+      ? 'oklch(0.58 0.14 55)'
+      : 'oklch(0.5 0.13 155)'
+
+  return (
+    <button
+      className="btn btn-sm"
+      onClick={act}
+      disabled={busy || checkedOut}
+      style={{ color: 'white', background: bg, opacity: checkedOut ? 0.75 : 1 }}
+    >
+      <Icon name={status === 'CHECKED_IN' ? 'clock' : 'check'} style={{ width: 15, height: 15 }} /> {label}
+    </button>
+  )
+}
+
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>()
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId)
   const [tab, setTab] = React.useState<Tab>('Overview')
-  const checkIn = useRecordAttendance(params.sevadarId)
 
   if (!s) {
     return (
@@ -64,14 +127,6 @@ export default function SevadarProfilePage() {
   const since = s.seva_continuous_start_date
     ? new Date(s.seva_continuous_start_date).getFullYear()
     : null
-  const recordCheckIn = () =>
-    checkIn.mutate(
-      { source: 'MANUAL' },
-      {
-        onSuccess: () => toast.success('Attendance recorded'),
-        onError: () => toast.error('Could not record attendance'),
-      },
-    )
 
   return (
     <div className="page page-wide fade-in">
@@ -121,15 +176,7 @@ export default function SevadarProfilePage() {
               <div className="row" style={{ gap: 8, marginTop: 14 }}>{statusBadge(s.status)}</div>
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button
-                className="btn btn-sm"
-                onClick={recordCheckIn}
-                disabled={checkIn.isPending}
-                style={{ color: 'white', background: 'oklch(0.5 0.13 155)' }}
-              >
-                <Icon name="check" style={{ width: 15, height: 15 }} />{' '}
-                {checkIn.isPending ? 'Recording…' : 'Check in now'}
-              </button>
+              <CheckInButton sevadarId={s.id} />
               <Link
                 className="btn btn-sm"
                 href={`/sevadars/${s.id}/edit`}
@@ -782,28 +829,11 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
  */
 function Attendance({ sevadarId }: { sevadarId: string }) {
   const { data, isLoading } = useAttendance(sevadarId, { limit: 100 })
-  const record = useRecordAttendance(sevadarId)
   const summary = data?.summary
   const items = data?.items ?? []
 
-  const checkIn = () =>
-    record.mutate(
-      { source: 'MANUAL' },
-      {
-        onSuccess: () => toast.success('Attendance recorded'),
-        onError: () => toast.error('Could not record attendance'),
-      },
-    )
-
-  const action = (
-    <button className="btn btn-primary btn-sm" onClick={checkIn} disabled={record.isPending}>
-      <Icon name="check" style={{ width: 15, height: 15 }} />{' '}
-      {record.isPending ? 'Recording…' : 'Check in now'}
-    </button>
-  )
-
   return (
-    <Section title="Attendance" action={action}>
+    <Section title="Attendance" action={<CheckInButton sevadarId={sevadarId} />}>
       <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
         <AttStat label="Total sessions" value={(summary?.total_sessions ?? 0).toLocaleString()} />
         <AttStat label="This year" value={summary?.sessions_this_year ?? 0} />
