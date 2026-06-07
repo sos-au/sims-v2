@@ -124,6 +124,15 @@ export default function MemberProfilePage() {
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
+              {!m.is_sevadar && (
+                <Link
+                  className="btn btn-sm"
+                  href={`/sevadars/new?member_id=${m.id}`}
+                  style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                >
+                  <Icon name="people" style={{ width: 15, height: 15 }} /> Create sevadar
+                </Link>
+              )}
               {m.is_sevadar && m.sevadar_id && (
                 <Link
                   className="btn btn-sm"

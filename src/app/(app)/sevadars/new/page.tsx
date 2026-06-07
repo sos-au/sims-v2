@@ -14,7 +14,7 @@
  */
 import * as React from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
@@ -24,6 +24,7 @@ import {
   useCertTypeCatalog,
   type SevadarRegister,
 } from '@/lib/people-api'
+import { useMember } from '@/lib/sangat-api'
 
 const inputStyle: React.CSSProperties = {
   border: '1px solid var(--line-strong)',
@@ -128,6 +129,15 @@ export default function AddSevadarPage() {
   const { data: skillCatalog = [] } = useSkillCatalog()
   const { data: certCatalog = [] } = useCertTypeCatalog()
 
+  // "Create sevadar" launched from a member profile pre-fills from that member
+  // and links the new sevadar to them (no duplicate member).
+  const searchParams = useSearchParams()
+  const memberId = searchParams.get('member_id')
+  const { data: prefill } = useMember(memberId ?? undefined)
+  const prefillName = prefill
+    ? [prefill.first_name, prefill.last_name].filter(Boolean).join(' ')
+    : ''
+
   const [form, setForm] = React.useState<SevadarRegister>({
     centre_id: '',
     first_name: '',
@@ -150,6 +160,26 @@ export default function AddSevadarPage() {
   const [skillIds, setSkillIds] = React.useState<string[]>([])
   const [days, setDays] = React.useState<string[]>([])
   const [certs, setCerts] = React.useState<CertRow[]>([])
+  const [seeded, setSeeded] = React.useState(false)
+
+  // Seed personal fields from the member once it loads (existing-member mode).
+  React.useEffect(() => {
+    if (prefill && !seeded) {
+      setForm((f) => ({
+        ...f,
+        first_name: prefill.first_name ?? '',
+        last_name: prefill.last_name ?? '',
+        gender: prefill.gender ?? 'U',
+        mobile: prefill.mobile ?? '',
+        alt_phone: prefill.alt_phone ?? '',
+        email: prefill.email ?? '',
+        suburb: prefill.suburb ?? '',
+        birth_year: prefill.birth_year ?? null,
+        current_occupation: prefill.current_occupation ?? '',
+      }))
+      setSeeded(true)
+    }
+  }, [prefill, seeded])
 
   const set = (k: keyof SevadarRegister, v: string | number | boolean | null) =>
     setForm((f) => ({ ...f, [k]: v }))
@@ -174,6 +204,7 @@ export default function AddSevadarPage() {
     if (!(form.first_name ?? '').trim()) return toast.error('First name is required')
     const payload: SevadarRegister = {
       ...form,
+      member_id: memberId ?? undefined,
       centre_id: centreId,
       availability: days,
       skill_ids: skillIds,
@@ -197,16 +228,26 @@ export default function AddSevadarPage() {
   return (
     <div className="page fade-in">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
-        <Link className="btn btn-ghost btn-sm" href="/sevadars">
-          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> All sevadars
+        <Link
+          className="btn btn-ghost btn-sm"
+          href={memberId ? `/sangat/${memberId}` : '/sevadars'}
+        >
+          <Icon name="chevLeft" style={{ width: 15, height: 15 }} />{' '}
+          {memberId ? 'Back to member' : 'All sevadars'}
         </Link>
       </div>
 
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? '…'} Centre</div>
-          <h1 className="title">Add sevadar</h1>
-          <p className="subtitle">Creates a new sangat member and registers them as a sevadar.</p>
+          <h1 className="title">
+            {memberId && prefillName ? `Register ${prefillName} as a sevadar` : 'Add sevadar'}
+          </h1>
+          <p className="subtitle">
+            {memberId
+              ? 'This existing member’s details are pre-filled — complete the sevadar details below.'
+              : 'Creates a new sangat member and registers them as a sevadar.'}
+          </p>
         </div>
       </div>
 

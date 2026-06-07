@@ -45,6 +45,8 @@ export interface CatalogItem {
 }
 
 export interface SevadarRegister {
+  /** When set, create the sevadar for this EXISTING member instead of a new one. */
+  member_id?: string | null
   centre_id: string
   first_name: string
   last_name?: string | null
