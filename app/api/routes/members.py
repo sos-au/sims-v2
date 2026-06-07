@@ -47,7 +47,7 @@ class MemberListItem(SQLModel):
     sevadar_id: Optional[str] = None
     seva_area: Optional[str] = None       # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
-    family_label: Optional[str] = None   # "<LastName> family" or suburb fallback
+    family_label: Optional[str] = None   # the family's UUID (its identity)
     age: Optional[int] = None            # current year - member.birth_year
 
 
@@ -236,15 +236,6 @@ def _get_exclude_et_ids(db) -> set[str]:
         text("SELECT id FROM event_type WHERE code IN ('MASTR')")
     ).all()
     return {r[0] for r in rows}
-
-
-def _family_label(last_name: Optional[str], suburb: Optional[str]) -> Optional[str]:
-    """Produce a readable family label."""
-    if last_name:
-        return f"{last_name} family"
-    if suburb:
-        return suburb
-    return None
 
 
 # --- Waitlist tick-box helpers --------------------------------------------
@@ -470,7 +461,7 @@ def list_members(
         fam_data = member_family.get(mid)
         family_id = fam_data[0] if fam_data else None
         fam_suburb = fam_data[1] if fam_data else None
-        family_label = _family_label(last_name, fam_suburb) if family_id else None
+        family_label = family_id  # family identity is its UUID, not a surname
 
         items.append(
             MemberListItem(
@@ -575,7 +566,7 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
     if fam_row:
         family_id = fam_row[0]
         fam_suburb = fam_row[1]
-        family_label = _family_label(last_name, fam_suburb)
+        family_label = family_id  # family identity is its UUID, not a surname
 
         # Household = other members in the same family
         hh_rows = db.execute(
@@ -834,6 +825,91 @@ def update_member(
 
     db.commit()
 
+    return _build_member_detail(db, member_id)
+
+
+# ---------------------------------------------------------------------------
+# POST /members/{id}/family  — assign to an existing family or mint a new one
+# ---------------------------------------------------------------------------
+
+
+class FamilyAssign(SQLModel):
+    """Assign a member to a family. ``family_id`` omitted/null mints a new
+    (UUID) family scoped to the member's centre and adds them to it."""
+
+    family_id: Optional[str] = None
+
+
+@router.post(
+    "/{member_id}/family",
+    response_model=MemberDetail,
+    dependencies=[Depends(require_permission("member.write"))],
+)
+def assign_family(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    member_id: str,
+    body: FamilyAssign,
+) -> MemberDetail:
+    """Put the member in a family — an existing one (``family_id``) or a fresh
+    UUID family (no ``family_id``). A member belongs to at most one family
+    (UNIQUE on family_member.member_id), so this replaces any current membership.
+    """
+    row = db.execute(
+        text("SELECT id, centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    member_centre_id = row[1]
+
+    family_id = body.family_id
+    if family_id:
+        fam = db.execute(
+            text("SELECT id FROM family WHERE id = :fid"), {"fid": family_id}
+        ).first()
+        if fam is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    else:
+        # Mint a fresh UUID family, scoped to the member's centre + suburb.
+        sub = db.execute(
+            text(
+                "SELECT suburb FROM member_address "
+                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+            ),
+            {"mid": member_id},
+        ).first()
+        family_id = str(uuid.uuid4())
+        db.execute(
+            text(
+                "INSERT INTO family "
+                "(id, centre_id, suburb, created_by, created_at, updated_by, updated_at) "
+                "VALUES (:id, :cid, :suburb, :uid, NOW(), :uid, NOW())"
+            ),
+            {
+                "id": family_id,
+                "cid": member_centre_id,
+                "suburb": sub[0] if sub else None,
+                "uid": current_user.id,
+            },
+        )
+
+    # Replace any existing membership (UNIQUE on member_id).
+    db.execute(text("DELETE FROM family_member WHERE member_id = :mid"), {"mid": member_id})
+    db.execute(
+        text(
+            "INSERT INTO family_member "
+            "(id, family_id, member_id, created_by, created_at, updated_by, updated_at) "
+            "VALUES (:id, :fid, :mid, :uid, NOW(), :uid, NOW())"
+        ),
+        {
+            "id": str(uuid.uuid4()),
+            "fid": family_id,
+            "mid": member_id,
+            "uid": current_user.id,
+        },
+    )
+    db.commit()
     return _build_member_detail(db, member_id)
 
 
