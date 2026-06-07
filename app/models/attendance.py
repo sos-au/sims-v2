@@ -85,6 +85,15 @@ class AttendanceCreate(SQLModel):
     seva_area_id: Optional[str] = None
 
 
+class AttendanceTodayStatus(SQLModel):
+    """Today's check-in state for a sevadar — drives the check-in/out button."""
+
+    status: str  # NONE | CHECKED_IN | CHECKED_OUT
+    attendance_id: Optional[str] = None
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
+
+
 # ---- Dashboard (aggregated attendance) ----
 
 

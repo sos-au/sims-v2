@@ -31,6 +31,7 @@ from app.models.attendance import (
     AttendanceListResponse,
     AttendanceRecord,
     AttendanceSummary,
+    AttendanceTodayStatus,
     MonthCount,
     SevadarAttendance,
     SevadarCount,
@@ -171,6 +172,18 @@ def record_attendance(
     # Record the wall-clock time at the sevadar's centre (naive, centre-local),
     # not UTC — attendance times are shown as-is and must match the local clock.
     start_time = body.start_time or datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+
+    # One check-in per sevadar per day — they check out to close it, not re-check-in.
+    dup = db.execute(
+        text(
+            "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid "
+            "AND deleted_at IS NULL AND DATE(start_time) = :d LIMIT 1"
+        ),
+        {"sid": sevadar_id, "d": start_time.date()},
+    ).first()
+    if dup:
+        raise HTTPException(status_code=409, detail="Already checked in for this day")
+
     att = SevadarAttendance(
         sevadar_id=sevadar_id,
         seva_area_id=body.seva_area_id,
@@ -198,6 +211,78 @@ def record_attendance(
         {"id": att_id},
     ).first()
     return _record(row)
+
+
+@router.get(
+    "/{sevadar_id}/attendance/today",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def attendance_today(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> AttendanceTodayStatus:
+    """Today's check-in state (centre-local): NONE / CHECKED_IN / CHECKED_OUT."""
+    centre = _sevadar_centre_id(db, sevadar_id)
+    if centre is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    assert_centre_access(access, centre)
+    today = datetime.now(_centre_tz(db, centre)).date()
+    row = db.execute(
+        text(
+            "SELECT id, start_time, end_time FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND DATE(start_time) = :d "
+            "ORDER BY start_time DESC LIMIT 1"
+        ),
+        {"sid": sevadar_id, "d": today},
+    ).first()
+    if row is None:
+        return AttendanceTodayStatus(status="NONE")
+    if row.end_time is None:
+        return AttendanceTodayStatus(status="CHECKED_IN", attendance_id=row.id, start_time=row.start_time)
+    return AttendanceTodayStatus(
+        status="CHECKED_OUT", attendance_id=row.id, start_time=row.start_time, end_time=row.end_time
+    )
+
+
+@router.post(
+    "/{sevadar_id}/attendance/checkout",
+    dependencies=[Depends(require_permission("attendance.write"))],
+)
+def checkout_attendance(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> AttendanceRecord:
+    """Close today's open check-in by stamping its end_time (centre-local now)."""
+    centre = _sevadar_centre_id(db, sevadar_id)
+    if centre is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    assert_centre_access(access, centre)
+    now = datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+    row = db.execute(
+        text(
+            "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid AND deleted_at IS NULL "
+            "AND DATE(start_time) = :d AND end_time IS NULL ORDER BY start_time DESC LIMIT 1"
+        ),
+        {"sid": sevadar_id, "d": now.date()},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=409, detail="No open check-in for today")
+    db.execute(
+        text(
+            "UPDATE sevadar_attendance SET end_time = :now, updated_at = NOW(), updated_by = :uid "
+            "WHERE id = :id"
+        ),
+        {"now": now, "uid": current_user.id, "id": row.id},
+    )
+    db.commit()
+    out = db.execute(
+        text(
+            "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source, "
+            "area.name AS area_name, TIMESTAMPDIFF(MINUTE, a.start_time, a.end_time) AS dur "
+            "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
+            "WHERE a.id = :id"
+        ),
+        {"id": row.id},
+    ).first()
+    return _record(out)
 
 
 # ---------------------------------------------------------------------------
