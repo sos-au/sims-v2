@@ -5,6 +5,9 @@ verifies every inbound Bearer token.  The ``sub`` claim becomes the
 ``clerk_user_id`` used to load the User row.
 """
 
+import base64
+import hashlib
+import hmac
 import time
 from typing import Any
 
@@ -76,3 +79,43 @@ def verify_clerk_token(token: str) -> dict[str, Any]:
         options={"verify_aud": False},  # Clerk tokens have no audience by default
     )
     return claims
+
+
+# ---------------------------------------------------------------------------
+# Clerk / Svix webhook signature verification
+# ---------------------------------------------------------------------------
+
+
+def verify_clerk_webhook(
+    secret: str,
+    payload: bytes,
+    svix_id: str,
+    svix_timestamp: str,
+    svix_signature: str,
+) -> bool:
+    """Verify a Clerk (Svix) webhook signature.
+
+    Svix signs ``"{id}.{timestamp}.{body}"`` with HMAC-SHA256 using the
+    base64-decoded portion of the ``whsec_...`` secret, and sends one or more
+    space-separated ``v1,<base64sig>`` entries in the ``svix-signature`` header.
+    Returns True iff any provided signature matches.
+    """
+    if not (secret and svix_id and svix_timestamp and svix_signature):
+        return False
+
+    key_b64 = secret.split("_", 1)[1] if secret.startswith("whsec_") else secret
+    try:
+        key = base64.b64decode(key_b64)
+    except (ValueError, base64.binascii.Error):
+        return False
+
+    signed_content = f"{svix_id}.{svix_timestamp}.".encode() + payload
+    expected = base64.b64encode(
+        hmac.new(key, signed_content, hashlib.sha256).digest()
+    ).decode()
+
+    for part in svix_signature.split():
+        _, _, sig = part.partition(",")
+        if sig and hmac.compare_digest(expected, sig):
+            return True
+    return False

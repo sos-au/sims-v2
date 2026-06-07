@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # Clerk
     CLERK_SECRET_KEY: str = ""
     CLERK_JWKS_URL: str = "https://api.clerk.dev/v1/jwks"
+    # Svix signing secret for the Clerk webhook (POST /users/sync). Format
+    # "whsec_<base64>". When unset, the webhook is only accepted in development.
+    CLERK_WEBHOOK_SECRET: str = ""
 
     # App
     APP_ENV: str = "development"
