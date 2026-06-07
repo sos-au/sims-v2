@@ -7,7 +7,12 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
-import type { AttendanceCreate, AttendanceListResponse, AttendanceRecord } from '@/lib/api-types'
+import type {
+  AttendanceCreate,
+  AttendanceDashboard,
+  AttendanceListResponse,
+  AttendanceRecord,
+} from '@/lib/api-types'
 
 export function useAttendance(
   sevadarId: string | undefined,
@@ -38,5 +43,40 @@ export function useRecordAttendance(sevadarId: string) {
       return data
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', sevadarId] }),
+  })
+}
+
+export interface DashboardParams {
+  centreId: string | null
+  from?: string | null
+  to?: string | null
+  sevaAreaId?: string | null
+  sevadarId?: string | null
+}
+
+export function useAttendanceDashboard(p: DashboardParams) {
+  return useQuery({
+    queryKey: [
+      'attendance-dashboard',
+      p.centreId,
+      p.from ?? '',
+      p.to ?? '',
+      p.sevaAreaId ?? '',
+      p.sevadarId ?? '',
+    ],
+    enabled: !!p.centreId,
+    placeholderData: (prev) => prev, // keep prior view while refetching
+    queryFn: async () => {
+      const { data } = await api.get<AttendanceDashboard>('/api/v1/attendance/dashboard', {
+        params: {
+          centre_id: p.centreId,
+          ...(p.from ? { from: p.from } : {}),
+          ...(p.to ? { to: p.to } : {}),
+          ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
+          ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
+        },
+      })
+      return data
+    },
   })
 }

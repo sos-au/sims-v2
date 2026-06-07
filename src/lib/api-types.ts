@@ -375,3 +375,28 @@ export interface AttendanceCreate {
   source?: AttendanceSource
   seva_area_id?: string | null
 }
+
+// ---- Attendance dashboard (aggregated) ----
+export interface MonthCount {
+  month: string // 'YYYY-MM'
+  sessions: number
+}
+export interface AreaCount {
+  seva_area_id: string | null
+  name: string // 'General' when no specific area
+  sessions: number
+}
+export interface SevadarCount {
+  sevadar_id: string
+  name: string
+  sessions: number
+}
+export interface AttendanceDashboard {
+  total_sessions: number
+  distinct_sevadars: number
+  period_from: string | null
+  period_to: string | null
+  by_month: MonthCount[]
+  by_area: AreaCount[]
+  by_sevadar: SevadarCount[]
+}
