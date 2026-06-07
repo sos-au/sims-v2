@@ -7,10 +7,11 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Badge } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
-import { useRotationCycles } from '@/lib/rotation-api'
+import { useRotationCycles, useDeleteCycle } from '@/lib/rotation-api'
 
 const statusKind: Record<string, 'ok' | 'warn' | 'indigo' | 'gray'> = {
   DRAFT: 'gray',
@@ -32,6 +33,15 @@ export default function RotationIndexPage() {
   const { centre, centreId } = useCentre()
   const router = useRouter()
   const { data: cycles = [], isLoading } = useRotationCycles(centreId)
+  const deleteCycle = useDeleteCycle()
+
+  const onDelete = (id: string, name: string, count: number) => {
+    if (!window.confirm(`Delete "${name}" and all ${count} proposals? This cannot be undone.`)) return
+    deleteCycle.mutate(id, {
+      onSuccess: () => toast.success('Rotation deleted'),
+      onError: () => toast.error('Could not delete rotation'),
+    })
+  }
 
   return (
     <div className="page page-wide fade-in">
@@ -75,7 +85,7 @@ export default function RotationIndexPage() {
                 <th style={{ width: 130 }}>Status</th>
                 <th style={{ width: 110, textAlign: 'center' }}>Sevadars</th>
                 <th>Breakdown</th>
-                <th style={{ width: 40 }}></th>
+                <th style={{ width: 80 }}></th>
               </tr>
             </thead>
             <tbody>
@@ -105,7 +115,22 @@ export default function RotationIndexPage() {
                     </span>
                   </td>
                   <td>
-                    <Icon name="chevRight" style={{ width: 17, height: 17, color: 'var(--ink-faint)' }} />
+                    <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        title="Delete rotation"
+                        aria-label="Delete rotation"
+                        disabled={deleteCycle.isPending}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onDelete(c.id, c.name, c.total_proposals)
+                        }}
+                        style={{ color: 'var(--discont)' }}
+                      >
+                        <Icon name="x" style={{ width: 15, height: 15 }} />
+                      </button>
+                      <Icon name="chevRight" style={{ width: 17, height: 17, color: 'var(--ink-faint)' }} />
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -7,10 +7,10 @@
  */
 import * as React from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
-import { useRotationCycle, useProposals, useConfirmCycle } from '@/lib/rotation-api'
+import { useRotationCycle, useProposals, useConfirmCycle, useDeleteCycle } from '@/lib/rotation-api'
 import { useAreaNames } from '@/lib/areas-api'
 import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
 import { Kanban, TableView, SplitView } from '@/components/rotation/board'
@@ -30,6 +30,8 @@ export default function RotationBoardPage() {
   const { data: proposals = [], isLoading: propsLoading } = useProposals(cycleId)
   const areaNames = useAreaNames('Satsang')
   const confirmCycle = useConfirmCycle(cycleId)
+  const deleteCycle = useDeleteCycle()
+  const router = useRouter()
 
   const [layout, setLayout] = React.useState<Layout>('kanban')
   const [area, setArea] = React.useState('All areas')
@@ -118,6 +120,28 @@ export default function RotationBoardPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
+          <button
+            className="btn btn-ghost"
+            disabled={deleteCycle.isPending}
+            style={{ color: 'var(--discont)' }}
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Delete "${cycle.name}" and all ${cycle.total_proposals} proposals? This cannot be undone.`,
+                )
+              ) {
+                deleteCycle.mutate(cycle.id, {
+                  onSuccess: () => {
+                    toast.success('Rotation deleted')
+                    router.push('/rotation')
+                  },
+                  onError: () => toast.error('Could not delete rotation'),
+                })
+              }
+            }}
+          >
+            <Icon name="x" /> Delete
+          </button>
           <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
             <Icon name="download" /> Feedback forms
           </button>

@@ -250,6 +250,18 @@ export function useStartCycle(cycleId: string) {
   })
 }
 
+/** Delete a cycle and all its proposals + lead feedback (hard delete). */
+export function useDeleteCycle() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (cycleId: string) => {
+      await api.delete(`/api/v1/rotation/cycles/${cycleId}`)
+      return cycleId
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rotation'] }),
+  })
+}
+
 function applyUpdate(p: RotationProposal, body: ProposalUpdate): RotationProposal {
   const next = { ...p }
   if (body.action !== undefined) next.action = body.action
