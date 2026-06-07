@@ -7,6 +7,7 @@
  */
 import * as React from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useCentre } from '@/components/centre-context'
 import { useAttendanceDashboard } from '@/lib/attendance-api'
 import type { MonthCount, SevadarCount } from '@/lib/api-types'
@@ -49,12 +50,32 @@ function monthLabel(m: string): string {
   return `${MONTHS[Number(mo) - 1] ?? mo} ${y.slice(2)}`
 }
 
+function urlParam(key: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback
+  return new URLSearchParams(window.location.search).get(key) ?? fallback
+}
+
 export default function AttendanceDashboardPage() {
+  const router = useRouter()
   const { centreId, centre } = useCentre()
-  const [preset, setPreset] = React.useState<Preset>('12m')
-  const [customFrom, setCustomFrom] = React.useState('')
-  const [customTo, setCustomTo] = React.useState('')
-  const [category, setCategory] = React.useState('')
+  const [preset, setPreset] = React.useState<Preset>(() => urlParam('preset', '12m') as Preset)
+  const [customFrom, setCustomFrom] = React.useState(() => urlParam('from', ''))
+  const [customTo, setCustomTo] = React.useState(() => urlParam('to', ''))
+  const [category, setCategory] = React.useState(() => urlParam('category', ''))
+
+  // Persist filters in the URL so leaving for a sevadar and coming back
+  // (browser Back) restores them instead of resetting to defaults.
+  React.useEffect(() => {
+    const p = new URLSearchParams()
+    if (preset !== '12m') p.set('preset', preset)
+    if (preset === 'custom') {
+      if (customFrom) p.set('from', customFrom)
+      if (customTo) p.set('to', customTo)
+    }
+    if (category) p.set('category', category)
+    const qs = p.toString()
+    router.replace(qs ? `/attendance?${qs}` : '/attendance', { scroll: false })
+  }, [preset, customFrom, customTo, category, router])
 
   const { from, to } = presetRange(preset, customFrom, customTo)
   const { data, isLoading } = useAttendanceDashboard({
