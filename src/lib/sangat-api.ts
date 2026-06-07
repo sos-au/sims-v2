@@ -14,6 +14,8 @@ export type MemberFilter = 'all' | 'sevadars' | 'non_sevadars'
 export interface MemberUpdate {
   first_name?: string | null
   last_name?: string | null
+  title?: string | null
+  middle_name?: string | null
   gender?: string | null
   mobile?: string | null
   alt_phone?: string | null
@@ -31,11 +33,14 @@ export interface MemberCreate {
   centre_id: string
   first_name: string
   last_name?: string | null
+  title?: string | null
+  middle_name?: string | null
   gender?: string | null
   mobile?: string | null
   alt_phone?: string | null
   email?: string | null
   suburb?: string | null
+  contact_preference?: string | null
   comments?: string | null
   birth_year?: number | null
   current_occupation?: string | null

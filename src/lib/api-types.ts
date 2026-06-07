@@ -209,6 +209,8 @@ export interface HouseholdMember {
 export interface MemberDetail extends MemberListItem {
   email: string | null
   alt_phone: string | null
+  title: string | null
+  middle_name: string | null
   contact_preference: string
   comments: string | null
   birth_year: number | null

@@ -58,12 +58,15 @@ export default function EditMemberPage() {
       setForm({
         first_name: m.first_name ?? '',
         last_name: m.last_name ?? '',
+        title: m.title ?? '',
+        middle_name: m.middle_name ?? '',
         gender: m.gender ?? 'U',
         mobile: m.mobile ?? '',
         alt_phone: m.alt_phone ?? '',
         email: m.email ?? '',
         suburb: m.suburb ?? '',
         status: m.status,
+        contact_preference: m.contact_preference ?? 'UNSPECIFIED',
         comments: m.comments ?? '',
         birth_year: m.birth_year ?? null,
         current_occupation: m.current_occupation ?? '',
@@ -114,8 +117,21 @@ export default function EditMemberPage() {
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Personal details</h2>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <Field label="Title">
+            <select style={inputStyle} value={form.title ?? ''} onChange={(e) => set('title', e.target.value || null)}>
+              <option value="">—</option>
+              <option value="Mr">Mr</option>
+              <option value="Mrs">Mrs</option>
+              <option value="Ms">Ms</option>
+              <option value="Dr">Dr</option>
+              <option value="Other">Other</option>
+            </select>
+          </Field>
           <Field label="First name">
             <input style={inputStyle} value={form.first_name ?? ''} onChange={(e) => set('first_name', e.target.value)} />
+          </Field>
+          <Field label="Middle name">
+            <input style={inputStyle} value={form.middle_name ?? ''} onChange={(e) => set('middle_name', e.target.value)} />
           </Field>
           <Field label="Last name">
             <input style={inputStyle} value={form.last_name ?? ''} onChange={(e) => set('last_name', e.target.value)} />
@@ -152,6 +168,17 @@ export default function EditMemberPage() {
               <option value="INACTIVE">Inactive</option>
               <option value="DECEASED">Deceased</option>
               <option value="MOVED">Moved</option>
+            </select>
+          </Field>
+          <Field label="Contact preference">
+            <select
+              style={inputStyle}
+              value={form.contact_preference ?? 'UNSPECIFIED'}
+              onChange={(e) => set('contact_preference', e.target.value)}
+            >
+              <option value="UNSPECIFIED">Not specified</option>
+              <option value="YES">Yes</option>
+              <option value="NO">No</option>
             </select>
           </Field>
           <Field label="Comments">
