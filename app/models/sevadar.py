@@ -91,6 +91,30 @@ class SevadarSkill(AuditBase, table=True):
 
 
 # ---------------------------------------------------------------------------
+# Language models (clean catalog + multi-select; replaces the legacy free-text)
+# ---------------------------------------------------------------------------
+
+
+class Language(AuditBase, table=True):
+    __tablename__ = "language"
+
+    code: str = Field(max_length=20, unique=True, index=True, nullable=False)
+    name: str = Field(max_length=100, nullable=False)
+    is_active: bool = Field(default=True, nullable=False)
+
+
+class SevadarLanguage(AuditBase, table=True):
+    __tablename__ = "sevadar_language"
+
+    sevadar_id: str = Field(
+        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
+    )
+    language_id: str = Field(
+        foreign_key="language.id", max_length=36, nullable=False, index=True
+    )
+
+
+# ---------------------------------------------------------------------------
 # Certificate models
 # ---------------------------------------------------------------------------
 

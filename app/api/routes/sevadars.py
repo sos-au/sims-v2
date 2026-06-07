@@ -117,6 +117,7 @@ class SevadarDetail(SQLModel):
     current_seva: Optional[SevaAreaSummary] = None
     availability: list[str] = []  # weekdays, e.g. ["WED", "SAT", "SUN"]
     skills: list[str] = []  # skill names, sorted
+    languages: list[str] = []  # language names, sorted
     certificates: list[CertItem] = []
     seva_history: list[SevaHistoryItem] = []
 
@@ -156,6 +157,7 @@ class SevadarUpdate(SQLModel):
     # sub-resources (replace-on-present)
     availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
     skill_ids: Optional[list[str]] = None
+    language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
 
 
@@ -192,6 +194,7 @@ class SevadarRegister(SQLModel):
     # sub-resources — inserted on create when provided
     availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
     skill_ids: Optional[list[str]] = None
+    language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
 
 
@@ -290,6 +293,20 @@ def _get_skills_for_sevadar(db, sevadar_id: str) -> list[str]:
             "JOIN skill sk ON sk.id = ss.skill_id "
             "WHERE ss.sevadar_id = :sid "
             "ORDER BY sk.name"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    return [r[0] for r in rows]
+
+
+def _get_languages_for_sevadar(db, sevadar_id: str) -> list[str]:
+    """Return sorted list of language names for the given sevadar."""
+    rows = db.execute(
+        text(
+            "SELECT l.name FROM sevadar_language sl "
+            "JOIN language l ON l.id = sl.language_id "
+            "WHERE sl.sevadar_id = :sid "
+            "ORDER BY l.name"
         ),
         {"sid": sevadar_id},
     ).all()
@@ -578,6 +595,15 @@ def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
     return [{"id": r[0], "name": r[1]} for r in rows]
 
 
+@router.get("/language-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
+def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+    """All active languages, for the edit-form picker."""
+    rows = db.execute(
+        text("SELECT id, name FROM language WHERE is_active = 1 ORDER BY name")
+    ).all()
+    return [{"id": r[0], "name": r[1]} for r in rows]
+
+
 @router.get("/cert-type-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
 def cert_type_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
     """All certificate types, for the edit-form picker."""
@@ -659,6 +685,7 @@ def get_sevadar(
     availability = [r[0] for r in avail_rows]
 
     skills = _get_skills_for_sevadar(db, sd.id)
+    languages = _get_languages_for_sevadar(db, sd.id)
     certificates = _get_certificates_for_sevadar(db, sd.id)
 
     return SevadarDetail(
@@ -691,6 +718,7 @@ def get_sevadar(
         current_seva=current_seva,
         availability=availability,
         skills=skills,
+        languages=languages,
         certificates=certificates,
         seva_history=_get_seva_history_for_sevadar(db, sd.id),
     )
@@ -794,6 +822,17 @@ def update_sevadar(
                     "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
                 ),
                 {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
+            )
+
+    if data.get("language_ids") is not None:
+        db.execute(text("DELETE FROM sevadar_language WHERE sevadar_id = :sid"), {"sid": sd.id})
+        for lid in data["language_ids"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "lid": lid},
             )
 
     if data.get("certificates") is not None:
@@ -953,6 +992,16 @@ def register_sevadar(
                 {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
             )
 
+    if body.language_ids:
+        for lid in body.language_ids:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "lid": lid},
+            )
+
     if body.certificates:
         for c in body.certificates:
             db.execute(
@@ -970,7 +1019,7 @@ def register_sevadar(
                 },
             )
 
-    if body.suburb or body.availability or body.skill_ids or body.certificates:
+    if body.suburb or body.availability or body.skill_ids or body.language_ids or body.certificates:
         db.commit()
 
     return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)
