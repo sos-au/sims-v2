@@ -338,3 +338,40 @@ export interface ProposalUpdate {
   comments?: string | null
   discontinuation_reason?: string | null
 }
+
+// ---- Attendance (linked to the sevadar, not a seva) ----
+export type AttendanceSource = 'MANUAL' | 'QR' | 'LEGACY'
+
+export interface AttendanceRecord {
+  id: string
+  sevadar_id: string
+  seva_area: string | null
+  scheduled_time: string | null
+  start_time: string | null
+  end_time: string | null
+  duration_minutes: number | null
+  source: AttendanceSource
+}
+
+export interface AttendanceSummary {
+  total_sessions: number
+  total_hours: number
+  last_attended: string | null
+  sessions_this_year: number
+  first_attended: string | null
+}
+
+export interface AttendanceListResponse {
+  total: number
+  summary: AttendanceSummary
+  items: AttendanceRecord[]
+}
+
+/** Body for POST /sevadars/{id}/attendance — record attendance / check-in. */
+export interface AttendanceCreate {
+  start_time?: string | null
+  end_time?: string | null
+  scheduled_time?: string | null
+  source?: AttendanceSource
+  seva_area_id?: string | null
+}

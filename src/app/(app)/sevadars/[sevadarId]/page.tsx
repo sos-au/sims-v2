@@ -10,15 +10,17 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { QRCodeCanvas } from 'qrcode.react'
+import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { useSevadar } from '@/lib/people-api'
 import { useSevaList } from '@/lib/seva-api'
+import { useAttendance, useRecordAttendance } from '@/lib/attendance-api'
 import { SevaDialog } from '@/components/sevadars/seva-dialog'
 import { FinishSevaDialog } from '@/components/sevadars/finish-seva-dialog'
-import type { CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaRecord } from '@/lib/api-types'
+import type { AttendanceRecord, CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaRecord } from '@/lib/api-types'
 
-const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'ID & QR'] as const
+const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'Attendance', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
 
 const STATUS_LABEL: Record<string, string> = {
@@ -149,6 +151,7 @@ export default function SevadarProfilePage() {
         )}
         {tab === 'Availability' && <Availability availability={s.availability} />}
         {tab === 'Seva history' && <SevaHistory sevadarId={s.id} />}
+        {tab === 'Attendance' && <Attendance sevadarId={s.id} />}
         {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centreName} />}
       </div>
     </div>
@@ -717,6 +720,125 @@ function SevaHistory({ sevadarId }: { sevadarId: string }) {
         sevadarId={sevadarId}
         seva={finishSeva}
       />
+    </Section>
+  )
+}
+
+function fmtTimeOnly(iso: string | null): string {
+  if (!iso) return ''
+  return new Date(iso).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })
+}
+
+function fmtDuration(min: number | null): string | null {
+  if (min == null) return null
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return m ? `${h}h ${m}m` : `${h}h`
+}
+
+const ATT_BADGE: Record<AttendanceRecord['source'], { kind: 'ok' | 'indigo' | 'gray'; label: string }> = {
+  MANUAL: { kind: 'ok', label: 'Manual' },
+  QR: { kind: 'indigo', label: 'QR' },
+  LEGACY: { kind: 'gray', label: 'Imported' },
+}
+
+function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="card card-pad" style={{ padding: '12px 16px', minWidth: 120, flex: '1 1 120px' }}>
+      <div
+        className="faint"
+        style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}
+      >
+        {label}
+      </div>
+      <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--ink)', marginTop: 4 }}>{value}</div>
+    </div>
+  )
+}
+
+/**
+ * Attendance tab — summary roll-up + recent history, with a one-tap "Check in
+ * now". The sevadar QR (ID & QR tab) deep-links here, so scanning lands on the
+ * profile where this button records a session.
+ */
+function Attendance({ sevadarId }: { sevadarId: string }) {
+  const { data, isLoading } = useAttendance(sevadarId, { limit: 100 })
+  const record = useRecordAttendance(sevadarId)
+  const summary = data?.summary
+  const items = data?.items ?? []
+
+  const checkIn = () =>
+    record.mutate(
+      { source: 'MANUAL' },
+      {
+        onSuccess: () => toast.success('Attendance recorded'),
+        onError: () => toast.error('Could not record attendance'),
+      },
+    )
+
+  const action = (
+    <button className="btn btn-primary btn-sm" onClick={checkIn} disabled={record.isPending}>
+      <Icon name="check" style={{ width: 15, height: 15 }} />{' '}
+      {record.isPending ? 'Recording…' : 'Check in now'}
+    </button>
+  )
+
+  return (
+    <Section title="Attendance" action={action}>
+      <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
+        <AttStat label="Total sessions" value={(summary?.total_sessions ?? 0).toLocaleString()} />
+        <AttStat label="Total hours" value={summary ? Math.round(summary.total_hours).toLocaleString() : 0} />
+        <AttStat label="This year" value={summary?.sessions_this_year ?? 0} />
+        <AttStat
+          label="Last attended"
+          value={summary?.last_attended ? fmtFullDate(summary.last_attended) : '—'}
+        />
+      </div>
+
+      {isLoading ? (
+        <div className="card card-pad">
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            Loading attendance…
+          </p>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="card card-pad">
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No attendance recorded for this sevadar yet. Use “Check in now” to record a session.
+          </p>
+        </div>
+      ) : (
+        <div className="col" style={{ gap: 8 }}>
+          {items.map((a) => {
+            const badge = ATT_BADGE[a.source]
+            const dur = fmtDuration(a.duration_minutes)
+            return (
+              <div key={a.id} className="card card-pad" style={{ padding: '10px 14px' }}>
+                <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>
+                      {fmtFullDate(a.start_time) ?? '—'}
+                    </div>
+                    <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
+                      {fmtTimeOnly(a.start_time)}
+                      {a.end_time ? ` – ${fmtTimeOnly(a.end_time)}` : ''}
+                      {dur ? ` · ${dur}` : ''}
+                      {a.seva_area ? ` · ${a.seva_area}` : ''}
+                    </div>
+                  </div>
+                  <Badge kind={badge.kind}>{badge.label}</Badge>
+                </div>
+              </div>
+            )
+          })}
+          {data && data.total > items.length && (
+            <p className="faint" style={{ fontSize: 12, marginTop: 4 }}>
+              Showing the {items.length} most recent of {data.total.toLocaleString()} sessions.
+            </p>
+          )}
+        </div>
+      )}
     </Section>
   )
 }
