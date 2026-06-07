@@ -49,9 +49,10 @@ export default function AddMemberPage() {
     alt_phone: '',
     email: '',
     suburb: '',
+    on_waitlist: false,
   })
 
-  const set = (k: keyof MemberCreate, v: string | null) =>
+  const set = <K extends keyof MemberCreate>(k: K, v: MemberCreate[K]) =>
     setForm((f) => ({ ...f, [k]: v }))
 
   const canSave = !!centreId && !!(form.first_name ?? '').trim()
@@ -117,6 +118,53 @@ export default function AddMemberPage() {
             <input style={inputStyle} value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />
           </Field>
         </div>
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Seva waitlist</h2>
+        <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
+          Place this member on the Satsang seva waitlist. Capture their year of birth and
+          current occupation so callers can prioritise during rotation.
+        </p>
+        <label className="row" style={{ gap: 10, alignItems: 'center', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={!!form.on_waitlist}
+            onChange={(e) => set('on_waitlist', e.target.checked)}
+            style={{ width: 16, height: 16, accentColor: 'var(--indigo-600)' }}
+          />
+          <span style={{ fontSize: 14, color: 'var(--ink)', fontWeight: 600 }}>
+            On the seva waitlist
+          </span>
+        </label>
+        {form.on_waitlist && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 16,
+              marginTop: 16,
+            }}
+          >
+            <Field label="Year of birth">
+              <input
+                type="number"
+                style={inputStyle}
+                value={form.birth_year ?? ''}
+                onChange={(e) => set('birth_year', e.target.value ? Number(e.target.value) : null)}
+                placeholder="e.g. 1985"
+              />
+            </Field>
+            <Field label="Current occupation">
+              <input
+                style={inputStyle}
+                value={form.current_occupation ?? ''}
+                onChange={(e) => set('current_occupation', e.target.value)}
+                placeholder="e.g. Engineer"
+              />
+            </Field>
+          </div>
+        )}
       </div>
 
       <div

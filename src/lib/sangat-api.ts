@@ -22,6 +22,9 @@ export interface MemberUpdate {
   comments?: string | null
   contact_preference?: string | null
   suburb?: string | null
+  birth_year?: number | null
+  current_occupation?: string | null
+  on_waitlist?: boolean
 }
 
 export interface MemberCreate {
@@ -34,6 +37,9 @@ export interface MemberCreate {
   email?: string | null
   suburb?: string | null
   comments?: string | null
+  birth_year?: number | null
+  current_occupation?: string | null
+  on_waitlist?: boolean
 }
 
 /** Create a new sangat member (POST /members). Mirrors useRegisterSevadar. */

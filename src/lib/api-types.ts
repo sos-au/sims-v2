@@ -211,6 +211,10 @@ export interface MemberDetail extends MemberListItem {
   alt_phone: string | null
   contact_preference: string
   comments: string | null
+  birth_year: number | null
+  current_occupation: string | null
+  on_waitlist: boolean
+  waitlist_entry_id: string | null
   household: HouseholdMember[]
 }
 
