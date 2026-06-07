@@ -788,7 +788,6 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
     <Section title="Attendance" action={action}>
       <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
         <AttStat label="Total sessions" value={(summary?.total_sessions ?? 0).toLocaleString()} />
-        <AttStat label="Total hours" value={summary ? Math.round(summary.total_hours).toLocaleString() : 0} />
         <AttStat label="This year" value={summary?.sessions_this_year ?? 0} />
         <AttStat
           label="Last attended"
