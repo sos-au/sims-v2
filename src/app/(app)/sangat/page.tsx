@@ -9,6 +9,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
+import { Can } from '@/components/can'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
@@ -56,9 +57,11 @@ export default function SangatPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
-          <Link className="btn btn-primary" href="/sangat/new">
-            <Icon name="plus" /> Add member
-          </Link>
+          <Can permission="member.write">
+            <Link className="btn btn-primary" href="/sangat/new">
+              <Icon name="plus" /> Add member
+            </Link>
+          </Can>
         </div>
       </div>
 

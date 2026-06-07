@@ -1,21 +1,25 @@
 'use client'
 
 /**
- * Sidebar — faithful port of the prototype's app.jsx nav. Grouped sections,
- * active item driven by pathname, collapsible (the .collapsed class lives on
- * the shell wrapper), user chip footer.
+ * Sidebar — grouped nav, active item driven by pathname, collapsible, user chip
+ * footer. Nav items are filtered by the current user's permissions (an item with
+ * no `perm` is always shown); empty sections are dropped. The footer shows the
+ * real signed-in user and their highest role.
  */
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Avatar } from '@/components/primitives'
 import { useWaitlistCount } from '@/lib/people-api'
+import { useCurrentUser } from '@/lib/hooks/use-current-user'
 
 interface NavItem {
   href: string
   label: string
   icon: string
   badge?: 'live' | number
+  /** Permission required to see this item; omitted → always visible. */
+  perm?: string
 }
 
 interface NavSection {
@@ -32,40 +36,48 @@ export function Sidebar({
 }) {
   const pathname = usePathname()
   const waitlistCount = useWaitlistCount()
+  const { can, fullName, highestRoleLabel } = useCurrentUser()
 
   const NAV: NavSection[] = [
     { section: 'Overview', items: [{ href: '/', label: 'Dashboard', icon: 'dashboard' }] },
     {
       section: 'People',
       items: [
-        { href: '/sevadars', label: 'Sevadars', icon: 'people' },
-        { href: '/sangat', label: 'Sangat', icon: 'sangat' },
-        { href: '/waitlist', label: 'Waitlist', icon: 'waitlist', badge: waitlistCount },
+        { href: '/sevadars', label: 'Sevadars', icon: 'people', perm: 'sevadar.read' },
+        { href: '/sangat', label: 'Sangat', icon: 'sangat', perm: 'member.read' },
+        { href: '/waitlist', label: 'Waitlist', icon: 'waitlist', badge: waitlistCount, perm: 'waitlist.read' },
       ],
     },
     {
       section: 'Seva',
       items: [
-        { href: '/assignments', label: 'Assignments', icon: 'assign' },
-        { href: '/attendance', label: 'Attendance', icon: 'attendance' },
-        { href: '/reports', label: 'Allocation', icon: 'demand' },
+        { href: '/assignments', label: 'Assignments', icon: 'assign', perm: 'sevadar.read' },
+        { href: '/attendance', label: 'Attendance', icon: 'attendance', perm: 'sevadar.read' },
+        { href: '/reports', label: 'Allocation', icon: 'demand', perm: 'sevadar.read' },
       ],
     },
     {
       section: 'Rotation',
       items: [
-        { href: '/rotation', label: 'Rotation planner', icon: 'rotation', badge: 'live' },
-        { href: '/rotation', label: 'Lead feedback', icon: 'reports' },
+        { href: '/rotation', label: 'Rotation planner', icon: 'rotation', badge: 'live', perm: 'rotation.read' },
+        { href: '/rotation', label: 'Lead feedback', icon: 'reports', perm: 'rotation.read' },
       ],
     },
     {
       section: 'Admin',
       items: [
-        { href: '/reports', label: 'Reports', icon: 'reports' },
+        { href: '/reports', label: 'Reports', icon: 'reports', perm: 'sevadar.read' },
+        { href: '/settings/roles', label: 'Roles & permissions', icon: 'people', perm: 'role.assign' },
         { href: '/settings', label: 'Settings', icon: 'settings' },
       ],
     },
   ]
+
+  // Drop items the user lacks permission for, then drop now-empty sections.
+  const visibleNav = NAV.map((grp) => ({
+    ...grp,
+    items: grp.items.filter((it) => !it.perm || can(it.perm)),
+  })).filter((grp) => grp.items.length > 0)
 
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/')
@@ -83,7 +95,7 @@ export function Sidebar({
         <Icon name="chevLeft" />
       </button>
       <nav style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingBottom: 8 }}>
-        {NAV.map((grp) => (
+        {visibleNav.map((grp) => (
           <div className="nav-section" key={grp.section}>
             <div className="nav-label">{grp.section}</div>
             {grp.items.map((it, i) => {
@@ -121,13 +133,17 @@ export function Sidebar({
       </nav>
       <div className="sidebar-foot">
         <button className="nav-item" title="Account">
-          <Avatar name="Dev user" size={28} />
+          <Avatar name={fullName || 'User'} size={28} />
           <span
             className="nav-text"
             style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}
           >
-            <span style={{ fontWeight: 700, fontSize: 13, color: 'white' }}>Dev user</span>
-            <span style={{ fontSize: 11, color: 'oklch(0.7 0.03 274)' }}>Coordinator</span>
+            <span style={{ fontWeight: 700, fontSize: 13, color: 'white' }}>
+              {fullName || 'User'}
+            </span>
+            <span style={{ fontSize: 11, color: 'oklch(0.7 0.03 274)' }}>
+              {highestRoleLabel ?? 'No role'}
+            </span>
           </span>
         </button>
       </div>
