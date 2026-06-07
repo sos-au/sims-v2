@@ -16,7 +16,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
@@ -41,6 +42,7 @@ from app.models.rotation import (
     RotationProposalUpdate,
 )
 from app.models.seva_area import SevaArea
+from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.rotation_service import (
     build_cycle_summary,
     build_proposal_board_item,
@@ -548,6 +550,158 @@ def submit_feedback(
     db.commit()
     db.refresh(feedback)
     return {"id": feedback.id, "rotation_proposal_id": feedback.rotation_proposal_id}
+
+
+@router.get(
+    "/cycles/{cycle_id}/feedback-form",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def download_feedback_form(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    seva_area_id: str | None = Query(default=None),
+) -> StreamingResponse:
+    """Download a blank lead-feedback xlsx (optionally for one seva area),
+    pre-filled with each sevadar's name + ID for the lead to rate."""
+    cycle = db.get(RotationCycle, cycle_id)
+    if cycle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
+    assert_centre_access(access, cycle.centre_id)
+
+    area_name = cycle.name
+    if seva_area_id:
+        a = db.execute(text("SELECT name FROM seva_area WHERE id = :id"), {"id": seva_area_id}).first()
+        if a:
+            area_name = a[0]
+
+    q = (
+        "SELECT p.member_id mid, m.title title, m.first_name fn, m.last_name ln "
+        "FROM rotation_proposal p JOIN member m ON m.id = p.member_id "
+        "WHERE p.rotation_cycle_id = :cid"
+    )
+    params: dict = {"cid": cycle_id}
+    if seva_area_id:
+        q += " AND p.current_seva_area_id = :area"
+        params["area"] = seva_area_id
+    q += " ORDER BY m.first_name, m.last_name"
+    rows = [
+        {"title": r.title, "first_name": r.fn, "last_name": r.ln, "sevadar_id": str(r.mid)[:8]}
+        for r in db.execute(text(q), params).all()
+    ]
+
+    buf = build_feedback_workbook(rows, area_name)
+    safe = "".join(c if c.isalnum() else "_" for c in area_name)[:40] or "feedback"
+    fname = f"feedback_{safe}_{cycle.cycle_year}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+class FeedbackUploadResult(SQLModel):
+    matched: int
+    unmatched: int
+    created: int
+    updated: int
+    unmatched_names: list[str] = []
+
+
+@router.post(
+    "/cycles/{cycle_id}/feedback/upload",
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def upload_feedback(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    file: UploadFile = File(...),
+) -> FeedbackUploadResult:
+    """Import a filled lead-feedback sheet: match each row to a proposal (by the
+    embedded Sevadar ID prefix, else First+Last) and upsert the lead's feedback."""
+    cycle = db.get(RotationCycle, cycle_id)
+    if cycle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
+    assert_centre_access(access, cycle.centre_id)
+
+    try:
+        parsed = parse_feedback_workbook(file.file.read())
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not read the spreadsheet — please upload a valid .xlsx feedback form.",
+        )
+
+    roster = db.execute(
+        text(
+            "SELECT p.id pid, p.member_id mid, p.current_seva_area_id area, "
+            "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
+            "FROM rotation_proposal p JOIN member m ON m.id = p.member_id "
+            "WHERE p.rotation_cycle_id = :cid"
+        ),
+        {"cid": cycle_id},
+    ).all()
+    by_prefix = {str(r.mid)[:8].lower(): r for r in roster}
+    by_name = {((r.fn or ""), (r.ln or "")): r for r in roster}
+
+    matched = created = updated = 0
+    unmatched_names: list[str] = []
+    now = datetime.utcnow()
+
+    for row in parsed:
+        if not row["fields"]:
+            continue  # nothing filled in for this sevadar
+        prop = by_prefix.get((row.get("sid") or "").strip().lower()) if row.get("sid") else None
+        if prop is None:
+            prop = by_name.get(
+                ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())
+            )
+        if prop is None:
+            label = " ".join(p for p in (row.get("first"), row.get("last")) if p) or (row.get("sid") or "?")
+            unmatched_names.append(label)
+            continue
+
+        matched += 1
+        existing = db.exec(
+            select(RotationLeadFeedback).where(
+                RotationLeadFeedback.rotation_proposal_id == prop.pid,
+                RotationLeadFeedback.lead_id == current_user.id,
+            )
+        ).first()
+        if existing is not None:
+            for fld, val in row["fields"].items():
+                setattr(existing, fld, val)
+            existing.submitted_at = now
+            existing.updated_by = current_user.id
+            updated += 1
+        else:
+            db.add(
+                RotationLeadFeedback(
+                    rotation_proposal_id=prop.pid,
+                    member_id=prop.mid,
+                    lead_id=current_user.id,
+                    seva_area_id=prop.area or cycle.category_area_id,
+                    submitted_at=now,
+                    created_by=current_user.id,
+                    updated_by=current_user.id,
+                    **row["fields"],
+                )
+            )
+            created += 1
+
+    db.commit()
+    return FeedbackUploadResult(
+        matched=matched,
+        unmatched=len(unmatched_names),
+        created=created,
+        updated=updated,
+        unmatched_names=unmatched_names[:50],
+    )
 
 
 @router.delete(

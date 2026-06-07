@@ -133,6 +133,7 @@ class RotationLeadFeedback(AuditBase, table=True):
     rating_takes_initiative: Optional[int] = Field(default=None, nullable=True)
     wants_to_continue: Optional[bool] = Field(default=None, nullable=True)
     can_attend_wednesday: Optional[bool] = Field(default=None, nullable=True)
+    leave_planned: Optional[bool] = Field(default=None, nullable=True)  # leave over next 6 months
     recommends_action: Optional[RecommendedAction] = Field(default=None, nullable=True)
     comments: Optional[str] = Field(default=None, nullable=True)
     submitted_at: datetime = Field(nullable=False)
@@ -216,6 +217,7 @@ class LeadFeedbackCreate(SQLModel):
     rating_takes_initiative: Optional[int] = None
     wants_to_continue: Optional[bool] = None
     can_attend_wednesday: Optional[bool] = None
+    leave_planned: Optional[bool] = None
     recommends_action: Optional[RecommendedAction] = None
     comments: Optional[str] = None
     submitted_at: datetime
