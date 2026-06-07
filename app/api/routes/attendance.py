@@ -11,6 +11,7 @@ person's presence, never an inferred seva.
 from __future__ import annotations
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
@@ -43,6 +44,26 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
         {"sid": sevadar_id},
     ).first()
     return row[0] if row else None
+
+
+# AU state -> IANA timezone. Attendance is stored as naive *centre-local* time
+# (matching the legacy data), so a check-in reads the wall clock at the centre.
+_STATE_TZ = {
+    "VIC": "Australia/Melbourne",
+    "NSW": "Australia/Sydney",
+    "ACT": "Australia/Sydney",
+    "QLD": "Australia/Brisbane",
+    "SA": "Australia/Adelaide",
+    "WA": "Australia/Perth",
+    "TAS": "Australia/Hobart",
+    "NT": "Australia/Darwin",
+}
+
+
+def _centre_tz(db, centre_id: str) -> ZoneInfo:
+    row = db.execute(text("SELECT state FROM centre WHERE id = :id"), {"id": centre_id}).first()
+    state = ((row[0] if row else "") or "").strip().upper()
+    return ZoneInfo(_STATE_TZ.get(state, "Australia/Melbourne"))
 
 
 def _record(row) -> AttendanceRecord:
@@ -142,11 +163,14 @@ def record_attendance(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
 
+    # Record the wall-clock time at the sevadar's centre (naive, centre-local),
+    # not UTC — attendance times are shown as-is and must match the local clock.
+    start_time = body.start_time or datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
     att = SevadarAttendance(
         sevadar_id=sevadar_id,
         seva_area_id=body.seva_area_id,
         scheduled_time=body.scheduled_time,
-        start_time=body.start_time or datetime.utcnow(),
+        start_time=start_time,
         end_time=body.end_time,
         source=body.source,
         created_by=current_user.id,
