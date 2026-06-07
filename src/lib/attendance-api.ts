@@ -108,6 +108,7 @@ export function useAttendanceDashboard(p: DashboardParams) {
       const { data } = await api.get<AttendanceDashboard>('/api/v1/attendance/dashboard', {
         params: {
           centre_id: p.centreId,
+          top: 2000,
           ...(p.from ? { from: p.from } : {}),
           ...(p.to ? { to: p.to } : {}),
           ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),

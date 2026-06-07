@@ -207,29 +207,43 @@ function SevadarMonthTable({ sevadars, months }: { sevadars: SevadarCount[]; mon
     color: 'var(--ink-soft)',
     fontVariantNumeric: 'tabular-nums',
   }
+  const head: React.CSSProperties = {
+    position: 'sticky',
+    top: 0,
+    background: 'var(--surface)',
+    borderBottom: '1px solid var(--line)',
+    zIndex: 1,
+  }
   return (
     <div className="card card-pad">
-      <h2 className="sec" style={{ fontSize: 14, marginBottom: 12 }}>
-        Sevadars
-      </h2>
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+        <h2 className="sec" style={{ fontSize: 14 }}>
+          Sevadars
+        </h2>
+        {sevadars.length > 0 && (
+          <span className="faint" style={{ fontSize: 12 }}>
+            {sevadars.length.toLocaleString()} shown
+          </span>
+        )}
+      </div>
       {sevadars.length === 0 ? (
         <p className="faint" style={{ fontSize: 13, margin: 0 }}>
           No attendance in this period.
         </p>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{ overflow: 'auto', maxHeight: 540 }}>
           <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 460 }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--line)' }}>
-                <th style={{ ...cell, textAlign: 'left', color: 'var(--ink-faint)', fontWeight: 700 }}>
+              <tr>
+                <th style={{ ...cell, ...head, textAlign: 'left', color: 'var(--ink-faint)', fontWeight: 700 }}>
                   Sevadar
                 </th>
                 {months.map((m) => (
-                  <th key={m.month} style={{ ...num, fontWeight: 700, color: 'var(--ink-faint)' }}>
+                  <th key={m.month} style={{ ...num, ...head, fontWeight: 700, color: 'var(--ink-faint)' }}>
                     {monthLabel(m.month)}
                   </th>
                 ))}
-                <th style={{ ...num, fontWeight: 800, color: 'var(--ink)' }}>Total</th>
+                <th style={{ ...num, ...head, fontWeight: 800, color: 'var(--ink)' }}>Total</th>
               </tr>
             </thead>
             <tbody>

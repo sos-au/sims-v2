@@ -11,7 +11,7 @@ import { Icon } from '@/components/icon'
 import { Badge, ProgressBar, Stat, ACTION_META, ACTION_ORDER } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import { useRotationCycles, useProposals } from '@/lib/rotation-api'
-import { useWaitlist } from '@/lib/people-api'
+import { useSevadars, useWaitlist } from '@/lib/people-api'
 
 export default function DashboardPage() {
   const { centre, centreId } = useCentre()
@@ -21,6 +21,7 @@ export default function DashboardPage() {
   const cycle = cycles?.[0]
   const { data: proposals } = useProposals(cycle?.id ?? null)
   const { data: waitlist } = useWaitlist({ centreId })
+  const { data: activeSevadars } = useSevadars({ centreId, status: 'ACTIVE', limit: 1 })
 
   const total = proposals?.length ?? cycle?.total_proposals ?? 0
   const finalised = proposals?.filter((p) => p.status === 'CONFIRMED').length ?? cycle?.confirmed_proposals ?? 0
@@ -45,7 +46,11 @@ export default function DashboardPage() {
 
       {/* stat row */}
       <div className="row" style={{ gap: 16, marginBottom: 24, alignItems: 'stretch' }}>
-        <Stat label="Active sevadars" value={centre ? '—' : '—'} sub="this centre" />
+        <Stat
+          label="Active sevadars"
+          value={activeSevadars ? activeSevadars.total.toLocaleString() : '—'}
+          sub="this centre"
+        />
         <Stat label="Rotation proposals" value={total} sub={`${finalised} finalised`} />
         <Stat label="This week's seva" value="3" sub="events scheduled" />
         <Stat label="Waitlist" value={waitlistCount} sub={`${uncontacted} awaiting contact`} accent="var(--warn)" />
