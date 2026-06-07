@@ -165,8 +165,13 @@ class SevadarRegister(SQLModel):
     Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
     full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
     required; everything else (including the list sub-resources) is optional.
+
+    When ``member_id`` is supplied the sevadar is created for that EXISTING
+    member (no new member row) — used by the "Create sevadar" action on a member
+    profile; the member's personal fields are updated from the (pre-filled) form.
     """
 
+    member_id: Optional[str] = None
     centre_id: str
     first_name: str
     last_name: Optional[str] = None
@@ -824,32 +829,95 @@ def update_sevadar(
 def register_sevadar(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: SevadarRegister
 ) -> SevadarDetail:
-    """Create a new member and a sevadar record for them in one step."""
-    assert_centre_access(access, body.centre_id)
-    member = Member(
-        centre_id=body.centre_id,
-        first_name=body.first_name,
-        last_name=body.last_name,
-        gender=body.gender,
-        mobile=body.mobile,
-        alt_phone=body.alt_phone,
-        email=body.email,
-        birth_year=body.birth_year,
-        current_occupation=body.current_occupation,
-        status=MemberStatus.ACTIVE,
-        created_by=current_user.id,
-        updated_by=current_user.id,
-    )
-    db.add(member)
-    db.commit()
-    db.refresh(member)
+    """Create a sevadar — for a brand-new member, or (when body.member_id is set)
+    for an existing member, in one step."""
+    if body.member_id:
+        # Link to an existing member rather than creating a duplicate.
+        mrow = db.execute(
+            text("SELECT id, centre_id FROM member WHERE id = :mid"),
+            {"mid": body.member_id},
+        ).first()
+        if mrow is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        assert_centre_access(access, mrow[1])
+        if db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A sevadar record already exists for this member.",
+            )
+        member_id = body.member_id
+        # Persist any edits made in the (pre-filled) wizard back onto the member.
+        db.execute(
+            text(
+                "UPDATE member SET first_name=:fn, last_name=:ln, gender=:g, mobile=:mob, "
+                "alt_phone=:ap, email=:em, birth_year=:by, current_occupation=:occ, "
+                "updated_by=:uid, updated_at=NOW() WHERE id=:mid"
+            ),
+            {
+                "fn": body.first_name, "ln": body.last_name,
+                "g": body.gender.value if body.gender else None,
+                "mob": body.mobile, "ap": body.alt_phone, "em": body.email,
+                "by": body.birth_year, "occ": body.current_occupation,
+                "uid": current_user.id, "mid": member_id,
+            },
+        )
+        if body.suburb is not None:
+            addr = db.execute(
+                text("SELECT id FROM member_address WHERE member_id=:mid AND is_primary=1 LIMIT 1"),
+                {"mid": member_id},
+            ).first()
+            if addr:
+                db.execute(
+                    text("UPDATE member_address SET suburb=:s WHERE id=:aid"),
+                    {"s": body.suburb, "aid": addr[0]},
+                )
+            elif body.suburb:
+                db.execute(
+                    text(
+                        "INSERT INTO member_address (id, member_id, address_type, suburb, "
+                        "country, is_primary, created_at, updated_at) "
+                        "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                    ),
+                    {"id": str(uuid.uuid4()), "mid": member_id, "s": body.suburb},
+                )
+        db.commit()
+    else:
+        assert_centre_access(access, body.centre_id)
+        member = Member(
+            centre_id=body.centre_id,
+            first_name=body.first_name,
+            last_name=body.last_name,
+            gender=body.gender,
+            mobile=body.mobile,
+            alt_phone=body.alt_phone,
+            email=body.email,
+            birth_year=body.birth_year,
+            current_occupation=body.current_occupation,
+            status=MemberStatus.ACTIVE,
+            created_by=current_user.id,
+            updated_by=current_user.id,
+        )
+        db.add(member)
+        db.commit()
+        db.refresh(member)
+        member_id = member.id
+        if body.suburb:
+            db.execute(
+                text(
+                    "INSERT INTO member_address "
+                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    " created_at, updated_at) "
+                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "mid": member_id, "s": body.suburb},
+            )
 
     try:
         sd_status = SevdarStatus(body.status)
     except ValueError:
         sd_status = SevdarStatus.ACTIVE
     sd = Sevadar(
-        member_id=member.id,
+        member_id=member_id,
         status=sd_status,
         year_initiated=body.year_initiated,
         is_initiated=body.is_initiated,
@@ -863,20 +931,6 @@ def register_sevadar(
     db.add(sd)
     db.commit()
     db.refresh(sd)
-
-    # Suburb -> the member's primary member_address. A brand-new member has no
-    # address yet, so this is always an insert (mirrors the upsert in
-    # update_sevadar).
-    if body.suburb:
-        db.execute(
-            text(
-                "INSERT INTO member_address "
-                "(id, member_id, address_type, suburb, country, is_primary, "
-                " created_at, updated_at) "
-                "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
-            ),
-            {"id": str(uuid.uuid4()), "mid": member.id, "s": body.suburb},
-        )
 
     # Sub-resources — insert rows when provided (same SQL as update_sevadar).
     if body.availability:
