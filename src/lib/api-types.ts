@@ -408,4 +408,5 @@ export interface AttendanceDashboard {
   by_month: MonthCount[]
   by_area: AreaCount[]
   by_sevadar: SevadarCount[]
+  categories: string[]
 }

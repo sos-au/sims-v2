@@ -54,9 +54,15 @@ export default function AttendanceDashboardPage() {
   const [preset, setPreset] = React.useState<Preset>('12m')
   const [customFrom, setCustomFrom] = React.useState('')
   const [customTo, setCustomTo] = React.useState('')
+  const [category, setCategory] = React.useState('')
 
   const { from, to } = presetRange(preset, customFrom, customTo)
-  const { data, isLoading } = useAttendanceDashboard({ centreId, from, to })
+  const { data, isLoading } = useAttendanceDashboard({
+    centreId,
+    from,
+    to,
+    category: category || null,
+  })
 
   const total = data?.total_sessions ?? 0
   const months = data?.by_month ?? []
@@ -102,6 +108,15 @@ export default function AttendanceDashboardPage() {
               />
             </span>
           )}
+          <span style={{ flex: 1 }} />
+          <select value={category} onChange={(e) => setCategory(e.target.value)} style={inputStyle}>
+            <option value="">All categories</option>
+            {(data?.categories ?? []).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

@@ -88,6 +88,7 @@ export interface DashboardParams {
   to?: string | null
   sevaAreaId?: string | null
   sevadarId?: string | null
+  category?: string | null
 }
 
 export function useAttendanceDashboard(p: DashboardParams) {
@@ -99,6 +100,7 @@ export function useAttendanceDashboard(p: DashboardParams) {
       p.to ?? '',
       p.sevaAreaId ?? '',
       p.sevadarId ?? '',
+      p.category ?? '',
     ],
     enabled: !!p.centreId,
     placeholderData: (prev) => prev, // keep prior view while refetching
@@ -110,6 +112,7 @@ export function useAttendanceDashboard(p: DashboardParams) {
           ...(p.to ? { to: p.to } : {}),
           ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
           ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
+          ...(p.category ? { category: p.category } : {}),
         },
       })
       return data
