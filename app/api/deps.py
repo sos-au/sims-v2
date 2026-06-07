@@ -12,9 +12,7 @@ Development bypass:
   endpoints to be exercised with plain curl without Clerk.
 """
 
-from collections.abc import Generator
-from functools import wraps
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -24,7 +22,9 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.core.database import get_session
 from app.core.security import verify_clerk_token
-from app.models.user import User, UserCentreRole
+from app.models.role_enum import ALL_PERMISSIONS
+from app.models.user import User
+from app.services.auth import EffectiveAccess, get_effective_access
 
 # ---------------------------------------------------------------------------
 # Session dependency
@@ -124,69 +124,129 @@ def _get_current_user(
 CurrentUser = Annotated[User, Depends(_get_current_user)]
 
 # ---------------------------------------------------------------------------
-# Role-based access control
+# Permission-based access control
 # ---------------------------------------------------------------------------
+#
+# Two layers, deliberately separate:
+#   1. require_permission(...) — a *route dependency* that 403s unless the user
+#      holds (at least one of) the named permissions anywhere in their scope.
+#   2. centre scoping — per-row / per-query isolation enforced inside the
+#      handler via assert_centre_access() / allowed_centre_ids(), so a
+#      CENTRE_ADMIN of centre X cannot read or write centre Y's data.
+#
+# The development bypass (see _get_current_user) is preserved: the singleton
+# dev user resolves to a synthetic national-superuser access object so plain
+# curl keeps working without Clerk or seeded roles.
+
+# A national role granting every permission — used only for the dev bypass user.
+_DEV_SUPERUSER_ACCESS = EffectiveAccess(
+    national_permissions=ALL_PERMISSIONS,
+    centre_permissions={},
+    role_names=("DEV_SUPERUSER",),
+    is_national=True,
+)
+
+
+def _is_dev_user(user: User) -> bool:
+    return settings.APP_ENV == "development" and user.clerk_user_id == _DEV_CLERK_ID
+
+
+def _get_current_access(current_user: CurrentUser, db: SessionDep) -> EffectiveAccess:
+    """Resolve the current user's effective access (dev user → superuser)."""
+    if _is_dev_user(current_user):
+        return _DEV_SUPERUSER_ACCESS
+    return get_effective_access(db, current_user.id)
+
+
+CurrentAccess = Annotated[EffectiveAccess, Depends(_get_current_access)]
+
+
+def require_permission(*permissions: str):
+    """Route dependency factory — gate a route behind one or more permissions.
+
+    Returns a FastAPI dependency that raises 403 unless the current user holds
+    **at least one** of *permissions* somewhere in their scope.  Attach it via
+    the route's ``dependencies=[...]`` list::
+
+        @router.get("", dependencies=[Depends(require_permission("member.read"))])
+        def list_members(...): ...
+
+    Centre-level isolation is *not* done here — handlers that touch a specific
+    centre's rows call :func:`assert_centre_access` / :func:`allowed_centre_ids`.
+    """
+    required = frozenset(permissions)
+
+    def dependency(access: CurrentAccess) -> EffectiveAccess:
+        if not (required & access.all_permissions):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Requires one of permissions: {', '.join(sorted(required))}",
+            )
+        return access
+
+    return dependency
 
 
 def verify_roles(*role_names: str):
-    """Decorator factory: ensure the current user holds one of *role_names*.
+    """Deprecated role-based gate, kept as a thin dependency wrapper.
 
-    Usage::
-
-        @verify_roles("NATIONAL_ADMIN", "CENTRE_ADMIN")
-        @router.get("/something")
-        def handler(*, db: SessionDep, current_user: CurrentUser):
-            ...
-
-    The decorator reads ``centre_id`` from the request path parameters
-    (injected as ``**kwargs`` by FastAPI) when present, so centre-scoped
-    roles are checked correctly.  For national roles ``centre_id`` may be
-    absent — the check then matches any UserCentreRole with ``centre_id=NULL``
-    and the named role.
+    Phase 2 moved to permission-first gating (:func:`require_permission`). This
+    remains so any lingering reference keeps working: it 403s unless the user
+    holds one of *role_names* (the dev/superuser bypass still applies).
     """
+    wanted = frozenset(role_names)
 
-    def decorator(func: Any) -> Any:
-        @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            db: Session = kwargs.get("db")  # type: ignore[assignment]
-            current_user: User = kwargs.get("current_user")  # type: ignore[assignment]
-            centre_id: str | None = kwargs.get("centre_id")
-
-            if db is None or current_user is None:
-                raise RuntimeError(
-                    "verify_roles requires 'db: SessionDep' and 'current_user: CurrentUser' "
-                    "in the handler signature."
-                )
-
-            # In development, the dev user bypasses role checks
-            if settings.APP_ENV == "development" and current_user.clerk_user_id == _DEV_CLERK_ID:
-                return func(*args, **kwargs)
-
-            stmt = (
-                select(UserCentreRole)
-                .join(UserCentreRole.role)  # type: ignore[arg-type]
-                .where(UserCentreRole.user_id == current_user.id)
+    def dependency(access: CurrentAccess) -> EffectiveAccess:
+        if access.is_national and "DEV_SUPERUSER" in access.role_names:
+            return access
+        if not (wanted & set(access.role_names)):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Requires one of roles: {', '.join(sorted(wanted))}",
             )
+        return access
 
-            if centre_id:
-                stmt = stmt.where(
-                    (UserCentreRole.centre_id == centre_id)
-                    | (UserCentreRole.centre_id.is_(None))  # national role covers all centres
-                )
+    return dependency
 
-            from app.models.user import Role  # local import to avoid circular
 
-            stmt = stmt.where(Role.name.in_(list(role_names)))
-            match = db.exec(stmt).first()
+# ---------------------------------------------------------------------------
+# Centre scoping helpers
+# ---------------------------------------------------------------------------
 
-            if match is None:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Requires one of roles: {', '.join(role_names)}",
-                )
 
-            return func(*args, **kwargs)
+def assert_centre_access(access: EffectiveAccess, centre_id: str | None) -> None:
+    """403 unless the user is national or scoped to ``centre_id``.
 
-        return wrapper
+    Used by single-resource get/update/delete handlers after resolving the
+    row's owning centre, so cross-centre access is rejected per row.
+    """
+    if not access.can_access_centre(centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this centre's data.",
+        )
 
-    return decorator
+
+def allowed_centre_ids(
+    access: EffectiveAccess, requested_centre_id: str | None = None
+) -> list[str] | None:
+    """Centre ids a list query should be limited to.
+
+    * ``None``  → no restriction (national user, no explicit filter).
+    * ``[...]`` → restrict ``centre_id`` to these ids.
+    * ``[]``    → user has no centre scope at all → the query should match no rows.
+
+    Raises 403 if a non-national user explicitly requests a centre outside their
+    scope.
+    """
+    if access.is_national:
+        return [requested_centre_id] if requested_centre_id else None
+    allowed = set(access.centre_ids)
+    if requested_centre_id is not None:
+        if requested_centre_id not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have access to this centre's data.",
+            )
+        return [requested_centre_id]
+    return sorted(allowed)

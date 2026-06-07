@@ -16,16 +16,22 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import SQLModel, select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
 from app.models.rotation import (
     CycleStatus,
     LeadFeedbackCreate,
     ProposalAction,
     ProposalStatus,
-    RecommendedAction,
     RotationCycle,
     RotationLeadFeedback,
     RotationProposal,
@@ -83,15 +89,32 @@ class GenerateProposalsResponse(SQLModel):
 
 
 # ---------------------------------------------------------------------------
+# Centre scoping helper
+# ---------------------------------------------------------------------------
+
+
+def _proposal_centre_id(db, proposal: RotationProposal) -> str | None:
+    """The centre that owns a proposal (via its rotation cycle)."""
+    cycle = db.get(RotationCycle, proposal.rotation_cycle_id)
+    return cycle.centre_id if cycle else None
+
+
+# ---------------------------------------------------------------------------
 # Cycles
 # ---------------------------------------------------------------------------
 
 
-@router.post("/cycles", response_model=CycleSummary, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/cycles",
+    response_model=CycleSummary,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
 def create_cycle(
-    *, db: SessionDep, current_user: CurrentUser, body: CycleCreateRequest
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: CycleCreateRequest
 ) -> CycleSummary:
     """Create a new RotationCycle.  auto-generates `name` if absent."""
+    assert_centre_access(access, body.centre_id)
     # Validate category_area_id is depth-0
     cat_area = db.get(SevaArea, body.category_area_id)
     if cat_area is None or cat_area.depth != 0:
@@ -154,17 +177,25 @@ def create_cycle(
     )
 
 
-@router.get("/cycles", response_model=list[CycleSummary])
+@router.get(
+    "/cycles",
+    response_model=list[CycleSummary],
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
 def list_cycles(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     centre_id: str | None = Query(default=None),
     cycle_year: int | None = Query(default=None),
 ) -> list[CycleSummary]:
     stmt = select(RotationCycle)
-    if centre_id is not None:
-        stmt = stmt.where(RotationCycle.centre_id == centre_id)
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return []
+        stmt = stmt.where(RotationCycle.centre_id.in_(scoped_ids))
     if cycle_year is not None:
         stmt = stmt.where(RotationCycle.cycle_year == cycle_year)
 
@@ -190,11 +221,16 @@ def list_cycles(
     return result
 
 
-@router.get("/cycles/{cycle_id}", response_model=CycleSummary)
+@router.get(
+    "/cycles/{cycle_id}",
+    response_model=CycleSummary,
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
 def get_cycle(
-    *, db: SessionDep, current_user: CurrentUser, cycle_id: str
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
 ) -> CycleSummary:
     cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
     summary = build_cycle_summary(db, cycle)
     return CycleSummary(
         id=cycle.id,
@@ -214,13 +250,15 @@ def get_cycle(
 @router.post(
     "/cycles/{cycle_id}/generate-proposals",
     response_model=GenerateProposalsResponse,
+    dependencies=[Depends(require_permission("rotation.write"))],
 )
 def generate_proposals(
-    *, db: SessionDep, current_user: CurrentUser, cycle_id: str
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
 ) -> GenerateProposalsResponse:
     """Auto-create KEEP proposals for every active sevadar in this cycle's centre+category
     who does not already have a proposal in this cycle."""
     cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
     created = generate_proposals_for_cycle(db, cycle, created_by=current_user.id)
     return GenerateProposalsResponse(
         created=created,
@@ -233,16 +271,21 @@ def generate_proposals(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/cycles/{cycle_id}/proposals")
+@router.get(
+    "/cycles/{cycle_id}/proposals",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
 def list_proposals(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     cycle_id: str,
     action: str | None = Query(default=None),
 ) -> list[dict[str, Any]]:
     """Return enriched proposals for the board view."""
     cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
 
     stmt = select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
     if action is not None:
@@ -256,12 +299,14 @@ def list_proposals(
     "/cycles/{cycle_id}/proposals",
     response_model=RotationProposalRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("rotation.write"))],
 )
 def add_proposal(
-    *, db: SessionDep, current_user: CurrentUser, cycle_id: str, body: RotationProposalCreate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str, body: RotationProposalCreate
 ) -> RotationProposalRead:
     """Manually add a single proposal to a cycle."""
     cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
 
     existing = db.exec(
         select(RotationProposal).where(
@@ -287,17 +332,23 @@ def add_proposal(
     return RotationProposalRead.model_validate(proposal, from_attributes=True)
 
 
-@router.put("/proposals/{proposal_id}", response_model=RotationProposalRead)
+@router.put(
+    "/proposals/{proposal_id}",
+    response_model=RotationProposalRead,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
 def update_proposal(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     proposal_id: str,
     body: RotationProposalUpdate,
 ) -> RotationProposalRead:
     proposal = db.get(RotationProposal, proposal_id)
     if proposal is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    assert_centre_access(access, _proposal_centre_id(db, proposal))
 
     updates = body.model_dump(exclude_unset=True)
 
@@ -315,17 +366,23 @@ def update_proposal(
     return RotationProposalRead.model_validate(proposal, from_attributes=True)
 
 
-@router.post("/proposals/{proposal_id}/finalise", response_model=RotationProposalRead)
+@router.post(
+    "/proposals/{proposal_id}/finalise",
+    response_model=RotationProposalRead,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
 def finalise_proposal(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     proposal_id: str,
 ) -> RotationProposalRead:
     """Toggle proposal status between DRAFT and CONFIRMED."""
     proposal = db.get(RotationProposal, proposal_id)
     if proposal is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    assert_centre_access(access, _proposal_centre_id(db, proposal))
 
     if proposal.status == ProposalStatus.DRAFT:
         proposal.status = ProposalStatus.CONFIRMED
@@ -346,11 +403,13 @@ def finalise_proposal(
 @router.post(
     "/proposals/{proposal_id}/feedback",
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("rotation.write"))],
 )
 def submit_feedback(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     proposal_id: str,
     body: LeadFeedbackCreate,
 ) -> dict:
@@ -358,6 +417,7 @@ def submit_feedback(
     proposal = db.get(RotationProposal, proposal_id)
     if proposal is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    assert_centre_access(access, _proposal_centre_id(db, proposal))
 
     # Upsert: find existing feedback from this lead
     existing = db.exec(
@@ -387,14 +447,19 @@ def submit_feedback(
     return {"id": feedback.id, "rotation_proposal_id": feedback.rotation_proposal_id}
 
 
-@router.post("/cycles/{cycle_id}/confirm", response_model=CycleSummary)
+@router.post(
+    "/cycles/{cycle_id}/confirm",
+    response_model=CycleSummary,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
 def confirm_cycle(
-    *, db: SessionDep, current_user: CurrentUser, cycle_id: str
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
 ) -> CycleSummary:
     """Confirm a cycle.  All proposals must have status=CONFIRMED first.
     Returns HTTP 409 with a clear message if any proposals are still DRAFT.
     """
     cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
 
     all_proposals = db.exec(
         select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)

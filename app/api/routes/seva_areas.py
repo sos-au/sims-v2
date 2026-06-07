@@ -9,16 +9,20 @@ Query parameters:
   ?flat=true               return flat list of all matching nodes (no nesting)
 """
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentUser, SessionDep, require_permission
 from app.models.seva_area import EventType, SevaArea, SevaAreaRead
 
 router = APIRouter(prefix="/seva-areas", tags=["seva-areas"])
 
 
-@router.get("", response_model=list[SevaAreaRead])
+@router.get(
+    "",
+    response_model=list[SevaAreaRead],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
 def list_seva_areas(
     *,
     db: SessionDep,

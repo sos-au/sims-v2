@@ -13,14 +13,21 @@ import uuid
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
 from app.models.member import GenderEnum, Member, MemberStatus
 from app.models.seva import Seva, SevaStatus
-from app.models.seva_area import Event, EventType, SevaArea
+from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import SevdarCreate, SevdarRead, SevdarStatus, Sevadar
 from app.services import seva_service
 from app.services.seva_service import SevaCreateBody, SevaRecord
@@ -186,6 +193,18 @@ class SevadarRegister(SQLModel):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
+    """Resolve the owning centre of a sevadar (via their member) for scoping."""
+    row = db.execute(
+        text(
+            "SELECT m.centre_id FROM sevadar s "
+            "JOIN member m ON m.id = s.member_id WHERE s.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    return row[0] if row else None
 
 
 def _resolve_area_names(db, area_id: str | None) -> SevaAreaSummary:
@@ -370,11 +389,16 @@ def _get_seva_history_for_sevadar(db, sevadar_id: str) -> list["SevaHistoryItem"
 # ---------------------------------------------------------------------------
 
 
-@router.get("", response_model=SevadarListResponse)
+@router.get(
+    "",
+    response_model=SevadarListResponse,
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
 def list_sevadars(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     centre_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
     status_filter: str | None = Query(default=None, alias="status"),
@@ -420,8 +444,12 @@ def list_sevadars(
     # Build base sevadar query
     stmt = select(Sevadar).join(Member, Member.id == Sevadar.member_id)
 
-    if centre_id is not None:
-        stmt = stmt.where(Member.centre_id == centre_id)
+    # Centre scoping (via the sevadar's member): national users see all.
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return SevadarListResponse(total=0, items=[])
+        stmt = stmt.where(Member.centre_id.in_(scoped_ids))
 
     if status_filter is not None:
         stmt = stmt.where(Sevadar.status == status_filter)
@@ -509,10 +537,20 @@ def list_sevadars(
     return SevadarListResponse(total=total, items=items)
 
 
-@router.post("", response_model=SevdarRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=SevdarRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
 def create_sevadar(
-    *, db: SessionDep, current_user: CurrentUser, body: SevdarCreate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: SevdarCreate
 ) -> SevdarRead:
+    # Scope to the member's centre — can't enrol a sevadar in another centre.
+    mrow = db.execute(
+        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": body.member_id}
+    ).first()
+    assert_centre_access(access, mrow[0] if mrow else None)
     existing = db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first()
     if existing is not None:
         raise HTTPException(
@@ -526,7 +564,7 @@ def create_sevadar(
     return SevdarRead.model_validate(sd, from_attributes=True)
 
 
-@router.get("/skill-catalog")
+@router.get("/skill-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
 def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
     """All active skills, for the edit-form picker."""
     rows = db.execute(
@@ -535,7 +573,7 @@ def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
     return [{"id": r[0], "name": r[1]} for r in rows]
 
 
-@router.get("/cert-type-catalog")
+@router.get("/cert-type-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
 def cert_type_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
     """All certificate types, for the edit-form picker."""
     rows = db.execute(
@@ -544,18 +582,23 @@ def cert_type_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict
     return [{"id": r[0], "name": r[1]} for r in rows]
 
 
-@router.get("/{sevadar_id}", response_model=SevadarDetail)
+@router.get(
+    "/{sevadar_id}",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
 def get_sevadar(
-    *, db: SessionDep, current_user: CurrentUser, sevadar_id: str
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
 ) -> SevadarDetail:
     """Get one sevadar, enriched with member contact, centre, and current area.
 
-    Fetch by ID directly — not scoped to any centre — so a profile loads
-    regardless of which centre is selected in the UI.
+    Loaded by ID, then access-checked against the sevadar's member centre so a
+    centre-scoped user can't pull a profile from another centre.
     """
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
 
     # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
@@ -648,14 +691,19 @@ def get_sevadar(
     )
 
 
-@router.patch("/{sevadar_id}", response_model=SevadarDetail)
+@router.patch(
+    "/{sevadar_id}",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
 def update_sevadar(
-    *, db: SessionDep, current_user: CurrentUser, sevadar_id: str, body: SevadarUpdate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str, body: SevadarUpdate
 ) -> SevadarDetail:
     """Update a sevadar's editable member-contact and sevadar fields."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
 
     data = body.model_dump(exclude_unset=True)
 
@@ -764,14 +812,20 @@ def update_sevadar(
             )
 
     db.commit()
-    return get_sevadar(db=db, current_user=current_user, sevadar_id=sevadar_id)
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
 
 
-@router.post("/register", response_model=SevadarDetail, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=SevadarDetail,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
 def register_sevadar(
-    *, db: SessionDep, current_user: CurrentUser, body: SevadarRegister
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: SevadarRegister
 ) -> SevadarDetail:
     """Create a new member and a sevadar record for them in one step."""
+    assert_centre_access(access, body.centre_id)
     member = Member(
         centre_id=body.centre_id,
         first_name=body.first_name,
@@ -865,7 +919,7 @@ def register_sevadar(
     if body.suburb or body.availability or body.skill_ids or body.certificates:
         db.commit()
 
-    return get_sevadar(db=db, current_user=current_user, sevadar_id=sd.id)
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)
 
 
 # ---------------------------------------------------------------------------
@@ -873,9 +927,13 @@ def register_sevadar(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{sevadar_id}/seva", response_model=list[SevaRecord])
+@router.get(
+    "/{sevadar_id}/seva",
+    response_model=list[SevaRecord],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
 def list_sevadar_seva(
-    *, db: SessionDep, current_user: CurrentUser, sevadar_id: str
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
 ) -> list[SevaRecord]:
     """List the sevadar's seva (active + past), newest first.
 
@@ -886,14 +944,18 @@ def list_sevadar_seva(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
     return seva_service.list_seva_for_sevadar(db, sevadar_id)
 
 
 @router.post(
-    "/{sevadar_id}/seva", response_model=SevaRecord, status_code=status.HTTP_201_CREATED
+    "/{sevadar_id}/seva",
+    response_model=SevaRecord,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def create_sevadar_seva(
-    *, db: SessionDep, current_user: CurrentUser, sevadar_id: str, body: SevaCreateBody
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str, body: SevaCreateBody
 ) -> SevaRecord:
     """Create an ACTIVE seva for the sevadar.
 
@@ -904,4 +966,5 @@ def create_sevadar_seva(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
     return seva_service.create_seva_for_sevadar(db, sevadar_id, body, current_user.id)

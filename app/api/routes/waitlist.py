@@ -12,11 +12,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
 from app.models.member import GenderEnum
 from app.models.waitlist import (
     ContactMethod,
@@ -231,11 +238,16 @@ class WaitlistListResponse(SQLModel):
     items: list[WaitlistListItem]
 
 
-@router.get("", response_model=WaitlistListResponse)
+@router.get(
+    "",
+    response_model=WaitlistListResponse,
+    dependencies=[Depends(require_permission("waitlist.read"))],
+)
 def list_waitlist(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     centre_id: str | None = Query(default=None),
     waitlist_type_id: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
@@ -246,8 +258,12 @@ def list_waitlist(
 
     stmt = select(WaitlistEntry).where(WaitlistEntry.deleted_at.is_(None))
 
-    if centre_id is not None:
-        stmt = stmt.where(WaitlistEntry.centre_id == centre_id)
+    # Restrict to the centres the user can see (national users: no restriction).
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return WaitlistListResponse(total=0, items=[])
+        stmt = stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
     if waitlist_type_id is not None:
         stmt = stmt.where(WaitlistEntry.waitlist_type_id == waitlist_type_id)
     if status_filter is not None:
@@ -328,10 +344,16 @@ def list_waitlist(
     return WaitlistListResponse(total=total, items=items)
 
 
-@router.post("", response_model=WaitlistEntryRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=WaitlistEntryRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("waitlist.write"))],
+)
 def add_to_waitlist(
-    *, db: SessionDep, current_user: CurrentUser, body: WaitlistEntryCreate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: WaitlistEntryCreate
 ) -> WaitlistEntryRead:
+    assert_centre_access(access, body.centre_id)
     entry = WaitlistEntry(
         **body.model_dump(),
         created_by=current_user.id,
@@ -343,13 +365,18 @@ def add_to_waitlist(
     return WaitlistEntryRead.model_validate(entry, from_attributes=True)
 
 
-@router.get("/{entry_id}", response_model=WaitlistDetail)
+@router.get(
+    "/{entry_id}",
+    response_model=WaitlistDetail,
+    dependencies=[Depends(require_permission("waitlist.read"))],
+)
 def get_waitlist_entry(
-    *, db: SessionDep, current_user: CurrentUser, entry_id: str
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, entry_id: str
 ) -> WaitlistDetail:
     entry = db.get(WaitlistEntry, entry_id)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+    assert_centre_access(access, entry.centre_id)
     return _build_detail(db, entry)
 
 
@@ -357,13 +384,15 @@ def get_waitlist_entry(
     "/{entry_id}/contact-attempts",
     response_model=ContactAttemptRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("waitlist.write"))],
 )
 def log_contact_attempt(
-    *, db: SessionDep, current_user: CurrentUser, entry_id: str, body: ContactAttemptCreate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, entry_id: str, body: ContactAttemptCreate
 ) -> ContactAttemptRead:
     entry = db.get(WaitlistEntry, entry_id)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+    assert_centre_access(access, entry.centre_id)
 
     outcome: Optional[ContactOutcome] = None
     if body.outcome:
@@ -399,13 +428,18 @@ def log_contact_attempt(
     )
 
 
-@router.patch("/{entry_id}", response_model=WaitlistDetail)
+@router.patch(
+    "/{entry_id}",
+    response_model=WaitlistDetail,
+    dependencies=[Depends(require_permission("waitlist.write"))],
+)
 def update_waitlist_entry(
-    *, db: SessionDep, current_user: CurrentUser, entry_id: str, body: WaitlistEntryUpdate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, entry_id: str, body: WaitlistEntryUpdate
 ) -> WaitlistDetail:
     entry = db.get(WaitlistEntry, entry_id)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+    assert_centre_access(access, entry.centre_id)
 
     data = body.model_dump(exclude_unset=True)
 

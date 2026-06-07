@@ -38,3 +38,25 @@ def session(engine):
         seed_rbac(s.connection())
         s.commit()
         yield s
+
+
+@pytest.fixture
+def client(session):
+    """A TestClient wired to the in-memory session, with the authenticated user
+    swappable via ``client.set_user(user)`` (bypasses Clerk for tests)."""
+    from fastapi.testclient import TestClient
+
+    from app.api.deps import _get_current_user
+    from app.core.database import get_session
+    from app.main import app
+
+    holder: dict = {"user": None}
+    app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[_get_current_user] = lambda: holder["user"]
+
+    c = TestClient(app)
+    c.set_user = lambda user: holder.__setitem__("user", user)  # type: ignore[attr-defined]
+    try:
+        yield c
+    finally:
+        app.dependency_overrides.clear()
