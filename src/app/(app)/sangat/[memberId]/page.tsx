@@ -152,12 +152,19 @@ export default function MemberProfilePage() {
         <div>
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>Contact details</h2>
           <Row label="Full name" value={name} icon="user" />
+          <Row label="Title" value={m.title || '—'} />
+          <Row label="Middle name" value={m.middle_name || '—'} />
           <Row label="Gender" value={m.gender ?? '—'} />
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
           <Row label="Email" value={m.email || '—'} icon="mail" />
           <Row label="Suburb" value={m.suburb ?? '—'} icon="mapPin" />
-          <Row label="Contact pref." value={m.contact_preference === 'UNSPECIFIED' ? '—' : m.contact_preference} />
+          <Row
+            label="Contact pref."
+            value={
+              m.contact_preference === 'YES' ? 'Yes' : m.contact_preference === 'NO' ? 'No' : '—'
+            }
+          />
           {m.comments && <Row label="Comments" value={m.comments} />}
         </div>
 
