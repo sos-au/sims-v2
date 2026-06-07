@@ -49,6 +49,9 @@ PERMISSIONS: dict[str, str] = {
     "sevadar.read": "View sevadars and their seva",
     "sevadar.write": "Register and edit sevadars and seva",
     "sevadar.delete": "Delete sevadars",
+    "attendance.read": "View sevadar attendance",
+    "attendance.write": "Record and edit sevadar attendance",
+    "attendance.delete": "Delete attendance records",
     "rotation.read": "View rotation cycles and proposals",
     "rotation.write": "Manage rotation cycles and proposals",
     "rotation.delete": "Delete rotation data",
@@ -65,7 +68,7 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 READ_PERMISSIONS: frozenset[str] = frozenset(p for p in PERMISSIONS if p.endswith(".read"))
 
 # Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
-_CENTRE_ADMIN_MODULES = {"centre", "member", "sevadar", "rotation", "waitlist", "user"}
+_CENTRE_ADMIN_MODULES = {"centre", "member", "sevadar", "attendance", "rotation", "waitlist", "user"}
 
 
 def permission_module(code: str) -> str:
@@ -84,6 +87,8 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "member.read",
         "sevadar.read",
         "sevadar.write",
+        "attendance.read",
+        "attendance.write",
         "rotation.read",
         "rotation.write",
         "waitlist.read",
