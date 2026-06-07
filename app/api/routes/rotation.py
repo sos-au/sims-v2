@@ -88,6 +88,21 @@ class GenerateProposalsResponse(SQLModel):
     message: str
 
 
+class CategoryOption(SQLModel):
+    id: str
+    name: str
+    code: str
+
+
+class WaitlistIntakeRequest(SQLModel):
+    """Bring waitlist members into a cycle as NEW proposals. Provide explicit
+    ``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue
+    position. If both are given, the explicit ids win."""
+
+    count: Optional[int] = None
+    waitlist_entry_ids: Optional[list[str]] = None
+
+
 # ---------------------------------------------------------------------------
 # Centre scoping helper
 # ---------------------------------------------------------------------------
@@ -102,6 +117,27 @@ def _proposal_centre_id(db, proposal: RotationProposal) -> str | None:
 # ---------------------------------------------------------------------------
 # Cycles
 # ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/categories",
+    response_model=list[CategoryOption],
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def list_categories(
+    *, db: SessionDep, current_user: CurrentUser
+) -> list[CategoryOption]:
+    """Depth-0 seva areas for centre rotation (Property / Satsang / National / …).
+
+    Scoped to the regular ``REGS.*`` taxonomy — the ``MASTR.*`` duplicates belong
+    to the master-tour module, not centre rotation, and would only confuse the picker.
+    """
+    areas = db.exec(
+        select(SevaArea)
+        .where(SevaArea.depth == 0, SevaArea.code.like("REGS.%"))
+        .order_by(SevaArea.name)
+    ).all()
+    return [CategoryOption(id=a.id, name=a.name, code=a.code) for a in areas]
 
 
 @router.post(
@@ -332,6 +368,72 @@ def add_proposal(
     return RotationProposalRead.model_validate(proposal, from_attributes=True)
 
 
+@router.post(
+    "/cycles/{cycle_id}/intake-waitlist",
+    response_model=GenerateProposalsResponse,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def intake_waitlist(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    body: WaitlistIntakeRequest,
+) -> GenerateProposalsResponse:
+    """Bring waitlist members into the cycle as NEW proposals — hand-picked
+    (waitlist_entry_ids) or the top N by queue position (count)."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    from app.models.waitlist import WaitlistEntry, WaitlistStatus
+
+    stmt = select(WaitlistEntry).where(
+        WaitlistEntry.deleted_at.is_(None),
+        WaitlistEntry.centre_id == cycle.centre_id,
+    )
+    if body.waitlist_entry_ids:
+        entries = db.exec(stmt.where(WaitlistEntry.id.in_(body.waitlist_entry_ids))).all()
+    else:
+        entries = db.exec(
+            stmt.where(WaitlistEntry.status == WaitlistStatus.WAITING).order_by(
+                WaitlistEntry.position
+            )
+        ).all()
+        if body.count is not None:
+            entries = entries[: max(0, body.count)]
+
+    existing_members = {
+        p.member_id
+        for p in db.exec(
+            select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+        ).all()
+    }
+    created = 0
+    for e in entries:
+        if e.member_id in existing_members:
+            continue
+        db.add(
+            RotationProposal(
+                rotation_cycle_id=cycle_id,
+                member_id=e.member_id,
+                from_waitlist=True,
+                waitlist_entry_id=e.id,
+                action=ProposalAction.NEW,
+                status=ProposalStatus.DRAFT,
+                created_by=current_user.id,
+                updated_by=current_user.id,
+            )
+        )
+        existing_members.add(e.member_id)
+        created += 1
+    db.commit()
+    return GenerateProposalsResponse(
+        created=created,
+        message=f"Brought {created} waitlist member(s) into the rotation.",
+    )
+
+
 @router.put(
     "/proposals/{proposal_id}",
     response_model=RotationProposalRead,
@@ -445,6 +547,53 @@ def submit_feedback(
     db.commit()
     db.refresh(feedback)
     return {"id": feedback.id, "rotation_proposal_id": feedback.rotation_proposal_id}
+
+
+@router.post(
+    "/cycles/{cycle_id}/start",
+    response_model=CycleSummary,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def start_cycle(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> CycleSummary:
+    """Open a DRAFT cycle for review (DRAFT -> IN_REVIEW). Requires at least one
+    proposal; this locks in the roster as the active working/feedback board."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+    if cycle.status != CycleStatus.DRAFT:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cycle is already {cycle.status.value}; only a DRAFT cycle can be started.",
+        )
+    has_proposal = db.exec(
+        select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    ).first()
+    if has_proposal is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Generate proposals (and optionally bring in waitlist members) before starting.",
+        )
+    cycle.status = CycleStatus.IN_REVIEW
+    cycle.opens_at = cycle.opens_at or date.today()
+    cycle.updated_by = current_user.id
+    db.add(cycle)
+    db.commit()
+    db.refresh(cycle)
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )
 
 
 @router.post(
