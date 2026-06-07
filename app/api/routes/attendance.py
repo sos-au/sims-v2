@@ -173,16 +173,17 @@ def record_attendance(
     # not UTC — attendance times are shown as-is and must match the local clock.
     start_time = body.start_time or datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
 
-    # One check-in per sevadar per day — they check out to close it, not re-check-in.
-    dup = db.execute(
+    # Block a new check-in only while a session is still OPEN — you must check
+    # out before checking in again. Multiple check-in/out cycles a day are fine.
+    open_row = db.execute(
         text(
             "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid "
-            "AND deleted_at IS NULL AND DATE(start_time) = :d LIMIT 1"
+            "AND deleted_at IS NULL AND end_time IS NULL AND DATE(start_time) = :d LIMIT 1"
         ),
         {"sid": sevadar_id, "d": start_time.date()},
     ).first()
-    if dup:
-        raise HTTPException(status_code=409, detail="Already checked in for this day")
+    if open_row:
+        raise HTTPException(status_code=409, detail="Already checked in — check out first")
 
     att = SevadarAttendance(
         sevadar_id=sevadar_id,
@@ -220,7 +221,11 @@ def record_attendance(
 def attendance_today(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
 ) -> AttendanceTodayStatus:
-    """Today's check-in state (centre-local): NONE / CHECKED_IN / CHECKED_OUT."""
+    """Whether the sevadar currently has an OPEN session today: NONE / CHECKED_IN.
+
+    Closed sessions don't block a new check-in, so after checking out the button
+    returns to "Check in now" — multiple check-in/out cycles a day are allowed.
+    """
     centre = _sevadar_centre_id(db, sevadar_id)
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
@@ -228,19 +233,15 @@ def attendance_today(
     today = datetime.now(_centre_tz(db, centre)).date()
     row = db.execute(
         text(
-            "SELECT id, start_time, end_time FROM sevadar_attendance "
-            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND DATE(start_time) = :d "
-            "ORDER BY start_time DESC LIMIT 1"
+            "SELECT id, start_time FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND end_time IS NULL "
+            "AND DATE(start_time) = :d ORDER BY start_time DESC LIMIT 1"
         ),
         {"sid": sevadar_id, "d": today},
     ).first()
     if row is None:
         return AttendanceTodayStatus(status="NONE")
-    if row.end_time is None:
-        return AttendanceTodayStatus(status="CHECKED_IN", attendance_id=row.id, start_time=row.start_time)
-    return AttendanceTodayStatus(
-        status="CHECKED_OUT", attendance_id=row.id, start_time=row.start_time, end_time=row.end_time
-    )
+    return AttendanceTodayStatus(status="CHECKED_IN", attendance_id=row.id, start_time=row.start_time)
 
 
 @router.post(
