@@ -2,20 +2,21 @@
 
 /**
  * Sevadar profile — FULL PAGE (not a drawer), faithful port of the prototype's
- * Profile. Pulls the row from the centre-scoped list; detail-only fields that
- * the API does not yet expose (emergency contacts, certs, availability grid)
- * are rendered with the design layout and graceful placeholders.
+ * Profile. Fetches the enriched sevadar detail by id — including emergency
+ * contacts, certs, languages and availability. The ID & QR tab renders a real,
+ * scannable QR (qrcode.react) that deep-links to the sevadar record.
  */
 import * as React from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import { QRCodeCanvas } from 'qrcode.react'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { useSevadar } from '@/lib/people-api'
 import { useSevaList } from '@/lib/seva-api'
 import { SevaDialog } from '@/components/sevadars/seva-dialog'
 import { FinishSevaDialog } from '@/components/sevadars/finish-seva-dialog'
-import type { CertItem, CertStatus, SevadarDetail, SevaRecord } from '@/lib/api-types'
+import type { CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaRecord } from '@/lib/api-types'
 
 const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
@@ -210,6 +211,10 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
           <Row label="Suburb" value={s.suburb ?? '—'} icon="mapPin" />
           <Row label="Centre" value={centreName || '—'} icon="mapPin" />
         </Section>
+
+        <div style={{ marginTop: 22 }}>
+          <EmergencyContacts contacts={s.emergency_contacts ?? []} age={age} />
+        </div>
       </div>
       <div>
         <Section title="Seva &amp; status">
@@ -257,6 +262,104 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
         )}
       </div>
     </div>
+  )
+}
+
+const RELATIONSHIP_LABEL: Record<string, string> = {
+  PARENT: 'Parent',
+  SPOUSE: 'Spouse',
+  SIBLING: 'Sibling',
+  CHILD: 'Child',
+  FAMILY: 'Family',
+  FRIEND: 'Friend',
+  OTHER: 'Other',
+}
+
+/**
+ * Emergency contacts — primary first, then parents/others. For sevadars under
+ * 14 a parent/guardian contact is required, so we surface a notice and tint the
+ * parent cards (mirrors the legacy "Parents Contact Information (<14)" block).
+ */
+function EmergencyContacts({ contacts, age }: { contacts: EmergencyContact[]; age: number | null }) {
+  const minor = age !== null && age < 14
+  const sorted = [...contacts].sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
+  return (
+    <Section title="Emergency contacts">
+      {minor && (
+        <div
+          className="row"
+          style={{
+            gap: 8,
+            fontSize: 12.5,
+            fontWeight: 700,
+            color: 'oklch(0.46 0.12 60)',
+            background: 'var(--warn-tint)',
+            border: '1px solid var(--rotate-line)',
+            borderRadius: 8,
+            padding: '8px 11px',
+            marginBottom: 10,
+          }}
+        >
+          <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0 }} />
+          Under 14 — a parent or guardian contact is required.
+        </div>
+      )}
+      {sorted.length === 0 ? (
+        <div className="card card-pad">
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No emergency contacts recorded for this sevadar.
+          </p>
+        </div>
+      ) : (
+        <div className="col" style={{ gap: 10 }}>
+          {sorted.map((c, i) => {
+            const highlight = minor && c.relationship === 'PARENT'
+            return (
+              <div
+                key={c.name + i}
+                className="card card-pad"
+                style={{
+                  padding: '13px 15px',
+                  ...(highlight
+                    ? { borderColor: 'var(--indigo-tint)', background: 'var(--indigo-tint2)' }
+                    : {}),
+                }}
+              >
+                <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>
+                        {c.name}
+                      </span>
+                      {c.is_primary && <Badge kind="ok">Primary</Badge>}
+                    </div>
+                    <div className="faint" style={{ fontSize: 12, marginTop: 3 }}>
+                      {RELATIONSHIP_LABEL[c.relationship ?? ''] ?? c.relationship ?? 'Contact'}
+                      {c.phone ? ` · ${c.phone}` : ''}
+                    </div>
+                    {c.notes && (
+                      <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>
+                        {c.notes}
+                      </div>
+                    )}
+                  </div>
+                  {c.phone && (
+                    <a
+                      className="btn btn-ghost btn-sm"
+                      href={`tel:${c.phone}`}
+                      title={`Call ${c.name}`}
+                      style={{ flexShrink: 0 }}
+                    >
+                      <Icon name="phone" style={{ width: 15, height: 15 }} />
+                    </a>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </Section>
   )
 }
 
@@ -619,6 +722,20 @@ function SevaHistory({ sevadarId }: { sevadarId: string }) {
 }
 
 function IdQr({ s, name, centreName }: { s: SevadarDetail; name: string; centreName: string }) {
+  const qrRef = React.useRef<HTMLDivElement>(null)
+  // Encodes a deep-link to this sevadar — scannable by any phone camera. When a
+  // dedicated check-in route exists, point this at /checkin/{id} instead.
+  const qrValue = (typeof window !== 'undefined' ? window.location.origin : '') + `/sevadars/${s.id}`
+
+  function downloadQr() {
+    const canvas = qrRef.current?.querySelector('canvas')
+    if (!canvas) return
+    const a = document.createElement('a')
+    a.href = canvas.toDataURL('image/png')
+    a.download = `sevadar-${s.id.slice(0, 8)}-qr.png`
+    a.click()
+  }
+
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
       <Section title="ID Card">
@@ -656,40 +773,23 @@ function IdQr({ s, name, centreName }: { s: SevadarDetail; name: string; centreN
       </Section>
       <Section title="QR code">
         <div className="card card-pad" style={{ textAlign: 'center' }}>
-          <div style={{ width: 150, height: 150, margin: '0 auto 12px' }}>
-            <FakeQR seed={s.id} />
+          <div ref={qrRef} style={{ width: 150, height: 150, margin: '0 auto 12px' }}>
+            <QRCodeCanvas
+              value={qrValue}
+              size={512}
+              level="M"
+              marginSize={2}
+              style={{ width: 150, height: 150, borderRadius: 10, border: '1px solid var(--line)' }}
+            />
           </div>
           <div className="faint" style={{ fontSize: 12.5 }}>
             Scan at events for instant check-in
           </div>
-          <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }}>
+          <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={downloadQr}>
             <Icon name="download" /> Download QR
           </button>
         </div>
       </Section>
     </div>
-  )
-}
-
-function FakeQR({ seed }: { seed: string }) {
-  let h = 0
-  for (let i = 0; i < seed.length; i++) h = (h * 33 + seed.charCodeAt(i)) >>> 0
-  const n = 13
-  const cells: React.ReactNode[] = []
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      h = (h * 1103515245 + 12345) & 0x7fffffff
-      const on = (h >> 8) & 1
-      const finder = (x < 3 && y < 3) || (x > n - 4 && y < 3) || (x < 3 && y > n - 4)
-      if (on || finder) cells.push(<rect key={x + '-' + y} x={x} y={y} width="1" height="1" />)
-    }
-  return (
-    <svg
-      viewBox={`-1 -1 ${n + 2} ${n + 2}`}
-      style={{ width: '100%', height: '100%', background: 'white', borderRadius: 10, padding: 4, border: '1px solid var(--line)' }}
-      fill="var(--ink)"
-    >
-      {cells}
-    </svg>
   )
 }
