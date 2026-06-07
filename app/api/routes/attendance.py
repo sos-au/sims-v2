@@ -307,7 +307,7 @@ def attendance_dashboard(
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
-    top: int = Query(default=20, le=100),
+    top: int = Query(default=20, le=2000),
 ) -> AttendanceDashboard:
     """Aggregated attendance over a period: totals, monthly breakdown, by seva
     area, and top sevadars. All filters optional; ``from``/``to`` are inclusive.
