@@ -9,7 +9,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useCentre } from '@/components/centre-context'
 import { useAttendanceDashboard } from '@/lib/attendance-api'
-import type { AreaCount, MonthCount } from '@/lib/api-types'
+import type { MonthCount } from '@/lib/api-types'
 
 type Preset = 'month' | '12m' | 'year' | 'all' | 'custom'
 
@@ -54,26 +54,12 @@ export default function AttendanceDashboardPage() {
   const [preset, setPreset] = React.useState<Preset>('12m')
   const [customFrom, setCustomFrom] = React.useState('')
   const [customTo, setCustomTo] = React.useState('')
-  const [sevaAreaId, setSevaAreaId] = React.useState('')
 
   const { from, to } = presetRange(preset, customFrom, customTo)
-  const { data, isLoading } = useAttendanceDashboard({
-    centreId,
-    from,
-    to,
-    sevaAreaId: sevaAreaId || null,
-  })
-
-  // Area dropdown options — captured from the "all areas" view so they stay
-  // stable once the user drills into a single area.
-  const [areaOpts, setAreaOpts] = React.useState<AreaCount[]>([])
-  React.useEffect(() => {
-    if (!sevaAreaId && data?.by_area?.length) setAreaOpts(data.by_area)
-  }, [data, sevaAreaId])
+  const { data, isLoading } = useAttendanceDashboard({ centreId, from, to })
 
   const total = data?.total_sessions ?? 0
   const months = data?.by_month ?? []
-  const areas = data?.by_area ?? []
   const sevadars = data?.by_sevadar ?? []
 
   return (
@@ -116,19 +102,6 @@ export default function AttendanceDashboardPage() {
               />
             </span>
           )}
-          <span style={{ flex: 1 }} />
-          {areaOpts.length > 0 && (
-            <select value={sevaAreaId} onChange={(e) => setSevaAreaId(e.target.value)} style={inputStyle}>
-              <option value="">All seva areas</option>
-              {areaOpts
-                .filter((a) => a.seva_area_id)
-                .map((a) => (
-                  <option key={a.seva_area_id} value={a.seva_area_id as string}>
-                    {a.name}
-                  </option>
-                ))}
-            </select>
-          )}
         </div>
       </div>
 
@@ -157,28 +130,17 @@ export default function AttendanceDashboardPage() {
         )}
       </div>
 
-      {/* breakdowns */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
-        <Breakdown
-          title="Top sevadars"
-          total={total}
-          rows={sevadars.map((s) => ({
-            key: s.sevadar_id,
-            label: s.name,
-            value: s.sessions,
-            href: `/sevadars/${s.sevadar_id}`,
-          }))}
-        />
-        <Breakdown
-          title="By seva area"
-          total={total}
-          rows={areas.map((a) => ({
-            key: a.seva_area_id ?? 'general',
-            label: a.name,
-            value: a.sessions,
-          }))}
-        />
-      </div>
+      {/* top sevadars */}
+      <Breakdown
+        title="Top sevadars"
+        total={total}
+        rows={sevadars.map((s) => ({
+          key: s.sevadar_id,
+          label: s.name,
+          value: s.sessions,
+          href: `/sevadars/${s.sevadar_id}`,
+        }))}
+      />
     </div>
   )
 }
