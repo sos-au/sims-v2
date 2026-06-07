@@ -169,6 +169,87 @@ export function useConfirmCycle(cycleId: string) {
   })
 }
 
+// ---- Create-rotation flow -------------------------------------------------
+
+export interface RotationCategory {
+  id: string
+  name: string
+  code: string
+}
+
+export interface CreateCycleBody {
+  centre_id: string
+  category_area_id: string
+  cycle_year: number
+  name?: string | null
+}
+
+/** Depth-0 categories a rotation can be created for (Property / Satsang / …). */
+export function useRotationCategories() {
+  return useQuery({
+    queryKey: ['rotation', 'categories'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data } = await api.get<RotationCategory[]>('/api/v1/rotation/categories')
+      return data
+    },
+  })
+}
+
+export function useCreateCycle() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: CreateCycleBody) => {
+      const { data } = await api.post<RotationCycle>('/api/v1/rotation/cycles', body)
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rotation'] }),
+  })
+}
+
+/** Auto-create KEEP proposals for every active sevadar in the cycle's category. */
+export function useGenerateProposals(cycleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<{ created: number; message: string }>(
+        `/api/v1/rotation/cycles/${cycleId}/generate-proposals`
+      )
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) }),
+  })
+}
+
+/** Bring waitlist members in — top N by position (count) or hand-picked (ids). */
+export function useIntakeWaitlist(cycleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { count?: number; waitlist_entry_ids?: string[] }) => {
+      const { data } = await api.post<{ created: number; message: string }>(
+        `/api/v1/rotation/cycles/${cycleId}/intake-waitlist`,
+        body
+      )
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) }),
+  })
+}
+
+/** Open a DRAFT cycle for review (DRAFT -> IN_REVIEW). */
+export function useStartCycle(cycleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<RotationCycle>(
+        `/api/v1/rotation/cycles/${cycleId}/start`
+      )
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rotation'] }),
+  })
+}
+
 function applyUpdate(p: RotationProposal, body: ProposalUpdate): RotationProposal {
   const next = { ...p }
   if (body.action !== undefined) next.action = body.action

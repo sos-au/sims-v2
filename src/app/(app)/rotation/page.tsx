@@ -11,6 +11,8 @@
  * Clicking a card opens the feedback Dialog (no drawers).
  */
 import * as React from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
 import { useRotationCycles, useProposals, useConfirmCycle } from '@/lib/rotation-api'
@@ -27,8 +29,13 @@ type Layout = 'kanban' | 'table' | 'split'
 
 export default function RotationPage() {
   const { centre, centreId } = useCentre()
+  const searchParams = useSearchParams()
+  const requestedCycle = searchParams.get('cycle')
   const { data: cycles, isLoading: cyclesLoading } = useRotationCycles(centreId)
-  const cycle = cycles?.[0] ?? null
+  const cycle =
+    (requestedCycle ? cycles?.find((c) => c.id === requestedCycle) : null) ??
+    cycles?.[0] ??
+    null
   const cycleId = cycle?.id ?? null
 
   const { data: proposals = [], isLoading: propsLoading } = useProposals(cycleId)
@@ -92,10 +99,12 @@ export default function RotationPage() {
           <h1 className="title" style={{ marginBottom: 8 }}>
             No active rotation
           </h1>
-          <p className="subtitle" style={{ margin: '0 auto' }}>
-            {centre?.name ?? 'This centre'} has no rotation cycle yet. Switch to Melbourne to see the
-            active Satsang cycle.
+          <p className="subtitle" style={{ margin: '0 auto 18px' }}>
+            {centre?.name ?? 'This centre'} has no rotation cycle yet.
           </p>
+          <Link className="btn btn-primary" href="/rotation/new">
+            <Icon name="plus" /> New rotation
+          </Link>
         </div>
       </div>
     )
@@ -115,6 +124,9 @@ export default function RotationPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
+          <Link className="btn btn-ghost" href="/rotation/new">
+            <Icon name="plus" /> New rotation
+          </Link>
           <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
             <Icon name="download" /> Feedback forms
           </button>
