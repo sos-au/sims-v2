@@ -40,6 +40,7 @@ export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>()
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId)
   const [tab, setTab] = React.useState<Tab>('Overview')
+  const checkIn = useRecordAttendance(params.sevadarId)
 
   if (!s) {
     return (
@@ -63,6 +64,14 @@ export default function SevadarProfilePage() {
   const since = s.seva_continuous_start_date
     ? new Date(s.seva_continuous_start_date).getFullYear()
     : null
+  const recordCheckIn = () =>
+    checkIn.mutate(
+      { source: 'MANUAL' },
+      {
+        onSuccess: () => toast.success('Attendance recorded'),
+        onError: () => toast.error('Could not record attendance'),
+      },
+    )
 
   return (
     <div className="page page-wide fade-in">
@@ -112,6 +121,15 @@ export default function SevadarProfilePage() {
               <div className="row" style={{ gap: 8, marginTop: 14 }}>{statusBadge(s.status)}</div>
             </div>
             <div className="row" style={{ gap: 8 }}>
+              <button
+                className="btn btn-sm"
+                onClick={recordCheckIn}
+                disabled={checkIn.isPending}
+                style={{ color: 'white', background: 'oklch(0.5 0.13 155)' }}
+              >
+                <Icon name="check" style={{ width: 15, height: 15 }} />{' '}
+                {checkIn.isPending ? 'Recording…' : 'Check in now'}
+              </button>
               <Link
                 className="btn btn-sm"
                 href={`/sevadars/${s.id}/edit`}
