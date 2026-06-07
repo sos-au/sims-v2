@@ -30,6 +30,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import SevdarCreate, SevdarRead, SevdarStatus, Sevadar
 from app.services import seva_service
+from app.services.people_search import apply_search
 from app.services.seva_service import SevaCreateBody, SevaRecord
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
@@ -463,14 +464,20 @@ def list_sevadars(
     centre_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
     status_filter: str | None = Query(default=None, alias="status"),
-    search: str | None = Query(default=None, description="Search by first or last name"),
+    gender: str | None = Query(default=None, description="M | F | O | U"),
+    initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
+    verified: bool | None = Query(default=None, description="Filter on verified"),
+    search: str | None = Query(
+        default=None, description="Search by name or phone (digits)"
+    ),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> SevadarListResponse:
     """List sevadars, enriched with member name/gender and current active seva area.
 
-    Supports filtering by centre_id, category (root seva area name), sevadar status,
-    and a free-text search on member name.
+    Supports filtering by centre_id, category (root seva area name), sevadar
+    status, gender, initiated/verified flags, and a search on member name or
+    phone number.
     """
     # Event types to exclude from "current area" resolution (Master Tour)
     exclude_event_type_ids = {
@@ -515,14 +522,18 @@ def list_sevadars(
     if status_filter is not None:
         stmt = stmt.where(Sevadar.status == status_filter)
 
-    if search is not None:
-        # Each search word must match first OR last name, so a full name
-        # ("Ekamjit Ghoman") matches across the two columns in any order.
-        for word in search.split():
-            w = f"%{word}%"
-            stmt = stmt.where(
-                (Member.first_name.like(w)) | (Member.last_name.like(w))
-            )
+    if gender is not None:
+        stmt = stmt.where(Member.gender == gender)
+
+    if initiated is not None:
+        stmt = stmt.where(Sevadar.is_initiated == initiated)
+
+    if verified is not None:
+        stmt = stmt.where(Sevadar.verified == verified)
+
+    # Name + phone search — identical semantics across all three list endpoints
+    # (see app.services.people_search). Member is already joined above.
+    stmt = apply_search(stmt, search)
 
     if category_leaf_ids is not None:
         # Only include sevadars who have an active seva in this category. Use a

@@ -33,6 +33,7 @@ from app.models.member import (
     MemberStatus,
     TitleEnum,
 )
+from app.services.people_search import build_search_clauses
 
 router = APIRouter(prefix="/members", tags=["members"])
 
@@ -353,14 +354,19 @@ def list_members(
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
+    gender: Optional[str] = Query(default=None, description="M | F | O | U"),
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    suburb: Optional[str] = Query(default=None, description="Exact suburb (primary address)"),
+    on_waitlist: Optional[bool] = Query(default=None, description="Has an active waitlist entry"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> MemberListResponse:
     """List all members enriched with sevadar and family data.
 
-    Scoped to the user's centres (national users see all). Searchable by
-    first/last name. Filterable by sevadar status. Uses raw SQL to project
-    member fields and avoid the legacy mixed-case 'title' enum issue.
+    Scoped to the user's centres (national users see all). Searchable by member
+    name or phone number. Filterable by sevadar membership (filter), gender,
+    status, suburb and waitlist presence. Uses raw SQL to project member fields
+    and avoid the legacy mixed-case 'title' enum issue.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
     current_year = date.today().year
@@ -378,14 +384,39 @@ def list_members(
         where_parts.append("m.centre_id IN (" + ",".join(f":{k}" for k in keys) + ")")
         params.update(dict(zip(keys, scoped_ids)))
 
+    # Name + phone search — identical semantics across all three list endpoints
+    # (see app.services.people_search). Member carries both mobile and alt_phone.
     if search:
-        # Match each search word against first OR last name (so a full name
-        # like "Ekamjit Ghoman" matches across the two columns, in any order).
-        for i, word in enumerate(search.split()):
-            where_parts.append(
-                f"(m.first_name LIKE :sw{i} OR m.last_name LIKE :sw{i})"
-            )
-            params[f"sw{i}"] = f"%{word}%"
+        frags, sparams = build_search_clauses(
+            search, alias="m", phone_cols=["mobile", "alt_phone"]
+        )
+        where_parts.extend(frags)
+        params.update(sparams)
+
+    if gender is not None:
+        where_parts.append("m.gender = :gender")
+        params["gender"] = gender
+
+    if status_filter is not None:
+        where_parts.append("m.status = :status")
+        params["status"] = status_filter
+
+    if suburb is not None:
+        # Correlated EXISTS (not a JOIN) — a member can have multiple addresses;
+        # joining would fan out the row and inflate total.
+        where_parts.append(
+            "EXISTS (SELECT 1 FROM member_address ma "
+            "WHERE ma.member_id = m.id AND ma.is_primary = 1 AND ma.suburb = :suburb)"
+        )
+        params["suburb"] = suburb
+
+    if on_waitlist is not None:
+        # EXISTS against active waitlist entries (deleted_at IS NULL).
+        exists_sql = (
+            "EXISTS (SELECT 1 FROM waitlist_entry we "
+            "WHERE we.member_id = m.id AND we.deleted_at IS NULL)"
+        )
+        where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
     # Sevadar filter join clause
     filter_val = (filter or "all").lower()

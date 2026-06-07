@@ -24,7 +24,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
-from app.models.member import GenderEnum
+from app.models.member import GenderEnum, Member
 from app.models.waitlist import (
     ContactMethod,
     ContactOutcome,
@@ -35,6 +35,7 @@ from app.models.waitlist import (
     WaitlistEntryRead,
     WaitlistStatus,
 )
+from app.services.people_search import apply_search
 
 router = APIRouter(prefix="/waitlist", tags=["waitlist"])
 
@@ -251,6 +252,13 @@ def list_waitlist(
     centre_id: str | None = Query(default=None),
     waitlist_type_id: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
+    wednesday_available: bool | None = Query(default=None),
+    is_available: bool | None = Query(default=None, description="Available now"),
+    transport_mode: str | None = Query(default=None),
+    assigned_caller_id: str | None = Query(default=None, description="Filter by assigned caller"),
+    search: str | None = Query(
+        default=None, description="Search by member name or phone (digits)"
+    ),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> WaitlistListResponse:
@@ -268,6 +276,20 @@ def list_waitlist(
         stmt = stmt.where(WaitlistEntry.waitlist_type_id == waitlist_type_id)
     if status_filter is not None:
         stmt = stmt.where(WaitlistEntry.status == status_filter)
+    if wednesday_available is not None:
+        stmt = stmt.where(WaitlistEntry.wednesday_available == wednesday_available)
+    if is_available is not None:
+        stmt = stmt.where(WaitlistEntry.is_available == is_available)
+    if transport_mode is not None:
+        stmt = stmt.where(WaitlistEntry.transport_mode == transport_mode)
+    if assigned_caller_id is not None:
+        stmt = stmt.where(WaitlistEntry.assigned_caller_id == assigned_caller_id)
+
+    # Name + phone search — join member (1:1 via member_id, no fan-out) and apply
+    # the shared search semantics (see app.services.people_search).
+    if search:
+        stmt = stmt.join(Member, Member.id == WaitlistEntry.member_id)
+        stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])
 
     total = db.exec(select(func.count()).select_from(stmt.subquery())).one()
     stmt = stmt.order_by(WaitlistEntry.position).offset(offset).limit(limit)
