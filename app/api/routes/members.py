@@ -13,11 +13,18 @@ import uuid
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlmodel import SQLModel
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
 from app.models.centre import AustralianState
 from app.models.member import GenderEnum, Member, MemberStatus
 
@@ -329,11 +336,16 @@ def _remove_waitlist_entry(db, member_id: str, user_id: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-@router.get("", response_model=MemberListResponse)
+@router.get(
+    "",
+    response_model=MemberListResponse,
+    dependencies=[Depends(require_permission("member.read"))],
+)
 def list_members(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
@@ -342,9 +354,9 @@ def list_members(
 ) -> MemberListResponse:
     """List all members enriched with sevadar and family data.
 
-    Scoped by centre_id. Searchable by first/last name. Filterable by
-    sevadar status. Uses raw SQL to project member fields and avoid the
-    legacy mixed-case 'title' enum issue.
+    Scoped to the user's centres (national users see all). Searchable by
+    first/last name. Filterable by sevadar status. Uses raw SQL to project
+    member fields and avoid the legacy mixed-case 'title' enum issue.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
     current_year = date.today().year
@@ -353,9 +365,14 @@ def list_members(
     where_parts: list[str] = []
     params: dict = {}
 
-    if centre_id:
-        where_parts.append("m.centre_id = :centre_id")
-        params["centre_id"] = centre_id
+    # Centre scoping: limit to the centres this user may see.
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return MemberListResponse(total=0, items=[])
+        keys = [f"cid{i}" for i in range(len(scoped_ids))]
+        where_parts.append("m.centre_id IN (" + ",".join(f":{k}" for k in keys) + ")")
+        params.update(dict(zip(keys, scoped_ids)))
 
     if search:
         # Match each search word against first OR last name (so a full name
@@ -607,14 +624,25 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
     )
 
 
-@router.get("/{member_id}", response_model=MemberDetail)
+@router.get(
+    "/{member_id}",
+    response_model=MemberDetail,
+    dependencies=[Depends(require_permission("member.read"))],
+)
 def get_member(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     member_id: str,
 ) -> MemberDetail:
     """Get one member with full contact info and household."""
+    row = db.execute(
+        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    assert_centre_access(access, row[0])
     return _build_member_detail(db, member_id)
 
 
@@ -623,11 +651,17 @@ def get_member(
 # ---------------------------------------------------------------------------
 
 
-@router.post("", response_model=MemberDetail, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=MemberDetail,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("member.write"))],
+)
 def create_member(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     body: MemberCreate2,
 ) -> MemberDetail:
     """Create a new sangat member, optionally with a primary address suburb.
@@ -636,6 +670,7 @@ def create_member(
     of legacy rows with mixed-case ``title`` values break). If ``suburb`` is
     given, a primary member_address is created alongside it.
     """
+    assert_centre_access(access, body.centre_id)
     member = Member(
         centre_id=body.centre_id,
         first_name=body.first_name,
@@ -686,11 +721,16 @@ def create_member(
 # ---------------------------------------------------------------------------
 
 
-@router.patch("/{member_id}", response_model=MemberDetail)
+@router.patch(
+    "/{member_id}",
+    response_model=MemberDetail,
+    dependencies=[Depends(require_permission("member.write"))],
+)
 def update_member(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     member_id: str,
     body: MemberUpdate,
 ) -> MemberDetail:
@@ -707,6 +747,7 @@ def update_member(
     if exists is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
     member_centre_id = exists[1]
+    assert_centre_access(access, member_centre_id)
 
     data = body.model_dump(exclude_unset=True)
 
@@ -801,11 +842,16 @@ def update_member(
 # ---------------------------------------------------------------------------
 
 
-@families_router.get("", response_model=list[FamilyItem])
+@families_router.get(
+    "",
+    response_model=list[FamilyItem],
+    dependencies=[Depends(require_permission("member.read"))],
+)
 def list_families(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, description="Search by suburb"),
 ) -> list[FamilyItem]:
@@ -813,9 +859,14 @@ def list_families(
     where_parts: list[str] = []
     params: dict = {}
 
-    if centre_id:
-        where_parts.append("f.centre_id = :centre_id")
-        params["centre_id"] = centre_id
+    # Centre scoping: limit to the centres this user may see.
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return []
+        keys = [f"cid{i}" for i in range(len(scoped_ids))]
+        where_parts.append("f.centre_id IN (" + ",".join(f":{k}" for k in keys) + ")")
+        params.update(dict(zip(keys, scoped_ids)))
 
     if search:
         where_parts.append("f.suburb LIKE :search")
