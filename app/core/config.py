@@ -21,9 +21,18 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "change-me"
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
 
+    # Bootstrap: comma-separated emails auto-granted NATIONAL_ADMIN on first
+    # /users/sync when they have no roles yet (solves the first-admin chicken-
+    # and-egg). Unset once the founding admin is in place.
+    BOOTSTRAP_ADMIN_EMAILS: str = ""
+
     @property
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def bootstrap_admin_emails_list(self) -> list[str]:
+        return [e.strip().lower() for e in self.BOOTSTRAP_ADMIN_EMAILS.split(",") if e.strip()]
 
 
 settings = Settings()

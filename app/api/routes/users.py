@@ -27,6 +27,7 @@ from app.api.deps import (
 from app.core.config import settings
 from app.core.security import verify_clerk_webhook
 from app.models.user import Role, User, UserCentreRole
+from app.services.auth import maybe_bootstrap_admin
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -160,9 +161,20 @@ async def clerk_webhook(
         db.commit()
         db.refresh(user)
 
-        # Default role for brand-new signups: the seeded is_default role
-        # (VIEWER) with centre_id = NULL → NO scope. They see nothing until an
-        # admin assigns a real, centre-scoped role. (Flagged for the founder.)
+        # Bootstrap: the founding admin(s) listed in BOOTSTRAP_ADMIN_EMAILS get
+        # NATIONAL_ADMIN on first sign-in instead of the default role — this is
+        # how the very first admin is created without manual SQL.
+        if maybe_bootstrap_admin(db, user):
+            return {
+                "status": "ok",
+                "action": "created",
+                "user_id": user.id,
+                "default_role": "NATIONAL_ADMIN",
+                "bootstrapped": True,
+            }
+
+        # Otherwise: the seeded is_default role (VIEWER) with centre_id = NULL →
+        # NO scope. They see nothing until an admin assigns a real, scoped role.
         default_role = db.exec(select(Role).where(Role.is_default == True)).first()  # noqa: E712
         if default_role is not None:
             db.add(
@@ -191,7 +203,10 @@ async def clerk_webhook(
         user.last_name = last_name
     db.add(user)
     db.commit()
-    return {"status": "ok", "action": "updated", "user_id": user.id}
+    # Late bootstrap: a pre-existing user with no roles whose email is now in the
+    # bootstrap list gets promoted on their next sync.
+    bootstrapped = maybe_bootstrap_admin(db, user)
+    return {"status": "ok", "action": "updated", "user_id": user.id, "bootstrapped": bootstrapped}
 
 
 # ---------------------------------------------------------------------------

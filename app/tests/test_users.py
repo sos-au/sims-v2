@@ -197,6 +197,67 @@ def test_coordinator_cannot_assign_roles(client, session):
     assert resp.status_code == 403
 
 
+def test_bootstrap_grants_national_admin_on_create(client, session, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config.settings, "BOOTSTRAP_ADMIN_EMAILS", "Founder@sims.org.au")
+    payload = {
+        "type": "user.created",
+        "data": {
+            "id": "user_founder",
+            "email_addresses": [{"id": "e1", "email_address": "founder@sims.org.au"}],
+            "primary_email_address_id": "e1",
+        },
+    }
+    resp = client.post(f"{API}/users/sync", json=payload)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["default_role"] == "NATIONAL_ADMIN"
+    assert resp.json()["bootstrapped"] is True
+
+    user = session.exec(select(User).where(User.clerk_user_id == "user_founder")).first()
+    ucrs = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).all()
+    assert len(ucrs) == 1 and ucrs[0].centre_id is None and ucrs[0].expires_at is None
+    role = session.get(RoleModel, ucrs[0].role_id)
+    assert role.name == "NATIONAL_ADMIN"
+
+
+def test_non_bootstrap_email_gets_default_viewer(client, session, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config.settings, "BOOTSTRAP_ADMIN_EMAILS", "someone-else@sims.org.au")
+    payload = {
+        "type": "user.created",
+        "data": {
+            "id": "user_plain",
+            "email_addresses": [{"id": "e1", "email_address": "plain@sims.org.au"}],
+            "primary_email_address_id": "e1",
+        },
+    }
+    resp = client.post(f"{API}/users/sync", json=payload)
+    assert resp.json()["default_role"] == "VIEWER"
+
+
+def test_grant_national_admin_is_idempotent(client, session):
+    from app.services.auth import grant_national_admin
+
+    user = _make_user(session, "idem@sims.org.au")
+    assert grant_national_admin(session, user) is True  # first grant
+    assert grant_national_admin(session, user) is False  # already has a role → no-op
+    ucrs = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).all()
+    assert len(ucrs) == 1  # not duplicated
+
+
+def test_bootstrap_skips_user_with_existing_roles(client, session, monkeypatch):
+    from app.core import config
+    from app.services.auth import maybe_bootstrap_admin
+
+    monkeypatch.setattr(config.settings, "BOOTSTRAP_ADMIN_EMAILS", "exists@sims.org.au")
+    centre = _make_centre(session, "EX")
+    user = _make_user(session, "exists@sims.org.au")
+    _assign(session, user, Role.VIEWER, centre_id=centre.id)  # already has a role
+    assert maybe_bootstrap_admin(session, user) is False  # not re-granted
+
+
 def test_centre_admin_cannot_assign_national_or_other_centre(client, session):
     centre_x = _make_centre(session, "AX")
     centre_y = _make_centre(session, "AY")
