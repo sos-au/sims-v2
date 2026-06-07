@@ -9,6 +9,7 @@ from app.api.routes import (
     seva,
     seva_areas,
     sevadars,
+    suburbs,
     users,
     waitlist,
 )
@@ -24,3 +25,4 @@ api_router.include_router(seva.router)
 api_router.include_router(users.router)
 api_router.include_router(waitlist.router)
 api_router.include_router(rotation.router)
+api_router.include_router(suburbs.router)
