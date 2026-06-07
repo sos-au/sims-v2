@@ -306,6 +306,7 @@ def attendance_dashboard(
     date_to: date | None = Query(default=None, alias="to"),
     seva_area_id: str | None = Query(default=None),
     sevadar_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
     top: int = Query(default=20, le=100),
 ) -> AttendanceDashboard:
     """Aggregated attendance over a period: totals, monthly breakdown, by seva
@@ -334,6 +335,19 @@ def attendance_dashboard(
     if sevadar_id:
         where.append("att.sevadar_id = :sid")
         params["sid"] = sevadar_id
+    if category:
+        # Sevadars with an ACTIVE seva under this category. Walk the area tree
+        # (leaf -> area -> category) so it works whether the seva sits at depth
+        # 2, 1 or 0, and matches every depth-0 node sharing the category name.
+        where.append(
+            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
+            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
+            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' AND s.deleted_at IS NULL "
+            "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
+            "OR (leaf.depth = 0 AND leaf.name = :cat)))"
+        )
+        params["cat"] = category
     w = " AND ".join(where)
     base = (
         "FROM sevadar_attendance att "
@@ -386,6 +400,13 @@ def attendance_dashboard(
         ).all():
             months_by_sev.setdefault(r.sid, {})[r.mo] = int(r.n)
 
+    categories = [
+        r[0]
+        for r in db.execute(
+            text("SELECT DISTINCT name FROM seva_area WHERE depth = 0 AND name IS NOT NULL ORDER BY name")
+        ).all()
+    ]
+
     return AttendanceDashboard(
         total_sessions=int(tot.n or 0),
         distinct_sevadars=int(tot.d or 0),
@@ -402,4 +423,5 @@ def attendance_dashboard(
             )
             for r in sevadars
         ],
+        categories=categories,
     )

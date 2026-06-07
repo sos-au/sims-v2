@@ -123,3 +123,4 @@ class AttendanceDashboard(SQLModel):
     by_month: list[MonthCount] = []
     by_area: list[AreaCount] = []
     by_sevadar: list[SevadarCount] = []
+    categories: list[str] = []  # available seva categories, for the filter
