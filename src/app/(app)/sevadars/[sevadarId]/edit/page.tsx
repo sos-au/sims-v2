@@ -9,6 +9,7 @@
  *  - Personal details (incl. suburb)
  *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
  *  - Skills          (toggleable chips, sent as skill_ids)
+ *  - Languages       (toggleable chips, sent as language_ids)
  *  - Availability    (7 weekday chips, sent as availability codes)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  */
@@ -21,6 +22,7 @@ import {
   useSevadar,
   useUpdateSevadar,
   useSkillCatalog,
+  useLanguageCatalog,
   useCertTypeCatalog,
   type SevadarUpdate,
 } from '@/lib/people-api'
@@ -124,10 +126,12 @@ export default function EditSevadarPage() {
   const { data: s, isLoading } = useSevadar(params.sevadarId)
   const update = useUpdateSevadar(params.sevadarId)
   const { data: skillCatalog = [] } = useSkillCatalog()
+  const { data: languageCatalog = [] } = useLanguageCatalog()
   const { data: certCatalog = [] } = useCertTypeCatalog()
 
   const [form, setForm] = React.useState<SevadarUpdate>({})
   const [skillIds, setSkillIds] = React.useState<string[]>([])
+  const [langIds, setLangIds] = React.useState<string[]>([])
   const [days, setDays] = React.useState<string[]>([])
   const [certs, setCerts] = React.useState<CertRow[]>([])
   const [ready, setReady] = React.useState(false)
@@ -169,6 +173,17 @@ export default function EditSevadarPage() {
     }
   }, [s, skillCatalog])
 
+  // Seed selected language IDs once both the sevadar and the language catalog are loaded.
+  // The detail returns language NAMES; resolve to IDs via the catalog (names are unique).
+  const languagesSeeded = React.useRef(false)
+  React.useEffect(() => {
+    if (s && languageCatalog.length && !languagesSeeded.current) {
+      const want = new Set(s.languages ?? [])
+      setLangIds(languageCatalog.filter((c) => want.has(c.name)).map((c) => c.id))
+      languagesSeeded.current = true
+    }
+  }, [s, languageCatalog])
+
   // Seed certificate rows once both the sevadar and the cert-type catalog are loaded.
   // Certs carry a NAME, not the type id — resolve certificate_type_id by matching name.
   const certsSeeded = React.useRef(false)
@@ -193,6 +208,9 @@ export default function EditSevadarPage() {
   const toggleSkill = (id: string) =>
     setSkillIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
 
+  const toggleLang = (id: string) =>
+    setLangIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+
   const toggleDay = (code: string) =>
     setDays((cur) => (cur.includes(code) ? cur.filter((x) => x !== code) : [...cur, code]))
 
@@ -208,6 +226,7 @@ export default function EditSevadarPage() {
       ...form,
       availability: days,
       skill_ids: skillIds,
+      language_ids: langIds,
       certificates: certs
         .filter((r) => r.certificate_type_id)
         .map((r) => ({
@@ -383,7 +402,35 @@ export default function EditSevadarPage() {
         )}
       </div>
 
-      {/* 4. Availability */}
+      {/* 4. Languages */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Languages</h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+          Select every language this sevadar speaks.
+        </p>
+        {languageCatalog.length === 0 ? (
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>Loading languages…</p>
+        ) : (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {languageCatalog.map((lg) => {
+              const on = langIds.includes(lg.id)
+              return (
+                <button
+                  key={lg.id}
+                  type="button"
+                  className={'chip' + (on ? ' on' : '')}
+                  onClick={() => toggleLang(lg.id)}
+                >
+                  {on && <Icon name="check" />}
+                  {lg.name}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 5. Availability */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Weekly availability</h2>
         <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
@@ -408,7 +455,7 @@ export default function EditSevadarPage() {
         </div>
       </div>
 
-      {/* 5. Certificates */}
+      {/* 6. Certificates */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
           <h2 className="sec" style={{ fontSize: 14 }}>Certificates &amp; licences</h2>

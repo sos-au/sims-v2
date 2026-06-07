@@ -35,10 +35,11 @@ export interface SevadarUpdate {
   general_comments?: string | null
   availability?: string[]
   skill_ids?: string[]
+  language_ids?: string[]
   certificates?: CertificateInput[]
 }
 
-/** A catalog entry — used for skills and certificate types. */
+/** A catalog entry — used for skills, languages, and certificate types. */
 export interface CatalogItem {
   id: string
   name: string
@@ -66,6 +67,7 @@ export interface SevadarRegister {
   status?: string
   availability?: string[]
   skill_ids?: string[]
+  language_ids?: string[]
   certificates?: CertificateInput[]
 }
 
@@ -142,6 +144,18 @@ export function useSkillCatalog() {
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data } = await api.get<CatalogItem[]>('/api/v1/sevadars/skill-catalog')
+      return data
+    },
+  })
+}
+
+/** All languages, for the edit-form language picker. Returns [{id, name}]. */
+export function useLanguageCatalog() {
+  return useQuery({
+    queryKey: ['language-catalog'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data } = await api.get<CatalogItem[]>('/api/v1/sevadars/language-catalog')
       return data
     },
   })

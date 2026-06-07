@@ -173,6 +173,7 @@ export interface SevadarDetail extends Sevadar {
   general_comments: string | null
   availability: string[]
   skills: string[]
+  languages: string[]
   certificates: CertItem[]
   seva_history: SevaHistoryItem[]
 }

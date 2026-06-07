@@ -140,7 +140,11 @@ export default function SevadarProfilePage() {
       <div className="fade-in" key={tab}>
         {tab === 'Overview' && <Overview s={s} centreName={centreName} />}
         {tab === 'Skills & Certs' && (
-          <SkillsCerts skills={s.skills ?? []} certificates={s.certificates ?? []} />
+          <SkillsCerts
+            skills={s.skills ?? []}
+            languages={s.languages ?? []}
+            certificates={s.certificates ?? []}
+          />
         )}
         {tab === 'Availability' && <Availability availability={s.availability} />}
         {tab === 'Seva history' && <SevaHistory sevadarId={s.id} />}
@@ -269,7 +273,15 @@ function fmtDate(iso: string | null) {
   return d.toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function SkillsCerts({ skills, certificates }: { skills: string[]; certificates: CertItem[] }) {
+function SkillsCerts({
+  skills,
+  languages,
+  certificates,
+}: {
+  skills: string[]
+  languages: string[]
+  certificates: CertItem[]
+}) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
       <Section title="Skills">
@@ -284,6 +296,24 @@ function SkillsCerts({ skills, certificates }: { skills: string[]; certificates:
             {skills.map((sk) => (
               <span key={sk} className="chip" style={{ cursor: 'default' }}>
                 {sk}
+              </span>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Languages">
+        {languages.length === 0 ? (
+          <div className="card card-pad">
+            <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+              No languages recorded for this sevadar.
+            </p>
+          </div>
+        ) : (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {languages.map((lg) => (
+              <span key={lg} className="chip" style={{ cursor: 'default' }}>
+                {lg}
               </span>
             ))}
           </div>
