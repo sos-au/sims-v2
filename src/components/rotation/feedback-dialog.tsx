@@ -17,6 +17,7 @@ import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, RatingDots, ACTION_META, ACTION_ORDER, fullName } from '@/components/primitives'
 import { useFinaliseProposal, useUpdateProposal } from '@/lib/rotation-api'
 import { useSevaAreaOptions } from '@/lib/areas-api'
+import { RoleSelect } from '@/components/rotation/board'
 import type { RotationAction, RotationProposal } from '@/lib/api-types'
 
 export function FeedbackPanel({
@@ -141,6 +142,21 @@ export function FeedbackPanel({
               </select>
             </div>
           )}
+
+          <div style={{ marginTop: 12 }}>
+            <label
+              style={{
+                display: 'block',
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: 'var(--ink-soft)',
+                marginBottom: 6,
+              }}
+            >
+              Role
+            </label>
+            <RoleSelect p={p} cycleId={cycleId} full />
+          </div>
         </div>
 
         {/* team lead feedback */}

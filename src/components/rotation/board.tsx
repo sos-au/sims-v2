@@ -55,6 +55,50 @@ function RotatePicker({ p, cycleId, category = 'Satsang' }: { p: RotationProposa
   )
 }
 
+const ROLE_OPTIONS = [
+  { value: 'SEVADAR', label: 'Sevadar' },
+  { value: 'ASSISTANT_COORDINATOR', label: 'Second Incharge' },
+  { value: 'LEAD', label: 'Head Sevadar' },
+  { value: 'COORDINATOR', label: 'Coordinator' },
+]
+
+/** Role picker — sets proposed_role; shows the sevadar's current role until changed. */
+export function RoleSelect({ p, cycleId, full }: { p: RotationProposal; cycleId: string; full?: boolean }) {
+  const update = useUpdateProposal(cycleId)
+  const value = p.proposed_role ?? p.role ?? ''
+  const changed = !!p.proposed_role && p.proposed_role !== p.role
+  return (
+    <select
+      value={value}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        e.stopPropagation()
+        update.mutate({ id: p.id, body: { proposed_role: e.target.value || null } })
+      }}
+      style={{
+        fontSize: full ? 13.5 : 11,
+        height: full ? 40 : undefined,
+        width: full ? '100%' : undefined,
+        padding: full ? '0 11px' : '2px 6px',
+        borderRadius: full ? 10 : 7,
+        border: '1px solid ' + (changed ? 'var(--indigo)' : 'var(--line)'),
+        background: changed ? 'var(--indigo-tint2)' : 'var(--surface)',
+        color: 'var(--ink)',
+        maxWidth: '100%',
+        cursor: 'pointer',
+        outline: 'none',
+      }}
+    >
+      <option value="">Role…</option>
+      {ROLE_OPTIONS.map((o) => (
+        <option key={o.value} value={o.value} style={{ color: 'var(--ink)', background: 'var(--surface)' }}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 interface ViewProps {
   proposals: RotationProposal[]
   cycleId: string
@@ -249,6 +293,12 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
         </div>
       )}
 
+      {/* role */}
+      <div className="row" style={{ gap: 6, alignItems: 'center', marginBottom: fb ? 9 : 0 }}>
+        <span className="faint" style={{ fontSize: 11, flexShrink: 0 }}>Role</span>
+        <RoleSelect p={p} cycleId={cycleId} />
+      </div>
+
       {/* feedback footer */}
       {fb && fb.count > 0 ? (
         <div className="row" style={{ gap: 8, paddingTop: 8, borderTop: '1px solid var(--line-soft)' }}>
@@ -303,6 +353,7 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
             <th>Current area</th>
             <th>Proposed</th>
             <th>New area</th>
+            <th>Role</th>
             <th>Lead feedback</th>
             <th>Continue?</th>
             <th style={{ textAlign: 'center' }}>Final</th>
@@ -342,6 +393,9 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
                   ) : (
                     p.proposed_area?.area ?? <span className="faint">—</span>
                   )}
+                </td>
+                <td>
+                  <RoleSelect p={p} cycleId={cycleId} />
                 </td>
                 <td>
                   {fb && fb.count > 0 && fb.avg_rating != null ? (

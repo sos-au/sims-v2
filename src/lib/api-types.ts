@@ -56,6 +56,8 @@ export interface RotationProposal {
   proposed_area: AreaRef | null
   current_seva_area_id: string | null
   proposed_seva_area_id: string | null
+  role: string | null // current seva role (LEAD / ASSISTANT_COORDINATOR / …)
+  proposed_role: string | null
   current_seva_start_date: string | null
   action: RotationAction
   from_waitlist: boolean
@@ -335,6 +337,7 @@ export interface WaitlistEntryUpdate {
 export interface ProposalUpdate {
   action?: RotationAction
   proposed_seva_area_id?: string | null
+  proposed_role?: string | null
   comments?: string | null
   discontinuation_reason?: string | null
 }

@@ -325,6 +325,7 @@ function applyUpdate(p: RotationProposal, body: ProposalUpdate): RotationProposa
   if (body.action !== undefined) next.action = body.action
   if (body.proposed_seva_area_id !== undefined)
     next.proposed_seva_area_id = body.proposed_seva_area_id
+  if (body.proposed_role !== undefined) next.proposed_role = body.proposed_role
   if (body.comments !== undefined) next.comments = body.comments
   if (body.discontinuation_reason !== undefined)
     next.discontinuation_reason = body.discontinuation_reason
