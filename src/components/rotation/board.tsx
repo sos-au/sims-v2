@@ -24,6 +24,7 @@ const M = ACTION_META
 function RotatePicker({ p, cycleId, category = 'Satsang' }: { p: RotationProposal; cycleId: string; category?: string }) {
   const options = useSevaAreaOptions(category)
   const update = useUpdateProposal(cycleId)
+  const meta = M[p.action] ?? M.ROTATE
   return (
     <select
       value={p.proposed_seva_area_id ?? ''}
@@ -36,9 +37,9 @@ function RotatePicker({ p, cycleId, category = 'Satsang' }: { p: RotationProposa
         fontSize: 11,
         padding: '2px 6px',
         borderRadius: 7,
-        border: '1px solid ' + M.ROTATE.line,
-        background: M.ROTATE.tint,
-        color: 'oklch(0.42 0.1 55)',
+        border: '1px solid ' + meta.line,
+        background: meta.tint,
+        color: meta.color,
         maxWidth: '100%',
         cursor: 'pointer',
         outline: 'none',
@@ -240,10 +241,10 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
         )}
       </div>
 
-      {/* rotate-to picker */}
-      {p.action === 'ROTATE' && (
+      {/* rotate / new-from-waitlist — allocate a seva area */}
+      {(p.action === 'ROTATE' || p.action === 'NEW') && (
         <div className="row" style={{ gap: 6, marginBottom: fb ? 9 : 0 }}>
-          <Icon name="arrowRight" style={{ width: 13, height: 13, color: M.ROTATE.color, flexShrink: 0 }} />
+          <Icon name="arrowRight" style={{ width: 13, height: 13, color: (M[p.action] ?? M.ROTATE).color, flexShrink: 0 }} />
           <RotatePicker p={p} cycleId={cycleId} />
         </div>
       )}
@@ -336,7 +337,7 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
                   </Badge>
                 </td>
                 <td>
-                  {p.action === 'ROTATE' ? (
+                  {p.action === 'ROTATE' || p.action === 'NEW' ? (
                     <RotatePicker p={p} cycleId={cycleId} />
                   ) : (
                     p.proposed_area?.area ?? <span className="faint">—</span>
