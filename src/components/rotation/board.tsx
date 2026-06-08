@@ -10,9 +10,49 @@ import * as React from 'react'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, RatingDots, ACTION_META, ACTION_ORDER, fullName } from '@/components/primitives'
 import { useFinaliseProposal, useUpdateProposal } from '@/lib/rotation-api'
+import { useSevaAreaOptions } from '@/lib/areas-api'
 import type { RotationAction, RotationProposal } from '@/lib/api-types'
 
 const M = ACTION_META
+
+/**
+ * Inline seva-area picker shown when a proposal's action is ROTATE — lets the
+ * planner choose which sub-area the sevadar rotates into. Options are the
+ * flattened leaf seva-areas of the cycle's category; the change PUTs
+ * `proposed_seva_area_id`. Styled to match the M.ROTATE tint used nearby.
+ */
+function RotatePicker({ p, cycleId, category = 'Satsang' }: { p: RotationProposal; cycleId: string; category?: string }) {
+  const options = useSevaAreaOptions(category)
+  const update = useUpdateProposal(cycleId)
+  return (
+    <select
+      value={p.proposed_seva_area_id ?? ''}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        e.stopPropagation()
+        update.mutate({ id: p.id, body: { proposed_seva_area_id: e.target.value || null } })
+      }}
+      style={{
+        fontSize: 11,
+        padding: '2px 6px',
+        borderRadius: 7,
+        border: '1px solid ' + M.ROTATE.line,
+        background: M.ROTATE.tint,
+        color: 'oklch(0.42 0.1 55)',
+        maxWidth: '100%',
+        cursor: 'pointer',
+        outline: 'none',
+      }}
+    >
+      <option value="">Choose area…</option>
+      {options.map((o) => (
+        <option key={o.id} value={o.id} style={{ color: 'var(--ink)', background: 'var(--surface)' }}>
+          {o.name}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 interface ViewProps {
   proposals: RotationProposal[]
@@ -200,6 +240,14 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
         )}
       </div>
 
+      {/* rotate-to picker */}
+      {p.action === 'ROTATE' && (
+        <div className="row" style={{ gap: 6, marginBottom: fb ? 9 : 0 }}>
+          <Icon name="arrowRight" style={{ width: 13, height: 13, color: M.ROTATE.color, flexShrink: 0 }} />
+          <RotatePicker p={p} cycleId={cycleId} />
+        </div>
+      )}
+
       {/* feedback footer */}
       {fb && fb.count > 0 ? (
         <div className="row" style={{ gap: 8, paddingTop: 8, borderTop: '1px solid var(--line-soft)' }}>
@@ -287,7 +335,13 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
                     {M[p.action].label}
                   </Badge>
                 </td>
-                <td>{p.proposed_area?.area ?? <span className="faint">—</span>}</td>
+                <td>
+                  {p.action === 'ROTATE' ? (
+                    <RotatePicker p={p} cycleId={cycleId} />
+                  ) : (
+                    p.proposed_area?.area ?? <span className="faint">—</span>
+                  )}
+                </td>
                 <td>
                   {fb && fb.count > 0 && fb.avg_rating != null ? (
                     <div className="row" style={{ gap: 7 }}>

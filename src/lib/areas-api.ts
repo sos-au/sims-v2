@@ -29,6 +29,39 @@ export function useAreaNames(category = 'Satsang'): string[] {
   return (root?.children ?? []).map((c) => c.name)
 }
 
+export interface AreaOption {
+  id: string
+  name: string
+}
+
+/** Collect the leaf (no-children) nodes of a tree as flat {id, name} options. */
+function leafOptions(nodes: SevaAreaNode[], parentName?: string): AreaOption[] {
+  const out: AreaOption[] = []
+  for (const n of nodes) {
+    if (n.children && n.children.length > 0) {
+      out.push(...leafOptions(n.children, n.name))
+    } else {
+      // A leaf whose own name repeats its parent (one-child areas) reads cleanly
+      // on its own; otherwise prefix the parent area for context.
+      const label = parentName && parentName !== n.name ? `${parentName} · ${n.name}` : n.name
+      out.push({ id: n.id, name: label })
+    }
+  }
+  return out
+}
+
+/**
+ * Flattened leaf seva-areas under a category, as {id, name} — the rotate-to
+ * picker options. Leaf ids are the `proposed_seva_area_id` values the API
+ * expects. Sorted by display name.
+ */
+export function useSevaAreaOptions(category = 'Satsang'): AreaOption[] {
+  const { data } = useSevaAreaTree(category)
+  const root = data?.[0]
+  if (!root) return []
+  return leafOptions(root.children ?? []).sort((a, b) => a.name.localeCompare(b.name))
+}
+
 /**
  * Full seva-area tree (ALL categories) for the dependent picker in the seva
  * dialog. Returns every depth-0 root with nested `.children`. The picker walks

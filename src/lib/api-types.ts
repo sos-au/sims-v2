@@ -339,6 +339,15 @@ export interface ProposalUpdate {
   discontinuation_reason?: string | null
 }
 
+/** Result of POST /rotation/cycles/{id}/feedback/upload (xlsx import). */
+export interface FeedbackUploadResult {
+  matched: number
+  unmatched: number
+  created: number
+  updated: number
+  unmatched_names: string[]
+}
+
 // ---- Attendance (linked to the sevadar, not a seva) ----
 export type AttendanceSource = 'MANUAL' | 'QR' | 'LEGACY'
 

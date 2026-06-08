@@ -10,8 +10,8 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
-import { useRotationCycle, useProposals, useConfirmCycle, useDeleteCycle } from '@/lib/rotation-api'
-import { useAreaNames } from '@/lib/areas-api'
+import { useRotationCycle, useProposals, useConfirmCycle, useDeleteCycle, useUploadFeedback } from '@/lib/rotation-api'
+import { useAreaNames, type AreaOption } from '@/lib/areas-api'
 import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
 import { Kanban, TableView, SplitView } from '@/components/rotation/board'
 import { FeedbackPanel } from '@/components/rotation/feedback-dialog'
@@ -31,7 +31,9 @@ export default function RotationBoardPage() {
   const areaNames = useAreaNames('Satsang')
   const confirmCycle = useConfirmCycle(cycleId)
   const deleteCycle = useDeleteCycle()
+  const uploadFeedback = useUploadFeedback(cycleId)
   const router = useRouter()
+  const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   const [layout, setLayout] = React.useState<Layout>('kanban')
   const [area, setArea] = React.useState('All areas')
@@ -39,6 +41,46 @@ export default function RotationBoardPage() {
   const [genOpen, setGenOpen] = React.useState(false)
 
   const areas = ['All areas', ...areaNames]
+
+  // Distinct current sub-areas across the proposals — the {id, name} list the
+  // generate-forms modal downloads a per-area form for.
+  const formAreas: AreaOption[] = React.useMemo(() => {
+    const byId = new Map<string, string>()
+    for (const p of proposals) {
+      const id = p.current_seva_area_id
+      if (!id) continue
+      const name = p.current_area?.sub_area ?? p.current_area?.area ?? id
+      if (!byId.has(id)) byId.set(id, name)
+    }
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [proposals])
+
+  const onUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // allow re-picking the same file
+    if (!file) return
+    uploadFeedback.mutate(file, {
+      onSuccess: (r) => {
+        const hint =
+          r.unmatched_names.length > 0
+            ? ` Unmatched: ${r.unmatched_names.slice(0, 3).join(', ')}${
+                r.unmatched_names.length > 3 ? `, +${r.unmatched_names.length - 3} more` : ''
+              }.`
+            : ''
+        toast.success(
+          `Imported feedback — ${r.matched} matched, ${r.created} new, ${r.updated} updated, ${r.unmatched} unmatched.${hint}`,
+        )
+      },
+      onError: (err: unknown) => {
+        const msg =
+          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+          'Could not import feedback'
+        toast.error(msg)
+      },
+    })
+  }
 
   const view = React.useMemo(
     () =>
@@ -145,6 +187,20 @@ export default function RotationBoardPage() {
           <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
             <Icon name="download" /> Feedback forms
           </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            style={{ display: 'none' }}
+            onChange={onUpload}
+          />
+          <button
+            className="btn btn-ghost"
+            disabled={uploadFeedback.isPending}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Icon name="upload" /> {uploadFeedback.isPending ? 'Uploading…' : 'Upload feedback'}
+          </button>
           <button
             className="btn btn-primary"
             disabled={!allFinalised || confirmCycle.isPending}
@@ -218,7 +274,7 @@ export default function RotationBoardPage() {
         </DialogContent>
       </Dialog>
 
-      <GenerateModal open={genOpen} onOpenChange={setGenOpen} areas={areaNames} />
+      <GenerateModal open={genOpen} onOpenChange={setGenOpen} cycleId={cycleId} areas={formAreas} />
     </div>
   )
 }

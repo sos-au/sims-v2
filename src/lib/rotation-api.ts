@@ -15,6 +15,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 import type {
+  FeedbackUploadResult,
   ProposalUpdate,
   RotationAction,
   RotationCycle,
@@ -151,6 +152,63 @@ export function useSubmitFeedback(cycleId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) })
+    },
+  })
+}
+
+/**
+ * Download a lead-feedback Excel form for a cycle (whole-cycle when
+ * `sevaAreaId` is omitted, otherwise just that sub-area). Fetches the xlsx as a
+ * blob via the authed `api` client, parses the filename from
+ * Content-Disposition (falling back to `feedback_<area>_<year>.xlsx`), and
+ * triggers a browser download.
+ */
+export async function downloadFeedbackForm(
+  cycleId: string,
+  sevaAreaId?: string,
+  fallbackName?: string,
+): Promise<void> {
+  const res = await api.get(`/api/v1/rotation/cycles/${cycleId}/feedback-form`, {
+    params: sevaAreaId ? { seva_area_id: sevaAreaId } : undefined,
+    responseType: 'blob',
+  })
+  const cd: string = res.headers['content-disposition'] ?? ''
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)
+  const filename =
+    (match && decodeURIComponent(match[1])) ||
+    `feedback_${(fallbackName ?? 'cycle').replace(/[^a-z0-9]+/gi, '_')}_${new Date().getFullYear()}.xlsx`
+
+  const url = window.URL.createObjectURL(res.data as Blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+/**
+ * Upload a filled lead-feedback Excel form (multipart, field `file`). On success
+ * invalidates the cycle's proposals so imported feedback shows on the board.
+ */
+export function useUploadFeedback(cycleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: File): Promise<FeedbackUploadResult> => {
+      const fd = new FormData()
+      fd.append('file', file)
+      // Override the client's JSON default so axios sets the multipart boundary.
+      const { data } = await api.post<FeedbackUploadResult>(
+        `/api/v1/rotation/cycles/${cycleId}/feedback/upload`,
+        fd,
+        { headers: { 'Content-Type': 'multipart/form-data' } },
+      )
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) })
+      qc.invalidateQueries({ queryKey: rotationKeys.cycle(cycleId) })
     },
   })
 }
