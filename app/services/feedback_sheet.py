@@ -69,20 +69,55 @@ def _to_bool(v: Any) -> bool | None:
     return None
 
 
+_NAVY = "1F3864"
+_GRAY = "595959"
+
+
 def build_feedback_workbook(rows: list[dict], area_name: str) -> BytesIO:
-    """rows: [{title, first_name, last_name, sevadar_id}] — rating cols left blank."""
+    """rows: [{title, first_name, last_name, sevadar_id}] — rating cols left blank.
+
+    Styled to match the centres' template: merged navy title + legend, a frozen
+    white-on-navy bordered header, 1-5 and Yes/No dropdowns, and table borders.
+    """
     import openpyxl
-    from openpyxl.styles import Font
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.worksheet.datavalidation import DataValidation
+
+    n = len(HEADERS)  # 15 -> columns A..O
+    last_col = "O"
 
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Feedback"
+
+    # Title (row 1) + legend (row 2), each merged across all columns.
+    ws.merge_cells(f"A1:{last_col}1")
+    ws.merge_cells(f"A2:{last_col}2")
     ws["A1"] = f"Sevadars Feedback — {area_name}"
-    ws["A1"].font = Font(bold=True, size=13)
+    ws["A1"].font = Font(bold=True, size=13, color=_NAVY)
+    ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
     ws["A2"] = "Ratings: 1 = Lowest   5 = Highest   |   Yes / No for all other columns"
+    ws["A2"].font = Font(size=9, color=_GRAY)
+    ws["A2"].alignment = Alignment(horizontal="left", vertical="center")
+
+    thin = Side(style="thin", color="BFBFBF")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    header_fill = PatternFill("solid", fgColor=_NAVY)
+    header_font = Font(bold=True, size=10, color="FFFFFF")
+    header_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    left = Alignment(horizontal="left", vertical="center")
+    center = Alignment(horizontal="center", vertical="center")
+
+    # Header (row 4).
     for c, h in enumerate(HEADERS, start=1):
-        ws.cell(row=4, column=c, value=h).font = Font(bold=True)
+        cell = ws.cell(row=4, column=c, value=h)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_align
+        cell.border = border
+    ws.row_dimensions[4].height = 44
+
+    # Data rows (cols 6-15 blank for the lead to fill).
     for i, r in enumerate(rows):
         rr = 5 + i
         ws.cell(row=rr, column=1, value=i + 1)
@@ -90,18 +125,27 @@ def build_feedback_workbook(rows: list[dict], area_name: str) -> BytesIO:
         ws.cell(row=rr, column=3, value=r.get("first_name"))
         ws.cell(row=rr, column=4, value=r.get("last_name"))
         ws.cell(row=rr, column=5, value=r.get("sevadar_id"))
+        for c in range(1, n + 1):
+            cell = ws.cell(row=rr, column=c)
+            cell.border = border
+            cell.alignment = left if c in (3, 4, 15) else center
+
     last = 4 + len(rows)
+    ws.freeze_panes = "A5"  # keep title + header visible while scrolling
+
     if rows:
-        dv_rating = DataValidation(type="whole", operator="between", formula1="1", formula2="5", allow_blank=True)
+        dv_rating = DataValidation(type="list", formula1='"1,2,3,4,5"', allow_blank=True)
         dv_yn = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
         ws.add_data_validation(dv_rating)
         ws.add_data_validation(dv_yn)
         dv_rating.add(f"F5:K{last}")  # the six 1-5 ratings
         dv_yn.add(f"L5:N{last}")  # Wednesday / continue / leave planned
-    widths = {"A": 6, "B": 7, "C": 16, "D": 16, "E": 12, "F": 11, "G": 11, "H": 16,
-              "I": 12, "J": 12, "K": 13, "L": 20, "M": 36, "N": 30, "O": 28}
+
+    widths = {"A": 6, "B": 7, "C": 18, "D": 18, "E": 20, "F": 13, "G": 13, "H": 18,
+              "I": 13, "J": 13, "K": 16, "L": 22, "M": 32, "N": 26, "O": 40}
     for col, w in widths.items():
         ws.column_dimensions[col].width = w
+
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
