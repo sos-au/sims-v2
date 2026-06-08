@@ -80,7 +80,7 @@ def build_feedback_workbook(rows: list[dict], area_name: str) -> BytesIO:
     white-on-navy bordered header, 1-5 and Yes/No dropdowns, and table borders.
     """
     import openpyxl
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
     from openpyxl.worksheet.datavalidation import DataValidation
 
     n = len(HEADERS)  # 15 -> columns A..O
@@ -129,9 +129,15 @@ def build_feedback_workbook(rows: list[dict], area_name: str) -> BytesIO:
             cell = ws.cell(row=rr, column=c)
             cell.border = border
             cell.alignment = left if c in (3, 4, 15) else center
+            if c >= 6:  # F..O = the lead's input cells (ratings / yes-no / comments)
+                cell.protection = Protection(locked=False)
 
     last = 4 + len(rows)
     ws.freeze_panes = "A5"  # keep title + header visible while scrolling
+    # Lock everything except the lead's input cells (unlocked above) so the
+    # names / IDs / headers can't be changed. No password, so a coordinator can
+    # still unprotect if needed.
+    ws.protection.sheet = True
 
     if rows:
         dv_rating = DataValidation(type="list", formula1='"1,2,3,4,5"', allow_blank=True)
