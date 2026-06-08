@@ -59,7 +59,6 @@ export function Sidebar({
       section: 'Rotation',
       items: [
         { href: '/rotation', label: 'Rotation planner', icon: 'rotation', badge: 'live', perm: 'rotation.read' },
-        { href: '/rotation', label: 'Lead feedback', icon: 'reports', perm: 'rotation.read' },
       ],
     },
     {
