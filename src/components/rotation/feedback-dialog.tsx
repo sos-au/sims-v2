@@ -16,6 +16,7 @@
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, RatingDots, ACTION_META, ACTION_ORDER, fullName } from '@/components/primitives'
 import { useFinaliseProposal, useUpdateProposal } from '@/lib/rotation-api'
+import { useSevaAreaOptions } from '@/lib/areas-api'
 import type { RotationAction, RotationProposal } from '@/lib/api-types'
 
 export function FeedbackPanel({
@@ -29,6 +30,7 @@ export function FeedbackPanel({
 }) {
   const update = useUpdateProposal(cycleId)
   const finalise = useFinaliseProposal(cycleId)
+  const areaOptions = useSevaAreaOptions('Satsang')
   const M = ACTION_META
   const name = fullName(p.first_name, p.last_name)
   const fb = p.feedback
@@ -58,7 +60,9 @@ export function FeedbackPanel({
             </div>
             <div style={{ fontSize: 13, color: 'oklch(0.82 0.02 274)', marginTop: 4 }}>
               {p.current_area?.area ?? 'New to roster'}
-              {p.action === 'ROTATE' && p.proposed_area?.area ? ' → ' + p.proposed_area.area : ''}
+              {(p.action === 'ROTATE' || p.action === 'NEW') && p.proposed_area?.area
+                ? ' → ' + p.proposed_area.area
+                : ''}
               {p.since_year ? ' · since ' + p.since_year : ''}
             </div>
           </div>
@@ -98,6 +102,45 @@ export function FeedbackPanel({
               )
             })}
           </div>
+
+          {(p.action === 'ROTATE' || p.action === 'NEW') && (
+            <div style={{ marginTop: 12 }}>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: 'var(--ink-soft)',
+                  marginBottom: 6,
+                }}
+              >
+                {p.action === 'ROTATE' ? 'Rotate to seva area' : 'Allocate seva area'}
+              </label>
+              <select
+                value={p.proposed_seva_area_id ?? ''}
+                onChange={(e) =>
+                  update.mutate({ id: p.id, body: { proposed_seva_area_id: e.target.value || null } })
+                }
+                style={{
+                  width: '100%',
+                  height: 40,
+                  padding: '0 11px',
+                  borderRadius: 10,
+                  border: '1px solid var(--line)',
+                  background: 'var(--surface)',
+                  fontSize: 13.5,
+                  color: 'var(--ink)',
+                }}
+              >
+                <option value="">Choose area…</option>
+                {areaOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* team lead feedback */}
