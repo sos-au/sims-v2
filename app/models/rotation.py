@@ -7,6 +7,7 @@ from typing import Optional
 from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
 
 from app.models.base import AuditBase
+from app.models.seva import SevaRole
 
 
 class CycleStatus(str, Enum):
@@ -86,6 +87,7 @@ class RotationProposal(AuditBase, table=True):
     proposed_seva_area_id: Optional[str] = Field(
         default=None, foreign_key="seva_area.id", max_length=36, nullable=True
     )
+    proposed_role: Optional[SevaRole] = Field(default=None, nullable=True)
     action: ProposalAction = Field(default=ProposalAction.KEEP, nullable=False)
     from_waitlist: bool = Field(default=False, nullable=False)
     waitlist_entry_id: Optional[str] = Field(
@@ -184,6 +186,7 @@ class RotationProposalCreate(SQLModel):
 
 class RotationProposalUpdate(SQLModel):
     proposed_seva_area_id: Optional[str] = None
+    proposed_role: Optional[SevaRole] = None
     action: Optional[ProposalAction] = None
     discontinuation_reason: Optional[str] = None
     comments: Optional[str] = None
@@ -196,6 +199,7 @@ class RotationProposalRead(SQLModel):
     current_seva_area_id: Optional[str]
     current_seva_start_date: Optional[date]
     proposed_seva_area_id: Optional[str]
+    proposed_role: Optional[SevaRole]
     action: ProposalAction
     from_waitlist: bool
     waitlist_entry_id: Optional[str]

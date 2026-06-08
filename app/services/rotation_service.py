@@ -240,6 +240,18 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     current_area_names = resolve_area_names(db, proposal.current_seva_area_id)
     proposed_area_names = resolve_area_names(db, proposal.proposed_seva_area_id)
 
+    # Current role from the sevadar's active seva (Head / 2nd Incharge / …).
+    current_role = None
+    if sevadar is not None:
+        rrow = db.execute(
+            text(
+                "SELECT role FROM seva WHERE sevadar_id = :sid AND status = 'ACTIVE' "
+                "AND deleted_at IS NULL ORDER BY start_date DESC LIMIT 1"
+            ),
+            {"sid": sevadar.id},
+        ).first()
+        current_role = rrow[0] if rrow else None
+
     # Feedback summary (average of 6 ratings across all lead feedback)
     feedback_rows = db.exec(
         select(RotationLeadFeedback).where(
@@ -290,6 +302,8 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         "proposed_area": proposed_area_names,
         "current_seva_area_id": proposal.current_seva_area_id,
         "proposed_seva_area_id": proposal.proposed_seva_area_id,
+        "role": current_role,
+        "proposed_role": proposal.proposed_role.value if proposal.proposed_role else None,
         "current_seva_start_date": (
             proposal.current_seva_start_date.isoformat()
             if proposal.current_seva_start_date else None
