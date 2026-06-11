@@ -182,7 +182,6 @@ export interface SevadarDetail extends Sevadar {
   year_initiated: number | null
   is_initiated: boolean
   current_occupation: string | null
-  previous_occupation: string | null
   induction_completed: boolean
   verified: boolean
   general_comments: string | null

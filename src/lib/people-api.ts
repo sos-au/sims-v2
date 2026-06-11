@@ -39,7 +39,6 @@ export interface SevadarUpdate {
   induction_completed?: boolean
   verified?: boolean
   current_occupation?: string | null
-  previous_occupation?: string | null
   general_comments?: string | null
   availability?: string[]
   language_ids?: string[]
@@ -70,7 +69,6 @@ export interface SevadarRegister {
   induction_completed?: boolean
   verified?: boolean
   current_occupation?: string | null
-  previous_occupation?: string | null
   general_comments?: string | null
   status?: string
   availability?: string[]

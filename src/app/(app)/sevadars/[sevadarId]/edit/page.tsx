@@ -181,7 +181,6 @@ export default function EditSevadarPage() {
         induction_completed: s.induction_completed ?? false,
         verified: s.verified ?? false,
         current_occupation: s.current_occupation ?? '',
-        previous_occupation: s.previous_occupation ?? '',
         general_comments: s.general_comments ?? '',
       })
       setDays([...(s.availability ?? [])])
@@ -366,13 +365,6 @@ export default function EditSevadarPage() {
               style={inputStyle}
               value={form.current_occupation ?? ''}
               onChange={(e) => set('current_occupation', e.target.value)}
-            />
-          </Field>
-          <Field label="Previous occupation">
-            <input
-              style={inputStyle}
-              value={form.previous_occupation ?? ''}
-              onChange={(e) => set('previous_occupation', e.target.value)}
             />
           </Field>
           <Field label="Year initiated">

@@ -180,7 +180,6 @@ export default function AddSevadarPage() {
     induction_completed: false,
     verified: false,
     current_occupation: '',
-    previous_occupation: '',
     general_comments: '',
     status: 'ACTIVE',
   })
@@ -352,13 +351,6 @@ export default function AddSevadarPage() {
               style={inputStyle}
               value={form.current_occupation ?? ''}
               onChange={(e) => set('current_occupation', e.target.value)}
-            />
-          </Field>
-          <Field label="Previous occupation">
-            <input
-              style={inputStyle}
-              value={form.previous_occupation ?? ''}
-              onChange={(e) => set('previous_occupation', e.target.value)}
             />
           </Field>
           <Field label="Year initiated">
