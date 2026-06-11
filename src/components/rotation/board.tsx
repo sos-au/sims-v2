@@ -203,6 +203,7 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
           <div className="faint" style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {p.since_year ? 'since ' + p.since_year : 'new'}
             {p.from_waitlist && ' · from waitlist'}
+            {' · ' + p.attendance_12m + ' seva days (12m)'}
           </div>
         </div>
         <button
@@ -357,6 +358,7 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
                       </div>
                       <div className="faint" style={{ fontSize: 11.5 }}>
                         {p.since_year ? 'since ' + p.since_year : 'new'}
+                        {' · ' + p.attendance_12m + ' seva days (12m)'}
                       </div>
                     </div>
                   </div>

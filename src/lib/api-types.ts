@@ -58,6 +58,8 @@ export interface RotationProposal {
   proposed_seva_area_id: string | null
   role: string | null // current seva role (LEAD / ASSISTANT_COORDINATOR / …)
   proposed_role: string | null
+  sevadar_id: string | null
+  attendance_12m: number // distinct attendance days in the last 12 months
   current_seva_start_date: string | null
   action: RotationAction
   from_waitlist: boolean

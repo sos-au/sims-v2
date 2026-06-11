@@ -48,9 +48,22 @@ export function FeedbackPanel({
           <span style={{ fontSize: 12.5, color: 'oklch(0.78 0.03 274)', fontWeight: 600 }}>
             Proposal {p.id.slice(0, 8)}
           </span>
-          <button className="icon-btn" style={{ color: 'oklch(0.85 0.02 274)' }} onClick={onClose}>
-            <Icon name="x" />
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            {p.sevadar_id && (
+              <a
+                href={`/sevadars/${p.sevadar_id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ color: 'white', background: 'oklch(0.45 0.05 274)' }}
+              >
+                <Icon name="user" style={{ width: 14, height: 14 }} /> View profile
+              </a>
+            )}
+            <button className="icon-btn" style={{ color: 'oklch(0.85 0.02 274)' }} onClick={onClose}>
+              <Icon name="x" />
+            </button>
+          </div>
         </div>
         <div className="row" style={{ gap: 14 }}>
           <Avatar name={name} size={54} square />
@@ -65,6 +78,7 @@ export function FeedbackPanel({
                 ? ' → ' + p.proposed_area.area
                 : ''}
               {p.since_year ? ' · since ' + p.since_year : ''}
+              {' · ' + p.attendance_12m + ' seva days (last 12m)'}
             </div>
           </div>
         </div>
