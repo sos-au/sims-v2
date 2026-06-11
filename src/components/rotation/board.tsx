@@ -257,33 +257,14 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
         )}
       </div>
 
-      {/* area transition */}
-      <div className="row" style={{ gap: 6, fontSize: 11.5, marginBottom: fb ? 9 : 0, flexWrap: 'wrap' }}>
-        {p.current_area?.area && (
+      {/* current area (the proposed area is shown + editable in the picker below) */}
+      {p.current_area?.area && (
+        <div className="row" style={{ gap: 6, fontSize: 11.5, marginBottom: fb ? 9 : 0, flexWrap: 'wrap' }}>
           <span className="chip" style={{ padding: '2px 7px', fontSize: 11, background: 'var(--surface-2)' }}>
             {p.current_area.area}
           </span>
-        )}
-        {p.action === 'ROTATE' && p.proposed_area?.area && (
-          <>
-            <Icon name="arrowRight" style={{ width: 13, height: 13, color: M.ROTATE.color }} />
-            <span
-              className="chip"
-              style={{ padding: '2px 7px', fontSize: 11, background: M.ROTATE.tint, borderColor: M.ROTATE.line, color: 'oklch(0.42 0.1 55)' }}
-            >
-              {p.proposed_area.area}
-            </span>
-          </>
-        )}
-        {p.action === 'NEW' && p.proposed_area?.area && (
-          <span
-            className="chip"
-            style={{ padding: '2px 7px', fontSize: 11, background: M.NEW.tint, borderColor: M.NEW.line, color: 'oklch(0.38 0.09 158)' }}
-          >
-            → {p.proposed_area.area}
-          </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* rotate / new-from-waitlist — allocate a seva area */}
       {(p.action === 'ROTATE' || p.action === 'NEW') && (
