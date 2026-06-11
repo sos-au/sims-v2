@@ -51,6 +51,7 @@ class WaitlistListItem(SQLModel):
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
+    birth_year: Optional[int] = None
     centre_id: str
     waitlist_type_id: str
     position: int
@@ -89,6 +90,7 @@ class WaitlistDetail(SQLModel):
     transport_mode: Optional[TransportMode]
     has_family_dependent: Optional[bool]
     family_arrangement: Optional[str]
+    planned_leave_6m: Optional[bool]
     original_waitlisted_at: str  # ISO
     is_available: Optional[bool]
     notes: Optional[str]
@@ -126,6 +128,7 @@ class WaitlistEntryUpdate(SQLModel):
     transport_mode: Optional[str] = None
     has_family_dependent: Optional[bool] = None
     family_arrangement: Optional[str] = None
+    planned_leave_6m: Optional[bool] = None
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +216,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         transport_mode=entry.transport_mode,
         has_family_dependent=entry.has_family_dependent,
         family_arrangement=entry.family_arrangement,
+        planned_leave_6m=entry.planned_leave_6m,
         original_waitlisted_at=entry.original_waitlisted_at.isoformat(),
         is_available=entry.is_available,
         notes=entry.notes,
@@ -237,6 +241,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
 class WaitlistListResponse(SQLModel):
     total: int
     years: list[int] = []  # distinct years added, for the year filter
+    birth_years: list[int] = []  # distinct member years-of-birth, for the YOB filter
     items: list[WaitlistListItem]
 
 
@@ -261,6 +266,7 @@ def list_waitlist(
         default=None, description="Search by member name or phone (digits)"
     ),
     year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
+    birth_year: int | None = Query(default=None, description="Filter by member year of birth"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> WaitlistListResponse:
@@ -288,6 +294,10 @@ def list_waitlist(
         stmt = stmt.where(WaitlistEntry.assigned_caller_id == assigned_caller_id)
     if year is not None:
         stmt = stmt.where(func.year(WaitlistEntry.original_waitlisted_at) == year)
+    if birth_year is not None:
+        stmt = stmt.where(
+            WaitlistEntry.member_id.in_(select(Member.id).where(Member.birth_year == birth_year))
+        )
 
     # Name + phone search — join member (1:1 via member_id, no fan-out) and apply
     # the shared search semantics (see app.services.people_search).
@@ -308,6 +318,18 @@ def list_waitlist(
         year_stmt = year_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
     years = sorted({int(y) for y in db.exec(year_stmt).all() if y is not None}, reverse=True)
 
+    # Distinct member years-of-birth (centre-scoped) for the birth-year picker.
+    by_stmt = (
+        select(Member.birth_year)
+        .join(WaitlistEntry, WaitlistEntry.member_id == Member.id)
+        .where(WaitlistEntry.deleted_at.is_(None))
+        .where(Member.birth_year.is_not(None))
+        .distinct()
+    )
+    if scoped_ids is not None:
+        by_stmt = by_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
+    birth_years = sorted({int(b) for b in db.exec(by_stmt).all() if b is not None}, reverse=True)
+
     stmt = stmt.order_by(WaitlistEntry.position).offset(offset).limit(limit)
     entries = db.exec(stmt).all()
 
@@ -317,10 +339,10 @@ def list_waitlist(
     if entry_member_ids:
         placeholders = ",".join(f"'{mid}'" for mid in entry_member_ids)
         mrows = db.execute(
-            text(f"SELECT id, first_name, last_name, gender FROM member WHERE id IN ({placeholders})")
+            text(f"SELECT id, first_name, last_name, gender, birth_year FROM member WHERE id IN ({placeholders})")
         ).all()
         for mrow in mrows:
-            member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3])
+            member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4])
 
     # Batch the real contact-attempt counts (the "tries" shown in the list) so logging
     # an attempt on the detail page is reflected here — not the stale legacy notes prefix.
@@ -350,8 +372,8 @@ def list_waitlist(
 
     items: list[WaitlistListItem] = []
     for entry in entries:
-        minfo = member_lookup.get(entry.member_id, (None, None, None))
-        first_name, last_name, gender_raw = minfo
+        minfo = member_lookup.get(entry.member_id, (None, None, None, None))
+        first_name, last_name, gender_raw, birth_year = minfo
         try:
             gender = GenderEnum(gender_raw) if gender_raw else None
         except ValueError:
@@ -364,6 +386,7 @@ def list_waitlist(
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
+                birth_year=birth_year,
                 centre_id=entry.centre_id,
                 waitlist_type_id=entry.waitlist_type_id,
                 position=entry.position,
@@ -379,7 +402,7 @@ def list_waitlist(
             )
         )
 
-    return WaitlistListResponse(total=total, years=years, items=items)
+    return WaitlistListResponse(total=total, years=years, birth_years=birth_years, items=items)
 
 
 @router.post(
@@ -506,7 +529,7 @@ def update_waitlist_entry(
                     detail=f"Invalid transport mode: {tm}",
                 )
 
-    for field in ("wednesday_available", "is_available", "has_family_dependent", "family_arrangement"):
+    for field in ("wednesday_available", "is_available", "has_family_dependent", "family_arrangement", "planned_leave_6m"):
         if field in data:
             setattr(entry, field, data[field])
 

@@ -84,6 +84,7 @@ class WaitlistEntry(AuditBase, table=True):
     transport_mode: Optional[TransportMode] = Field(default=None, nullable=True)
     has_family_dependent: Optional[bool] = Field(default=None, nullable=True)
     family_arrangement: Optional[str] = Field(default=None, nullable=True)
+    planned_leave_6m: Optional[bool] = Field(default=None, nullable=True)
     original_waitlisted_at: date = Field(nullable=False)
     revised_waitlisted_at: Optional[date] = Field(default=None, nullable=True)
     revised_by_user_id: Optional[str] = Field(
