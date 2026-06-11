@@ -70,6 +70,7 @@ function fmtShortDate(iso: string | null): string {
 export default function WaitlistDetailPage() {
   const params = useParams<{ entryId: string }>()
   const { data: w, isLoading, isError } = useWaitlistEntry(params.entryId)
+  const update = useUpdateWaitlistEntry(params.entryId)
 
   if (!w) {
     return (
@@ -89,7 +90,6 @@ export default function WaitlistDetailPage() {
   }
 
   const name = fullName(w.first_name, w.last_name)
-  const update = useUpdateWaitlistEntry(w.id)
   const closed = w.status === 'REMOVED'
 
   return (
