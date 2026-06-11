@@ -62,6 +62,15 @@ const ROLE_OPTIONS = [
   { value: 'COORDINATOR', label: 'Coordinator' },
 ]
 
+// Seniority order for sorting: Head -> Second Incharge -> Coordinator -> Sevadar -> none.
+const ROLE_RANK: Record<string, number> = {
+  LEAD: 0,
+  ASSISTANT_COORDINATOR: 1,
+  COORDINATOR: 2,
+  SEVADAR: 3,
+}
+const roleRank = (p: RotationProposal) => ROLE_RANK[(p.proposed_role ?? p.role) ?? ''] ?? 4
+
 /** Role picker — sets proposed_role; shows the sevadar's current role until changed. */
 export function RoleSelect({ p, cycleId, full }: { p: RotationProposal; cycleId: string; full?: boolean }) {
   const update = useUpdateProposal(cycleId)
@@ -336,6 +345,12 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
 /* ---------------- TABLE ---------------- */
 export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
   const finalise = useFinaliseProposal(cycleId)
+  // Sort by role seniority (Head -> Second Incharge -> Coordinator -> Sevadar), then name.
+  const rows = [...proposals].sort(
+    (a, b) =>
+      roleRank(a) - roleRank(b) ||
+      fullName(a.first_name, a.last_name).localeCompare(fullName(b.first_name, b.last_name)),
+  )
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
       <table className="tbl">
@@ -352,7 +367,7 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
           </tr>
         </thead>
         <tbody>
-          {proposals.map((p) => {
+          {rows.map((p) => {
             const name = fullName(p.first_name, p.last_name)
             const fb = p.feedback
             const finalised = p.status === 'CONFIRMED'
