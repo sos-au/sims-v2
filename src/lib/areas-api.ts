@@ -87,11 +87,19 @@ export interface AreaGroup {
 export function useSevaAreaGroups(): AreaGroup[] {
   const { data } = useSevaAreaFullTree()
   if (!data) return []
-  return data
-    .map((cat) => ({
-      category: cat.name,
-      areas: leafOptions(cat.children ?? []).sort((a, b) => a.name.localeCompare(b.name)),
-    }))
+  // The tree can contain duplicate depth-0 roots (e.g. two "Administration");
+  // merge same-named categories so each optgroup key stays unique.
+  const byCat = new Map<string, AreaOption[]>()
+  for (const cat of data) {
+    byCat.set(cat.name, [...(byCat.get(cat.name) ?? []), ...leafOptions(cat.children ?? [])])
+  }
+  return Array.from(byCat, ([category, areas]) => ({
+    category,
+    // Dedupe leaves by id, then sort by display name.
+    areas: Array.from(new Map(areas.map((a) => [a.id, a])).values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+  }))
     .filter((g) => g.areas.length > 0)
     .sort((a, b) => a.category.localeCompare(b.category))
 }
