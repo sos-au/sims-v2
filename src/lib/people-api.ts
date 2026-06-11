@@ -42,13 +42,12 @@ export interface SevadarUpdate {
   previous_occupation?: string | null
   general_comments?: string | null
   availability?: string[]
-  skill_ids?: string[]
   language_ids?: string[]
   certificates?: CertificateInput[]
   emergency_contacts?: EmergencyContactInput[]
 }
 
-/** A catalog entry — used for skills, languages, and certificate types. */
+/** A catalog entry — used for languages and certificate types. */
 export interface CatalogItem {
   id: string
   name: string
@@ -75,7 +74,6 @@ export interface SevadarRegister {
   general_comments?: string | null
   status?: string
   availability?: string[]
-  skill_ids?: string[]
   language_ids?: string[]
   certificates?: CertificateInput[]
   emergency_contacts?: EmergencyContactInput[]
@@ -173,18 +171,6 @@ export function useSevadar(sevadarId: string | undefined) {
     enabled: !!sevadarId,
     queryFn: async () => {
       const { data } = await api.get<SevadarDetail>(`/api/v1/sevadars/${sevadarId}`)
-      return data
-    },
-  })
-}
-
-/** All skills, for the edit-form skill picker. Returns [{id, name}]. */
-export function useSkillCatalog() {
-  return useQuery({
-    queryKey: ['skill-catalog'],
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      const { data } = await api.get<CatalogItem[]>('/api/v1/sevadars/skill-catalog')
       return data
     },
   })

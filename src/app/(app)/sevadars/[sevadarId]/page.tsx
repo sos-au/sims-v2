@@ -25,7 +25,7 @@ import { SevaDialog } from '@/components/sevadars/seva-dialog'
 import { FinishSevaDialog } from '@/components/sevadars/finish-seva-dialog'
 import type { AttendanceRecord, CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaRecord } from '@/lib/api-types'
 
-const TABS = ['Overview', 'Skills & Certs', 'Availability', 'Seva history', 'Attendance', 'ID & QR'] as const
+const TABS = ['Overview', 'Certs & Languages', 'Availability', 'Seva history', 'Attendance', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
 
 const STATUS_LABEL: Record<string, string> = {
@@ -103,8 +103,7 @@ async function exportSevadarPdf(s: SevadarDetail) {
   row('Verified', s.verified ? 'Yes' : 'No')
   y += 6
 
-  heading('Skills & languages')
-  row('Skills', (s.skills ?? []).join(', ') || '—')
+  heading('Languages & availability')
   row('Languages', (s.languages ?? []).join(', ') || '—')
   row('Availability', (s.availability ?? []).join(', ') || '—')
   y += 6
@@ -291,12 +290,8 @@ export default function SevadarProfilePage() {
       {/* body */}
       <div className="fade-in" key={tab}>
         {tab === 'Overview' && <Overview s={s} centreName={centreName} />}
-        {tab === 'Skills & Certs' && (
-          <SkillsCerts
-            skills={s.skills ?? []}
-            languages={s.languages ?? []}
-            certificates={s.certificates ?? []}
-          />
+        {tab === 'Certs & Languages' && (
+          <CertsLangs languages={s.languages ?? []} certificates={s.certificates ?? []} />
         )}
         {tab === 'Availability' && <Availability availability={s.availability} />}
         {tab === 'Seva history' && <SevaHistory sevadarId={s.id} />}
@@ -528,35 +523,15 @@ function fmtDate(iso: string | null) {
   return d.toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function SkillsCerts({
-  skills,
+function CertsLangs({
   languages,
   certificates,
 }: {
-  skills: string[]
   languages: string[]
   certificates: CertItem[]
 }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
-      <Section title="Skills">
-        {skills.length === 0 ? (
-          <div className="card card-pad">
-            <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-              No skills recorded for this sevadar.
-            </p>
-          </div>
-        ) : (
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            {skills.map((sk) => (
-              <span key={sk} className="chip" style={{ cursor: 'default' }}>
-                {sk}
-              </span>
-            ))}
-          </div>
-        )}
-      </Section>
-
       <Section title="Languages">
         {languages.length === 0 ? (
           <div className="card card-pad">

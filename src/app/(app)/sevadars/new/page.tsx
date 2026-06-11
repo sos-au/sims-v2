@@ -8,7 +8,6 @@
  * captured here, just starting blank (no seeding):
  *  - Personal details (incl. suburb)
  *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
- *  - Skills          (toggleable chips, sent as skill_ids)
  *  - Languages       (toggleable chips, sent as language_ids)
  *  - Availability    (7 weekday chips, sent as availability codes)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
@@ -22,7 +21,6 @@ import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
 import {
   useRegisterSevadar,
-  useSkillCatalog,
   useLanguageCatalog,
   useCertTypeCatalog,
   type SevadarRegister,
@@ -155,7 +153,6 @@ export default function AddSevadarPage() {
   const router = useRouter()
   const { centre, centreId } = useCentre()
   const register = useRegisterSevadar()
-  const { data: skillCatalog = [] } = useSkillCatalog()
   const { data: languageCatalog = [] } = useLanguageCatalog()
   const { data: certCatalog = [] } = useCertTypeCatalog()
 
@@ -187,7 +184,6 @@ export default function AddSevadarPage() {
     general_comments: '',
     status: 'ACTIVE',
   })
-  const [skillIds, setSkillIds] = React.useState<string[]>([])
   const [langIds, setLangIds] = React.useState<string[]>([])
   const [days, setDays] = React.useState<string[]>([])
   const [certs, setCerts] = React.useState<CertRow[]>([])
@@ -220,9 +216,6 @@ export default function AddSevadarPage() {
 
   const set = (k: keyof SevadarRegister, v: string | number | boolean | null) =>
     setForm((f) => ({ ...f, [k]: v }))
-
-  const toggleSkill = (id: string) =>
-    setSkillIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
 
   const toggleLang = (id: string) =>
     setLangIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
@@ -257,7 +250,6 @@ export default function AddSevadarPage() {
       member_id: memberId ?? undefined,
       centre_id: centreId,
       availability: days,
-      skill_ids: skillIds,
       language_ids: langIds,
       certificates: certs
         .filter((r) => r.certificate_type_id)
@@ -415,35 +407,7 @@ export default function AddSevadarPage() {
         </div>
       </div>
 
-      {/* 3. Skills */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Skills</h2>
-        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
-          Select every skill this sevadar holds.
-        </p>
-        {skillCatalog.length === 0 ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>Loading skills…</p>
-        ) : (
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            {skillCatalog.map((sk) => {
-              const on = skillIds.includes(sk.id)
-              return (
-                <button
-                  key={sk.id}
-                  type="button"
-                  className={'chip' + (on ? ' on' : '')}
-                  onClick={() => toggleSkill(sk.id)}
-                >
-                  {on && <Icon name="check" />}
-                  {sk.name}
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 4. Languages */}
+      {/* Languages */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Languages</h2>
         <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>

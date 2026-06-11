@@ -187,7 +187,6 @@ export interface SevadarDetail extends Sevadar {
   verified: boolean
   general_comments: string | null
   availability: string[]
-  skills: string[]
   languages: string[]
   certificates: CertItem[]
   emergency_contacts: EmergencyContact[]
