@@ -23,7 +23,7 @@ import {
 } from '@/lib/attendance-api'
 import { SevaDialog } from '@/components/sevadars/seva-dialog'
 import { FinishSevaDialog } from '@/components/sevadars/finish-seva-dialog'
-import type { AttendanceRecord, CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaRecord } from '@/lib/api-types'
+import type { AttendanceRecord, CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaHistoryItem, SevaRecord } from '@/lib/api-types'
 
 const TABS = ['Overview', 'Certs & Languages', 'Availability', 'Seva history', 'Attendance', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
@@ -41,94 +41,160 @@ function statusBadge(s: string) {
   return <Badge kind="gray" dot="var(--ink-faint)">{label}</Badge>
 }
 
-/** Build + download a one-page A4 PDF profile for the sevadar (client-side). */
+/** Build + download a Sevadar Profile PDF (client-side), matching the SIMS sheet. */
 async function exportSevadarPdf(s: SevadarDetail) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const W = doc.internal.pageSize.getWidth()
   const H = doc.internal.pageSize.getHeight()
-  const M = 40
-  const labelW = 120
+  const M = 44
   const name = fullName(s.first_name, s.last_name) || 'Sevadar'
+  let y = 56
 
-  doc.setFillColor(31, 56, 100)
-  doc.rect(0, 0, W, 84, 'F')
-  doc.setTextColor(255, 255, 255)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(20)
-  doc.text(name, M, 44)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(10)
-  doc.text([s.id.slice(0, 8), s.centre_name, s.current_seva?.area].filter(Boolean).join('   ·   '), M, 64)
-  doc.setFontSize(8)
-  doc.text('RSSB Australia — Sevadar Profile', W - M, 28, { align: 'right' })
-
-  let y = 112
-  const heading = (t: string) => {
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.setTextColor(31, 56, 100)
-    doc.text(t, M, y)
-    doc.setDrawColor(210)
-    doc.line(M, y + 5, W - M, y + 5)
-    y += 22
+  const ensure = (need: number) => {
+    if (y + need > H - 48) {
+      doc.addPage()
+      y = 54
+    }
   }
-  const row = (k: string, v: string | null | undefined) => {
-    doc.setFont('helvetica', 'normal')
+  const fmt = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  const ROLE_LABEL: Record<string, string> = {
+    SEVADAR: 'Sevadar',
+    LEAD: 'Head Sevadar',
+    ASSISTANT_COORDINATOR: 'Second Incharge',
+    COORDINATOR: 'Coordinator',
+  }
+  const team = (h: SevaHistoryItem) => [h.category, h.area].filter(Boolean).join(' - ') || '—'
+  const phone = (p: string | null) => {
+    const d = (p ?? '').replace(/\D/g, '')
+    return d.length === 10 ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}` : p || '—'
+  }
+  const STATE: Record<string, string> = {
+    VIC: 'Victoria',
+    NSW: 'New South Wales',
+    QLD: 'Queensland',
+    SA: 'South Australia',
+    WA: 'Western Australia',
+    TAS: 'Tasmania',
+    NT: 'Northern Territory',
+    ACT: 'Australian Capital Territory',
+  }
+
+  // Title + rule
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(17)
+  doc.setTextColor(20, 20, 20)
+  doc.text(`${name} - Sevadar Profile`, M, y)
+  y += 9
+  doc.setDrawColor(31, 56, 100)
+  doc.setLineWidth(1.4)
+  doc.line(M, y, W - M, y)
+  doc.setLineWidth(0.5)
+  y += 26
+
+  const section = (t: string) => {
+    ensure(34)
+    doc.setFillColor(31, 56, 100)
+    doc.circle(M + 4, y - 3.5, 2.6, 'F')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(13)
+    doc.setTextColor(31, 56, 100)
+    doc.text(t, M + 14, y)
+    y += 19
+  }
+  const kv = (k: string, v: string) => {
+    const lines = doc.splitTextToSize(v || '—', W - 2 * M - 195) as string[]
+    ensure(15 * lines.length + 3)
+    doc.setFont('helvetica', 'bold')
     doc.setFontSize(10)
-    doc.setTextColor(120, 120, 120)
-    doc.text(k, M, y)
-    doc.setTextColor(30, 30, 30)
-    const lines = doc.splitTextToSize(v || '—', W - 2 * M - labelW) as string[]
-    doc.text(lines, M + labelW, y)
-    y += 15 * lines.length
+    doc.setTextColor(95, 95, 95)
+    doc.text(k, M + 4, y)
+    doc.setFont('helvetica', 'normal')
+    doc.setTextColor(25, 25, 25)
+    doc.text(lines, M + 195, y)
+    y += 15 * lines.length + 3
   }
 
   const age = s.birth_year ? new Date().getFullYear() - s.birth_year : null
-  heading('Personal details')
-  row('Gender', s.gender ?? '—')
-  row('Birth year', s.birth_year ? `${s.birth_year}${age ? ` (${age} yrs)` : ''}` : '—')
-  row('Mobile', s.mobile ?? '—')
-  row('Alt. phone', s.alt_phone ?? '—')
-  row('Email', s.email ?? '—')
-  row('Suburb', s.suburb ?? '—')
-  y += 6
+  const ec = (s.emergency_contacts ?? []).find((c) => c.is_primary) ?? (s.emergency_contacts ?? [])[0]
 
-  heading('Seva & status')
-  row('Status', s.status)
-  row('Current seva', s.current_seva ? [s.current_seva.category, s.current_seva.area].filter(Boolean).join(' · ') : 'None')
-  row('Occupation', s.current_occupation ?? '—')
-  row('Initiated', s.is_initiated ? (s.year_initiated ? `Yes · ${s.year_initiated}` : 'Yes') : 'No')
-  row('Induction', s.induction_completed ? 'Completed' : 'Not completed')
-  row('Verified', s.verified ? 'Yes' : 'No')
-  y += 6
+  section('Personal Information')
+  kv('Contact Number:', phone(s.mobile))
+  kv('Email:', s.email ?? '—')
+  kv('Suburb:', [s.suburb, s.state ? STATE[s.state] ?? s.state : null].filter(Boolean).join(' - ') || '—')
+  kv('Centre:', s.centre_name ?? '—')
+  kv('Age:', age != null ? String(age) : '—')
+  kv('Languages:', (s.languages ?? []).join(', ') || '—')
+  kv('Emergency Contact:', ec ? `${ec.name}${ec.phone ? ' - ' + phone(ec.phone) : ''}` : '—')
+  y += 12
 
-  heading('Languages & availability')
-  row('Languages', (s.languages ?? []).join(', ') || '—')
-  row('Availability', (s.availability ?? []).join(', ') || '—')
-  y += 6
+  section('Work Experience')
+  kv('Occupation:', s.current_occupation ?? '—')
+  kv('Relevant Work Experience (Yrs):', 'None')
+  kv('Certificates:', (s.certificates ?? []).map((c) => c.name).join(', ') || '—')
+  y += 12
 
-  if ((s.certificates ?? []).length) {
-    heading('Certificates')
-    for (const c of s.certificates.slice(0, 6)) {
-      row(c.name, [c.id_number ? `No. ${c.id_number}` : null, c.expiry_date ? `expires ${c.expiry_date}` : null].filter(Boolean).join(' · ') || c.status)
+  section('Seva History')
+  const COLS = [
+    { x: M + 4, w: 205, label: 'Assigned team' },
+    { x: M + 213, w: 88, label: 'Role' },
+    { x: M + 305, w: 98, label: 'Start date' },
+    { x: M + 405, w: 100, label: 'End date' },
+  ]
+  const table = (title: string, rows: SevaHistoryItem[]) => {
+    ensure(46)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10.5)
+    doc.setTextColor(31, 56, 100)
+    doc.text(title, M + 4, y)
+    y += 15
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(9)
+    doc.setTextColor(110, 110, 110)
+    COLS.forEach((c) => doc.text(c.label, c.x, y))
+    y += 5
+    doc.setDrawColor(205, 205, 205)
+    doc.line(M + 4, y, W - M, y)
+    y += 12
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9.5)
+    if (rows.length === 0) {
+      doc.setTextColor(150, 150, 150)
+      doc.text('None', M + 4, y)
+      y += 16
+      return
     }
-    y += 6
-  }
-
-  if ((s.emergency_contacts ?? []).length) {
-    heading('Emergency contacts')
-    for (const c of s.emergency_contacts.slice(0, 4)) {
-      row(c.name + (c.is_primary ? ' (primary)' : ''), [c.relationship, c.phone].filter(Boolean).join(' · ') || '—')
+    const sorted = [...rows].sort((a, b) => (a.start_date ?? '').localeCompare(b.start_date ?? ''))
+    for (const h of sorted) {
+      const cells = [
+        team(h),
+        ROLE_LABEL[h.role ?? ''] ?? h.role ?? '—',
+        fmt(h.start_date),
+        h.end_date ? fmt(h.end_date) : 'till date',
+      ]
+      const wrapped = cells.map((t, i) => doc.splitTextToSize(t, COLS[i].w) as string[])
+      const lineN = Math.max(...wrapped.map((w2) => w2.length))
+      ensure(lineN * 12 + 6)
+      doc.setTextColor(30, 30, 30)
+      wrapped.forEach((w2, i) => doc.text(w2, COLS[i].x, y))
+      y += lineN * 12 + 5
     }
+    y += 10
   }
+  const hist = s.seva_history ?? []
+  table('Current seva', hist.filter((h) => h.status === 'ACTIVE'))
+  table('Previous seva', hist.filter((h) => h.status !== 'ACTIVE'))
 
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
+  const now = new Date()
+  const fdate = now.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })
+  const ftime = now.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true })
+  doc.setFont('helvetica', 'italic')
+  doc.setFontSize(8.5)
   doc.setTextColor(150, 150, 150)
-  doc.text(`Generated ${new Date().toLocaleDateString('en-AU')}`, M, H - 24)
+  doc.text(`This document is auto generated from SIMS on ${fdate}, ${ftime}.`, M, H - 30)
 
-  doc.save(`sevadar-${name.replace(/\s+/g, '_')}-${s.id.slice(0, 8)}.pdf`)
+  doc.save(`${name}_ ${(s.mobile ?? '').replace(/\s+/g, '')}.pdf`)
 }
 
 /**

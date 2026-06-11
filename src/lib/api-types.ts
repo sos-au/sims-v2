@@ -178,6 +178,7 @@ export interface SevadarDetail extends Sevadar {
   email: string | null
   centre_name: string | null
   suburb: string | null
+  state: string | null
   birth_year: number | null
   year_initiated: number | null
   is_initiated: boolean
