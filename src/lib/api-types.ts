@@ -60,6 +60,9 @@ export interface RotationProposal {
   proposed_role: string | null
   sevadar_id: string | null
   attendance_12m: number // distinct attendance days in the last 12 months
+  age: number | null // from-waitlist proposals
+  suburb: string | null // from-waitlist proposals
+  caller_comments: string[] // waitlist contact-log notes, newest first
   current_seva_start_date: string | null
   action: RotationAction
   from_waitlist: boolean

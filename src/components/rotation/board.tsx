@@ -203,7 +203,9 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
           <div className="faint" style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {p.since_year ? 'since ' + p.since_year : 'new'}
             {p.from_waitlist && ' · from waitlist'}
-            {' · ' + p.attendance_12m + ' seva days (12m)'}
+            {p.from_waitlist
+              ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
+              : ' · ' + p.attendance_12m + ' seva days (12m)'}
           </div>
         </div>
         <button
@@ -307,8 +309,16 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
         </div>
       ) : (
         <div className="row" style={{ gap: 6, paddingTop: 8, borderTop: '1px solid var(--line-soft)' }}>
-          <span className="faint" style={{ fontSize: 11.5 }}>
-            Awaiting lead feedback
+          <span
+            className="faint"
+            style={{ fontSize: 11.5, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+            title={p.from_waitlist && p.caller_comments.length ? p.caller_comments.join('\n\n') : undefined}
+          >
+            {p.from_waitlist
+              ? p.caller_comments.length
+                ? p.caller_comments[0]
+                : 'No caller comments'
+              : 'Awaiting lead feedback'}
           </span>
           <span style={{ marginLeft: 'auto' }}>
             {finalised ? (
@@ -358,7 +368,9 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
                       </div>
                       <div className="faint" style={{ fontSize: 11.5 }}>
                         {p.since_year ? 'since ' + p.since_year : 'new'}
-                        {' · ' + p.attendance_12m + ' seva days (12m)'}
+                        {p.from_waitlist
+                          ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
+                          : ' · ' + p.attendance_12m + ' seva days (12m)'}
                       </div>
                     </div>
                   </div>
@@ -388,9 +400,17 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
                         {fb.avg_rating.toFixed(1)}
                       </span>
                     </div>
+                  ) : p.from_waitlist && p.caller_comments.length ? (
+                    <span
+                      className="faint"
+                      style={{ fontSize: 12, display: 'block', maxWidth: 240, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                      title={p.caller_comments.join('\n\n')}
+                    >
+                      {p.caller_comments[0]}
+                    </span>
                   ) : (
                     <span className="faint" style={{ fontSize: 12.5 }}>
-                      Awaiting
+                      {p.from_waitlist ? 'No caller comments' : 'Awaiting'}
                     </span>
                   )}
                 </td>

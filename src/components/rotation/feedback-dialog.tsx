@@ -78,7 +78,9 @@ export function FeedbackPanel({
                 ? ' → ' + p.proposed_area.area
                 : ''}
               {p.since_year ? ' · since ' + p.since_year : ''}
-              {' · ' + p.attendance_12m + ' seva days (last 12m)'}
+              {p.from_waitlist
+                ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
+                : ' · ' + p.attendance_12m + ' seva days (last 12m)'}
             </div>
           </div>
         </div>
@@ -269,15 +271,35 @@ export function FeedbackPanel({
               </div>
             )}
           </div>
+        ) : p.from_waitlist && p.caller_comments.length ? (
+          <div className="card card-pad" style={{ marginBottom: 8 }}>
+            <div className="faint" style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 10 }}>
+              CALLER COMMENTS
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {p.caller_comments.map((c, i) => (
+                <p
+                  key={i}
+                  style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-soft)' }}
+                >
+                  {c}
+                </p>
+              ))}
+            </div>
+          </div>
         ) : (
           <div
             className="card card-pad"
             style={{ textAlign: 'center', padding: '28px', marginBottom: 8, background: 'var(--surface-2)' }}
           >
             <Icon name="clock" style={{ width: 26, height: 26, color: 'var(--ink-faint)', marginBottom: 8 }} />
-            <div style={{ fontWeight: 700, fontSize: 13.5 }}>No feedback yet</div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+              {p.from_waitlist ? 'No caller comments yet' : 'No feedback yet'}
+            </div>
             <p className="faint" style={{ fontSize: 12.5, margin: '4px 0 0' }}>
-              This sevadar is new or the team lead has not submitted the area feedback form.
+              {p.from_waitlist
+                ? 'This person came from the waitlist; no contact notes have been logged.'
+                : 'This sevadar is new or the team lead has not submitted the area feedback form.'}
             </p>
           </div>
         )}
