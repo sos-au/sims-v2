@@ -244,14 +244,17 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     current_role = None
     attendance_12m = 0
     if sevadar is not None:
-        rrow = db.execute(
-            text(
-                "SELECT role FROM seva WHERE sevadar_id = :sid AND status = 'ACTIVE' "
-                "AND deleted_at IS NULL ORDER BY start_date DESC LIMIT 1"
-            ),
-            {"sid": sevadar.id},
-        ).first()
-        current_role = rrow[0] if rrow else None
+        # Role for THIS rotation = the role in the proposal's current area (a
+        # sevadar can be a head in one area and a plain sevadar in another).
+        if proposal.current_seva_area_id:
+            rrow = db.execute(
+                text(
+                    "SELECT role FROM seva WHERE sevadar_id = :sid AND seva_area_id = :area "
+                    "AND status = 'ACTIVE' AND deleted_at IS NULL ORDER BY start_date DESC LIMIT 1"
+                ),
+                {"sid": sevadar.id, "area": proposal.current_seva_area_id},
+            ).first()
+            current_role = rrow[0] if rrow else None
         arow = db.execute(
             text(
                 "SELECT COUNT(DISTINCT DATE(start_time)) FROM sevadar_attendance "
