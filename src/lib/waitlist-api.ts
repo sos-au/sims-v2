@@ -25,6 +25,7 @@ export interface WaitlistPatch {
   transport_mode?: string | null
   has_family_dependent?: boolean | null
   family_arrangement?: string | null
+  planned_leave_6m?: boolean | null
 }
 
 /** Fetch one waitlist entry by ID — enriched detail (member + caller + contact log). */

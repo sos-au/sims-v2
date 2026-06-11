@@ -64,7 +64,7 @@ function fmtFullDate(iso: string | null): string | null {
 
 function fmtShortDate(iso: string | null): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
+  return new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export default function WaitlistDetailPage() {
@@ -89,6 +89,8 @@ export default function WaitlistDetailPage() {
   }
 
   const name = fullName(w.first_name, w.last_name)
+  const update = useUpdateWaitlistEntry(w.id)
+  const closed = w.status === 'REMOVED'
 
   return (
     <div className="page page-wide fade-in">
@@ -148,6 +150,18 @@ export default function WaitlistDetailPage() {
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} /> Sevadar profile
                 </Link>
+              )}
+              {!closed && (
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    if (confirm(`Close ${name} from the waitlist?`)) update.mutate({ status: 'REMOVED' })
+                  }}
+                  disabled={update.isPending}
+                  style={{ color: 'white', background: 'oklch(0.5 0.16 25)' }}
+                >
+                  <Icon name="x" style={{ width: 15, height: 15 }} /> Close
+                </button>
               )}
             </div>
           </div>
@@ -261,6 +275,9 @@ function EditableSummary({ w }: { w: WaitlistDetail }) {
           placeholder="—"
           style={inputStyle}
         />
+      </EditCell>
+      <EditCell label="Planned leave (6m)">
+        <YesNo value={w.planned_leave_6m} onChange={(v) => patch({ planned_leave_6m: v })} />
       </EditCell>
       <KV label="Added date" value={fmtFullDate(w.original_waitlisted_at) ?? '—'} />
     </div>

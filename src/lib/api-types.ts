@@ -259,6 +259,7 @@ export interface WaitlistEntry {
   first_name: string | null
   last_name: string | null
   gender: string | null
+  birth_year: number | null
   centre_id: string
   waitlist_type_id: string | null
   position: number | null
@@ -276,6 +277,7 @@ export interface WaitlistEntry {
 export interface WaitlistListResponse {
   total: number
   years: number[] // distinct years added, for the year filter
+  birth_years: number[] // distinct member years-of-birth, for the YOB filter
   items: WaitlistEntry[]
 }
 
@@ -308,6 +310,7 @@ export interface WaitlistDetail {
   transport_mode: string | null
   has_family_dependent: boolean | null
   family_arrangement: string | null
+  planned_leave_6m: boolean | null
   original_waitlisted_at: string // ISO
   is_available: boolean | null
   notes: string | null
@@ -334,6 +337,7 @@ export interface ContactAttemptCreate {
 export interface WaitlistEntryUpdate {
   assigned_caller_id?: string | null
   status?: string
+  planned_leave_6m?: boolean | null
 }
 
 /** Body for PUT /rotation/proposals/{id} — change the action or proposed area. */

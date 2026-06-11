@@ -47,6 +47,7 @@ export default function WaitlistPage() {
   const [transport, setTransport] = React.useState('')
   const [caller, setCaller] = React.useState('')
   const [year, setYear] = React.useState('')
+  const [birthYear, setBirthYear] = React.useState('')
   const [page, setPage] = React.useState(0)
 
   const { data: callers = [] } = useCallers()
@@ -62,7 +63,7 @@ export default function WaitlistPage() {
 
   React.useEffect(
     () => setPage(0),
-    [debounced, status, wednesday, available, transport, caller, year, centreId],
+    [debounced, status, wednesday, available, transport, caller, year, birthYear, centreId],
   )
 
   const { data, isLoading, isFetching } = useWaitlist({
@@ -74,6 +75,7 @@ export default function WaitlistPage() {
     transportMode: transport || undefined,
     assignedCallerId: caller || undefined,
     year: year ? Number(year) : undefined,
+    birthYear: birthYear ? Number(birthYear) : undefined,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   })
@@ -138,6 +140,12 @@ export default function WaitlistPage() {
             value={year}
             onChange={setYear}
             options={(data?.years ?? []).map((y) => ({ value: String(y), label: String(y) }))}
+          />
+          <FilterSelect
+            label="Birth year"
+            value={birthYear}
+            onChange={setBirthYear}
+            options={(data?.birth_years ?? []).map((y) => ({ value: String(y), label: String(y) }))}
           />
         </div>
         <span className="muted grow" style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: 600 }}>
@@ -223,6 +231,7 @@ export default function WaitlistPage() {
                                 year: 'numeric',
                               })
                             : '—'}
+                          {w.birth_year ? ' · b. ' + w.birth_year : ''}
                         </div>
                       </div>
                     </div>
