@@ -264,6 +264,33 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         ).first()
         attendance_12m = int(arow[0]) if arow and arow[0] else 0
 
+    # Waitlist context (age / suburb / caller comments) for NEW-from-waitlist cards.
+    age = None
+    suburb = None
+    caller_comments: list[str] = []
+    if proposal.from_waitlist:
+        mrow = db.execute(
+            text("SELECT birth_year FROM member WHERE id = :mid"), {"mid": proposal.member_id}
+        ).first()
+        if mrow and mrow[0]:
+            age = date.today().year - int(mrow[0])
+        srow = db.execute(
+            text("SELECT suburb FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
+            {"mid": proposal.member_id},
+        ).first()
+        suburb = srow[0] if srow and srow[0] else None
+        crows = db.execute(
+            text(
+                "SELECT wca.notes FROM waitlist_contact_attempt wca "
+                "JOIN waitlist_entry we ON we.id = wca.waitlist_entry_id "
+                "WHERE we.member_id = :mid AND we.deleted_at IS NULL "
+                "AND wca.notes IS NOT NULL "
+                "ORDER BY wca.attempted_at DESC"
+            ),
+            {"mid": proposal.member_id},
+        ).all()
+        caller_comments = [r[0] for r in crows if r[0]]
+
     # Feedback summary (average of 6 ratings across all lead feedback)
     feedback_rows = db.exec(
         select(RotationLeadFeedback).where(
@@ -318,6 +345,9 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         "proposed_role": proposal.proposed_role.value if proposal.proposed_role else None,
         "sevadar_id": sevadar.id if sevadar is not None else None,
         "attendance_12m": attendance_12m,
+        "age": age,
+        "suburb": suburb,
+        "caller_comments": caller_comments,
         "current_seva_start_date": (
             proposal.current_seva_start_date.isoformat()
             if proposal.current_seva_start_date else None
