@@ -37,6 +37,7 @@ export default function RotationBoardPage() {
 
   const [layout, setLayout] = React.useState<Layout>('kanban')
   const [area, setArea] = React.useState('All areas')
+  const [leadersOnly, setLeadersOnly] = React.useState(false)
   const [openId, setOpenId] = React.useState<string | null>(null)
   const [genOpen, setGenOpen] = React.useState(false)
 
@@ -84,13 +85,19 @@ export default function RotationBoardPage() {
 
   const view = React.useMemo(
     () =>
-      proposals.filter(
-        (p) =>
+      proposals.filter((p) => {
+        const inArea =
           area === 'All areas' ||
           p.proposed_area?.area === area ||
-          p.current_area?.area === area,
-      ),
-    [proposals, area],
+          p.current_area?.area === area
+        if (!inArea) return false
+        if (leadersOnly) {
+          const role = p.proposed_role ?? p.role // effective role for the proposed team
+          return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR'
+        }
+        return true
+      }),
+    [proposals, area, leadersOnly],
   )
 
   const finalised = proposals.filter((p) => p.status === 'CONFIRMED').length
@@ -225,6 +232,13 @@ export default function RotationBoardPage() {
               {a}
             </button>
           ))}
+          <button
+            onClick={() => setLeadersOnly((v) => !v)}
+            className={'chip' + (leadersOnly ? ' on' : '')}
+            title="Show only Head Sevadars and Second Incharges in the proposed team"
+          >
+            <Icon name="star" style={{ width: 13, height: 13 }} /> Leads &amp; 2nd incharge
+          </button>
         </div>
         <div className="seg">
           {(
