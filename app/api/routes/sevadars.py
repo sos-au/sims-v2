@@ -467,6 +467,9 @@ def list_sevadars(
     gender: str | None = Query(default=None, description="M | F | O | U"),
     initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
     verified: bool | None = Query(default=None, description="Filter on verified"),
+    seva_area_id: str | None = Query(
+        default=None, description="Filter to sevadars with an active seva in this seva area"
+    ),
     search: str | None = Query(
         default=None, description="Search by name or phone (digits)"
     ),
@@ -545,6 +548,16 @@ def list_sevadars(
             .where(Seva.sevadar_id == Sevadar.id)
             .where(Seva.status == SevaStatus.ACTIVE)
             .where(Seva.seva_area_id.in_(list(category_leaf_ids)))
+            .exists()
+        )
+
+    if seva_area_id:
+        # Only sevadars with an active seva in this specific area.
+        stmt = stmt.where(
+            select(Seva.id)
+            .where(Seva.sevadar_id == Sevadar.id)
+            .where(Seva.status == SevaStatus.ACTIVE)
+            .where(Seva.seva_area_id == seva_area_id)
             .exists()
         )
 
