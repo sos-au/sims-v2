@@ -5,7 +5,7 @@ Kept out of route handlers to remain testable and reusable.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
@@ -240,8 +240,9 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     current_area_names = resolve_area_names(db, proposal.current_seva_area_id)
     proposed_area_names = resolve_area_names(db, proposal.proposed_seva_area_id)
 
-    # Current role from the sevadar's active seva (Head / 2nd Incharge / …).
+    # Current role + last-12-months attendance (distinct days) from the seva data.
     current_role = None
+    attendance_12m = 0
     if sevadar is not None:
         rrow = db.execute(
             text(
@@ -251,6 +252,14 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
             {"sid": sevadar.id},
         ).first()
         current_role = rrow[0] if rrow else None
+        arow = db.execute(
+            text(
+                "SELECT COUNT(DISTINCT DATE(start_time)) FROM sevadar_attendance "
+                "WHERE sevadar_id = :sid AND deleted_at IS NULL AND start_time >= :since"
+            ),
+            {"sid": sevadar.id, "since": date.today() - timedelta(days=365)},
+        ).first()
+        attendance_12m = int(arow[0]) if arow and arow[0] else 0
 
     # Feedback summary (average of 6 ratings across all lead feedback)
     feedback_rows = db.exec(
@@ -304,6 +313,8 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         "proposed_seva_area_id": proposal.proposed_seva_area_id,
         "role": current_role,
         "proposed_role": proposal.proposed_role.value if proposal.proposed_role else None,
+        "sevadar_id": sevadar.id if sevadar is not None else None,
+        "attendance_12m": attendance_12m,
         "current_seva_start_date": (
             proposal.current_seva_start_date.isoformat()
             if proposal.current_seva_start_date else None
