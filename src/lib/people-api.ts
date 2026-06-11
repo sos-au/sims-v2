@@ -222,6 +222,7 @@ export function useWaitlist(params: {
   isAvailable?: boolean | null
   transportMode?: string
   assignedCallerId?: string
+  year?: number
   offset?: number
   limit?: number
 }) {
@@ -233,6 +234,7 @@ export function useWaitlist(params: {
     isAvailable,
     transportMode,
     assignedCallerId,
+    year,
     offset = 0,
     limit = 50,
   } = params
@@ -246,6 +248,7 @@ export function useWaitlist(params: {
       isAvailable ?? '',
       transportMode ?? '',
       assignedCallerId ?? '',
+      year ?? '',
       offset,
       limit,
     ],
@@ -261,6 +264,7 @@ export function useWaitlist(params: {
           ...(isAvailable != null ? { is_available: isAvailable } : {}),
           ...(transportMode ? { transport_mode: transportMode } : {}),
           ...(assignedCallerId ? { assigned_caller_id: assignedCallerId } : {}),
+          ...(year ? { year } : {}),
           offset,
           limit,
         },

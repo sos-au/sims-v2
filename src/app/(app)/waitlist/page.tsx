@@ -46,6 +46,7 @@ export default function WaitlistPage() {
   const [available, setAvailable] = React.useState('')
   const [transport, setTransport] = React.useState('')
   const [caller, setCaller] = React.useState('')
+  const [year, setYear] = React.useState('')
   const [page, setPage] = React.useState(0)
 
   const { data: callers = [] } = useCallers()
@@ -61,7 +62,7 @@ export default function WaitlistPage() {
 
   React.useEffect(
     () => setPage(0),
-    [debounced, status, wednesday, available, transport, caller, centreId],
+    [debounced, status, wednesday, available, transport, caller, year, centreId],
   )
 
   const { data, isLoading, isFetching } = useWaitlist({
@@ -72,6 +73,7 @@ export default function WaitlistPage() {
     isAvailable: available === '' ? null : available === 'true',
     transportMode: transport || undefined,
     assignedCallerId: caller || undefined,
+    year: year ? Number(year) : undefined,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   })
@@ -130,6 +132,12 @@ export default function WaitlistPage() {
             onChange={setCaller}
             options={callerOpts}
             allLabel="Any caller"
+          />
+          <FilterSelect
+            label="Year"
+            value={year}
+            onChange={setYear}
+            options={(data?.years ?? []).map((y) => ({ value: String(y), label: String(y) }))}
           />
         </div>
         <span className="muted grow" style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: 600 }}>
@@ -212,6 +220,7 @@ export default function WaitlistPage() {
                               new Date(w.original_waitlisted_at).toLocaleDateString('en-AU', {
                                 day: 'numeric',
                                 month: 'short',
+                                year: 'numeric',
                               })
                             : '—'}
                         </div>

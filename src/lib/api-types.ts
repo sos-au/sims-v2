@@ -275,6 +275,7 @@ export interface WaitlistEntry {
 
 export interface WaitlistListResponse {
   total: number
+  years: number[] // distinct years added, for the year filter
   items: WaitlistEntry[]
 }
 
