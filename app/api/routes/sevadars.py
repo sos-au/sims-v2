@@ -116,6 +116,7 @@ class SevadarDetail(SQLModel):
     centre_id: Optional[str] = None
     centre_name: Optional[str] = None
     suburb: Optional[str] = None
+    state: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: bool = False
@@ -727,12 +728,13 @@ def get_sevadar(
 
     sub_row = db.execute(
         text(
-            "SELECT suburb FROM member_address "
+            "SELECT suburb, state FROM member_address "
             "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
         ),
         {"mid": sd.member_id},
     ).first()
     suburb = sub_row[0] if sub_row else None
+    state = sub_row[1] if sub_row else None
 
     exclude_event_type_ids = {
         et.id
@@ -769,6 +771,7 @@ def get_sevadar(
         centre_id=centre_id,
         centre_name=centre_name,
         suburb=suburb,
+        state=state,
         birth_year=m_birth_year,
         year_initiated=sd.year_initiated,
         is_initiated=sd.is_initiated,
