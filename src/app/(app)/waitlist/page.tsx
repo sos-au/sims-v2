@@ -232,6 +232,7 @@ export default function WaitlistPage() {
                               })
                             : '—'}
                           {w.birth_year ? ' · b. ' + w.birth_year : ''}
+                          {w.suburb ? ' · ' + w.suburb : ''}
                         </div>
                       </div>
                     </div>

@@ -260,6 +260,7 @@ export interface WaitlistEntry {
   last_name: string | null
   gender: string | null
   birth_year: number | null
+  suburb: string | null
   centre_id: string
   waitlist_type_id: string | null
   position: number | null
