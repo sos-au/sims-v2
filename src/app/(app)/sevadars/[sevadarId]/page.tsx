@@ -41,6 +41,97 @@ function statusBadge(s: string) {
   return <Badge kind="gray" dot="var(--ink-faint)">{label}</Badge>
 }
 
+/** Build + download a one-page A4 PDF profile for the sevadar (client-side). */
+async function exportSevadarPdf(s: SevadarDetail) {
+  const { jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' })
+  const W = doc.internal.pageSize.getWidth()
+  const H = doc.internal.pageSize.getHeight()
+  const M = 40
+  const labelW = 120
+  const name = fullName(s.first_name, s.last_name) || 'Sevadar'
+
+  doc.setFillColor(31, 56, 100)
+  doc.rect(0, 0, W, 84, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(20)
+  doc.text(name, M, 44)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(10)
+  doc.text([s.id.slice(0, 8), s.centre_name, s.current_seva?.area].filter(Boolean).join('   ·   '), M, 64)
+  doc.setFontSize(8)
+  doc.text('RSSB Australia — Sevadar Profile', W - M, 28, { align: 'right' })
+
+  let y = 112
+  const heading = (t: string) => {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setTextColor(31, 56, 100)
+    doc.text(t, M, y)
+    doc.setDrawColor(210)
+    doc.line(M, y + 5, W - M, y + 5)
+    y += 22
+  }
+  const row = (k: string, v: string | null | undefined) => {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.setTextColor(120, 120, 120)
+    doc.text(k, M, y)
+    doc.setTextColor(30, 30, 30)
+    const lines = doc.splitTextToSize(v || '—', W - 2 * M - labelW) as string[]
+    doc.text(lines, M + labelW, y)
+    y += 15 * lines.length
+  }
+
+  const age = s.birth_year ? new Date().getFullYear() - s.birth_year : null
+  heading('Personal details')
+  row('Gender', s.gender ?? '—')
+  row('Birth year', s.birth_year ? `${s.birth_year}${age ? ` (${age} yrs)` : ''}` : '—')
+  row('Mobile', s.mobile ?? '—')
+  row('Alt. phone', s.alt_phone ?? '—')
+  row('Email', s.email ?? '—')
+  row('Suburb', s.suburb ?? '—')
+  y += 6
+
+  heading('Seva & status')
+  row('Status', s.status)
+  row('Current seva', s.current_seva ? [s.current_seva.category, s.current_seva.area].filter(Boolean).join(' · ') : 'None')
+  row('Occupation', s.current_occupation ?? '—')
+  row('Initiated', s.is_initiated ? (s.year_initiated ? `Yes · ${s.year_initiated}` : 'Yes') : 'No')
+  row('Induction', s.induction_completed ? 'Completed' : 'Not completed')
+  row('Verified', s.verified ? 'Yes' : 'No')
+  y += 6
+
+  heading('Skills & languages')
+  row('Skills', (s.skills ?? []).join(', ') || '—')
+  row('Languages', (s.languages ?? []).join(', ') || '—')
+  row('Availability', (s.availability ?? []).join(', ') || '—')
+  y += 6
+
+  if ((s.certificates ?? []).length) {
+    heading('Certificates')
+    for (const c of s.certificates.slice(0, 6)) {
+      row(c.name, [c.id_number ? `No. ${c.id_number}` : null, c.expiry_date ? `expires ${c.expiry_date}` : null].filter(Boolean).join(' · ') || c.status)
+    }
+    y += 6
+  }
+
+  if ((s.emergency_contacts ?? []).length) {
+    heading('Emergency contacts')
+    for (const c of s.emergency_contacts.slice(0, 4)) {
+      row(c.name + (c.is_primary ? ' (primary)' : ''), [c.relationship, c.phone].filter(Boolean).join(' · ') || '—')
+    }
+  }
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(150, 150, 150)
+  doc.text(`Generated ${new Date().toLocaleDateString('en-AU')}`, M, H - 24)
+
+  doc.save(`sevadar-${name.replace(/\s+/g, '_')}-${s.id.slice(0, 8)}.pdf`)
+}
+
 /**
  * Check-in / check-out toggle. Shows "Check out" while a session is open,
  * otherwise "Check in now" — you can check in and out multiple times a day.
@@ -162,6 +253,13 @@ export default function SevadarProfilePage() {
               <div className="row" style={{ gap: 8, marginTop: 14 }}>{statusBadge(s.status)}</div>
             </div>
             <div className="row" style={{ gap: 8 }}>
+              <button
+                className="btn btn-sm"
+                onClick={() => exportSevadarPdf(s)}
+                style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+              >
+                <Icon name="download" style={{ width: 15, height: 15 }} /> PDF
+              </button>
               <CheckInButton sevadarId={s.id} />
               <Link
                 className="btn btn-sm"
@@ -808,6 +906,53 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
+/** Record attendance for a chosen past date (date picker + Add). */
+function AddByDate({ sevadarId }: { sevadarId: string }) {
+  const record = useRecordAttendance(sevadarId)
+  const [d, setD] = React.useState('')
+  const today = new Date().toISOString().slice(0, 10)
+  const add = () => {
+    if (!d) return
+    record.mutate(
+      { source: 'MANUAL', start_time: `${d}T12:00:00` },
+      {
+        onSuccess: () => {
+          toast.success('Attendance added')
+          setD('')
+        },
+        onError: (e: unknown) =>
+          toast.error(
+            (e as { response?: { status?: number } })?.response?.status === 409
+              ? 'Already recorded for that day'
+              : 'Could not add attendance',
+          ),
+      },
+    )
+  }
+  return (
+    <div className="row" style={{ gap: 6 }}>
+      <input
+        type="date"
+        value={d}
+        max={today}
+        onChange={(e) => setD(e.target.value)}
+        style={{
+          height: 30,
+          padding: '0 8px',
+          borderRadius: 8,
+          border: '1px solid var(--line)',
+          background: 'var(--surface)',
+          fontSize: 12.5,
+          color: 'var(--ink)',
+        }}
+      />
+      <button className="btn btn-ghost btn-sm" onClick={add} disabled={!d || record.isPending}>
+        <Icon name="plus" style={{ width: 14, height: 14 }} /> Add date
+      </button>
+    </div>
+  )
+}
+
 /**
  * Attendance tab — summary roll-up + recent history, with a one-tap "Check in
  * now". The sevadar QR (ID & QR tab) deep-links here, so scanning lands on the
@@ -819,7 +964,15 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
   const items = data?.items ?? []
 
   return (
-    <Section title="Attendance" action={<CheckInButton sevadarId={sevadarId} />}>
+    <Section
+      title="Attendance"
+      action={
+        <div className="row" style={{ gap: 8 }}>
+          <AddByDate sevadarId={sevadarId} />
+          <CheckInButton sevadarId={sevadarId} />
+        </div>
+      }
+    >
       <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
         <AttStat label="Total sessions" value={(summary?.total_sessions ?? 0).toLocaleString()} />
         <AttStat label="This year" value={summary?.sessions_this_year ?? 0} />
