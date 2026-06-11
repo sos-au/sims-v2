@@ -77,3 +77,21 @@ export function useSevaAreaFullTree() {
     },
   })
 }
+
+export interface AreaGroup {
+  category: string
+  areas: AreaOption[]
+}
+
+/** All leaf seva-areas grouped by category — for a grouped seva-area filter. */
+export function useSevaAreaGroups(): AreaGroup[] {
+  const { data } = useSevaAreaFullTree()
+  if (!data) return []
+  return data
+    .map((cat) => ({
+      category: cat.name,
+      areas: leafOptions(cat.children ?? []).sort((a, b) => a.name.localeCompare(b.name)),
+    }))
+    .filter((g) => g.areas.length > 0)
+    .sort((a, b) => a.category.localeCompare(b.category))
+}

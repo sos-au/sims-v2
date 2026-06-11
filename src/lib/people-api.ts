@@ -114,6 +114,7 @@ export function useSevadars(params: {
   gender?: string
   initiated?: boolean | null
   verified?: boolean | null
+  sevaAreaId?: string
   offset?: number
   limit?: number
 }) {
@@ -125,6 +126,7 @@ export function useSevadars(params: {
     gender,
     initiated,
     verified,
+    sevaAreaId,
     offset = 0,
     limit = 50,
   } = params
@@ -138,6 +140,7 @@ export function useSevadars(params: {
       gender ?? '',
       initiated ?? '',
       verified ?? '',
+      sevaAreaId ?? '',
       offset,
       limit,
     ],
@@ -153,6 +156,7 @@ export function useSevadars(params: {
           ...(gender ? { gender } : {}),
           ...(initiated != null ? { initiated } : {}),
           ...(verified != null ? { verified } : {}),
+          ...(sevaAreaId ? { seva_area_id: sevaAreaId } : {}),
           offset,
           limit,
         },

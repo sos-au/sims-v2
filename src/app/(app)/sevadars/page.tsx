@@ -14,6 +14,7 @@ import { Avatar, Badge, GenderTag, fullName, isLeadRole, roleLabel } from '@/com
 import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
 import { FilterSelect } from '@/components/filter-select'
+import { useSevaAreaGroups } from '@/lib/areas-api'
 import { useSevadars } from '@/lib/people-api'
 import type { Sevadar } from '@/lib/api-types'
 
@@ -62,7 +63,9 @@ export default function SevadarsPage() {
   const [gender, setGender] = React.useState('')
   const [initiated, setInitiated] = React.useState('')
   const [verified, setVerified] = React.useState('')
+  const [sevaAreaId, setSevaAreaId] = React.useState('')
   const [page, setPage] = React.useState(0)
+  const areaGroups = useSevaAreaGroups()
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300)
@@ -72,7 +75,7 @@ export default function SevadarsPage() {
   // Any filter/search change resets to the first page.
   React.useEffect(
     () => setPage(0),
-    [debounced, cat, status, gender, initiated, verified, centreId],
+    [debounced, cat, status, gender, initiated, verified, sevaAreaId, centreId],
   )
 
   const { data, isLoading, isFetching } = useSevadars({
@@ -83,6 +86,7 @@ export default function SevadarsPage() {
     gender: gender || undefined,
     initiated: initiated === '' ? null : initiated === 'true',
     verified: verified === '' ? null : verified === 'true',
+    sevaAreaId: sevaAreaId || undefined,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   })
@@ -154,6 +158,37 @@ export default function SevadarsPage() {
             onChange={setVerified}
             options={YES_NO_OPTS}
           />
+          <label
+            className="row"
+            style={{ gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)', alignItems: 'center' }}
+          >
+            Seva area
+            <select
+              value={sevaAreaId}
+              onChange={(e) => setSevaAreaId(e.target.value)}
+              style={{
+                height: 34,
+                padding: '0 8px',
+                borderRadius: 8,
+                border: '1px solid var(--line)',
+                background: 'var(--surface)',
+                fontSize: 13,
+                color: 'var(--ink)',
+                maxWidth: 200,
+              }}
+            >
+              <option value="">All</option>
+              {areaGroups.map((g) => (
+                <optgroup key={g.category} label={g.category}>
+                  {g.areas.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
         </div>
         <span className="muted grow" style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: 600 }}>
           {total.toLocaleString()} results
