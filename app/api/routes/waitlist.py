@@ -52,6 +52,7 @@ class WaitlistListItem(SQLModel):
     last_name: Optional[str]
     gender: Optional[GenderEnum]
     birth_year: Optional[int] = None
+    suburb: Optional[str] = None
     centre_id: str
     waitlist_type_id: str
     position: int
@@ -336,6 +337,7 @@ def list_waitlist(
     # Build member lookup using raw SQL to avoid legacy title enum issues
     entry_member_ids = [e.member_id for e in entries]
     member_lookup: dict[str, tuple] = {}
+    suburb_lookup: dict[str, str | None] = {}
     if entry_member_ids:
         placeholders = ",".join(f"'{mid}'" for mid in entry_member_ids)
         mrows = db.execute(
@@ -343,6 +345,14 @@ def list_waitlist(
         ).all()
         for mrow in mrows:
             member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4])
+        srows = db.execute(
+            text(
+                f"SELECT member_id, suburb FROM member_address "
+                f"WHERE member_id IN ({placeholders}) AND is_primary = 1"
+            )
+        ).all()
+        for srow in srows:
+            suburb_lookup[srow[0]] = srow[1]
 
     # Batch the real contact-attempt counts (the "tries" shown in the list) so logging
     # an attempt on the detail page is reflected here — not the stale legacy notes prefix.
@@ -387,6 +397,7 @@ def list_waitlist(
                 last_name=last_name,
                 gender=gender,
                 birth_year=birth_year,
+                suburb=suburb_lookup.get(entry.member_id),
                 centre_id=entry.centre_id,
                 waitlist_type_id=entry.waitlist_type_id,
                 position=entry.position,
