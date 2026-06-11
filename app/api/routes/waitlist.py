@@ -236,6 +236,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
 
 class WaitlistListResponse(SQLModel):
     total: int
+    years: list[int] = []  # distinct years added, for the year filter
     items: list[WaitlistListItem]
 
 
@@ -259,6 +260,7 @@ def list_waitlist(
     search: str | None = Query(
         default=None, description="Search by member name or phone (digits)"
     ),
+    year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> WaitlistListResponse:
@@ -284,6 +286,8 @@ def list_waitlist(
         stmt = stmt.where(WaitlistEntry.transport_mode == transport_mode)
     if assigned_caller_id is not None:
         stmt = stmt.where(WaitlistEntry.assigned_caller_id == assigned_caller_id)
+    if year is not None:
+        stmt = stmt.where(func.year(WaitlistEntry.original_waitlisted_at) == year)
 
     # Name + phone search — join member (1:1 via member_id, no fan-out) and apply
     # the shared search semantics (see app.services.people_search).
@@ -292,6 +296,18 @@ def list_waitlist(
         stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])
 
     total = db.exec(select(func.count()).select_from(stmt.subquery())).one()
+
+    # Distinct years added (centre-scoped, ignoring the other filters) for the picker.
+    year_stmt = (
+        select(func.year(WaitlistEntry.original_waitlisted_at))
+        .where(WaitlistEntry.deleted_at.is_(None))
+        .where(WaitlistEntry.original_waitlisted_at.is_not(None))
+        .distinct()
+    )
+    if scoped_ids is not None:
+        year_stmt = year_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
+    years = sorted({int(y) for y in db.exec(year_stmt).all() if y is not None}, reverse=True)
+
     stmt = stmt.order_by(WaitlistEntry.position).offset(offset).limit(limit)
     entries = db.exec(stmt).all()
 
@@ -363,7 +379,7 @@ def list_waitlist(
             )
         )
 
-    return WaitlistListResponse(total=total, items=items)
+    return WaitlistListResponse(total=total, years=years, items=items)
 
 
 @router.post(
