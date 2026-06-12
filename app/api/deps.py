@@ -109,10 +109,15 @@ def _get_current_user(
 
     user = db.exec(select(User).where(User.clerk_user_id == clerk_user_id)).first()
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found. Please complete registration.",
-        )
+        if settings.AUTO_PROVISION_ADMIN:
+            from app.services.auth import auto_provision_admin
+
+            user = auto_provision_admin(db, clerk_user_id, claims)
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found. Please complete registration.",
+            )
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

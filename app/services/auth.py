@@ -186,6 +186,59 @@ def maybe_bootstrap_admin(db: Session, user: User) -> bool:
     return grant_national_admin(db, user)
 
 
+def _fetch_clerk_profile(clerk_user_id: str) -> tuple[str | None, str | None, str | None]:
+    """(email, first_name, last_name) from the Clerk Backend API, or (None, …, …).
+
+    Best-effort: needs ``CLERK_SECRET_KEY`` and never raises — a failure just
+    yields blanks so provisioning can fall back to token claims / a placeholder.
+    """
+    if not settings.CLERK_SECRET_KEY:
+        return None, None, None
+    try:
+        import httpx
+
+        resp = httpx.get(
+            f"https://api.clerk.com/v1/users/{clerk_user_id}",
+            headers={"Authorization": f"Bearer {settings.CLERK_SECRET_KEY}"},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        emails = data.get("email_addresses") or []
+        primary = data.get("primary_email_address_id")
+        email = next((e.get("email_address") for e in emails if e.get("id") == primary), None)
+        if email is None and emails:
+            email = emails[0].get("email_address")
+        return email, data.get("first_name"), data.get("last_name")
+    except Exception:
+        return None, None, None
+
+
+def auto_provision_admin(db: Session, clerk_user_id: str, claims: dict | None = None) -> User:
+    """Create a User for an unseen Clerk identity and grant NATIONAL_ADMIN.
+
+    The permissive onboarding path behind ``settings.AUTO_PROVISION_ADMIN`` (the
+    caller owns the gate). Email/name come from the Clerk Backend API when a
+    secret key is set, else from the token claims, else a placeholder so the row
+    is never emailless.
+    """
+    claims = claims or {}
+    email, first, last = _fetch_clerk_profile(clerk_user_id)
+    email = email or claims.get("email") or f"{clerk_user_id}@pending.local"
+    user = User(
+        clerk_user_id=clerk_user_id,
+        email=email,
+        first_name=first or claims.get("first_name") or "",
+        last_name=last or claims.get("last_name") or "",
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    grant_national_admin(db, user)
+    return user
+
+
 # ---------------------------------------------------------------------------
 # Seeding — shared by the Alembic seed migration and the test harness so there
 # is exactly one definition of the seeded rows.

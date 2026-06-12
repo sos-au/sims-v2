@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     # and-egg). Unset once the founding admin is in place.
     BOOTSTRAP_ADMIN_EMAILS: str = ""
 
+    # Onboarding shortcut: when true, an authenticated Clerk user with no User
+    # row is auto-created and granted NATIONAL_ADMIN on first sign-in. PERMISSIVE
+    # — anyone who can sign up to the Clerk instance becomes a national admin, so
+    # keep Clerk sign-ups restricted while this is on. Turn off once seeded.
+    AUTO_PROVISION_ADMIN: bool = False
+
     @property
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
