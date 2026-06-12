@@ -8,12 +8,20 @@ import * as React from 'react'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
 
-export function Topbar() {
+export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const { centres, centre, setCentre } = useCentre()
   const [open, setOpen] = React.useState(false)
 
   return (
     <header className="topbar">
+      {/* mobile drawer toggle (hidden on desktop via CSS) */}
+      <button className="icon-btn mobile-menu-btn" onClick={onMenu} aria-label="Open menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
       {/* centre switcher */}
       <div style={{ position: 'relative' }}>
         <button className="centre-switch" onClick={() => setOpen((o) => !o)}>

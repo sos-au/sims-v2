@@ -296,3 +296,50 @@ h2.sec, .sec { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; margin
 .searchbar input { border: none; background: none; outline: none; flex: 1; font-size: 14px; color: var(--ink); }
 .searchbar svg { width: 17px; height: 17px; }
 .kbd { font-size: 11px; border: 1px solid var(--line-strong); border-radius: 5px; padding: 1px 6px; color: var(--ink-mute); background: var(--surface); }
+
+/* ============================================================
+   Responsive / mobile  (the app shipped desktop-only — no @media)
+   ============================================================ */
+.mobile-menu-btn { display: none; }
+.sidebar-backdrop { display: none; }
+
+@media (max-width: 860px) {
+  /* Shell → single column; the sidebar becomes an off-canvas drawer. */
+  .sims-shell,
+  .sims-shell.collapsed { grid-template-columns: 1fr; }
+  .sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0;
+    width: var(--sidebar-w); max-width: 82vw; z-index: 60;
+    transform: translateX(-100%);
+    transition: transform .26s cubic-bezier(.4, 0, .2, 1);
+  }
+  .sims-shell.mobile-open .sidebar { transform: none; box-shadow: var(--shadow-lg); }
+  /* Always show full labels in the drawer (ignore the desktop collapse state). */
+  .collapsed .nav-text, .collapsed .nav-label,
+  .collapsed .brand-name, .collapsed .brand-sub { opacity: 1; pointer-events: auto; }
+  .collapse-btn { display: none; }
+
+  .sidebar-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 55;
+    background: oklch(0 0 0 / 0.45); opacity: 0; pointer-events: none;
+    transition: opacity .26s;
+  }
+  .sims-shell.mobile-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
+
+  .mobile-menu-btn { display: grid; }
+
+  /* Topbar slims down. */
+  .topbar { padding: 0 12px; gap: 8px; }
+  .searchbar { display: none; }
+  .centre-switch { min-width: 0; padding: 6px 10px; }
+  .centre-switch .city small { display: none; }
+
+  /* Page chrome. */
+  .page, .page-wide { max-width: 100%; padding: 16px 14px 60px; }
+  .page-head { flex-direction: column; align-items: stretch; gap: 14px; }
+  h1.title, .title { font-size: 22px; }
+
+  /* Wide tables scroll horizontally inside their card (beats inline overflow:hidden). */
+  .card:has(.tbl) { overflow-x: auto !important; }
+  .card:has(.tbl) .tbl { min-width: 640px; }
+}
