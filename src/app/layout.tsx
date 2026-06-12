@@ -3,6 +3,7 @@ import { ClerkProvider } from '@clerk/nextjs'
 import { ReactQueryProvider } from '@/components/providers/react-query-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { DEV_NO_AUTH } from '@/lib/auth-config'
+import { ClerkTokenBridge } from '@/components/clerk-token-bridge'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -27,5 +28,12 @@ export default function RootLayout({
   )
 
   // In local dev-no-auth mode we skip ClerkProvider entirely (no key required).
-  return DEV_NO_AUTH ? tree : <ClerkProvider>{tree}</ClerkProvider>
+  return DEV_NO_AUTH ? (
+    tree
+  ) : (
+    <ClerkProvider>
+      <ClerkTokenBridge />
+      {tree}
+    </ClerkProvider>
+  )
 }
