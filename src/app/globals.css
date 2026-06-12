@@ -231,8 +231,9 @@ h2.sec, .sec { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; margin
 .chip svg { width: 13px; height: 13px; color: var(--ink-mute); }
 .chip.on { background: var(--indigo-tint); border-color: var(--indigo); color: var(--indigo-700); font-weight: 700; }
 
-.seg { display: inline-flex; background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
-.seg button { border: none; background: none; padding: 6px 13px; font-size: 13px; font-weight: 600; color: var(--ink-mute); border-radius: 7px; cursor: pointer; }
+.seg { display: inline-flex; background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.seg button { border: none; background: none; padding: 6px 13px; font-size: 13px; font-weight: 600; color: var(--ink-mute); border-radius: 7px; cursor: pointer; white-space: nowrap; flex: 0 0 auto; }
 .seg button.on { background: var(--surface); color: var(--indigo-700); box-shadow: var(--shadow-sm); }
 
 .progress { height: 7px; border-radius: 20px; background: var(--paper-2); overflow: hidden; }
@@ -297,6 +298,10 @@ h2.sec, .sec { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; margin
 .searchbar svg { width: 17px; height: 17px; }
 .kbd { font-size: 11px; border: 1px solid var(--line-strong); border-radius: 5px; padding: 1px 6px; color: var(--ink-mute); background: var(--surface); }
 
+/* Dashboard layout grids — desktop defaults; mobile overrides in @media below. */
+.dash-stats { display: grid; grid-template-columns: repeat(4, 1fr); }
+.dash-cols { display: grid; grid-template-columns: 1.55fr 1fr; }
+
 /* ============================================================
    Responsive / mobile  (the app shipped desktop-only — no @media)
    ============================================================ */
@@ -304,27 +309,30 @@ h2.sec, .sec { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; margin
 .sidebar-backdrop { display: none; }
 
 @media (max-width: 860px) {
-  /* Shell → single column; the sidebar becomes an off-canvas drawer. */
+  /* Shell → single column; the sidebar becomes an off-canvas drawer.
+     Selectors are scoped under `.sims-shell >` so they outrank any base /
+     imported `.sidebar` rule (shadcn) — same-specificity rules were losing. */
   .sims-shell,
-  .sims-shell.collapsed { grid-template-columns: 1fr; }
-  .sidebar {
+  .sims-shell.collapsed { grid-template-columns: 1fr; height: 100dvh; }
+
+  .sims-shell > .sidebar {
     position: fixed; top: 0; bottom: 0; left: 0;
     width: var(--sidebar-w); max-width: 82vw; z-index: 60;
     transform: translateX(-100%);
     transition: transform .26s cubic-bezier(.4, 0, .2, 1);
   }
-  .sims-shell.mobile-open .sidebar { transform: none; box-shadow: var(--shadow-lg); }
+  .sims-shell.mobile-open > .sidebar { transform: translateX(0); box-shadow: var(--shadow-lg); }
+  .sims-shell > .sidebar .collapse-btn { display: none; }
   /* Always show full labels in the drawer (ignore the desktop collapse state). */
-  .collapsed .nav-text, .collapsed .nav-label,
-  .collapsed .brand-name, .collapsed .brand-sub { opacity: 1; pointer-events: auto; }
-  .collapse-btn { display: none; }
+  .sims-shell.collapsed .nav-text, .sims-shell.collapsed .nav-label,
+  .sims-shell.collapsed .brand-name, .sims-shell.collapsed .brand-sub { opacity: 1; pointer-events: auto; }
 
-  .sidebar-backdrop {
+  .sims-shell > .sidebar-backdrop {
     display: block; position: fixed; inset: 0; z-index: 55;
     background: oklch(0 0 0 / 0.45); opacity: 0; pointer-events: none;
     transition: opacity .26s;
   }
-  .sims-shell.mobile-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
+  .sims-shell.mobile-open > .sidebar-backdrop { opacity: 1; pointer-events: auto; }
 
   .mobile-menu-btn { display: grid; }
 
@@ -342,4 +350,11 @@ h2.sec, .sec { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; margin
   /* Wide tables scroll horizontally inside their card (beats inline overflow:hidden). */
   .card:has(.tbl) { overflow-x: auto !important; }
   .card:has(.tbl) .tbl { min-width: 640px; }
+
+  /* Dashboard: stat cards 4→2 cols, content 2→1 col; let dense card rows wrap
+     instead of overflowing off the right edge. */
+  .dash-stats { grid-template-columns: repeat(2, 1fr); }
+  .dash-cols { grid-template-columns: 1fr; }
+  .dash-cols .card-pad { flex-wrap: wrap; }
+  .dash-cols .row { flex-wrap: wrap; }
 }

@@ -45,7 +45,7 @@ export default function DashboardPage() {
       </div>
 
       {/* stat row */}
-      <div className="row" style={{ gap: 16, marginBottom: 24, alignItems: 'stretch' }}>
+      <div className="dash-stats" style={{ gap: 16, marginBottom: 24, alignItems: 'stretch' }}>
         <Stat
           label="Active sevadars"
           value={activeSevadars ? activeSevadars.total.toLocaleString() : '—'}
@@ -56,7 +56,7 @@ export default function DashboardPage() {
         <Stat label="Waitlist" value={waitlistCount} sub={`${uncontacted} awaiting contact`} accent="var(--warn)" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.55fr 1fr', gap: 20, alignItems: 'start' }}>
+      <div className="dash-cols" style={{ display: 'grid', gap: 20, alignItems: 'start' }}>
         {/* left column */}
         <div className="col" style={{ gap: 20 }}>
           {/* live event (static fixture) */}
