@@ -64,10 +64,17 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    # Mirror the app's TLS handling (app.core.database): managed MySQL (e.g. Azure)
+    # requires TLS, so attach the CA bundle when DB_SSL_CA is set.
+    connect_args: dict = {}
+    ssl_ca = os.getenv("DB_SSL_CA")
+    if ssl_ca:
+        connect_args["ssl_ca"] = ssl_ca
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
     with connectable.connect() as connection:
         context.configure(
