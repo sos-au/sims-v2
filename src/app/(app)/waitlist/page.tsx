@@ -7,13 +7,14 @@
  */
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
-import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
+import { Avatar, Badge, GenderTag, fullName, inputStyle } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
 import { FilterSelect } from '@/components/filter-select'
 import { useWaitlist } from '@/lib/people-api'
-import { useCallers } from '@/lib/waitlist-api'
+import { useBulkAssignCaller, useCallers } from '@/lib/waitlist-api'
 
 const PAGE_SIZE = 50
 
@@ -49,8 +50,11 @@ export default function WaitlistPage() {
   const [year, setYear] = React.useState('')
   const [birthYear, setBirthYear] = React.useState('')
   const [page, setPage] = React.useState(0)
+  const [selected, setSelected] = React.useState<Set<string>>(new Set())
+  const [bulkCaller, setBulkCaller] = React.useState('')
 
   const { data: callers = [] } = useCallers()
+  const bulkAssign = useBulkAssignCaller()
   const callerOpts = React.useMemo(
     () => callers.map((c) => ({ value: c.id, label: c.name })),
     [callers],
@@ -61,10 +65,10 @@ export default function WaitlistPage() {
     return () => clearTimeout(t)
   }, [q])
 
-  React.useEffect(
-    () => setPage(0),
-    [debounced, status, wednesday, available, transport, caller, year, birthYear, centreId],
-  )
+  React.useEffect(() => {
+    setPage(0)
+    setSelected(new Set())
+  }, [debounced, status, wednesday, available, transport, caller, year, birthYear, centreId])
 
   const { data, isLoading, isFetching } = useWaitlist({
     centreId,
@@ -81,6 +85,39 @@ export default function WaitlistPage() {
   })
   const list = data?.items ?? []
   const total = data?.total ?? 0
+
+  const allSelected = list.length > 0 && list.every((w) => selected.has(w.id))
+  const toggleOne = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const toggleAll = () =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (allSelected) list.forEach((w) => next.delete(w.id))
+      else list.forEach((w) => next.add(w.id))
+      return next
+    })
+  const assignBulk = () => {
+    if (!bulkCaller || bulkAssign.isPending) return
+    const ids = [...selected]
+    bulkAssign.mutate(
+      { ids, callerId: bulkCaller },
+      {
+        onSuccess: () => {
+          toast.success(
+            `Assigned caller to ${ids.length} ${ids.length === 1 ? 'entry' : 'entries'}`,
+          )
+          setSelected(new Set())
+          setBulkCaller('')
+        },
+        onError: () => toast.error('Could not assign the caller'),
+      },
+    )
+  }
 
   return (
     <div className="page page-wide fade-in">
@@ -153,6 +190,50 @@ export default function WaitlistPage() {
         </span>
       </div>
 
+      {/* bulk-assign bar — appears when one or more rows are ticked */}
+      {selected.size > 0 && (
+        <div
+          className="card card-pad"
+          style={{
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            marginBottom: 12,
+            background: 'var(--indigo-tint2)',
+            border: '1px solid var(--indigo)',
+          }}
+        >
+          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>
+            {selected.size} selected
+          </span>
+          <div className="grow" style={{ flex: 1 }} />
+          <select
+            value={bulkCaller}
+            onChange={(e) => setBulkCaller(e.target.value)}
+            style={{ ...inputStyle, maxWidth: 220 }}
+          >
+            <option value="">Assign caller…</option>
+            {callers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={!bulkCaller || bulkAssign.isPending}
+            onClick={assignBulk}
+          >
+            <Icon name="assign" style={{ width: 15, height: 15 }} />
+            {bulkAssign.isPending ? 'Assigning…' : `Assign to ${selected.size}`}
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set())}>
+            Clear
+          </button>
+        </div>
+      )}
+
       <Pagination
         page={page}
         pageSize={PAGE_SIZE}
@@ -166,6 +247,18 @@ export default function WaitlistPage() {
         <table className="tbl">
           <thead>
             <tr>
+              <th style={{ width: 40, textAlign: 'center' }}>
+                <input
+                  type="checkbox"
+                  aria-label="Select all on this page"
+                  checked={allSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = !allSelected && list.some((w) => selected.has(w.id))
+                  }}
+                  onChange={toggleAll}
+                  style={{ accentColor: 'var(--indigo)', width: 16, height: 16, cursor: 'pointer' }}
+                />
+              </th>
               <th style={{ width: 56 }}>#</th>
               <th>Member</th>
               <th>Wednesday</th>
@@ -179,14 +272,14 @@ export default function WaitlistPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={9} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">Loading waitlist…</span>
                 </td>
               </tr>
             )}
             {!isLoading && list.length === 0 && (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
+                <td colSpan={9} style={{ textAlign: 'center', padding: 32, cursor: 'default' }}>
                   <span className="faint">No one on the waitlist for this centre.</span>
                 </td>
               </tr>
@@ -196,6 +289,15 @@ export default function WaitlistPage() {
               const tries = w.contact_count
               return (
                 <tr key={w.id} onClick={() => router.push(`/waitlist/${w.id}`)}>
+                  <td onClick={(e) => e.stopPropagation()} style={{ textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${name}`}
+                      checked={selected.has(w.id)}
+                      onChange={() => toggleOne(w.id)}
+                      style={{ accentColor: 'var(--indigo)', width: 16, height: 16, cursor: 'pointer' }}
+                    />
+                  </td>
                   <td>
                     <span
                       className="tnum"

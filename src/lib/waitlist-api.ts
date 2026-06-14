@@ -73,6 +73,22 @@ export function useUpdateWaitlistEntry(entryId: string) {
   })
 }
 
+/** Assign one caller to many entries at once. Loops the per-entry PATCH (reusing
+ *  the tested path) and invalidates the list so every row's caller refreshes. */
+export function useBulkAssignCaller() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ ids, callerId }: { ids: string[]; callerId: string | null }) => {
+      await Promise.all(
+        ids.map((id) => api.patch(`/api/v1/waitlist/${id}`, { assigned_caller_id: callerId })),
+      )
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['waitlist'] })
+    },
+  })
+}
+
 /** All active users as {id, name} — for the caller picker. */
 export function useCallers() {
   return useQuery({

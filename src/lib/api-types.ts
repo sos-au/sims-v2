@@ -317,12 +317,14 @@ export interface WaitlistDetail {
   original_waitlisted_at: string // ISO
   is_available: boolean | null
   notes: string | null
+  removed_at: string | null // ISO; set when status -> REMOVED
   first_name: string | null
   last_name: string | null
   gender: string | null
   mobile: string | null
   email: string | null
   suburb: string | null
+  birth_year: number | null
   is_sevadar: boolean
   sevadar_id: string | null
   assigned_caller: Caller | null

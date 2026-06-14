@@ -8,7 +8,7 @@
  */
 import * as React from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { QRCodeCanvas } from 'qrcode.react'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
@@ -247,12 +247,22 @@ export default function SevadarProfilePage() {
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId)
   const [tab, setTab] = React.useState<Tab>('Overview')
 
+  // Context-aware back link: pages that link here (e.g. the waitlist detail) can
+  // pass ?from=<path>&fromLabel=<text> so "back" returns where the user came from.
+  // Only internal paths are honoured (guards against open-redirect via the param).
+  const search = useSearchParams()
+  const fromParam = search.get('from')
+  const safeFrom =
+    fromParam && fromParam.startsWith('/') && !fromParam.startsWith('//') ? fromParam : null
+  const backHref = safeFrom ?? '/sevadars'
+  const backLabel = safeFrom ? search.get('fromLabel') || 'Back' : 'All sevadars'
+
   if (!s) {
     return (
       <div className="page page-wide fade-in">
         <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
-          <Link className="btn btn-ghost btn-sm" href="/sevadars">
-            <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> All sevadars
+          <Link className="btn btn-ghost btn-sm" href={backHref}>
+            <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> {backLabel}
           </Link>
         </div>
         <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
@@ -274,8 +284,8 @@ export default function SevadarProfilePage() {
     <div className="page page-wide fade-in">
       {/* breadcrumb */}
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
-        <Link className="btn btn-ghost btn-sm" href="/sevadars">
-          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> All sevadars
+        <Link className="btn btn-ghost btn-sm" href={backHref}>
+          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> {backLabel}
         </Link>
         <span className="faint">/</span>
         <span className="muted" style={{ fontWeight: 600 }}>

@@ -101,6 +101,7 @@
   --indigo-tint:  oklch(0.93 0.028 274);
   --indigo-tint2: oklch(0.965 0.016 274);
   --indigo-ring:  oklch(0.54 0.085 274 / 0.32);
+  --blue:         lab(36.54 6.99578 -30.5663);
 
   /* rotation action semantics */
   --keep:         oklch(0.50 0.055 255);
@@ -235,6 +236,8 @@ h2.sec, .sec { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; margin
 .seg::-webkit-scrollbar { display: none; }
 .seg button { border: none; background: none; padding: 6px 13px; font-size: 13px; font-weight: 600; color: var(--ink-mute); border-radius: 7px; cursor: pointer; white-space: nowrap; flex: 0 0 auto; }
 .seg button.on { background: var(--surface); color: var(--indigo-700); box-shadow: var(--shadow-sm); }
+/* Waitlist detail: selected toggle / segmented buttons get a solid blue highlight. */
+.wl-detail .seg button.on { background: var(--blue); color: #fff; box-shadow: none; }
 
 .progress { height: 7px; border-radius: 20px; background: var(--paper-2); overflow: hidden; }
 .progress > i { display: block; height: 100%; border-radius: 20px; background: var(--indigo); }

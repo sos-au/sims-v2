@@ -91,9 +91,10 @@ export default function WaitlistDetailPage() {
 
   const name = fullName(w.first_name, w.last_name)
   const closed = w.status === 'REMOVED'
+  const age = w.birth_year ? new Date().getFullYear() - w.birth_year : null
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in wl-detail">
       {/* breadcrumb */}
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href="/waitlist">
@@ -105,23 +106,63 @@ export default function WaitlistDetailPage() {
 
       {/* header band */}
       <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
-        <div style={{ background: 'oklch(0.32 0.035 274)', color: 'white', padding: '24px 28px' }}>
-          <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>
+        <div style={{ background: 'var(--blue)', color: 'white', padding: '24px 28px' }}>
+          <div className="row" style={{ gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <Avatar name={name} size={76} square />
             <div className="grow" style={{ flex: 1 }}>
-              <div className="row" style={{ gap: 10 }}>
+              <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: '-0.4px' }}>{name}</h1>
                 <GenderTag g={w.gender} />
+                {w.mobile ? (
+                  <a
+                    href={`tel:${w.mobile}`}
+                    className="row"
+                    style={{
+                      gap: 6,
+                      fontSize: 14,
+                      fontWeight: 700,
+                      color: 'white',
+                      textDecoration: 'none',
+                      background: 'oklch(0 0 0 / 0.2)',
+                      padding: '5px 11px',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Icon name="phone" style={{ width: 14, height: 14 }} />
+                    {w.mobile}
+                  </a>
+                ) : (
+                  <span className="row" style={{ gap: 6, fontSize: 13, color: 'oklch(0.9 0.04 253)' }}>
+                    <Icon name="phone" style={{ width: 13, height: 13 }} /> No phone on file
+                  </span>
+                )}
+                {w.suburb && (
+                  <span className="row" style={{ gap: 5, fontSize: 13.5, fontWeight: 600, color: 'oklch(0.9 0.04 253)' }}>
+                    <Icon name="mapPin" style={{ width: 14, height: 14 }} /> {w.suburb}
+                  </span>
+                )}
               </div>
               <div
                 className="row"
-                style={{ gap: 14, marginTop: 8, fontSize: 13, color: 'oklch(0.82 0.02 274)', flexWrap: 'wrap' }}
+                style={{ gap: 14, marginTop: 8, fontSize: 13, color: 'oklch(0.88 0.04 253)', flexWrap: 'wrap' }}
               >
                 <span>Waitlist position #{w.position}</span>
+                {age != null && (
+                  <>
+                    <span>·</span>
+                    <span>Age {age}</span>
+                  </>
+                )}
                 {w.original_waitlisted_at && (
                   <>
                     <span>·</span>
                     <span>Added {fmtFullDate(w.original_waitlisted_at)}</span>
+                  </>
+                )}
+                {closed && w.removed_at && (
+                  <>
+                    <span>·</span>
+                    <span>Removed {fmtFullDate(w.removed_at)}</span>
                   </>
                 )}
               </div>
@@ -134,33 +175,60 @@ export default function WaitlistDetailPage() {
                 )}
               </div>
             </div>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <Link
                 className="btn btn-sm"
                 href={`/sangat/${w.member_id}`}
-                style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                style={{ color: 'white', background: 'oklch(0 0 0 / 0.2)' }}
               >
                 <Icon name="user" style={{ width: 15, height: 15 }} /> View member profile
               </Link>
               {w.is_sevadar && w.sevadar_id && (
                 <Link
                   className="btn btn-sm"
-                  href={`/sevadars/${w.sevadar_id}`}
-                  style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                  href={`/sevadars/${w.sevadar_id}?from=${encodeURIComponent(
+                    `/waitlist/${w.id}`,
+                  )}&fromLabel=Waitlist`}
+                  style={{ color: 'white', background: 'oklch(0 0 0 / 0.2)' }}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} /> Sevadar profile
                 </Link>
               )}
-              {!closed && (
+              {!closed ? (
                 <button
                   className="btn btn-sm"
                   onClick={() => {
-                    if (confirm(`Close ${name} from the waitlist?`)) update.mutate({ status: 'REMOVED' })
+                    if (confirm(`Remove ${name} from the waitlist?`))
+                      update.mutate(
+                        { status: 'REMOVED' },
+                        {
+                          onSuccess: () => toast.success(`${name} removed from the waitlist`),
+                          onError: () => toast.error('Could not remove from the waitlist'),
+                        },
+                      )
                   }}
                   disabled={update.isPending}
                   style={{ color: 'white', background: 'oklch(0.5 0.16 25)' }}
                 >
-                  <Icon name="x" style={{ width: 15, height: 15 }} /> Close
+                  <Icon name="x" style={{ width: 15, height: 15 }} /> Remove from waitlist
+                </button>
+              ) : (
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    if (confirm(`Restore ${name} to the waitlist?`))
+                      update.mutate(
+                        { status: 'WAITING' },
+                        {
+                          onSuccess: () => toast.success(`${name} restored to the waitlist`),
+                          onError: () => toast.error('Could not restore to the waitlist'),
+                        },
+                      )
+                  }}
+                  disabled={update.isPending}
+                  style={{ color: 'white', background: 'var(--ok)' }}
+                >
+                  <Icon name="check" style={{ width: 15, height: 15 }} /> Restore to waitlist
                 </button>
               )}
             </div>
