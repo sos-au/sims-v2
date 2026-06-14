@@ -93,6 +93,9 @@ class WaitlistEntry(AuditBase, table=True):
     is_available: Optional[bool] = Field(default=None, nullable=True)
     notes: Optional[str] = Field(default=None, nullable=True)
     deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+    # When the entry was removed from the waitlist (status -> REMOVED). The row is
+    # kept for history; this records when they dropped out of the active waitlist.
+    removed_at: Optional[datetime] = Field(default=None, nullable=True)
 
     # Relationships
     waitlist_type: Optional[WaitlistType] = Relationship(back_populates="entries")

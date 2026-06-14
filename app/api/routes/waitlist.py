@@ -95,6 +95,7 @@ class WaitlistDetail(SQLModel):
     original_waitlisted_at: str  # ISO
     is_available: Optional[bool]
     notes: Optional[str]
+    removed_at: Optional[str] = None  # ISO; set when status -> REMOVED
     # member projection
     first_name: Optional[str]
     last_name: Optional[str]
@@ -102,6 +103,7 @@ class WaitlistDetail(SQLModel):
     mobile: Optional[str]
     email: Optional[str]
     suburb: Optional[str]
+    birth_year: Optional[int]
     is_sevadar: bool
     sevadar_id: Optional[str]
     # assigned caller
@@ -156,12 +158,12 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     """Assemble the enriched WaitlistDetail for a single entry."""
     # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     mrow = db.execute(
-        text("SELECT first_name, last_name, gender, mobile, email FROM member WHERE id = :mid"),
+        text("SELECT first_name, last_name, gender, mobile, email, birth_year FROM member WHERE id = :mid"),
         {"mid": entry.member_id},
     ).first()
-    first_name = last_name = gender_raw = mobile = email = None
+    first_name = last_name = gender_raw = mobile = email = birth_year = None
     if mrow is not None:
-        first_name, last_name, gender_raw, mobile, email = mrow
+        first_name, last_name, gender_raw, mobile, email, birth_year = mrow
 
     try:
         gender = GenderEnum(gender_raw) if gender_raw else None
@@ -221,12 +223,14 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         original_waitlisted_at=entry.original_waitlisted_at.isoformat(),
         is_available=entry.is_available,
         notes=entry.notes,
+        removed_at=entry.removed_at.isoformat() if entry.removed_at else None,
         first_name=first_name,
         last_name=last_name,
         gender=gender,
         mobile=mobile,
         email=email,
         suburb=suburb,
+        birth_year=birth_year,
         is_sevadar=sevadar_id is not None,
         sevadar_id=sevadar_id,
         assigned_caller=assigned_caller,
@@ -285,6 +289,11 @@ def list_waitlist(
         stmt = stmt.where(WaitlistEntry.waitlist_type_id == waitlist_type_id)
     if status_filter is not None:
         stmt = stmt.where(WaitlistEntry.status == status_filter)
+    else:
+        # Default view = the active waitlist. Removed entries stay in the DB for
+        # history but drop out of the list (and its count) unless explicitly
+        # filtered for via ?status=REMOVED.
+        stmt = stmt.where(WaitlistEntry.status != WaitlistStatus.REMOVED)
     if wednesday_available is not None:
         stmt = stmt.where(WaitlistEntry.wednesday_available == wednesday_available)
     if is_available is not None:
@@ -520,12 +529,19 @@ def update_waitlist_entry(
 
     if "status" in data and data["status"] is not None:
         try:
-            entry.status = WaitlistStatus(data["status"])
+            new_status = WaitlistStatus(data["status"])
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Invalid status: {data['status']}",
             )
+        # Stamp the removal time when crossing into REMOVED; clear it on restore so
+        # an accidentally-removed member reads as active again.
+        if new_status == WaitlistStatus.REMOVED and entry.status != WaitlistStatus.REMOVED:
+            entry.removed_at = datetime.utcnow()
+        elif new_status != WaitlistStatus.REMOVED:
+            entry.removed_at = None
+        entry.status = new_status
 
     if "transport_mode" in data:
         tm = data["transport_mode"]
