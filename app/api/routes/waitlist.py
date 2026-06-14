@@ -210,10 +210,29 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         for a in attempts
     ]
 
+    # Gapless queue position (matches list_waitlist): rank among active entries of
+    # this centre ordered by stored position. Using "< position" + 1 keeps active
+    # entries 1-based and reads sensibly for a removed entry being viewed.
+    from sqlmodel import func
+
+    queue_position = (
+        db.exec(
+            select(func.count())
+            .select_from(WaitlistEntry)
+            .where(
+                WaitlistEntry.centre_id == entry.centre_id,
+                WaitlistEntry.deleted_at.is_(None),
+                WaitlistEntry.status != WaitlistStatus.REMOVED,
+                WaitlistEntry.position < entry.position,
+            )
+        ).one()
+        + 1
+    )
+
     return WaitlistDetail(
         id=entry.id,
         member_id=entry.member_id,
-        position=entry.position,
+        position=queue_position,
         status=entry.status,
         wednesday_available=entry.wednesday_available,
         transport_mode=entry.transport_mode,
@@ -389,6 +408,28 @@ def list_waitlist(
                 name = " ".join(p for p in (urow[1], urow[2]) if p).strip() or urow[3]
                 caller_lookup[urow[0]] = name
 
+    # Gapless queue position: the displayed "#" is the entry's rank among the
+    # active (non-removed) entries of its centre, ordered by the stored position.
+    # The stored `position` keeps its original value, so removed entries otherwise
+    # leave holes (e.g. removing #1 makes the list start at #2). Computed at read
+    # time so it self-heals for existing gaps without mutating rows.
+    from bisect import bisect_right
+
+    rank_stmt = select(WaitlistEntry.centre_id, WaitlistEntry.position).where(
+        WaitlistEntry.deleted_at.is_(None),
+        WaitlistEntry.status != WaitlistStatus.REMOVED,
+    )
+    if scoped_ids is not None:
+        rank_stmt = rank_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
+    active_positions: dict[str, list[int]] = {}
+    for cid, pos in db.exec(rank_stmt).all():
+        active_positions.setdefault(cid, []).append(pos)
+    for arr in active_positions.values():
+        arr.sort()
+
+    def _queue_rank(e: WaitlistEntry) -> int:
+        return bisect_right(active_positions.get(e.centre_id, []), e.position)
+
     items: list[WaitlistListItem] = []
     for entry in entries:
         minfo = member_lookup.get(entry.member_id, (None, None, None, None))
@@ -409,7 +450,7 @@ def list_waitlist(
                 suburb=suburb_lookup.get(entry.member_id),
                 centre_id=entry.centre_id,
                 waitlist_type_id=entry.waitlist_type_id,
-                position=entry.position,
+                position=_queue_rank(entry),
                 status=entry.status,
                 wednesday_available=entry.wednesday_available,
                 transport_mode=entry.transport_mode,
