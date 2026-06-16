@@ -32,6 +32,11 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_by", C36, nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
+        # Pin charset/collation to match `member` (utf8mb4_0900_ai_ci). Without this
+        # the table inherits the server default, which on some MySQL servers (e.g.
+        # Azure) is utf8mb3 — breaking the photo_file_id FK with a collation mismatch.
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_0900_ai_ci",
     )
     op.create_index("ix_file_entity", "file", ["entity_type", "entity_id", "document_type"])
 
