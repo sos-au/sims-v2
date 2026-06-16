@@ -65,6 +65,10 @@ class Member(AuditBase, table=True):
     mobile: Optional[str] = Field(default=None, max_length=20)
     alt_phone: Optional[str] = Field(default=None, max_length=20)
     email: Optional[str] = Field(default=None, max_length=255)
+    # Current profile photo (FK to file.id); set/cleared via the photo endpoints.
+    photo_file_id: Optional[str] = Field(
+        default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
+    )
     status: MemberStatus = Field(default=MemberStatus.ACTIVE, nullable=False)
     contact_preference: ContactPreference = Field(
         default=ContactPreference.UNSPECIFIED, nullable=False

@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     attendance,
     centres,
+    files,
     members,
     rotation,
     seva,
@@ -29,3 +30,4 @@ api_router.include_router(users.router)
 api_router.include_router(waitlist.router)
 api_router.include_router(rotation.router)
 api_router.include_router(suburbs.router)
+api_router.include_router(files.router)

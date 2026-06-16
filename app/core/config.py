@@ -16,8 +16,10 @@ class Settings(BaseSettings):
     # "whsec_<base64>". When unset, the webhook is only accepted in development.
     CLERK_WEBHOOK_SECRET: str = ""
 
-    # App
-    APP_ENV: str = "development"
+    # App. Default to production so an UNSET env var never silently enables the
+    # dev auth-bypass (which resolves to a national superuser). Local dev sets
+    # APP_ENV=development explicitly in .env.
+    APP_ENV: str = "production"
     SECRET_KEY: str = "change-me"
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
 
@@ -31,6 +33,14 @@ class Settings(BaseSettings):
     # — anyone who can sign up to the Clerk instance becomes a national admin, so
     # keep Clerk sign-ups restricted while this is on. Turn off once seeded.
     AUTO_PROVISION_ADMIN: bool = False
+
+    # File storage — backend-agnostic blob store (member photos, documents).
+    # STORAGE_BACKEND: local (disk, for laptop deployments) | azure | s3.
+    STORAGE_BACKEND: str = "local"
+    STORAGE_LOCAL_ROOT: str = "./uploads"  # used when STORAGE_BACKEND=local
+    MAX_UPLOAD_MB: int = 25  # hard cap on any single upload
+    AZURE_STORAGE_CONNECTION_STRING: str = ""  # used when STORAGE_BACKEND=azure
+    AZURE_STORAGE_CONTAINER: str = "sims-files"
 
     @property
     def allowed_origins_list(self) -> list[str]:

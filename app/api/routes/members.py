@@ -13,7 +13,7 @@ import uuid
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import text
 from sqlmodel import SQLModel
 
@@ -33,6 +33,8 @@ from app.models.member import (
     MemberStatus,
     TitleEnum,
 )
+from app.core.config import settings
+from app.services.files import photo_url as _photo_url, set_member_photo, clear_member_photo
 from app.services.people_search import build_search_clauses
 
 router = APIRouter(prefix="/members", tags=["members"])
@@ -56,6 +58,7 @@ class MemberListItem(SQLModel):
     family_id: Optional[str] = None
     family_label: Optional[str] = None   # the family's UUID (its identity)
     age: Optional[int] = None            # current year - member.birth_year
+    photo_url: Optional[str] = None      # /api/v1/files/{id} for the current photo, else null
 
 
 class MemberListResponse(SQLModel):
@@ -94,6 +97,7 @@ class MemberDetail(SQLModel):
     age: Optional[int] = None
     on_waitlist: bool = False
     waitlist_entry_id: Optional[str] = None
+    photo_url: Optional[str] = None      # /api/v1/files/{id} for the current photo, else null
     household: list[HouseholdMember] = []
 
 
@@ -489,6 +493,12 @@ def list_members(
     for r in fam_rows:
         member_family[r[0]] = (r[1], r[2])
 
+    # Batch-load current photo file id for all returned members
+    photo_rows = db.execute(
+        text(f"SELECT id, photo_file_id FROM member WHERE id IN ({placeholders})")
+    ).all()
+    member_photo: dict[str, str] = {r[0]: r[1] for r in photo_rows if r[1]}
+
     items: list[MemberListItem] = []
     for row in member_rows:
         mid, first_name, last_name, gender_raw, mobile, member_status, sevadar_id, birth_year = row
@@ -522,6 +532,7 @@ def list_members(
                 family_id=family_id,
                 family_label=family_label,
                 age=age,
+                photo_url=_photo_url(member_photo.get(mid)),
             )
         )
 
@@ -546,7 +557,7 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         text(
             "SELECT m.id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
-            "m.birth_year, m.current_occupation, m.title, m.middle_name "
+            "m.birth_year, m.current_occupation, m.title, m.middle_name, m.photo_file_id "
             "FROM member m WHERE m.id = :mid"
         ),
         {"mid": member_id},
@@ -556,7 +567,8 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
 
     (mid, first_name, last_name, gender_raw, mobile, email, alt_phone, m_status,
-     contact_pref, comments, birth_year, current_occupation, title, middle_name) = row
+     contact_pref, comments, birth_year, current_occupation, title, middle_name,
+     photo_file_id) = row
 
     # Age now derives from the member's own birth_year (no longer sevadar-only).
     age: Optional[int] = (current_year - birth_year) if birth_year else None
@@ -657,6 +669,7 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         age=age,
         on_waitlist=on_waitlist,
         waitlist_entry_id=waitlist_entry_id,
+        photo_url=_photo_url(photo_file_id),
         household=household,
     )
 
@@ -680,6 +693,63 @@ def get_member(
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
     assert_centre_access(access, row[0])
+    return _build_member_detail(db, member_id)
+
+
+@router.post(
+    "/{member_id}/photo",
+    response_model=MemberDetail,
+    dependencies=[Depends(require_permission("member.write"))],
+)
+def upload_member_photo(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    member_id: str,
+    file: UploadFile = File(...),
+) -> MemberDetail:
+    """Set/replace a member's profile photo (validated + normalized server-side)."""
+    row = db.execute(
+        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    assert_centre_access(access, row[0])
+    # Bound the read so an oversized body can't be slurped fully into RAM (the
+    # cap is also re-checked in the service). Reverse-proxy body limits are the
+    # first line of defence; this is app-level defence-in-depth.
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    raw = file.file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
+        )
+    set_member_photo(db, member_id, raw, file.filename, current_user.id)
+    return _build_member_detail(db, member_id)
+
+
+@router.delete(
+    "/{member_id}/photo",
+    response_model=MemberDetail,
+    dependencies=[Depends(require_permission("member.write"))],
+)
+def delete_member_photo(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    member_id: str,
+) -> MemberDetail:
+    """Remove a member's profile photo (soft-deletes the file; reverts to initials)."""
+    row = db.execute(
+        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    assert_centre_access(access, row[0])
+    clear_member_photo(db, member_id, current_user.id)
     return _build_member_detail(db, member_id)
 
 

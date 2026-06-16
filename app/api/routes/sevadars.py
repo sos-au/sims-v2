@@ -30,6 +30,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import SevdarCreate, SevdarRead, SevdarStatus, Sevadar
 from app.services import seva_service
+from app.services.files import photo_url as _photo_url
 from app.services.people_search import apply_search
 from app.services.seva_service import SevaCreateBody, SevaRecord
 
@@ -95,6 +96,7 @@ class SevadarListItem(SQLModel):
     centre_id: str
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
+    photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
 
 
 class SevadarListResponse(SQLModel):
@@ -133,6 +135,7 @@ class SevadarDetail(SQLModel):
     certificates: list[CertItem] = []
     emergency_contacts: list[EmergencyContactItem] = []
     seva_history: list[SevaHistoryItem] = []
+    photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
 
 
 class CertEdit(SQLModel):
@@ -579,19 +582,19 @@ def list_sevadars(
         placeholders = ",".join(f"'{mid}'" for mid in member_ids)
         rows = db.execute(
             text(
-                f"SELECT id, first_name, last_name, gender, centre_id, mobile "
+                f"SELECT id, first_name, last_name, gender, centre_id, mobile, photo_file_id "
                 f"FROM member WHERE id IN ({placeholders})"
             )
         ).all()
         for row in rows:
-            member_info[row[0]] = (row[1], row[2], row[3], row[4], row[5])
+            member_info[row[0]] = (row[1], row[2], row[3], row[4], row[5], row[6])
 
     items: list[SevadarListItem] = []
     for sd in sevadars:
         minfo = member_info.get(sd.member_id)
         if minfo is None:
             continue
-        first_name, last_name, gender_raw, centre_id, mobile = minfo
+        first_name, last_name, gender_raw, centre_id, mobile, photo_file_id = minfo
 
         try:
             gender = GenderEnum(gender_raw) if gender_raw else None
@@ -621,6 +624,7 @@ def list_sevadars(
                     else None
                 ),
                 current_seva=current_seva,
+                photo_url=_photo_url(photo_file_id),
             )
         )
 
@@ -703,16 +707,16 @@ def get_sevadar(
     row = db.execute(
         text(
             "SELECT first_name, last_name, gender, mobile, alt_phone, email, centre_id, "
-            "birth_year, current_occupation "
+            "birth_year, current_occupation, photo_file_id "
             "FROM member WHERE id = :mid"
         ),
         {"mid": sd.member_id},
     ).first()
     first_name = last_name = gender_raw = mobile = alt_phone = email = centre_id = None
-    m_birth_year = m_current_occupation = None
+    m_birth_year = m_current_occupation = photo_file_id = None
     if row is not None:
         (first_name, last_name, gender_raw, mobile, alt_phone, email, centre_id,
-         m_birth_year, m_current_occupation) = row
+         m_birth_year, m_current_occupation, photo_file_id) = row
 
     try:
         gender = GenderEnum(gender_raw) if gender_raw else None
@@ -792,6 +796,7 @@ def get_sevadar(
         certificates=certificates,
         emergency_contacts=_get_emergency_contacts_for_sevadar(db, sd.id),
         seva_history=_get_seva_history_for_sevadar(db, sd.id),
+        photo_url=_photo_url(photo_file_id),
     )
 
 

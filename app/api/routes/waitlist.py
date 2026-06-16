@@ -25,6 +25,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.member import GenderEnum, Member
+from app.services.files import photo_url as _photo_url
 from app.models.waitlist import (
     ContactMethod,
     ContactOutcome,
@@ -53,6 +54,7 @@ class WaitlistListItem(SQLModel):
     gender: Optional[GenderEnum]
     birth_year: Optional[int] = None
     suburb: Optional[str] = None
+    photo_url: Optional[str] = None  # /api/v1/files/{id} from the member's photo, else null
     centre_id: str
     waitlist_type_id: str
     position: int
@@ -104,6 +106,7 @@ class WaitlistDetail(SQLModel):
     email: Optional[str]
     suburb: Optional[str]
     birth_year: Optional[int]
+    photo_url: Optional[str] = None  # /api/v1/files/{id} from the member's photo, else null
     is_sevadar: bool
     sevadar_id: Optional[str]
     # assigned caller
@@ -158,12 +161,15 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     """Assemble the enriched WaitlistDetail for a single entry."""
     # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     mrow = db.execute(
-        text("SELECT first_name, last_name, gender, mobile, email, birth_year FROM member WHERE id = :mid"),
+        text(
+            "SELECT first_name, last_name, gender, mobile, email, birth_year, photo_file_id "
+            "FROM member WHERE id = :mid"
+        ),
         {"mid": entry.member_id},
     ).first()
-    first_name = last_name = gender_raw = mobile = email = birth_year = None
+    first_name = last_name = gender_raw = mobile = email = birth_year = photo_file_id = None
     if mrow is not None:
-        first_name, last_name, gender_raw, mobile, email, birth_year = mrow
+        first_name, last_name, gender_raw, mobile, email, birth_year, photo_file_id = mrow
 
     try:
         gender = GenderEnum(gender_raw) if gender_raw else None
@@ -250,6 +256,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         email=email,
         suburb=suburb,
         birth_year=birth_year,
+        photo_url=_photo_url(photo_file_id),
         is_sevadar=sevadar_id is not None,
         sevadar_id=sevadar_id,
         assigned_caller=assigned_caller,
@@ -369,10 +376,13 @@ def list_waitlist(
     if entry_member_ids:
         placeholders = ",".join(f"'{mid}'" for mid in entry_member_ids)
         mrows = db.execute(
-            text(f"SELECT id, first_name, last_name, gender, birth_year FROM member WHERE id IN ({placeholders})")
+            text(
+                f"SELECT id, first_name, last_name, gender, birth_year, photo_file_id "
+                f"FROM member WHERE id IN ({placeholders})"
+            )
         ).all()
         for mrow in mrows:
-            member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4])
+            member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4], mrow[5])
         srows = db.execute(
             text(
                 f"SELECT member_id, suburb FROM member_address "
@@ -432,8 +442,8 @@ def list_waitlist(
 
     items: list[WaitlistListItem] = []
     for entry in entries:
-        minfo = member_lookup.get(entry.member_id, (None, None, None, None))
-        first_name, last_name, gender_raw, birth_year = minfo
+        minfo = member_lookup.get(entry.member_id, (None, None, None, None, None))
+        first_name, last_name, gender_raw, birth_year, photo_file_id = minfo
         try:
             gender = GenderEnum(gender_raw) if gender_raw else None
         except ValueError:
@@ -448,6 +458,7 @@ def list_waitlist(
                 gender=gender,
                 birth_year=birth_year,
                 suburb=suburb_lookup.get(entry.member_id),
+                photo_url=_photo_url(photo_file_id),
                 centre_id=entry.centre_id,
                 waitlist_type_id=entry.waitlist_type_id,
                 position=_queue_rank(entry),

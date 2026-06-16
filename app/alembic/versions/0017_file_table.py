@@ -1,0 +1,52 @@
+"""create file table + member.photo_file_id
+
+Revision ID: 0017_file_table
+Revises: 0016_waitlist_removed_at
+"""
+
+import sqlalchemy as sa
+from alembic import op
+
+revision = "0017_file_table"
+down_revision = "0016_waitlist_removed_at"
+branch_labels = None
+depends_on = None
+
+C36 = sa.String(36)
+
+
+def upgrade() -> None:
+    op.create_table(
+        "file",
+        sa.Column("id", C36, primary_key=True),
+        sa.Column("entity_type", sa.String(40), nullable=False),
+        sa.Column("entity_id", sa.String(36), nullable=False),
+        sa.Column("document_type", sa.String(40), nullable=False),
+        sa.Column("storage_key", sa.String(500), nullable=False),
+        sa.Column("original_filename", sa.String(255), nullable=True),
+        sa.Column("content_type", sa.String(100), nullable=False),
+        sa.Column("size_bytes", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("checksum", sa.String(64), nullable=True),
+        sa.Column("deleted_at", sa.DateTime(), nullable=True),
+        sa.Column("created_by", C36, nullable=True),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+        sa.Column("updated_by", C36, nullable=True),
+        sa.Column("updated_at", sa.DateTime(), nullable=False),
+    )
+    op.create_index("ix_file_entity", "file", ["entity_type", "entity_id", "document_type"])
+
+    # Member's current profile photo -> file.id
+    op.add_column("member", sa.Column("photo_file_id", C36, nullable=True))
+    op.create_index("ix_member_photo_file_id", "member", ["photo_file_id"])
+    op.create_foreign_key(
+        "fk_member_photo_file", "member", "file", ["photo_file_id"], ["id"],
+        ondelete="SET NULL",
+    )
+
+
+def downgrade() -> None:
+    op.drop_constraint("fk_member_photo_file", "member", type_="foreignkey")
+    op.drop_index("ix_member_photo_file_id", "member")
+    op.drop_column("member", "photo_file_id")
+    op.drop_index("ix_file_entity", "file")
+    op.drop_table("file")

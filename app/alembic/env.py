@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 # ---------------------------------------------------------------------------
 # noqa: F401 — imported for side-effects (SQLModel.metadata registration)
 from app.models.centre import Centre  # noqa: F401
+from app.models.file import File  # noqa: F401
 from app.models.member import Member, MemberAddress  # noqa: F401
 from app.models.rotation import RotationCycle, RotationLeadFeedback, RotationProposal  # noqa: F401
 from app.models.seva import Seva  # noqa: F401

@@ -1,0 +1,246 @@
+"""File ingest / serve / lifecycle service.
+
+Centralises validation, image normalization (the security + compression step),
+storage writes, and the DB-row-as-source-of-truth discipline that keeps the blob
+store free of orphans.
+
+Ingest order is blob-then-row with a compensating delete, so a failed DB write
+never leaves an orphan; a GC sweep (purge_files) cleans up anything that slips
+through plus soft-deleted files past their grace period.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import uuid
+from datetime import datetime, timedelta
+
+from fastapi import HTTPException, status
+from PIL import Image, ImageOps
+from sqlalchemy import text
+from sqlmodel import Session, select
+
+from app.core.config import settings
+from app.models.file import File
+from app.storage import get_storage
+
+# Allowlist of decodable image formats. MPO is a multi-frame JPEG (some phones);
+# convert("RGB") takes the primary frame, so it normalizes to a plain JPEG.
+_ALLOWED_IMAGE = {"JPEG", "PNG", "WEBP", "MPO"}
+_MAX_PHOTO_DIM = 1024  # px on the longest side — plenty for avatars + profile views
+_MAX_PIXELS = 40_000_000  # ~40 Mpx hard cap (decompression-bomb guard, checked pre-decode)
+
+# Belt-and-suspenders: also cap Pillow's process-global bomb threshold. A small
+# compressed file (PNG/WEBP compress flat rasters >1000:1) can declare a
+# multi-gigapixel canvas; we reject on declared dimensions before decoding.
+Image.MAX_IMAGE_PIXELS = _MAX_PIXELS
+
+
+def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
+    """Validate by decoding (not by trusting the client), then re-encode.
+
+    Re-encoding strips EXIF (incl. GPS/PII), applies EXIF orientation, flattens
+    to RGB, downscales, and emits a clean JPEG — which both validates the file
+    and neutralises polyglot/malicious payloads. Returns (bytes, mime, ext).
+    """
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    if len(raw) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
+        )
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty file.")
+
+    # First pass: read header (lazy — no pixel decode yet), bound dimensions BEFORE
+    # the expensive verify()/decode, then verify it's a real image.
+    try:
+        probe = Image.open(io.BytesIO(raw))
+        fmt = (probe.format or "").upper()
+        width, height = probe.size
+        n_frames = getattr(probe, "n_frames", 1)
+        probe.verify()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Not a valid image file.")
+    if fmt not in _ALLOWED_IMAGE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported image type ({fmt or 'unknown'}). Use JPEG, PNG, or WEBP.",
+        )
+    if width * height > _MAX_PIXELS:
+        raise HTTPException(status_code=400, detail="Image dimensions are too large.")
+    # Reject animated (GIF/APNG/animated-WEBP). MPO is multi-frame by design (stereo
+    # JPEG) — we intentionally keep its primary frame, so it's exempt.
+    if fmt != "MPO" and n_frames and n_frames > 1:
+        raise HTTPException(status_code=400, detail="Animated images are not supported.")
+
+    # Second pass: re-open (verify() consumes the image), normalize, re-encode.
+    try:
+        img = Image.open(io.BytesIO(raw))
+        img = ImageOps.exif_transpose(img)  # honour orientation, then drop EXIF
+        img = img.convert("RGB")  # flatten alpha/palette for JPEG
+        img.thumbnail((_MAX_PHOTO_DIM, _MAX_PHOTO_DIM))  # shrink-only, keeps aspect
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=85, optimize=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Could not process the image.")
+    return out.getvalue(), "image/jpeg", "jpg"
+
+
+def ingest_image(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_id: str,
+    document_type: str,
+    raw: bytes,
+    original_filename: str | None,
+    created_by: str | None,
+) -> File:
+    """Validate + normalize an image, store it, and create the authoritative row."""
+    data, content_type, ext = _validate_and_normalize_image(raw)
+    file_id = str(uuid.uuid4())
+    key = f"{entity_id}/{document_type}/{file_id}.{ext}"
+    checksum = hashlib.sha256(data).hexdigest()
+
+    storage = get_storage()
+    storage.save(key, data, content_type)
+    try:
+        f = File(
+            id=file_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            document_type=document_type,
+            storage_key=key,
+            original_filename=(original_filename or "")[:255] or None,
+            content_type=content_type,
+            size_bytes=len(data),
+            checksum=checksum,
+            created_by=created_by,
+            updated_by=created_by,
+        )
+        db.add(f)
+        db.commit()
+        db.refresh(f)
+        return f
+    except Exception:
+        # Compensate: never leave an orphan blob if the row write fails. Guard the
+        # cleanup so a delete error can't mask the original exception.
+        db.rollback()
+        try:
+            storage.delete(key)
+        except Exception:
+            pass
+        raise
+
+
+def photo_url(photo_file_id: str | None) -> str | None:
+    """Relative serve URL for a photo file id (the frontend prepends the API base)."""
+    return f"/api/v1/files/{photo_file_id}" if photo_file_id else None
+
+
+def open_file(file: File):
+    """Open the stored bytes for streaming. Returns (stream, content_type)."""
+    storage = get_storage()
+    try:
+        stream = storage.open(file.storage_key)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="File is missing from storage.")
+    return stream, file.content_type
+
+
+def soft_delete_file(db: Session, file_id: str | None, by: str | None) -> None:
+    if not file_id:
+        return
+    f = db.get(File, file_id)
+    if f and f.deleted_at is None:
+        f.deleted_at = datetime.utcnow()
+        f.updated_by = by
+        db.add(f)
+        db.commit()
+
+
+def _member_photo_file_id(db: Session, member_id: str) -> str | None:
+    row = db.execute(
+        text("SELECT photo_file_id FROM member WHERE id = :mid"), {"mid": member_id}
+    ).first()
+    return row[0] if row else None
+
+
+def set_member_photo(
+    db: Session, member_id: str, raw: bytes, original_filename: str | None, by: str | None
+) -> File:
+    """Replace a member's profile photo; soft-deletes the previous one.
+
+    Member is updated via raw SQL — loading the Member ORM object breaks on
+    legacy mixed-case ``title`` enum values ('Mr' vs 'MR'), same as elsewhere.
+    """
+    f = ingest_image(
+        db,
+        entity_type="member",
+        entity_id=member_id,
+        document_type="profile_photo",
+        raw=raw,
+        original_filename=original_filename,
+        created_by=by,
+    )
+    try:
+        old_id = _member_photo_file_id(db, member_id)
+        db.execute(
+            text(
+                "UPDATE member SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
+                "WHERE id = :mid"
+            ),
+            {"fid": f.id, "by": by, "now": datetime.utcnow(), "mid": member_id},
+        )
+        db.commit()
+    except Exception:
+        # The file row + blob already committed; mark the new file for GC so a
+        # failed pointer update doesn't leak an unreferenced, never-purged file.
+        db.rollback()
+        soft_delete_file(db, f.id, by)
+        raise
+    if old_id and old_id != f.id:
+        soft_delete_file(db, old_id, by)
+    return f
+
+
+def clear_member_photo(db: Session, member_id: str, by: str | None) -> None:
+    old_id = _member_photo_file_id(db, member_id)
+    if old_id is None:
+        return
+    db.execute(
+        text("UPDATE member SET photo_file_id = NULL, updated_by = :by, updated_at = :now WHERE id = :mid"),
+        {"by": by, "now": datetime.utcnow(), "mid": member_id},
+    )
+    db.commit()
+    soft_delete_file(db, old_id, by)
+
+
+def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False) -> dict:
+    """Reconciliation/GC: hard-delete soft-deleted files past the grace period,
+    and remove orphan blobs (keys in storage with no File row at all)."""
+    storage = get_storage()
+    cutoff = datetime.utcnow() - timedelta(days=older_than_days)
+
+    purged = 0
+    stale = db.exec(
+        select(File).where(File.deleted_at.is_not(None), File.deleted_at < cutoff)
+    ).all()
+    for f in stale:
+        if not dry_run:
+            storage.delete(f.storage_key)
+            db.delete(f)
+            db.commit()
+        purged += 1
+
+    known_keys = {f.storage_key for f in db.exec(select(File)).all()}
+    orphans = 0
+    for key in storage.list():
+        if key not in known_keys:
+            if not dry_run:
+                storage.delete(key)
+            orphans += 1
+
+    return {"purged_deleted": purged, "removed_orphans": orphans, "dry_run": dry_run}
