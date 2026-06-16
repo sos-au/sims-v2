@@ -11,7 +11,9 @@ import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
+import { fileUrl } from '@/lib/api'
 import { useMember, useFamilies, useAssignFamily } from '@/lib/sangat-api'
+import { useUploadMemberPhoto } from '@/lib/people-api'
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: 'Active',
@@ -48,6 +50,25 @@ export default function MemberProfilePage() {
   const assignFamily = useAssignFamily(params.memberId)
   const [showFam, setShowFam] = React.useState(false)
   const [famChoice, setFamChoice] = React.useState('')
+  const photoInput = React.useRef<HTMLInputElement>(null)
+  const uploadPhoto = useUploadMemberPhoto(params.memberId)
+  const onPhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    if (!/^image\/(jpe?g|png|webp)$/.test(f.type)) {
+      toast.error('Please choose a JPEG, PNG, or WEBP image.')
+      return
+    }
+    if (f.size > 25 * 1024 * 1024) {
+      toast.error('Image is too large (max 25 MB).')
+      return
+    }
+    uploadPhoto.mutate(f, {
+      onSuccess: () => toast.success('Photo updated'),
+      onError: () => toast.error('Could not upload photo'),
+    })
+  }
 
   if (!m) {
     return (
@@ -81,7 +102,37 @@ export default function MemberProfilePage() {
       <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
         <div style={{ background: 'oklch(0.32 0.035 274)', color: 'white', padding: '24px 28px' }}>
           <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>
-            <Avatar name={name} size={76} square />
+            <button
+              type="button"
+              onClick={() => photoInput.current?.click()}
+              title="Change photo"
+              aria-label={`Change photo for ${name}`}
+              disabled={uploadPhoto.isPending}
+              style={{
+                position: 'relative', border: 'none', padding: 0, background: 'none',
+                cursor: 'pointer', borderRadius: 14, flexShrink: 0,
+              }}
+            >
+              <Avatar name={name} size={76} square src={fileUrl(m.photo_url)} />
+              <span
+                aria-hidden
+                style={{
+                  position: 'absolute', right: -4, bottom: -4, width: 24, height: 24,
+                  borderRadius: '50%', background: 'var(--surface)', color: 'var(--indigo)',
+                  display: 'grid', placeItems: 'center', boxShadow: 'var(--shadow-sm)',
+                  border: '1px solid var(--line)',
+                }}
+              >
+                <Icon name="upload" style={{ width: 12, height: 12 }} />
+              </span>
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                style={{ display: 'none' }}
+                onChange={onPhotoPick}
+              />
+            </button>
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
                 <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: '-0.4px' }}>{name}</h1>

@@ -13,7 +13,8 @@ import { QRCodeCanvas } from 'qrcode.react'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
-import { useSevadar } from '@/lib/people-api'
+import { fileUrl } from '@/lib/api'
+import { useSevadar, useUploadMemberPhoto } from '@/lib/people-api'
 import { useSevaList } from '@/lib/seva-api'
 import {
   useAttendance,
@@ -257,6 +258,28 @@ export default function SevadarProfilePage() {
   const backHref = safeFrom ?? '/sevadars'
   const backLabel = safeFrom ? search.get('fromLabel') || 'Back' : 'All sevadars'
 
+  // Profile photo upload (lives on the member; '' until the sevadar loads — the
+  // upload control only renders once `s` exists, so it never fires with an empty id).
+  const photoInput = React.useRef<HTMLInputElement>(null)
+  const uploadPhoto = useUploadMemberPhoto(s?.member_id ?? '')
+  const onPhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    if (!/^image\/(jpe?g|png|webp)$/.test(f.type)) {
+      toast.error('Please choose a JPEG, PNG, or WEBP image.')
+      return
+    }
+    if (f.size > 25 * 1024 * 1024) {
+      toast.error('Image is too large (max 25 MB).')
+      return
+    }
+    uploadPhoto.mutate(f, {
+      onSuccess: () => toast.success('Photo updated'),
+      onError: () => toast.error('Could not upload photo'),
+    })
+  }
+
   if (!s) {
     return (
       <div className="page page-wide fade-in">
@@ -297,7 +320,37 @@ export default function SevadarProfilePage() {
       <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
         <div style={{ background: 'oklch(0.32 0.035 274)', color: 'white', padding: '24px 28px 0' }}>
           <div className="row" style={{ gap: 18, paddingBottom: 20, alignItems: 'flex-start' }}>
-            <Avatar name={name} size={84} square />
+            <button
+              type="button"
+              onClick={() => photoInput.current?.click()}
+              title="Change photo"
+              aria-label={`Change photo for ${name}`}
+              disabled={uploadPhoto.isPending}
+              style={{
+                position: 'relative', border: 'none', padding: 0, background: 'none',
+                cursor: 'pointer', borderRadius: 14, flexShrink: 0,
+              }}
+            >
+              <Avatar name={name} size={84} square src={fileUrl(s.photo_url)} />
+              <span
+                aria-hidden
+                style={{
+                  position: 'absolute', right: -4, bottom: -4, width: 26, height: 26,
+                  borderRadius: '50%', background: 'var(--surface)', color: 'var(--indigo)',
+                  display: 'grid', placeItems: 'center', boxShadow: 'var(--shadow-sm)',
+                  border: '1px solid var(--line)',
+                }}
+              >
+                <Icon name="upload" style={{ width: 13, height: 13 }} />
+              </span>
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                style={{ display: 'none' }}
+                onChange={onPhotoPick}
+              />
+            </button>
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
                 <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0, letterSpacing: '-0.4px' }}>
@@ -1117,7 +1170,7 @@ function IdQr({ s, name, centreName }: { s: SevadarDetail; name: string; centreN
             </Badge>
           </div>
           <div className="row" style={{ gap: 14, padding: '6px 18px 20px' }}>
-            <Avatar name={name} size={62} square />
+            <Avatar name={name} size={62} square src={fileUrl(s.photo_url)} />
             <div>
               <div style={{ fontWeight: 800, fontSize: 17 }}>{name}</div>
               <div style={{ fontSize: 12, color: 'oklch(0.8 0.02 274)', marginTop: 3 }}>

@@ -102,6 +102,45 @@ export function useUpdateSevadar(sevadarId: string) {
   })
 }
 
+/** Upload/replace a member's profile photo (multipart). Photos live on the
+ *  member, so both the sevadar and member views refresh. Pass the MEMBER id. */
+export function useUploadMemberPhoto(memberId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const fd = new FormData()
+      fd.append('file', file)
+      const { data } = await api.post(`/api/v1/members/${memberId}/photo`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['member', memberId] })
+      qc.invalidateQueries({ queryKey: ['members'] })
+      qc.invalidateQueries({ queryKey: ['sevadar'] })
+      qc.invalidateQueries({ queryKey: ['sevadars'] })
+    },
+  })
+}
+
+/** Remove a member's profile photo (reverts to initials). Pass the MEMBER id. */
+export function useDeleteMemberPhoto(memberId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.delete(`/api/v1/members/${memberId}/photo`)
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['member', memberId] })
+      qc.invalidateQueries({ queryKey: ['members'] })
+      qc.invalidateQueries({ queryKey: ['sevadar'] })
+      qc.invalidateQueries({ queryKey: ['sevadars'] })
+    },
+  })
+}
+
 export function useSevadars(params: {
   centreId: string | null
   category?: string

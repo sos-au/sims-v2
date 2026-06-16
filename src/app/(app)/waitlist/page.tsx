@@ -15,6 +15,7 @@ import { Pagination } from '@/components/pagination'
 import { FilterSelect } from '@/components/filter-select'
 import { useWaitlist } from '@/lib/people-api'
 import { useBulkAssignCaller, useCallers } from '@/lib/waitlist-api'
+import { fileUrl } from '@/lib/api'
 
 const PAGE_SIZE = 50
 
@@ -318,7 +319,7 @@ export default function WaitlistPage() {
                   </td>
                   <td>
                     <div className="row" style={{ gap: 10 }}>
-                      <Avatar name={name} size={32} />
+                      <Avatar name={name} size={32} src={fileUrl(w.photo_url)} />
                       <div>
                         <div className="row" style={{ gap: 6 }}>
                           <b style={{ color: 'var(--ink)' }}>{name}</b>

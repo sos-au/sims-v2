@@ -106,6 +106,7 @@ export interface Sevadar {
     sub_area: string | null
     seva_area_id: string | null
   } | null
+  photo_url: string | null  // /api/v1/files/{id} relative path, or null
 }
 
 export interface SevadarListResponse {
@@ -208,6 +209,7 @@ export interface MemberListItem {
   family_id: string | null
   family_label: string | null
   age: number | null
+  photo_url: string | null  // /api/v1/files/{id} relative path, or null
 }
 
 export interface MembersResponse {
@@ -263,6 +265,7 @@ export interface WaitlistEntry {
   gender: string | null
   birth_year: number | null
   suburb: string | null
+  photo_url: string | null  // /api/v1/files/{id} from the member's photo, or null
   centre_id: string
   waitlist_type_id: string | null
   position: number | null
@@ -325,6 +328,7 @@ export interface WaitlistDetail {
   email: string | null
   suburb: string | null
   birth_year: number | null
+  photo_url: string | null  // /api/v1/files/{id} from the member's photo, or null
   is_sevadar: boolean
   sevadar_id: string | null
   assigned_caller: Caller | null

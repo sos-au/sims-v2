@@ -32,6 +32,9 @@ export function Avatar({
     .slice(0, 2)
     .join('')
     .toUpperCase()
+  // Fall back to initials if the photo fails to load; reset when src changes.
+  const [failed, setFailed] = React.useState(false)
+  React.useEffect(() => setFailed(false), [src])
   const h = hueFor(safe)
   const l = 0.46 + ((h % 100) / 100) * 0.12
   const bg = `oklch(${l.toFixed(3)} 0.03 274)`
@@ -40,8 +43,13 @@ export function Avatar({
       className={'avatar' + (square ? ' sq' : '')}
       style={{ width: size, height: size, fontSize: size * 0.38, background: bg }}
     >
-      {src ? (
-        <img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={name || ''}
+          onError={() => setFailed(true)}
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+        />
       ) : (
         initials
       )}

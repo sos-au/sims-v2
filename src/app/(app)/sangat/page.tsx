@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { Can } from '@/components/can'
 import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
+import { fileUrl } from '@/lib/api'
 import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
 import { FilterSelect } from '@/components/filter-select'
@@ -224,7 +225,7 @@ export default function SangatPage() {
                   <tr key={m.id} onClick={() => router.push(`/sangat/${m.id}`)}>
                     <td>
                       <div className="row" style={{ gap: 11 }}>
-                        <Avatar name={name} size={36} />
+                        <Avatar name={name} size={36} src={fileUrl(m.photo_url)} />
                         <div style={{ minWidth: 0 }}>
                           <div className="row" style={{ gap: 7 }}>
                             <span style={{ fontWeight: 700, color: 'var(--ink)' }}>{name}</span>

@@ -11,6 +11,7 @@ import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, inputStyle } from '@/components/primitives'
+import { fileUrl } from '@/lib/api'
 import {
   useCallers,
   useLogContactAttempt,
@@ -108,7 +109,7 @@ export default function WaitlistDetailPage() {
       <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
         <div style={{ background: 'var(--blue)', color: 'white', padding: '24px 28px' }}>
           <div className="row" style={{ gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <Avatar name={name} size={76} square />
+            <Avatar name={name} size={76} square src={fileUrl(w.photo_url)} />
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: '-0.4px' }}>{name}</h1>
