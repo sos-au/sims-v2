@@ -60,6 +60,9 @@ export interface RotationProposal {
   proposed_role: string | null
   sevadar_id: string | null
   attendance_12m: number // distinct attendance days in the last 12 months
+  seva_since: string | null // start of current unbroken seva run (ISO date), from attendance
+  seva_continuous_months: number | null // months served continuously since last break
+  seva_on_break: boolean // no attendance for >6 months (currently on a break)
   age: number | null // from-waitlist proposals
   suburb: string | null // from-waitlist proposals
   caller_comments: string[] // waitlist contact-log notes, newest first

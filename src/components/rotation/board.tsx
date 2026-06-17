@@ -16,6 +16,74 @@ import type { RotationAction, RotationProposal } from '@/lib/api-types'
 const M = ACTION_META
 
 /**
+ * Continuous seva since the sevadar's last break, derived from attendance
+ * (rotation board only). Returns e.g. "3y 5m · since Nov 2023", or null when
+ * there's no attendance history.
+ */
+const SEVA_TENURE_HELP =
+  'Continuous seva since their last break — from seva assignment history (a break = a skipped rotation cycle, ~1 year with no active seva). Records begin ~2018, so longer-serving sevadars may show "since 2018".'
+
+function sevaParts(p: RotationProposal): { dur: string; since: string } | null {
+  if (p.seva_continuous_months == null || !p.seva_since) return null
+  const m = p.seva_continuous_months
+  const y = Math.floor(m / 12)
+  const mm = m % 12
+  const dur = y > 0 ? `${y}y${mm ? ' ' + mm + 'm' : ''}` : `${mm}m`
+  const since = new Date(p.seva_since + 'T00:00:00').toLocaleDateString('en-AU', {
+    month: 'short',
+    year: 'numeric',
+  })
+  return { dur, since }
+}
+
+/** Faint one-liner used on kanban cards (which have no columns). */
+function SevaTenure({ p }: { p: RotationProposal }) {
+  const t = sevaParts(p)
+  if (!t) return null
+  return (
+    <div
+      className="faint"
+      style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+      title={SEVA_TENURE_HELP}
+    >
+      {p.seva_on_break ? (
+        <span style={{ color: 'var(--warn, #b26a00)' }}>
+          on break · last stint {t.dur} · since {t.since}
+        </span>
+      ) : (
+        <>
+          continuous seva {t.dur} · since {t.since}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Dedicated table-column cell: duration on top, "since …" beneath. */
+function SevaTenureCell({ p }: { p: RotationProposal }) {
+  const t = sevaParts(p)
+  if (p.from_waitlist || !t) return <span className="faint">—</span>
+  return (
+    <div style={{ lineHeight: 1.3 }} title={SEVA_TENURE_HELP}>
+      <div
+        style={{
+          fontWeight: 700,
+          fontSize: 12.5,
+          color: p.seva_on_break ? 'var(--warn, #b26a00)' : 'var(--ink)',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {t.dur}
+        {p.seva_on_break ? ' · on break' : ''}
+      </div>
+      <div className="faint" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+        since {t.since}
+      </div>
+    </div>
+  )
+}
+
+/**
  * Inline seva-area picker shown when a proposal's action is ROTATE — lets the
  * planner choose which sub-area the sevadar rotates into. Options are the
  * flattened leaf seva-areas of the cycle's category; the change PUTs
@@ -251,6 +319,7 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
               ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
               : ' · ' + p.attendance_12m + ' seva days (12m)'}
           </div>
+          {!p.from_waitlist && <SevaTenure p={p} />}
         </div>
         <button
           className="icon-btn"
@@ -392,6 +461,7 @@ export function TableView({ proposals, cycleId }: ViewProps) {
         <thead>
           <tr>
             <th>Sevadar</th>
+            <th>Continuous seva</th>
             <th>Current area</th>
             <th>Proposed</th>
             <th>New area</th>
@@ -425,6 +495,7 @@ export function TableView({ proposals, cycleId }: ViewProps) {
                     </div>
                   </div>
                 </td>
+                <td><SevaTenureCell p={p} /></td>
                 <td>{p.current_area?.area ?? <span className="faint">—</span>}</td>
                 <td>
                   <ActionSelect p={p} cycleId={cycleId} />
