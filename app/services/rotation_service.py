@@ -225,21 +225,11 @@ def _fetch_member_basic(db: Session, member_id: str) -> tuple[str | None, str | 
     return row[0], row[1], row[2]
 
 
-# A gap longer than this between seva assignment periods counts as a break.
-# Rotations are annual, so 366 days tolerates renewal-timing gaps (an assignment that
-# ends mid-year before the next cycle) and only breaks continuity on a genuinely
-# SKIPPED cycle (~a full year with no active seva = rotated out / on leave).
-SEVA_BREAK_DAYS = 366
-
-
-# Real assignment data begins ~2018; older rows are sparse/placeholder.
-SEVA_DATA_FLOOR = date(2018, 12, 31)
-
-# Historical seva tenure for long-serving sevadars, derived from the yearly paper
-# registers (2016+) which predate the DB's assignment data. Maps mobile (last 9 digits)
-# -> the year their current continuous stint began. Used to extend a sevadar's tenure
-# back past the DB data floor so long-servers show their true ~10-year service instead
-# of bottoming out at "since 2018". Falls back gracefully if the file is absent.
+# Seva continuity from the curated yearly registers (2016-2025) — the verified,
+# break-aware record of who actively served each year (matches the consolidated
+# spreadsheet). Maps mobile (last 9 digits) -> the year their CURRENT continuous stint
+# began (after their last break). This is the primary source for continuous-seva; falls
+# back gracefully if the file is absent.
 _TENURE_PATH = Path(__file__).resolve().parent.parent / "data" / "seva_register_tenure.json"
 try:
     _REGISTER_TENURE: dict[str, int] = json.loads(_TENURE_PATH.read_text())
@@ -256,8 +246,8 @@ def _mobile9(s: str | None) -> str:
 
 
 def _register_since(db: Session, member_id: str) -> date | None:
-    """Historical continuous-since (Jan 1 of the register year) for this member's
-    mobile, if they're a known long-server in the register backfill."""
+    """Register-derived continuous-since (Jan 1 of the year their current stint began)
+    for this member's mobile, if present in the historical-register data."""
     if not _REGISTER_TENURE:
         return None
     row = db.execute(text("SELECT mobile FROM member WHERE id = :mid"), {"mid": member_id}).first()
@@ -265,21 +255,33 @@ def _register_since(db: Session, member_id: str) -> date | None:
     return date(int(year), 1, 1) if year else None
 
 
+def _first_attendance_in_year(db: Session, sevadar_id: str, year: int) -> date | None:
+    drow = db.execute(
+        text(
+            "SELECT MIN(DATE(start_time)) FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND YEAR(start_time) = :y"
+        ),
+        {"sid": sevadar_id, "y": year},
+    ).first()
+    cand = drow[0] if drow and drow[0] else None
+    if isinstance(cand, datetime):
+        cand = cand.date()
+    return cand
+
+
 def compute_continuous_seva(
     db: Session, sevadar_id: str, stated_since: date | None = None
 ) -> dict[str, Any]:
     """How long the sevadar has served *continuously since their last break*.
 
-    Derived from **attendance presence per year**. The seva *assignment* table is NOT
-    used: it's riddled with stale open-ended rows (~700 assignments left ACTIVE with no
-    end date) that bridge straight over real breaks. Attendance is the ground truth for
-    actually doing seva.
-
-    A break is **two or more consecutive years with zero attendance** (a single missing
-    year — e.g. a COVID year — is tolerated). The current run is the latest unbroken
-    streak; ``stated_since`` (DB column or historical-register backfill) extends it back
-    for long-servers whose run reaches the start of our attendance data (~2019-2020),
-    so they show their true tenure (e.g. Sahil Batra: since 2016) instead of 2019.
+    PRIMARY source is the curated yearly registers (``stated_since`` = DB column or the
+    register backfill): the registers are the verified, break-aware record of who actively
+    served each year, and this is what matches the consolidated spreadsheet. The seva
+    *assignment* table is NOT used (riddled with stale open rows that bridge real breaks),
+    and raw attendance is too noisy (a couple of incidental check-ins shouldn't count as a
+    year of service). Attendance is used only to (a) decide whether they're currently
+    active vs on a break, and (b) as a FALLBACK for sevadars absent from the registers
+    (e.g. recent joiners).
     """
     if isinstance(stated_since, datetime):
         stated_since = stated_since.date()
@@ -294,48 +296,37 @@ def compute_continuous_seva(
         {"sid": sevadar_id},
     ).all()
     years = [int(r[0]) for r in rows if r[0]]
+    last_year = years[-1] if years else None
+
+    if stated_since:
+        # register/column says WHEN the current continuous stint began (source of truth)
+        on_break = last_year is not None and last_year < today.year - 1
+        run_start = stated_since
+        if run_start.month == 1 and run_start.day == 1:   # year-only -> refine to first real day
+            cand = _first_attendance_in_year(db, sevadar_id, run_start.year)
+            if cand and cand.year == run_start.year:
+                run_start = cand
+        as_of = today if not on_break else date(last_year, 12, 31)
+        months = max(0, (as_of.year - run_start.year) * 12 + (as_of.month - run_start.month))
+        return {"seva_since": run_start.isoformat(), "seva_on_break": on_break,
+                "seva_continuous_months": months}
 
     if not years:
-        if stated_since:
-            months = max(0, (today.year - stated_since.year) * 12 + (today.month - stated_since.month))
-            return {"seva_since": stated_since.isoformat(), "seva_on_break": False,
-                    "seva_continuous_months": months}
         return {"seva_since": None, "seva_on_break": False, "seva_continuous_months": None}
 
-    # walk back through the attended years; a gap of >1 missing year ends the current run
+    # fallback (not in registers): attendance presence per year, break = 2+ blank years
     start_year = years[-1]
     for i in range(len(years) - 1, 0, -1):
         if years[i] - years[i - 1] <= 2:      # <=1 missing year between -> same run
             start_year = years[i - 1]
         else:
             break
-    last_year = years[-1]
-    on_break = last_year < today.year - 1     # no attendance this year or last
-
-    # month-precise start = earliest attended day in the run's first year
-    drow = db.execute(
-        text(
-            "SELECT MIN(DATE(start_time)) FROM sevadar_attendance "
-            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND YEAR(start_time) = :y"
-        ),
-        {"sid": sevadar_id, "y": start_year},
-    ).first()
-    run_start = drow[0] if drow and drow[0] else date(start_year, 1, 1)
-    if isinstance(run_start, datetime):
-        run_start = run_start.date()
-
-    # extend long-servers back to their historical start when the run reaches the
-    # beginning of our attendance data (~2019-2020) with no observed break before it
-    if stated_since and not on_break and start_year <= 2020 and stated_since < run_start:
-        run_start = stated_since
-
+    on_break = last_year < today.year - 1
+    run_start = _first_attendance_in_year(db, sevadar_id, start_year) or date(start_year, 1, 1)
     as_of = today if not on_break else date(last_year, 12, 31)
     months = max(0, (as_of.year - run_start.year) * 12 + (as_of.month - run_start.month))
-    return {
-        "seva_since": run_start.isoformat(),
-        "seva_on_break": on_break,
-        "seva_continuous_months": months,
-    }
+    return {"seva_since": run_start.isoformat(), "seva_on_break": on_break,
+            "seva_continuous_months": months}
 
 
 def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[str, Any]:
