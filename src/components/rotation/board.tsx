@@ -449,19 +449,38 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
 /* ---------------- TABLE ---------------- */
 export function TableView({ proposals, cycleId }: ViewProps) {
   const finalise = useFinaliseProposal(cycleId)
-  // Sort by role seniority (Head -> Second Incharge -> Coordinator -> Sevadar), then name.
-  const rows = [...proposals].sort(
-    (a, b) =>
-      roleRank(a) - roleRank(b) ||
-      fullName(a.first_name, a.last_name).localeCompare(fullName(b.first_name, b.last_name)),
-  )
+  const [sevaSort, setSevaSort] = React.useState<'none' | 'desc' | 'asc'>('none')
+  const byName = (a: RotationProposal, b: RotationProposal) =>
+    fullName(a.first_name, a.last_name).localeCompare(fullName(b.first_name, b.last_name))
+  // Tenure value as DISPLAYED in the column (waitlist rows show "—", so they sort last).
+  const sevaVal = (p: RotationProposal) =>
+    p.from_waitlist || p.seva_continuous_months == null ? null : p.seva_continuous_months
+  // Default: role seniority (Head -> 2IC -> Coordinator -> Sevadar) then name.
+  // Click the "Continuous seva" header to sort by tenure (months); blanks sort last.
+  const rows = [...proposals].sort((a, b) => {
+    if (sevaSort !== 'none') {
+      const av = sevaVal(a)
+      const bv = sevaVal(b)
+      if (av == null && bv == null) return byName(a, b)
+      if (av == null) return 1
+      if (bv == null) return -1
+      return (sevaSort === 'desc' ? bv - av : av - bv) || byName(a, b)
+    }
+    return roleRank(a) - roleRank(b) || byName(a, b)
+  })
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
       <table className="tbl">
         <thead>
           <tr>
             <th>Sevadar</th>
-            <th>Continuous seva</th>
+            <th
+              onClick={() => setSevaSort((s) => (s === 'none' ? 'desc' : s === 'desc' ? 'asc' : 'none'))}
+              style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}
+              title="Click to sort by continuous seva (longest first → shortest → default)"
+            >
+              Continuous seva {sevaSort === 'desc' ? '▼' : sevaSort === 'asc' ? '▲' : '⇅'}
+            </th>
             <th>Current area</th>
             <th>Proposed</th>
             <th>New area</th>
