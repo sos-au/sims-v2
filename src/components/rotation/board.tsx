@@ -403,6 +403,15 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
               Wed
             </span>
           )}
+          {fb.comments?.length ? (
+            <span
+              style={{ fontSize: 12, cursor: 'help', opacity: 0.75 }}
+              title={'Lead comments:\n\n' + fb.comments.join('\n\n')}
+              aria-label="has lead comments"
+            >
+              💬
+            </span>
+          ) : null}
           <span style={{ marginLeft: 'auto' }}>
             {finalised ? (
               <span style={{ color: 'var(--ok)' }} title="Finalised">
@@ -527,11 +536,20 @@ export function TableView({ proposals, cycleId }: ViewProps) {
                 </td>
                 <td>
                   {fb && fb.count > 0 && fb.avg_rating != null ? (
-                    <div className="row" style={{ gap: 7 }}>
+                    <div
+                      className="row"
+                      style={{ gap: 7, cursor: fb.comments?.length ? 'help' : 'default' }}
+                      title={fb.comments?.length ? 'Lead comments:\n\n' + fb.comments.join('\n\n') : undefined}
+                    >
                       <RatingDots value={Math.round(fb.avg_rating)} />
                       <span className="tnum faint" style={{ fontSize: 12 }}>
                         {fb.avg_rating.toFixed(1)}
                       </span>
+                      {fb.comments?.length ? (
+                        <span style={{ fontSize: 12, opacity: 0.7 }} aria-label="has lead comments">
+                          💬
+                        </span>
+                      ) : null}
                     </div>
                   ) : p.from_waitlist && p.caller_comments.length ? (
                     <span

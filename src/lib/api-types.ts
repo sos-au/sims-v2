@@ -42,6 +42,7 @@ export interface ProposalFeedback {
   wants_to_continue: boolean | null
   can_attend_wednesday: boolean | null
   recommends_actions: RotationAction[]
+  comments: string[] // lead feedback free-text comments
 }
 
 export interface RotationProposal {
