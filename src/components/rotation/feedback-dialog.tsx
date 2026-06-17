@@ -80,7 +80,7 @@ export function FeedbackPanel({
               {p.since_year ? ' · since ' + p.since_year : ''}
               {p.from_waitlist
                 ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
-                : ' · ' + p.attendance_12m + ' seva days (last 12m)'}
+                : ' · ' + p.attendance_12m + ' Sundays (last 12m)'}
             </div>
           </div>
         </div>

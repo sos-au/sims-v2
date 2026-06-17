@@ -312,7 +312,7 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
             {p.from_waitlist && ' · from waitlist'}
             {p.from_waitlist
               ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
-              : ' · ' + p.attendance_12m + ' seva days (12m)'}
+              : ' · ' + p.attendance_12m + ' Sundays (12m)'}
           </div>
           {!p.from_waitlist && <SevaTenure p={p} />}
         </div>
@@ -504,7 +504,7 @@ export function TableView({ proposals, cycleId }: ViewProps) {
                         {p.since_year ? 'since ' + p.since_year : 'new'}
                         {p.from_waitlist
                           ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
-                          : ' · ' + p.attendance_12m + ' seva days (12m)'}
+                          : ' · ' + p.attendance_12m + ' Sundays (12m)'}
                       </div>
                     </div>
                   </div>
