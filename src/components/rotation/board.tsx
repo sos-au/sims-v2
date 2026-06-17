@@ -404,12 +404,8 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
             </span>
           )}
           {fb.comments?.length ? (
-            <span
-              style={{ fontSize: 12, cursor: 'help', opacity: 0.75 }}
-              title={'Lead comments:\n\n' + fb.comments.join('\n\n')}
-              aria-label="has lead comments"
-            >
-              💬
+            <span style={{ cursor: 'help', display: 'inline-flex' }} title={'Lead comments:\n\n' + fb.comments.join('\n\n')} aria-label="has lead comments">
+              <Icon name="comment" style={{ width: 14, height: 14, opacity: 0.6 }} />
             </span>
           ) : null}
           <span style={{ marginLeft: 'auto' }}>
@@ -546,9 +542,7 @@ export function TableView({ proposals, cycleId }: ViewProps) {
                         {fb.avg_rating.toFixed(1)}
                       </span>
                       {fb.comments?.length ? (
-                        <span style={{ fontSize: 12, opacity: 0.7 }} aria-label="has lead comments">
-                          💬
-                        </span>
+                        <Icon name="comment" style={{ width: 14, height: 14, opacity: 0.6 }} aria-label="has lead comments" />
                       ) : null}
                     </div>
                   ) : p.from_waitlist && p.caller_comments.length ? (
