@@ -465,7 +465,8 @@ export function TableView({ proposals, cycleId }: ViewProps) {
   })
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
-      <table className="tbl">
+      <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+        <table className="tbl" style={{ minWidth: 1100 }}>
         <thead>
           <tr>
             <th>Sevadar</th>
@@ -574,7 +575,8 @@ export function TableView({ proposals, cycleId }: ViewProps) {
             )
           })}
         </tbody>
-      </table>
+        </table>
+      </div>
     </div>
   )
 }
