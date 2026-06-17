@@ -222,6 +222,70 @@ def _fetch_member_basic(db: Session, member_id: str) -> tuple[str | None, str | 
     return row[0], row[1], row[2]
 
 
+# A gap longer than this between seva assignment periods counts as a break.
+# Rotations are annual, so 366 days tolerates renewal-timing gaps (an assignment that
+# ends mid-year before the next cycle) and only breaks continuity on a genuinely
+# SKIPPED cycle (~a full year with no active seva = rotated out / on leave).
+SEVA_BREAK_DAYS = 366
+
+
+def compute_continuous_seva(db: Session, sevadar_id: str) -> dict[str, Any]:
+    """How long the sevadar has served *continuously since their last break*.
+
+    Derived from the seva **assignment** history (roster membership), NOT raw
+    attendance check-ins: long-serving heads/committee often barely check in, so
+    attendance badly under-counts their tenure. A break is a gap > ``SEVA_BREAK_DAYS``
+    with no active seva between assignment periods. Returns the start of the current
+    unbroken run, whether they are currently on a break, and the span in months.
+    """
+    # Floor out placeholder/garbage start dates (e.g. 1990-01-01, 2008-01-01) that
+    # predate the centre's seva tracking — real assignment data begins ~2018.
+    rows = db.execute(
+        text(
+            "SELECT start_date, end_date FROM seva "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL "
+            "AND start_date IS NOT NULL AND start_date >= '2010-01-01' "
+            "ORDER BY start_date"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    if not rows:
+        return {"seva_since": None, "seva_on_break": False, "seva_continuous_months": None}
+
+    today = date.today()
+    tol = timedelta(days=SEVA_BREAK_DAYS)
+    intervals: list[list[date]] = []
+    for s, e in rows:
+        if isinstance(s, datetime):
+            s = s.date()
+        if isinstance(e, datetime):
+            e = e.date()
+        end = e if e else today           # open-ended assignment -> ongoing
+        if end < s:
+            end = s
+        intervals.append([s, end])
+    intervals.sort()
+
+    # merge assignment periods into continuous runs (a gap <= tolerance stays one run)
+    merged: list[list[date]] = [intervals[0]]
+    for s, e in intervals[1:]:
+        if s <= merged[-1][1] + tol:
+            if e > merged[-1][1]:
+                merged[-1][1] = e
+        else:
+            merged.append([s, e])
+
+    run_start, run_end = merged[-1]       # current/most-recent continuous run
+    on_break = (today - run_end).days > SEVA_BREAK_DAYS
+    as_of = run_end if on_break else today
+    months = max(0, (as_of.year - run_start.year) * 12 + (as_of.month - run_start.month))
+    return {
+        "seva_since": run_start.isoformat(),
+        "seva_on_break": on_break,
+        "seva_continuous_months": months,
+    }
+
+
 def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[str, Any]:
     """Build the enriched dict for a single proposal (used in the board view)."""
     first_name, last_name, gender_raw = _fetch_member_basic(db, proposal.member_id)
@@ -236,6 +300,13 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         else proposal.current_seva_start_date
     )
     since_year = since_date.year if since_date else None
+
+    # Continuous-seva-since-last-break, derived from attendance (rotation board only).
+    continuous = (
+        compute_continuous_seva(db, sevadar.id)
+        if sevadar is not None
+        else {"seva_since": None, "seva_on_break": False, "seva_continuous_months": None}
+    )
 
     current_area_names = resolve_area_names(db, proposal.current_seva_area_id)
     proposed_area_names = resolve_area_names(db, proposal.proposed_seva_area_id)
@@ -345,6 +416,9 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         "proposed_role": proposal.proposed_role.value if proposal.proposed_role else None,
         "sevadar_id": sevadar.id if sevadar is not None else None,
         "attendance_12m": attendance_12m,
+        "seva_since": continuous["seva_since"],
+        "seva_continuous_months": continuous["seva_continuous_months"],
+        "seva_on_break": continuous["seva_on_break"],
         "age": age,
         "suburb": suburb,
         "caller_comments": caller_comments,
