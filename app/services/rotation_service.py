@@ -385,6 +385,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         wants_to_continue_values = [fb.wants_to_continue for fb in feedback_rows if fb.wants_to_continue is not None]
         can_attend_values = [fb.can_attend_wednesday for fb in feedback_rows if fb.can_attend_wednesday is not None]
         recommends_values = [fb.recommends_action.value for fb in feedback_rows if fb.recommends_action is not None]
+        comments = [fb.comments.strip() for fb in feedback_rows if fb.comments and fb.comments.strip()]
 
         feedback_summary = {
             "count": len(feedback_rows),
@@ -392,6 +393,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
             "wants_to_continue": wants_to_continue_values[0] if len(set(str(v) for v in wants_to_continue_values)) == 1 else None,
             "can_attend_wednesday": can_attend_values[0] if len(set(str(v) for v in can_attend_values)) == 1 else None,
             "recommends_actions": list(set(recommends_values)),
+            "comments": comments,
         }
 
     return {
