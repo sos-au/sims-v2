@@ -25,14 +25,9 @@ const SEVA_TENURE_HELP =
 
 function sevaParts(p: RotationProposal): { dur: string; since: string } | null {
   if (p.seva_continuous_months == null || !p.seva_since) return null
-  const m = p.seva_continuous_months
-  const y = Math.floor(m / 12)
-  const mm = m % 12
-  const dur = y > 0 ? `${y}y${mm ? ' ' + mm + 'm' : ''}` : `${mm}m`
-  const since = new Date(p.seva_since + 'T00:00:00').toLocaleDateString('en-AU', {
-    month: 'short',
-    year: 'numeric',
-  })
+  const y = Math.floor(p.seva_continuous_months / 12)
+  const dur = y >= 1 ? `${y}y` : '<1y'
+  const since = String(new Date(p.seva_since + 'T00:00:00').getFullYear())
   return { dur, since }
 }
 
