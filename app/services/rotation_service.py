@@ -315,10 +315,15 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
                 {"sid": sevadar.id, "area": proposal.current_seva_area_id},
             ).first()
             current_role = rrow[0] if rrow else None
+        # Sundays attended in the last 12 months, in MELBOURNE local time. start_time is
+        # stored UTC, so a Sunday-morning satsang lands on Saturday UTC — convert first.
+        # (DAYOFWEEK 1 = Sunday; CONVERT_TZ named zone is DST-aware.)
+        mel = "CONVERT_TZ(start_time, 'UTC', 'Australia/Melbourne')"
         arow = db.execute(
             text(
-                "SELECT COUNT(DISTINCT DATE(start_time)) FROM sevadar_attendance "
-                "WHERE sevadar_id = :sid AND deleted_at IS NULL AND start_time >= :since"
+                f"SELECT COUNT(DISTINCT DATE({mel})) FROM sevadar_attendance "
+                "WHERE sevadar_id = :sid AND deleted_at IS NULL AND start_time >= :since "
+                f"AND DAYOFWEEK({mel}) = 1"
             ),
             {"sid": sevadar.id, "since": date.today() - timedelta(days=365)},
         ).first()
