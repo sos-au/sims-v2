@@ -270,66 +270,66 @@ def compute_continuous_seva(
 ) -> dict[str, Any]:
     """How long the sevadar has served *continuously since their last break*.
 
-    Derived from the seva **assignment** history (roster membership), NOT raw
-    attendance check-ins: long-serving heads/committee often barely check in, so
-    attendance badly under-counts their tenure. A break is a gap > ``SEVA_BREAK_DAYS``
-    with no active seva between assignment periods.
+    Derived from **attendance presence per year**. The seva *assignment* table is NOT
+    used: it's riddled with stale open-ended rows (~700 assignments left ACTIVE with no
+    end date) that bridge straight over real breaks. Attendance is the ground truth for
+    actually doing seva.
 
-    ``stated_since`` (``sevadar.seva_continuous_start_date``, backfilled from the
-    historical yearly registers) extends the run back when the assignment run reaches
-    our data floor with no observed break — so long-servers show their true tenure
-    (e.g. since 2016) instead of bottoming out at "since 2018" where DB records begin.
+    A break is **two or more consecutive years with zero attendance** (a single missing
+    year — e.g. a COVID year — is tolerated). The current run is the latest unbroken
+    streak; ``stated_since`` (DB column or historical-register backfill) extends it back
+    for long-servers whose run reaches the start of our attendance data (~2019-2020),
+    so they show their true tenure (e.g. Sahil Batra: since 2016) instead of 2019.
     """
     if isinstance(stated_since, datetime):
         stated_since = stated_since.date()
     today = date.today()
 
-    # Floor out placeholder/garbage start dates (e.g. 1990-01-01) that predate tracking.
     rows = db.execute(
         text(
-            "SELECT start_date, end_date FROM seva "
-            "WHERE sevadar_id = :sid AND deleted_at IS NULL "
-            "AND start_date IS NOT NULL AND start_date >= '2010-01-01' "
-            "ORDER BY start_date"
+            "SELECT DISTINCT YEAR(start_time) AS y FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND start_time IS NOT NULL "
+            "ORDER BY y"
         ),
         {"sid": sevadar_id},
     ).all()
+    years = [int(r[0]) for r in rows if r[0]]
 
-    if rows:
-        tol = timedelta(days=SEVA_BREAK_DAYS)
-        intervals: list[list[date]] = []
-        for s, e in rows:
-            if isinstance(s, datetime):
-                s = s.date()
-            if isinstance(e, datetime):
-                e = e.date()
-            end = e if e else today           # open-ended assignment -> ongoing
-            if end < s:
-                end = s
-            intervals.append([s, end])
-        intervals.sort()
-
-        # merge assignment periods into continuous runs (a gap <= tolerance stays one run)
-        merged: list[list[date]] = [intervals[0]]
-        for s, e in intervals[1:]:
-            if s <= merged[-1][1] + tol:
-                if e > merged[-1][1]:
-                    merged[-1][1] = e
-            else:
-                merged.append([s, e])
-
-        run_start, run_end = merged[-1]       # current/most-recent continuous run
-        on_break = (today - run_end).days > SEVA_BREAK_DAYS
-        # Extend back to the historical start only when the run reaches our data floor
-        # (no break observed before it — the earlier gap is just missing DB data).
-        if stated_since and not on_break and run_start <= SEVA_DATA_FLOOR and stated_since < run_start:
-            run_start = stated_since
-    elif stated_since:
-        run_start, run_end, on_break = stated_since, today, False
-    else:
+    if not years:
+        if stated_since:
+            months = max(0, (today.year - stated_since.year) * 12 + (today.month - stated_since.month))
+            return {"seva_since": stated_since.isoformat(), "seva_on_break": False,
+                    "seva_continuous_months": months}
         return {"seva_since": None, "seva_on_break": False, "seva_continuous_months": None}
 
-    as_of = run_end if on_break else today
+    # walk back through the attended years; a gap of >1 missing year ends the current run
+    start_year = years[-1]
+    for i in range(len(years) - 1, 0, -1):
+        if years[i] - years[i - 1] <= 2:      # <=1 missing year between -> same run
+            start_year = years[i - 1]
+        else:
+            break
+    last_year = years[-1]
+    on_break = last_year < today.year - 1     # no attendance this year or last
+
+    # month-precise start = earliest attended day in the run's first year
+    drow = db.execute(
+        text(
+            "SELECT MIN(DATE(start_time)) FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND YEAR(start_time) = :y"
+        ),
+        {"sid": sevadar_id, "y": start_year},
+    ).first()
+    run_start = drow[0] if drow and drow[0] else date(start_year, 1, 1)
+    if isinstance(run_start, datetime):
+        run_start = run_start.date()
+
+    # extend long-servers back to their historical start when the run reaches the
+    # beginning of our attendance data (~2019-2020) with no observed break before it
+    if stated_since and not on_break and start_year <= 2020 and stated_since < run_start:
+        run_start = stated_since
+
+    as_of = today if not on_break else date(last_year, 12, 31)
     months = max(0, (as_of.year - run_start.year) * 12 + (as_of.month - run_start.month))
     return {
         "seva_since": run_start.isoformat(),
