@@ -108,6 +108,41 @@ export function RoleSelect({ p, cycleId, full }: { p: RotationProposal; cycleId:
   )
 }
 
+/** Action picker — sets the proposal's action (Keep/Rotate/New/Discontinue)
+ *  inline, coloured by the current action. Replaces the table's row-click
+ *  pop-up so the decision is made right in the row, like the area/role pickers. */
+function ActionSelect({ p, cycleId }: { p: RotationProposal; cycleId: string }) {
+  const update = useUpdateProposal(cycleId)
+  const meta = M[p.action] ?? M.KEEP
+  return (
+    <select
+      value={p.action}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        e.stopPropagation()
+        update.mutate({ id: p.id, body: { action: e.target.value as RotationAction } })
+      }}
+      style={{
+        fontSize: 11.5,
+        fontWeight: 700,
+        padding: '3px 8px',
+        borderRadius: 7,
+        border: '1px solid ' + meta.line,
+        background: meta.tint,
+        color: meta.color,
+        cursor: 'pointer',
+        outline: 'none',
+      }}
+    >
+      {ACTION_ORDER.map((a) => (
+        <option key={a} value={a} style={{ color: 'var(--ink)', background: 'var(--surface)' }}>
+          {M[a].label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 interface ViewProps {
   proposals: RotationProposal[]
   cycleId: string
@@ -343,7 +378,7 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
 }
 
 /* ---------------- TABLE ---------------- */
-export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
+export function TableView({ proposals, cycleId }: ViewProps) {
   const finalise = useFinaliseProposal(cycleId)
   // Sort by role seniority (Head -> Second Incharge -> Coordinator -> Sevadar), then name.
   const rows = [...proposals].sort(
@@ -372,7 +407,7 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
             const fb = p.feedback
             const finalised = p.status === 'CONFIRMED'
             return (
-              <tr key={p.id} onClick={() => onOpen(p)}>
+              <tr key={p.id}>
                 <td>
                   <div className="row" style={{ gap: 9 }}>
                     <Avatar name={name} size={30} />
@@ -392,10 +427,7 @@ export function TableView({ proposals, cycleId, onOpen }: ViewProps) {
                 </td>
                 <td>{p.current_area?.area ?? <span className="faint">—</span>}</td>
                 <td>
-                  <Badge kind={M[p.action].cls}>
-                    <span className="badge-dot" style={{ background: M[p.action].color }} />
-                    {M[p.action].label}
-                  </Badge>
+                  <ActionSelect p={p} cycleId={cycleId} />
                 </td>
                 <td>
                   {p.action === 'ROTATE' || p.action === 'NEW' ? (
