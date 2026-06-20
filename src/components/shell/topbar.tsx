@@ -121,7 +121,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         <input placeholder={`Search sevadars, sangat, events in ${centre?.name ?? '…'}…`} />
         <span className="kbd">⌘K</span>
       </div>
-      <div style={{ flex: 1 }} />
+      <div className="topbar-spacer" style={{ flex: 1 }} />
       <button className="icon-btn">
         <Icon name="bell" />
       </button>
