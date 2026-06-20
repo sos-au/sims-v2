@@ -339,16 +339,13 @@ h2.sec, .sec { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; margin
 
   .mobile-menu-btn { display: grid; }
 
-  /* Topbar slims down — keep the search visible, let it fill the row. */
+  /* Topbar slims down. The global top-bar search stays hidden on mobile (as before),
+     but the in-page search (e.g. the Sevadars "Search name or phone…" filter) must show. */
   .topbar { padding: 0 12px; gap: 8px; }
-  .searchbar { display: flex; max-width: none; min-width: 0; padding: 8px 11px; }
-  .searchbar input { font-size: 16px; min-width: 0; } /* 16px avoids iOS zoom-on-focus */
-  .searchbar .kbd { display: none; }                  /* no keyboard shortcut on touch */
-  .topbar-spacer { display: none; }                   /* was eating half the width */
-  /* Collapse the centre pill to dot+chevron (the page header already names the
-     centre) so the search bar gets the room. */
-  .centre-switch { min-width: 0; padding: 6px 8px; flex-shrink: 0; gap: 4px; }
-  .centre-switch .city { display: none; }
+  .topbar .searchbar { display: none; }
+  .searchbar input { font-size: 16px; } /* in-page search: 16px avoids iOS zoom-on-focus */
+  .centre-switch { min-width: 0; padding: 6px 10px; }
+  .centre-switch .city small { display: none; }
 
   /* Page chrome. */
   .page, .page-wide { max-width: 100%; padding: 16px 14px 60px; }
