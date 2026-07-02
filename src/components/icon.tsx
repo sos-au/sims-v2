@@ -45,6 +45,7 @@ import {
   LayoutGrid,
   List,
   Columns2,
+  MessageSquareText,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -76,6 +77,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   clock: Clock,
   check: Check,
   checkCircle: CheckCircle2,
+  comment: MessageSquareText,
   x: X,
   dots: MoreHorizontal,
   edit: Pencil,
