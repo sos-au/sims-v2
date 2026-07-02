@@ -71,7 +71,7 @@ export default function NewRotationPage() {
 
   const cycleId = cycle?.id ?? ''
   const generate = useGenerateProposals(cycleId)
-  const intake = useIntakeWaitlist(cycleId)
+  const intake = useIntakeWaitlist()
   const start = useStartCycle(cycleId)
   const { data: waitlist } = useWaitlist({ centreId, offset: 0, limit: 200 })
   const waitItems = waitlist?.items ?? []
@@ -105,7 +105,7 @@ export default function NewRotationPage() {
 
   const onIntake = () => {
     const body = pickMode ? { waitlist_entry_ids: [...picked] } : { count: topN }
-    intake.mutate(body, {
+    intake.mutate({ cycleId, ...body }, {
       onSuccess: (r) => {
         setIntakeCount(r.created)
         toast.success(r.message)

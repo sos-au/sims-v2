@@ -1,0 +1,127 @@
+'use client'
+
+/**
+ * Assign a bulk-selected set of waitlist entries straight into an open rotation
+ * cycle — picks a DRAFT/IN_REVIEW cycle in this centre, then calls the same
+ * intake-waitlist endpoint the rotation board's "Bring in from waitlist" modal
+ * uses (hand-pick mode, with the pre-selected entry ids).
+ */
+import * as React from 'react'
+import { toast } from 'sonner'
+import { Icon } from '@/components/icon'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useRotationCycles, useIntakeWaitlist } from '@/lib/rotation-api'
+
+function errMsg(e: unknown, fallback: string) {
+  return (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? fallback
+}
+
+const OPEN_STATUSES = new Set(['DRAFT', 'IN_REVIEW'])
+
+export function AssignToRotationModal({
+  open,
+  onOpenChange,
+  centreId,
+  entryIds,
+  onAssigned,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  centreId: string | null
+  entryIds: string[]
+  /** Called after a successful assignment (e.g. to clear the caller page's selection). */
+  onAssigned: () => void
+}) {
+  const [cycleId, setCycleId] = React.useState('')
+  const { data: cycles = [], isLoading } = useRotationCycles(open ? centreId : null)
+  const openCycles = cycles.filter((c) => OPEN_STATUSES.has(c.status))
+  const intake = useIntakeWaitlist()
+
+  const onSubmit = () => {
+    if (!cycleId || entryIds.length === 0 || intake.isPending) return
+    intake.mutate(
+      { cycleId, waitlist_entry_ids: entryIds },
+      {
+        onSuccess: (r) => {
+          toast.success(r.message)
+          onOpenChange(false)
+          setCycleId('')
+          onAssigned()
+        },
+        onError: (e) => toast.error(errMsg(e, 'Could not assign to that rotation')),
+      },
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) setCycleId('') }}>
+      <DialogContent showCloseButton={false} className="p-0 sm:max-w-[480px] overflow-hidden gap-0">
+        <div className="card-pad" style={{ borderBottom: '1px solid var(--line)' }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <h2 className="sec" style={{ fontSize: 17 }}>Assign to rotation</h2>
+              <div className="sec-sub" style={{ marginTop: 3 }}>
+                {entryIds.length} selected — each becomes a NEW proposal in the cycle you pick.
+              </div>
+            </div>
+            <button className="icon-btn" onClick={() => onOpenChange(false)}>
+              <Icon name="x" />
+            </button>
+          </div>
+        </div>
+
+        <div className="card-pad" style={{ maxHeight: '55vh', overflowY: 'auto' }}>
+          {isLoading ? (
+            <p className="faint" style={{ fontSize: 13, margin: 0 }}>Loading rotations…</p>
+          ) : openCycles.length === 0 ? (
+            <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+              No open rotation cycles (DRAFT or IN_REVIEW) for this centre.
+            </p>
+          ) : (
+            <div className="col" style={{ gap: 8 }}>
+              {openCycles.map((c) => (
+                <label
+                  key={c.id}
+                  className="row"
+                  style={{
+                    gap: 10,
+                    padding: '11px 14px',
+                    border: '1px solid ' + (cycleId === c.id ? 'var(--indigo)' : 'var(--line)'),
+                    borderRadius: 10,
+                    background: cycleId === c.id ? 'var(--indigo-tint2)' : 'var(--surface-2)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="target-cycle"
+                    checked={cycleId === c.id}
+                    onChange={() => setCycleId(c.id)}
+                    style={{ accentColor: 'var(--indigo-600)' }}
+                  />
+                  <div className="grow" style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>{c.name}</div>
+                    <div className="faint" style={{ fontSize: 12 }}>
+                      {c.status} · {c.total_proposals} proposals
+                    </div>
+                  </div>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card-pad" style={{ borderTop: '1px solid var(--line)' }}>
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
+            <button className="btn btn-ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" disabled={!cycleId || intake.isPending} onClick={onSubmit}>
+              {intake.isPending ? 'Assigning…' : `Assign ${entryIds.length}`} <Icon name="chevRight" />
+            </button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

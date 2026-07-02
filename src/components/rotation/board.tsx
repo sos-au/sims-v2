@@ -225,10 +225,12 @@ interface ViewProps {
    * sevadar's profile — defaults to the bare cycle path if not supplied. */
   backHref?: string
   onOpen: (p: RotationProposal) => void
+  /** Opens the waitlist-intake modal (Kanban's NEW column "Bring in from waitlist" chip). */
+  onBringInWaitlist?: () => void
 }
 
 /* ---------------- KANBAN ---------------- */
-export function Kanban({ proposals, cycleId, backHref, onOpen }: ViewProps) {
+export function Kanban({ proposals, cycleId, backHref, onOpen, onBringInWaitlist }: ViewProps) {
   const back = backHref ?? `/rotation/${cycleId}`
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, alignItems: 'start' }}>
@@ -279,8 +281,12 @@ export function Kanban({ proposals, cycleId, backHref, onOpen }: ViewProps) {
                   No sevadars
                 </div>
               )}
-              {a === 'NEW' && (
-                <button className="chip" style={{ borderStyle: 'dashed', justifyContent: 'center', padding: '9px' }}>
+              {a === 'NEW' && onBringInWaitlist && (
+                <button
+                  className="chip"
+                  style={{ borderStyle: 'dashed', justifyContent: 'center', padding: '9px' }}
+                  onClick={onBringInWaitlist}
+                >
                   <Icon name="plus" /> Bring in from waitlist
                 </button>
               )}

@@ -16,6 +16,7 @@ import { FilterSelect } from '@/components/filter-select'
 import { useWaitlist } from '@/lib/people-api'
 import { useBulkAssignCaller, useCallers } from '@/lib/waitlist-api'
 import { fileUrl } from '@/lib/api'
+import { AssignToRotationModal } from '@/components/waitlist/assign-to-rotation-modal'
 
 const PAGE_SIZE = 50
 
@@ -53,6 +54,7 @@ export default function WaitlistPage() {
   const [page, setPage] = React.useState(0)
   const [selected, setSelected] = React.useState<Set<string>>(new Set())
   const [bulkCaller, setBulkCaller] = React.useState('')
+  const [assignRotationOpen, setAssignRotationOpen] = React.useState(false)
 
   const { data: callers = [] } = useCallers()
   const bulkAssign = useBulkAssignCaller()
@@ -228,6 +230,10 @@ export default function WaitlistPage() {
           >
             <Icon name="assign" style={{ width: 15, height: 15 }} />
             {bulkAssign.isPending ? 'Assigning…' : `Assign to ${selected.size}`}
+          </button>
+          <div style={{ width: 1, height: 22, background: 'var(--indigo)', opacity: 0.4 }} />
+          <button className="btn btn-soft btn-sm" onClick={() => setAssignRotationOpen(true)}>
+            <Icon name="rotation" style={{ width: 15, height: 15 }} /> Assign to rotation…
           </button>
           <button className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set())}>
             Clear
@@ -406,6 +412,14 @@ export default function WaitlistPage() {
         isFetching={isFetching}
         onPage={setPage}
         style={{ marginTop: 16 }}
+      />
+
+      <AssignToRotationModal
+        open={assignRotationOpen}
+        onOpenChange={setAssignRotationOpen}
+        centreId={centreId}
+        entryIds={[...selected]}
+        onAssigned={() => setSelected(new Set())}
       />
     </div>
   )

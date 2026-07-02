@@ -16,6 +16,7 @@ import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
 import { Kanban, TableView, SplitView } from '@/components/rotation/board'
 import { FeedbackPanel } from '@/components/rotation/feedback-dialog'
 import { GenerateModal } from '@/components/rotation/generate-modal'
+import { WaitlistIntakeModal } from '@/components/rotation/waitlist-intake-modal'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import type { RotationProposal } from '@/lib/api-types'
@@ -47,6 +48,7 @@ export default function RotationBoardPage() {
   const [leadersOnly, setLeadersOnly] = React.useState(() => searchParams.get('leads') === '1')
   const [openId, setOpenId] = React.useState<string | null>(null)
   const [genOpen, setGenOpen] = React.useState(false)
+  const [waitlistOpen, setWaitlistOpen] = React.useState(false)
 
   const areas = ['All areas', ...areaNames]
 
@@ -218,6 +220,11 @@ export default function RotationBoardPage() {
           <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
             <Icon name="download" /> Feedback forms
           </button>
+          {cycle.status !== 'CONFIRMED' && cycle.status !== 'COMPLETE' && (
+            <button className="btn btn-ghost" onClick={() => setWaitlistOpen(true)}>
+              <Icon name="plus" /> Bring in from waitlist
+            </button>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -289,7 +296,13 @@ export default function RotationBoardPage() {
       )}
 
       {!propsLoading && layout === 'kanban' && (
-        <Kanban proposals={view} cycleId={cycleId} backHref={backHref} onOpen={(p) => setOpenId(p.id)} />
+        <Kanban
+          proposals={view}
+          cycleId={cycleId}
+          backHref={backHref}
+          onOpen={(p) => setOpenId(p.id)}
+          onBringInWaitlist={() => setWaitlistOpen(true)}
+        />
       )}
       {!propsLoading && layout === 'table' && (
         <TableView proposals={view} cycleId={cycleId} backHref={backHref} onOpen={(p) => setOpenId(p.id)} />
@@ -314,6 +327,12 @@ export default function RotationBoardPage() {
       </Dialog>
 
       <GenerateModal open={genOpen} onOpenChange={setGenOpen} cycleId={cycleId} areas={formAreas} />
+      <WaitlistIntakeModal
+        open={waitlistOpen}
+        onOpenChange={setWaitlistOpen}
+        cycleId={cycleId}
+        centreId={cycle.centre_id}
+      />
     </div>
   )
 }

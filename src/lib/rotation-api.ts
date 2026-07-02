@@ -279,18 +279,29 @@ export function useGenerateProposals(cycleId: string) {
   })
 }
 
-/** Bring waitlist members in — top N by position (count) or hand-picked (ids). */
-export function useIntakeWaitlist(cycleId: string) {
+/**
+ * Bring waitlist members into a cycle — top N by position (count) or hand-picked
+ * (waitlist_entry_ids). `cycleId` is supplied per-call (not fixed at hook-creation
+ * time) so this works both from an already-open rotation board (fixed cycle) and
+ * from the waitlist page (the target cycle is chosen in a picker at call time).
+ */
+export function useIntakeWaitlist() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (body: { count?: number; waitlist_entry_ids?: string[] }) => {
+    mutationFn: async (vars: {
+      cycleId: string
+      count?: number
+      waitlist_entry_ids?: string[]
+    }) => {
+      const { cycleId, ...body } = vars
       const { data } = await api.post<{ created: number; message: string }>(
         `/api/v1/rotation/cycles/${cycleId}/intake-waitlist`,
         body
       )
       return data
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) }),
+    onSuccess: (_data, vars) =>
+      qc.invalidateQueries({ queryKey: rotationKeys.proposals(vars.cycleId) }),
   })
 }
 
