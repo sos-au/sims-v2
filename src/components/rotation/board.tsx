@@ -10,15 +10,21 @@ import * as React from 'react'
 import Link from 'next/link'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, RatingDots, ACTION_META, ACTION_ORDER, fullName } from '@/components/primitives'
+import { fileUrl } from '@/lib/api'
 import { useFinaliseProposal, useUpdateProposal } from '@/lib/rotation-api'
 import { useSevaAreaOptions } from '@/lib/areas-api'
 import type { RotationAction, RotationProposal } from '@/lib/api-types'
 
 const M = ACTION_META
 
-/** Sevadar-profile link with a context-aware back button (mirrors the waitlist pattern). */
-function sevadarProfileHref(cycleId: string, sevadarId: string) {
-  return `/sevadars/${sevadarId}?from=${encodeURIComponent(`/rotation/${cycleId}`)}&fromLabel=Rotation`
+/**
+ * Sevadar-profile link with a context-aware back button (mirrors the waitlist pattern).
+ * `backHref` is the full rotation-board path INCLUDING the current layout/filter query
+ * (e.g. `/rotation/{cycleId}?view=table`) so "back" restores the exact view the sevadar
+ * was clicked from, not just the cycle at its default board layout.
+ */
+function sevadarProfileHref(backHref: string, sevadarId: string) {
+  return `/sevadars/${sevadarId}?from=${encodeURIComponent(backHref)}&fromLabel=Rotation`
 }
 
 /**
@@ -215,11 +221,15 @@ function ActionSelect({ p, cycleId }: { p: RotationProposal; cycleId: string }) 
 interface ViewProps {
   proposals: RotationProposal[]
   cycleId: string
+  /** Rotation-board path (with the current layout/filter query) to return to from a
+   * sevadar's profile — defaults to the bare cycle path if not supplied. */
+  backHref?: string
   onOpen: (p: RotationProposal) => void
 }
 
 /* ---------------- KANBAN ---------------- */
-export function Kanban({ proposals, cycleId, onOpen }: ViewProps) {
+export function Kanban({ proposals, cycleId, backHref, onOpen }: ViewProps) {
+  const back = backHref ?? `/rotation/${cycleId}`
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, alignItems: 'start' }}>
       {ACTION_ORDER.map((a) => {
@@ -262,7 +272,7 @@ export function Kanban({ proposals, cycleId, onOpen }: ViewProps) {
             </div>
             <div className="col" style={{ gap: 9, padding: 10 }}>
               {items.map((p) => (
-                <KanbanCard key={p.id} p={p} cycleId={cycleId} onOpen={onOpen} />
+                <KanbanCard key={p.id} p={p} cycleId={cycleId} backHref={back} onOpen={onOpen} />
               ))}
               {items.length === 0 && (
                 <div className="faint" style={{ fontSize: 12.5, textAlign: 'center', padding: '20px 0' }}>
@@ -282,7 +292,17 @@ export function Kanban({ proposals, cycleId, onOpen }: ViewProps) {
   )
 }
 
-function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: string; onOpen: (p: RotationProposal) => void }) {
+function KanbanCard({
+  p,
+  cycleId,
+  backHref,
+  onOpen,
+}: {
+  p: RotationProposal
+  cycleId: string
+  backHref: string
+  onOpen: (p: RotationProposal) => void
+}) {
   const [menu, setMenu] = React.useState(false)
   const update = useUpdateProposal(cycleId)
   const name = fullName(p.first_name, p.last_name)
@@ -303,21 +323,21 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
       <div className="row" style={{ gap: 9, marginBottom: 9 }}>
         {p.sevadar_id ? (
           <Link
-            href={sevadarProfileHref(cycleId, p.sevadar_id)}
+            href={sevadarProfileHref(backHref, p.sevadar_id)}
             onClick={(e) => e.stopPropagation()}
             title="Open sevadar profile"
             style={{ flexShrink: 0 }}
           >
-            <Avatar name={name} size={30} />
+            <Avatar name={name} size={30} src={fileUrl(p.photo_url)} />
           </Link>
         ) : (
-          <Avatar name={name} size={30} />
+          <Avatar name={name} size={30} src={fileUrl(p.photo_url)} />
         )}
         <div className="grow" style={{ flex: 1, minWidth: 0 }}>
           <div className="row" style={{ gap: 6, minWidth: 0 }}>
             {p.sevadar_id ? (
               <Link
-                href={sevadarProfileHref(cycleId, p.sevadar_id)}
+                href={sevadarProfileHref(backHref, p.sevadar_id)}
                 onClick={(e) => e.stopPropagation()}
                 title="Open sevadar profile"
                 style={{
@@ -486,7 +506,8 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
 }
 
 /* ---------------- TABLE ---------------- */
-export function TableView({ proposals, cycleId }: ViewProps) {
+export function TableView({ proposals, cycleId, backHref }: ViewProps) {
+  const back = backHref ?? `/rotation/${cycleId}`
   const finalise = useFinaliseProposal(cycleId)
   const [sevaSort, setSevaSort] = React.useState<'none' | 'desc' | 'asc'>('none')
   const byName = (a: RotationProposal, b: RotationProposal) =>
@@ -540,12 +561,12 @@ export function TableView({ proposals, cycleId }: ViewProps) {
                 <td>
                   {p.sevadar_id ? (
                     <Link
-                      href={sevadarProfileHref(cycleId, p.sevadar_id)}
+                      href={sevadarProfileHref(back, p.sevadar_id)}
                       className="row"
                       style={{ gap: 9, color: 'inherit' }}
                       title="Open sevadar profile"
                     >
-                      <Avatar name={name} size={30} />
+                      <Avatar name={name} size={30} src={fileUrl(p.photo_url)} />
                       <div>
                         <div className="row" style={{ gap: 6 }}>
                           <b style={{ color: 'var(--ink)', textDecoration: 'underline', textDecorationColor: 'var(--line)', textUnderlineOffset: 2 }}>
@@ -563,7 +584,7 @@ export function TableView({ proposals, cycleId }: ViewProps) {
                     </Link>
                   ) : (
                     <div className="row" style={{ gap: 9 }}>
-                      <Avatar name={name} size={30} />
+                      <Avatar name={name} size={30} src={fileUrl(p.photo_url)} />
                       <div>
                         <div className="row" style={{ gap: 6 }}>
                           <b style={{ color: 'var(--ink)' }}>{name}</b>
@@ -661,9 +682,11 @@ export function TableView({ proposals, cycleId }: ViewProps) {
 export function SplitView({
   proposals,
   cycleId,
+  backHref,
   onOpen,
   areaNames,
 }: ViewProps & { areaNames: string[] }) {
+  const back = backHref ?? `/rotation/${cycleId}`
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
       <div
@@ -697,14 +720,14 @@ export function SplitView({
             <div className="row" style={{ alignItems: 'stretch' }}>
               <div style={{ flex: 1, padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {cur.map((p) => (
-                  <MiniCard key={p.id} p={p} cycleId={cycleId} onOpen={onOpen} side="cur" />
+                  <MiniCard key={p.id} p={p} backHref={back} onOpen={onOpen} side="cur" />
                 ))}
                 {!cur.length && <div className="faint" style={{ fontSize: 12, padding: 8 }}>—</div>}
               </div>
               <div style={{ width: 1, background: 'var(--line)' }} />
               <div style={{ flex: 1, padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {next.map((p) => (
-                  <MiniCard key={p.id} p={p} cycleId={cycleId} onOpen={onOpen} side="new" />
+                  <MiniCard key={p.id} p={p} backHref={back} onOpen={onOpen} side="new" />
                 ))}
                 {!next.length && <div className="faint" style={{ fontSize: 12, padding: 8 }}>—</div>}
               </div>
@@ -718,12 +741,12 @@ export function SplitView({
 
 function MiniCard({
   p,
-  cycleId,
+  backHref,
   onOpen,
   side,
 }: {
   p: RotationProposal
-  cycleId: string
+  backHref: string
   onOpen: (p: RotationProposal) => void
   side: 'cur' | 'new'
 }) {
@@ -747,15 +770,15 @@ function MiniCard({
       }}
     >
       {p.sevadar_id ? (
-        <Link href={sevadarProfileHref(cycleId, p.sevadar_id)} onClick={(e) => e.stopPropagation()} title="Open sevadar profile" style={{ flexShrink: 0 }}>
-          <Avatar name={name} size={26} />
+        <Link href={sevadarProfileHref(backHref, p.sevadar_id)} onClick={(e) => e.stopPropagation()} title="Open sevadar profile" style={{ flexShrink: 0 }}>
+          <Avatar name={name} size={26} src={fileUrl(p.photo_url)} />
         </Link>
       ) : (
-        <Avatar name={name} size={26} />
+        <Avatar name={name} size={26} src={fileUrl(p.photo_url)} />
       )}
       {p.sevadar_id ? (
         <Link
-          href={sevadarProfileHref(cycleId, p.sevadar_id)}
+          href={sevadarProfileHref(backHref, p.sevadar_id)}
           onClick={(e) => e.stopPropagation()}
           title="Open sevadar profile"
           className="grow"

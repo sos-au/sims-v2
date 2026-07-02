@@ -7,7 +7,7 @@
  */
 import * as React from 'react'
 import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
 import { useRotationCycle, useProposals, useConfirmCycle, useDeleteCycle, useUploadFeedback } from '@/lib/rotation-api'
@@ -33,15 +33,39 @@ export default function RotationBoardPage() {
   const deleteCycle = useDeleteCycle()
   const uploadFeedback = useUploadFeedback(cycleId)
   const router = useRouter()
+  const searchParams = useSearchParams()
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
-  const [layout, setLayout] = React.useState<Layout>('kanban')
-  const [area, setArea] = React.useState('All areas')
-  const [leadersOnly, setLeadersOnly] = React.useState(false)
+  // Layout/area/leads-filter are seeded from the URL (?view=&area=&leads=) so a
+  // sevadar-profile "back" link — or a bookmark/refresh — restores the exact view
+  // the user had selected, not just the cycle at its default board layout.
+  const [layout, setLayout] = React.useState<Layout>(() => {
+    const v = searchParams.get('view')
+    return v === 'table' || v === 'split' ? v : 'kanban'
+  })
+  const [area, setArea] = React.useState(() => searchParams.get('area') || 'All areas')
+  const [leadersOnly, setLeadersOnly] = React.useState(() => searchParams.get('leads') === '1')
   const [openId, setOpenId] = React.useState<string | null>(null)
   const [genOpen, setGenOpen] = React.useState(false)
 
   const areas = ['All areas', ...areaNames]
+
+  // Full path (layout/area/leads-filter as query) — the canonical URL for this view,
+  // and what sevadar-profile links hand back via `?from=` so "back" restores it exactly.
+  const backHref = React.useMemo(() => {
+    const q = new URLSearchParams()
+    if (layout !== 'kanban') q.set('view', layout)
+    if (area !== 'All areas') q.set('area', area)
+    if (leadersOnly) q.set('leads', '1')
+    const qs = q.toString()
+    return `/rotation/${cycleId}${qs ? '?' + qs : ''}`
+  }, [layout, area, leadersOnly, cycleId])
+
+  // Mirror the current selection into the URL (replace, so it doesn't grow history).
+  React.useEffect(() => {
+    router.replace(backHref, { scroll: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backHref])
 
   // Distinct current sub-areas across the proposals — the {id, name} list the
   // generate-forms modal downloads a per-area form for.
@@ -265,15 +289,16 @@ export default function RotationBoardPage() {
       )}
 
       {!propsLoading && layout === 'kanban' && (
-        <Kanban proposals={view} cycleId={cycleId} onOpen={(p) => setOpenId(p.id)} />
+        <Kanban proposals={view} cycleId={cycleId} backHref={backHref} onOpen={(p) => setOpenId(p.id)} />
       )}
       {!propsLoading && layout === 'table' && (
-        <TableView proposals={view} cycleId={cycleId} onOpen={(p) => setOpenId(p.id)} />
+        <TableView proposals={view} cycleId={cycleId} backHref={backHref} onOpen={(p) => setOpenId(p.id)} />
       )}
       {!propsLoading && layout === 'split' && (
         <SplitView
           proposals={view}
           cycleId={cycleId}
+          backHref={backHref}
           onOpen={(p) => setOpenId(p.id)}
           areaNames={areaNames}
         />

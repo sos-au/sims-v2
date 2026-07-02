@@ -52,6 +52,7 @@ export interface RotationProposal {
   first_name: string | null
   last_name: string | null
   gender: string | null
+  photo_url: string | null // /api/v1/files/{id} from the member's photo, or null
   since_year: number | null
   current_area: AreaRef | null
   proposed_area: AreaRef | null
