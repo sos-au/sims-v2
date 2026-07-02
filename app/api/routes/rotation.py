@@ -100,10 +100,13 @@ class CategoryOption(SQLModel):
 class WaitlistIntakeRequest(SQLModel):
     """Bring waitlist members into a cycle as NEW proposals. Provide explicit
     ``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue
-    position. If both are given, the explicit ids win."""
+    position. If both are given, the explicit ids win. ``proposed_seva_area_id``
+    optionally stamps every created proposal with a seva area up front, so the
+    planner doesn't have to set it one-by-one on the board afterwards."""
 
     count: Optional[int] = None
     waitlist_entry_ids: Optional[list[str]] = None
+    proposed_seva_area_id: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -423,6 +426,7 @@ def intake_waitlist(
                 from_waitlist=True,
                 waitlist_entry_id=e.id,
                 action=ProposalAction.NEW,
+                proposed_seva_area_id=body.proposed_seva_area_id,
                 status=ProposalStatus.DRAFT,
                 created_by=current_user.id,
                 updated_by=current_user.id,
