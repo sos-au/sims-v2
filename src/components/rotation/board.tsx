@@ -7,6 +7,7 @@
  * updates the summary counts.
  */
 import * as React from 'react'
+import Link from 'next/link'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, RatingDots, ACTION_META, ACTION_ORDER, fullName } from '@/components/primitives'
 import { useFinaliseProposal, useUpdateProposal } from '@/lib/rotation-api'
@@ -14,6 +15,11 @@ import { useSevaAreaOptions } from '@/lib/areas-api'
 import type { RotationAction, RotationProposal } from '@/lib/api-types'
 
 const M = ACTION_META
+
+/** Sevadar-profile link with a context-aware back button (mirrors the waitlist pattern). */
+function sevadarProfileHref(cycleId: string, sevadarId: string) {
+  return `/sevadars/${sevadarId}?from=${encodeURIComponent(`/rotation/${cycleId}`)}&fromLabel=Rotation`
+}
 
 /**
  * Continuous seva since the sevadar's last break, derived from attendance
@@ -295,14 +301,47 @@ function KanbanCard({ p, cycleId, onOpen }: { p: RotationProposal; cycleId: stri
       onClick={() => onOpen(p)}
     >
       <div className="row" style={{ gap: 9, marginBottom: 9 }}>
-        <Avatar name={name} size={30} />
+        {p.sevadar_id ? (
+          <Link
+            href={sevadarProfileHref(cycleId, p.sevadar_id)}
+            onClick={(e) => e.stopPropagation()}
+            title="Open sevadar profile"
+            style={{ flexShrink: 0 }}
+          >
+            <Avatar name={name} size={30} />
+          </Link>
+        ) : (
+          <Avatar name={name} size={30} />
+        )}
         <div className="grow" style={{ flex: 1, minWidth: 0 }}>
           <div className="row" style={{ gap: 6, minWidth: 0 }}>
-            <span
-              style={{ fontWeight: 700, fontSize: 13, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
-            >
-              {name}
-            </span>
+            {p.sevadar_id ? (
+              <Link
+                href={sevadarProfileHref(cycleId, p.sevadar_id)}
+                onClick={(e) => e.stopPropagation()}
+                title="Open sevadar profile"
+                style={{
+                  fontWeight: 700,
+                  fontSize: 13,
+                  color: 'var(--ink)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  minWidth: 0,
+                  textDecoration: 'underline',
+                  textDecorationColor: 'var(--line)',
+                  textUnderlineOffset: 2,
+                }}
+              >
+                {name}
+              </Link>
+            ) : (
+              <span
+                style={{ fontWeight: 700, fontSize: 13, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+              >
+                {name}
+              </span>
+            )}
             <span style={{ flexShrink: 0 }}>
               <GenderTag g={p.gender} />
             </span>
@@ -499,21 +538,46 @@ export function TableView({ proposals, cycleId }: ViewProps) {
             return (
               <tr key={p.id}>
                 <td>
-                  <div className="row" style={{ gap: 9 }}>
-                    <Avatar name={name} size={30} />
-                    <div>
-                      <div className="row" style={{ gap: 6 }}>
-                        <b style={{ color: 'var(--ink)' }}>{name}</b>
-                        <GenderTag g={p.gender} />
+                  {p.sevadar_id ? (
+                    <Link
+                      href={sevadarProfileHref(cycleId, p.sevadar_id)}
+                      className="row"
+                      style={{ gap: 9, color: 'inherit' }}
+                      title="Open sevadar profile"
+                    >
+                      <Avatar name={name} size={30} />
+                      <div>
+                        <div className="row" style={{ gap: 6 }}>
+                          <b style={{ color: 'var(--ink)', textDecoration: 'underline', textDecorationColor: 'var(--line)', textUnderlineOffset: 2 }}>
+                            {name}
+                          </b>
+                          <GenderTag g={p.gender} />
+                        </div>
+                        <div className="faint" style={{ fontSize: 11.5 }}>
+                          {p.since_year ? 'since ' + p.since_year : 'new'}
+                          {p.from_waitlist
+                            ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
+                            : ' · ' + p.attendance_12m + ' Sundays (12m)'}
+                        </div>
                       </div>
-                      <div className="faint" style={{ fontSize: 11.5 }}>
-                        {p.since_year ? 'since ' + p.since_year : 'new'}
-                        {p.from_waitlist
-                          ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
-                          : ' · ' + p.attendance_12m + ' Sundays (12m)'}
+                    </Link>
+                  ) : (
+                    <div className="row" style={{ gap: 9 }}>
+                      <Avatar name={name} size={30} />
+                      <div>
+                        <div className="row" style={{ gap: 6 }}>
+                          <b style={{ color: 'var(--ink)' }}>{name}</b>
+                          <GenderTag g={p.gender} />
+                        </div>
+                        <div className="faint" style={{ fontSize: 11.5 }}>
+                          {p.since_year ? 'since ' + p.since_year : 'new'}
+                          {p.from_waitlist
+                            ? (p.age ? ' · ' + p.age + ' yrs' : '') + (p.suburb ? ' · ' + p.suburb : '')
+                            : ' · ' + p.attendance_12m + ' Sundays (12m)'}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </td>
                 <td><SevaTenureCell p={p} /></td>
                 <td>{p.current_area?.area ?? <span className="faint">—</span>}</td>
@@ -633,14 +697,14 @@ export function SplitView({
             <div className="row" style={{ alignItems: 'stretch' }}>
               <div style={{ flex: 1, padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {cur.map((p) => (
-                  <MiniCard key={p.id} p={p} onOpen={onOpen} side="cur" />
+                  <MiniCard key={p.id} p={p} cycleId={cycleId} onOpen={onOpen} side="cur" />
                 ))}
                 {!cur.length && <div className="faint" style={{ fontSize: 12, padding: 8 }}>—</div>}
               </div>
               <div style={{ width: 1, background: 'var(--line)' }} />
               <div style={{ flex: 1, padding: 10, display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {next.map((p) => (
-                  <MiniCard key={p.id} p={p} onOpen={onOpen} side="new" />
+                  <MiniCard key={p.id} p={p} cycleId={cycleId} onOpen={onOpen} side="new" />
                 ))}
                 {!next.length && <div className="faint" style={{ fontSize: 12, padding: 8 }}>—</div>}
               </div>
@@ -652,7 +716,17 @@ export function SplitView({
   )
 }
 
-function MiniCard({ p, onOpen, side }: { p: RotationProposal; onOpen: (p: RotationProposal) => void; side: 'cur' | 'new' }) {
+function MiniCard({
+  p,
+  cycleId,
+  onOpen,
+  side,
+}: {
+  p: RotationProposal
+  cycleId: string
+  onOpen: (p: RotationProposal) => void
+  side: 'cur' | 'new'
+}) {
   const name = fullName(p.first_name, p.last_name)
   const show =
     side === 'new'
@@ -672,13 +746,43 @@ function MiniCard({ p, onOpen, side }: { p: RotationProposal; onOpen: (p: Rotati
         cursor: 'pointer',
       }}
     >
-      <Avatar name={name} size={26} />
-      <span
-        className="grow"
-        style={{ flex: 1, fontWeight: 600, fontSize: 12.5, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
-      >
-        {name}
-      </span>
+      {p.sevadar_id ? (
+        <Link href={sevadarProfileHref(cycleId, p.sevadar_id)} onClick={(e) => e.stopPropagation()} title="Open sevadar profile" style={{ flexShrink: 0 }}>
+          <Avatar name={name} size={26} />
+        </Link>
+      ) : (
+        <Avatar name={name} size={26} />
+      )}
+      {p.sevadar_id ? (
+        <Link
+          href={sevadarProfileHref(cycleId, p.sevadar_id)}
+          onClick={(e) => e.stopPropagation()}
+          title="Open sevadar profile"
+          className="grow"
+          style={{
+            flex: 1,
+            fontWeight: 600,
+            fontSize: 12.5,
+            color: 'var(--ink)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            minWidth: 0,
+            textDecoration: 'underline',
+            textDecorationColor: 'var(--line)',
+            textUnderlineOffset: 2,
+          }}
+        >
+          {name}
+        </Link>
+      ) : (
+        <span
+          className="grow"
+          style={{ flex: 1, fontWeight: 600, fontSize: 12.5, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+        >
+          {name}
+        </span>
+      )}
       {show && <Badge kind={M[p.action].cls}>{M[p.action].label}</Badge>}
     </div>
   )
