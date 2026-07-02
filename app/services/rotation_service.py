@@ -29,6 +29,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
 from app.models.sevadar import Sevadar
 from app.models.user import User
+from app.services.files import photo_url as _photo_url
 
 
 # ---------------------------------------------------------------------------
@@ -214,15 +215,17 @@ def resolve_area_names(db: Session, area_id: str | None) -> dict[str, str | None
 # ---------------------------------------------------------------------------
 
 
-def _fetch_member_basic(db: Session, member_id: str) -> tuple[str | None, str | None, str | None]:
-    """Return (first_name, last_name, gender) without ORM to avoid legacy title enum issues."""
+def _fetch_member_basic(
+    db: Session, member_id: str
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Return (first_name, last_name, gender, photo_url) without ORM to avoid legacy title enum issues."""
     row = db.execute(
-        text("SELECT first_name, last_name, gender FROM member WHERE id = :mid"),
+        text("SELECT first_name, last_name, gender, photo_file_id FROM member WHERE id = :mid"),
         {"mid": member_id},
     ).first()
     if row is None:
-        return None, None, None
-    return row[0], row[1], row[2]
+        return None, None, None, None
+    return row[0], row[1], row[2], _photo_url(row[3])
 
 
 # Seva continuity from the curated yearly registers (2016-2025) — the verified,
@@ -277,7 +280,7 @@ def compute_continuous_seva(stated_since: date | None = None) -> dict[str, Any]:
 
 def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[str, Any]:
     """Build the enriched dict for a single proposal (used in the board view)."""
-    first_name, last_name, gender_raw = _fetch_member_basic(db, proposal.member_id)
+    first_name, last_name, gender_raw, photo_url = _fetch_member_basic(db, proposal.member_id)
 
     # Sevadar for continuous start date
     sevadar = db.exec(
@@ -403,6 +406,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         "first_name": first_name,
         "last_name": last_name,
         "gender": gender_raw,
+        "photo_url": photo_url,
         "since_year": since_year,
         "current_area": current_area_names,
         "proposed_area": proposed_area_names,
