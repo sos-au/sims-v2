@@ -10,7 +10,9 @@ import * as React from 'react'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { inputStyle } from '@/components/primitives'
 import { useRotationCycles, useIntakeWaitlist } from '@/lib/rotation-api'
+import { useSevaAreaOptions } from '@/lib/areas-api'
 
 function errMsg(e: unknown, fallback: string) {
   return (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? fallback
@@ -33,19 +35,27 @@ export function AssignToRotationModal({
   onAssigned: () => void
 }) {
   const [cycleId, setCycleId] = React.useState('')
+  const [areaId, setAreaId] = React.useState('')
   const { data: cycles = [], isLoading } = useRotationCycles(open ? centreId : null)
   const openCycles = cycles.filter((c) => OPEN_STATUSES.has(c.status))
+  // Rotations are Satsang-category only today (matches the board's own area picker).
+  const areaOptions = useSevaAreaOptions('Satsang')
   const intake = useIntakeWaitlist()
+
+  const reset = () => {
+    setCycleId('')
+    setAreaId('')
+  }
 
   const onSubmit = () => {
     if (!cycleId || entryIds.length === 0 || intake.isPending) return
     intake.mutate(
-      { cycleId, waitlist_entry_ids: entryIds },
+      { cycleId, waitlist_entry_ids: entryIds, proposed_seva_area_id: areaId || undefined },
       {
         onSuccess: (r) => {
           toast.success(r.message)
           onOpenChange(false)
-          setCycleId('')
+          reset()
           onAssigned()
         },
         onError: (e) => toast.error(errMsg(e, 'Could not assign to that rotation')),
@@ -54,7 +64,7 @@ export function AssignToRotationModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) setCycleId('') }}>
+    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset() }}>
       <DialogContent showCloseButton={false} className="p-0 sm:max-w-[480px] overflow-hidden gap-0">
         <div className="card-pad" style={{ borderBottom: '1px solid var(--line)' }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -108,6 +118,22 @@ export function AssignToRotationModal({
                 </label>
               ))}
             </div>
+          )}
+
+          {cycleId && (
+            <label className="col" style={{ gap: 6, marginTop: 16 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)' }}>
+                Seva area <span className="faint" style={{ fontWeight: 400 }}>(optional — set per-person on the board later if left blank)</span>
+              </span>
+              <select style={inputStyle} value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                <option value="">Choose area…</option>
+                {areaOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
         </div>
 
