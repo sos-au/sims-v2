@@ -41,6 +41,7 @@ from app.models.rotation import (
     RotationProposalRead,
     RotationProposalUpdate,
 )
+from app.models.seva import SevaRole
 from app.models.seva_area import SevaArea
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.rotation_service import (
@@ -101,12 +102,13 @@ class WaitlistIntakeRequest(SQLModel):
     """Bring waitlist members into a cycle as NEW proposals. Provide explicit
     ``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue
     position. If both are given, the explicit ids win. ``proposed_seva_area_id``
-    optionally stamps every created proposal with a seva area up front, so the
-    planner doesn't have to set it one-by-one on the board afterwards."""
+    and ``proposed_role`` optionally stamp every created proposal up front, so the
+    planner doesn't have to set them one-by-one on the board afterwards."""
 
     count: Optional[int] = None
     waitlist_entry_ids: Optional[list[str]] = None
     proposed_seva_area_id: Optional[str] = None
+    proposed_role: Optional[SevaRole] = None
 
 
 # ---------------------------------------------------------------------------
@@ -427,6 +429,7 @@ def intake_waitlist(
                 waitlist_entry_id=e.id,
                 action=ProposalAction.NEW,
                 proposed_seva_area_id=body.proposed_seva_area_id,
+                proposed_role=body.proposed_role,
                 status=ProposalStatus.DRAFT,
                 created_by=current_user.id,
                 updated_by=current_user.id,
