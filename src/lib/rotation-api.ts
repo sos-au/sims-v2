@@ -293,6 +293,7 @@ export function useIntakeWaitlist() {
       count?: number
       waitlist_entry_ids?: string[]
       proposed_seva_area_id?: string
+      proposed_role?: string
     }) => {
       const { cycleId, ...body } = vars
       const { data } = await api.post<{ created: number; message: string }>(

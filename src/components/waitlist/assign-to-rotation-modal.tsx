@@ -19,6 +19,12 @@ function errMsg(e: unknown, fallback: string) {
 }
 
 const OPEN_STATUSES = new Set(['DRAFT', 'IN_REVIEW'])
+const ROLE_OPTIONS = [
+  { value: 'SEVADAR', label: 'Sevadar' },
+  { value: 'ASSISTANT_COORDINATOR', label: 'Second Incharge' },
+  { value: 'LEAD', label: 'Head Sevadar' },
+  { value: 'COORDINATOR', label: 'Coordinator' },
+]
 
 export function AssignToRotationModal({
   open,
@@ -36,6 +42,7 @@ export function AssignToRotationModal({
 }) {
   const [cycleId, setCycleId] = React.useState('')
   const [areaId, setAreaId] = React.useState('')
+  const [role, setRole] = React.useState('')
   const { data: cycles = [], isLoading } = useRotationCycles(open ? centreId : null)
   const openCycles = cycles.filter((c) => OPEN_STATUSES.has(c.status))
   // Rotations are Satsang-category only today (matches the board's own area picker).
@@ -45,12 +52,18 @@ export function AssignToRotationModal({
   const reset = () => {
     setCycleId('')
     setAreaId('')
+    setRole('')
   }
 
   const onSubmit = () => {
     if (!cycleId || entryIds.length === 0 || intake.isPending) return
     intake.mutate(
-      { cycleId, waitlist_entry_ids: entryIds, proposed_seva_area_id: areaId || undefined },
+      {
+        cycleId,
+        waitlist_entry_ids: entryIds,
+        proposed_seva_area_id: areaId || undefined,
+        proposed_role: role || undefined,
+      },
       {
         onSuccess: (r) => {
           toast.success(r.message)
@@ -121,19 +134,37 @@ export function AssignToRotationModal({
           )}
 
           {cycleId && (
-            <label className="col" style={{ gap: 6, marginTop: 16 }}>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)' }}>
-                Seva area <span className="faint" style={{ fontWeight: 400 }}>(optional — set per-person on the board later if left blank)</span>
-              </span>
-              <select style={inputStyle} value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-                <option value="">Choose area…</option>
-                {areaOptions.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16 }}>
+              <label className="col" style={{ gap: 6 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)' }}>
+                  Seva area <span className="faint" style={{ fontWeight: 400 }}>(optional)</span>
+                </span>
+                <select style={inputStyle} value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                  <option value="">Choose area…</option>
+                  {areaOptions.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="col" style={{ gap: 6 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)' }}>
+                  Role <span className="faint" style={{ fontWeight: 400 }}>(optional)</span>
+                </span>
+                <select style={inputStyle} value={role} onChange={(e) => setRole(e.target.value)}>
+                  <option value="">Choose role…</option>
+                  {ROLE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="faint" style={{ fontSize: 11.5, margin: 0, gridColumn: '1 / -1' }}>
+                Left blank, either can be set per-person on the board afterwards.
+              </p>
+            </div>
           )}
         </div>
 
