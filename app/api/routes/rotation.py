@@ -6,6 +6,7 @@ GET  /rotation/cycles/{cycle_id}                       — get a single cycle + 
 POST /rotation/cycles/{cycle_id}/generate-proposals    — auto-create KEEP proposals
 GET  /rotation/cycles/{cycle_id}/proposals             — enriched proposal board view
 PUT  /rotation/proposals/{proposal_id}                 — update a proposal (draft)
+DELETE /rotation/proposals/{proposal_id}               — remove a from-waitlist proposal
 POST /rotation/proposals/{proposal_id}/finalise        — toggle DRAFT/CONFIRMED
 POST /rotation/proposals/{proposal_id}/feedback        — upsert lead feedback
 POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle (all proposals must be CONFIRMED)
@@ -476,6 +477,41 @@ def update_proposal(
     db.commit()
     db.refresh(proposal)
     return RotationProposalRead.model_validate(proposal, from_attributes=True)
+
+
+@router.delete(
+    "/proposals/{proposal_id}",
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def delete_proposal(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, proposal_id: str
+) -> dict:
+    """Remove a from-waitlist NEW proposal — for when the planner brought someone in
+    by mistake, or decided against them before confirming. Hard delete (mirrors
+    delete_cycle); the underlying waitlist entry is untouched, so they remain WAITING
+    and can be reconsidered or brought in again later.
+
+    Only proposals with ``from_waitlist=True`` can be removed this way — an existing
+    sevadar's KEEP/ROTATE proposal represents someone already active, and should go
+    through the DISCONTINUE action instead (which keeps a record + reason), not a
+    silent delete.
+    """
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    assert_centre_access(access, _proposal_centre_id(db, proposal))
+    if not proposal.from_waitlist:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only from-waitlist proposals can be removed this way — use Discontinue instead.",
+        )
+    db.execute(
+        text("DELETE FROM rotation_lead_feedback WHERE rotation_proposal_id = :pid"),
+        {"pid": proposal_id},
+    )
+    db.execute(text("DELETE FROM rotation_proposal WHERE id = :pid"), {"pid": proposal_id})
+    db.commit()
+    return {"deleted": True}
 
 
 @router.post(
