@@ -233,7 +233,16 @@ interface ViewProps {
 export function Kanban({ proposals, cycleId, backHref, onOpen, onBringInWaitlist }: ViewProps) {
   const back = backHref ?? `/rotation/${cycleId}`
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, alignItems: 'start' }}>
+    <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 4 }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, minmax(280px, 1fr))',
+          gap: 14,
+          alignItems: 'start',
+          minWidth: 1120,
+        }}
+      >
       {ACTION_ORDER.map((a) => {
         const items = proposals.filter((p) => p.action === a)
         return (
@@ -294,6 +303,7 @@ export function Kanban({ proposals, cycleId, backHref, onOpen, onBringInWaitlist
           </div>
         )
       })}
+      </div>
     </div>
   )
 }
