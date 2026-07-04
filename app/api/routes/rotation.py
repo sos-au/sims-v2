@@ -8,6 +8,7 @@ GET  /rotation/cycles/{cycle_id}/proposals             — enriched proposal boa
 PUT  /rotation/proposals/{proposal_id}                 — update a proposal (draft)
 DELETE /rotation/proposals/{proposal_id}               — remove a from-waitlist proposal
 POST /rotation/proposals/{proposal_id}/finalise        — toggle DRAFT/CONFIRMED
+POST /rotation/cycles/{cycle_id}/finalise-all          — bulk-finalise every DRAFT proposal
 POST /rotation/proposals/{proposal_id}/feedback        — upsert lead feedback
 POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle (all proposals must be CONFIRMED)
 """
@@ -90,6 +91,11 @@ class CycleSummary(SQLModel):
 
 class GenerateProposalsResponse(SQLModel):
     created: int
+    message: str
+
+
+class FinaliseAllResponse(SQLModel):
+    finalised: int
     message: str
 
 
@@ -546,6 +552,39 @@ def finalise_proposal(
     db.commit()
     db.refresh(proposal)
     return RotationProposalRead.model_validate(proposal, from_attributes=True)
+
+
+@router.post(
+    "/cycles/{cycle_id}/finalise-all",
+    response_model=FinaliseAllResponse,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def finalise_all_proposals(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> FinaliseAllResponse:
+    """Bulk-finalise every DRAFT proposal in the cycle to CONFIRMED, so a
+    coordinator doesn't have to click each row's checkmark individually
+    before confirming the cycle."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    drafts = db.exec(
+        select(RotationProposal).where(
+            RotationProposal.rotation_cycle_id == cycle_id,
+            RotationProposal.status == ProposalStatus.DRAFT,
+        )
+    ).all()
+
+    now = datetime.utcnow()
+    for proposal in drafts:
+        proposal.status = ProposalStatus.CONFIRMED
+        proposal.confirmed_by = current_user.id
+        proposal.confirmed_at = now
+        proposal.updated_by = current_user.id
+        db.add(proposal)
+    db.commit()
+
+    return FinaliseAllResponse(finalised=len(drafts), message=f"Finalised {len(drafts)} proposal(s).")
 
 
 @router.post(
