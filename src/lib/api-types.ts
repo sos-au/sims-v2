@@ -71,6 +71,7 @@ export interface RotationProposal {
   current_seva_start_date: string | null
   action: RotationAction
   from_waitlist: boolean
+  waitlist_entry_id: string | null
   discontinuation_reason: string | null
   status: ProposalStatus
   confirmed_at: string | null

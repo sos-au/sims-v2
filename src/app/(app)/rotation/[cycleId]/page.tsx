@@ -19,6 +19,7 @@ import {
   useFinaliseAllProposals,
 } from '@/lib/rotation-api'
 import { useAreaNames, type AreaOption } from '@/lib/areas-api'
+import { useBulkRemoveWaitlist } from '@/lib/waitlist-api'
 import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
 import { Kanban, TableView, SplitView } from '@/components/rotation/board'
 import { FeedbackPanel } from '@/components/rotation/feedback-dialog'
@@ -40,6 +41,7 @@ export default function RotationBoardPage() {
   const areaNames = useAreaNames('Satsang')
   const confirmCycle = useConfirmCycle(cycleId)
   const finaliseAll = useFinaliseAllProposals(cycleId)
+  const removeAllocated = useBulkRemoveWaitlist()
   const deleteCycle = useDeleteCycle()
   const uploadFeedback = useUploadFeedback(cycleId)
   const router = useRouter()
@@ -217,6 +219,41 @@ export default function RotationBoardPage() {
     })
   }
 
+  // Waitlist entries behind this cycle's from-waitlist proposals, once the
+  // whole rotation is confirmed — the "safe to remove from the waitlist"
+  // set, since they've now actually been given seva. Proposal data doesn't
+  // change when we remove them, so `removedWaitlistIds` tracks what this
+  // session already removed so the button's count (and its own visibility)
+  // reflects reality instead of staying stuck at the original total.
+  const [removedWaitlistIds, setRemovedWaitlistIds] = React.useState<Set<string>>(new Set())
+  const allocatedWaitlistIds =
+    cycle?.status === 'CONFIRMED'
+      ? [
+          ...new Set(
+            proposals
+              .filter((p) => p.from_waitlist && p.waitlist_entry_id && p.action !== 'DISCONTINUE')
+              .map((p) => p.waitlist_entry_id as string),
+          ),
+        ].filter((id) => !removedWaitlistIds.has(id))
+      : []
+  const handleRemoveAllocated = () => {
+    if (allocatedWaitlistIds.length === 0 || removeAllocated.isPending) return
+    if (
+      !window.confirm(
+        `Remove ${allocatedWaitlistIds.length} ${allocatedWaitlistIds.length === 1 ? 'person' : 'people'} allocated seva in this rotation from the waitlist? They'll stay on record but drop off the active waitlist.`,
+      )
+    )
+      return
+    const ids = allocatedWaitlistIds
+    removeAllocated.mutate(ids, {
+      onSuccess: () => {
+        toast.success(`Removed ${ids.length} from the waitlist`)
+        setRemovedWaitlistIds((prev) => new Set([...prev, ...ids]))
+      },
+      onError: () => toast.error('Could not remove all entries'),
+    })
+  }
+
   const back = (
     <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
       <Link className="btn btn-ghost btn-sm" href="/rotation">
@@ -329,6 +366,19 @@ export default function RotationBoardPage() {
           >
             <Icon name="check" /> Confirm rotation
           </button>
+          {allocatedWaitlistIds.length > 0 && (
+            <button
+              className="btn btn-ghost"
+              disabled={removeAllocated.isPending}
+              onClick={handleRemoveAllocated}
+              title="Remove everyone allocated seva in this rotation from the active waitlist"
+            >
+              <Icon name="x" />{' '}
+              {removeAllocated.isPending
+                ? 'Removing…'
+                : `Remove allocated (${allocatedWaitlistIds.length})`}
+            </button>
+          )}
         </div>
       </div>
 
