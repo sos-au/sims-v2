@@ -1,17 +1,17 @@
 """Final-rotations export (xlsx) — the "Download final rotations" button.
 
-Three sheets, all colour-coded the same way as the centres' existing manual
-sheet (a green/yellow/red "Head and 2nd In-Charge" report):
+Colour-coded the same way as the centres' existing manual sheet (a
+green/yellow/red "Head and 2nd In-Charge" report):
 
-  1. "Heads & 2ICs"    — current Heads/2nd In-Charges (green), former ones
-                         rotating to a different area as a plain sevadar
-                         (yellow), and former ones whose seva ended (red).
-  2. "By Area"         — every area's final team: staying (white), rotated in
-                         from elsewhere (light blue), brand new (green),
-                         rotated out to elsewhere (yellow), seva ended (red,
-                         at the bottom).
-  3. "All Allocations" — one flat, alphabetical, searchable row per sevadar,
-                         same colour coding by action.
+  1. "Heads & 2ICs"     — current Heads/2nd In-Charges (green), former ones
+                          rotating to a different area as a plain sevadar
+                          (yellow), and former ones whose seva ended (red).
+  2. one sheet per area — that area's final team: staying (white), rotated in
+                          from elsewhere (light blue), brand new (green),
+                          rotated out to elsewhere (yellow), seva ended (red,
+                          at the bottom).
+  3. "All Allocations"  — one flat, alphabetical, searchable row per sevadar,
+                          same colour coding by action.
 
 openpyxl is imported lazily so the rotation module still imports if the
 dependency is somehow missing in an environment.
@@ -65,6 +65,23 @@ def _final_role(item: dict[str, Any]) -> str | None:
     return item.get("proposed_role") or item.get("role")
 
 
+_SHEET_NAME_BAD_CHARS = set(r'\/?*[]:')
+
+
+def _safe_sheet_name(name: str, used: set[str]) -> str:
+    """Excel sheet names: <=31 chars, no \\/?*[]:, unique, non-blank."""
+    cleaned = "".join(c for c in name if c not in _SHEET_NAME_BAD_CHARS).strip() or "Area"
+    base = cleaned[:31]
+    candidate = base
+    n = 2
+    while candidate in used:
+        suffix = f" ({n})"
+        candidate = base[: 31 - len(suffix)] + suffix
+        n += 1
+    used.add(candidate)
+    return candidate
+
+
 def build_final_rotation_workbook(cycle_name: str, items: list[dict[str, Any]]) -> BytesIO:
     """items: one dict per proposal, each with first_name/last_name/title/
     mobile/email, action, role (current), proposed_role, current_area/
@@ -74,7 +91,23 @@ def build_final_rotation_workbook(cycle_name: str, items: list[dict[str, Any]]) 
     wb = openpyxl.Workbook()
     _build_heads_sheet(wb.active, cycle_name, items)
     wb.active.title = "Heads & 2ICs"
-    _build_by_area_sheet(wb.create_sheet("By Area"), cycle_name, items)
+
+    # Every area name that appears anywhere (current or proposed side) — one
+    # sheet each, so a coordinator can be handed just their own tab.
+    areas = sorted(
+        {a for it in items for a in (area_label(it, "current"), area_label(it, "proposed")) if a}
+    )
+    used_names = {"Heads & 2ICs"}
+    for area in areas:
+        area_items = [
+            it for it in items
+            if area_label(it, "current") == area or area_label(it, "proposed") == area
+        ]
+        if not _area_has_rows(area, area_items):
+            continue
+        sheet_name = _safe_sheet_name(area, used_names)
+        _build_area_sheet(wb.create_sheet(sheet_name), cycle_name, area, area_items)
+
     _build_all_sheet(wb.create_sheet("All Allocations"), cycle_name, items)
 
     buf = BytesIO()
@@ -222,23 +255,43 @@ def _write_header_and_rows(ws, row, headers, st, section_title, fill_hex, groupe
     return row
 
 
-# ---------------- Sheet 2: By Area ----------------
+# ---------------- One sheet per area ----------------
 
 
-def _build_by_area_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None:
+def _area_buckets(area: str, items: list[dict[str, Any]]):
+    stay = [it for it in items if it["action"] == "KEEP" and area_label(it, "current") == area]
+    rotated_in = [
+        it for it in items
+        if it["action"] == "ROTATE" and area_label(it, "proposed") == area
+        and area_label(it, "current") != area
+    ]
+    new_here = [it for it in items if it["action"] == "NEW" and area_label(it, "proposed") == area]
+    rotated_out = [
+        it for it in items
+        if it["action"] == "ROTATE" and area_label(it, "current") == area
+        and area_label(it, "proposed") != area
+    ]
+    discontinued = [
+        it for it in items if it["action"] == "DISCONTINUE" and area_label(it, "current") == area
+    ]
+    return stay, rotated_in, new_here, rotated_out, discontinued
+
+
+def _area_has_rows(area: str, items: list[dict[str, Any]]) -> bool:
+    return any(bucket for bucket in _area_buckets(area, items))
+
+
+def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]]) -> None:
     st = _styles()
     headers = ["First Name", "Last Name", "Role", "Phone", "Email", "Note"]
     last_col = len(headers)
+    stay, rotated_in, new_here, rotated_out, discontinued = _area_buckets(area, items)
+    total = len(stay) + len(rotated_in) + len(new_here)
 
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last_col)
-    ws["A1"] = f"Final Team by Area — {cycle_name}"
+    ws["A1"] = f"{area} — {cycle_name}  ({total} on final team)"
     ws["A1"].font = st["title_font"]
     ws["A1"].alignment = st["left"]
-
-    # Every area name that appears anywhere (current or proposed side).
-    areas = sorted(
-        {a for it in items for a in (area_label(it, "current"), area_label(it, "proposed")) if a}
-    )
 
     def role_of(it):
         r = _final_role(it) or it.get("role")
@@ -254,58 +307,29 @@ def _build_by_area_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> No
         return it.get("first_name") or ""
 
     row = 3
-    for area in areas:
-        stay = [it for it in items if it["action"] == "KEEP" and area_label(it, "current") == area]
-        rotated_in = [
-            it for it in items
-            if it["action"] == "ROTATE" and area_label(it, "proposed") == area
-            and area_label(it, "current") != area
-        ]
-        new_here = [
-            it for it in items if it["action"] == "NEW" and area_label(it, "proposed") == area
-        ]
-        rotated_out = [
-            it for it in items
-            if it["action"] == "ROTATE" and area_label(it, "current") == area
-            and area_label(it, "proposed") != area
-        ]
-        discontinued = [
-            it for it in items
-            if it["action"] == "DISCONTINUE" and area_label(it, "current") == area
-        ]
+    _write_header(ws, row, headers, st)
+    row += 1
 
-        if not (stay or rotated_in or new_here or rotated_out or discontinued):
-            continue
-
-        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=last_col)
-        total = len(stay) + len(rotated_in) + len(new_here)
-        title_cell = ws.cell(row=row, column=1, value=f"{area}  ({total} on final team)")
-        title_cell.font = st["section_font"]
+    for it in sorted(stay, key=lambda it: (_ROLE_RANK.get(_final_role(it), 9), by_name(it))):
+        _write_row(ws, row, row_vals(it, ""), _WHITE, st)
         row += 1
-        _write_header(ws, row, headers, st)
+    for it in sorted(rotated_in, key=by_name):
+        frm = area_label(it, "current") or "waitlist"
+        _write_row(ws, row, row_vals(it, f"from {frm}"), _LIGHT_BLUE, st)
         row += 1
-
-        for it in sorted(stay, key=lambda it: (_ROLE_RANK.get(_final_role(it), 9), by_name(it))):
-            _write_row(ws, row, row_vals(it, ""), _WHITE, st)
-            row += 1
-        for it in sorted(rotated_in, key=by_name):
-            frm = area_label(it, "current") or "waitlist"
-            _write_row(ws, row, row_vals(it, f"from {frm}"), _LIGHT_BLUE, st)
-            row += 1
-        for it in sorted(new_here, key=by_name):
-            _write_row(ws, row, row_vals(it, "new"), _GREEN, st)
-            row += 1
-        for it in sorted(rotated_out, key=by_name):
-            to = area_label(it, "proposed") or "—"
-            _write_row(ws, row, row_vals(it, f"to {to}"), _YELLOW, st)
-            row += 1
-        for it in sorted(discontinued, key=by_name):
-            _write_row(ws, row, row_vals(it, "seva finished"), _RED, st)
-            row += 1
-        row += 2
+    for it in sorted(new_here, key=by_name):
+        _write_row(ws, row, row_vals(it, "new"), _GREEN, st)
+        row += 1
+    for it in sorted(rotated_out, key=by_name):
+        to = area_label(it, "proposed") or "—"
+        _write_row(ws, row, row_vals(it, f"to {to}"), _YELLOW, st)
+        row += 1
+    for it in sorted(discontinued, key=by_name):
+        _write_row(ws, row, row_vals(it, "seva finished"), _RED, st)
+        row += 1
 
     _set_widths(ws, [16, 18, 16, 16, 30, 16])
-    ws.freeze_panes = "A2"
+    ws.freeze_panes = "A4"
 
 
 # ---------------- Sheet 3: All Allocations ----------------
