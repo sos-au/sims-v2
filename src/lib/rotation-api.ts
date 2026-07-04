@@ -127,6 +127,36 @@ export function useFinaliseProposal(cycleId: string) {
   })
 }
 
+/**
+ * Remove a from-waitlist NEW proposal entirely (mistaken or reconsidered bring-in).
+ * Backend rejects this for anything that isn't from_waitlist=true — use the action
+ * dropdown (DISCONTINUE) for an existing sevadar instead. The waitlist entry itself
+ * is untouched; they stay WAITING and can be brought in again later.
+ */
+export function useRemoveProposal(cycleId: string) {
+  const qc = useQueryClient()
+  const key = rotationKeys.proposals(cycleId)
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/api/v1/rotation/proposals/${id}`)
+      return id
+    },
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: key })
+      const prev = qc.getQueryData<RotationProposal[]>(key)
+      qc.setQueryData<RotationProposal[]>(key, (old) => (old ?? []).filter((p) => p.id !== id))
+      return { prev }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(key, ctx.prev)
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: key })
+      qc.invalidateQueries({ queryKey: rotationKeys.cycle(cycleId) })
+    },
+  })
+}
+
 export interface FeedbackBody {
   member_id: string
   seva_area_id: string

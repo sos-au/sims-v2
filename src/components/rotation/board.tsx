@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, RatingDots, ACTION_META, ACTION_ORDER, fullName } from '@/components/primitives'
 import { fileUrl } from '@/lib/api'
-import { useFinaliseProposal, useUpdateProposal } from '@/lib/rotation-api'
+import { useFinaliseProposal, useRemoveProposal, useUpdateProposal } from '@/lib/rotation-api'
 import { useSevaAreaOptions } from '@/lib/areas-api'
 import type { RotationAction, RotationProposal } from '@/lib/api-types'
 
@@ -311,6 +311,7 @@ function KanbanCard({
 }) {
   const [menu, setMenu] = React.useState(false)
   const update = useUpdateProposal(cycleId)
+  const remove = useRemoveProposal(cycleId)
   const name = fullName(p.first_name, p.last_name)
   const finalised = p.status === 'CONFIRMED'
   const fb = p.feedback
@@ -318,6 +319,13 @@ function KanbanCard({
   const move = (a: RotationAction) => {
     update.mutate({ id: p.id, body: { action: a } })
     setMenu(false)
+  }
+
+  const removeFromRotation = () => {
+    setMenu(false)
+    if (window.confirm(`Remove ${name} from this rotation? They'll stay on the waitlist and can be brought in again later.`)) {
+      remove.mutate(p.id)
+    }
   }
 
   return (
@@ -428,6 +436,19 @@ function KanbanCard({
                   )}
                 </button>
               ))}
+              {p.from_waitlist && (
+                <>
+                  <div style={{ height: 1, background: 'var(--line-soft)', margin: '4px 2px' }} />
+                  <button
+                    className="nav-item"
+                    style={{ color: 'var(--discont)', padding: '7px 8px', fontSize: 13 }}
+                    onClick={removeFromRotation}
+                  >
+                    <Icon name="x" style={{ width: 14, height: 14 }} />
+                    Remove from rotation
+                  </button>
+                </>
+              )}
             </div>
           </>
         )}
@@ -515,6 +536,7 @@ function KanbanCard({
 export function TableView({ proposals, cycleId, backHref }: ViewProps) {
   const back = backHref ?? `/rotation/${cycleId}`
   const finalise = useFinaliseProposal(cycleId)
+  const remove = useRemoveProposal(cycleId)
   const [sevaSort, setSevaSort] = React.useState<'none' | 'desc' | 'asc'>('none')
   const byName = (a: RotationProposal, b: RotationProposal) =>
     fullName(a.first_name, a.last_name).localeCompare(fullName(b.first_name, b.last_name))
@@ -555,12 +577,18 @@ export function TableView({ proposals, cycleId, backHref }: ViewProps) {
             <th>Lead feedback</th>
             <th>Continue?</th>
             <th style={{ textAlign: 'center' }}>Final</th>
+            <th style={{ width: 36 }}></th>
           </tr>
         </thead>
         <tbody>
           {rows.map((p) => {
             const name = fullName(p.first_name, p.last_name)
             const fb = p.feedback
+            const removeFromRotation = () => {
+              if (window.confirm(`Remove ${name} from this rotation? They'll stay on the waitlist and can be brought in again later.`)) {
+                remove.mutate(p.id)
+              }
+            }
             const finalised = p.status === 'CONFIRMED'
             return (
               <tr key={p.id}>
@@ -673,6 +701,21 @@ export function TableView({ proposals, cycleId, backHref }: ViewProps) {
                       <Icon name="checkCircle" style={{ width: 20, height: 20 }} />
                     </span>
                   </button>
+                </td>
+                <td style={{ textAlign: 'center' }}>
+                  {p.from_waitlist && (
+                    <button
+                      className="icon-btn"
+                      title="Remove from rotation"
+                      style={{ width: 26, height: 26, color: 'var(--discont)' }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        removeFromRotation()
+                      }}
+                    >
+                      <Icon name="x" style={{ width: 14, height: 14 }} />
+                    </button>
+                  )}
                 </td>
               </tr>
             )
