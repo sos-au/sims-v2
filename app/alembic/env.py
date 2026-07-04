@@ -23,6 +23,7 @@ from app.models.centre import Centre  # noqa: F401
 from app.models.file import File  # noqa: F401
 from app.models.member import Member, MemberAddress  # noqa: F401
 from app.models.rotation import RotationCycle, RotationLeadFeedback, RotationProposal  # noqa: F401
+from app.models.sangat_attendance import SangatAttendance  # noqa: F401
 from app.models.seva import Seva  # noqa: F401
 from app.models.seva_area import Event, EventType, SevaArea  # noqa: F401
 from app.models.sevadar import Sevadar  # noqa: F401

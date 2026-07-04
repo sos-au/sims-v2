@@ -58,6 +58,9 @@ PERMISSIONS: dict[str, str] = {
     "waitlist.read": "View waitlists",
     "waitlist.write": "Manage waitlist entries and contact attempts",
     "waitlist.delete": "Delete waitlist entries",
+    "sangat_attendance.read": "View sangat attendance",
+    "sangat_attendance.write": "Record and edit sangat attendance",
+    "sangat_attendance.delete": "Delete sangat attendance records",
     "user.read": "View users",
     "user.write": "Create and edit users",
     "user.delete": "Deactivate or delete users",
@@ -68,7 +71,16 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 READ_PERMISSIONS: frozenset[str] = frozenset(p for p in PERMISSIONS if p.endswith(".read"))
 
 # Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
-_CENTRE_ADMIN_MODULES = {"centre", "member", "sevadar", "attendance", "rotation", "waitlist", "user"}
+_CENTRE_ADMIN_MODULES = {
+    "centre",
+    "member",
+    "sevadar",
+    "attendance",
+    "rotation",
+    "waitlist",
+    "user",
+    "sangat_attendance",
+}
 
 
 def permission_module(code: str) -> str:
@@ -93,6 +105,8 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "rotation.write",
         "waitlist.read",
         "waitlist.write",
+        "sangat_attendance.read",
+        "sangat_attendance.write",
     }
 )
 

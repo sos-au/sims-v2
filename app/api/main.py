@@ -8,6 +8,7 @@ from app.api.routes import (
     files,
     members,
     rotation,
+    sangat_attendance,
     seva,
     seva_areas,
     sevadars,
@@ -31,3 +32,4 @@ api_router.include_router(waitlist.router)
 api_router.include_router(rotation.router)
 api_router.include_router(suburbs.router)
 api_router.include_router(files.router)
+api_router.include_router(sangat_attendance.router)
