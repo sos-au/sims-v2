@@ -262,6 +262,13 @@ export interface FamilyItem {
   members: FamilyMemberRef[]
 }
 
+/** Signals that a waitlist entry already has a rotation proposal somewhere. */
+export interface WaitlistAllocation {
+  cycle_id: string
+  cycle_name: string
+  cycle_status: string
+}
+
 export interface WaitlistEntry {
   id: string
   member_id: string
@@ -283,6 +290,7 @@ export interface WaitlistEntry {
   assigned_caller: string | null
   assigned_caller_id: string | null
   contact_count: number
+  allocation: WaitlistAllocation | null
 }
 
 export interface WaitlistListResponse {
@@ -338,6 +346,7 @@ export interface WaitlistDetail {
   sevadar_id: string | null
   assigned_caller: Caller | null
   contact_attempts: ContactAttempt[]
+  allocation: WaitlistAllocation | null
 }
 
 /** Body for POST /waitlist/{id}/contact-attempts. */

@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { FilterSelect } from '@/components/filter-select'
-import { Avatar, GenderTag, fullName, inputStyle } from '@/components/primitives'
+import { Avatar, Badge, GenderTag, fullName, inputStyle } from '@/components/primitives'
 import { fileUrl } from '@/lib/api'
 import { useWaitlist } from '@/lib/people-api'
 import { useIntakeWaitlist } from '@/lib/rotation-api'
@@ -216,6 +216,13 @@ export function WaitlistIntakeModal({
                     </span>
                     <GenderTag g={w.gender} />
                     {w.suburb && <span className="faint" style={{ fontSize: 12 }}>{w.suburb}</span>}
+                    {w.allocation && (
+                      <Badge kind="indigo" style={{ fontSize: 10 }}>
+                        <span title={`${w.allocation.cycle_status} · ${w.allocation.cycle_name}`}>
+                          Already in {w.allocation.cycle_name}
+                        </span>
+                      </Badge>
+                    )}
                   </label>
                 )
               })

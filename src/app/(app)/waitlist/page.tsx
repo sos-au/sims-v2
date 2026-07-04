@@ -330,6 +330,13 @@ export default function WaitlistPage() {
                         <div className="row" style={{ gap: 6 }}>
                           <b style={{ color: 'var(--ink)' }}>{name}</b>
                           <GenderTag g={w.gender} />
+                          {w.allocation && (
+                            <Badge kind="indigo" style={{ fontSize: 10.5 }}>
+                              <span title={`${w.allocation.cycle_status} · ${w.allocation.cycle_name}`}>
+                                Already in {w.allocation.cycle_name}
+                              </span>
+                            </Badge>
+                          )}
                         </div>
                         <div className="faint" style={{ fontSize: 11.5 }}>
                           {w.original_waitlisted_at
@@ -419,6 +426,7 @@ export default function WaitlistPage() {
         onOpenChange={setAssignRotationOpen}
         centreId={centreId}
         entryIds={[...selected]}
+        knownEntries={list.filter((w) => selected.has(w.id))}
         onAssigned={() => setSelected(new Set())}
       />
     </div>

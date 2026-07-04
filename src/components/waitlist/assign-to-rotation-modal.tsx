@@ -10,9 +10,10 @@ import * as React from 'react'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { inputStyle } from '@/components/primitives'
+import { fullName, inputStyle } from '@/components/primitives'
 import { useRotationCycles, useIntakeWaitlist } from '@/lib/rotation-api'
 import { useSevaAreaOptions } from '@/lib/areas-api'
+import type { WaitlistEntry } from '@/lib/api-types'
 
 function errMsg(e: unknown, fallback: string) {
   return (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? fallback
@@ -31,12 +32,18 @@ export function AssignToRotationModal({
   onOpenChange,
   centreId,
   entryIds,
+  knownEntries,
   onAssigned,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   centreId: string | null
+  /** All selected entry ids — the submission source of truth (may span pages). */
   entryIds: string[]
+  /** Whichever selected entries happen to be loaded right now (e.g. current page) —
+   * used only to enrich the already-allocated warning below; submission always uses
+   * the full `entryIds`, so a selection made on another page is never dropped. */
+  knownEntries: WaitlistEntry[]
   /** Called after a successful assignment (e.g. to clear the caller page's selection). */
   onAssigned: () => void
 }) {
@@ -48,6 +55,9 @@ export function AssignToRotationModal({
   // Rotations are Satsang-category only today (matches the board's own area picker).
   const areaOptions = useSevaAreaOptions('Satsang')
   const intake = useIntakeWaitlist()
+
+  const idSet = new Set(entryIds)
+  const alreadyAllocated = knownEntries.filter((e) => idSet.has(e.id) && e.allocation)
 
   const reset = () => {
     setCycleId('')
@@ -94,6 +104,29 @@ export function AssignToRotationModal({
         </div>
 
         <div className="card-pad" style={{ maxHeight: '55vh', overflowY: 'auto' }}>
+          {alreadyAllocated.length > 0 && (
+            <div
+              className="row"
+              style={{
+                gap: 8,
+                padding: '10px 12px',
+                marginBottom: 14,
+                borderRadius: 9,
+                background: 'oklch(0.97 0.05 85)',
+                border: '1px solid oklch(0.8 0.12 75)',
+                alignItems: 'flex-start',
+              }}
+            >
+              <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0, marginTop: 2, color: 'oklch(0.55 0.15 60)' }} />
+              <div style={{ fontSize: 12.5, color: 'var(--ink)' }}>
+                <b>{alreadyAllocated.length}</b> {alreadyAllocated.length === 1 ? 'is' : 'are'} already in a rotation:{' '}
+                {alreadyAllocated
+                  .map((e) => `${fullName(e.first_name, e.last_name)} (${e.allocation?.cycle_name})`)
+                  .join(', ')}
+                . Assigning again will add another proposal for them in the cycle you pick below.
+              </div>
+            </div>
+          )}
           {isLoading ? (
             <p className="faint" style={{ fontSize: 13, margin: 0 }}>Loading rotations…</p>
           ) : openCycles.length === 0 ? (
