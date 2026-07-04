@@ -9,6 +9,7 @@ PUT  /rotation/proposals/{proposal_id}                 — update a proposal (dr
 DELETE /rotation/proposals/{proposal_id}               — remove a from-waitlist proposal
 POST /rotation/proposals/{proposal_id}/finalise        — toggle DRAFT/CONFIRMED
 POST /rotation/cycles/{cycle_id}/finalise-all          — bulk-finalise every DRAFT proposal
+GET  /rotation/cycles/{cycle_id}/final-rotations       — download final-rotations xlsx
 POST /rotation/proposals/{proposal_id}/feedback        — upsert lead feedback
 POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle (all proposals must be CONFIRMED)
 """
@@ -46,6 +47,7 @@ from app.models.rotation import (
 from app.models.seva import SevaRole
 from app.models.seva_area import SevaArea
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
+from app.services.final_rotation_sheet import build_final_rotation_workbook
 from app.services.rotation_service import (
     build_cycle_summary,
     build_proposal_board_item,
@@ -584,7 +586,9 @@ def finalise_all_proposals(
         db.add(proposal)
     db.commit()
 
-    return FinaliseAllResponse(finalised=len(drafts), message=f"Finalised {len(drafts)} proposal(s).")
+    return FinaliseAllResponse(
+        finalised=len(drafts), message=f"Finalised {len(drafts)} proposal(s).",
+    )
 
 
 @router.post(
@@ -677,6 +681,49 @@ def download_feedback_form(
     buf = build_feedback_workbook(rows, area_name)
     safe = "".join(c if c.isalnum() else "_" for c in area_name)[:40] or "feedback"
     fname = f"feedback_{safe}_{cycle.cycle_year}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get(
+    "/cycles/{cycle_id}/final-rotations",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def download_final_rotations(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> StreamingResponse:
+    """Download the colour-coded "final rotations" workbook: Heads & 2ICs,
+    a per-area team breakdown, and a flat searchable master list."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    proposals = db.exec(
+        select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    ).all()
+
+    member_ids = [p.member_id for p in proposals]
+    member_rows: dict[str, dict] = {}
+    if member_ids:
+        placeholders = ", ".join(f":m{i}" for i in range(len(member_ids)))
+        rows = db.execute(
+            text(f"SELECT id, title, mobile, email FROM member WHERE id IN ({placeholders})"),
+            {f"m{i}": mid for i, mid in enumerate(member_ids)},
+        ).all()
+        member_rows = {str(r[0]): {"title": r[1], "mobile": r[2], "email": r[3]} for r in rows}
+
+    items = []
+    for p in proposals:
+        if p.action.value not in ("KEEP", "ROTATE", "NEW", "DISCONTINUE"):
+            continue
+        item = build_proposal_board_item(db, p)
+        item.update(member_rows.get(p.member_id, {}))
+        items.append(item)
+
+    buf = build_final_rotation_workbook(cycle.name, items)
+    fname = f"final_rotations_{cycle.cycle_year}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
