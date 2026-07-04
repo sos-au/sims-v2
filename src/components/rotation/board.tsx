@@ -558,7 +558,12 @@ export function TableView({ proposals, cycleId, backHref }: ViewProps) {
   // Waitlist/"New" arrivals always sort after the existing team — e.g. filtering
   // Cleaning + New shows Cleaning's sevadars first, then every new arrival below,
   // instead of interleaving them by role/name.
-  const rows = [...proposals].sort((a, b) => {
+  //
+  // Row ORDER is frozen once computed and only recomputed when the filtered set
+  // of ids changes or sevaSort is toggled — not on every edit. Otherwise picking
+  // a role for someone re-ranks them by that role instantly and the row jumps
+  // to a new position mid-click, which is disorienting while allocating a list.
+  const sortedNow = [...proposals].sort((a, b) => {
     const aNew = a.action === 'NEW' ? 1 : 0
     const bNew = b.action === 'NEW' ? 1 : 0
     if (aNew !== bNew) return aNew - bNew
@@ -572,6 +577,16 @@ export function TableView({ proposals, cycleId, backHref }: ViewProps) {
     }
     return roleRank(a) - roleRank(b) || byName(a, b)
   })
+  const cacheKey = proposals.map((p) => p.id).sort().join(',') + '|' + sevaSort
+  const [frozenOrder, setFrozenOrder] = React.useState<{ key: string; ids: string[] } | null>(null)
+  // Adjusting state during render (React-sanctioned pattern): recompute the
+  // frozen order only when the cache key actually changes, not on every edit.
+  if (!frozenOrder || frozenOrder.key !== cacheKey) {
+    setFrozenOrder({ key: cacheKey, ids: sortedNow.map((p) => p.id) })
+  }
+  const orderedIds = frozenOrder && frozenOrder.key === cacheKey ? frozenOrder.ids : sortedNow.map((p) => p.id)
+  const byId = new Map(proposals.map((p) => [p.id, p]))
+  const rows = orderedIds.map((id) => byId.get(id)).filter((p): p is RotationProposal => !!p)
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>

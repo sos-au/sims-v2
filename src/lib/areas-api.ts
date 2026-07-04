@@ -22,6 +22,10 @@ export function useSevaAreaTree(category = 'Satsang') {
   })
 }
 
+// Dropped from the filter chip row entirely (not from the data — people in
+// these areas still show up under "All areas").
+const HIDDEN_AREAS = new Set(['Kitchen/Tea', 'Hall Set Up'])
+
 /**
  * Depth-1 area names under the category root (e.g. "Audio Visual(AV)"), except
  * "Ushering/Crowd Control" which expands into its real sub-areas (Outside
@@ -32,7 +36,7 @@ export function useSevaAreaTree(category = 'Satsang') {
 export function useAreaNames(category = 'Satsang'): string[] {
   const { data } = useSevaAreaTree(category)
   const root = data?.[0]
-  const areas = root?.children ?? []
+  const areas = (root?.children ?? []).filter((a) => !HIDDEN_AREAS.has(a.name))
   return areas.flatMap((a) =>
     a.name === 'Ushering/Crowd Control'
       ? a.children.filter((c) => c.name !== 'Ushering').map((c) => c.name)
