@@ -113,39 +113,61 @@ export default function RotationBoardPage() {
     })
   }
 
-  const view = React.useMemo(
-    () =>
-      proposals.filter((p) => {
-        // Chips are usually a parent area name ("Parking"), but Ushering/Crowd
-        // Control splits into its sub-areas ("Inside Ushering" etc.) — match
-        // whichever level the chip refers to.
-        const inArea =
-          area === 'All areas' ||
-          p.proposed_area?.area === area ||
-          p.proposed_area?.sub_area === area ||
-          p.current_area?.area === area ||
-          p.current_area?.sub_area === area
-        // "New (from waitlist)" alone (no area picked) narrows down to just the
-        // waitlist arrivals; combined with a specific area it ADDS them on top —
-        // e.g. "Cleaning" + "New" shows Cleaning's sevadars plus every waitlist
-        // arrival, not the (usually empty) intersection of the two. "New ·
-        // unallocated" behaves the same way, then narrows further to arrivals
-        // with no proposed area yet.
-        const included = newOnly || unallocatedOnly
-          ? area === 'All areas'
-            ? p.action === 'NEW'
-            : inArea || p.action === 'NEW'
-          : inArea
-        if (!included) return false
-        if (unallocatedOnly && p.proposed_seva_area_id) return false
-        if (leadersOnly) {
-          const role = p.proposed_role ?? p.role // effective role for the proposed team
-          return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR'
-        }
-        return true
-      }),
-    [proposals, area, leadersOnly, newOnly, unallocatedOnly],
-  )
+  // Matches the filter chips/toggles against the CURRENT field values — used
+  // to (re)derive the frozen view below, not read directly for rendering.
+  const freshView = proposals.filter((p) => {
+    // Chips are usually a parent area name ("Parking"), but Ushering/Crowd
+    // Control splits into its sub-areas ("Inside Ushering" etc.) — match
+    // whichever level the chip refers to.
+    const inArea =
+      area === 'All areas' ||
+      p.proposed_area?.area === area ||
+      p.proposed_area?.sub_area === area ||
+      p.current_area?.area === area ||
+      p.current_area?.sub_area === area
+    // "New (from waitlist)" alone (no area picked) narrows down to just the
+    // waitlist arrivals; combined with a specific area it ADDS them on top —
+    // e.g. "Cleaning" + "New" shows Cleaning's sevadars plus every waitlist
+    // arrival, not the (usually empty) intersection of the two. "New ·
+    // unallocated" behaves the same way, then narrows further to arrivals
+    // with no proposed area yet.
+    const included = newOnly || unallocatedOnly
+      ? area === 'All areas'
+        ? p.action === 'NEW'
+        : inArea || p.action === 'NEW'
+      : inArea
+    if (!included) return false
+    if (unallocatedOnly && p.proposed_seva_area_id) return false
+    if (leadersOnly) {
+      const role = p.proposed_role ?? p.role // effective role for the proposed team
+      return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR'
+    }
+    return true
+  })
+  // The visible SET is frozen the same way TableView freezes row order: once
+  // shown under "New · unallocated", assigning that person an area shouldn't
+  // make their row vanish mid-click — they should stay until the filters are
+  // (re)applied on refresh, not disappear the instant the edit lands.
+  const filterKey =
+    proposals
+      .map((p) => p.id)
+      .sort()
+      .join(',') +
+    '|' +
+    area +
+    '|' +
+    leadersOnly +
+    '|' +
+    newOnly +
+    '|' +
+    unallocatedOnly
+  const [frozenView, setFrozenView] = React.useState<{ key: string; ids: string[] } | null>(null)
+  if (!frozenView || frozenView.key !== filterKey) {
+    setFrozenView({ key: filterKey, ids: freshView.map((p) => p.id) })
+  }
+  const proposalById = new Map(proposals.map((p) => [p.id, p]))
+  const viewIds = frozenView && frozenView.key === filterKey ? frozenView.ids : freshView.map((p) => p.id)
+  const view = viewIds.map((id) => proposalById.get(id)).filter((p): p is RotationProposal => !!p)
 
   const finalised = proposals.filter((p) => p.status === 'CONFIRMED').length
   const total = proposals.length
