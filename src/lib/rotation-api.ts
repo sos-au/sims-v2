@@ -241,6 +241,30 @@ export async function downloadFeedbackForm(
 }
 
 /**
+ * Download the colour-coded "final rotations" workbook for a cycle: Heads &
+ * 2ICs, a per-area team breakdown, and a flat searchable master list.
+ */
+export async function downloadFinalRotations(cycleId: string, fallbackName?: string): Promise<void> {
+  const res = await api.get(`/api/v1/rotation/cycles/${cycleId}/final-rotations`, {
+    responseType: 'blob',
+  })
+  const cd: string = res.headers['content-disposition'] ?? ''
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)
+  const filename =
+    (match && decodeURIComponent(match[1])) ||
+    `final_rotations_${(fallbackName ?? 'cycle').replace(/[^a-z0-9]+/gi, '_')}_${new Date().getFullYear()}.xlsx`
+
+  const url = window.URL.createObjectURL(res.data as Blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+/**
  * Upload a filled lead-feedback Excel form (multipart, field `file`). On success
  * invalidates the cycle's proposals so imported feedback shows on the board.
  */

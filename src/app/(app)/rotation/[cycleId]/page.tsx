@@ -17,6 +17,7 @@ import {
   useDeleteCycle,
   useUploadFeedback,
   useFinaliseAllProposals,
+  downloadFinalRotations,
 } from '@/lib/rotation-api'
 import { useAreaNames, type AreaOption } from '@/lib/areas-api'
 import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
@@ -201,6 +202,19 @@ export default function RotationBoardPage() {
     })
   }
 
+  const [downloadingFinal, setDownloadingFinal] = React.useState(false)
+  const handleDownloadFinal = async () => {
+    setDownloadingFinal(true)
+    try {
+      await downloadFinalRotations(cycleId, cycle?.name)
+      toast.success('Downloaded final rotations')
+    } catch {
+      toast.error('Could not download final rotations')
+    } finally {
+      setDownloadingFinal(false)
+    }
+  }
+
   const draftCount = total - finalised
   const handleFinaliseAll = () => {
     if (!window.confirm(`Finalise all ${draftCount} remaining proposal(s)? This can't be bulk-undone.`)) return
@@ -287,6 +301,9 @@ export default function RotationBoardPage() {
           </button>
           <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
             <Icon name="download" /> Feedback forms
+          </button>
+          <button className="btn btn-ghost" disabled={downloadingFinal} onClick={handleDownloadFinal}>
+            <Icon name="download" /> {downloadingFinal ? 'Downloading…' : 'Download final rotations'}
           </button>
           {cycle.status !== 'CONFIRMED' && cycle.status !== 'COMPLETE' && (
             <button className="btn btn-ghost" onClick={() => setWaitlistOpen(true)}>
