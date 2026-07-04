@@ -242,17 +242,25 @@ export async function downloadFeedbackForm(
 
 /**
  * Download the colour-coded "final rotations" workbook for a cycle: Heads &
- * 2ICs, a per-area team breakdown, and a flat searchable master list.
+ * 2ICs, one sheet per area, and a flat searchable master list. Pass `area`
+ * (the area's display name, e.g. "Cleaning") to instead get a single-sheet
+ * xlsx for just that one area — for sending straight to its coordinator.
  */
-export async function downloadFinalRotations(cycleId: string, fallbackName?: string): Promise<void> {
+export async function downloadFinalRotations(
+  cycleId: string,
+  area?: string,
+  fallbackName?: string,
+): Promise<void> {
   const res = await api.get(`/api/v1/rotation/cycles/${cycleId}/final-rotations`, {
+    params: area ? { area } : undefined,
     responseType: 'blob',
   })
   const cd: string = res.headers['content-disposition'] ?? ''
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)
+  const prefix = area ? 'final_rotation' : 'final_rotations'
   const filename =
     (match && decodeURIComponent(match[1])) ||
-    `final_rotations_${(fallbackName ?? 'cycle').replace(/[^a-z0-9]+/gi, '_')}_${new Date().getFullYear()}.xlsx`
+    `${prefix}_${(fallbackName ?? area ?? 'cycle').replace(/[^a-z0-9]+/gi, '_')}_${new Date().getFullYear()}.xlsx`
 
   const url = window.URL.createObjectURL(res.data as Blob)
   const a = document.createElement('a')

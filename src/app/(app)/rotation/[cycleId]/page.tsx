@@ -17,13 +17,13 @@ import {
   useDeleteCycle,
   useUploadFeedback,
   useFinaliseAllProposals,
-  downloadFinalRotations,
 } from '@/lib/rotation-api'
-import { useAreaNames, type AreaOption } from '@/lib/areas-api'
+import { useAreaNames, useAllAreaNames, type AreaOption } from '@/lib/areas-api'
 import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
 import { Kanban, TableView, SplitView } from '@/components/rotation/board'
 import { FeedbackPanel } from '@/components/rotation/feedback-dialog'
 import { GenerateModal } from '@/components/rotation/generate-modal'
+import { FinalRotationsModal } from '@/components/rotation/final-rotations-modal'
 import { WaitlistIntakeModal } from '@/components/rotation/waitlist-intake-modal'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { toast } from 'sonner'
@@ -38,6 +38,7 @@ export default function RotationBoardPage() {
   const { data: cycle, isLoading: cycleLoading } = useRotationCycle(cycleId)
   const { data: proposals = [], isLoading: propsLoading } = useProposals(cycleId)
   const areaNames = useAreaNames('Satsang')
+  const allAreaNames = useAllAreaNames('Satsang')
   const confirmCycle = useConfirmCycle(cycleId)
   const finaliseAll = useFinaliseAllProposals(cycleId)
   const deleteCycle = useDeleteCycle()
@@ -59,6 +60,7 @@ export default function RotationBoardPage() {
   const [unallocatedOnly, setUnallocatedOnly] = React.useState(() => searchParams.get('unallocated') === '1')
   const [openId, setOpenId] = React.useState<string | null>(null)
   const [genOpen, setGenOpen] = React.useState(false)
+  const [finalRotationsOpen, setFinalRotationsOpen] = React.useState(false)
   const [waitlistOpen, setWaitlistOpen] = React.useState(false)
 
   const areas = ['All areas', ...areaNames]
@@ -202,19 +204,6 @@ export default function RotationBoardPage() {
     })
   }
 
-  const [downloadingFinal, setDownloadingFinal] = React.useState(false)
-  const handleDownloadFinal = async () => {
-    setDownloadingFinal(true)
-    try {
-      await downloadFinalRotations(cycleId, cycle?.name)
-      toast.success('Downloaded final rotations')
-    } catch {
-      toast.error('Could not download final rotations')
-    } finally {
-      setDownloadingFinal(false)
-    }
-  }
-
   const draftCount = total - finalised
   const handleFinaliseAll = () => {
     if (!window.confirm(`Finalise all ${draftCount} remaining proposal(s)? This can't be bulk-undone.`)) return
@@ -302,8 +291,8 @@ export default function RotationBoardPage() {
           <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
             <Icon name="download" /> Feedback forms
           </button>
-          <button className="btn btn-ghost" disabled={downloadingFinal} onClick={handleDownloadFinal}>
-            <Icon name="download" /> {downloadingFinal ? 'Downloading…' : 'Download final rotations'}
+          <button className="btn btn-ghost" onClick={() => setFinalRotationsOpen(true)}>
+            <Icon name="download" /> Download final rotations
           </button>
           {cycle.status !== 'CONFIRMED' && cycle.status !== 'COMPLETE' && (
             <button className="btn btn-ghost" onClick={() => setWaitlistOpen(true)}>
@@ -448,6 +437,13 @@ export default function RotationBoardPage() {
       </Dialog>
 
       <GenerateModal open={genOpen} onOpenChange={setGenOpen} cycleId={cycleId} areas={formAreas} />
+      <FinalRotationsModal
+        open={finalRotationsOpen}
+        onOpenChange={setFinalRotationsOpen}
+        cycleId={cycleId}
+        cycleName={cycle?.name}
+        areaNames={allAreaNames}
+      />
       <WaitlistIntakeModal
         open={waitlistOpen}
         onOpenChange={setWaitlistOpen}
