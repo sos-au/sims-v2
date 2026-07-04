@@ -325,25 +325,36 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
     def by_name(it):
         return it.get("first_name") or ""
 
+    def is_lead(it):
+        return (_final_role(it) or it.get("role")) in _LEAD_ROLES
+
+    # Heads/2nd In-Charges always sort to the top — even if they're rotating
+    # in from a different area — while keeping each row's own colour (stay/
+    # rotated-in/new/rotated-out). Category order is the tie-break beneath
+    # that, then name. Seva-finished (red) stays its own block at the very
+    # bottom regardless, but is head-sorted within itself too.
+    def rotated_in_note(it):
+        return f"from {area_label(it, 'current') or 'waitlist'}"
+
+    def rotated_out_note(it):
+        return f"to {area_label(it, 'proposed') or '—'}"
+
+    active = (
+        [(it, "", _WHITE, 0) for it in stay]
+        + [(it, rotated_in_note(it), _LIGHT_BLUE, 1) for it in rotated_in]
+        + [(it, "new", _GREEN, 2) for it in new_here]
+        + [(it, rotated_out_note(it), _YELLOW, 3) for it in rotated_out]
+    )
+    active.sort(key=lambda t: (0 if is_lead(t[0]) else 1, t[3], by_name(t[0])))
+
     row = 3
     _write_header(ws, row, headers, st)
     row += 1
 
-    for it in sorted(stay, key=lambda it: (_ROLE_RANK.get(_final_role(it), 9), by_name(it))):
-        _write_row(ws, row, row_vals(it, ""), _WHITE, st)
+    for it, note, fill, _cat in active:
+        _write_row(ws, row, row_vals(it, note), fill, st)
         row += 1
-    for it in sorted(rotated_in, key=by_name):
-        frm = area_label(it, "current") or "waitlist"
-        _write_row(ws, row, row_vals(it, f"from {frm}"), _LIGHT_BLUE, st)
-        row += 1
-    for it in sorted(new_here, key=by_name):
-        _write_row(ws, row, row_vals(it, "new"), _GREEN, st)
-        row += 1
-    for it in sorted(rotated_out, key=by_name):
-        to = area_label(it, "proposed") or "—"
-        _write_row(ws, row, row_vals(it, f"to {to}"), _YELLOW, st)
-        row += 1
-    for it in sorted(discontinued, key=by_name):
+    for it in sorted(discontinued, key=lambda it: (0 if is_lead(it) else 1, by_name(it))):
         _write_row(ws, row, row_vals(it, "seva finished"), _RED, st)
         row += 1
 
