@@ -82,6 +82,13 @@ def _safe_sheet_name(name: str, used: set[str]) -> str:
     return candidate
 
 
+def _items_for_area(area: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        it for it in items
+        if area_label(it, "current") == area or area_label(it, "proposed") == area
+    ]
+
+
 def build_final_rotation_workbook(cycle_name: str, items: list[dict[str, Any]]) -> BytesIO:
     """items: one dict per proposal, each with first_name/last_name/title/
     mobile/email, action, role (current), proposed_role, current_area/
@@ -99,16 +106,28 @@ def build_final_rotation_workbook(cycle_name: str, items: list[dict[str, Any]]) 
     )
     used_names = {"Heads & 2ICs"}
     for area in areas:
-        area_items = [
-            it for it in items
-            if area_label(it, "current") == area or area_label(it, "proposed") == area
-        ]
+        area_items = _items_for_area(area, items)
         if not _area_has_rows(area, area_items):
             continue
         sheet_name = _safe_sheet_name(area, used_names)
         _build_area_sheet(wb.create_sheet(sheet_name), cycle_name, area, area_items)
 
     _build_all_sheet(wb.create_sheet("All Allocations"), cycle_name, items)
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def build_single_area_workbook(cycle_name: str, area: str, items: list[dict[str, Any]]) -> BytesIO:
+    """A single-sheet workbook for just one area — e.g. to send straight to
+    that area's coordinator instead of the whole combined workbook."""
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    _build_area_sheet(wb.active, cycle_name, area, _items_for_area(area, items))
+    wb.active.title = _safe_sheet_name(area, set())
 
     buf = BytesIO()
     wb.save(buf)

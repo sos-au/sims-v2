@@ -47,7 +47,10 @@ from app.models.rotation import (
 from app.models.seva import SevaRole
 from app.models.seva_area import SevaArea
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
-from app.services.final_rotation_sheet import build_final_rotation_workbook
+from app.services.final_rotation_sheet import (
+    build_final_rotation_workbook,
+    build_single_area_workbook,
+)
 from app.services.rotation_service import (
     build_cycle_summary,
     build_proposal_board_item,
@@ -693,10 +696,17 @@ def download_feedback_form(
     dependencies=[Depends(require_permission("rotation.read"))],
 )
 def download_final_rotations(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    area: str | None = Query(default=None),
 ) -> StreamingResponse:
-    """Download the colour-coded "final rotations" workbook: Heads & 2ICs,
-    a per-area team breakdown, and a flat searchable master list."""
+    """Download the colour-coded "final rotations" workbook: Heads & 2ICs, one
+    sheet per area, and a flat searchable master list. Pass ``area`` (the
+    area's display name, e.g. "Cleaning") to instead get a single-sheet xlsx
+    for just that one area — for sending straight to that area's coordinator."""
     cycle = get_cycle_or_404(db, cycle_id)
     assert_centre_access(access, cycle.centre_id)
 
@@ -722,8 +732,13 @@ def download_final_rotations(
         item.update(member_rows.get(p.member_id, {}))
         items.append(item)
 
-    buf = build_final_rotation_workbook(cycle.name, items)
-    fname = f"final_rotations_{cycle.cycle_year}.xlsx"
+    if area:
+        buf = build_single_area_workbook(cycle.name, area, items)
+        safe = "".join(c if c.isalnum() else "_" for c in area)[:40] or "area"
+        fname = f"final_rotation_{safe}_{cycle.cycle_year}.xlsx"
+    else:
+        buf = build_final_rotation_workbook(cycle.name, items)
+        fname = f"final_rotations_{cycle.cycle_year}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
