@@ -555,7 +555,13 @@ export function TableView({ proposals, cycleId, backHref }: ViewProps) {
     p.from_waitlist || p.seva_continuous_months == null ? null : p.seva_continuous_months
   // Default: role seniority (Head -> 2IC -> Coordinator -> Sevadar) then name.
   // Click the "Continuous seva" header to sort by tenure (months); blanks sort last.
+  // Waitlist/"New" arrivals always sort after the existing team — e.g. filtering
+  // Cleaning + New shows Cleaning's sevadars first, then every new arrival below,
+  // instead of interleaving them by role/name.
   const rows = [...proposals].sort((a, b) => {
+    const aNew = a.action === 'NEW' ? 1 : 0
+    const bNew = b.action === 'NEW' ? 1 : 0
+    if (aNew !== bNew) return aNew - bNew
     if (sevaSort !== 'none') {
       const av = sevaVal(a)
       const bv = sevaVal(b)
