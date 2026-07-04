@@ -127,6 +127,28 @@ export function useFinaliseProposal(cycleId: string) {
   })
 }
 
+export interface FinaliseAllResult {
+  finalised: number
+  message: string
+}
+
+/** Bulk-finalise every DRAFT proposal in the cycle to CONFIRMED in one call. */
+export function useFinaliseAllProposals(cycleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<FinaliseAllResult>(
+        `/api/v1/rotation/cycles/${cycleId}/finalise-all`,
+      )
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: rotationKeys.proposals(cycleId) })
+      qc.invalidateQueries({ queryKey: rotationKeys.cycle(cycleId) })
+    },
+  })
+}
+
 /**
  * Remove a from-waitlist NEW proposal entirely (mistaken or reconsidered bring-in).
  * Backend rejects this for anything that isn't from_waitlist=true — use the action

@@ -10,7 +10,14 @@ import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
-import { useRotationCycle, useProposals, useConfirmCycle, useDeleteCycle, useUploadFeedback } from '@/lib/rotation-api'
+import {
+  useRotationCycle,
+  useProposals,
+  useConfirmCycle,
+  useDeleteCycle,
+  useUploadFeedback,
+  useFinaliseAllProposals,
+} from '@/lib/rotation-api'
 import { useAreaNames, type AreaOption } from '@/lib/areas-api'
 import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
 import { Kanban, TableView, SplitView } from '@/components/rotation/board'
@@ -31,6 +38,7 @@ export default function RotationBoardPage() {
   const { data: proposals = [], isLoading: propsLoading } = useProposals(cycleId)
   const areaNames = useAreaNames('Satsang')
   const confirmCycle = useConfirmCycle(cycleId)
+  const finaliseAll = useFinaliseAllProposals(cycleId)
   const deleteCycle = useDeleteCycle()
   const uploadFeedback = useUploadFeedback(cycleId)
   const router = useRouter()
@@ -193,6 +201,20 @@ export default function RotationBoardPage() {
     })
   }
 
+  const draftCount = total - finalised
+  const handleFinaliseAll = () => {
+    if (!window.confirm(`Finalise all ${draftCount} remaining proposal(s)? This can't be bulk-undone.`)) return
+    finaliseAll.mutate(undefined, {
+      onSuccess: (r) => toast.success(r.message),
+      onError: (e: unknown) => {
+        const msg =
+          (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+          'Could not finalise all proposals'
+        toast.error(msg)
+      },
+    })
+  }
+
   const back = (
     <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
       <Link className="btn btn-ghost btn-sm" href="/rotation">
@@ -285,6 +307,16 @@ export default function RotationBoardPage() {
           >
             <Icon name="upload" /> {uploadFeedback.isPending ? 'Uploading…' : 'Upload feedback'}
           </button>
+          {!allFinalised && (
+            <button
+              className="btn btn-ghost"
+              disabled={finaliseAll.isPending}
+              onClick={handleFinaliseAll}
+              title={`Mark all ${draftCount} remaining proposal(s) as finalised`}
+            >
+              <Icon name="check" /> {finaliseAll.isPending ? 'Finalising…' : 'Finalise all'}
+            </button>
+          )}
           <button
             className="btn btn-primary"
             disabled={!allFinalised || confirmCycle.isPending}
