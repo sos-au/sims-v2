@@ -137,7 +137,10 @@ export default function RotationBoardPage() {
         : inArea || p.action === 'NEW'
       : inArea
     if (!included) return false
-    if (unallocatedOnly && p.proposed_seva_area_id) return false
+    // Only narrow NEW arrivals by "unallocated" — the existing team always has
+    // a proposed_seva_area_id (e.g. KEEP mirrors their current area), so this
+    // must not filter them out too.
+    if (unallocatedOnly && p.action === 'NEW' && p.proposed_seva_area_id) return false
     if (leadersOnly) {
       const role = p.proposed_role ?? p.role // effective role for the proposed team
       return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR'
