@@ -44,23 +44,6 @@ export function useAreaNames(category = 'Satsang'): string[] {
   )
 }
 
-/**
- * Same expansion as `useAreaNames`, but WITHOUT hiding Kitchen/Tea and Hall
- * Set Up — those are only hidden from the filter-chip row to reduce clutter;
- * every area still needs to be listed for things like the per-area final-
- * rotations download, where each area's coordinator should get their file.
- */
-export function useAllAreaNames(category = 'Satsang'): string[] {
-  const { data } = useSevaAreaTree(category)
-  const root = data?.[0]
-  const areas = root?.children ?? []
-  return areas.flatMap((a) =>
-    a.name === 'Ushering/Crowd Control'
-      ? a.children.filter((c) => c.name !== 'Ushering').map((c) => c.name)
-      : [a.name],
-  )
-}
-
 export interface AreaOption {
   id: string
   name: string

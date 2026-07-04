@@ -18,7 +18,7 @@ import {
   useUploadFeedback,
   useFinaliseAllProposals,
 } from '@/lib/rotation-api'
-import { useAreaNames, useAllAreaNames, type AreaOption } from '@/lib/areas-api'
+import { useAreaNames, type AreaOption } from '@/lib/areas-api'
 import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
 import { Kanban, TableView, SplitView } from '@/components/rotation/board'
 import { FeedbackPanel } from '@/components/rotation/feedback-dialog'
@@ -38,7 +38,6 @@ export default function RotationBoardPage() {
   const { data: cycle, isLoading: cycleLoading } = useRotationCycle(cycleId)
   const { data: proposals = [], isLoading: propsLoading } = useProposals(cycleId)
   const areaNames = useAreaNames('Satsang')
-  const allAreaNames = useAllAreaNames('Satsang')
   const confirmCycle = useConfirmCycle(cycleId)
   const finaliseAll = useFinaliseAllProposals(cycleId)
   const deleteCycle = useDeleteCycle()
@@ -265,7 +264,7 @@ export default function RotationBoardPage() {
             {cycle.status} · opened {fmtDate(cycle.opens_at)} · closes {fmtDate(cycle.target_close_at)}.
           </p>
         </div>
-        <div className="row" style={{ gap: 10 }}>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <button
             className="btn btn-ghost"
             disabled={deleteCycle.isPending}
@@ -442,7 +441,7 @@ export default function RotationBoardPage() {
         onOpenChange={setFinalRotationsOpen}
         cycleId={cycleId}
         cycleName={cycle?.name}
-        areaNames={allAreaNames}
+        areaNames={areaNames}
       />
       <WaitlistIntakeModal
         open={waitlistOpen}
