@@ -22,11 +22,22 @@ export function useSevaAreaTree(category = 'Satsang') {
   })
 }
 
-/** Depth-1 area names under the category root (e.g. "Audio Visual(AV)"). */
+/**
+ * Depth-1 area names under the category root (e.g. "Audio Visual(AV)"), except
+ * "Ushering/Crowd Control" which expands into its real sub-areas (Outside
+ * Ushering, Inside Ushering, Wheel Chairs) so the filter chips distinguish
+ * them instead of lumping everyone under one combined button. The generic
+ * "Ushering" leaf under it is unused/empty and is dropped from the list.
+ */
 export function useAreaNames(category = 'Satsang'): string[] {
   const { data } = useSevaAreaTree(category)
   const root = data?.[0]
-  return (root?.children ?? []).map((c) => c.name)
+  const areas = root?.children ?? []
+  return areas.flatMap((a) =>
+    a.name === 'Ushering/Crowd Control'
+      ? a.children.filter((c) => c.name !== 'Ushering').map((c) => c.name)
+      : [a.name],
+  )
 }
 
 export interface AreaOption {

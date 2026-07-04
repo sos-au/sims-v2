@@ -112,10 +112,15 @@ export default function RotationBoardPage() {
   const view = React.useMemo(
     () =>
       proposals.filter((p) => {
+        // Chips are usually a parent area name ("Parking"), but Ushering/Crowd
+        // Control splits into its sub-areas ("Inside Ushering" etc.) — match
+        // whichever level the chip refers to.
         const inArea =
           area === 'All areas' ||
           p.proposed_area?.area === area ||
-          p.current_area?.area === area
+          p.proposed_area?.sub_area === area ||
+          p.current_area?.area === area ||
+          p.current_area?.sub_area === area
         if (!inArea) return false
         if (leadersOnly) {
           const role = p.proposed_role ?? p.role // effective role for the proposed team
