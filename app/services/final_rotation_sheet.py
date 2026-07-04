@@ -376,7 +376,18 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
         + [(it, rotated_in_note(it), _LIGHT_BLUE, 1) for it in rotated_in]
         + [(it, "new", _GREEN, 2) for it in new_here]
     )
-    team.sort(key=lambda t: (0 if is_lead(t[0]) else 1, t[3], by_name(t[0])))
+    # Leads sort first by role (Head, then 2nd In-Charge) regardless of
+    # category, then by category/name; everyone else keeps the plain
+    # category-then-name order.
+    def team_role_rank(t):
+        return _ROLE_RANK.get(_final_role(t[0]) or t[0].get("role"), 9)
+
+    leads = sorted(
+        (t for t in team if is_lead(t[0])),
+        key=lambda t: (team_role_rank(t), t[3], by_name(t[0])),
+    )
+    non_leads = sorted((t for t in team if not is_lead(t[0])), key=lambda t: (t[3], by_name(t[0])))
+    team = leads + non_leads
 
     row = 3
     _write_header(ws, row, headers, st)
