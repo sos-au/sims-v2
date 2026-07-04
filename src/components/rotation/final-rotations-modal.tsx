@@ -45,6 +45,36 @@ export function FinalRotationsModal({
     [cycleId, cycleName],
   )
 
+  // The combined workbook plus every area's own file, one after another (not
+  // in parallel — firing 16 downloads at once trips most browsers' "multiple
+  // automatic downloads" block; sequential clicks don't).
+  const runAll = React.useCallback(async () => {
+    setState((s) => ({ ...s, __all__: 'loading' }))
+    let failed = 0
+    try {
+      await downloadFinalRotations(cycleId, undefined, cycleName)
+    } catch {
+      failed += 1
+      toast.error('Could not download the combined workbook')
+    }
+    for (const name of areaNames) {
+      setState((s) => ({ ...s, [name]: 'loading' }))
+      try {
+        await downloadFinalRotations(cycleId, name, name)
+        setState((s) => ({ ...s, [name]: 'done' }))
+      } catch {
+        setState((s) => ({ ...s, [name]: 'idle' }))
+        failed += 1
+      }
+    }
+    setState((s) => ({ ...s, __all__: 'done' }))
+    if (failed === 0) {
+      toast.success(`Downloaded the combined workbook + all ${areaNames.length} area files`)
+    } else {
+      toast.error(`${failed} file(s) failed to download — the rest downloaded fine`)
+    }
+  }, [cycleId, cycleName, areaNames])
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="p-0 sm:max-w-[560px] overflow-hidden gap-0">
@@ -120,13 +150,13 @@ export function FinalRotationsModal({
             className="btn btn-primary"
             style={{ width: '100%' }}
             disabled={state['__all__'] === 'loading'}
-            onClick={() => run('__all__', 'the full final-rotations workbook')}
+            onClick={runAll}
           >
             {state['__all__'] === 'loading' ? (
               <>Downloading…</>
             ) : (
               <>
-                <Icon name="download" /> Download everything (all {areaNames.length} areas)
+                <Icon name="download" /> Download everything (combined + all {areaNames.length} areas)
               </>
             )}
           </button>
