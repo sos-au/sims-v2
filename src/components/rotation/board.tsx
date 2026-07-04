@@ -559,17 +559,24 @@ export function TableView({ proposals, cycleId, backHref, area }: ViewProps & { 
   // Default: role seniority (Head -> 2IC -> Coordinator -> Sevadar) then name.
   // Click the "Continuous seva" header to sort by tenure (months); blanks sort last.
   // Waitlist/"New" arrivals always sort after the existing team — e.g. filtering
-  // Cleaning + New shows Cleaning's sevadars first, then every new arrival below,
-  // instead of interleaving them by role/name.
+  // Cleaning + New shows Cleaning's sevadars first, then arrivals already
+  // allocated to Cleaning next, then everyone else's new arrivals last.
   //
   // Row ORDER is frozen once computed and only recomputed when the filtered set
-  // of ids changes or sevaSort is toggled — not on every edit. Otherwise picking
-  // a role for someone re-ranks them by that role instantly and the row jumps
-  // to a new position mid-click, which is disorienting while allocating a list.
+  // of ids changes or sevaSort is toggled — not on every edit, and NOT live when
+  // someone's area/role changes either. Otherwise picking a role, or assigning
+  // an area, re-ranks them instantly and the row jumps mid-click, which is
+  // disorienting while allocating a list. Re-sorting only happens on refresh
+  // (reload, or a filter/sort change that intentionally re-derives the view).
   const sortedNow = [...proposals].sort((a, b) => {
     const aNew = a.action === 'NEW' ? 1 : 0
     const bNew = b.action === 'NEW' ? 1 : 0
     if (aNew !== bNew) return aNew - bNew
+    if (aNew && bNew) {
+      const aMatches = matchesSelectedArea(a) ? 0 : 1
+      const bMatches = matchesSelectedArea(b) ? 0 : 1
+      if (aMatches !== bMatches) return aMatches - bMatches
+    }
     if (sevaSort !== 'none') {
       const av = sevaVal(a)
       const bv = sevaVal(b)
@@ -580,7 +587,7 @@ export function TableView({ proposals, cycleId, backHref, area }: ViewProps & { 
     }
     return roleRank(a) - roleRank(b) || byName(a, b)
   })
-  const cacheKey = proposals.map((p) => p.id).sort().join(',') + '|' + sevaSort
+  const cacheKey = proposals.map((p) => p.id).sort().join(',') + '|' + sevaSort + '|' + (area ?? '')
   const [frozenOrder, setFrozenOrder] = React.useState<{ key: string; ids: string[] } | null>(null)
   // Adjusting state during render (React-sanctioned pattern): recompute the
   // frozen order only when the cache key actually changes, not on every edit.
@@ -589,22 +596,7 @@ export function TableView({ proposals, cycleId, backHref, area }: ViewProps & { 
   }
   const orderedIds = frozenOrder && frozenOrder.key === cacheKey ? frozenOrder.ids : sortedNow.map((p) => p.id)
   const byId = new Map(proposals.map((p) => [p.id, p]))
-  const frozenRows = orderedIds.map((id) => byId.get(id)).filter((p): p is RotationProposal => !!p)
-  // Within the frozen New tail, live-partition arrivals already allocated to
-  // the selected area to the front — a stable sort, so it only groups them
-  // and doesn't otherwise disturb the frozen order. This one IS live (unlike
-  // the freeze above) because assigning someone's area is the exact action
-  // that should visibly move them into "already allocated here".
-  const firstNewIdx = frozenRows.findIndex((p) => p.action === 'NEW')
-  const rows =
-    firstNewIdx === -1 || !area || area === 'All areas'
-      ? frozenRows
-      : [
-          ...frozenRows.slice(0, firstNewIdx),
-          ...[...frozenRows.slice(firstNewIdx)].sort(
-            (a, b) => (matchesSelectedArea(a) ? 0 : 1) - (matchesSelectedArea(b) ? 0 : 1),
-          ),
-        ]
+  const rows = orderedIds.map((id) => byId.get(id)).filter((p): p is RotationProposal => !!p)
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>

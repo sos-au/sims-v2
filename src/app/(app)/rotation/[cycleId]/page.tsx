@@ -47,6 +47,7 @@ export default function RotationBoardPage() {
   const [area, setArea] = React.useState(() => searchParams.get('area') || 'All areas')
   const [leadersOnly, setLeadersOnly] = React.useState(() => searchParams.get('leads') === '1')
   const [newOnly, setNewOnly] = React.useState(() => searchParams.get('new') === '1')
+  const [unallocatedOnly, setUnallocatedOnly] = React.useState(() => searchParams.get('unallocated') === '1')
   const [openId, setOpenId] = React.useState<string | null>(null)
   const [genOpen, setGenOpen] = React.useState(false)
   const [waitlistOpen, setWaitlistOpen] = React.useState(false)
@@ -61,9 +62,10 @@ export default function RotationBoardPage() {
     if (area !== 'All areas') q.set('area', area)
     if (leadersOnly) q.set('leads', '1')
     if (newOnly) q.set('new', '1')
+    if (unallocatedOnly) q.set('unallocated', '1')
     const qs = q.toString()
     return `/rotation/${cycleId}${qs ? '?' + qs : ''}`
-  }, [layout, area, leadersOnly, newOnly, cycleId])
+  }, [layout, area, leadersOnly, newOnly, unallocatedOnly, cycleId])
 
   // Mirror the current selection into the URL (replace, so it doesn't grow history).
   React.useEffect(() => {
@@ -126,20 +128,23 @@ export default function RotationBoardPage() {
         // "New (from waitlist)" alone (no area picked) narrows down to just the
         // waitlist arrivals; combined with a specific area it ADDS them on top —
         // e.g. "Cleaning" + "New" shows Cleaning's sevadars plus every waitlist
-        // arrival, not the (usually empty) intersection of the two.
-        const included = newOnly
+        // arrival, not the (usually empty) intersection of the two. "New ·
+        // unallocated" behaves the same way, then narrows further to arrivals
+        // with no proposed area yet.
+        const included = newOnly || unallocatedOnly
           ? area === 'All areas'
             ? p.action === 'NEW'
             : inArea || p.action === 'NEW'
           : inArea
         if (!included) return false
+        if (unallocatedOnly && p.proposed_seva_area_id) return false
         if (leadersOnly) {
           const role = p.proposed_role ?? p.role // effective role for the proposed team
           return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR'
         }
         return true
       }),
-    [proposals, area, leadersOnly, newOnly],
+    [proposals, area, leadersOnly, newOnly, unallocatedOnly],
   )
 
   const finalised = proposals.filter((p) => p.status === 'CONFIRMED').length
@@ -303,6 +308,13 @@ export default function RotationBoardPage() {
             title="Show everyone from the waitlist this cycle, added on top of the selected area"
           >
             <Icon name="plus" style={{ width: 13, height: 13 }} /> New (from waitlist)
+          </button>
+          <button
+            onClick={() => setUnallocatedOnly((v) => !v)}
+            className={'chip' + (unallocatedOnly ? ' on' : '')}
+            title="Show only new arrivals who don't have an area yet"
+          >
+            <Icon name="plus" style={{ width: 13, height: 13 }} /> New · unallocated
           </button>
         </div>
         <div className="seg">
