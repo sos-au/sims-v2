@@ -543,7 +543,7 @@ function KanbanCard({
 }
 
 /* ---------------- TABLE ---------------- */
-export function TableView({ proposals, cycleId, backHref }: ViewProps) {
+export function TableView({ proposals, cycleId, backHref, area }: ViewProps & { area?: string }) {
   const back = backHref ?? `/rotation/${cycleId}`
   const finalise = useFinaliseProposal(cycleId)
   const remove = useRemoveProposal(cycleId)
@@ -553,6 +553,9 @@ export function TableView({ proposals, cycleId, backHref }: ViewProps) {
   // Tenure value as DISPLAYED in the column (waitlist rows show "—", so they sort last).
   const sevaVal = (p: RotationProposal) =>
     p.from_waitlist || p.seva_continuous_months == null ? null : p.seva_continuous_months
+  // Is this proposal's new team being allocated to the currently selected area?
+  const matchesSelectedArea = (p: RotationProposal) =>
+    !!area && area !== 'All areas' && (p.proposed_area?.area === area || p.proposed_area?.sub_area === area)
   // Default: role seniority (Head -> 2IC -> Coordinator -> Sevadar) then name.
   // Click the "Continuous seva" header to sort by tenure (months); blanks sort last.
   // Waitlist/"New" arrivals always sort after the existing team — e.g. filtering
@@ -586,7 +589,22 @@ export function TableView({ proposals, cycleId, backHref }: ViewProps) {
   }
   const orderedIds = frozenOrder && frozenOrder.key === cacheKey ? frozenOrder.ids : sortedNow.map((p) => p.id)
   const byId = new Map(proposals.map((p) => [p.id, p]))
-  const rows = orderedIds.map((id) => byId.get(id)).filter((p): p is RotationProposal => !!p)
+  const frozenRows = orderedIds.map((id) => byId.get(id)).filter((p): p is RotationProposal => !!p)
+  // Within the frozen New tail, live-partition arrivals already allocated to
+  // the selected area to the front — a stable sort, so it only groups them
+  // and doesn't otherwise disturb the frozen order. This one IS live (unlike
+  // the freeze above) because assigning someone's area is the exact action
+  // that should visibly move them into "already allocated here".
+  const firstNewIdx = frozenRows.findIndex((p) => p.action === 'NEW')
+  const rows =
+    firstNewIdx === -1 || !area || area === 'All areas'
+      ? frozenRows
+      : [
+          ...frozenRows.slice(0, firstNewIdx),
+          ...[...frozenRows.slice(firstNewIdx)].sort(
+            (a, b) => (matchesSelectedArea(a) ? 0 : 1) - (matchesSelectedArea(b) ? 0 : 1),
+          ),
+        ]
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>

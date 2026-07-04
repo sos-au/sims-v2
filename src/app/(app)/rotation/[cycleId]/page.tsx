@@ -340,7 +340,7 @@ export default function RotationBoardPage() {
         />
       )}
       {!propsLoading && layout === 'table' && (
-        <TableView proposals={view} cycleId={cycleId} backHref={backHref} onOpen={(p) => setOpenId(p.id)} />
+        <TableView proposals={view} cycleId={cycleId} backHref={backHref} onOpen={(p) => setOpenId(p.id)} area={area} />
       )}
       {!propsLoading && layout === 'split' && (
         <SplitView
