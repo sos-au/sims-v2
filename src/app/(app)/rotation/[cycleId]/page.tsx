@@ -265,14 +265,25 @@ export default function RotationBoardPage() {
         </div>
       </div>
 
-      {/* summary bar */}
-      <SummaryBar stats={stats} finalised={finalised} total={total} />
-
-      {/* toolbar */}
+      {/* summary bar + toolbar: sticky so the current->new count stays visible
+          while scrolling a long list during allocation */}
       <div
-        className="row"
-        style={{ justifyContent: 'space-between', margin: '20px 0 14px', flexWrap: 'wrap', gap: 12 }}
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 5,
+          background: 'var(--paper)',
+          paddingTop: 4,
+          marginBottom: -4,
+        }}
       >
+        <SummaryBar stats={stats} finalised={finalised} total={total} />
+
+        {/* toolbar */}
+        <div
+          className="row"
+          style={{ justifyContent: 'space-between', margin: '20px 0 14px', flexWrap: 'wrap', gap: 12 }}
+        >
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {areas.map((a) => (
             <button key={a} onClick={() => setArea(a)} className={'chip' + (area === a ? ' on' : '')}>
@@ -309,6 +320,7 @@ export default function RotationBoardPage() {
               </span>
             </button>
           ))}
+        </div>
         </div>
       </div>
 
