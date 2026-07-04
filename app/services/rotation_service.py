@@ -428,6 +428,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         ),
         "action": proposal.action.value,
         "from_waitlist": proposal.from_waitlist,
+        "waitlist_entry_id": proposal.waitlist_entry_id,
         "discontinuation_reason": proposal.discontinuation_reason,
         "status": proposal.status.value,
         "confirmed_at": proposal.confirmed_at.isoformat() if proposal.confirmed_at else None,
