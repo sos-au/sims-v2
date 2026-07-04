@@ -28,6 +28,7 @@ _RED = "FF0000"
 _LIGHT_BLUE = "BDD7EE"
 _WHITE = "FFFFFF"
 _NAVY = "1F3864"
+_GRAY = "595959"
 
 _ROLE_LABEL = {
     "LEAD": "Head",
@@ -182,6 +183,26 @@ def _set_widths(ws, widths: list[int]):
         ws.column_dimensions[get_column_letter(i)].width = w
 
 
+def _write_legend(ws, row: int, last_col: int, st: dict, entries: list[tuple[str, str]]) -> None:
+    """A small "what does each colour mean" key, written below a sheet's data
+    — one swatch + label per row, so the export is self-explanatory without
+    needing this source file open next to it."""
+    from openpyxl.styles import Font
+
+    ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=last_col)
+    ws.cell(row=row, column=1, value="Colour key").font = Font(bold=True, size=10, color=_GRAY)
+    row += 1
+    for fill_hex, label in entries:
+        swatch = ws.cell(row=row, column=1, value="")
+        swatch.fill = st["fill"](fill_hex)
+        swatch.border = st["border"]
+        ws.merge_cells(start_row=row, start_column=2, end_row=row, end_column=last_col)
+        label_cell = ws.cell(row=row, column=2, value=label)
+        label_cell.font = Font(size=10, color=_GRAY)
+        label_cell.alignment = st["left"]
+        row += 1
+
+
 # ---------------- Sheet 1: Heads & 2ICs ----------------
 
 
@@ -257,6 +278,16 @@ def _build_heads_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None
         row += 1
     if not red_rows:
         ws.cell(row=row, column=1, value="—")
+        row += 1
+
+    _write_legend(
+        ws, row + 2, last_col, st,
+        [
+            (_GREEN, "Current Head / 2nd In-Charge"),
+            (_YELLOW, "Was Head / 2nd In-Charge, rotating to another area as a sevadar"),
+            (_RED, "Was Head / 2nd In-Charge, seva finished"),
+        ],
+    )
 
     _set_widths(ws, [24, 5, 16, 18, 16, 16, 30])
     ws.freeze_panes = "A2"
@@ -328,35 +359,49 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
     def is_lead(it):
         return (_final_role(it) or it.get("role")) in _LEAD_ROLES
 
-    # Heads/2nd In-Charges always sort to the top — even if they're rotating
-    # in from a different area — while keeping each row's own colour (stay/
-    # rotated-in/new/rotated-out). Category order is the tie-break beneath
-    # that, then name. Seva-finished (red) stays its own block at the very
-    # bottom regardless, but is head-sorted within itself too.
+    # Heads/2nd In-Charges sort to the top of this area's ONGOING team — even
+    # if they're rotating in from elsewhere — while keeping each row's own
+    # colour (white/light-blue/green). People who are LEAVING this area
+    # (rotated out, yellow; seva finished, red) are not part of that team, so
+    # they stay in their own blocks at the bottom, sorted by name only —
+    # being a lead doesn't move them up if they're on their way out.
     def rotated_in_note(it):
         return f"from {area_label(it, 'current') or 'waitlist'}"
 
     def rotated_out_note(it):
         return f"to {area_label(it, 'proposed') or '—'}"
 
-    active = (
+    team = (
         [(it, "", _WHITE, 0) for it in stay]
         + [(it, rotated_in_note(it), _LIGHT_BLUE, 1) for it in rotated_in]
         + [(it, "new", _GREEN, 2) for it in new_here]
-        + [(it, rotated_out_note(it), _YELLOW, 3) for it in rotated_out]
     )
-    active.sort(key=lambda t: (0 if is_lead(t[0]) else 1, t[3], by_name(t[0])))
+    team.sort(key=lambda t: (0 if is_lead(t[0]) else 1, t[3], by_name(t[0])))
 
     row = 3
     _write_header(ws, row, headers, st)
     row += 1
 
-    for it, note, fill, _cat in active:
+    for it, note, fill, _cat in team:
         _write_row(ws, row, row_vals(it, note), fill, st)
         row += 1
-    for it in sorted(discontinued, key=lambda it: (0 if is_lead(it) else 1, by_name(it))):
+    for it in sorted(rotated_out, key=by_name):
+        _write_row(ws, row, row_vals(it, rotated_out_note(it)), _YELLOW, st)
+        row += 1
+    for it in sorted(discontinued, key=by_name):
         _write_row(ws, row, row_vals(it, "seva finished"), _RED, st)
         row += 1
+
+    _write_legend(
+        ws, row + 2, last_col, st,
+        [
+            (_WHITE, "Staying in this area"),
+            (_LIGHT_BLUE, "Rotated in from another area"),
+            (_GREEN, "New (from waitlist)"),
+            (_YELLOW, "Rotating to another area"),
+            (_RED, "Seva finished"),
+        ],
+    )
 
     _set_widths(ws, [16, 18, 16, 16, 30, 16])
     ws.freeze_panes = "A4"
@@ -397,6 +442,16 @@ def _build_all_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None:
             color_by_action.get(it["action"], _WHITE), st,
         )
         row += 1
+
+    _write_legend(
+        ws, row + 2, last_col, st,
+        [
+            (_WHITE, "Staying"),
+            (_YELLOW, "Rotating to another area"),
+            (_GREEN, "New (from waitlist)"),
+            (_RED, "Seva finished"),
+        ],
+    )
 
     ws.freeze_panes = "A4"
     _set_widths(ws, [5, 7, 16, 18, 20, 20, 13, 16, 16, 30])
