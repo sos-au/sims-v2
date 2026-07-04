@@ -45,6 +45,12 @@ export function Sidebar({
       items: [
         { href: '/sevadars', label: 'Sevadars', icon: 'people', perm: 'sevadar.read' },
         { href: '/sangat', label: 'Sangat', icon: 'sangat', perm: 'member.read' },
+        {
+          href: '/sangat-attendance',
+          label: 'Sangat Attendance',
+          icon: 'attendance',
+          perm: 'sangat_attendance.read',
+        },
         { href: '/waitlist', label: 'Waitlist', icon: 'waitlist', badge: waitlistCount, perm: 'waitlist.read' },
       ],
     },
