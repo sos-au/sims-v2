@@ -25,7 +25,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.member import GenderEnum, Member
-from app.services.files import photo_url as _photo_url
+from app.models.rotation import RotationCycle, RotationProposal
 from app.models.waitlist import (
     ContactMethod,
     ContactOutcome,
@@ -36,6 +36,7 @@ from app.models.waitlist import (
     WaitlistEntryRead,
     WaitlistStatus,
 )
+from app.services.files import photo_url as _photo_url
 from app.services.people_search import apply_search
 
 router = APIRouter(prefix="/waitlist", tags=["waitlist"])
@@ -44,6 +45,15 @@ router = APIRouter(prefix="/waitlist", tags=["waitlist"])
 # ---------------------------------------------------------------------------
 # Response schemas
 # ---------------------------------------------------------------------------
+
+
+class WaitlistAllocation(SQLModel):
+    """Signals that this waitlist entry already has a rotation proposal somewhere —
+    surfaced so staff don't re-select someone who's already been brought into seva."""
+
+    cycle_id: str
+    cycle_name: str
+    cycle_status: str
 
 
 class WaitlistListItem(SQLModel):
@@ -67,6 +77,7 @@ class WaitlistListItem(SQLModel):
     assigned_caller: Optional[str] = None
     assigned_caller_id: Optional[str] = None
     contact_count: int = 0
+    allocation: Optional[WaitlistAllocation] = None
 
 
 class CallerRef(SQLModel):
@@ -113,6 +124,7 @@ class WaitlistDetail(SQLModel):
     assigned_caller: Optional[CallerRef]
     # contact log (newest first)
     contact_attempts: list[ContactAttemptRead]
+    allocation: Optional[WaitlistAllocation] = None
 
 
 # ---------------------------------------------------------------------------
@@ -140,6 +152,27 @@ class WaitlistEntryUpdate(SQLModel):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _allocation_lookup(db, entry_ids: list[str]) -> dict[str, WaitlistAllocation]:
+    """For each given waitlist_entry_id, the most recent rotation proposal (if any)
+    that was created from it — one query for the whole batch, no N+1."""
+    if not entry_ids:
+        return {}
+    rows = db.exec(
+        select(RotationProposal, RotationCycle)
+        .join(RotationCycle, RotationCycle.id == RotationProposal.rotation_cycle_id)
+        .where(RotationProposal.waitlist_entry_id.in_(entry_ids))
+        .order_by(RotationProposal.created_at.desc())
+    ).all()
+    lookup: dict[str, WaitlistAllocation] = {}
+    for proposal, cycle in rows:
+        if proposal.waitlist_entry_id in lookup:
+            continue  # already have the most-recent one (rows are newest-first)
+        lookup[proposal.waitlist_entry_id] = WaitlistAllocation(
+            cycle_id=cycle.id, cycle_name=cycle.name, cycle_status=cycle.status.value
+        )
+    return lookup
 
 
 def _user_name(db, user_id: Optional[str]) -> Optional[str]:
@@ -261,6 +294,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         sevadar_id=sevadar_id,
         assigned_caller=assigned_caller,
         contact_attempts=attempt_items,
+        allocation=_allocation_lookup(db, [entry.id]).get(entry.id),
     )
 
 
@@ -395,6 +429,7 @@ def list_waitlist(
     # Batch the real contact-attempt counts (the "tries" shown in the list) so logging
     # an attempt on the detail page is reflected here — not the stale legacy notes prefix.
     entry_ids = [e.id for e in entries]
+    allocation_lookup = _allocation_lookup(db, entry_ids)
     contact_counts: dict[str, int] = {}
     caller_lookup: dict[str, str] = {}
     if entry_ids:
@@ -471,6 +506,7 @@ def list_waitlist(
                 assigned_caller=caller_lookup.get(entry.assigned_caller_id),
                 assigned_caller_id=entry.assigned_caller_id,
                 contact_count=contact_counts.get(entry.id, 0),
+                allocation=allocation_lookup.get(entry.id),
             )
         )
 
