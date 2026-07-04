@@ -14,6 +14,7 @@ import type {
   ContactAttempt,
   ContactAttemptCreate,
   WaitlistDetail,
+  WaitlistListResponse,
 } from '@/lib/api-types'
 
 /** Editable waitlist fields (kept local; superset of api-types' WaitlistEntryUpdate). */
@@ -85,6 +86,58 @@ export function useBulkAssignCaller() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['waitlist'] })
+    },
+  })
+}
+
+export interface AllocatedWaitlistEntry {
+  id: string
+  name: string
+}
+
+/**
+ * Every non-removed waitlist entry (across the whole centre, not just the
+ * current page) whose most recent rotation allocation is in a CONFIRMED
+ * cycle — the "safe to remove" set for the bulk "Remove allocated" action.
+ * Pages through the full list (backend caps a single page at 200) since the
+ * count can exceed one page.
+ */
+export function useAllocatedWaitlistEntries(centreId: string | null) {
+  return useQuery({
+    queryKey: ['waitlist-allocated', centreId],
+    enabled: !!centreId,
+    queryFn: async () => {
+      const PAGE = 200
+      let offset = 0
+      const matches: AllocatedWaitlistEntry[] = []
+      for (;;) {
+        const { data } = await api.get<WaitlistListResponse>('/api/v1/waitlist', {
+          params: { centre_id: centreId, offset, limit: PAGE },
+        })
+        for (const w of data.items) {
+          if (w.allocation?.cycle_status === 'CONFIRMED') {
+            matches.push({ id: w.id, name: `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim() })
+          }
+        }
+        offset += PAGE
+        if (offset >= data.total) break
+      }
+      return matches
+    },
+  })
+}
+
+/** Bulk-remove waitlist entries (status -> REMOVED, same per-entry PATCH
+ *  fan-out as useBulkAssignCaller). */
+export function useBulkRemoveWaitlist() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      await Promise.all(ids.map((id) => api.patch(`/api/v1/waitlist/${id}`, { status: 'REMOVED' })))
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['waitlist'] })
+      qc.invalidateQueries({ queryKey: ['waitlist-allocated'] })
     },
   })
 }

@@ -14,7 +14,12 @@ import { useCentre } from '@/components/centre-context'
 import { Pagination } from '@/components/pagination'
 import { FilterSelect } from '@/components/filter-select'
 import { useWaitlist } from '@/lib/people-api'
-import { useBulkAssignCaller, useCallers } from '@/lib/waitlist-api'
+import {
+  useBulkAssignCaller,
+  useCallers,
+  useAllocatedWaitlistEntries,
+  useBulkRemoveWaitlist,
+} from '@/lib/waitlist-api'
 import { fileUrl } from '@/lib/api'
 import { AssignToRotationModal } from '@/components/waitlist/assign-to-rotation-modal'
 
@@ -58,6 +63,8 @@ export default function WaitlistPage() {
 
   const { data: callers = [] } = useCallers()
   const bulkAssign = useBulkAssignCaller()
+  const { data: allocatedEntries = [] } = useAllocatedWaitlistEntries(centreId)
+  const removeAllocated = useBulkRemoveWaitlist()
   const callerOpts = React.useMemo(
     () => callers.map((c) => ({ value: c.id, label: c.name })),
     [callers],
@@ -68,10 +75,15 @@ export default function WaitlistPage() {
     return () => clearTimeout(t)
   }, [q])
 
-  React.useEffect(() => {
+  // Adjusting state during render (React-sanctioned pattern) instead of an
+  // effect: reset pagination + selection whenever a filter actually changes.
+  const filterKey = [debounced, status, wednesday, available, transport, caller, year, birthYear, centreId].join('|')
+  const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey)
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey)
     setPage(0)
     setSelected(new Set())
-  }, [debounced, status, wednesday, available, transport, caller, year, birthYear, centreId])
+  }
 
   const { data, isLoading, isFetching } = useWaitlist({
     centreId,
@@ -120,6 +132,21 @@ export default function WaitlistPage() {
         onError: () => toast.error('Could not assign the caller'),
       },
     )
+  }
+
+  const handleRemoveAllocated = () => {
+    if (allocatedEntries.length === 0 || removeAllocated.isPending) return
+    if (
+      !window.confirm(
+        `Remove ${allocatedEntries.length} ${allocatedEntries.length === 1 ? 'person' : 'people'} who've already been allocated seva in a confirmed rotation? They'll stay on record but drop off the active waitlist.`,
+      )
+    )
+      return
+    const ids = allocatedEntries.map((e) => e.id)
+    removeAllocated.mutate(ids, {
+      onSuccess: () => toast.success(`Removed ${ids.length} from the waitlist`),
+      onError: () => toast.error('Could not remove all entries'),
+    })
   }
 
   return (
@@ -192,6 +219,38 @@ export default function WaitlistPage() {
           {total.toLocaleString()} results
         </span>
       </div>
+
+      {/* remove-allocated bar — anyone already given seva in a confirmed rotation,
+          across the whole waitlist (not just this page/filter) */}
+      {allocatedEntries.length > 0 && (
+        <div
+          className="card card-pad"
+          style={{
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            marginBottom: 12,
+            background: 'var(--ok-tint)',
+            border: '1px solid var(--ok)',
+          }}
+        >
+          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>
+            {allocatedEntries.length} already allocated seva in a confirmed rotation
+          </span>
+          <div className="grow" style={{ flex: 1 }} />
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={removeAllocated.isPending}
+            onClick={handleRemoveAllocated}
+          >
+            <Icon name="x" style={{ width: 15, height: 15 }} />
+            {removeAllocated.isPending
+              ? 'Removing…'
+              : `Remove allocated (${allocatedEntries.length})`}
+          </button>
+        </div>
+      )}
 
       {/* bulk-assign bar — appears when one or more rows are ticked */}
       {selected.size > 0 && (
