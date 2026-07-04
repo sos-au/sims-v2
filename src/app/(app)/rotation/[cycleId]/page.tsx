@@ -46,6 +46,7 @@ export default function RotationBoardPage() {
   })
   const [area, setArea] = React.useState(() => searchParams.get('area') || 'All areas')
   const [leadersOnly, setLeadersOnly] = React.useState(() => searchParams.get('leads') === '1')
+  const [newOnly, setNewOnly] = React.useState(() => searchParams.get('new') === '1')
   const [openId, setOpenId] = React.useState<string | null>(null)
   const [genOpen, setGenOpen] = React.useState(false)
   const [waitlistOpen, setWaitlistOpen] = React.useState(false)
@@ -59,9 +60,10 @@ export default function RotationBoardPage() {
     if (layout !== 'kanban') q.set('view', layout)
     if (area !== 'All areas') q.set('area', area)
     if (leadersOnly) q.set('leads', '1')
+    if (newOnly) q.set('new', '1')
     const qs = q.toString()
     return `/rotation/${cycleId}${qs ? '?' + qs : ''}`
-  }, [layout, area, leadersOnly, cycleId])
+  }, [layout, area, leadersOnly, newOnly, cycleId])
 
   // Mirror the current selection into the URL (replace, so it doesn't grow history).
   React.useEffect(() => {
@@ -121,19 +123,28 @@ export default function RotationBoardPage() {
           p.proposed_area?.sub_area === area ||
           p.current_area?.area === area ||
           p.current_area?.sub_area === area
-        if (!inArea) return false
+        // "New (from waitlist)" alone (no area picked) narrows down to just the
+        // waitlist arrivals; combined with a specific area it ADDS them on top —
+        // e.g. "Cleaning" + "New" shows Cleaning's sevadars plus every waitlist
+        // arrival, not the (usually empty) intersection of the two.
+        const included = newOnly
+          ? area === 'All areas'
+            ? p.action === 'NEW'
+            : inArea || p.action === 'NEW'
+          : inArea
+        if (!included) return false
         if (leadersOnly) {
           const role = p.proposed_role ?? p.role // effective role for the proposed team
           return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR'
         }
         return true
       }),
-    [proposals, area, leadersOnly],
+    [proposals, area, leadersOnly, newOnly],
   )
 
   const finalised = proposals.filter((p) => p.status === 'CONFIRMED').length
   const total = proposals.length
-  const stats = React.useMemo(() => computeStats(proposals), [proposals])
+  const stats = React.useMemo(() => computeStats(proposals, area), [proposals, area])
   const allFinalised = total > 0 && finalised === total
 
   const openProposal: RotationProposal | null = openId
@@ -274,6 +285,13 @@ export default function RotationBoardPage() {
             title="Show only Head Sevadars and Second Incharges in the proposed team"
           >
             <Icon name="star" style={{ width: 13, height: 13 }} /> Leads &amp; 2nd incharge
+          </button>
+          <button
+            onClick={() => setNewOnly((v) => !v)}
+            className={'chip' + (newOnly ? ' on' : '')}
+            title="Show everyone from the waitlist this cycle, added on top of the selected area"
+          >
+            <Icon name="plus" style={{ width: 13, height: 13 }} /> New (from waitlist)
           </button>
         </div>
         <div className="seg">

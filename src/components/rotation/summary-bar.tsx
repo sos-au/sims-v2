@@ -18,12 +18,30 @@ export interface RotationStats {
   byAction: Record<string, number>
 }
 
-export function computeStats(proposals: RotationProposal[]): RotationStats {
-  const cur = proposals.filter((p) => p.action !== 'NEW' && p.action !== 'DISCONTINUE')
-  const next = proposals.filter((p) => p.action !== 'DISCONTINUE')
-  const g = (arr: RotationProposal[], gen: string) => arr.filter((p) => p.gender === gen).length
+/**
+ * Team headcount (curTeam/newTeam/gender split) can be scoped to a single
+ * filtered area — same current->new counts SplitView already shows per area
+ * row — so coordinators allocating one area see that area's numbers instead
+ * of the whole rotation's. byAction stays whole-rotation (Keep/Rotate/New/
+ * Discontinue don't have an unambiguous single-area reading — a rotate can
+ * cross areas on either side).
+ */
+export function computeStats(proposals: RotationProposal[], area?: string): RotationStats {
   const byAction: Record<string, number> = {}
   ACTION_ORDER.forEach((a) => (byAction[a] = proposals.filter((p) => p.action === a).length))
+
+  const g = (arr: RotationProposal[], gen: string) => arr.filter((p) => p.gender === gen).length
+
+  if (area && area !== 'All areas') {
+    const matches = (ref: { area: string | null; sub_area: string | null } | null | undefined) =>
+      ref?.area === area || ref?.sub_area === area
+    const cur = proposals.filter((p) => matches(p.current_area))
+    const next = proposals.filter((p) => p.action !== 'DISCONTINUE' && matches(p.proposed_area))
+    return { curTeam: cur.length, newTeam: next.length, newM: g(next, 'M'), newF: g(next, 'F'), byAction }
+  }
+
+  const cur = proposals.filter((p) => p.action !== 'NEW' && p.action !== 'DISCONTINUE')
+  const next = proposals.filter((p) => p.action !== 'DISCONTINUE')
   return {
     curTeam: cur.length,
     newTeam: next.length,
