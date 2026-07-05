@@ -333,7 +333,7 @@ def _area_has_rows(area: str, items: list[dict[str, Any]]) -> bool:
 
 def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]]) -> None:
     st = _styles()
-    headers = ["First Name", "Last Name", "Role", "Phone", "Email", "Note"]
+    headers = ["#", "First Name", "Last Name", "Role", "Phone", "Email", "Note"]
     last_col = len(headers)
     stay, rotated_in, new_here, rotated_out, discontinued = _area_buckets(area, items)
     total = len(stay) + len(rotated_in) + len(new_here)
@@ -347,9 +347,12 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
         r = _final_role(it) or it.get("role")
         return _ROLE_LABEL.get(r, r)
 
-    def row_vals(it, note):
+    def row_vals(it, note, number=None):
+        # Only the final team (staying/rotated-in/new) gets a running number —
+        # people leaving this area (rotated out or seva finished) are no
+        # longer counted as part of it, so their # column stays blank.
         return [
-            it.get("first_name"), it.get("last_name"), role_of(it),
+            number, it.get("first_name"), it.get("last_name"), role_of(it),
             it.get("mobile"), it.get("email"), note,
         ]
 
@@ -393,8 +396,8 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
     _write_header(ws, row, headers, st)
     row += 1
 
-    for it, note, fill, _cat in team:
-        _write_row(ws, row, row_vals(it, note), fill, st)
+    for i, (it, note, fill, _cat) in enumerate(team):
+        _write_row(ws, row, row_vals(it, note, i + 1), fill, st)
         row += 1
     for it in sorted(rotated_out, key=by_name):
         _write_row(ws, row, row_vals(it, rotated_out_note(it)), _YELLOW, st)
@@ -414,8 +417,8 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
         ],
     )
 
-    _set_widths(ws, [16, 18, 16, 16, 30, 16])
-    ws.freeze_panes = "A4"
+    _set_widths(ws, [5, 16, 18, 16, 16, 30, 16])
+    ws.freeze_panes = "B4"
 
 
 # ---------------- Sheet 3: All Allocations ----------------
