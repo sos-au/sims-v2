@@ -10,12 +10,15 @@ DELETE /rotation/proposals/{proposal_id}               — remove a from-waitlis
 POST /rotation/proposals/{proposal_id}/finalise        — toggle DRAFT/CONFIRMED
 POST /rotation/cycles/{cycle_id}/finalise-all          — bulk-finalise every DRAFT proposal
 GET  /rotation/cycles/{cycle_id}/final-rotations       — download final-rotations xlsx
+GET  /rotation/cycles/{cycle_id}/final-rotations/zip   — combined + all areas, zipped as one file
 POST /rotation/proposals/{proposal_id}/feedback        — upsert lead feedback
 POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle (all proposals must be CONFIRMED)
 """
 
 from __future__ import annotations
 
+import io
+import zipfile
 from datetime import date, datetime
 from typing import Any, Optional
 
@@ -691,25 +694,9 @@ def download_feedback_form(
     )
 
 
-@router.get(
-    "/cycles/{cycle_id}/final-rotations",
-    dependencies=[Depends(require_permission("rotation.read"))],
-)
-def download_final_rotations(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    cycle_id: str,
-    area: str | None = Query(default=None),
-) -> StreamingResponse:
-    """Download the colour-coded "final rotations" workbook: Heads & 2ICs, one
-    sheet per area, and a flat searchable master list. Pass ``area`` (the
-    area's display name, e.g. "Cleaning") to instead get a single-sheet xlsx
-    for just that one area — for sending straight to that area's coordinator."""
-    cycle = get_cycle_or_404(db, cycle_id)
-    assert_centre_access(access, cycle.centre_id)
-
+def _final_rotation_items(db: SessionDep, cycle_id: str) -> list[dict]:
+    """Enriched board items for every KEEP/ROTATE/NEW/DISCONTINUE proposal in a
+    cycle — the shared input to every final-rotations xlsx builder."""
     proposals = db.exec(
         select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
     ).all()
@@ -731,6 +718,29 @@ def download_final_rotations(
         item = build_proposal_board_item(db, p)
         item.update(member_rows.get(p.member_id, {}))
         items.append(item)
+    return items
+
+
+@router.get(
+    "/cycles/{cycle_id}/final-rotations",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def download_final_rotations(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    area: str | None = Query(default=None),
+) -> StreamingResponse:
+    """Download the colour-coded "final rotations" workbook: Heads & 2ICs, one
+    sheet per area, and a flat searchable master list. Pass ``area`` (the
+    area's display name, e.g. "Cleaning") to instead get a single-sheet xlsx
+    for just that one area — for sending straight to that area's coordinator."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    items = _final_rotation_items(db, cycle_id)
 
     if area:
         buf = build_single_area_workbook(cycle.name, area, items)
@@ -742,6 +752,43 @@ def download_final_rotations(
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get(
+    "/cycles/{cycle_id}/final-rotations/zip",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def download_final_rotations_zip(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    areas: list[str] = Query(default=[]),
+) -> StreamingResponse:
+    """The combined workbook plus a single-sheet xlsx for each of ``areas``,
+    bundled into one zip — so "download everything" is one file, not N."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    items = _final_rotation_items(db, cycle_id)
+
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        combined = build_final_rotation_workbook(cycle.name, items)
+        zf.writestr(f"final_rotations_{cycle.cycle_year}.xlsx", combined.getvalue())
+        for area in areas:
+            buf = build_single_area_workbook(cycle.name, area, items)
+            safe = "".join(c if c.isalnum() else "_" for c in area)[:40] or "area"
+            zf.writestr(f"final_rotation_{safe}_{cycle.cycle_year}.xlsx", buf.getvalue())
+    zip_buf.seek(0)
+
+    fname = f"final_rotations_{cycle.cycle_year}.zip"
+    return StreamingResponse(
+        zip_buf,
+        media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
