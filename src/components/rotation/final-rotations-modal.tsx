@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { Icon } from '@/components/icon'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { downloadFinalRotations } from '@/lib/rotation-api'
+import { downloadFinalRotations, downloadFinalRotationsZip } from '@/lib/rotation-api'
 import { toast } from 'sonner'
 
 type DownloadState = 'idle' | 'loading' | 'done'
@@ -45,33 +45,18 @@ export function FinalRotationsModal({
     [cycleId, cycleName],
   )
 
-  // The combined workbook plus every area's own file, one after another (not
-  // in parallel — firing 16 downloads at once trips most browsers' "multiple
-  // automatic downloads" block; sequential clicks don't).
+  // The combined workbook plus every area's own file, bundled into one zip —
+  // a single download instead of firing N downloads (which most browsers block
+  // past a handful anyway).
   const runAll = React.useCallback(async () => {
     setState((s) => ({ ...s, __all__: 'loading' }))
-    let failed = 0
     try {
-      await downloadFinalRotations(cycleId, undefined, cycleName)
-    } catch {
-      failed += 1
-      toast.error('Could not download the combined workbook')
-    }
-    for (const name of areaNames) {
-      setState((s) => ({ ...s, [name]: 'loading' }))
-      try {
-        await downloadFinalRotations(cycleId, name, name)
-        setState((s) => ({ ...s, [name]: 'done' }))
-      } catch {
-        setState((s) => ({ ...s, [name]: 'idle' }))
-        failed += 1
-      }
-    }
-    setState((s) => ({ ...s, __all__: 'done' }))
-    if (failed === 0) {
+      await downloadFinalRotationsZip(cycleId, areaNames, cycleName)
+      setState((s) => ({ ...s, __all__: 'done' }))
       toast.success(`Downloaded the combined workbook + all ${areaNames.length} area files`)
-    } else {
-      toast.error(`${failed} file(s) failed to download — the rest downloaded fine`)
+    } catch {
+      setState((s) => ({ ...s, __all__: 'idle' }))
+      toast.error('Could not download the zip')
     }
   }, [cycleId, cycleName, areaNames])
 
@@ -156,7 +141,8 @@ export function FinalRotationsModal({
               <>Downloading…</>
             ) : (
               <>
-                <Icon name="download" /> Download everything (combined + all {areaNames.length} areas)
+                <Icon name="download" /> Download everything as one zip (combined + all{' '}
+                {areaNames.length} areas)
               </>
             )}
           </button>

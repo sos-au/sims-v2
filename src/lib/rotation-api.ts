@@ -273,6 +273,35 @@ export async function downloadFinalRotations(
 }
 
 /**
+ * Download the combined workbook plus a single-sheet xlsx per area, bundled
+ * into one zip — "download everything" as one file instead of N.
+ */
+export async function downloadFinalRotationsZip(
+  cycleId: string,
+  areaNames: string[],
+  cycleName?: string,
+): Promise<void> {
+  const res = await api.get(`/api/v1/rotation/cycles/${cycleId}/final-rotations/zip`, {
+    params: new URLSearchParams(areaNames.map((a) => ['areas', a])),
+    responseType: 'blob',
+  })
+  const cd: string = res.headers['content-disposition'] ?? ''
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)
+  const filename =
+    (match && decodeURIComponent(match[1])) ||
+    `final_rotations_${(cycleName ?? 'cycle').replace(/[^a-z0-9]+/gi, '_')}.zip`
+
+  const url = window.URL.createObjectURL(res.data as Blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+/**
  * Upload a filled lead-feedback Excel form (multipart, field `file`). On success
  * invalidates the cycle's proposals so imported feedback shows on the board.
  */
