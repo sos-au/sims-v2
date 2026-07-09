@@ -33,6 +33,10 @@ class Sevadar(AuditBase, table=True):
     member_id: str = Field(
         foreign_key="member.id", max_length=36, unique=True, nullable=False, index=True
     )
+    # The numeric sevadar id from the legacy Django system, backed out of the
+    # migrated qr_code (which encoded "{legacy_id}:{timestamp}") — kept as its
+    # own column so it survives QR regeneration and is directly searchable.
+    legacy_sevadar_id: Optional[int] = Field(default=None, nullable=True, index=True)
     status: SevdarStatus = Field(default=SevdarStatus.PENDING, nullable=False)
     birth_year: Optional[int] = Field(default=None, nullable=True)
     year_initiated: Optional[int] = Field(default=None, nullable=True)
@@ -41,6 +45,7 @@ class Sevadar(AuditBase, table=True):
     previous_occupation: Optional[str] = Field(default=None, max_length=100)
     relevant_experience_yrs: Optional[Decimal] = Field(default=None, nullable=True)
     induction_completed: bool = Field(default=False, nullable=False)
+    induction_completed_at: Optional[date] = Field(default=None, nullable=True)
     qr_code: Optional[str] = Field(default=None, max_length=64, unique=True, nullable=True)
     # The token qr_code held before the most recent regenerate — lets a mistaken
     # regenerate be reverted without needing a full history table.
@@ -196,6 +201,7 @@ class SevdarCreate(SQLModel):
 class SevdarRead(SQLModel):
     id: str
     member_id: str
+    legacy_sevadar_id: Optional[int] = None
     status: SevdarStatus
     birth_year: Optional[int]
     year_initiated: Optional[int]
@@ -204,6 +210,7 @@ class SevdarRead(SQLModel):
     previous_occupation: Optional[str]
     relevant_experience_yrs: Optional[Decimal]
     induction_completed: bool
+    induction_completed_at: Optional[date] = None
     qr_code: Optional[str]
     general_comments: Optional[str]
     seva_continuous_start_date: Optional[date]

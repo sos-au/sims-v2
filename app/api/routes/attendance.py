@@ -10,10 +10,13 @@ person's presence, never an inferred seva.
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 
 from app.api.deps import (
@@ -293,29 +296,20 @@ def checkout_attendance(
 dashboard_router = APIRouter(prefix="/attendance", tags=["attendance"])
 
 
-@dashboard_router.get(
-    "/dashboard",
-    dependencies=[Depends(require_permission("attendance.read"))],
-)
-def attendance_dashboard(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    centre_id: str | None = Query(default=None),
-    date_from: date | None = Query(default=None, alias="from"),
-    date_to: date | None = Query(default=None, alias="to"),
-    seva_area_id: str | None = Query(default=None),
-    sevadar_id: str | None = Query(default=None),
-    category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
-    top: int = Query(default=20, le=2000),
-) -> AttendanceDashboard:
-    """Aggregated attendance over a period: totals, monthly breakdown, by seva
-    area, and top sevadars. All filters optional; ``from``/``to`` are inclusive.
-    """
+def _attendance_where(
+    access,
+    centre_id: str | None,
+    date_from: date | None,
+    date_to: date | None,
+    seva_area_id: str | None,
+    sevadar_id: str | None,
+    category: str | None,
+) -> tuple[list[str], dict] | None:
+    """Shared filter-building for the dashboard + CSV export — same params,
+    same semantics. Returns ``None`` if the caller's centre scope is empty."""
     scoped = allowed_centre_ids(access, centre_id)
     if scoped is not None and not scoped:
-        return AttendanceDashboard(period_from=date_from, period_to=date_to)
+        return None
 
     where = ["att.deleted_at IS NULL"]
     params: dict = {}
@@ -349,6 +343,35 @@ def attendance_dashboard(
             "OR (leaf.depth = 0 AND leaf.name = :cat)))"
         )
         params["cat"] = category
+    return where, params
+
+
+@dashboard_router.get(
+    "/dashboard",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def attendance_dashboard(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    seva_area_id: str | None = Query(default=None),
+    sevadar_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+    top: int = Query(default=20, le=2000),
+) -> AttendanceDashboard:
+    """Aggregated attendance over a period: totals, monthly breakdown, by seva
+    area, and top sevadars. All filters optional; ``from``/``to`` are inclusive.
+    """
+    filters = _attendance_where(
+        access, centre_id, date_from, date_to, seva_area_id, sevadar_id, category
+    )
+    if filters is None:
+        return AttendanceDashboard(period_from=date_from, period_to=date_to)
+    where, params = filters
     w = " AND ".join(where)
     base = (
         "FROM sevadar_attendance att "
@@ -431,4 +454,84 @@ def attendance_dashboard(
             for r in sevadars
         ],
         categories=categories,
+    )
+
+
+@dashboard_router.get(
+    "/dashboard/export",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def export_attendance_csv(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    seva_area_id: str | None = Query(default=None),
+    sevadar_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+) -> StreamingResponse:
+    """CSV of attendance for the dashboard's filters — one row per sevadar
+    with total sessions and a per-month breakdown, newest month last."""
+    filters = _attendance_where(
+        access, centre_id, date_from, date_to, seva_area_id, sevadar_id, category
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+
+    if filters is None:
+        writer.writerow(["Sevadar", "Total Sessions"])
+    else:
+        where, params = filters
+        w = " AND ".join(where)
+        base = (
+            "FROM sevadar_attendance att "
+            "JOIN sevadar sv ON sv.id = att.sevadar_id "
+            "JOIN member m ON m.id = sv.member_id "
+            "LEFT JOIN seva_area a ON a.id = att.seva_area_id "
+            f"WHERE {w}"
+        )
+        sevadars = db.execute(
+            text(
+                "SELECT att.sevadar_id sid, "
+                "TRIM(CONCAT(COALESCE(m.first_name, ''), ' ', COALESCE(m.last_name, ''))) nm, "
+                f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                "GROUP BY att.sevadar_id, nm ORDER BY nm"
+            ),
+            params,
+        ).all()
+
+        months_by_sev: dict[str, dict[str, int]] = {}
+        all_months: set[str] = set()
+        sevadar_ids = [r.sid for r in sevadars]
+        if sevadar_ids:
+            ph = ",".join(f":s{i}" for i in range(len(sevadar_ids)))
+            sp = {f"s{i}": sid for i, sid in enumerate(sevadar_ids)}
+            for r in db.execute(
+                text(
+                    "SELECT att.sevadar_id sid, "
+                    "CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
+                    f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                    f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
+                    "GROUP BY att.sevadar_id, mo"
+                ),
+                {**params, **sp},
+            ).all():
+                months_by_sev.setdefault(r.sid, {})[r.mo] = int(r.n)
+                all_months.add(r.mo)
+
+        month_cols = sorted(all_months)
+        writer.writerow(["Sevadar", "Total Sessions", *month_cols])
+        for r in sevadars:
+            row_months = months_by_sev.get(r.sid, {})
+            writer.writerow([r.nm or "—", int(r.n), *[row_months.get(mo, 0) for mo in month_cols]])
+
+    buf.seek(0)
+    fname = f"attendance_{date_from or 'all'}_{date_to or 'all'}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )

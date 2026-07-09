@@ -90,6 +90,7 @@ class SevaHistoryItem(SQLModel):
 class SevadarListItem(SQLModel):
     id: str
     member_id: str
+    legacy_sevadar_id: Optional[int] = None
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
@@ -110,6 +111,7 @@ class SevadarListResponse(SQLModel):
 class SevadarDetail(SQLModel):
     id: str
     member_id: str
+    legacy_sevadar_id: Optional[int] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
@@ -128,6 +130,7 @@ class SevadarDetail(SQLModel):
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
     induction_completed: bool = False
+    induction_completed_at: Optional[str] = None
     verified: bool = False
     general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[str] = None
@@ -179,6 +182,7 @@ class SevadarUpdate(SQLModel):
     year_initiated: Optional[int] = None
     is_initiated: Optional[bool] = None
     induction_completed: Optional[bool] = None
+    induction_completed_at: Optional[date] = None
     verified: Optional[bool] = None
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
@@ -544,8 +548,9 @@ def list_sevadars(
         stmt = stmt.where(Sevadar.verified == verified)
 
     # Name + phone search — identical semantics across all three list endpoints
-    # (see app.services.people_search). Member is already joined above.
-    stmt = apply_search(stmt, search)
+    # (see app.services.people_search). Member is already joined above. A
+    # numeric token also matches the old (legacy Django) sevadar id.
+    stmt = apply_search(stmt, search, numeric_id_col="sevadar.legacy_sevadar_id")
 
     if category_leaf_ids is not None:
         # Only include sevadars who have an active seva in this category. Use a
@@ -616,6 +621,7 @@ def list_sevadars(
             SevadarListItem(
                 id=sd.id,
                 member_id=sd.member_id,
+                legacy_sevadar_id=sd.legacy_sevadar_id,
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
@@ -769,6 +775,7 @@ def get_sevadar(
     return SevadarDetail(
         id=sd.id,
         member_id=sd.member_id,
+        legacy_sevadar_id=sd.legacy_sevadar_id,
         first_name=first_name,
         last_name=last_name,
         gender=gender,
@@ -787,6 +794,9 @@ def get_sevadar(
         current_occupation=m_current_occupation,
         previous_occupation=sd.previous_occupation,
         induction_completed=sd.induction_completed,
+        induction_completed_at=(
+            sd.induction_completed_at.isoformat() if sd.induction_completed_at else None
+        ),
         verified=sd.verified,
         general_comments=sd.general_comments,
         seva_continuous_start_date=(
@@ -833,7 +843,7 @@ def update_sevadar(
     )
     _SEVADAR_AUDIT_FIELDS = (
         "status", "year_initiated", "is_initiated", "induction_completed",
-        "verified", "previous_occupation", "general_comments",
+        "induction_completed_at", "verified", "previous_occupation", "general_comments",
     )
     audit_before: dict[str, object] = {}
     audit_after: dict[str, object] = {}
@@ -851,6 +861,14 @@ def update_sevadar(
         if k in data:
             audit_before[k] = getattr(sd, k)
             audit_after[k] = data[k]
+    # induction_completed_at may change even when not itself in `data` (it gets
+    # auto-stamped/cleared alongside induction_completed below) — snapshot its
+    # before-value now so that implicit change still shows up in the audit log.
+    induction_at_implicit = (
+        "induction_completed" in data and "induction_completed_at" not in data
+    )
+    if induction_at_implicit:
+        audit_before["induction_completed_at"] = sd.induction_completed_at
 
     # Member fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
     # birth_year + current_occupation are person-level and live on member now.
@@ -904,10 +922,19 @@ def update_sevadar(
             )
     for k in (
         "year_initiated", "is_initiated", "induction_completed",
-        "verified", "previous_occupation", "general_comments",
+        "induction_completed_at", "verified", "previous_occupation", "general_comments",
     ):
         if k in data:
             setattr(sd, k, data[k])
+    # Stamp today when induction flips on without an explicit date; clear it
+    # when un-marking so a re-completion later gets a fresh date.
+    if "induction_completed" in data:
+        if data["induction_completed"] and "induction_completed_at" not in data:
+            sd.induction_completed_at = date.today()
+        elif not data["induction_completed"]:
+            sd.induction_completed_at = None
+        if induction_at_implicit:
+            audit_after["induction_completed_at"] = sd.induction_completed_at
     sd.updated_by = current_user.id
     db.add(sd)
 

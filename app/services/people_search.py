@@ -50,6 +50,7 @@ def build_search_clauses(
     alias: str,
     phone_cols: Optional[list[str]] = None,
     prefix: str = "sw",
+    numeric_id_col: Optional[str] = None,
 ) -> tuple[list[str], dict]:
     """Build AND-ed SQL search predicates for the raw-SQL list endpoints.
 
@@ -65,6 +66,11 @@ def build_search_clauses(
         ``["mobile"]``.
     prefix:
         Bind-parameter name prefix, kept unique per call site.
+    numeric_id_col:
+        An extra fully-qualified numeric column (e.g.
+        ``"sevadar.legacy_sevadar_id"``) to OR into a digit token's match —
+        lets a search box double as an id lookup. Omit for callers with no
+        such column (members, waitlist).
 
     Returns ``(fragments, params)`` — each fragment is a parenthesised boolean
     expression to be joined with ``AND``; ``params`` holds the bound values.
@@ -86,6 +92,8 @@ def build_search_clauses(
                 f"{_normalise_phone_sql(f'{alias}.{col}')} LIKE :{key}"
                 for col in phone_cols
             )
+            if numeric_id_col:
+                ors += f" OR CAST({numeric_id_col} AS CHAR) LIKE :{key}"
             fragments.append(f"({ors})")
         else:
             params[key] = f"%{token}%"
@@ -95,15 +103,22 @@ def build_search_clauses(
     return fragments, params
 
 
-def apply_search(stmt, search: Optional[str], *, phone_cols: Optional[list[str]] = None):
+def apply_search(
+    stmt,
+    search: Optional[str],
+    *,
+    phone_cols: Optional[list[str]] = None,
+    numeric_id_col: Optional[str] = None,
+):
     """Append the name+phone search predicates to a SQLModel ``select`` stmt.
 
     The statement must already join the ``member`` table (SQLAlchemy emits its
     ``__tablename__`` — ``member`` — into the SQL, which the ``text()`` fragments
-    reference). Phone columns are matched on ``member`` unless qualified.
+    reference). Phone columns are matched on ``member`` unless qualified. See
+    :func:`build_search_clauses` for ``numeric_id_col``.
     """
     fragments, params = build_search_clauses(
-        search, alias="member", phone_cols=phone_cols
+        search, alias="member", phone_cols=phone_cols, numeric_id_col=numeric_id_col
     )
     for frag in fragments:
         stmt = stmt.where(text(frag))

@@ -4,6 +4,7 @@ GET   /events?centre_id=            — active events for a centre (drives the p
 GET   /sangat-attendance            — list entries (filter by centre_id / date range)
 POST  /sangat-attendance            — record one day's headcount for an event
 PATCH /sangat-attendance/{id}       — edit an entry
+GET   /sangat-attendance/export     — CSV of entries matching the same filters as the list
 
 Sangat attendance is a manually-entered aggregate headcount (cars, adults,
 children by zone), not a per-person record — the legacy system never tracked
@@ -16,9 +17,12 @@ event, migrated from the legacy sevamgmt.Event table.
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from sqlmodel import select
 
@@ -103,6 +107,31 @@ _SELECT = (
 )
 
 
+def _sangat_where(
+    access, centre_id: str | None, date_from: date | None, date_to: date | None
+) -> tuple[list[str], dict] | None:
+    """Shared filter-building for the list + CSV export. Returns ``None`` if
+    the caller's centre scope is empty."""
+    scoped = allowed_centre_ids(access, centre_id)
+    if scoped is not None and not scoped:
+        return None
+
+    where = ["1=1"]
+    params: dict = {}
+    if scoped is not None:
+        ph = ",".join(f":c{i}" for i in range(len(scoped)))
+        where.append(f"e.centre_id IN ({ph})")
+        for i, cid in enumerate(scoped):
+            params[f"c{i}"] = cid
+    if date_from is not None:
+        where.append("sa.attendance_date >= :dfrom")
+        params["dfrom"] = date_from
+    if date_to is not None:
+        where.append("sa.attendance_date <= :dto")
+        params["dto"] = date_to
+    return where, params
+
+
 @router.get(
     "/sangat-attendance",
     response_model=SangatAttendanceListResponse,
@@ -119,23 +148,10 @@ def list_sangat_attendance(
     limit: int = Query(default=100, le=500),
     offset: int = Query(default=0),
 ) -> SangatAttendanceListResponse:
-    scoped = allowed_centre_ids(access, centre_id)
-    if scoped is not None and not scoped:
+    filters = _sangat_where(access, centre_id, date_from, date_to)
+    if filters is None:
         return SangatAttendanceListResponse(total=0, items=[])
-
-    where = ["1=1"]
-    params: dict = {}
-    if scoped is not None:
-        ph = ",".join(f":c{i}" for i in range(len(scoped)))
-        where.append(f"e.centre_id IN ({ph})")
-        for i, cid in enumerate(scoped):
-            params[f"c{i}"] = cid
-    if date_from is not None:
-        where.append("sa.attendance_date >= :dfrom")
-        params["dfrom"] = date_from
-    if date_to is not None:
-        where.append("sa.attendance_date <= :dto")
-        params["dto"] = date_to
+    where, params = filters
     w = " AND ".join(where)
 
     total = db.execute(text(f"SELECT COUNT(*) {_FROM} WHERE {w}"), params).scalar()
@@ -144,6 +160,54 @@ def list_sangat_attendance(
         {**params, "lim": limit, "off": offset},
     ).all()
     return SangatAttendanceListResponse(total=int(total or 0), items=[_record(r) for r in rows])
+
+
+@router.get(
+    "/sangat-attendance/export",
+    dependencies=[Depends(require_permission("sangat_attendance.read"))],
+)
+def export_sangat_attendance_csv(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+) -> StreamingResponse:
+    """CSV of every entry matching the same filters as the list, newest first."""
+    filters = _sangat_where(access, centre_id, date_from, date_to)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    headers = [
+        "Date", "Event", "Cars", "Adults (Main Hall)", "Adults (Family Area)",
+        "Children (Family Area)", "Children (Story Time)", "Children (Life Talk)",
+        "Sangat in Buses", "Total Adults", "Total Children", "Comments",
+    ]
+    writer.writerow(headers)
+
+    if filters is not None:
+        where, params = filters
+        w = " AND ".join(where)
+        rows = db.execute(
+            text(f"{_SELECT} WHERE {w} ORDER BY sa.attendance_date DESC"), params
+        ).all()
+        for r in rows:
+            rec = _record(r)
+            writer.writerow([
+                rec.attendance_date, rec.event_name, rec.cars, rec.adults_main_hall,
+                rec.adults_family_area, rec.children_family_area, rec.children_story_time,
+                rec.children_life_talk, rec.sangat_in_buses, rec.total_adults,
+                rec.total_children, rec.comments or "",
+            ])
+
+    buf.seek(0)
+    fname = f"sangat_attendance_{date_from or 'all'}_{date_to or 'all'}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
 
 
 @router.post(
