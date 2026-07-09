@@ -72,6 +72,7 @@ export function Sidebar({
       items: [
         { href: '/reports', label: 'Reports', icon: 'reports', perm: 'sevadar.read' },
         { href: '/settings/roles', label: 'Roles & permissions', icon: 'people', perm: 'role.assign' },
+        { href: '/settings/activity-log', label: 'Activity log', icon: 'clock', perm: 'audit.read' },
         { href: '/settings', label: 'Settings', icon: 'settings' },
       ],
     },

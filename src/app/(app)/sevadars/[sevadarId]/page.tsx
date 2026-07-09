@@ -3,8 +3,9 @@
 /**
  * Sevadar profile — FULL PAGE (not a drawer), faithful port of the prototype's
  * Profile. Fetches the enriched sevadar detail by id — including emergency
- * contacts, certs, languages and availability. The ID & QR tab renders a real,
- * scannable QR (qrcode.react) that deep-links to the sevadar record.
+ * contacts, certs, languages and availability. The ID & QR tab renders the
+ * sevadar's real check-in QR token (qrcode.react), with regenerate/revert
+ * controls backed by app.api.routes.sevadars' qr-code endpoints.
  */
 import * as React from 'react'
 import Link from 'next/link'
@@ -14,7 +15,12 @@ import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
 import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
 import { fileUrl } from '@/lib/api'
-import { useSevadar, useUploadMemberPhoto } from '@/lib/people-api'
+import {
+  useRegenerateQrCode,
+  useRevertQrCode,
+  useSevadar,
+  useUploadMemberPhoto,
+} from '@/lib/people-api'
 import { useSevaList } from '@/lib/seva-api'
 import {
   useAttendance,
@@ -1135,9 +1141,11 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
 
 function IdQr({ s, name, centreName }: { s: SevadarDetail; name: string; centreName: string }) {
   const qrRef = React.useRef<HTMLDivElement>(null)
-  // Encodes a deep-link to this sevadar — scannable by any phone camera. When a
-  // dedicated check-in route exists, point this at /checkin/{id} instead.
-  const qrValue = (typeof window !== 'undefined' ? window.location.origin : '') + `/sevadars/${s.id}`
+  const regenerate = useRegenerateQrCode(s.id)
+  const revert = useRevertQrCode(s.id)
+  // The sevadar's real check-in token — opaque, not a deep-link, so scanning
+  // it can't be used to browse to the profile directly.
+  const qrValue = s.qr_code ?? ''
 
   function downloadQr() {
     const canvas = qrRef.current?.querySelector('canvas')
@@ -1146,6 +1154,21 @@ function IdQr({ s, name, centreName }: { s: SevadarDetail; name: string; centreN
     a.href = canvas.toDataURL('image/png')
     a.download = `sevadar-${s.id.slice(0, 8)}-qr.png`
     a.click()
+  }
+
+  function handleRegenerate() {
+    if (!window.confirm('Generate a new QR code? The old one will stop working (you can revert once).')) return
+    regenerate.mutate(undefined, {
+      onSuccess: () => toast.success('New QR code generated'),
+      onError: () => toast.error('Could not regenerate QR code'),
+    })
+  }
+
+  function handleRevert() {
+    revert.mutate(undefined, {
+      onSuccess: () => toast.success('Reverted to the previous QR code'),
+      onError: () => toast.error('Could not revert QR code'),
+    })
   }
 
   return (
@@ -1185,21 +1208,47 @@ function IdQr({ s, name, centreName }: { s: SevadarDetail; name: string; centreN
       </Section>
       <Section title="QR code">
         <div className="card card-pad" style={{ textAlign: 'center' }}>
-          <div ref={qrRef} style={{ width: 150, height: 150, margin: '0 auto 12px' }}>
-            <QRCodeCanvas
-              value={qrValue}
-              size={512}
-              level="M"
-              marginSize={2}
-              style={{ width: 150, height: 150, borderRadius: 10, border: '1px solid var(--line)' }}
-            />
-          </div>
+          {qrValue ? (
+            <div ref={qrRef} style={{ width: 150, height: 150, margin: '0 auto 12px' }}>
+              <QRCodeCanvas
+                value={qrValue}
+                size={512}
+                level="M"
+                marginSize={2}
+                style={{ width: 150, height: 150, borderRadius: 10, border: '1px solid var(--line)' }}
+              />
+            </div>
+          ) : (
+            <div
+              className="faint"
+              style={{
+                width: 150, height: 150, margin: '0 auto 12px', borderRadius: 10,
+                border: '1px dashed var(--line)', display: 'grid', placeItems: 'center', fontSize: 12.5,
+              }}
+            >
+              No QR code yet
+            </div>
+          )}
           <div className="faint" style={{ fontSize: 12.5 }}>
             Scan at events for instant check-in
           </div>
-          <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={downloadQr}>
-            <Icon name="download" /> Download QR
-          </button>
+          <div className="row" style={{ gap: 8, justifyContent: 'center', marginTop: 12, flexWrap: 'wrap' }}>
+            <button className="btn btn-ghost btn-sm" onClick={downloadQr} disabled={!qrValue}>
+              <Icon name="download" /> Download QR
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={handleRegenerate}
+              disabled={regenerate.isPending}
+            >
+              <Icon name="rotation" /> {regenerate.isPending ? 'Generating…' : 'Regenerate'}
+            </button>
+            {s.has_previous_qr_code && (
+              <button className="btn btn-ghost btn-sm" onClick={handleRevert} disabled={revert.isPending}>
+                {revert.isPending ? 'Reverting…' : 'Revert'}
+              </button>
+            )}
+          </div>
         </div>
       </Section>
     </div>

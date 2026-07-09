@@ -198,6 +198,8 @@ export interface SevadarDetail extends Sevadar {
   certificates: CertItem[]
   emergency_contacts: EmergencyContact[]
   seva_history: SevaHistoryItem[]
+  qr_code: string | null
+  has_previous_qr_code: boolean
 }
 
 // ---- Sangat (community members + households) ----

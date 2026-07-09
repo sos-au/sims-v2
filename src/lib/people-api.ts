@@ -102,6 +102,34 @@ export function useUpdateSevadar(sevadarId: string) {
   })
 }
 
+/** Issue a new QR check-in token — the old one becomes revertible (one level). */
+export function useRegenerateQrCode(sevadarId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<SevadarDetail>(
+        `/api/v1/sevadars/${sevadarId}/qr-code/regenerate`,
+      )
+      return data
+    },
+    onSuccess: (data) => qc.setQueryData(['sevadar', sevadarId], data),
+  })
+}
+
+/** Swap back to the QR token held before the last regenerate. */
+export function useRevertQrCode(sevadarId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<SevadarDetail>(
+        `/api/v1/sevadars/${sevadarId}/qr-code/revert`,
+      )
+      return data
+    },
+    onSuccess: (data) => qc.setQueryData(['sevadar', sevadarId], data),
+  })
+}
+
 /** Upload/replace a member's profile photo (multipart). Photos live on the
  *  member, so both the sevadar and member views refresh. Pass the MEMBER id. */
 export function useUploadMemberPhoto(memberId: string) {
