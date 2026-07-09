@@ -5,10 +5,13 @@ POST  /sevadars                  — register a member as a sevadar
 GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
 GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
 POST  /sevadars/{id}/seva        — add a new ACTIVE seva (event auto-resolved from area + sevadar's centre)
+POST  /sevadars/{id}/qr-code/regenerate — issue a new check-in QR token (old one becomes revertible)
+POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held before the last regenerate
 """
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import date
 from typing import Optional
@@ -28,8 +31,8 @@ from app.api.deps import (
 from app.models.member import GenderEnum, Member, MemberStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
-from app.models.sevadar import SevdarCreate, SevdarRead, SevdarStatus, Sevadar
-from app.services import seva_service
+from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
+from app.services import audit_service, seva_service
 from app.services.files import photo_url as _photo_url
 from app.services.people_search import apply_search
 from app.services.seva_service import SevaCreateBody, SevaRecord
@@ -136,6 +139,8 @@ class SevadarDetail(SQLModel):
     emergency_contacts: list[EmergencyContactItem] = []
     seva_history: list[SevaHistoryItem] = []
     photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
+    qr_code: Optional[str] = None
+    has_previous_qr_code: bool = False
 
 
 class CertEdit(SQLModel):
@@ -797,6 +802,8 @@ def get_sevadar(
         emergency_contacts=_get_emergency_contacts_for_sevadar(db, sd.id),
         seva_history=_get_seva_history_for_sevadar(db, sd.id),
         photo_url=_photo_url(photo_file_id),
+        qr_code=sd.qr_code,
+        has_previous_qr_code=bool(sd.previous_qr_code),
     )
 
 
@@ -812,9 +819,38 @@ def update_sevadar(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    assert_centre_access(access, centre_id)
 
     data = body.model_dump(exclude_unset=True)
+
+    # Snapshot the "before" value of every scalar field this request touches,
+    # so we can log a clean before/after audit row per changed field once the
+    # mutations below have applied.
+    _MEMBER_AUDIT_FIELDS = (
+        "first_name", "last_name", "gender", "mobile", "alt_phone", "email",
+        "birth_year", "current_occupation",
+    )
+    _SEVADAR_AUDIT_FIELDS = (
+        "status", "year_initiated", "is_initiated", "induction_completed",
+        "verified", "previous_occupation", "general_comments",
+    )
+    audit_before: dict[str, object] = {}
+    audit_after: dict[str, object] = {}
+    member_audit_keys = [k for k in _MEMBER_AUDIT_FIELDS if k in data]
+    if member_audit_keys:
+        cols = ", ".join(member_audit_keys)
+        mrow = db.execute(
+            text(f"SELECT {cols} FROM member WHERE id = :mid"), {"mid": sd.member_id}
+        ).first()
+        for k in member_audit_keys:
+            audit_before[k] = getattr(mrow, k)
+            v = data[k]
+            audit_after[k] = v.value if hasattr(v, "value") else v
+    for k in _SEVADAR_AUDIT_FIELDS:
+        if k in data:
+            audit_before[k] = getattr(sd, k)
+            audit_after[k] = data[k]
 
     # Member fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
     # birth_year + current_occupation are person-level and live on member now.
@@ -952,6 +988,96 @@ def update_sevadar(
                     "notes": ec.get("notes") or None,
                 },
             )
+
+    audit_service.record_field_changes(
+        db,
+        entity_type="sevadar",
+        entity_id=sd.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        before=audit_before,
+        after=audit_after,
+    )
+
+    db.commit()
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+
+
+@router.post(
+    "/{sevadar_id}/qr-code/regenerate",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def regenerate_qr_code(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> SevadarDetail:
+    """Issue a new QR check-in token, moving the current one to previous_qr_code
+    so a mistaken regenerate can be reverted (one level)."""
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    assert_centre_access(access, centre_id)
+
+    old_qr_code = sd.qr_code
+    sd.previous_qr_code = old_qr_code
+    sd.qr_code = secrets.token_urlsafe(24)
+    sd.updated_by = current_user.id
+    db.add(sd)
+
+    audit_service.record_audit(
+        db,
+        entity_type="sevadar",
+        entity_id=sd.id,
+        action="qr_code.regenerate",
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="qr_code",
+        old_value=old_qr_code,
+        new_value=sd.qr_code,
+    )
+
+    db.commit()
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+
+
+@router.post(
+    "/{sevadar_id}/qr-code/revert",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def revert_qr_code(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> SevadarDetail:
+    """Swap qr_code back to the value it held before the last regenerate."""
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    assert_centre_access(access, centre_id)
+
+    if not sd.previous_qr_code:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="No previous QR code to revert to"
+        )
+
+    old_qr_code = sd.qr_code
+    sd.qr_code = sd.previous_qr_code
+    sd.previous_qr_code = None
+    sd.updated_by = current_user.id
+    db.add(sd)
+
+    audit_service.record_audit(
+        db,
+        entity_type="sevadar",
+        entity_id=sd.id,
+        action="qr_code.revert",
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="qr_code",
+        old_value=old_qr_code,
+        new_value=sd.qr_code,
+    )
 
     db.commit()
     return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)

@@ -1,0 +1,90 @@
+"""Audit log endpoints.
+
+GET /audit-log — filterable change history (who changed what, when), across
+whatever entities call app.services.audit_service.record_audit.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import text
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    require_permission,
+)
+from app.models.audit_log import AuditLogListResponse, AuditLogRead
+
+router = APIRouter(prefix="/audit-log", tags=["audit"])
+
+_SELECT = (
+    "SELECT a.id, a.entity_type, a.entity_id, a.action, a.field, a.old_value, "
+    "a.new_value, a.centre_id, a.created_at, "
+    "TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) AS actor_name "
+    "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
+)
+
+
+def _record(row) -> AuditLogRead:
+    return AuditLogRead(
+        id=row.id,
+        entity_type=row.entity_type,
+        entity_id=row.entity_id,
+        action=row.action,
+        field=row.field,
+        old_value=row.old_value,
+        new_value=row.new_value,
+        centre_id=row.centre_id,
+        actor_name=(row.actor_name or None),
+        created_at=row.created_at,
+    )
+
+
+@router.get(
+    "",
+    response_model=AuditLogListResponse,
+    dependencies=[Depends(require_permission("audit.read"))],
+)
+def list_audit_log(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    entity_type: str | None = Query(default=None),
+    entity_id: str | None = Query(default=None),
+    centre_id: str | None = Query(default=None),
+    limit: int = Query(default=100, le=500),
+    offset: int = Query(default=0),
+) -> AuditLogListResponse:
+    scoped = allowed_centre_ids(access, centre_id)
+    if scoped is not None and not scoped:
+        return AuditLogListResponse(total=0, items=[])
+
+    where = ["1=1"]
+    params: dict = {}
+    if scoped is not None:
+        ph = ",".join(f":c{i}" for i in range(len(scoped)))
+        # NULL centre_id rows (e.g. national-level user/role changes) are only
+        # visible to callers who aren't centre-scoped in the first place.
+        where.append(f"a.centre_id IN ({ph})")
+        for i, cid in enumerate(scoped):
+            params[f"c{i}"] = cid
+    if entity_type:
+        where.append("a.entity_type = :etype")
+        params["etype"] = entity_type
+    if entity_id:
+        where.append("a.entity_id = :eid")
+        params["eid"] = entity_id
+    w = " AND ".join(where)
+
+    total = db.execute(
+        text(f"SELECT COUNT(*) FROM audit_log a WHERE {w}"), params
+    ).scalar()
+    rows = db.execute(
+        text(f"{_SELECT} WHERE {w} ORDER BY a.created_at DESC LIMIT :lim OFFSET :off"),
+        {**params, "lim": limit, "off": offset},
+    ).all()
+    return AuditLogListResponse(total=int(total or 0), items=[_record(r) for r in rows])

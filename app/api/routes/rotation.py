@@ -49,6 +49,7 @@ from app.models.rotation import (
 )
 from app.models.seva import SevaRole
 from app.models.seva_area import SevaArea
+from app.services import audit_service
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.final_rotation_sheet import (
     build_final_rotation_workbook,
@@ -475,9 +476,11 @@ def update_proposal(
     proposal = db.get(RotationProposal, proposal_id)
     if proposal is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
-    assert_centre_access(access, _proposal_centre_id(db, proposal))
+    proposal_centre_id = _proposal_centre_id(db, proposal)
+    assert_centre_access(access, proposal_centre_id)
 
     updates = body.model_dump(exclude_unset=True)
+    old_action = proposal.action
 
     # If action = DISCONTINUE, clear proposed area
     if updates.get("action") == ProposalAction.DISCONTINUE:
@@ -488,6 +491,20 @@ def update_proposal(
 
     proposal.updated_by = current_user.id
     db.add(proposal)
+
+    if "action" in updates and proposal.action != old_action:
+        audit_service.record_audit(
+            db,
+            entity_type="rotation_proposal",
+            entity_id=proposal.id,
+            action="update",
+            actor_id=current_user.id,
+            centre_id=proposal_centre_id,
+            field="action",
+            old_value=old_action,
+            new_value=proposal.action,
+        )
+
     db.commit()
     db.refresh(proposal)
     return RotationProposalRead.model_validate(proposal, from_attributes=True)
@@ -544,8 +561,10 @@ def finalise_proposal(
     proposal = db.get(RotationProposal, proposal_id)
     if proposal is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
-    assert_centre_access(access, _proposal_centre_id(db, proposal))
+    proposal_centre_id = _proposal_centre_id(db, proposal)
+    assert_centre_access(access, proposal_centre_id)
 
+    old_status = proposal.status
     if proposal.status == ProposalStatus.DRAFT:
         proposal.status = ProposalStatus.CONFIRMED
         proposal.confirmed_by = current_user.id
@@ -557,6 +576,19 @@ def finalise_proposal(
 
     proposal.updated_by = current_user.id
     db.add(proposal)
+
+    audit_service.record_audit(
+        db,
+        entity_type="rotation_proposal",
+        entity_id=proposal.id,
+        action="update",
+        actor_id=current_user.id,
+        centre_id=proposal_centre_id,
+        field="status",
+        old_value=old_status,
+        new_value=proposal.status,
+    )
+
     db.commit()
     db.refresh(proposal)
     return RotationProposalRead.model_validate(proposal, from_attributes=True)

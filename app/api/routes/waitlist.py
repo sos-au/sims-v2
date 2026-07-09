@@ -36,6 +36,7 @@ from app.models.waitlist import (
     WaitlistEntryRead,
     WaitlistStatus,
 )
+from app.services import audit_service
 from app.services.files import photo_url as _photo_url
 from app.services.people_search import apply_search
 
@@ -611,6 +612,7 @@ def update_waitlist_entry(
     assert_centre_access(access, entry.centre_id)
 
     data = body.model_dump(exclude_unset=True)
+    old_status = entry.status
 
     if "assigned_caller_id" in data:
         entry.assigned_caller_id = data["assigned_caller_id"]  # may be None to clear
@@ -650,6 +652,20 @@ def update_waitlist_entry(
 
     entry.updated_by = current_user.id
     db.add(entry)
+
+    if entry.status != old_status:
+        audit_service.record_audit(
+            db,
+            entity_type="waitlist_entry",
+            entity_id=entry.id,
+            action="update",
+            actor_id=current_user.id,
+            centre_id=entry.centre_id,
+            field="status",
+            old_value=old_status,
+            new_value=entry.status,
+        )
+
     db.commit()
     db.refresh(entry)
 

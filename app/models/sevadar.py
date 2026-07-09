@@ -42,6 +42,9 @@ class Sevadar(AuditBase, table=True):
     relevant_experience_yrs: Optional[Decimal] = Field(default=None, nullable=True)
     induction_completed: bool = Field(default=False, nullable=False)
     qr_code: Optional[str] = Field(default=None, max_length=64, unique=True, nullable=True)
+    # The token qr_code held before the most recent regenerate — lets a mistaken
+    # regenerate be reverted without needing a full history table.
+    previous_qr_code: Optional[str] = Field(default=None, max_length=64, nullable=True)
     general_comments: Optional[str] = Field(default=None, nullable=True)
     seva_continuous_start_date: Optional[date] = Field(default=None, nullable=True)
     verified: bool = Field(default=False, nullable=False)

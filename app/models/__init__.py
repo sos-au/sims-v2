@@ -5,6 +5,7 @@ Any module that creates a Session and flushes/commits should import from here
 """
 
 from app.models.attendance import AttendanceSource, SevadarAttendance  # noqa: F401
+from app.models.audit_log import AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.family import Family, FamilyMember  # noqa: F401
 from app.models.file import File  # noqa: F401

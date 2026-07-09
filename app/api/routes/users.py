@@ -27,6 +27,7 @@ from app.api.deps import (
 from app.core.config import settings
 from app.core.security import verify_clerk_webhook
 from app.models.user import Role, User, UserCentreRole
+from app.services import audit_service
 from app.services.auth import maybe_bootstrap_admin
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -354,6 +355,18 @@ def assign_role(
         granted_by=current_user.id,
     )
     db.add(assignment)
+
+    audit_service.record_audit(
+        db,
+        entity_type="user",
+        entity_id=user_id,
+        action="grant",
+        actor_id=current_user.id,
+        centre_id=body.centre_id,
+        field="role",
+        new_value=role.name,
+    )
+
     db.commit()
     db.refresh(assignment)
     return _assignment_view(db, assignment)
@@ -377,14 +390,25 @@ def revoke_role(
     if assignment is None or assignment.user_id != user_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
 
+    role = db.get(Role, assignment.role_id)
     if not access.is_national:
-        role = db.get(Role, assignment.role_id)
         if role is not None and role.is_national:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only a national admin can revoke a national role.",
             )
         assert_centre_access(access, assignment.centre_id)
+
+    audit_service.record_audit(
+        db,
+        entity_type="user",
+        entity_id=user_id,
+        action="revoke",
+        actor_id=current_user.id,
+        centre_id=assignment.centre_id,
+        field="role",
+        old_value=role.name if role else None,
+    )
 
     db.delete(assignment)
     db.commit()
