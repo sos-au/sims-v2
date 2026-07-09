@@ -249,6 +249,7 @@ export default function SevadarsPage() {
                         </div>
                         <div className="faint" style={{ fontSize: 12 }}>
                           {s.id.slice(0, 8)}
+                          {s.legacy_sevadar_id != null && ` · #${s.legacy_sevadar_id}`}
                         </div>
                       </div>
                     </div>

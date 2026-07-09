@@ -7,9 +7,11 @@
  */
 import * as React from 'react'
 import { toast } from 'sonner'
+import { Icon } from '@/components/icon'
 import { Field, inputStyle } from '@/components/primitives'
 import { useCentre } from '@/components/centre-context'
 import {
+  downloadSangatAttendanceCsv,
   useCreateSangatAttendance,
   useSangatAttendance,
   useSangatEvents,
@@ -130,6 +132,18 @@ export default function SangatAttendancePage() {
 
   const items = data?.items ?? []
 
+  const [downloading, setDownloading] = React.useState(false)
+  async function handleDownloadCsv() {
+    setDownloading(true)
+    try {
+      await downloadSangatAttendanceCsv(centreId)
+    } catch {
+      toast.error('Could not download CSV')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   return (
     <div className="page fade-in">
       <div className="page-head">
@@ -139,6 +153,9 @@ export default function SangatAttendancePage() {
             Congregation headcounts{centre ? ` · ${centre.name}` : ''}
           </p>
         </div>
+        <button className="btn btn-ghost" onClick={handleDownloadCsv} disabled={downloading}>
+          <Icon name="download" /> {downloading ? 'Downloading…' : 'Download CSV'}
+        </button>
       </div>
 
       <form onSubmit={submit} className="card card-pad" style={{ marginBottom: 18 }}>

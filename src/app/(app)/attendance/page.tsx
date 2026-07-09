@@ -8,8 +8,10 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Icon } from '@/components/icon'
 import { useCentre } from '@/components/centre-context'
-import { useAttendanceDashboard } from '@/lib/attendance-api'
+import { downloadAttendanceCsv, useAttendanceDashboard } from '@/lib/attendance-api'
 import type { MonthCount, SevadarCount } from '@/lib/api-types'
 
 type Preset = 'month' | '12m' | 'year' | 'all' | 'custom'
@@ -89,6 +91,18 @@ export default function AttendanceDashboardPage() {
   const months = data?.by_month ?? []
   const sevadars = data?.by_sevadar ?? []
 
+  const [downloading, setDownloading] = React.useState(false)
+  async function handleDownloadCsv() {
+    setDownloading(true)
+    try {
+      await downloadAttendanceCsv({ centreId, from, to, category: category || null })
+    } catch {
+      toast.error('Could not download CSV')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   return (
     <div className="page page-wide fade-in">
       <div className="page-head">
@@ -98,6 +112,9 @@ export default function AttendanceDashboardPage() {
             Seva attendance{centre ? ` · ${centre.name}` : ''}
           </p>
         </div>
+        <button className="btn btn-ghost" onClick={handleDownloadCsv} disabled={downloading}>
+          <Icon name="download" /> {downloading ? 'Downloading…' : 'Download CSV'}
+        </button>
       </div>
 
       {/* filters */}

@@ -179,6 +179,7 @@ export default function EditSevadarPage() {
         year_initiated: s.year_initiated ?? null,
         is_initiated: s.is_initiated ?? false,
         induction_completed: s.induction_completed ?? false,
+        induction_completed_at: s.induction_completed_at ?? null,
         verified: s.verified ?? false,
         current_occupation: s.current_occupation ?? '',
         general_comments: s.general_comments ?? '',
@@ -401,6 +402,19 @@ export default function EditSevadarPage() {
           />
           <Toggle label="Verified" checked={!!form.verified} onChange={(v) => set('verified', v)} />
         </div>
+
+        {form.induction_completed && (
+          <div style={{ marginTop: 12, maxWidth: 220 }}>
+            <Field label="Induction completed on">
+              <input
+                type="date"
+                style={inputStyle}
+                value={form.induction_completed_at ?? ''}
+                onChange={(e) => set('induction_completed_at', e.target.value || null)}
+              />
+            </Field>
+          </div>
+        )}
 
         <div style={{ marginTop: 16 }}>
           <Field label="General comments">

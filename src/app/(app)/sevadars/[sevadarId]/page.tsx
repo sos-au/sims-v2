@@ -369,6 +369,12 @@ export default function SevadarProfilePage() {
                 style={{ gap: 14, marginTop: 8, fontSize: 13, color: 'oklch(0.82 0.02 274)', flexWrap: 'wrap' }}
               >
                 <span>{s.id.slice(0, 8)}</span>
+                {s.legacy_sevadar_id != null && (
+                  <>
+                    <span>·</span>
+                    <span title="Old sevadar ID">#{s.legacy_sevadar_id}</span>
+                  </>
+                )}
                 {s.current_seva && (
                   <>
                     <span>·</span>
@@ -508,7 +514,16 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
             label="Initiated"
             value={s.is_initiated ? (s.year_initiated ? `Yes · ${s.year_initiated}` : 'Yes') : 'No'}
           />
-          <Row label="Induction completed" value={yesNo(s.induction_completed)} />
+          <Row
+            label="Induction completed"
+            value={
+              s.induction_completed
+                ? s.induction_completed_at
+                  ? `Yes · ${s.induction_completed_at}`
+                  : 'Yes'
+                : 'No'
+            }
+          />
           <Row label="Verified" value={yesNo(s.verified)} />
         </Section>
 

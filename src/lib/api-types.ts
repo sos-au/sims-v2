@@ -98,6 +98,7 @@ export interface RotationCycle {
 export interface Sevadar {
   id: string
   member_id: string
+  legacy_sevadar_id: number | null
   first_name: string | null
   last_name: string | null
   gender: string | null
@@ -191,6 +192,7 @@ export interface SevadarDetail extends Sevadar {
   is_initiated: boolean
   current_occupation: string | null
   induction_completed: boolean
+  induction_completed_at: string | null
   verified: boolean
   general_comments: string | null
   availability: string[]

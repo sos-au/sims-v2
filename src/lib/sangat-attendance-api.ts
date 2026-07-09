@@ -81,6 +81,30 @@ export function useSangatAttendance(centreId: string | null, from?: string, to?:
   })
 }
 
+/** Download every entry matching the centre/date filters as a CSV. */
+export async function downloadSangatAttendanceCsv(
+  centreId: string | null,
+  from?: string,
+  to?: string,
+): Promise<void> {
+  const res = await api.get('/api/v1/sangat-attendance/export', {
+    params: { centre_id: centreId, ...(from ? { from } : {}), ...(to ? { to } : {}) },
+    responseType: 'blob',
+  })
+  const cd: string = res.headers['content-disposition'] ?? ''
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)
+  const filename = (match && decodeURIComponent(match[1])) || 'sangat_attendance.csv'
+
+  const url = window.URL.createObjectURL(res.data as Blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
 export function useCreateSangatAttendance() {
   const qc = useQueryClient()
   return useMutation({

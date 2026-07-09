@@ -37,6 +37,7 @@ export interface SevadarUpdate {
   year_initiated?: number | null
   is_initiated?: boolean
   induction_completed?: boolean
+  induction_completed_at?: string | null
   verified?: boolean
   current_occupation?: string | null
   general_comments?: string | null
