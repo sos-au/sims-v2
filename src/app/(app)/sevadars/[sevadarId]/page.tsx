@@ -13,7 +13,7 @@ import { useParams, useSearchParams } from 'next/navigation'
 import { QRCodeCanvas } from 'qrcode.react'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
-import { Avatar, Badge, GenderTag, fullName, roleLabel } from '@/components/primitives'
+import { Avatar, Badge, Field, GenderTag, fullName, inputStyle, roleLabel } from '@/components/primitives'
 import { fileUrl } from '@/lib/api'
 import {
   useRegenerateQrCode,
@@ -21,6 +21,12 @@ import {
   useSevadar,
   useUploadMemberPhoto,
 } from '@/lib/people-api'
+import {
+  useDeleteSevadarDocument,
+  useDocumentTypes,
+  useSevadarDocuments,
+  useUploadSevadarDocument,
+} from '@/lib/sevadar-documents-api'
 import { useSevaList } from '@/lib/seva-api'
 import {
   useAttendance,
@@ -32,7 +38,7 @@ import { SevaDialog } from '@/components/sevadars/seva-dialog'
 import { FinishSevaDialog } from '@/components/sevadars/finish-seva-dialog'
 import type { AttendanceRecord, CertItem, CertStatus, EmergencyContact, SevadarDetail, SevaHistoryItem, SevaRecord } from '@/lib/api-types'
 
-const TABS = ['Overview', 'Certs & Languages', 'Availability', 'Seva history', 'Attendance', 'ID & QR'] as const
+const TABS = ['Overview', 'Certs & Languages', 'Availability', 'Seva history', 'Attendance', 'Documents', 'ID & QR'] as const
 type Tab = (typeof TABS)[number]
 
 const STATUS_LABEL: Record<string, string> = {
@@ -422,6 +428,15 @@ export default function SevadarProfilePage() {
                 }}
               >
                 {t}
+                {t === 'Documents' && (s.missing_required_documents?.length ?? 0) > 0 && (
+                  <span
+                    title={`Missing: ${s.missing_required_documents.join(', ')}`}
+                    style={{
+                      marginLeft: 6, width: 8, height: 8, borderRadius: '50%',
+                      background: 'var(--danger, oklch(0.6 0.2 25))', display: 'inline-block',
+                    }}
+                  />
+                )}
               </button>
             ))}
           </div>
@@ -437,6 +452,9 @@ export default function SevadarProfilePage() {
         {tab === 'Availability' && <Availability availability={s.availability} />}
         {tab === 'Seva history' && <SevaHistory sevadarId={s.id} />}
         {tab === 'Attendance' && <Attendance sevadarId={s.id} />}
+        {tab === 'Documents' && (
+          <Documents sevadarId={s.id} missingRequired={s.missing_required_documents ?? []} />
+        )}
         {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centreName} />}
       </div>
     </div>
@@ -1150,6 +1168,134 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
           )}
         </div>
       )}
+    </Section>
+  )
+}
+
+function Documents({ sevadarId, missingRequired }: { sevadarId: string; missingRequired: string[] }) {
+  const { data: types = [] } = useDocumentTypes()
+  const { data: docs = [], isLoading } = useSevadarDocuments(sevadarId)
+  const upload = useUploadSevadarDocument(sevadarId)
+  const del = useDeleteSevadarDocument(sevadarId)
+
+  const [documentTypeId, setDocumentTypeId] = React.useState('')
+  const [documentDate, setDocumentDate] = React.useState('')
+  const fileRef = React.useRef<HTMLInputElement>(null)
+
+  function handleUpload(e: React.FormEvent) {
+    e.preventDefault()
+    const file = fileRef.current?.files?.[0]
+    if (!file) {
+      toast.error('Choose a file first')
+      return
+    }
+    if (!documentTypeId) {
+      toast.error('Choose a document type')
+      return
+    }
+    upload.mutate(
+      { file, documentTypeId, documentDate: documentDate || null },
+      {
+        onSuccess: () => {
+          toast.success('Document uploaded')
+          setDocumentTypeId('')
+          setDocumentDate('')
+          if (fileRef.current) fileRef.current.value = ''
+        },
+        onError: (err: unknown) => {
+          const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+          toast.error(detail || 'Could not upload document')
+        },
+      },
+    )
+  }
+
+  function handleDelete(id: string) {
+    if (!window.confirm('Remove this document?')) return
+    del.mutate(id, {
+      onSuccess: () => toast.success('Document removed'),
+      onError: () => toast.error('Could not remove document'),
+    })
+  }
+
+  return (
+    <Section title="Documents">
+      {missingRequired.length > 0 && (
+        <div
+          className="row"
+          style={{
+            gap: 8, padding: '10px 14px', marginBottom: 14, borderRadius: 10,
+            background: 'oklch(0.97 0.03 25)', border: '1px solid oklch(0.85 0.08 25)',
+            fontSize: 13, color: 'oklch(0.4 0.15 25)',
+          }}
+        >
+          <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0 }} />
+          Missing required: {missingRequired.join(', ')}
+        </div>
+      )}
+
+      <form onSubmit={handleUpload} className="card card-pad" style={{ marginBottom: 16 }}>
+        <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <Field label="Document type">
+            <select
+              style={inputStyle}
+              value={documentTypeId}
+              onChange={(e) => setDocumentTypeId(e.target.value)}
+            >
+              <option value="">Choose…</option>
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                  {t.is_required ? ' (required)' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Date">
+            <input
+              type="date"
+              style={inputStyle}
+              value={documentDate}
+              onChange={(e) => setDocumentDate(e.target.value)}
+            />
+          </Field>
+          <Field label="File">
+            <input ref={fileRef} type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" style={inputStyle} />
+          </Field>
+          <button className="btn btn-primary" type="submit" disabled={upload.isPending}>
+            {upload.isPending ? 'Uploading…' : 'Upload'}
+          </button>
+        </div>
+      </form>
+
+      {isLoading && <p className="faint">Loading…</p>}
+      {!isLoading && docs.length === 0 && <p className="faint">No documents uploaded yet.</p>}
+      {docs.map((d) => (
+        <div
+          key={d.id}
+          className="row"
+          style={{
+            justifyContent: 'space-between', padding: '11px 14px', border: '1px solid var(--line)',
+            borderRadius: 10, marginBottom: 8, background: 'var(--surface-2)',
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>{d.document_type_name}</div>
+            <div className="faint" style={{ fontSize: 12 }}>
+              {d.original_filename}
+              {d.document_date ? ` · ${d.document_date}` : ''}
+            </div>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <a className="btn btn-ghost btn-sm" href={fileUrl(`/api/v1/files/${d.file_id}`)} target="_blank" rel="noreferrer">
+              <Icon name="download" /> Download
+            </a>
+            <button className="btn btn-ghost btn-sm" onClick={() => handleDelete(d.id)}>
+              <Icon name="x" /> Remove
+            </button>
+          </div>
+        </div>
+      ))}
     </Section>
   )
 }

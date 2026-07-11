@@ -202,6 +202,7 @@ export interface SevadarDetail extends Sevadar {
   seva_history: SevaHistoryItem[]
   qr_code: string | null
   has_previous_qr_code: boolean
+  missing_required_documents: string[]
 }
 
 // ---- Sangat (community members + households) ----
