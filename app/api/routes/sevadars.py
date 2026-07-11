@@ -144,6 +144,7 @@ class SevadarDetail(SQLModel):
     photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
     qr_code: Optional[str] = None
     has_previous_qr_code: bool = False
+    missing_required_documents: list[str] = []
 
 
 class CertEdit(SQLModel):
@@ -696,6 +697,22 @@ def cert_type_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict
     return [{"id": r[0], "name": r[1]} for r in rows]
 
 
+def _missing_required_documents(db, sevadar_id: str) -> list[str]:
+    """Names of active, required document types this sevadar has no upload for."""
+    rows = db.execute(
+        text(
+            "SELECT dt.name FROM sevadar_document_type dt "
+            "WHERE dt.is_required = 1 AND dt.is_active = 1 "
+            "AND NOT EXISTS ("
+            "  SELECT 1 FROM sevadar_document sd JOIN file f ON f.id = sd.file_id "
+            "  WHERE sd.document_type_id = dt.id AND sd.sevadar_id = :sid AND f.deleted_at IS NULL"
+            ") ORDER BY dt.name"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    return [r[0] for r in rows]
+
+
 @router.get(
     "/{sevadar_id}",
     response_model=SevadarDetail,
@@ -814,6 +831,7 @@ def get_sevadar(
         photo_url=_photo_url(photo_file_id),
         qr_code=sd.qr_code,
         has_previous_qr_code=bool(sd.previous_qr_code),
+        missing_required_documents=_missing_required_documents(db, sd.id),
     )
 
 

@@ -135,6 +135,81 @@ def ingest_image(
         raise
 
 
+_ALLOWED_DOCUMENT_EXT = {"pdf", "doc", "docx", "jpg", "jpeg", "png"}
+_EXT_CONTENT_TYPE = {
+    "pdf": "application/pdf",
+    "doc": "application/msword",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+}
+
+
+def ingest_document(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_id: str,
+    document_type: str,
+    raw: bytes,
+    original_filename: str | None,
+    created_by: str | None,
+) -> File:
+    """Store a general document (PDF/Word/scan) — unlike ingest_image, this does
+    not re-encode the bytes (a PDF can't be normalized the way an image can), so
+    validation is limited to a size cap and an extension allowlist."""
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    if len(raw) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
+        )
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty file.")
+
+    name = original_filename or ""
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in _ALLOWED_DOCUMENT_EXT:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type — use PDF, Word, JPG or PNG.",
+        )
+    content_type = _EXT_CONTENT_TYPE[ext]
+
+    file_id = str(uuid.uuid4())
+    key = f"{entity_id}/{document_type}/{file_id}.{ext}"
+    checksum = hashlib.sha256(raw).hexdigest()
+
+    storage = get_storage()
+    storage.save(key, raw, content_type)
+    try:
+        f = File(
+            id=file_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            document_type=document_type,
+            storage_key=key,
+            original_filename=(original_filename or "")[:255] or None,
+            content_type=content_type,
+            size_bytes=len(raw),
+            checksum=checksum,
+            created_by=created_by,
+            updated_by=created_by,
+        )
+        db.add(f)
+        db.commit()
+        db.refresh(f)
+        return f
+    except Exception:
+        db.rollback()
+        try:
+            storage.delete(key)
+        except Exception:
+            pass
+        raise
+
+
 def photo_url(photo_file_id: str | None) -> str | None:
     """Relative serve URL for a photo file id (the frontend prepends the API base)."""
     return f"/api/v1/files/{photo_file_id}" if photo_file_id else None

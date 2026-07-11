@@ -12,6 +12,7 @@ from app.api.routes import (
     sangat_attendance,
     seva,
     seva_areas,
+    sevadar_documents,
     sevadars,
     suburbs,
     users,
@@ -35,3 +36,4 @@ api_router.include_router(suburbs.router)
 api_router.include_router(files.router)
 api_router.include_router(sangat_attendance.router)
 api_router.include_router(audit.router)
+api_router.include_router(sevadar_documents.router)

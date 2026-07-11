@@ -66,6 +66,7 @@ PERMISSIONS: dict[str, str] = {
     "user.delete": "Deactivate or delete users",
     "role.assign": "Assign and revoke roles",
     "audit.read": "View the audit/activity log",
+    "document_type.manage": "Add, edit and deactivate sevadar document types",
 }
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
@@ -93,7 +94,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     p
     for p in PERMISSIONS
     if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
-) | {"role.assign", "audit.read"}
+) | {"role.assign", "audit.read", "document_type.manage"}
 
 _COORDINATOR_PERMS: frozenset[str] = frozenset(
     {
