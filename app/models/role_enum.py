@@ -68,6 +68,7 @@ PERMISSIONS: dict[str, str] = {
     "audit.read": "View the audit/activity log",
     "document_type.manage": "Add, edit and deactivate sevadar document types",
     "certificate_type.manage": "Add, edit and deactivate certificate & license types",
+    "seva_area.manage": "Add, edit and deactivate seva area categories/areas/sub-areas",
 }
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
