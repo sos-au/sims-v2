@@ -21,12 +21,13 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
 from fastapi import File as FileParam
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
+    allowed_centre_ids,
     assert_centre_access,
     require_permission,
 )
@@ -64,18 +65,32 @@ def list_document_types(
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
     include_inactive: bool = Query(default=False),
 ) -> list[SevadarDocumentTypeRead]:
-    where = "" if include_inactive else "WHERE is_active = 1"
-    rows = db.execute(
-        text(
-            f"SELECT id, name, is_required, is_active FROM sevadar_document_type {where} "
-            "ORDER BY name"
-        )
-    ).all()
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids == []:
+        return []
+    where_parts = [] if include_inactive else ["is_active = 1"]
+    params: dict = {}
+    if scoped_ids is not None:
+        where_parts.append("centre_id IN :cids")
+        params["cids"] = scoped_ids
+    where = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
+    stmt = text(
+        f"SELECT id, centre_id, name, is_required, is_active FROM sevadar_document_type {where} "
+        "ORDER BY name"
+    )
+    if scoped_ids is not None:
+        stmt = stmt.bindparams(bindparam("cids", expanding=True))
+    rows = db.execute(stmt, params).all()
     return [
         SevadarDocumentTypeRead(
-            id=r.id, name=r.name, is_required=bool(r.is_required), is_active=bool(r.is_active)
+            id=r.id,
+            centre_id=r.centre_id,
+            name=r.name,
+            is_required=bool(r.is_required),
+            is_active=bool(r.is_active),
         )
         for r in rows
     ]
@@ -94,21 +109,30 @@ def create_document_type(
     access: CurrentAccess,
     body: SevadarDocumentTypeCreate,
 ) -> SevadarDocumentTypeRead:
+    assert_centre_access(access, body.centre_id)
     existing = db.execute(
-        text("SELECT id FROM sevadar_document_type WHERE name = :n"), {"n": body.name}
+        text("SELECT id FROM sevadar_document_type WHERE name = :n AND centre_id = :cid"),
+        {"n": body.name, "cid": body.centre_id},
     ).first()
     if existing:
         raise HTTPException(
             status_code=409, detail="A document type with this name already exists"
         )
     dt = SevadarDocumentType(
-        name=body.name, is_required=body.is_required, created_by=current_user.id
+        centre_id=body.centre_id,
+        name=body.name,
+        is_required=body.is_required,
+        created_by=current_user.id,
     )
     db.add(dt)
     db.commit()
     db.refresh(dt)
     return SevadarDocumentTypeRead(
-        id=dt.id, name=dt.name, is_required=dt.is_required, is_active=dt.is_active
+        id=dt.id,
+        centre_id=dt.centre_id,
+        name=dt.name,
+        is_required=dt.is_required,
+        is_active=dt.is_active,
     )
 
 
@@ -128,6 +152,7 @@ def update_document_type(
     dt = db.get(SevadarDocumentType, type_id)
     if dt is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document type not found")
+    assert_centre_access(access, dt.centre_id)
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(dt, field, value)
     dt.updated_by = current_user.id
@@ -135,7 +160,11 @@ def update_document_type(
     db.commit()
     db.refresh(dt)
     return SevadarDocumentTypeRead(
-        id=dt.id, name=dt.name, is_required=dt.is_required, is_active=dt.is_active
+        id=dt.id,
+        centre_id=dt.centre_id,
+        name=dt.name,
+        is_required=dt.is_required,
+        is_active=dt.is_active,
     )
 
 
@@ -207,7 +236,7 @@ def upload_sevadar_document(
     assert_centre_access(access, centre_id)
 
     doc_type = db.get(SevadarDocumentType, document_type_id)
-    if doc_type is None:
+    if doc_type is None or doc_type.centre_id != centre_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document type not found")
 
     raw = file.file.read()

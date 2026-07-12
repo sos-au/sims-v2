@@ -18,7 +18,9 @@ from app.models.base import AuditBase
 class SevadarDocumentType(AuditBase, table=True):
     __tablename__ = "sevadar_document_type"
 
-    name: str = Field(max_length=100, unique=True, nullable=False)
+    # Each centre manages its own catalog — same name can exist per centre.
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    name: str = Field(max_length=100, nullable=False)
     # Drives the "missing required documents" indicator on a sevadar's profile.
     is_required: bool = Field(default=False, nullable=False)
     is_active: bool = Field(default=True, nullable=False)
@@ -43,6 +45,7 @@ class SevadarDocument(AuditBase, table=True):
 
 
 class SevadarDocumentTypeCreate(SQLModel):
+    centre_id: str
     name: str
     is_required: bool = False
 
@@ -55,6 +58,7 @@ class SevadarDocumentTypeUpdate(SQLModel):
 
 class SevadarDocumentTypeRead(SQLModel):
     id: str
+    centre_id: str
     name: str
     is_required: bool
     is_active: bool

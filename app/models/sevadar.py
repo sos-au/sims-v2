@@ -130,7 +130,9 @@ class SevadarLanguage(AuditBase, table=True):
 class CertificateType(AuditBase, table=True):
     __tablename__ = "certificate_type"
 
-    name: str = Field(max_length=100, unique=True, nullable=False)
+    # Each centre manages its own catalog — same name can exist per centre.
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    name: str = Field(max_length=100, nullable=False)
     requires_id_number: bool = Field(default=False, nullable=False)
     requires_expiry: bool = Field(default=False, nullable=False)
     show_on_report: bool = Field(default=False, nullable=False)
@@ -157,6 +159,7 @@ class SevadarCertificate(AuditBase, table=True):
 
 
 class CertificateTypeCreate(SQLModel):
+    centre_id: str
     name: str
     requires_id_number: bool = False
     requires_expiry: bool = False
@@ -173,6 +176,7 @@ class CertificateTypeUpdate(SQLModel):
 
 class CertificateTypeRead(SQLModel):
     id: str
+    centre_id: str
     name: str
     requires_id_number: bool
     requires_expiry: bool

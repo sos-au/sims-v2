@@ -689,26 +689,33 @@ def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]
 
 
 @router.get("/cert-type-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
-def cert_type_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
-    """All active certificate types, for the edit-form picker."""
+def cert_type_catalog(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, centre_id: str
+) -> list[dict]:
+    """A centre's active certificate types, for the edit-form picker."""
+    assert_centre_access(access, centre_id)
     rows = db.execute(
-        text("SELECT id, name FROM certificate_type WHERE is_active = 1 ORDER BY name")
+        text(
+            "SELECT id, name FROM certificate_type "
+            "WHERE is_active = 1 AND centre_id = :cid ORDER BY name"
+        ),
+        {"cid": centre_id},
     ).all()
     return [{"id": r[0], "name": r[1]} for r in rows]
 
 
-def _missing_required_documents(db, sevadar_id: str) -> list[str]:
-    """Names of active, required document types this sevadar has no upload for."""
+def _missing_required_documents(db, sevadar_id: str, centre_id: str) -> list[str]:
+    """Names of active, required document types (in the sevadar's own centre) with no upload."""
     rows = db.execute(
         text(
             "SELECT dt.name FROM sevadar_document_type dt "
-            "WHERE dt.is_required = 1 AND dt.is_active = 1 "
+            "WHERE dt.is_required = 1 AND dt.is_active = 1 AND dt.centre_id = :cid "
             "AND NOT EXISTS ("
             "  SELECT 1 FROM sevadar_document sd JOIN file f ON f.id = sd.file_id "
             "  WHERE sd.document_type_id = dt.id AND sd.sevadar_id = :sid AND f.deleted_at IS NULL"
             ") ORDER BY dt.name"
         ),
-        {"sid": sevadar_id},
+        {"sid": sevadar_id, "cid": centre_id},
     ).all()
     return [r[0] for r in rows]
 
@@ -831,7 +838,9 @@ def get_sevadar(
         photo_url=_photo_url(photo_file_id),
         qr_code=sd.qr_code,
         has_previous_qr_code=bool(sd.previous_qr_code),
-        missing_required_documents=_missing_required_documents(db, sd.id),
+        missing_required_documents=(
+            _missing_required_documents(db, sd.id, centre_id) if centre_id else []
+        ),
     )
 
 
