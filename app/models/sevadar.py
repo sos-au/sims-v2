@@ -130,10 +130,11 @@ class SevadarLanguage(AuditBase, table=True):
 class CertificateType(AuditBase, table=True):
     __tablename__ = "certificate_type"
 
-    name: str = Field(max_length=100, nullable=False)
+    name: str = Field(max_length=100, unique=True, nullable=False)
     requires_id_number: bool = Field(default=False, nullable=False)
     requires_expiry: bool = Field(default=False, nullable=False)
     show_on_report: bool = Field(default=False, nullable=False)
+    is_active: bool = Field(default=True, nullable=False)
 
 
 class SevadarCertificate(AuditBase, table=True):
@@ -148,6 +149,35 @@ class SevadarCertificate(AuditBase, table=True):
     id_number: Optional[str] = Field(default=None, max_length=100, nullable=True)
     expiry_date: Optional[date] = Field(default=None, nullable=True)
     document_url: Optional[str] = Field(default=None, max_length=500, nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Certificate type API schemas (admin catalog management)
+# ---------------------------------------------------------------------------
+
+
+class CertificateTypeCreate(SQLModel):
+    name: str
+    requires_id_number: bool = False
+    requires_expiry: bool = False
+    show_on_report: bool = False
+
+
+class CertificateTypeUpdate(SQLModel):
+    name: Optional[str] = None
+    requires_id_number: Optional[bool] = None
+    requires_expiry: Optional[bool] = None
+    show_on_report: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+class CertificateTypeRead(SQLModel):
+    id: str
+    name: str
+    requires_id_number: bool
+    requires_expiry: bool
+    show_on_report: bool
+    is_active: bool
 
 
 # ---------------------------------------------------------------------------

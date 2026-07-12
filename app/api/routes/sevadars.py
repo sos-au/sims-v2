@@ -690,9 +690,9 @@ def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]
 
 @router.get("/cert-type-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
 def cert_type_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
-    """All certificate types, for the edit-form picker."""
+    """All active certificate types, for the edit-form picker."""
     rows = db.execute(
-        text("SELECT id, name FROM certificate_type ORDER BY name")
+        text("SELECT id, name FROM certificate_type WHERE is_active = 1 ORDER BY name")
     ).all()
     return [{"id": r[0], "name": r[1]} for r in rows]
 
