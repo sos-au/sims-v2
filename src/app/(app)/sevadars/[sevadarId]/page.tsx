@@ -1234,6 +1234,11 @@ function Documents({ sevadarId, missingRequired }: { sevadarId: string; missingR
         </div>
       )}
 
+      {types.length === 0 ? (
+        <div className="card card-pad faint" style={{ marginBottom: 16, textAlign: 'center' }}>
+          No document types configured yet. An admin can add some in Settings → Document types.
+        </div>
+      ) : (
       <form onSubmit={handleUpload} className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <Field label="Document type">
@@ -1267,6 +1272,7 @@ function Documents({ sevadarId, missingRequired }: { sevadarId: string; missingR
           </button>
         </div>
       </form>
+      )}
 
       {isLoading && <p className="faint">Loading…</p>}
       {!isLoading && docs.length === 0 && <p className="faint">No documents uploaded yet.</p>}
