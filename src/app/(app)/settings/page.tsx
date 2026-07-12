@@ -30,6 +30,13 @@ const CARDS = [
     desc: 'What documents sevadars can upload, and which ones are required.',
     perm: 'document_type.manage',
   },
+  {
+    href: '/settings/certificate-types',
+    icon: 'id',
+    title: 'Certificate types',
+    desc: 'What certificates & licenses sevadars can hold, and what each one requires.',
+    perm: 'certificate_type.manage',
+  },
 ]
 
 export default function SettingsPage() {
