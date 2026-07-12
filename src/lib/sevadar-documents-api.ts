@@ -2,7 +2,7 @@
 
 /**
  * Sevadar documents data layer.
- *  - GET/POST/PATCH /sevadar-document-types  -> the admin-managed document-type catalog
+ *  - GET/POST/PATCH /sevadar-document-types  -> the admin-managed document-type catalog, scoped per centre
  *  - GET/POST/DELETE /sevadars/{id}/documents -> a sevadar's uploaded documents
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,12 +10,14 @@ import api from '@/lib/api'
 
 export interface DocumentType {
   id: string
+  centre_id: string
   name: string
   is_required: boolean
   is_active: boolean
 }
 
 export interface DocumentTypeCreate {
+  centre_id: string
   name: string
   is_required?: boolean
 }
@@ -38,12 +40,13 @@ export interface SevadarDocumentRecord {
   uploaded_at: string
 }
 
-export function useDocumentTypes(includeInactive = false) {
+export function useDocumentTypes(centreId: string | null | undefined, includeInactive = false) {
   return useQuery({
-    queryKey: ['sevadar-document-types', includeInactive],
+    queryKey: ['sevadar-document-types', centreId, includeInactive],
+    enabled: !!centreId,
     queryFn: async () => {
       const { data } = await api.get<DocumentType[]>('/api/v1/sevadar-document-types', {
-        params: { include_inactive: includeInactive },
+        params: { centre_id: centreId, include_inactive: includeInactive },
       })
       return data
     },

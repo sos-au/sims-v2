@@ -150,7 +150,7 @@ export default function EditSevadarPage() {
   const { data: s, isLoading } = useSevadar(params.sevadarId)
   const update = useUpdateSevadar(params.sevadarId)
   const { data: languageCatalog = [] } = useLanguageCatalog()
-  const { data: certCatalog = [] } = useCertTypeCatalog()
+  const { data: certCatalog = [] } = useCertTypeCatalog(s?.centre_id)
 
   const [form, setForm] = React.useState<SevadarUpdate>({})
   const [langIds, setLangIds] = React.useState<string[]>([])

@@ -2,13 +2,14 @@
 
 /**
  * Certificate & license type catalog data layer.
- *  - GET/POST/PATCH /certificate-types -> the admin-managed catalog
+ *  - GET/POST/PATCH /certificate-types -> the admin-managed catalog, scoped per centre
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 
 export interface CertificateType {
   id: string
+  centre_id: string
   name: string
   requires_id_number: boolean
   requires_expiry: boolean
@@ -17,6 +18,7 @@ export interface CertificateType {
 }
 
 export interface CertificateTypeCreate {
+  centre_id: string
   name: string
   requires_id_number?: boolean
   requires_expiry?: boolean
@@ -31,12 +33,13 @@ export interface CertificateTypeUpdate {
   is_active?: boolean
 }
 
-export function useCertificateTypes(includeInactive = false) {
+export function useCertificateTypes(centreId: string | null | undefined, includeInactive = false) {
   return useQuery({
-    queryKey: ['certificate-types', includeInactive],
+    queryKey: ['certificate-types', centreId, includeInactive],
+    enabled: !!centreId,
     queryFn: async () => {
       const { data } = await api.get<CertificateType[]>('/api/v1/certificate-types', {
-        params: { include_inactive: includeInactive },
+        params: { centre_id: centreId, include_inactive: includeInactive },
       })
       return data
     },

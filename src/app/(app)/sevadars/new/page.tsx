@@ -154,7 +154,7 @@ export default function AddSevadarPage() {
   const { centre, centreId } = useCentre()
   const register = useRegisterSevadar()
   const { data: languageCatalog = [] } = useLanguageCatalog()
-  const { data: certCatalog = [] } = useCertTypeCatalog()
+  const { data: certCatalog = [] } = useCertTypeCatalog(centreId)
 
   // "Create sevadar" launched from a member profile pre-fills from that member
   // and links the new sevadar to them (no duplicate member).

@@ -254,13 +254,16 @@ export function useLanguageCatalog() {
   })
 }
 
-/** All certificate types, for the edit-form certificate picker. Returns [{id, name}]. */
-export function useCertTypeCatalog() {
+/** A centre's certificate types, for the edit-form certificate picker. Returns [{id, name}]. */
+export function useCertTypeCatalog(centreId: string | null | undefined) {
   return useQuery({
-    queryKey: ['cert-type-catalog'],
+    queryKey: ['cert-type-catalog', centreId],
+    enabled: !!centreId,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const { data } = await api.get<CatalogItem[]>('/api/v1/sevadars/cert-type-catalog')
+      const { data } = await api.get<CatalogItem[]>('/api/v1/sevadars/cert-type-catalog', {
+        params: { centre_id: centreId },
+      })
       return data
     },
   })

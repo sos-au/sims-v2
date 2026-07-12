@@ -11,6 +11,7 @@
 import * as React from 'react'
 import { toast } from 'sonner'
 import { Icon } from '@/components/icon'
+import { useCentre } from '@/components/centre-context'
 import { useCurrentUser } from '@/lib/hooks/use-current-user'
 import {
   useCreateDocumentType,
@@ -30,7 +31,8 @@ const inputStyle: React.CSSProperties = {
 
 export default function DocumentTypesPage() {
   const { can, isLoading: meLoading } = useCurrentUser()
-  const { data: types = [], isLoading } = useDocumentTypes(true)
+  const { centreId } = useCentre()
+  const { data: types = [], isLoading } = useDocumentTypes(centreId, true)
   const create = useCreateDocumentType()
   const [name, setName] = React.useState('')
   const [isRequired, setIsRequired] = React.useState(false)
@@ -51,9 +53,9 @@ export default function DocumentTypesPage() {
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim() || !centreId) return
     create.mutate(
-      { name: name.trim(), is_required: isRequired },
+      { centre_id: centreId, name: name.trim(), is_required: isRequired },
       {
         onSuccess: () => {
           toast.success('Document type added')

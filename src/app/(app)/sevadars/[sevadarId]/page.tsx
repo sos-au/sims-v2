@@ -453,7 +453,11 @@ export default function SevadarProfilePage() {
         {tab === 'Seva history' && <SevaHistory sevadarId={s.id} />}
         {tab === 'Attendance' && <Attendance sevadarId={s.id} />}
         {tab === 'Documents' && (
-          <Documents sevadarId={s.id} missingRequired={s.missing_required_documents ?? []} />
+          <Documents
+            sevadarId={s.id}
+            centreId={s.centre_id}
+            missingRequired={s.missing_required_documents ?? []}
+          />
         )}
         {tab === 'ID & QR' && <IdQr s={s} name={name} centreName={centreName} />}
       </div>
@@ -1172,8 +1176,16 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
   )
 }
 
-function Documents({ sevadarId, missingRequired }: { sevadarId: string; missingRequired: string[] }) {
-  const { data: types = [] } = useDocumentTypes()
+function Documents({
+  sevadarId,
+  centreId,
+  missingRequired,
+}: {
+  sevadarId: string
+  centreId: string
+  missingRequired: string[]
+}) {
+  const { data: types = [] } = useDocumentTypes(centreId)
   const { data: docs = [], isLoading } = useSevadarDocuments(sevadarId)
   const upload = useUploadSevadarDocument(sevadarId)
   const del = useDeleteSevadarDocument(sevadarId)
