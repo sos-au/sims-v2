@@ -5,7 +5,7 @@
  * root node with `.children` = the areas (used for the filter chips and the
  * generate-forms modal). We flatten to the depth-1 area names.
  */
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 import type { SevaAreaNode } from '@/lib/api-types'
 
@@ -117,4 +117,74 @@ export function useSevaAreaGroups(): AreaGroup[] {
   }))
     .filter((g) => g.areas.length > 0)
     .sort((a, b) => a.category.localeCompare(b.category))
+}
+
+// ---------------------------------------------------------------------------
+// Admin management (Settings → Seva areas) — create/edit/deactivate nodes.
+// Seva areas are a shared, org-wide taxonomy (not centre-scoped), gated
+// behind the `seva_area.manage` permission (NATIONAL_ADMIN only).
+// ---------------------------------------------------------------------------
+
+/** Full tree including inactive nodes, for the admin management page. */
+export function useSevaAreaAdminTree() {
+  return useQuery({
+    queryKey: ['seva-areas', 'admin-all'],
+    queryFn: async () => {
+      const { data } = await api.get<SevaAreaNode[]>('/api/v1/seva-areas', {
+        params: { include_inactive: true },
+      })
+      return data
+    },
+  })
+}
+
+export interface EventTypeOption {
+  id: string
+  code: string
+  name: string
+}
+
+/** The (small, fixed) set of event types, for the new-category picker. */
+export function useEventTypes() {
+  return useQuery({
+    queryKey: ['seva-area-event-types'],
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data } = await api.get<EventTypeOption[]>('/api/v1/seva-areas/event-types')
+      return data
+    },
+  })
+}
+
+export interface SevaAreaCreateBody {
+  parent_id?: string | null
+  event_type_id?: string | null
+  name: string
+}
+
+export function useCreateSevaArea() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: SevaAreaCreateBody) => {
+      const { data } = await api.post<SevaAreaNode>('/api/v1/seva-areas', body)
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['seva-areas'] }),
+  })
+}
+
+export interface SevaAreaUpdateBody {
+  name?: string
+  is_active?: boolean
+}
+
+export function useUpdateSevaArea(areaId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: SevaAreaUpdateBody) => {
+      const { data } = await api.patch<SevaAreaNode>(`/api/v1/seva-areas/${areaId}`, body)
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['seva-areas'] }),
+  })
 }

@@ -37,6 +37,13 @@ const CARDS = [
     desc: 'What certificates & licenses sevadars can hold, and what each one requires.',
     perm: 'certificate_type.manage',
   },
+  {
+    href: '/settings/seva-areas',
+    icon: 'columns',
+    title: 'Seva areas',
+    desc: 'The shared category, area and sub-area taxonomy used by every centre.',
+    perm: 'seva_area.manage',
+  },
 ]
 
 export default function SettingsPage() {
