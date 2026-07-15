@@ -15,6 +15,7 @@ Revises: 0005_waitlist_contact_method
 Create Date: 2026-06-07
 """
 
+import sqlalchemy as sa
 from alembic import op
 
 revision = "0006_member_birth_occupation"
@@ -24,28 +25,32 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute(
-        "ALTER TABLE member ADD COLUMN birth_year SMALLINT NULL AFTER title"
-    )
-    op.execute(
-        "ALTER TABLE member ADD COLUMN current_occupation VARCHAR(100) NULL "
-        "AFTER birth_year"
-    )
+    op.add_column("member", sa.Column("birth_year", sa.SmallInteger(), nullable=True))
+    op.add_column("member", sa.Column("current_occupation", sa.String(100), nullable=True))
 
     # Backfill from sevadar (member is now the source of truth).
     op.execute(
-        "UPDATE member m JOIN sevadar s ON s.member_id = m.id "
-        "SET m.birth_year = s.birth_year "
-        "WHERE s.birth_year IS NOT NULL AND s.deleted_at IS NULL"
+        "UPDATE member SET birth_year = ("
+        "SELECT s.birth_year FROM sevadar s WHERE s.member_id = member.id "
+        "AND s.birth_year IS NOT NULL AND s.deleted_at IS NULL LIMIT 1"
+        ") WHERE EXISTS ("
+        "SELECT 1 FROM sevadar s WHERE s.member_id = member.id "
+        "AND s.birth_year IS NOT NULL AND s.deleted_at IS NULL"
+        ")"
     )
     op.execute(
-        "UPDATE member m JOIN sevadar s ON s.member_id = m.id "
-        "SET m.current_occupation = s.current_occupation "
-        "WHERE s.current_occupation IS NOT NULL AND s.current_occupation <> '' "
+        "UPDATE member SET current_occupation = ("
+        "SELECT s.current_occupation FROM sevadar s WHERE s.member_id = member.id "
+        "AND s.current_occupation IS NOT NULL AND s.current_occupation <> '' "
+        "AND s.deleted_at IS NULL LIMIT 1"
+        ") WHERE EXISTS ("
+        "SELECT 1 FROM sevadar s WHERE s.member_id = member.id "
+        "AND s.current_occupation IS NOT NULL AND s.current_occupation <> '' "
         "AND s.deleted_at IS NULL"
+        ")"
     )
 
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE member DROP COLUMN current_occupation")
-    op.execute("ALTER TABLE member DROP COLUMN birth_year")
+    op.drop_column("member", "current_occupation")
+    op.drop_column("member", "birth_year")

@@ -1,4 +1,4 @@
-"""Migrate legacy skills and certificates into skill/sevadar_skill/certificate_type/sevadar_certificate.
+"""Migrate legacy skills and certificates into skill and certificate tables.
 
 Legacy sevadar -> new sevadar matched via person (first_name, mobile) -> member -> sevadar,
 exactly as in migrate_availability.py. Safe to re-run (wipes target tables first).
@@ -11,11 +11,13 @@ import sqlite3
 import uuid
 from datetime import date
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from app.core.database import create_configured_engine
 
 lite = sqlite3.connect("/app/legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
-engine = create_engine(os.environ["DB_URL"])
+engine = create_configured_engine(os.environ["DB_URL"])
 
 # ---------------------------------------------------------------------------
 # Build type_id -> category name from configmgmt_codes (field_name='Skill Type')
@@ -74,7 +76,8 @@ with engine.begin() as conn:
         conn.execute(
             text(
                 "INSERT INTO certificate_type "
-                "(id, name, requires_id_number, requires_expiry, show_on_report, created_at, updated_at) "
+                "(id, name, requires_id_number, requires_expiry, show_on_report, "
+                "created_at, updated_at) "
                 "VALUES (:id, :name, :req_id, :req_exp, :report, NOW(), NOW())"
             ),
             {

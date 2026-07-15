@@ -1,10 +1,10 @@
-"""Migrate the legacy Django/SQLite SIMS database into the new MySQL schema.
+"""Migrate the legacy Django/SQLite SIMS database into the new SIMS schema.
 
-Runs INSIDE the app container (has SQLModel + pymysql + DB_URL env):
+Runs INSIDE the app container (has SQLModel + DB_URL env):
 
     docker compose exec -T app python scripts/migrate_legacy.py
 
-Reads ./legacy_db.sqlite3 (mounted at /app/legacy_db.sqlite3), writes to MySQL.
+Reads ./legacy_db.sqlite3 (mounted at /app/legacy_db.sqlite3), writes to DB_URL.
 Idempotent: wipes target tables first, so it can be re-run safely.
 
 Scope: this migrates the full breadth the CURRENT schema supports —
@@ -22,10 +22,11 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import text
-from sqlmodel import Session, create_engine
+from sqlmodel import Session
 
 import app.models.rotation  # noqa: F401  (register rotation tables)
 import app.models.user  # noqa: F401  (register user/role tables referenced by FKs)
+from app.core.database import create_configured_engine
 from app.models.centre import AustralianState, Centre
 from app.models.member import (
     AddressType,
@@ -152,19 +153,16 @@ WIPE_ORDER = [
 def main():
     lite = sqlite3.connect(SQLITE_PATH)
     lite.row_factory = sqlite3.Row
-    engine = create_engine(DB_URL)
+    engine = create_configured_engine(DB_URL)
 
     # Preload Codes: field_value -> short_description
     code_desc = {}
     for r in lite.execute("SELECT field_value, short_description FROM configmgmt_codes"):
         code_desc[r["field_value"]] = r["short_description"]
 
-    with engine.connect() as conn:
-        conn.execute(text("SET FOREIGN_KEY_CHECKS=0"))
+    with engine.begin() as conn:
         for t in WIPE_ORDER:
             conn.execute(text(f"DELETE FROM {t}"))
-        conn.execute(text("SET FOREIGN_KEY_CHECKS=1"))
-        conn.commit()
 
     counts = {}
     with Session(engine) as db:

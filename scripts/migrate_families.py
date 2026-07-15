@@ -16,7 +16,9 @@ import sqlite3
 import uuid
 from collections import Counter
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from app.core.database import create_configured_engine
 
 # ---------------------------------------------------------------------------
 # Connections
@@ -24,7 +26,7 @@ from sqlalchemy import create_engine, text
 
 lite = sqlite3.connect("/app/legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
-engine = create_engine(os.environ["DB_URL"])
+engine = create_configured_engine(os.environ["DB_URL"])
 
 # ---------------------------------------------------------------------------
 # 1. Build (first_name, mobile) -> new member_id map from MySQL

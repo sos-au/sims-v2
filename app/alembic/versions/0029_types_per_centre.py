@@ -18,6 +18,7 @@ Create Date: 2026-07-13
 """
 
 import uuid
+from datetime import datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -32,6 +33,8 @@ C36 = sa.String(36)
 
 def upgrade() -> None:
     bind = op.get_bind()
+    is_sqlite = bind.dialect.name == "sqlite"
+    now = datetime.utcnow()
     centre_ids = [r[0] for r in bind.execute(sa.text("SELECT id FROM centre")).all()]
 
     # --- certificate_type ---------------------------------------------------
@@ -39,7 +42,10 @@ def upgrade() -> None:
     # Drop the old name-only unique constraint up front — otherwise inserting
     # the per-centre duplicates (same name, different centre_id) collides
     # with the still-present original row.
-    op.drop_constraint("uq_certificate_type_name", "certificate_type", type_="unique")
+    if is_sqlite:
+        op.drop_index("uq_certificate_type_name", table_name="certificate_type")
+    else:
+        op.drop_constraint("uq_certificate_type_name", "certificate_type", type_="unique")
 
     cert_rows = bind.execute(
         sa.text(
@@ -48,6 +54,8 @@ def upgrade() -> None:
         )
     ).all()
     cert_map: dict[str, dict[str, str]] = {}  # old_id -> {centre_id: new_id}
+    if cert_rows and not centre_ids:
+        raise RuntimeError("Cannot scope certificate types without at least one centre")
     for row in cert_rows:
         cert_map[row.id] = {}
         for cid in centre_ids:
@@ -58,7 +66,7 @@ def upgrade() -> None:
                     "INSERT INTO certificate_type (id, name, requires_id_number, "
                     "requires_expiry, show_on_report, is_active, centre_id, "
                     "created_at, updated_at) VALUES (:id, :name, :rid, :rex, :sor, "
-                    ":active, :cid, NOW(), NOW())"
+                    ":active, :cid, :now, :now)"
                 ),
                 {
                     "id": new_id,
@@ -68,6 +76,7 @@ def upgrade() -> None:
                     "sor": row.show_on_report,
                     "active": row.is_active,
                     "cid": cid,
+                    "now": now,
                 },
             )
 
@@ -100,23 +109,46 @@ def upgrade() -> None:
             {"ids": old_cert_ids},
         )
 
-    op.alter_column("certificate_type", "centre_id", existing_type=C36, nullable=False)
-    op.create_index("ix_certificate_type_centre_id", "certificate_type", ["centre_id"])
-    op.create_foreign_key(
-        "fk_certificate_type_centre", "certificate_type", "centre", ["centre_id"], ["id"]
-    )
-    op.create_unique_constraint(
-        "uq_certificate_type_centre_name", "certificate_type", ["centre_id", "name"]
-    )
+    if is_sqlite:
+        with op.batch_alter_table("certificate_type", recreate="always") as batch_op:
+            batch_op.alter_column("centre_id", existing_type=C36, nullable=False)
+            batch_op.create_foreign_key(
+                "fk_certificate_type_centre", "centre", ["centre_id"], ["id"]
+            )
+        op.create_index("ix_certificate_type_centre_id", "certificate_type", ["centre_id"])
+        op.create_index(
+            "uq_certificate_type_centre_name",
+            "certificate_type",
+            ["centre_id", "name"],
+            unique=True,
+        )
+    else:
+        op.create_index("ix_certificate_type_centre_id", "certificate_type", ["centre_id"])
+        op.alter_column("certificate_type", "centre_id", existing_type=C36, nullable=False)
+        op.create_foreign_key(
+            "fk_certificate_type_centre", "certificate_type", "centre", ["centre_id"], ["id"]
+        )
+        op.create_unique_constraint(
+            "uq_certificate_type_centre_name", "certificate_type", ["centre_id", "name"]
+        )
 
     # --- sevadar_document_type -----------------------------------------------
-    op.add_column("sevadar_document_type", sa.Column("centre_id", C36, nullable=True))
-    op.drop_index("name", table_name="sevadar_document_type")
+    if is_sqlite:
+        with op.batch_alter_table("sevadar_document_type", recreate="always") as batch_op:
+            batch_op.add_column(sa.Column("centre_id", C36, nullable=True))
+            batch_op.drop_constraint("uq_sevadar_document_type_name", type_="unique")
+    else:
+        op.add_column("sevadar_document_type", sa.Column("centre_id", C36, nullable=True))
+        op.drop_constraint(
+            "uq_sevadar_document_type_name", "sevadar_document_type", type_="unique"
+        )
 
     doc_rows = bind.execute(
         sa.text("SELECT id, name, is_required, is_active FROM sevadar_document_type")
     ).all()
     old_doc_ids = []
+    if doc_rows and not centre_ids:
+        raise RuntimeError("Cannot scope document types without at least one centre")
     for row in doc_rows:
         old_doc_ids.append(row.id)
         for cid in centre_ids:
@@ -125,7 +157,7 @@ def upgrade() -> None:
                 sa.text(
                     "INSERT INTO sevadar_document_type (id, name, is_required, "
                     "is_active, centre_id, created_at, updated_at) VALUES "
-                    "(:id, :name, :req, :active, :cid, NOW(), NOW())"
+                    "(:id, :name, :req, :active, :cid, :now, :now)"
                 ),
                 {
                     "id": new_id,
@@ -133,6 +165,7 @@ def upgrade() -> None:
                     "req": row.is_required,
                     "active": row.is_active,
                     "cid": cid,
+                    "now": now,
                 },
             )
 
@@ -145,37 +178,93 @@ def upgrade() -> None:
             {"ids": old_doc_ids},
         )
 
-    op.alter_column("sevadar_document_type", "centre_id", existing_type=C36, nullable=False)
-    op.create_index(
-        "ix_sevadar_document_type_centre_id", "sevadar_document_type", ["centre_id"]
-    )
-    op.create_foreign_key(
-        "fk_sevadar_document_type_centre",
-        "sevadar_document_type",
-        "centre",
-        ["centre_id"],
-        ["id"],
-    )
-    op.create_unique_constraint(
-        "uq_sevadar_document_type_centre_name",
-        "sevadar_document_type",
-        ["centre_id", "name"],
-    )
+    if is_sqlite:
+        with op.batch_alter_table("sevadar_document_type", recreate="always") as batch_op:
+            batch_op.alter_column("centre_id", existing_type=C36, nullable=False)
+            batch_op.create_foreign_key(
+                "fk_sevadar_document_type_centre", "centre", ["centre_id"], ["id"]
+            )
+        op.create_index(
+            "ix_sevadar_document_type_centre_id", "sevadar_document_type", ["centre_id"]
+        )
+        op.create_index(
+            "uq_sevadar_document_type_centre_name",
+            "sevadar_document_type",
+            ["centre_id", "name"],
+            unique=True,
+        )
+    else:
+        op.create_index(
+            "ix_sevadar_document_type_centre_id", "sevadar_document_type", ["centre_id"]
+        )
+        op.alter_column("sevadar_document_type", "centre_id", existing_type=C36, nullable=False)
+        op.create_foreign_key(
+            "fk_sevadar_document_type_centre",
+            "sevadar_document_type",
+            "centre",
+            ["centre_id"],
+            ["id"],
+        )
+        op.create_unique_constraint(
+            "uq_sevadar_document_type_centre_name",
+            "sevadar_document_type",
+            ["centre_id", "name"],
+        )
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "uq_sevadar_document_type_centre_name", "sevadar_document_type", type_="unique"
-    )
-    op.drop_constraint(
-        "fk_sevadar_document_type_centre", "sevadar_document_type", type_="foreignkey"
-    )
-    op.drop_index("ix_sevadar_document_type_centre_id", table_name="sevadar_document_type")
-    op.drop_column("sevadar_document_type", "centre_id")
-    op.create_unique_constraint("name", "sevadar_document_type", ["name"])
+    bind = op.get_bind()
+    is_sqlite = bind.dialect.name == "sqlite"
+    if is_sqlite:
+        op.drop_index(
+            "uq_sevadar_document_type_centre_name", table_name="sevadar_document_type"
+        )
+        op.drop_index(
+            "ix_sevadar_document_type_centre_id", table_name="sevadar_document_type"
+        )
+        with op.batch_alter_table("sevadar_document_type", recreate="always") as batch_op:
+            batch_op.drop_constraint(
+                "fk_sevadar_document_type_centre", type_="foreignkey"
+            )
+            batch_op.drop_column("centre_id")
+    else:
+        op.drop_constraint(
+            "uq_sevadar_document_type_centre_name", "sevadar_document_type", type_="unique"
+        )
+        op.drop_constraint(
+            "fk_sevadar_document_type_centre", "sevadar_document_type", type_="foreignkey"
+        )
+        op.drop_index("ix_sevadar_document_type_centre_id", table_name="sevadar_document_type")
+        op.drop_column("sevadar_document_type", "centre_id")
+    if is_sqlite:
+        op.create_index(
+            "uq_sevadar_document_type_name",
+            "sevadar_document_type",
+            ["name"],
+            unique=True,
+        )
+    else:
+        op.create_unique_constraint(
+            "uq_sevadar_document_type_name", "sevadar_document_type", ["name"]
+        )
 
-    op.drop_constraint("uq_certificate_type_centre_name", "certificate_type", type_="unique")
-    op.drop_constraint("fk_certificate_type_centre", "certificate_type", type_="foreignkey")
-    op.drop_index("ix_certificate_type_centre_id", table_name="certificate_type")
-    op.drop_column("certificate_type", "centre_id")
-    op.create_unique_constraint("uq_certificate_type_name", "certificate_type", ["name"])
+    if is_sqlite:
+        op.drop_index("uq_certificate_type_centre_name", table_name="certificate_type")
+        op.drop_index("ix_certificate_type_centre_id", table_name="certificate_type")
+        with op.batch_alter_table("certificate_type", recreate="always") as batch_op:
+            batch_op.drop_constraint("fk_certificate_type_centre", type_="foreignkey")
+            batch_op.drop_column("centre_id")
+    else:
+        op.drop_constraint("uq_certificate_type_centre_name", "certificate_type", type_="unique")
+        op.drop_constraint("fk_certificate_type_centre", "certificate_type", type_="foreignkey")
+        op.drop_index("ix_certificate_type_centre_id", table_name="certificate_type")
+        op.drop_column("certificate_type", "centre_id")
+    if is_sqlite:
+        op.create_index(
+            "uq_certificate_type_name",
+            "certificate_type",
+            ["name"],
+            unique=True,
+        )
+    else:
+        op.create_unique_constraint("uq_certificate_type_name", "certificate_type", ["name"])

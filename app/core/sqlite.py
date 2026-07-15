@@ -1,0 +1,61 @@
+"""SQLite engine helpers shared by app runtime and Alembic."""
+
+from datetime import UTC, date, datetime
+
+from sqlalchemy.engine import make_url
+
+
+def is_sqlite_url(db_url: str) -> bool:
+    return make_url(db_url).get_backend_name() == "sqlite"
+
+
+def sqlite_connect_args(db_url: str) -> dict[str, object]:
+    if is_sqlite_url(db_url):
+        return {"check_same_thread": False}
+    return {}
+
+
+def _sqlite_now() -> str:
+    return datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" ")
+
+
+def _sqlite_datetime(value: object) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _sqlite_year(value: object) -> int | None:
+    parsed = _sqlite_datetime(value)
+    return parsed.year if parsed else None
+
+
+def _sqlite_month(value: object) -> int | None:
+    parsed = _sqlite_datetime(value)
+    return parsed.month if parsed else None
+
+
+def _sqlite_lpad(value: object, width: int, fill: object) -> str:
+    return str(value).rjust(int(width), str(fill)[:1] or " ")
+
+
+def configure_sqlite_connection(dbapi_connection, _connection_record) -> None:
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute("PRAGMA busy_timeout=10000")
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.close()
+
+    dbapi_connection.create_function("NOW", 0, _sqlite_now)
+    dbapi_connection.create_function("CURDATE", 0, lambda: date.today().isoformat())
+    dbapi_connection.create_function("YEAR", 1, _sqlite_year)
+    dbapi_connection.create_function("MONTH", 1, _sqlite_month)
+    dbapi_connection.create_function("LPAD", 3, _sqlite_lpad)
+    dbapi_connection.create_function(
+        "CONCAT", -1, lambda *parts: "".join("" if p is None else str(p) for p in parts)
+    )

@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Database
-    DB_URL: str = "mysql+pymysql://sims:sims@localhost:3306/sims"
+    DB_URL: str = "sqlite:///./.local/sims.db"
 
     # Clerk
     CLERK_SECRET_KEY: str = ""

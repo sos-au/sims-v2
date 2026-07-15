@@ -253,21 +253,6 @@ def seed_rbac(bind) -> None:
     """
     now = datetime.utcnow()
 
-    permission_rows = [
-        {
-            "id": permission_id(code),
-            "code": code,
-            "module": permission_module(code),
-            "description": desc,
-            "created_by": None,
-            "created_at": now,
-            "updated_by": None,
-            "updated_at": now,
-        }
-        for code, desc in PERMISSIONS.items()
-    ]
-    bind.execute(Permission.__table__.insert(), permission_rows)
-
     role_rows = [
         {
             "id": role_id(role),
@@ -282,11 +267,72 @@ def seed_rbac(bind) -> None:
         }
         for role, meta in ROLE_META.items()
     ]
-    bind.execute(Role.__table__.insert(), role_rows)
+    existing_role_ids = set(
+        bind.execute(
+            select(Role.id).where(Role.id.in_([row["id"] for row in role_rows]))
+        ).scalars()
+    )
+    missing_role_rows = [row for row in role_rows if row["id"] not in existing_role_ids]
+    if missing_role_rows:
+        bind.execute(Role.__table__.insert(), missing_role_rows)
+
+    seed_permissions(bind, PERMISSIONS)
+
+
+def seed_permissions(bind, permission_codes) -> None:
+    """Insert missing permissions and role links for ``permission_codes``."""
+    now = datetime.utcnow()
+    codes = [code for code in permission_codes if code in PERMISSIONS]
+    if not codes:
+        return
+
+    permission_rows = [
+        {
+            "id": permission_id(code),
+            "code": code,
+            "module": permission_module(code),
+            "description": desc,
+            "created_by": None,
+            "created_at": now,
+            "updated_by": None,
+            "updated_at": now,
+        }
+        for code, desc in PERMISSIONS.items()
+        if code in codes
+    ]
+    existing_permission_ids = set(
+        bind.execute(
+            select(Permission.id).where(
+                Permission.id.in_([row["id"] for row in permission_rows])
+            )
+        ).scalars()
+    )
+    missing_permission_rows = [
+        row for row in permission_rows if row["id"] not in existing_permission_ids
+    ]
+    if missing_permission_rows:
+        bind.execute(Permission.__table__.insert(), missing_permission_rows)
 
     role_permission_rows = [
         {"role_id": role_id(role), "permission_id": permission_id(code)}
         for role, codes in ROLE_PERMISSIONS.items()
         for code in codes
+        if code in permission_codes
     ]
-    bind.execute(RolePermission.__table__.insert(), role_permission_rows)
+    role_ids = [row["role_id"] for row in role_permission_rows]
+    permission_ids = [row["permission_id"] for row in role_permission_rows]
+    existing_links = set(
+        bind.execute(
+            select(RolePermission.role_id, RolePermission.permission_id).where(
+                RolePermission.role_id.in_(role_ids),
+                RolePermission.permission_id.in_(permission_ids),
+            )
+        ).all()
+    )
+    missing_links = [
+        row
+        for row in role_permission_rows
+        if (row["role_id"], row["permission_id"]) not in existing_links
+    ]
+    if missing_links:
+        bind.execute(RolePermission.__table__.insert(), missing_links)

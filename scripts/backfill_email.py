@@ -11,11 +11,13 @@ and fills it in. Safe to re-run; only fills empty emails.
 import os
 import sqlite3
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from app.core.database import create_configured_engine
 
 lite = sqlite3.connect("/app/legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
-engine = create_engine(os.environ["DB_URL"])
+engine = create_configured_engine(os.environ["DB_URL"])
 
 rows = lite.execute(
     """

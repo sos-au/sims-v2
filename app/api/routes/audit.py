@@ -16,17 +16,10 @@ from app.api.deps import (
     allowed_centre_ids,
     require_permission,
 )
+from app.core.sql import full_name_expr
 from app.models.audit_log import AuditLogListResponse, AuditLogRead
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
-
-_SELECT = (
-    "SELECT a.id, a.entity_type, a.entity_id, a.action, a.field, a.old_value, "
-    "a.new_value, a.centre_id, a.created_at, "
-    "TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) AS actor_name "
-    "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
-)
-
 
 def _record(row) -> AuditLogRead:
     return AuditLogRead(
@@ -79,12 +72,18 @@ def list_audit_log(
         where.append("a.entity_id = :eid")
         params["eid"] = entity_id
     w = " AND ".join(where)
+    select_sql = (
+        "SELECT a.id, a.entity_type, a.entity_id, a.action, a.field, a.old_value, "
+        "a.new_value, a.centre_id, a.created_at, "
+        f"{full_name_expr('u.first_name', 'u.last_name', db)} AS actor_name "
+        "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
+    )
 
     total = db.execute(
         text(f"SELECT COUNT(*) FROM audit_log a WHERE {w}"), params
     ).scalar()
     rows = db.execute(
-        text(f"{_SELECT} WHERE {w} ORDER BY a.created_at DESC LIMIT :lim OFFSET :off"),
+        text(f"{select_sql} WHERE {w} ORDER BY a.created_at DESC LIMIT :lim OFFSET :off"),
         {**params, "lim": limit, "off": offset},
     ).all()
     return AuditLogListResponse(total=int(total or 0), items=[_record(r) for r in rows])

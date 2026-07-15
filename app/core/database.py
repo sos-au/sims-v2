@@ -1,28 +1,33 @@
 """Database engine and session factory."""
 
-import os
 from collections.abc import Generator
 
 from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.core.config import settings
-
-# connect_args for PyMySQL: utf8mb4 + optional TLS. Set DB_SSL_CA to a CA bundle
-# path (e.g. /etc/ssl/certs/ca-certificates.crt) to require verified TLS — needed
-# for managed MySQL (Azure) where require_secure_transport is ON.
-_connect_args: dict[str, object] = {"charset": "utf8mb4"}
-_ssl_ca = os.getenv("DB_SSL_CA")
-if _ssl_ca:
-    _connect_args["ssl_ca"] = _ssl_ca
-
-engine = create_engine(
-    settings.DB_URL,
-    echo=settings.APP_ENV == "development",
-    pool_pre_ping=True,
-    pool_recycle=3600,
-    connect_args=_connect_args,
+from app.core.sqlite import (
+    configure_sqlite_connection,
+    is_sqlite_url,
+    sqlite_connect_args,
 )
+
+
+def create_configured_engine(db_url: str, *, echo: bool = False) -> Engine:
+    configured_engine = create_engine(
+        db_url,
+        echo=echo,
+        pool_pre_ping=True,
+        pool_recycle=3600,
+        connect_args=sqlite_connect_args(db_url),
+    )
+    if is_sqlite_url(db_url):
+        event.listen(configured_engine, "connect", configure_sqlite_connection)
+    return configured_engine
+
+
+engine = create_configured_engine(settings.DB_URL, echo=settings.APP_ENV == "development")
 
 
 def create_db_and_tables() -> None:

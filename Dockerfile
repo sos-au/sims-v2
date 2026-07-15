@@ -2,13 +2,6 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    default-libmysqlclient-dev \
-    gcc \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
 # Install Poetry
 RUN pip install --no-cache-dir poetry==1.8.3
 
@@ -17,7 +10,7 @@ COPY pyproject.toml poetry.lock* ./
 
 # Install runtime deps only (no dev)
 RUN poetry config virtualenvs.create false \
-    && poetry install --only main --no-interaction --no-ansi
+    && poetry install --only main --no-root --no-interaction --no-ansi
 
 # Copy application source
 COPY . .

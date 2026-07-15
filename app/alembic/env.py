@@ -9,11 +9,17 @@ import sys
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, event, pool
 from sqlmodel import SQLModel
 
 # Add project root to path so `app` package is importable
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+
+from app.core.sqlite import (  # noqa: E402
+    configure_sqlite_connection,
+    is_sqlite_url,
+    sqlite_connect_args,
+)
 
 # ---------------------------------------------------------------------------
 # Import all models to register their metadata
@@ -68,18 +74,15 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    # Mirror the app's TLS handling (app.core.database): managed MySQL (e.g. Azure)
-    # requires TLS, so attach the CA bundle when DB_SSL_CA is set.
-    connect_args: dict = {}
-    ssl_ca = os.getenv("DB_SSL_CA")
-    if ssl_ca:
-        connect_args["ssl_ca"] = ssl_ca
+    url = config.get_main_option("sqlalchemy.url")
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
-        connect_args=connect_args,
+        connect_args=sqlite_connect_args(url),
     )
+    if is_sqlite_url(url):
+        event.listen(connectable, "connect", configure_sqlite_connection)
     with connectable.connect() as connection:
         context.configure(
             connection=connection,

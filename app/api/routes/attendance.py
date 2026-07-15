@@ -27,6 +27,12 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
+from app.core.sql import (
+    distinct_sevadar_day_expr,
+    duration_minutes_expr,
+    full_name_expr,
+    month_bucket_expr,
+)
 from app.models.attendance import (
     AreaCount,
     AttendanceCreate,
@@ -107,14 +113,18 @@ def list_attendance(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
 
+    summary_duration = duration_minutes_expr("start_time", "end_time", db)
+
     srow = db.execute(
         text(
-            """
+            f"""
             SELECT COUNT(DISTINCT DATE(start_time)) AS n,
-                   COALESCE(SUM(TIMESTAMPDIFF(MINUTE, start_time, end_time)), 0) AS mins,
+                   COALESCE(SUM({summary_duration}), 0) AS mins,
                    MAX(start_time) AS last_at,
                    MIN(start_time) AS first_at,
-                   COUNT(DISTINCT CASE WHEN YEAR(start_time) = YEAR(CURDATE()) THEN DATE(start_time) END) AS this_year
+                   COUNT(DISTINCT CASE
+                       WHEN YEAR(start_time) = YEAR(CURDATE()) THEN DATE(start_time)
+                   END) AS this_year
             FROM sevadar_attendance
             WHERE sevadar_id = :sid AND deleted_at IS NULL
             """
@@ -132,10 +142,10 @@ def list_attendance(
 
     rows = db.execute(
         text(
-            """
+            f"""
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
                    area.name AS area_name,
-                   TIMESTAMPDIFF(MINUTE, a.start_time, a.end_time) AS dur
+                   {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
             FROM sevadar_attendance a
             LEFT JOIN seva_area area ON area.id = a.seva_area_id
             WHERE a.sevadar_id = :sid AND a.deleted_at IS NULL
@@ -203,10 +213,10 @@ def record_attendance(
 
     row = db.execute(
         text(
-            """
+            f"""
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
                    area.name AS area_name,
-                   TIMESTAMPDIFF(MINUTE, a.start_time, a.end_time) AS dur
+                   {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
             FROM sevadar_attendance a
             LEFT JOIN seva_area area ON area.id = a.seva_area_id
             WHERE a.id = :id
@@ -244,7 +254,11 @@ def attendance_today(
     ).first()
     if row is None:
         return AttendanceTodayStatus(status="NONE")
-    return AttendanceTodayStatus(status="CHECKED_IN", attendance_id=row.id, start_time=row.start_time)
+    return AttendanceTodayStatus(
+        status="CHECKED_IN",
+        attendance_id=row.id,
+        start_time=row.start_time,
+    )
 
 
 @router.post(
@@ -277,10 +291,11 @@ def checkout_attendance(
         {"now": now, "uid": current_user.id, "id": row.id},
     )
     db.commit()
+    duration = duration_minutes_expr("a.start_time", "a.end_time", db)
     out = db.execute(
         text(
             "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source, "
-            "area.name AS area_name, TIMESTAMPDIFF(MINUTE, a.start_time, a.end_time) AS dur "
+            f"area.name AS area_name, {duration} AS dur "
             "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
             "WHERE a.id = :id"
         ),
@@ -373,6 +388,9 @@ def attendance_dashboard(
         return AttendanceDashboard(period_from=date_from, period_to=date_to)
     where, params = filters
     w = " AND ".join(where)
+    sevadar_day = distinct_sevadar_day_expr("att.sevadar_id", "att.start_time", db)
+    month_bucket = month_bucket_expr("att.start_time", db)
+    sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
     base = (
         "FROM sevadar_attendance att "
         "JOIN sevadar sv ON sv.id = att.sevadar_id "
@@ -383,15 +401,15 @@ def attendance_dashboard(
 
     tot = db.execute(
         text(
-            "SELECT COUNT(DISTINCT att.sevadar_id, DATE(att.start_time)) n, "
+            f"SELECT COUNT(DISTINCT {sevadar_day}) n, "
             f"COUNT(DISTINCT att.sevadar_id) d {base}"
         ),
         params,
     ).first()
     months = db.execute(
         text(
-            "SELECT CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
-            f"COUNT(DISTINCT att.sevadar_id, DATE(att.start_time)) n {base} "
+            f"SELECT {month_bucket} mo, "
+            f"COUNT(DISTINCT {sevadar_day}) n {base} "
             "AND att.start_time IS NOT NULL GROUP BY mo ORDER BY mo"
         ),
         params,
@@ -399,7 +417,7 @@ def attendance_dashboard(
     areas = db.execute(
         text(
             "SELECT att.seva_area_id aid, COALESCE(a.name, 'General') nm, "
-            f"COUNT(DISTINCT att.sevadar_id, DATE(att.start_time)) n {base} "
+            f"COUNT(DISTINCT {sevadar_day}) n {base} "
             "GROUP BY att.seva_area_id, nm ORDER BY n DESC"
         ),
         params,
@@ -407,8 +425,9 @@ def attendance_dashboard(
     sevadars = db.execute(
         text(
             "SELECT att.sevadar_id sid, "
-            "TRIM(CONCAT(COALESCE(m.first_name, ''), ' ', COALESCE(m.last_name, ''))) nm, "
-            f"COUNT(DISTINCT DATE(att.start_time)) n {base} GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
+            f"{sevadar_name} nm, "
+            f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+            "GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
         ),
         {**params, "top": top},
     ).all()
@@ -422,8 +441,9 @@ def attendance_dashboard(
         for r in db.execute(
             text(
                 "SELECT att.sevadar_id sid, "
-                "CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
-                f"COUNT(DISTINCT DATE(att.start_time)) n {base} AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
+                f"{month_bucket} mo, "
+                f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
                 "GROUP BY att.sevadar_id, mo"
             ),
             {**params, **sp},
@@ -433,7 +453,10 @@ def attendance_dashboard(
     categories = [
         r[0]
         for r in db.execute(
-            text("SELECT DISTINCT name FROM seva_area WHERE depth = 0 AND name IS NOT NULL ORDER BY name")
+            text(
+                "SELECT DISTINCT name FROM seva_area "
+                "WHERE depth = 0 AND name IS NOT NULL ORDER BY name"
+            )
         ).all()
     ]
 
@@ -486,6 +509,8 @@ def export_attendance_csv(
     else:
         where, params = filters
         w = " AND ".join(where)
+        month_bucket = month_bucket_expr("att.start_time", db)
+        sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
         base = (
             "FROM sevadar_attendance att "
             "JOIN sevadar sv ON sv.id = att.sevadar_id "
@@ -496,7 +521,7 @@ def export_attendance_csv(
         sevadars = db.execute(
             text(
                 "SELECT att.sevadar_id sid, "
-                "TRIM(CONCAT(COALESCE(m.first_name, ''), ' ', COALESCE(m.last_name, ''))) nm, "
+                f"{sevadar_name} nm, "
                 f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
                 "GROUP BY att.sevadar_id, nm ORDER BY nm"
             ),
@@ -512,7 +537,7 @@ def export_attendance_csv(
             for r in db.execute(
                 text(
                     "SELECT att.sevadar_id sid, "
-                    "CONCAT(YEAR(att.start_time), '-', LPAD(MONTH(att.start_time), 2, '0')) mo, "
+                    f"{month_bucket} mo, "
                     f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
                     f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
                     "GROUP BY att.sevadar_id, mo"

@@ -11,13 +11,15 @@ import os
 import sqlite3
 import uuid
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from app.core.database import create_configured_engine
 
 WEEKDAYS = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"}
 
 lite = sqlite3.connect("/app/legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
-engine = create_engine(os.environ["DB_URL"])
+engine = create_configured_engine(os.environ["DB_URL"])
 
 # Map (first_name, mobile) -> new sevadar id
 sevadar_by_key: dict[tuple, str] = {}

@@ -20,13 +20,14 @@ def upgrade() -> None:
     op.create_table(
         "sevadar_document_type",
         sa.Column("id", CHAR36, primary_key=True),
-        sa.Column("name", sa.String(100), nullable=False, unique=True),
+        sa.Column("name", sa.String(100), nullable=False),
         sa.Column("is_required", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_by", CHAR36, nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_by", CHAR36, nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
+        sa.UniqueConstraint("name", name="uq_sevadar_document_type_name"),
     )
 
     op.create_table(

@@ -1378,21 +1378,6 @@ files = [
 windows-terminal = ["colorama (>=0.4.6)"]
 
 [[package]]
-name = "pymysql"
-version = "1.2.0"
-description = "Pure Python MySQL Driver"
-optional = false
-python-versions = ">=3.9"
-files = [
-    {file = "pymysql-1.2.0-py3-none-any.whl", hash = "sha256:62169ce6d5510f08e140c5e7990ee884a9764024e4a9a27b2cc11f1099322ae0"},
-    {file = "pymysql-1.2.0.tar.gz", hash = "sha256:6c7b17ca686988104d7426c27895b455cdeea3e9d3ceb1270f0c3704fead8c33"},
-]
-
-[package.extras]
-ed25519 = ["PyNaCl (>=1.6.2)"]
-rsa = ["cryptography (>=46.0.7)"]
-
-[[package]]
 name = "pytest"
 version = "8.4.2"
 description = "pytest: simple powerful testing with Python"
@@ -2079,4 +2064,4 @@ files = [
 [metadata]
 lock-version = "2.0"
 python-versions = "^3.11"
-content-hash = "c2ba1e7dfab9c1d044546c303a447fd09954e8ed2f29120f789f5c91a6a0c42e"
+content-hash = "04f18d6a4431db74de8d1e3077fc110af836cd2b133f58cd5467f59ede803760"
