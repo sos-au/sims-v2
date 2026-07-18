@@ -12,6 +12,7 @@ fastapi = "^0.115"
 uvicorn = { extras = ["standard"], version = "^0.30" }
 sqlmodel = "^0.0.21"
 sqlalchemy = "^2.0"
+pymysql = "^1.1"  # MySQL driver — used when DB_URL is mysql+pymysql://… (hosted deployments)
 alembic = "^1.13"
 pydantic-settings = "^2.3"
 python-jose = { extras = ["cryptography"], version = "^3.3" }

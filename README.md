@@ -17,7 +17,7 @@ The companion web client lives in **[`sims-frontend`](https://github.com/sos-au/
 | Language | Python 3.11 |
 | Web framework | FastAPI (`^0.115`) + Uvicorn |
 | ORM / models | SQLModel (`^0.0.21`) on SQLAlchemy 2.x |
-| Database | SQLite |
+| Database | SQLite **or** MySQL 8 — chosen by `DB_URL` (see below) |
 | Migrations | Alembic (`^1.13`) |
 | Auth | Clerk (JWT) + custom RBAC |
 | Dependency manager | Poetry (`pyproject.toml`) |
@@ -25,15 +25,34 @@ The companion web client lives in **[`sims-frontend`](https://github.com/sos-au/
 
 ---
 
+## Database backend — SQLite or MySQL
+
+The same application code and migrations run on **either** engine; `DB_URL`
+decides. Pick per deployment:
+
+- **SQLite** (default) — self-contained, no separate DB server. Best for local
+  dev and single-operator/desktop installs. The app enables foreign keys, WAL
+  mode, and a busy timeout automatically. Because SQLite serialises writes, run
+  one FastAPI process, keep transactions short, and keep the DB file on a local
+  disk (not a network share).
+- **MySQL 8** — a real server for hosted, multi-user deployments (proper
+  concurrent writes, horizontal-scale-ready). Set `DB_URL=mysql+pymysql://…`;
+  for managed MySQL over TLS (e.g. Azure) also set `DB_SSL_CA` to a CA bundle.
+
 ## Quick Start (Docker)
 
-The compose stack runs the API with SQLite. The database file lives in the
-`sqlite_data` Docker volume at `/app/.local/sims.db`; the app container mounts
-the source and hot-reloads.
+Default stack runs SQLite (DB file in the `sqlite_data` volume at
+`/app/.local/sims.db`); the app container mounts the source and hot-reloads.
 
 ```bash
 cp .env.example .env          # then fill in the values (see Configuration)
 docker compose up --build      # runs migrations, then starts API on :8000
+```
+
+To run the MySQL stack instead, layer the opt-in override:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.mysql.yml up --build
 ```
 
 The API is then at **http://localhost:8000**, with interactive docs at
@@ -45,14 +64,10 @@ The API is then at **http://localhost:8000**, with interactive docs at
 poetry install
 poetry shell
 mkdir -p .local
-export DB_URL="sqlite:///./.local/sims.db"
+export DB_URL="sqlite:///./.local/sims.db"     # or mysql+pymysql://sims:sims@localhost:3306/sims
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
-
-The app enables SQLite foreign keys, WAL mode, and a busy timeout when the
-`DB_URL` dialect is `sqlite`. Use one FastAPI process, keep transactions short,
-and put the database file on a local disk or Docker volume.
 
 Docker Compose stores SQLite in the `sqlite_data` volume, mounted at
 `/app/.local`. `docker compose down` keeps it; `docker compose down -v` deletes it.

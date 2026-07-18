@@ -1,5 +1,12 @@
-"""SQLite engine helpers shared by app runtime and Alembic."""
+"""Engine connection helpers shared by app runtime and Alembic.
 
+The backend is dialect-agnostic and chosen entirely by ``DB_URL``:
+``sqlite:///…`` for a self-contained local/desktop deployment, or
+``mysql+pymysql://…`` for a hosted/multi-user server. The SQLite-specific
+function shims and pragmas below only attach when the URL is SQLite.
+"""
+
+import os
 from datetime import UTC, date, datetime
 
 from sqlalchemy.engine import make_url
@@ -9,10 +16,21 @@ def is_sqlite_url(db_url: str) -> bool:
     return make_url(db_url).get_backend_name() == "sqlite"
 
 
-def sqlite_connect_args(db_url: str) -> dict[str, object]:
+def engine_connect_args(db_url: str) -> dict[str, object]:
+    """Driver connect-args for the given DB URL.
+
+    * SQLite → allow cross-thread connection use (SQLAlchemy hands connections
+      between the request threadpool and background jobs).
+    * MySQL  → attach a CA bundle for TLS when ``DB_SSL_CA`` is set. Managed
+      MySQL (e.g. Azure) requires TLS; a local MySQL needs nothing.
+    """
     if is_sqlite_url(db_url):
         return {"check_same_thread": False}
-    return {}
+    args: dict[str, object] = {}
+    ssl_ca = os.getenv("DB_SSL_CA")
+    if ssl_ca:
+        args["ssl_ca"] = ssl_ca
+    return args
 
 
 def _sqlite_now() -> str:

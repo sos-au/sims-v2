@@ -9,8 +9,8 @@ from sqlmodel import Session, SQLModel, create_engine
 from app.core.config import settings
 from app.core.sqlite import (
     configure_sqlite_connection,
+    engine_connect_args,
     is_sqlite_url,
-    sqlite_connect_args,
 )
 
 
@@ -20,7 +20,7 @@ def create_configured_engine(db_url: str, *, echo: bool = False) -> Engine:
         echo=echo,
         pool_pre_ping=True,
         pool_recycle=3600,
-        connect_args=sqlite_connect_args(db_url),
+        connect_args=engine_connect_args(db_url),
     )
     if is_sqlite_url(db_url):
         event.listen(configured_engine, "connect", configure_sqlite_connection)

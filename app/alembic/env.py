@@ -17,8 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from app.core.sqlite import (  # noqa: E402
     configure_sqlite_connection,
+    engine_connect_args,
     is_sqlite_url,
-    sqlite_connect_args,
 )
 
 # ---------------------------------------------------------------------------
@@ -79,7 +79,7 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
-        connect_args=sqlite_connect_args(url),
+        connect_args=engine_connect_args(url),
     )
     if is_sqlite_url(url):
         event.listen(connectable, "connect", configure_sqlite_connection)
