@@ -102,6 +102,20 @@ class SevaAreaRead(SQLModel):
 SevaAreaRead.model_rebuild()
 
 
+class SevaAreaCreate(SQLModel):
+    """Create a new node. ``event_type_id`` is required only for a new
+    depth-0 category — a new area/sub-area inherits its parent's event type."""
+
+    parent_id: Optional[str] = None
+    event_type_id: Optional[str] = None
+    name: str
+
+
+class SevaAreaUpdate(SQLModel):
+    name: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
 class EventTypeRead(SQLModel):
     id: str
     code: str
