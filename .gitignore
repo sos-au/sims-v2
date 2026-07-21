@@ -9,4 +9,5 @@ venv/
 
 # Local env
 .env
+.local/
 uploads/

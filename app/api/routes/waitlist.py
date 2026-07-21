@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import text
+from sqlalchemy import extract, text
 from sqlmodel import SQLModel, select
 
 from app.api.deps import (
@@ -364,7 +364,7 @@ def list_waitlist(
     if assigned_caller_id is not None:
         stmt = stmt.where(WaitlistEntry.assigned_caller_id == assigned_caller_id)
     if year is not None:
-        stmt = stmt.where(func.year(WaitlistEntry.original_waitlisted_at) == year)
+        stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
     if birth_year is not None:
         stmt = stmt.where(
             WaitlistEntry.member_id.in_(select(Member.id).where(Member.birth_year == birth_year))
@@ -380,7 +380,7 @@ def list_waitlist(
 
     # Distinct years added (centre-scoped, ignoring the other filters) for the picker.
     year_stmt = (
-        select(func.year(WaitlistEntry.original_waitlisted_at))
+        select(extract("year", WaitlistEntry.original_waitlisted_at))
         .where(WaitlistEntry.deleted_at.is_(None))
         .where(WaitlistEntry.original_waitlisted_at.is_not(None))
         .distinct()
@@ -545,7 +545,10 @@ def get_waitlist_entry(
 ) -> WaitlistDetail:
     entry = db.get(WaitlistEntry, entry_id)
     if entry is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Waitlist entry not found",
+        )
     assert_centre_access(access, entry.centre_id)
     return _build_detail(db, entry)
 
@@ -557,11 +560,19 @@ def get_waitlist_entry(
     dependencies=[Depends(require_permission("waitlist.write"))],
 )
 def log_contact_attempt(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, entry_id: str, body: ContactAttemptCreate
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    entry_id: str,
+    body: ContactAttemptCreate,
 ) -> ContactAttemptRead:
     entry = db.get(WaitlistEntry, entry_id)
     if entry is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Waitlist entry not found",
+        )
     assert_centre_access(access, entry.centre_id)
 
     outcome: Optional[ContactOutcome] = None
@@ -604,11 +615,19 @@ def log_contact_attempt(
     dependencies=[Depends(require_permission("waitlist.write"))],
 )
 def update_waitlist_entry(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, entry_id: str, body: WaitlistEntryUpdate
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    entry_id: str,
+    body: WaitlistEntryUpdate,
 ) -> WaitlistDetail:
     entry = db.get(WaitlistEntry, entry_id)
     if entry is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Waitlist entry not found",
+        )
     assert_centre_access(access, entry.centre_id)
 
     data = body.model_dump(exclude_unset=True)
@@ -646,7 +665,13 @@ def update_waitlist_entry(
                     detail=f"Invalid transport mode: {tm}",
                 )
 
-    for field in ("wednesday_available", "is_available", "has_family_dependent", "family_arrangement", "planned_leave_6m"):
+    for field in (
+        "wednesday_available",
+        "is_available",
+        "has_family_dependent",
+        "family_arrangement",
+        "planned_leave_6m",
+    ):
         if field in data:
             setattr(entry, field, data[field])
 

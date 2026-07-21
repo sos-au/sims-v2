@@ -1,8 +1,7 @@
 """Shared pytest fixtures.
 
 Tests run against an in-memory SQLite database created from the SQLModel
-metadata (the production MySQL migrations are MySQL-specific, so tests build
-the schema with ``create_all`` and seed RBAC via the shared helper).
+metadata, then seed RBAC via the shared helper.
 """
 
 from __future__ import annotations

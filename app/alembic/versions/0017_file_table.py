@@ -16,6 +16,7 @@ C36 = sa.String(36)
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
     op.create_table(
         "file",
         sa.Column("id", C36, primary_key=True),
@@ -41,17 +42,35 @@ def upgrade() -> None:
     op.create_index("ix_file_entity", "file", ["entity_type", "entity_id", "document_type"])
 
     # Member's current profile photo -> file.id
-    op.add_column("member", sa.Column("photo_file_id", C36, nullable=True))
-    op.create_index("ix_member_photo_file_id", "member", ["photo_file_id"])
-    op.create_foreign_key(
-        "fk_member_photo_file", "member", "file", ["photo_file_id"], ["id"],
-        ondelete="SET NULL",
-    )
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table("member") as batch_op:
+            batch_op.add_column(
+                sa.Column(
+                    "photo_file_id",
+                    C36,
+                    sa.ForeignKey("file.id", ondelete="SET NULL", name="fk_member_photo_file"),
+                    nullable=True,
+                )
+            )
+            batch_op.create_index("ix_member_photo_file_id", ["photo_file_id"])
+    else:
+        op.add_column("member", sa.Column("photo_file_id", C36, nullable=True))
+        op.create_index("ix_member_photo_file_id", "member", ["photo_file_id"])
+        op.create_foreign_key(
+            "fk_member_photo_file", "member", "file", ["photo_file_id"], ["id"],
+            ondelete="SET NULL",
+        )
 
 
 def downgrade() -> None:
-    op.drop_constraint("fk_member_photo_file", "member", type_="foreignkey")
-    op.drop_index("ix_member_photo_file_id", "member")
-    op.drop_column("member", "photo_file_id")
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table("member") as batch_op:
+            batch_op.drop_index("ix_member_photo_file_id")
+            batch_op.drop_column("photo_file_id")
+    else:
+        op.drop_constraint("fk_member_photo_file", "member", type_="foreignkey")
+        op.drop_index("ix_member_photo_file_id", "member")
+        op.drop_column("member", "photo_file_id")
     op.drop_index("ix_file_entity", "file")
     op.drop_table("file")

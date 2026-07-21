@@ -40,12 +40,10 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_by", CHAR36, nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
+        sa.UniqueConstraint("event_id", "attendance_date", name="uq_sangat_attendance_event_date"),
     )
     op.create_index("ix_sangat_attendance_event", "sangat_attendance", ["event_id"])
     op.create_index("ix_sangat_attendance_date", "sangat_attendance", ["attendance_date"])
-    op.create_unique_constraint(
-        "uq_sangat_attendance_event_date", "sangat_attendance", ["event_id", "attendance_date"]
-    )
 
 
 def downgrade() -> None:

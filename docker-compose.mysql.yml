@@ -1,0 +1,38 @@
+# MySQL override — opt-in. The base docker-compose.yml runs SQLite (the
+# self-contained local/desktop default). Layer this file on top to run the
+# hosted-style MySQL stack instead:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up --build
+#
+# It adds a MySQL 8 service and re-points the app's DB_URL at it. The same
+# application code and migrations run on either backend — only DB_URL differs.
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: sims
+      MYSQL_USER: sims
+      MYSQL_PASSWORD: sims
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "sims", "-psims"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    # Override the SQLite default from the base file with the MySQL DSN, and
+    # gate startup on MySQL being healthy. The named sqlite_data volume from the
+    # base file is harmless (unused) when running this way.
+    environment:
+      DB_URL: mysql+pymysql://sims:sims@mysql:3306/sims
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:

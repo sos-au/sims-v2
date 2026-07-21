@@ -8,19 +8,15 @@ Revises: 0025_sevadar_documents
 Create Date: 2026-07-13
 """
 
-from datetime import datetime
-
 from alembic import op
 
 from app.models.role_enum import (
     PERMISSIONS,
-    ROLE_META,
-    ROLE_PERMISSIONS,
     permission_id,
     permission_module,
-    role_id,
 )
 from app.models.user import Permission, RolePermission
+from app.services.auth import seed_permissions
 
 revision = "0026_document_type_perm"
 down_revision = "0025_sevadar_documents"
@@ -31,32 +27,7 @@ DOC_TYPE_PERMS = [c for c in PERMISSIONS if permission_module(c) == "document_ty
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    now = datetime.utcnow()
-    bind.execute(
-        Permission.__table__.insert(),
-        [
-            {
-                "id": permission_id(code),
-                "code": code,
-                "module": "document_type",
-                "description": PERMISSIONS[code],
-                "created_by": None,
-                "created_at": now,
-                "updated_by": None,
-                "updated_at": now,
-            }
-            for code in DOC_TYPE_PERMS
-        ],
-    )
-    links = [
-        {"role_id": role_id(role), "permission_id": permission_id(code)}
-        for role in ROLE_META
-        for code in DOC_TYPE_PERMS
-        if code in ROLE_PERMISSIONS[role]
-    ]
-    if links:
-        bind.execute(RolePermission.__table__.insert(), links)
+    seed_permissions(op.get_bind(), DOC_TYPE_PERMS)
 
 
 def downgrade() -> None:

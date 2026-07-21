@@ -9,6 +9,7 @@ Revises: 0004_families
 Create Date: 2026-06-07
 """
 
+import sqlalchemy as sa
 from alembic import op
 
 revision = "0005_waitlist_contact_method"
@@ -17,24 +18,19 @@ branch_labels = None
 depends_on = None
 
 
+METHOD_ENUM = sa.Enum("CALL", "SMS", "EMAIL", "IN_PERSON", name="contactmethod")
+OUTCOME_ENUM = sa.Enum(
+    "NO_ANSWER", "LEFT_MESSAGE", "SPOKE", "DECLINED", "ACCEPTED", name="contactoutcome"
+)
+
+
 def upgrade() -> None:
-    # New: method column (Call / SMS / Email / In person), nullable.
-    op.execute(
-        "ALTER TABLE waitlist_contact_attempt "
-        "ADD COLUMN method ENUM('CALL','SMS','EMAIL','IN_PERSON') NULL AFTER attempted_by"
-    )
-    # Make the existing outcome enum nullable — outcome is now optional.
-    op.execute(
-        "ALTER TABLE waitlist_contact_attempt "
-        "MODIFY outcome ENUM('NO_ANSWER','LEFT_MESSAGE','SPOKE','DECLINED','ACCEPTED') NULL"
-    )
+    with op.batch_alter_table("waitlist_contact_attempt") as batch_op:
+        batch_op.add_column(sa.Column("method", METHOD_ENUM, nullable=True))
+        batch_op.alter_column("outcome", existing_type=OUTCOME_ENUM, nullable=True)
 
 
 def downgrade() -> None:
-    # Restore outcome to NOT NULL (rows without an outcome would block this on a
-    # populated table — acceptable for a dev/local rollback).
-    op.execute(
-        "ALTER TABLE waitlist_contact_attempt "
-        "MODIFY outcome ENUM('NO_ANSWER','LEFT_MESSAGE','SPOKE','DECLINED','ACCEPTED') NOT NULL"
-    )
-    op.execute("ALTER TABLE waitlist_contact_attempt DROP COLUMN method")
+    with op.batch_alter_table("waitlist_contact_attempt") as batch_op:
+        batch_op.alter_column("outcome", existing_type=OUTCOME_ENUM, nullable=False)
+        batch_op.drop_column("method")

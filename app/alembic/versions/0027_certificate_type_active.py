@@ -18,17 +18,25 @@ depends_on = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
     op.add_column(
         "certificate_type",
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
     )
-    op.create_unique_constraint(
-        "uq_certificate_type_name", "certificate_type", ["name"]
-    )
+    if bind.dialect.name == "sqlite":
+        op.create_index("uq_certificate_type_name", "certificate_type", ["name"], unique=True)
+    else:
+        op.create_unique_constraint(
+            "uq_certificate_type_name", "certificate_type", ["name"]
+        )
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "uq_certificate_type_name", "certificate_type", type_="unique"
-    )
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        op.drop_index("uq_certificate_type_name", table_name="certificate_type")
+    else:
+        op.drop_constraint(
+            "uq_certificate_type_name", "certificate_type", type_="unique"
+        )
     op.drop_column("certificate_type", "is_active")

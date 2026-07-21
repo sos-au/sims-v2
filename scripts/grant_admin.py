@@ -6,7 +6,7 @@ grants when the user currently has zero role assignments (same rule as the
 BOOTSTRAP_ADMIN_EMAILS webhook path); an already-roled user is left untouched.
 The user must have signed in at least once so a User row exists.
 
-    DB_URL=mysql+pymysql://... python scripts/grant_admin.py you@example.com
+    DB_URL=sqlite:///./.local/sims.db python scripts/grant_admin.py you@example.com
     # inside docker compose:
     docker compose exec -T -e PYTHONPATH=/app -w /app app \
         python scripts/grant_admin.py you@example.com
@@ -19,16 +19,17 @@ import sys
 # locally or inside the container (mirrors app/alembic/env.py).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sqlmodel import Session, create_engine, select  # noqa: E402
+from sqlmodel import Session, select  # noqa: E402
 
 import app.models  # noqa: F401,E402  (register metadata before queries)
 from app.core.config import settings
+from app.core.database import create_configured_engine
 from app.models.user import User
 from app.services.auth import grant_national_admin
 
 
 def main(ident: str) -> int:
-    engine = create_engine(settings.DB_URL)
+    engine = create_configured_engine(settings.DB_URL)
     with Session(engine) as db:
         user = (
             db.exec(select(User).where(User.clerk_user_id == ident)).first()

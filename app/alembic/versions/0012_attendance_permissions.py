@@ -10,19 +10,15 @@ Revises: 0011_sevadar_attendance
 Create Date: 2026-06-08
 """
 
-from datetime import datetime
-
 from alembic import op
 
 from app.models.role_enum import (
     PERMISSIONS,
-    ROLE_META,
-    ROLE_PERMISSIONS,
     permission_id,
     permission_module,
-    role_id,
 )
 from app.models.user import Permission, RolePermission
+from app.services.auth import seed_permissions
 
 revision = "0012_attendance_permissions"
 down_revision = "0011_sevadar_attendance"
@@ -33,32 +29,7 @@ ATTENDANCE_PERMS = [c for c in PERMISSIONS if permission_module(c) == "attendanc
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    now = datetime.utcnow()
-    bind.execute(
-        Permission.__table__.insert(),
-        [
-            {
-                "id": permission_id(code),
-                "code": code,
-                "module": "attendance",
-                "description": PERMISSIONS[code],
-                "created_by": None,
-                "created_at": now,
-                "updated_by": None,
-                "updated_at": now,
-            }
-            for code in ATTENDANCE_PERMS
-        ],
-    )
-    links = [
-        {"role_id": role_id(role), "permission_id": permission_id(code)}
-        for role in ROLE_META
-        for code in ATTENDANCE_PERMS
-        if code in ROLE_PERMISSIONS[role]
-    ]
-    if links:
-        bind.execute(RolePermission.__table__.insert(), links)
+    seed_permissions(op.get_bind(), ATTENDANCE_PERMS)
 
 
 def downgrade() -> None:
