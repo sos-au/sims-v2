@@ -209,6 +209,10 @@ container (they use the app's engine):
 
 | Script | Purpose |
 |---|---|
+| `seed_reference_data.py` | Apply `scripts/sql/seed_reference_data.sql` (centres, event types, seva areas, …) |
+| `seed_test_data.py` | Apply `scripts/sql/seed_test_data.sql` (members, sevadars, events, families, …) |
+| `clean_test_data.py` | Apply `scripts/sql/clean_test_data.sql` — remove test data; keep reference catalogs |
+| `clean_reference_data.py` | Apply `scripts/sql/clean_reference_data.sql` — remove reference + test data (RBAC untouched) |
 | `migrate_legacy.py` | Import core data from the legacy Django/SQLite DB |
 | `migrate_availability.py` | Backfill sevadar weekday availability |
 | `migrate_skills_certs.py` | Backfill skills + certificates |
@@ -216,6 +220,20 @@ container (they use the app's engine):
 | `backfill_email.py` | Backfill member emails from the legacy sevadar records |
 | `seed_demo_cycle.py` | Seed a demo rotation cycle (dev only) |
 | `grant_admin.py` | Grant the Admin role to a user by email |
+
+Populate the Docker test DB from the static SQL seeds (no legacy DB required):
+
+```bash
+docker compose exec -T app python scripts/seed_reference_data.py
+docker compose exec -T app python scripts/seed_test_data.py
+```
+
+Or apply the SQL files directly with the sqlite CLI:
+
+```bash
+docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/sql/seed_reference_data.sql
+docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/sql/seed_test_data.sql
+```
 
 ```bash
 docker compose exec app python scripts/<name>.py
