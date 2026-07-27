@@ -1,0 +1,44 @@
+[tool.poetry]
+name = "sims-backend"
+version = "0.1.0"
+description = "Seva Information Management System — FastAPI backend"
+authors = ["RSSB Dev"]
+readme = "README.md"
+packages = [{ include = "app" }]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+fastapi = "^0.115"
+uvicorn = { extras = ["standard"], version = "^0.30" }
+sqlmodel = "^0.0.21"
+sqlalchemy = "^2.0"
+pymysql = "^1.1"  # MySQL driver — used when DB_URL is mysql+pymysql://… (hosted deployments)
+alembic = "^1.13"
+pydantic-settings = "^2.3"
+python-jose = { extras = ["cryptography"], version = "^3.3" }
+httpx = "^0.27"
+cryptography = "^42.0"
+openpyxl = "^3.1"
+python-multipart = "^0.0.9"
+pillow = "^12.2.0"
+azure-storage-blob = "^12.30.0"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.4"
+mypy = "^1.10"
+pytest = "^8.2"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["app/tests"]
+addopts = "-q"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

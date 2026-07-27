@@ -1,0 +1,27 @@
+"""Suburb reference data — for the state-scoped suburb dropdown on member forms.
+
+GET /suburbs?state=VIC  -> [{name, postcode, state}] ordered by name.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query
+from sqlmodel import select
+
+from app.api.deps import CurrentUser, SessionDep, require_permission
+from app.models.suburb import Suburb
+
+router = APIRouter(prefix="/suburbs", tags=["suburbs"])
+
+
+@router.get("", dependencies=[Depends(require_permission("member.read"))])
+def list_suburbs(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    state: str | None = Query(default=None, description="Filter to a state, e.g. VIC"),
+) -> list[dict]:
+    stmt = select(Suburb)
+    if state:
+        stmt = stmt.where(Suburb.state == state)
+    rows = db.exec(stmt.order_by(Suburb.name)).all()
+    return [{"name": r.name, "postcode": r.postcode, "state": r.state.value} for r in rows]

@@ -1,0 +1,697 @@
+"""Waitlist endpoints.
+
+GET   /waitlist                       — list waitlist entries enriched with member name/gender
+POST  /waitlist                       — add a member to a waitlist
+GET   /waitlist/{id}                  — enriched waitlist detail (member, caller, contact log)
+PATCH /waitlist/{id}                  — update assigned caller / status
+POST  /waitlist/{id}/contact-attempts — log a contact attempt (Call/SMS/Email/In person)
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import extract, text
+from sqlmodel import SQLModel, select
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
+from app.models.member import GenderEnum, Member
+from app.models.rotation import RotationCycle, RotationProposal
+from app.models.waitlist import (
+    ContactMethod,
+    ContactOutcome,
+    TransportMode,
+    WaitlistContactAttempt,
+    WaitlistEntry,
+    WaitlistEntryCreate,
+    WaitlistEntryRead,
+    WaitlistStatus,
+)
+from app.services import audit_service
+from app.services.files import photo_url as _photo_url
+from app.services.people_search import apply_search
+
+router = APIRouter(prefix="/waitlist", tags=["waitlist"])
+
+
+# ---------------------------------------------------------------------------
+# Response schemas
+# ---------------------------------------------------------------------------
+
+
+class WaitlistAllocation(SQLModel):
+    """Signals that this waitlist entry already has a rotation proposal somewhere —
+    surfaced so staff don't re-select someone who's already been brought into seva."""
+
+    cycle_id: str
+    cycle_name: str
+    cycle_status: str
+
+
+class WaitlistListItem(SQLModel):
+    id: str
+    member_id: str
+    first_name: Optional[str]
+    last_name: Optional[str]
+    gender: Optional[GenderEnum]
+    birth_year: Optional[int] = None
+    suburb: Optional[str] = None
+    photo_url: Optional[str] = None  # /api/v1/files/{id} from the member's photo, else null
+    centre_id: str
+    waitlist_type_id: str
+    position: int
+    status: WaitlistStatus
+    wednesday_available: Optional[bool]
+    transport_mode: Optional[TransportMode]
+    original_waitlisted_at: str
+    is_available: Optional[bool]
+    notes: Optional[str]
+    assigned_caller: Optional[str] = None
+    assigned_caller_id: Optional[str] = None
+    contact_count: int = 0
+    allocation: Optional[WaitlistAllocation] = None
+
+
+class CallerRef(SQLModel):
+    id: str
+    name: str
+
+
+class ContactAttemptRead(SQLModel):
+    id: str
+    method: Optional[ContactMethod]
+    outcome: Optional[ContactOutcome]
+    notes: Optional[str]
+    attempted_at: str  # ISO
+    by_name: Optional[str]
+
+
+class WaitlistDetail(SQLModel):
+    # waitlist fields
+    id: str
+    member_id: str
+    position: int
+    status: WaitlistStatus
+    wednesday_available: Optional[bool]
+    transport_mode: Optional[TransportMode]
+    has_family_dependent: Optional[bool]
+    family_arrangement: Optional[str]
+    planned_leave_6m: Optional[bool]
+    original_waitlisted_at: str  # ISO
+    is_available: Optional[bool]
+    notes: Optional[str]
+    removed_at: Optional[str] = None  # ISO; set when status -> REMOVED
+    # member projection
+    first_name: Optional[str]
+    last_name: Optional[str]
+    gender: Optional[GenderEnum]
+    mobile: Optional[str]
+    email: Optional[str]
+    suburb: Optional[str]
+    birth_year: Optional[int]
+    photo_url: Optional[str] = None  # /api/v1/files/{id} from the member's photo, else null
+    is_sevadar: bool
+    sevadar_id: Optional[str]
+    # assigned caller
+    assigned_caller: Optional[CallerRef]
+    # contact log (newest first)
+    contact_attempts: list[ContactAttemptRead]
+    allocation: Optional[WaitlistAllocation] = None
+
+
+# ---------------------------------------------------------------------------
+# Body schemas
+# ---------------------------------------------------------------------------
+
+
+class ContactAttemptCreate(SQLModel):
+    method: ContactMethod
+    notes: Optional[str] = None
+    outcome: Optional[str] = None
+
+
+class WaitlistEntryUpdate(SQLModel):
+    assigned_caller_id: Optional[str] = None
+    status: Optional[str] = None
+    wednesday_available: Optional[bool] = None
+    is_available: Optional[bool] = None
+    transport_mode: Optional[str] = None
+    has_family_dependent: Optional[bool] = None
+    family_arrangement: Optional[str] = None
+    planned_leave_6m: Optional[bool] = None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _allocation_lookup(db, entry_ids: list[str]) -> dict[str, WaitlistAllocation]:
+    """For each given waitlist_entry_id, the most recent rotation proposal (if any)
+    that was created from it — one query for the whole batch, no N+1."""
+    if not entry_ids:
+        return {}
+    rows = db.exec(
+        select(RotationProposal, RotationCycle)
+        .join(RotationCycle, RotationCycle.id == RotationProposal.rotation_cycle_id)
+        .where(RotationProposal.waitlist_entry_id.in_(entry_ids))
+        .order_by(RotationProposal.created_at.desc())
+    ).all()
+    lookup: dict[str, WaitlistAllocation] = {}
+    for proposal, cycle in rows:
+        if proposal.waitlist_entry_id in lookup:
+            continue  # already have the most-recent one (rows are newest-first)
+        lookup[proposal.waitlist_entry_id] = WaitlistAllocation(
+            cycle_id=cycle.id, cycle_name=cycle.name, cycle_status=cycle.status.value
+        )
+    return lookup
+
+
+def _user_name(db, user_id: Optional[str]) -> Optional[str]:
+    """Resolve a user id to a display name (first+last, falling back to email)."""
+    if not user_id:
+        return None
+    row = db.execute(
+        text("SELECT first_name, last_name, email FROM user WHERE id = :uid"),
+        {"uid": user_id},
+    ).first()
+    if row is None:
+        return None
+    first, last, email = row
+    name = " ".join(p for p in (first, last) if p).strip()
+    return name or email
+
+
+def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
+    """Assemble the enriched WaitlistDetail for a single entry."""
+    # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
+    mrow = db.execute(
+        text(
+            "SELECT first_name, last_name, gender, mobile, email, birth_year, photo_file_id "
+            "FROM member WHERE id = :mid"
+        ),
+        {"mid": entry.member_id},
+    ).first()
+    first_name = last_name = gender_raw = mobile = email = birth_year = photo_file_id = None
+    if mrow is not None:
+        first_name, last_name, gender_raw, mobile, email, birth_year, photo_file_id = mrow
+
+    try:
+        gender = GenderEnum(gender_raw) if gender_raw else None
+    except ValueError:
+        gender = None
+
+    sub_row = db.execute(
+        text(
+            "SELECT suburb FROM member_address "
+            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+        ),
+        {"mid": entry.member_id},
+    ).first()
+    suburb = sub_row[0] if sub_row else None
+
+    sev_row = db.execute(
+        text("SELECT id FROM sevadar WHERE member_id = :mid LIMIT 1"),
+        {"mid": entry.member_id},
+    ).first()
+    sevadar_id = sev_row[0] if sev_row else None
+
+    # Assigned caller
+    assigned_caller: Optional[CallerRef] = None
+    if entry.assigned_caller_id:
+        cname = _user_name(db, entry.assigned_caller_id)
+        if cname is not None:
+            assigned_caller = CallerRef(id=entry.assigned_caller_id, name=cname)
+
+    # Contact attempts, newest first
+    attempts = db.exec(
+        select(WaitlistContactAttempt)
+        .where(WaitlistContactAttempt.waitlist_entry_id == entry.id)
+        .order_by(WaitlistContactAttempt.attempted_at.desc())
+    ).all()
+    attempt_items = [
+        ContactAttemptRead(
+            id=a.id,
+            method=a.method,
+            outcome=a.outcome,
+            notes=a.notes,
+            attempted_at=a.attempted_at.isoformat(),
+            by_name=_user_name(db, a.attempted_by),
+        )
+        for a in attempts
+    ]
+
+    # Gapless queue position (matches list_waitlist): rank among active entries of
+    # this centre ordered by stored position. Using "< position" + 1 keeps active
+    # entries 1-based and reads sensibly for a removed entry being viewed.
+    from sqlmodel import func
+
+    queue_position = (
+        db.exec(
+            select(func.count())
+            .select_from(WaitlistEntry)
+            .where(
+                WaitlistEntry.centre_id == entry.centre_id,
+                WaitlistEntry.deleted_at.is_(None),
+                WaitlistEntry.status != WaitlistStatus.REMOVED,
+                WaitlistEntry.position < entry.position,
+            )
+        ).one()
+        + 1
+    )
+
+    return WaitlistDetail(
+        id=entry.id,
+        member_id=entry.member_id,
+        position=queue_position,
+        status=entry.status,
+        wednesday_available=entry.wednesday_available,
+        transport_mode=entry.transport_mode,
+        has_family_dependent=entry.has_family_dependent,
+        family_arrangement=entry.family_arrangement,
+        planned_leave_6m=entry.planned_leave_6m,
+        original_waitlisted_at=entry.original_waitlisted_at.isoformat(),
+        is_available=entry.is_available,
+        notes=entry.notes,
+        removed_at=entry.removed_at.isoformat() if entry.removed_at else None,
+        first_name=first_name,
+        last_name=last_name,
+        gender=gender,
+        mobile=mobile,
+        email=email,
+        suburb=suburb,
+        birth_year=birth_year,
+        photo_url=_photo_url(photo_file_id),
+        is_sevadar=sevadar_id is not None,
+        sevadar_id=sevadar_id,
+        assigned_caller=assigned_caller,
+        contact_attempts=attempt_items,
+        allocation=_allocation_lookup(db, [entry.id]).get(entry.id),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+
+class WaitlistListResponse(SQLModel):
+    total: int
+    years: list[int] = []  # distinct years added, for the year filter
+    birth_years: list[int] = []  # distinct member years-of-birth, for the YOB filter
+    items: list[WaitlistListItem]
+
+
+@router.get(
+    "",
+    response_model=WaitlistListResponse,
+    dependencies=[Depends(require_permission("waitlist.read"))],
+)
+def list_waitlist(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    waitlist_type_id: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    wednesday_available: bool | None = Query(default=None),
+    is_available: bool | None = Query(default=None, description="Available now"),
+    transport_mode: str | None = Query(default=None),
+    assigned_caller_id: str | None = Query(default=None, description="Filter by assigned caller"),
+    search: str | None = Query(
+        default=None, description="Search by member name or phone (digits)"
+    ),
+    year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
+    birth_year: int | None = Query(default=None, description="Filter by member year of birth"),
+    limit: int = Query(default=50, le=200),
+    offset: int = Query(default=0),
+) -> WaitlistListResponse:
+    from sqlmodel import func
+
+    stmt = select(WaitlistEntry).where(WaitlistEntry.deleted_at.is_(None))
+
+    # Restrict to the centres the user can see (national users: no restriction).
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return WaitlistListResponse(total=0, items=[])
+        stmt = stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
+    if waitlist_type_id is not None:
+        stmt = stmt.where(WaitlistEntry.waitlist_type_id == waitlist_type_id)
+    if status_filter is not None:
+        stmt = stmt.where(WaitlistEntry.status == status_filter)
+    else:
+        # Default view = the active waitlist. Removed entries stay in the DB for
+        # history but drop out of the list (and its count) unless explicitly
+        # filtered for via ?status=REMOVED.
+        stmt = stmt.where(WaitlistEntry.status != WaitlistStatus.REMOVED)
+    if wednesday_available is not None:
+        stmt = stmt.where(WaitlistEntry.wednesday_available == wednesday_available)
+    if is_available is not None:
+        stmt = stmt.where(WaitlistEntry.is_available == is_available)
+    if transport_mode is not None:
+        stmt = stmt.where(WaitlistEntry.transport_mode == transport_mode)
+    if assigned_caller_id is not None:
+        stmt = stmt.where(WaitlistEntry.assigned_caller_id == assigned_caller_id)
+    if year is not None:
+        stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
+    if birth_year is not None:
+        stmt = stmt.where(
+            WaitlistEntry.member_id.in_(select(Member.id).where(Member.birth_year == birth_year))
+        )
+
+    # Name + phone search — join member (1:1 via member_id, no fan-out) and apply
+    # the shared search semantics (see app.services.people_search).
+    if search:
+        stmt = stmt.join(Member, Member.id == WaitlistEntry.member_id)
+        stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])
+
+    total = db.exec(select(func.count()).select_from(stmt.subquery())).one()
+
+    # Distinct years added (centre-scoped, ignoring the other filters) for the picker.
+    year_stmt = (
+        select(extract("year", WaitlistEntry.original_waitlisted_at))
+        .where(WaitlistEntry.deleted_at.is_(None))
+        .where(WaitlistEntry.original_waitlisted_at.is_not(None))
+        .distinct()
+    )
+    if scoped_ids is not None:
+        year_stmt = year_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
+    years = sorted({int(y) for y in db.exec(year_stmt).all() if y is not None}, reverse=True)
+
+    # Distinct member years-of-birth (centre-scoped) for the birth-year picker.
+    by_stmt = (
+        select(Member.birth_year)
+        .join(WaitlistEntry, WaitlistEntry.member_id == Member.id)
+        .where(WaitlistEntry.deleted_at.is_(None))
+        .where(Member.birth_year.is_not(None))
+        .distinct()
+    )
+    if scoped_ids is not None:
+        by_stmt = by_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
+    birth_years = sorted({int(b) for b in db.exec(by_stmt).all() if b is not None}, reverse=True)
+
+    stmt = stmt.order_by(WaitlistEntry.position).offset(offset).limit(limit)
+    entries = db.exec(stmt).all()
+
+    # Build member lookup using raw SQL to avoid legacy title enum issues
+    entry_member_ids = [e.member_id for e in entries]
+    member_lookup: dict[str, tuple] = {}
+    suburb_lookup: dict[str, str | None] = {}
+    if entry_member_ids:
+        placeholders = ",".join(f"'{mid}'" for mid in entry_member_ids)
+        mrows = db.execute(
+            text(
+                f"SELECT id, first_name, last_name, gender, birth_year, photo_file_id "
+                f"FROM member WHERE id IN ({placeholders})"
+            )
+        ).all()
+        for mrow in mrows:
+            member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4], mrow[5])
+        srows = db.execute(
+            text(
+                f"SELECT member_id, suburb FROM member_address "
+                f"WHERE member_id IN ({placeholders}) AND is_primary = 1"
+            )
+        ).all()
+        for srow in srows:
+            suburb_lookup[srow[0]] = srow[1]
+
+    # Batch the real contact-attempt counts (the "tries" shown in the list) so logging
+    # an attempt on the detail page is reflected here — not the stale legacy notes prefix.
+    entry_ids = [e.id for e in entries]
+    allocation_lookup = _allocation_lookup(db, entry_ids)
+    contact_counts: dict[str, int] = {}
+    caller_lookup: dict[str, str] = {}
+    if entry_ids:
+        eph = ",".join(f"'{eid}'" for eid in entry_ids)
+        crows = db.execute(
+            text(
+                f"SELECT waitlist_entry_id, COUNT(*) FROM waitlist_contact_attempt "
+                f"WHERE waitlist_entry_id IN ({eph}) GROUP BY waitlist_entry_id"
+            )
+        ).all()
+        for crow in crows:
+            contact_counts[crow[0]] = crow[1]
+
+        caller_ids = {e.assigned_caller_id for e in entries if e.assigned_caller_id}
+        if caller_ids:
+            cph = ",".join(f"'{cid}'" for cid in caller_ids)
+            urows = db.execute(
+                text(f"SELECT id, first_name, last_name, email FROM user WHERE id IN ({cph})")
+            ).all()
+            for urow in urows:
+                name = " ".join(p for p in (urow[1], urow[2]) if p).strip() or urow[3]
+                caller_lookup[urow[0]] = name
+
+    # Gapless queue position: the displayed "#" is the entry's rank among the
+    # active (non-removed) entries of its centre, ordered by the stored position.
+    # The stored `position` keeps its original value, so removed entries otherwise
+    # leave holes (e.g. removing #1 makes the list start at #2). Computed at read
+    # time so it self-heals for existing gaps without mutating rows.
+    from bisect import bisect_right
+
+    rank_stmt = select(WaitlistEntry.centre_id, WaitlistEntry.position).where(
+        WaitlistEntry.deleted_at.is_(None),
+        WaitlistEntry.status != WaitlistStatus.REMOVED,
+    )
+    if scoped_ids is not None:
+        rank_stmt = rank_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
+    active_positions: dict[str, list[int]] = {}
+    for cid, pos in db.exec(rank_stmt).all():
+        active_positions.setdefault(cid, []).append(pos)
+    for arr in active_positions.values():
+        arr.sort()
+
+    def _queue_rank(e: WaitlistEntry) -> int:
+        return bisect_right(active_positions.get(e.centre_id, []), e.position)
+
+    items: list[WaitlistListItem] = []
+    for entry in entries:
+        minfo = member_lookup.get(entry.member_id, (None, None, None, None, None))
+        first_name, last_name, gender_raw, birth_year, photo_file_id = minfo
+        try:
+            gender = GenderEnum(gender_raw) if gender_raw else None
+        except ValueError:
+            gender = None
+
+        items.append(
+            WaitlistListItem(
+                id=entry.id,
+                member_id=entry.member_id,
+                first_name=first_name,
+                last_name=last_name,
+                gender=gender,
+                birth_year=birth_year,
+                suburb=suburb_lookup.get(entry.member_id),
+                photo_url=_photo_url(photo_file_id),
+                centre_id=entry.centre_id,
+                waitlist_type_id=entry.waitlist_type_id,
+                position=_queue_rank(entry),
+                status=entry.status,
+                wednesday_available=entry.wednesday_available,
+                transport_mode=entry.transport_mode,
+                original_waitlisted_at=entry.original_waitlisted_at.isoformat(),
+                is_available=entry.is_available,
+                notes=entry.notes,
+                assigned_caller=caller_lookup.get(entry.assigned_caller_id),
+                assigned_caller_id=entry.assigned_caller_id,
+                contact_count=contact_counts.get(entry.id, 0),
+                allocation=allocation_lookup.get(entry.id),
+            )
+        )
+
+    return WaitlistListResponse(total=total, years=years, birth_years=birth_years, items=items)
+
+
+@router.post(
+    "",
+    response_model=WaitlistEntryRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("waitlist.write"))],
+)
+def add_to_waitlist(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: WaitlistEntryCreate
+) -> WaitlistEntryRead:
+    assert_centre_access(access, body.centre_id)
+    entry = WaitlistEntry(
+        **body.model_dump(),
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return WaitlistEntryRead.model_validate(entry, from_attributes=True)
+
+
+@router.get(
+    "/{entry_id}",
+    response_model=WaitlistDetail,
+    dependencies=[Depends(require_permission("waitlist.read"))],
+)
+def get_waitlist_entry(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, entry_id: str
+) -> WaitlistDetail:
+    entry = db.get(WaitlistEntry, entry_id)
+    if entry is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Waitlist entry not found",
+        )
+    assert_centre_access(access, entry.centre_id)
+    return _build_detail(db, entry)
+
+
+@router.post(
+    "/{entry_id}/contact-attempts",
+    response_model=ContactAttemptRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("waitlist.write"))],
+)
+def log_contact_attempt(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    entry_id: str,
+    body: ContactAttemptCreate,
+) -> ContactAttemptRead:
+    entry = db.get(WaitlistEntry, entry_id)
+    if entry is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Waitlist entry not found",
+        )
+    assert_centre_access(access, entry.centre_id)
+
+    outcome: Optional[ContactOutcome] = None
+    if body.outcome:
+        try:
+            outcome = ContactOutcome(body.outcome)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid outcome: {body.outcome}",
+            )
+
+    attempt = WaitlistContactAttempt(
+        waitlist_entry_id=entry.id,
+        attempted_at=datetime.utcnow(),
+        attempted_by=current_user.id,
+        method=body.method,
+        outcome=outcome,
+        notes=body.notes,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
+
+    return ContactAttemptRead(
+        id=attempt.id,
+        method=attempt.method,
+        outcome=attempt.outcome,
+        notes=attempt.notes,
+        attempted_at=attempt.attempted_at.isoformat(),
+        by_name=_user_name(db, attempt.attempted_by),
+    )
+
+
+@router.patch(
+    "/{entry_id}",
+    response_model=WaitlistDetail,
+    dependencies=[Depends(require_permission("waitlist.write"))],
+)
+def update_waitlist_entry(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    entry_id: str,
+    body: WaitlistEntryUpdate,
+) -> WaitlistDetail:
+    entry = db.get(WaitlistEntry, entry_id)
+    if entry is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Waitlist entry not found",
+        )
+    assert_centre_access(access, entry.centre_id)
+
+    data = body.model_dump(exclude_unset=True)
+    old_status = entry.status
+
+    if "assigned_caller_id" in data:
+        entry.assigned_caller_id = data["assigned_caller_id"]  # may be None to clear
+
+    if "status" in data and data["status"] is not None:
+        try:
+            new_status = WaitlistStatus(data["status"])
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid status: {data['status']}",
+            )
+        # Stamp the removal time when crossing into REMOVED; clear it on restore so
+        # an accidentally-removed member reads as active again.
+        if new_status == WaitlistStatus.REMOVED and entry.status != WaitlistStatus.REMOVED:
+            entry.removed_at = datetime.utcnow()
+        elif new_status != WaitlistStatus.REMOVED:
+            entry.removed_at = None
+        entry.status = new_status
+
+    if "transport_mode" in data:
+        tm = data["transport_mode"]
+        if tm in (None, ""):
+            entry.transport_mode = None
+        else:
+            try:
+                entry.transport_mode = TransportMode(tm)
+            except ValueError:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid transport mode: {tm}",
+                )
+
+    for field in (
+        "wednesday_available",
+        "is_available",
+        "has_family_dependent",
+        "family_arrangement",
+        "planned_leave_6m",
+    ):
+        if field in data:
+            setattr(entry, field, data[field])
+
+    entry.updated_by = current_user.id
+    db.add(entry)
+
+    if entry.status != old_status:
+        audit_service.record_audit(
+            db,
+            entity_type="waitlist_entry",
+            entity_id=entry.id,
+            action="update",
+            actor_id=current_user.id,
+            centre_id=entry.centre_id,
+            field="status",
+            old_value=old_status,
+            new_value=entry.status,
+        )
+
+    db.commit()
+    db.refresh(entry)
+
+    return _build_detail(db, entry)

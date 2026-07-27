@@ -1,0 +1,152 @@
+"""Member and MemberAddress models."""
+
+from datetime import datetime
+from enum import Enum
+from typing import Optional
+
+from sqlmodel import Field, Relationship, SQLModel
+
+from app.models.base import AuditBase
+from app.models.centre import AustralianState
+
+
+class GenderEnum(str, Enum):
+    M = "M"
+    F = "F"
+    O = "O"
+    U = "U"
+
+
+class TitleEnum(str, Enum):
+    MR = "Mr"
+    MRS = "Mrs"
+    MS = "Ms"
+    DR = "Dr"
+    OTHER = "Other"
+
+
+class MemberStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+    DECEASED = "DECEASED"
+    MOVED = "MOVED"
+
+
+class ContactPreference(str, Enum):
+    YES = "YES"
+    NO = "NO"
+    UNSPECIFIED = "UNSPECIFIED"
+
+
+class AddressType(str, Enum):
+    HOME = "HOME"
+    POSTAL = "POSTAL"
+    OTHER = "OTHER"
+
+
+# ---------------------------------------------------------------------------
+# Member
+# ---------------------------------------------------------------------------
+
+
+class Member(AuditBase, table=True):
+    __tablename__ = "member"
+
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=255)
+    middle_name: Optional[str] = Field(default=None, max_length=100)
+    preferred_name: Optional[str] = Field(default=None, max_length=100)
+    gender: Optional[GenderEnum] = Field(default=None, nullable=True)
+    title: Optional[TitleEnum] = Field(default=None, nullable=True)
+    # Person-level facts (single source of truth; sevadar reads/writes reroute here)
+    birth_year: Optional[int] = Field(default=None, nullable=True)
+    current_occupation: Optional[str] = Field(default=None, max_length=100)
+    mobile: Optional[str] = Field(default=None, max_length=20)
+    alt_phone: Optional[str] = Field(default=None, max_length=20)
+    email: Optional[str] = Field(default=None, max_length=255)
+    # Current profile photo (FK to file.id); set/cleared via the photo endpoints.
+    photo_file_id: Optional[str] = Field(
+        default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
+    )
+    status: MemberStatus = Field(default=MemberStatus.ACTIVE, nullable=False)
+    contact_preference: ContactPreference = Field(
+        default=ContactPreference.UNSPECIFIED, nullable=False
+    )
+    comments: Optional[str] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+
+    # Relationships
+    addresses: list["MemberAddress"] = Relationship(back_populates="member")
+    sevadar: Optional["Sevadar"] = Relationship(back_populates="member")
+
+
+# ---------------------------------------------------------------------------
+# MemberAddress
+# ---------------------------------------------------------------------------
+
+
+class MemberAddress(AuditBase, table=True):
+    __tablename__ = "member_address"
+
+    member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
+    address_type: AddressType = Field(default=AddressType.HOME, nullable=False)
+    street_address: Optional[str] = Field(default=None, max_length=255)
+    suburb: Optional[str] = Field(default=None, max_length=100)
+    state: Optional[AustralianState] = Field(default=None, nullable=True)
+    postcode: Optional[str] = Field(default=None, max_length=4)
+    country: str = Field(default="Australia", max_length=100, nullable=False)
+    is_primary: bool = Field(default=True, nullable=False)
+
+    # Relationships
+    member: Optional[Member] = Relationship(back_populates="addresses")
+
+
+# ---------------------------------------------------------------------------
+# API schemas
+# ---------------------------------------------------------------------------
+
+
+class MemberAddressRead(SQLModel):
+    id: str
+    address_type: AddressType
+    street_address: Optional[str]
+    suburb: Optional[str]
+    state: Optional[AustralianState]
+    postcode: Optional[str]
+    country: str
+    is_primary: bool
+
+
+class MemberCreate(SQLModel):
+    centre_id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    middle_name: Optional[str] = None
+    preferred_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    title: Optional[TitleEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    status: MemberStatus = MemberStatus.ACTIVE
+    contact_preference: ContactPreference = ContactPreference.UNSPECIFIED
+    comments: Optional[str] = None
+
+
+class MemberRead(SQLModel):
+    id: str
+    centre_id: str
+    first_name: Optional[str]
+    last_name: Optional[str]
+    middle_name: Optional[str]
+    preferred_name: Optional[str]
+    gender: Optional[GenderEnum]
+    title: Optional[TitleEnum]
+    mobile: Optional[str]
+    alt_phone: Optional[str]
+    email: Optional[str]
+    status: MemberStatus
+    contact_preference: ContactPreference
+    comments: Optional[str]
+    addresses: list[MemberAddressRead] = []

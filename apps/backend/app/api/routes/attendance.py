@@ -1,0 +1,562 @@
+"""Sevadar attendance endpoints.
+
+GET  /sevadars/{id}/attendance  — attendance history (newest first) + summary roll-up
+POST /sevadars/{id}/attendance  — record attendance (manual entry or QR check-in)
+
+Attendance is linked to the SEVADAR (not a seva). ``seva_area_id`` is optional
+context, only set when a caller explicitly provides one — a check-in records the
+person's presence, never an inferred seva.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from sqlalchemy import text
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
+from app.core.sql import (
+    distinct_sevadar_day_expr,
+    duration_minutes_expr,
+    full_name_expr,
+    month_bucket_expr,
+)
+from app.models.attendance import (
+    AreaCount,
+    AttendanceCreate,
+    AttendanceDashboard,
+    AttendanceListResponse,
+    AttendanceRecord,
+    AttendanceSummary,
+    AttendanceTodayStatus,
+    MonthCount,
+    SevadarAttendance,
+    SevadarCount,
+)
+
+router = APIRouter(prefix="/sevadars", tags=["attendance"])
+
+
+def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
+    """Owning centre of a sevadar (via their member), for access scoping."""
+    row = db.execute(
+        text(
+            "SELECT m.centre_id FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "WHERE s.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    return row[0] if row else None
+
+
+# AU state -> IANA timezone. Attendance is stored as naive *centre-local* time
+# (matching the legacy data), so a check-in reads the wall clock at the centre.
+_STATE_TZ = {
+    "VIC": "Australia/Melbourne",
+    "NSW": "Australia/Sydney",
+    "ACT": "Australia/Sydney",
+    "QLD": "Australia/Brisbane",
+    "SA": "Australia/Adelaide",
+    "WA": "Australia/Perth",
+    "TAS": "Australia/Hobart",
+    "NT": "Australia/Darwin",
+}
+
+
+def _centre_tz(db, centre_id: str) -> ZoneInfo:
+    row = db.execute(text("SELECT state FROM centre WHERE id = :id"), {"id": centre_id}).first()
+    state = ((row[0] if row else "") or "").strip().upper()
+    return ZoneInfo(_STATE_TZ.get(state, "Australia/Melbourne"))
+
+
+def _record(row) -> AttendanceRecord:
+    return AttendanceRecord(
+        id=row.id,
+        sevadar_id=row.sevadar_id,
+        seva_area=row.area_name,
+        scheduled_time=row.scheduled_time,
+        start_time=row.start_time,
+        end_time=row.end_time,
+        duration_minutes=int(row.dur) if row.dur is not None else None,
+        source=row.source,
+    )
+
+
+@router.get(
+    "/{sevadar_id}/attendance",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def list_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    limit: int = Query(default=50, le=200),
+    offset: int = Query(default=0),
+) -> AttendanceListResponse:
+    """Paginated attendance history + a summary roll-up for one sevadar."""
+    centre = _sevadar_centre_id(db, sevadar_id)
+    if centre is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    assert_centre_access(access, centre)
+
+    summary_duration = duration_minutes_expr("start_time", "end_time", db)
+
+    srow = db.execute(
+        text(
+            f"""
+            SELECT COUNT(DISTINCT DATE(start_time)) AS n,
+                   COALESCE(SUM({summary_duration}), 0) AS mins,
+                   MAX(start_time) AS last_at,
+                   MIN(start_time) AS first_at,
+                   COUNT(DISTINCT CASE
+                       WHEN YEAR(start_time) = YEAR(CURDATE()) THEN DATE(start_time)
+                   END) AS this_year
+            FROM sevadar_attendance
+            WHERE sevadar_id = :sid AND deleted_at IS NULL
+            """
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    total = int(srow.n or 0)
+    summary = AttendanceSummary(
+        total_sessions=total,
+        total_hours=round(float(srow.mins or 0) / 60, 1),
+        last_attended=srow.last_at,
+        first_attended=srow.first_at,
+        sessions_this_year=int(srow.this_year or 0),
+    )
+
+    rows = db.execute(
+        text(
+            f"""
+            SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
+                   area.name AS area_name,
+                   {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
+            FROM sevadar_attendance a
+            LEFT JOIN seva_area area ON area.id = a.seva_area_id
+            WHERE a.sevadar_id = :sid AND a.deleted_at IS NULL
+            ORDER BY a.start_time DESC
+            LIMIT :lim OFFSET :off
+            """
+        ),
+        {"sid": sevadar_id, "lim": limit, "off": offset},
+    ).all()
+    return AttendanceListResponse(total=total, summary=summary, items=[_record(r) for r in rows])
+
+
+@router.post(
+    "/{sevadar_id}/attendance",
+    status_code=201,
+    dependencies=[Depends(require_permission("attendance.write"))],
+)
+def record_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceCreate,
+) -> AttendanceRecord:
+    """Record one attendance row for a sevadar (manual entry or QR check-in).
+
+    ``start_time`` defaults to now. ``seva_area_id`` is left unset unless the
+    caller explicitly provides one — attendance is the person's presence, not a
+    seva, so we never infer an area from their current seva.
+    """
+    centre = _sevadar_centre_id(db, sevadar_id)
+    if centre is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    assert_centre_access(access, centre)
+
+    # Record the wall-clock time at the sevadar's centre (naive, centre-local),
+    # not UTC — attendance times are shown as-is and must match the local clock.
+    start_time = body.start_time or datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+
+    # Block a new check-in only while a session is still OPEN — you must check
+    # out before checking in again. Multiple check-in/out cycles a day are fine.
+    open_row = db.execute(
+        text(
+            "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid "
+            "AND deleted_at IS NULL AND end_time IS NULL AND DATE(start_time) = :d LIMIT 1"
+        ),
+        {"sid": sevadar_id, "d": start_time.date()},
+    ).first()
+    if open_row:
+        raise HTTPException(status_code=409, detail="Already checked in — check out first")
+
+    att = SevadarAttendance(
+        sevadar_id=sevadar_id,
+        seva_area_id=body.seva_area_id,
+        scheduled_time=body.scheduled_time,
+        start_time=start_time,
+        end_time=body.end_time,
+        source=body.source,
+        created_by=current_user.id,
+    )
+    db.add(att)
+    db.commit()
+    att_id = att.id  # capture before any lazy refresh
+
+    row = db.execute(
+        text(
+            f"""
+            SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
+                   area.name AS area_name,
+                   {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
+            FROM sevadar_attendance a
+            LEFT JOIN seva_area area ON area.id = a.seva_area_id
+            WHERE a.id = :id
+            """
+        ),
+        {"id": att_id},
+    ).first()
+    return _record(row)
+
+
+@router.get(
+    "/{sevadar_id}/attendance/today",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def attendance_today(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> AttendanceTodayStatus:
+    """Whether the sevadar currently has an OPEN session today: NONE / CHECKED_IN.
+
+    Closed sessions don't block a new check-in, so after checking out the button
+    returns to "Check in now" — multiple check-in/out cycles a day are allowed.
+    """
+    centre = _sevadar_centre_id(db, sevadar_id)
+    if centre is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    assert_centre_access(access, centre)
+    today = datetime.now(_centre_tz(db, centre)).date()
+    row = db.execute(
+        text(
+            "SELECT id, start_time FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND deleted_at IS NULL AND end_time IS NULL "
+            "AND DATE(start_time) = :d ORDER BY start_time DESC LIMIT 1"
+        ),
+        {"sid": sevadar_id, "d": today},
+    ).first()
+    if row is None:
+        return AttendanceTodayStatus(status="NONE")
+    return AttendanceTodayStatus(
+        status="CHECKED_IN",
+        attendance_id=row.id,
+        start_time=row.start_time,
+    )
+
+
+@router.post(
+    "/{sevadar_id}/attendance/checkout",
+    dependencies=[Depends(require_permission("attendance.write"))],
+)
+def checkout_attendance(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> AttendanceRecord:
+    """Close today's open check-in by stamping its end_time (centre-local now)."""
+    centre = _sevadar_centre_id(db, sevadar_id)
+    if centre is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    assert_centre_access(access, centre)
+    now = datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+    row = db.execute(
+        text(
+            "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid AND deleted_at IS NULL "
+            "AND DATE(start_time) = :d AND end_time IS NULL ORDER BY start_time DESC LIMIT 1"
+        ),
+        {"sid": sevadar_id, "d": now.date()},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=409, detail="No open check-in for today")
+    db.execute(
+        text(
+            "UPDATE sevadar_attendance SET end_time = :now, updated_at = NOW(), updated_by = :uid "
+            "WHERE id = :id"
+        ),
+        {"now": now, "uid": current_user.id, "id": row.id},
+    )
+    db.commit()
+    duration = duration_minutes_expr("a.start_time", "a.end_time", db)
+    out = db.execute(
+        text(
+            "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source, "
+            f"area.name AS area_name, {duration} AS dur "
+            "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
+            "WHERE a.id = :id"
+        ),
+        {"id": row.id},
+    ).first()
+    return _record(out)
+
+
+# ---------------------------------------------------------------------------
+# Dashboard — aggregated attendance across a centre / period
+# ---------------------------------------------------------------------------
+
+dashboard_router = APIRouter(prefix="/attendance", tags=["attendance"])
+
+
+def _attendance_where(
+    access,
+    centre_id: str | None,
+    date_from: date | None,
+    date_to: date | None,
+    seva_area_id: str | None,
+    sevadar_id: str | None,
+    category: str | None,
+) -> tuple[list[str], dict] | None:
+    """Shared filter-building for the dashboard + CSV export — same params,
+    same semantics. Returns ``None`` if the caller's centre scope is empty."""
+    scoped = allowed_centre_ids(access, centre_id)
+    if scoped is not None and not scoped:
+        return None
+
+    where = ["att.deleted_at IS NULL"]
+    params: dict = {}
+    if scoped is not None:
+        ph = ",".join(f":c{i}" for i in range(len(scoped)))
+        where.append(f"m.centre_id IN ({ph})")
+        for i, cid in enumerate(scoped):
+            params[f"c{i}"] = cid
+    if date_from is not None:
+        where.append("att.start_time >= :dfrom")
+        params["dfrom"] = date_from
+    if date_to is not None:
+        where.append("att.start_time < :dto")
+        params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
+    if seva_area_id:
+        where.append("att.seva_area_id = :area")
+        params["area"] = seva_area_id
+    if sevadar_id:
+        where.append("att.sevadar_id = :sid")
+        params["sid"] = sevadar_id
+    if category:
+        # Sevadars with an ACTIVE seva under this category. Walk the area tree
+        # (leaf -> area -> category) so it works whether the seva sits at depth
+        # 2, 1 or 0, and matches every depth-0 node sharing the category name.
+        where.append(
+            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
+            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
+            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' AND s.deleted_at IS NULL "
+            "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
+            "OR (leaf.depth = 0 AND leaf.name = :cat)))"
+        )
+        params["cat"] = category
+    return where, params
+
+
+@dashboard_router.get(
+    "/dashboard",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def attendance_dashboard(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    seva_area_id: str | None = Query(default=None),
+    sevadar_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+    top: int = Query(default=20, le=2000),
+) -> AttendanceDashboard:
+    """Aggregated attendance over a period: totals, monthly breakdown, by seva
+    area, and top sevadars. All filters optional; ``from``/``to`` are inclusive.
+    """
+    filters = _attendance_where(
+        access, centre_id, date_from, date_to, seva_area_id, sevadar_id, category
+    )
+    if filters is None:
+        return AttendanceDashboard(period_from=date_from, period_to=date_to)
+    where, params = filters
+    w = " AND ".join(where)
+    sevadar_day = distinct_sevadar_day_expr("att.sevadar_id", "att.start_time", db)
+    month_bucket = month_bucket_expr("att.start_time", db)
+    sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
+    base = (
+        "FROM sevadar_attendance att "
+        "JOIN sevadar sv ON sv.id = att.sevadar_id "
+        "JOIN member m ON m.id = sv.member_id "
+        "LEFT JOIN seva_area a ON a.id = att.seva_area_id "
+        f"WHERE {w}"
+    )
+
+    tot = db.execute(
+        text(
+            f"SELECT COUNT(DISTINCT {sevadar_day}) n, "
+            f"COUNT(DISTINCT att.sevadar_id) d {base}"
+        ),
+        params,
+    ).first()
+    months = db.execute(
+        text(
+            f"SELECT {month_bucket} mo, "
+            f"COUNT(DISTINCT {sevadar_day}) n {base} "
+            "AND att.start_time IS NOT NULL GROUP BY mo ORDER BY mo"
+        ),
+        params,
+    ).all()
+    areas = db.execute(
+        text(
+            "SELECT att.seva_area_id aid, COALESCE(a.name, 'General') nm, "
+            f"COUNT(DISTINCT {sevadar_day}) n {base} "
+            "GROUP BY att.seva_area_id, nm ORDER BY n DESC"
+        ),
+        params,
+    ).all()
+    sevadars = db.execute(
+        text(
+            "SELECT att.sevadar_id sid, "
+            f"{sevadar_name} nm, "
+            f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+            "GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
+        ),
+        {**params, "top": top},
+    ).all()
+
+    # Per-month breakdown for those sevadars (drives the by-month table).
+    months_by_sev: dict[str, dict[str, int]] = {}
+    top_ids = [r.sid for r in sevadars]
+    if top_ids:
+        ph = ",".join(f":s{i}" for i in range(len(top_ids)))
+        sp = {f"s{i}": sid for i, sid in enumerate(top_ids)}
+        for r in db.execute(
+            text(
+                "SELECT att.sevadar_id sid, "
+                f"{month_bucket} mo, "
+                f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
+                "GROUP BY att.sevadar_id, mo"
+            ),
+            {**params, **sp},
+        ).all():
+            months_by_sev.setdefault(r.sid, {})[r.mo] = int(r.n)
+
+    categories = [
+        r[0]
+        for r in db.execute(
+            text(
+                "SELECT DISTINCT name FROM seva_area "
+                "WHERE depth = 0 AND name IS NOT NULL ORDER BY name"
+            )
+        ).all()
+    ]
+
+    return AttendanceDashboard(
+        total_sessions=int(tot.n or 0),
+        distinct_sevadars=int(tot.d or 0),
+        period_from=date_from,
+        period_to=date_to,
+        by_month=[MonthCount(month=r.mo, sessions=int(r.n)) for r in months],
+        by_area=[AreaCount(seva_area_id=r.aid, name=r.nm, sessions=int(r.n)) for r in areas],
+        by_sevadar=[
+            SevadarCount(
+                sevadar_id=r.sid,
+                name=(r.nm or "—"),
+                sessions=int(r.n),
+                months=months_by_sev.get(r.sid, {}),
+            )
+            for r in sevadars
+        ],
+        categories=categories,
+    )
+
+
+@dashboard_router.get(
+    "/dashboard/export",
+    dependencies=[Depends(require_permission("attendance.read"))],
+)
+def export_attendance_csv(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    seva_area_id: str | None = Query(default=None),
+    sevadar_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+) -> StreamingResponse:
+    """CSV of attendance for the dashboard's filters — one row per sevadar
+    with total sessions and a per-month breakdown, newest month last."""
+    filters = _attendance_where(
+        access, centre_id, date_from, date_to, seva_area_id, sevadar_id, category
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+
+    if filters is None:
+        writer.writerow(["Sevadar", "Total Sessions"])
+    else:
+        where, params = filters
+        w = " AND ".join(where)
+        month_bucket = month_bucket_expr("att.start_time", db)
+        sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
+        base = (
+            "FROM sevadar_attendance att "
+            "JOIN sevadar sv ON sv.id = att.sevadar_id "
+            "JOIN member m ON m.id = sv.member_id "
+            "LEFT JOIN seva_area a ON a.id = att.seva_area_id "
+            f"WHERE {w}"
+        )
+        sevadars = db.execute(
+            text(
+                "SELECT att.sevadar_id sid, "
+                f"{sevadar_name} nm, "
+                f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                "GROUP BY att.sevadar_id, nm ORDER BY nm"
+            ),
+            params,
+        ).all()
+
+        months_by_sev: dict[str, dict[str, int]] = {}
+        all_months: set[str] = set()
+        sevadar_ids = [r.sid for r in sevadars]
+        if sevadar_ids:
+            ph = ",".join(f":s{i}" for i in range(len(sevadar_ids)))
+            sp = {f"s{i}": sid for i, sid in enumerate(sevadar_ids)}
+            for r in db.execute(
+                text(
+                    "SELECT att.sevadar_id sid, "
+                    f"{month_bucket} mo, "
+                    f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                    f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
+                    "GROUP BY att.sevadar_id, mo"
+                ),
+                {**params, **sp},
+            ).all():
+                months_by_sev.setdefault(r.sid, {})[r.mo] = int(r.n)
+                all_months.add(r.mo)
+
+        month_cols = sorted(all_months)
+        writer.writerow(["Sevadar", "Total Sessions", *month_cols])
+        for r in sevadars:
+            row_months = months_by_sev.get(r.sid, {})
+            writer.writerow([r.nm or "—", int(r.n), *[row_months.get(mo, 0) for mo in month_cols]])
+
+    buf.seek(0)
+    fname = f"attendance_{date_from or 'all'}_{date_to or 'all'}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )

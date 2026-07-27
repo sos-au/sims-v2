@@ -1,0 +1,126 @@
+"""Sevadar attendance — a presence window linked to the SEVADAR.
+
+Legacy attendance hung off a seva (``attandancemgmt_attendance.seva_id``). Here
+it is linked directly to the sevadar, so a person's attendance history is a
+first-class fact independent of any single seva. ``seva_area_id`` is retained
+only as optional context ("what they were doing"), never the primary link.
+
+Migrated from the legacy register by ``scripts/migrate_attendance.py``.
+"""
+
+from datetime import date, datetime
+from enum import Enum
+from typing import Optional
+
+from sqlmodel import Field, SQLModel
+
+from app.models.base import AuditBase
+
+
+class AttendanceSource(str, Enum):
+    MANUAL = "MANUAL"   # recorded by hand in the UI
+    QR = "QR"           # captured via a QR check-in
+    LEGACY = "LEGACY"   # migrated from the legacy attendance register
+
+
+class SevadarAttendance(AuditBase, table=True):
+    __tablename__ = "sevadar_attendance"
+
+    sevadar_id: str = Field(
+        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
+    )
+    # Optional context only — which seva area this attendance was for. Nullable;
+    # historic rows leave it unset, check-ins may stamp the sevadar's active area.
+    seva_area_id: Optional[str] = Field(
+        default=None, foreign_key="seva_area.id", max_length=36, nullable=True
+    )
+    scheduled_time: Optional[datetime] = Field(default=None, nullable=True)
+    start_time: Optional[datetime] = Field(default=None, nullable=True, index=True)
+    end_time: Optional[datetime] = Field(default=None, nullable=True)
+    source: AttendanceSource = Field(default=AttendanceSource.MANUAL, nullable=False)
+    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# API schemas
+# ---------------------------------------------------------------------------
+
+
+class AttendanceRecord(SQLModel):
+    """One attendance row (read shape)."""
+
+    id: str
+    sevadar_id: str
+    seva_area: Optional[str] = None  # resolved area name, for display
+    scheduled_time: Optional[datetime] = None
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
+    duration_minutes: Optional[int] = None
+    source: AttendanceSource
+
+
+class AttendanceSummary(SQLModel):
+    """Roll-up across a sevadar's attendance."""
+
+    total_sessions: int = 0
+    total_hours: float = 0.0
+    last_attended: Optional[datetime] = None
+    sessions_this_year: int = 0
+    first_attended: Optional[datetime] = None
+
+
+class AttendanceListResponse(SQLModel):
+    total: int
+    summary: AttendanceSummary
+    items: list[AttendanceRecord]
+
+
+class AttendanceCreate(SQLModel):
+    """Record attendance for a sevadar (manual or QR check-in)."""
+
+    start_time: Optional[datetime] = None  # defaults to now() server-side
+    end_time: Optional[datetime] = None
+    scheduled_time: Optional[datetime] = None
+    source: AttendanceSource = AttendanceSource.MANUAL
+    seva_area_id: Optional[str] = None
+
+
+class AttendanceTodayStatus(SQLModel):
+    """Today's check-in state for a sevadar — drives the check-in/out button."""
+
+    status: str  # NONE | CHECKED_IN | CHECKED_OUT
+    attendance_id: Optional[str] = None
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
+
+
+# ---- Dashboard (aggregated attendance) ----
+
+
+class MonthCount(SQLModel):
+    month: str  # 'YYYY-MM'
+    sessions: int
+
+
+class AreaCount(SQLModel):
+    seva_area_id: Optional[str] = None
+    name: str  # 'General' when the attendance has no specific area
+    sessions: int
+
+
+class SevadarCount(SQLModel):
+    sevadar_id: str
+    name: str
+    sessions: int  # total over the period
+    months: dict[str, int] = {}  # 'YYYY-MM' -> sessions that month
+
+
+class AttendanceDashboard(SQLModel):
+    total_sessions: int = 0
+    distinct_sevadars: int = 0
+    period_from: Optional[date] = None
+    period_to: Optional[date] = None
+    by_month: list[MonthCount] = []
+    by_area: list[AreaCount] = []
+    by_sevadar: list[SevadarCount] = []
+    categories: list[str] = []  # available seva categories, for the filter

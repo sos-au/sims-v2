@@ -1,0 +1,81 @@
+"""Seed a demo RotationCycle for Melbourne + Satsang + 2026.
+
+Creates the cycle if absent, then generates proposals (same logic as the
+generate-proposals endpoint).  Run inside the container:
+
+    docker compose exec -T -e PYTHONPATH=/app -w /app app python scripts/seed_demo_cycle.py
+"""
+
+from datetime import date
+
+from sqlmodel import Session, select
+
+# Import ALL models to register them with SQLAlchemy metadata before any session use.
+import app.models  # noqa: F401 — registers all table classes with SQLAlchemy
+
+from app.core.database import engine
+from app.models.centre import Centre
+from app.models.rotation import CycleStatus, RotationCycle
+from app.models.seva_area import SevaArea
+from app.services.rotation_service import generate_proposals_for_cycle
+
+CENTRE_CODE = "MEL"
+CATEGORY_NAME = "Satsang"
+CYCLE_YEAR = 2026
+OPENS_AT = date(2026, 6, 1)
+TARGET_CLOSE_AT = date(2026, 6, 30)
+
+SEED_USER_ID = "seed-script"
+
+with Session(engine) as db:
+    centre = db.exec(select(Centre).where(Centre.code == CENTRE_CODE)).first()
+    if centre is None:
+        raise RuntimeError(f"Centre with code={CENTRE_CODE!r} not found in database")
+
+    category = db.exec(
+        select(SevaArea).where(SevaArea.name == CATEGORY_NAME, SevaArea.depth == 0)
+    ).first()
+    if category is None:
+        raise RuntimeError(f"Seva area category {CATEGORY_NAME!r} (depth=0) not found")
+
+    # Get or create cycle
+    cycle = db.exec(
+        select(RotationCycle).where(
+            RotationCycle.centre_id == centre.id,
+            RotationCycle.category_area_id == category.id,
+            RotationCycle.cycle_year == CYCLE_YEAR,
+        )
+    ).first()
+
+    if cycle is None:
+        print(f"Creating rotation cycle: {centre.name} {CATEGORY_NAME} {CYCLE_YEAR}...")
+        cycle = RotationCycle(
+            centre_id=centre.id,
+            category_area_id=category.id,
+            name=f"{centre.name} {CATEGORY_NAME} {CYCLE_YEAR} Rotation",
+            cycle_year=CYCLE_YEAR,
+            opens_at=OPENS_AT,
+            target_close_at=TARGET_CLOSE_AT,
+            status=CycleStatus.DRAFT,
+            created_by=SEED_USER_ID,
+            updated_by=SEED_USER_ID,
+        )
+        db.add(cycle)
+        db.commit()
+        db.refresh(cycle)
+        print(f"  Created cycle id={cycle.id}")
+    else:
+        print(f"Cycle already exists: id={cycle.id}, name={cycle.name!r}")
+
+    # Generate proposals
+    created = generate_proposals_for_cycle(db, cycle, created_by=SEED_USER_ID)
+    print(f"  Generated {created} new proposals.")
+
+    # Count total proposals
+    from sqlmodel import func
+    from app.models.rotation import RotationProposal
+    total = db.exec(
+        select(func.count()).where(RotationProposal.rotation_cycle_id == cycle.id)
+    ).one()
+    print(f"  Total proposals in cycle: {total}")
+    print("Done.")

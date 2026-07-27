@@ -1,0 +1,227 @@
+"""Rotation models — RotationCycle, RotationProposal, RotationLeadFeedback."""
+
+from datetime import date, datetime
+from enum import Enum
+from typing import Optional
+
+from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
+
+from app.models.base import AuditBase
+from app.models.seva import SevaRole
+
+
+class CycleStatus(str, Enum):
+    DRAFT = "DRAFT"
+    IN_REVIEW = "IN_REVIEW"
+    CONFIRMED = "CONFIRMED"
+    COMPLETE = "COMPLETE"
+
+
+class ProposalAction(str, Enum):
+    KEEP = "KEEP"
+    ROTATE = "ROTATE"
+    DISCONTINUE = "DISCONTINUE"
+    NEW = "NEW"
+    REMOVE_FROM_WAITLIST = "REMOVE_FROM_WAITLIST"
+
+
+class ProposalStatus(str, Enum):
+    DRAFT = "DRAFT"
+    CONFIRMED = "CONFIRMED"
+
+
+class RecommendedAction(str, Enum):
+    KEEP = "KEEP"
+    ROTATE = "ROTATE"
+    DISCONTINUE = "DISCONTINUE"
+
+
+# ---------------------------------------------------------------------------
+# RotationCycle
+# ---------------------------------------------------------------------------
+
+
+class RotationCycle(AuditBase, table=True):
+    __tablename__ = "rotation_cycle"
+    __table_args__ = (
+        UniqueConstraint(
+            "centre_id", "category_area_id", "cycle_year", name="uq_rotation_cycle"
+        ),
+    )
+
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    category_area_id: str = Field(
+        foreign_key="seva_area.id", max_length=36, nullable=False, index=True
+    )
+    name: str = Field(max_length=100, nullable=False)
+    cycle_year: int = Field(nullable=False)
+    status: CycleStatus = Field(default=CycleStatus.DRAFT, nullable=False)
+    opens_at: Optional[date] = Field(default=None, nullable=True)
+    target_close_at: Optional[date] = Field(default=None, nullable=True)
+    confirmed_at: Optional[date] = Field(default=None, nullable=True)
+    notes: Optional[str] = Field(default=None, nullable=True)
+
+    # Relationships
+    proposals: list["RotationProposal"] = Relationship(back_populates="rotation_cycle")
+
+
+# ---------------------------------------------------------------------------
+# RotationProposal
+# ---------------------------------------------------------------------------
+
+
+class RotationProposal(AuditBase, table=True):
+    __tablename__ = "rotation_proposal"
+    __table_args__ = (
+        UniqueConstraint("rotation_cycle_id", "member_id", name="uq_rotation_proposal"),
+    )
+
+    rotation_cycle_id: str = Field(
+        foreign_key="rotation_cycle.id", max_length=36, nullable=False, index=True
+    )
+    member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
+    current_seva_area_id: Optional[str] = Field(
+        default=None, foreign_key="seva_area.id", max_length=36, nullable=True
+    )
+    current_seva_start_date: Optional[date] = Field(default=None, nullable=True)
+    proposed_seva_area_id: Optional[str] = Field(
+        default=None, foreign_key="seva_area.id", max_length=36, nullable=True
+    )
+    proposed_role: Optional[SevaRole] = Field(default=None, nullable=True)
+    action: ProposalAction = Field(default=ProposalAction.KEEP, nullable=False)
+    from_waitlist: bool = Field(default=False, nullable=False)
+    waitlist_entry_id: Optional[str] = Field(
+        default=None, foreign_key="waitlist_entry.id", max_length=36, nullable=True
+    )
+    discontinuation_reason: Optional[str] = Field(default=None, nullable=True)
+    status: ProposalStatus = Field(default=ProposalStatus.DRAFT, nullable=False)
+    confirmed_by: Optional[str] = Field(
+        default=None, foreign_key="user.id", max_length=36, nullable=True
+    )
+    confirmed_at: Optional[datetime] = Field(default=None, nullable=True)
+    comments: Optional[str] = Field(default=None, nullable=True)
+
+    # Relationships
+    rotation_cycle: Optional[RotationCycle] = Relationship(back_populates="proposals")
+    lead_feedback: list["RotationLeadFeedback"] = Relationship(
+        back_populates="rotation_proposal"
+    )
+
+
+# ---------------------------------------------------------------------------
+# RotationLeadFeedback
+# ---------------------------------------------------------------------------
+
+
+class RotationLeadFeedback(AuditBase, table=True):
+    __tablename__ = "rotation_lead_feedback"
+    __table_args__ = (
+        UniqueConstraint("rotation_proposal_id", "lead_id", name="uq_rotation_lead_feedback"),
+    )
+
+    rotation_proposal_id: str = Field(
+        foreign_key="rotation_proposal.id", max_length=36, nullable=False, index=True
+    )
+    member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
+    lead_id: str = Field(foreign_key="user.id", max_length=36, nullable=False)
+    seva_area_id: str = Field(
+        foreign_key="seva_area.id", max_length=36, nullable=False, index=True
+    )
+    rating_attendance: Optional[int] = Field(default=None, nullable=True)
+    rating_punctuality: Optional[int] = Field(default=None, nullable=True)
+    rating_follows_instructions: Optional[int] = Field(default=None, nullable=True)
+    rating_responsible: Optional[int] = Field(default=None, nullable=True)
+    rating_team_player: Optional[int] = Field(default=None, nullable=True)
+    rating_takes_initiative: Optional[int] = Field(default=None, nullable=True)
+    wants_to_continue: Optional[bool] = Field(default=None, nullable=True)
+    can_attend_wednesday: Optional[bool] = Field(default=None, nullable=True)
+    leave_planned: Optional[bool] = Field(default=None, nullable=True)  # leave over next 6 months
+    recommends_action: Optional[RecommendedAction] = Field(default=None, nullable=True)
+    comments: Optional[str] = Field(default=None, nullable=True)
+    submitted_at: datetime = Field(nullable=False)
+
+    # Relationships
+    rotation_proposal: Optional[RotationProposal] = Relationship(back_populates="lead_feedback")
+
+
+# ---------------------------------------------------------------------------
+# API schemas
+# ---------------------------------------------------------------------------
+
+
+class RotationCycleCreate(SQLModel):
+    centre_id: str
+    category_area_id: str
+    name: str
+    cycle_year: int
+    opens_at: Optional[date] = None
+    target_close_at: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class RotationCycleRead(SQLModel):
+    id: str
+    centre_id: str
+    category_area_id: str
+    name: str
+    cycle_year: int
+    status: CycleStatus
+    opens_at: Optional[date]
+    target_close_at: Optional[date]
+    confirmed_at: Optional[date]
+    notes: Optional[str]
+
+
+class RotationProposalCreate(SQLModel):
+    member_id: str
+    current_seva_area_id: Optional[str] = None
+    current_seva_start_date: Optional[date] = None
+    proposed_seva_area_id: Optional[str] = None
+    action: ProposalAction = ProposalAction.KEEP
+    from_waitlist: bool = False
+    waitlist_entry_id: Optional[str] = None
+    discontinuation_reason: Optional[str] = None
+    comments: Optional[str] = None
+
+
+class RotationProposalUpdate(SQLModel):
+    proposed_seva_area_id: Optional[str] = None
+    proposed_role: Optional[SevaRole] = None
+    action: Optional[ProposalAction] = None
+    discontinuation_reason: Optional[str] = None
+    comments: Optional[str] = None
+
+
+class RotationProposalRead(SQLModel):
+    id: str
+    rotation_cycle_id: str
+    member_id: str
+    current_seva_area_id: Optional[str]
+    current_seva_start_date: Optional[date]
+    proposed_seva_area_id: Optional[str]
+    proposed_role: Optional[SevaRole]
+    action: ProposalAction
+    from_waitlist: bool
+    waitlist_entry_id: Optional[str]
+    discontinuation_reason: Optional[str]
+    status: ProposalStatus
+    confirmed_by: Optional[str]
+    confirmed_at: Optional[datetime]
+    comments: Optional[str]
+
+
+class LeadFeedbackCreate(SQLModel):
+    member_id: str
+    seva_area_id: str
+    rating_attendance: Optional[int] = None
+    rating_punctuality: Optional[int] = None
+    rating_follows_instructions: Optional[int] = None
+    rating_responsible: Optional[int] = None
+    rating_team_player: Optional[int] = None
+    rating_takes_initiative: Optional[int] = None
+    wants_to_continue: Optional[bool] = None
+    can_attend_wednesday: Optional[bool] = None
+    leave_planned: Optional[bool] = None
+    recommends_action: Optional[RecommendedAction] = None
+    comments: Optional[str] = None
+    submitted_at: datetime

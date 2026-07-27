@@ -1,0 +1,41 @@
+"""Import all SQLModel table classes so SQLAlchemy's metadata is complete.
+
+Any module that creates a Session and flushes/commits should import from here
+(or import app.models) to avoid 'NoReferencedTableError' from unresolved FKs.
+"""
+
+from app.models.attendance import AttendanceSource, SevadarAttendance  # noqa: F401
+from app.models.audit_log import AuditLog  # noqa: F401
+from app.models.centre import Centre  # noqa: F401
+from app.models.family import Family, FamilyMember  # noqa: F401
+from app.models.file import File  # noqa: F401
+from app.models.member import Member, MemberAddress  # noqa: F401
+from app.models.rotation import (  # noqa: F401
+    RotationCycle,
+    RotationLeadFeedback,
+    RotationProposal,
+)
+from app.models.sangat_attendance import SangatAttendance  # noqa: F401
+from app.models.seva import Seva  # noqa: F401
+from app.models.seva_area import Event, EventType, SevaArea  # noqa: F401
+from app.models.sevadar import (  # noqa: F401
+    CertificateType,
+    Sevadar,
+    SevadarCertificate,
+    SevadarSkill,
+    Skill,
+)
+from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
+from app.models.user import (  # noqa: F401
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    UserCentreRole,
+)
+from app.models.waitlist import (  # noqa: F401
+    WaitlistContactAttempt,
+    WaitlistEntry,
+    WaitlistSevaRestriction,
+    WaitlistType,
+)

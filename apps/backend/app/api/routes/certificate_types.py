@@ -1,0 +1,154 @@
+"""Certificate & license type catalog endpoints.
+
+GET    /certificate-types          — list a centre's certificate/license types
+POST   /certificate-types          — create a certificate/license type for a centre (admin only)
+PATCH  /certificate-types/{id}     — edit/deactivate a certificate/license type (admin only)
+
+Each centre manages its own catalog (matching how sevadars, waitlist, and
+rotation are all centre-scoped) — an admin decides what certificates/licenses
+their centre tracks (e.g. "Working With Children Certificate") and whether
+recording it requires an ID/license number and/or an expiry date. Per-sevadar
+certificate records themselves are still managed via the sevadar edit form
+(unchanged by this catalog).
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import bindparam, text
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
+from app.models.sevadar import (
+    CertificateType,
+    CertificateTypeCreate,
+    CertificateTypeRead,
+    CertificateTypeUpdate,
+)
+
+router = APIRouter(tags=["certificate-types"])
+
+
+def _to_read(ct: CertificateType) -> CertificateTypeRead:
+    return CertificateTypeRead(
+        id=ct.id,
+        centre_id=ct.centre_id,
+        name=ct.name,
+        requires_id_number=ct.requires_id_number,
+        requires_expiry=ct.requires_expiry,
+        show_on_report=ct.show_on_report,
+        is_active=ct.is_active,
+    )
+
+
+@router.get(
+    "/certificate-types",
+    response_model=list[CertificateTypeRead],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def list_certificate_types(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    include_inactive: bool = Query(default=False),
+) -> list[CertificateTypeRead]:
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids == []:
+        return []
+    where_parts = [] if include_inactive else ["is_active = 1"]
+    params: dict = {}
+    if scoped_ids is not None:
+        where_parts.append("centre_id IN :cids")
+        params["cids"] = scoped_ids
+    where = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
+    stmt = text(
+        "SELECT id, centre_id, name, requires_id_number, requires_expiry, "
+        f"show_on_report, is_active FROM certificate_type {where} ORDER BY name"
+    )
+    if scoped_ids is not None:
+        stmt = stmt.bindparams(bindparam("cids", expanding=True))
+    rows = db.execute(stmt, params).all()
+    return [
+        CertificateTypeRead(
+            id=r.id,
+            centre_id=r.centre_id,
+            name=r.name,
+            requires_id_number=bool(r.requires_id_number),
+            requires_expiry=bool(r.requires_expiry),
+            show_on_report=bool(r.show_on_report),
+            is_active=bool(r.is_active),
+        )
+        for r in rows
+    ]
+
+
+@router.post(
+    "/certificate-types",
+    response_model=CertificateTypeRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("certificate_type.manage"))],
+)
+def create_certificate_type(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    body: CertificateTypeCreate,
+) -> CertificateTypeRead:
+    assert_centre_access(access, body.centre_id)
+    existing = db.execute(
+        text("SELECT id FROM certificate_type WHERE name = :n AND centre_id = :cid"),
+        {"n": body.name, "cid": body.centre_id},
+    ).first()
+    if existing:
+        raise HTTPException(
+            status_code=409, detail="A certificate type with this name already exists"
+        )
+    ct = CertificateType(
+        centre_id=body.centre_id,
+        name=body.name,
+        requires_id_number=body.requires_id_number,
+        requires_expiry=body.requires_expiry,
+        show_on_report=body.show_on_report,
+        created_by=current_user.id,
+    )
+    db.add(ct)
+    db.commit()
+    db.refresh(ct)
+    return _to_read(ct)
+
+
+@router.patch(
+    "/certificate-types/{type_id}",
+    response_model=CertificateTypeRead,
+    dependencies=[Depends(require_permission("certificate_type.manage"))],
+)
+def update_certificate_type(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    type_id: str,
+    body: CertificateTypeUpdate,
+) -> CertificateTypeRead:
+    ct = db.get(CertificateType, type_id)
+    if ct is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Certificate type not found"
+        )
+    assert_centre_access(access, ct.centre_id)
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(ct, field, value)
+    ct.updated_by = current_user.id
+    db.add(ct)
+    db.commit()
+    db.refresh(ct)
+    return _to_read(ct)

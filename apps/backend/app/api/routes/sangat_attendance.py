@@ -1,0 +1,286 @@
+"""Sangat attendance endpoints — aggregate congregation headcounts.
+
+GET   /events?centre_id=            — active events for a centre (drives the picker)
+GET   /sangat-attendance            — list entries (filter by centre_id / date range)
+POST  /sangat-attendance            — record one day's headcount for an event
+PATCH /sangat-attendance/{id}       — edit an entry
+GET   /sangat-attendance/export     — CSV of entries matching the same filters as the list
+
+Sangat attendance is a manually-entered aggregate headcount (cars, adults,
+children by zone), not a per-person record — the legacy system never tracked
+individual congregation attendance, only totals. Recorded per Event (reusing
+the existing event/event_type tables from app.models.seva_area), not directly
+per centre+date, since a centre could in principle run more than one
+recurring gathering. In practice each centre has one active "Regular Satsang"
+event, migrated from the legacy sevamgmt.Event table.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from sqlalchemy import text
+from sqlmodel import select
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
+from app.models.sangat_attendance import (
+    SangatAttendance,
+    SangatAttendanceCreate,
+    SangatAttendanceListResponse,
+    SangatAttendanceRecord,
+    SangatAttendanceUpdate,
+)
+from app.models.seva_area import Event, EventRead, EventType
+
+router = APIRouter(tags=["sangat-attendance"])
+
+
+@router.get(
+    "/events",
+    response_model=list[EventRead],
+    dependencies=[Depends(require_permission("sangat_attendance.read"))],
+)
+def list_events_for_centre(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str,
+    event_type: str | None = Query(default=None, description="Filter by event_type code"),
+) -> list[EventRead]:
+    """Active events for a centre, for the event picker (usually just one: "Regular Satsang")."""
+    assert_centre_access(access, centre_id)
+    stmt = select(Event).where(Event.centre_id == centre_id, Event.is_active == True)  # noqa: E712
+    if event_type is not None:
+        et = db.exec(select(EventType).where(EventType.code == event_type)).first()
+        if et is None:
+            raise HTTPException(
+                status_code=404, detail=f"EventType with code '{event_type}' not found"
+            )
+        stmt = stmt.where(Event.event_type_id == et.id)
+    events = db.exec(
+        stmt
+        .order_by(Event.name)
+    ).all()
+    return [EventRead.model_validate(e, from_attributes=True) for e in events]
+
+
+def _record(row) -> SangatAttendanceRecord:
+    total_adults = row.adults_main_hall + row.adults_family_area + row.children_life_talk
+    total_children = row.children_family_area + row.children_story_time
+    return SangatAttendanceRecord(
+        id=row.id,
+        event_id=row.event_id,
+        event_name=row.event_name,
+        centre_id=row.centre_id,
+        attendance_date=row.attendance_date,
+        cars=row.cars,
+        adults_main_hall=row.adults_main_hall,
+        adults_family_area=row.adults_family_area,
+        children_family_area=row.children_family_area,
+        children_story_time=row.children_story_time,
+        children_life_talk=row.children_life_talk,
+        sangat_in_buses=row.sangat_in_buses,
+        total_adults=total_adults,
+        total_children=total_children,
+        comments=row.comments,
+    )
+
+
+_FROM = "FROM sangat_attendance sa JOIN event e ON e.id = sa.event_id"
+_SELECT = (
+    "SELECT sa.id, sa.event_id, e.name AS event_name, e.centre_id, sa.attendance_date, "
+    "sa.cars, sa.adults_main_hall, sa.adults_family_area, sa.children_family_area, "
+    "sa.children_story_time, sa.children_life_talk, sa.sangat_in_buses, sa.comments "
+    f"{_FROM}"
+)
+
+
+def _sangat_where(
+    access, centre_id: str | None, date_from: date | None, date_to: date | None
+) -> tuple[list[str], dict] | None:
+    """Shared filter-building for the list + CSV export. Returns ``None`` if
+    the caller's centre scope is empty."""
+    scoped = allowed_centre_ids(access, centre_id)
+    if scoped is not None and not scoped:
+        return None
+
+    where = ["1=1"]
+    params: dict = {}
+    if scoped is not None:
+        ph = ",".join(f":c{i}" for i in range(len(scoped)))
+        where.append(f"e.centre_id IN ({ph})")
+        for i, cid in enumerate(scoped):
+            params[f"c{i}"] = cid
+    if date_from is not None:
+        where.append("sa.attendance_date >= :dfrom")
+        params["dfrom"] = date_from
+    if date_to is not None:
+        where.append("sa.attendance_date <= :dto")
+        params["dto"] = date_to
+    return where, params
+
+
+@router.get(
+    "/sangat-attendance",
+    response_model=SangatAttendanceListResponse,
+    dependencies=[Depends(require_permission("sangat_attendance.read"))],
+)
+def list_sangat_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    limit: int = Query(default=100, le=500),
+    offset: int = Query(default=0),
+) -> SangatAttendanceListResponse:
+    filters = _sangat_where(access, centre_id, date_from, date_to)
+    if filters is None:
+        return SangatAttendanceListResponse(total=0, items=[])
+    where, params = filters
+    w = " AND ".join(where)
+
+    total = db.execute(text(f"SELECT COUNT(*) {_FROM} WHERE {w}"), params).scalar()
+    rows = db.execute(
+        text(f"{_SELECT} WHERE {w} ORDER BY sa.attendance_date DESC LIMIT :lim OFFSET :off"),
+        {**params, "lim": limit, "off": offset},
+    ).all()
+    return SangatAttendanceListResponse(total=int(total or 0), items=[_record(r) for r in rows])
+
+
+@router.get(
+    "/sangat-attendance/export",
+    dependencies=[Depends(require_permission("sangat_attendance.read"))],
+)
+def export_sangat_attendance_csv(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+) -> StreamingResponse:
+    """CSV of every entry matching the same filters as the list, newest first."""
+    filters = _sangat_where(access, centre_id, date_from, date_to)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    headers = [
+        "Date", "Event", "Cars", "Adults (Main Hall)", "Adults (Family Area)",
+        "Children (Family Area)", "Children (Story Time)", "Children (Life Talk)",
+        "Sangat in Buses", "Total Adults", "Total Children", "Comments",
+    ]
+    writer.writerow(headers)
+
+    if filters is not None:
+        where, params = filters
+        w = " AND ".join(where)
+        rows = db.execute(
+            text(f"{_SELECT} WHERE {w} ORDER BY sa.attendance_date DESC"), params
+        ).all()
+        for r in rows:
+            rec = _record(r)
+            writer.writerow([
+                rec.attendance_date, rec.event_name, rec.cars, rec.adults_main_hall,
+                rec.adults_family_area, rec.children_family_area, rec.children_story_time,
+                rec.children_life_talk, rec.sangat_in_buses, rec.total_adults,
+                rec.total_children, rec.comments or "",
+            ])
+
+    buf.seek(0)
+    fname = f"sangat_attendance_{date_from or 'all'}_{date_to or 'all'}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.post(
+    "/sangat-attendance",
+    response_model=SangatAttendanceRecord,
+    status_code=201,
+    dependencies=[Depends(require_permission("sangat_attendance.write"))],
+)
+def create_sangat_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    body: SangatAttendanceCreate,
+) -> SangatAttendanceRecord:
+    event = db.get(Event, body.event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    assert_centre_access(access, event.centre_id)
+
+    existing = db.execute(
+        text(
+            "SELECT id FROM sangat_attendance WHERE event_id = :eid AND attendance_date = :d"
+        ),
+        {"eid": body.event_id, "d": body.attendance_date},
+    ).first()
+    if existing:
+        raise HTTPException(
+            status_code=409, detail="Attendance for this event and date is already recorded"
+        )
+
+    entry = SangatAttendance(
+        event_id=body.event_id,
+        attendance_date=body.attendance_date,
+        cars=body.cars,
+        adults_main_hall=body.adults_main_hall,
+        adults_family_area=body.adults_family_area,
+        children_family_area=body.children_family_area,
+        children_story_time=body.children_story_time,
+        children_life_talk=body.children_life_talk,
+        sangat_in_buses=body.sangat_in_buses,
+        comments=body.comments,
+        created_by=current_user.id,
+    )
+    db.add(entry)
+    db.commit()
+    row = db.execute(text(f"{_SELECT} WHERE sa.id = :id"), {"id": entry.id}).first()
+    return _record(row)
+
+
+@router.patch(
+    "/sangat-attendance/{entry_id}",
+    response_model=SangatAttendanceRecord,
+    dependencies=[Depends(require_permission("sangat_attendance.write"))],
+)
+def update_sangat_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    entry_id: str,
+    body: SangatAttendanceUpdate,
+) -> SangatAttendanceRecord:
+    entry = db.get(SangatAttendance, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    event = db.get(Event, entry.event_id)
+    assert_centre_access(access, event.centre_id if event else None)
+
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(entry, field, value)
+    entry.updated_by = current_user.id
+    db.add(entry)
+    db.commit()
+    row = db.execute(text(f"{_SELECT} WHERE sa.id = :id"), {"id": entry_id}).first()
+    return _record(row)

@@ -1,0 +1,1377 @@
+"""Sevadar endpoints.
+
+GET   /sevadars                  — paginated sevadar list enriched with member info and current active seva area
+POST  /sevadars                  — register a member as a sevadar
+GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
+GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
+POST  /sevadars/{id}/seva        — add a new ACTIVE seva (event auto-resolved from area + sevadar's centre)
+POST  /sevadars/{id}/qr-code/regenerate — issue a new check-in QR token (old one becomes revertible)
+POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held before the last regenerate
+"""
+
+from __future__ import annotations
+
+import secrets
+import uuid
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import text
+from sqlmodel import SQLModel, select
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
+from app.models.member import GenderEnum, Member, MemberStatus
+from app.models.seva import Seva, SevaStatus
+from app.models.seva_area import EventType, SevaArea
+from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
+from app.services import audit_service, seva_service
+from app.services.files import photo_url as _photo_url
+from app.services.people_search import apply_search
+from app.services.seva_service import SevaCreateBody, SevaRecord
+
+router = APIRouter(prefix="/sevadars", tags=["sevadars"])
+
+# Seva that is administrative/non-operational noise — excluded when resolving a
+# sevadar's "current area" for list/table views:
+#   - "Attendance Register" is an auto-created admin seva (~1.6k sevadars carry it)
+#   - any seva under the "Master Tour" (MASTR) event type is master seva, not
+#     a real ongoing area
+EXCLUDED_AREA_NAMES = {"Attendance Register"}
+EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+
+
+# ---------------------------------------------------------------------------
+# Response schema
+# ---------------------------------------------------------------------------
+
+
+class SevaAreaSummary(SQLModel):
+    category: Optional[str] = None
+    area: Optional[str] = None
+    sub_area: Optional[str] = None
+    seva_area_id: Optional[str] = None
+
+
+class CertItem(SQLModel):
+    name: str
+    id_number: Optional[str] = None
+    expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+    status: str  # "VALID" | "EXPIRING" | "EXPIRED" | "NONE"
+
+
+class EmergencyContactItem(SQLModel):
+    """One emergency/parent contact (read shape)."""
+
+    name: str
+    phone: Optional[str] = None
+    relationship: Optional[str] = None  # PARENT | SPOUSE | … | FAMILY | FRIEND | OTHER
+    is_primary: bool = False
+    notes: Optional[str] = None
+
+
+class SevaHistoryItem(SQLModel):
+    category: Optional[str] = None
+    area: Optional[str] = None
+    sub_area: Optional[str] = None
+    role: Optional[str] = None
+    status: str  # ACTIVE | CLOSED | INACTIVE
+    start_date: Optional[str] = None  # ISO or null
+    end_date: Optional[str] = None
+
+
+class SevadarListItem(SQLModel):
+    id: str
+    member_id: str
+    legacy_sevadar_id: Optional[int] = None
+    first_name: Optional[str]
+    last_name: Optional[str]
+    gender: Optional[GenderEnum]
+    mobile: Optional[str] = None
+    status: str
+    role: Optional[str] = None
+    centre_id: str
+    seva_continuous_start_date: Optional[str] = None
+    current_seva: Optional[SevaAreaSummary] = None
+    photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
+
+
+class SevadarListResponse(SQLModel):
+    total: int
+    items: list[SevadarListItem]
+
+
+class SevadarDetail(SQLModel):
+    id: str
+    member_id: str
+    legacy_sevadar_id: Optional[int] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    status: str
+    role: Optional[str] = None
+    centre_id: Optional[str] = None
+    centre_name: Optional[str] = None
+    suburb: Optional[str] = None
+    state: Optional[str] = None
+    birth_year: Optional[int] = None
+    year_initiated: Optional[int] = None
+    is_initiated: bool = False
+    current_occupation: Optional[str] = None
+    previous_occupation: Optional[str] = None
+    induction_completed: bool = False
+    induction_completed_at: Optional[str] = None
+    verified: bool = False
+    general_comments: Optional[str] = None
+    seva_continuous_start_date: Optional[str] = None
+    current_seva: Optional[SevaAreaSummary] = None
+    availability: list[str] = []  # weekdays, e.g. ["WED", "SAT", "SUN"]
+    skills: list[str] = []  # skill names, sorted
+    languages: list[str] = []  # language names, sorted
+    certificates: list[CertItem] = []
+    emergency_contacts: list[EmergencyContactItem] = []
+    seva_history: list[SevaHistoryItem] = []
+    photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
+    qr_code: Optional[str] = None
+    has_previous_qr_code: bool = False
+    missing_required_documents: list[str] = []
+
+
+class CertEdit(SQLModel):
+    certificate_type_id: str
+    id_number: Optional[str] = None
+    expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+
+
+class EmergencyContactEdit(SQLModel):
+    name: str
+    phone: Optional[str] = None
+    relationship: Optional[str] = None
+    is_primary: bool = False
+    notes: Optional[str] = None
+
+
+class SevadarUpdate(SQLModel):
+    """Editable fields across the whole sevadar profile.
+
+    All optional — only fields present in the request are updated. The list
+    fields (availability, skill_ids, certificates), when present, REPLACE the
+    sevadar's existing rows.
+    """
+
+    # member contact
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    suburb: Optional[str] = None
+    # sevadar details
+    status: Optional[str] = None
+    birth_year: Optional[int] = None
+    year_initiated: Optional[int] = None
+    is_initiated: Optional[bool] = None
+    induction_completed: Optional[bool] = None
+    induction_completed_at: Optional[date] = None
+    verified: Optional[bool] = None
+    current_occupation: Optional[str] = None
+    previous_occupation: Optional[str] = None
+    general_comments: Optional[str] = None
+    # sub-resources (replace-on-present)
+    availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
+    skill_ids: Optional[list[str]] = None
+    language_ids: Optional[list[str]] = None
+    certificates: Optional[list[CertEdit]] = None
+    emergency_contacts: Optional[list[EmergencyContactEdit]] = None
+
+
+class SevadarRegister(SQLModel):
+    """Create a brand-new member + sevadar in one step (Add sevadar form).
+
+    Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
+    full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
+    required; everything else (including the list sub-resources) is optional.
+
+    When ``member_id`` is supplied the sevadar is created for that EXISTING
+    member (no new member row) — used by the "Create sevadar" action on a member
+    profile; the member's personal fields are updated from the (pre-filled) form.
+    """
+
+    member_id: Optional[str] = None
+    centre_id: str
+    first_name: str
+    last_name: Optional[str] = None
+    gender: Optional[GenderEnum] = None
+    mobile: Optional[str] = None
+    alt_phone: Optional[str] = None
+    email: Optional[str] = None
+    suburb: Optional[str] = None
+    birth_year: Optional[int] = None
+    year_initiated: Optional[int] = None
+    is_initiated: bool = False
+    induction_completed: bool = False
+    verified: bool = False
+    current_occupation: Optional[str] = None
+    previous_occupation: Optional[str] = None
+    general_comments: Optional[str] = None
+    status: str = "ACTIVE"
+    # sub-resources — inserted on create when provided
+    availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
+    skill_ids: Optional[list[str]] = None
+    language_ids: Optional[list[str]] = None
+    certificates: Optional[list[CertEdit]] = None
+    emergency_contacts: Optional[list[EmergencyContactEdit]] = None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
+    """Resolve the owning centre of a sevadar (via their member) for scoping."""
+    row = db.execute(
+        text(
+            "SELECT m.centre_id FROM sevadar s "
+            "JOIN member m ON m.id = s.member_id WHERE s.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    return row[0] if row else None
+
+
+def _resolve_area_names(db, area_id: str | None) -> SevaAreaSummary:
+    if area_id is None:
+        return SevaAreaSummary()
+    leaf = db.get(SevaArea, area_id)
+    if leaf is None:
+        return SevaAreaSummary(seva_area_id=area_id)
+    if leaf.depth == 2:
+        area_node = db.get(SevaArea, leaf.parent_id)
+        category_node = db.get(SevaArea, area_node.parent_id) if area_node else None
+        return SevaAreaSummary(
+            category=category_node.name if category_node else None,
+            area=area_node.name if area_node else None,
+            sub_area=leaf.name,
+            seva_area_id=area_id,
+        )
+    elif leaf.depth == 1:
+        parent = db.get(SevaArea, leaf.parent_id)
+        return SevaAreaSummary(
+            category=parent.name if parent else None,
+            area=leaf.name,
+            seva_area_id=area_id,
+        )
+    return SevaAreaSummary(category=leaf.name, seva_area_id=area_id)
+
+
+def _get_active_seva_for_sevadar(
+    db,
+    sevadar_id: str,
+    category_root_ids: set[str] | None = None,
+    exclude_event_type_ids: set[str] | None = None,
+) -> tuple[str | None, str | None, str | None]:
+    """Return (seva_area_id, category_root_id, role) for the sevadar's most recent active seva.
+
+    Skips administrative/non-operational seva (Attendance Register, Master Tour)
+    so the resolved "current area" reflects real ongoing seva.
+    """
+    exclude_event_type_ids = exclude_event_type_ids or set()
+    stmt = (
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id, Seva.status == SevaStatus.ACTIVE)
+        .order_by(Seva.start_date.desc())
+    )
+    sevas = db.exec(stmt).all()
+    if not sevas:
+        return None, None, None
+
+    for seva in sevas:
+        area_id = seva.seva_area_id
+        node = db.get(SevaArea, area_id)
+        if node is None:
+            continue
+        # Filter out administrative / master-tour noise
+        if node.name in EXCLUDED_AREA_NAMES:
+            continue
+        if node.event_type_id in exclude_event_type_ids:
+            continue
+        # Walk up to find root category
+        current = node
+        while current.parent_id is not None:
+            current = db.get(SevaArea, current.parent_id)
+            if current is None:
+                break
+        root_id = current.id if current else None
+
+        if category_root_ids is None or root_id in category_root_ids:
+            return area_id, root_id, seva.role.value
+
+    return None, None, None
+
+
+def _get_skills_for_sevadar(db, sevadar_id: str) -> list[str]:
+    """Return sorted list of skill names for the given sevadar."""
+    rows = db.execute(
+        text(
+            "SELECT sk.name FROM sevadar_skill ss "
+            "JOIN skill sk ON sk.id = ss.skill_id "
+            "WHERE ss.sevadar_id = :sid "
+            "ORDER BY sk.name"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    return [r[0] for r in rows]
+
+
+def _get_languages_for_sevadar(db, sevadar_id: str) -> list[str]:
+    """Return sorted list of language names for the given sevadar."""
+    rows = db.execute(
+        text(
+            "SELECT l.name FROM sevadar_language sl "
+            "JOIN language l ON l.id = sl.language_id "
+            "WHERE sl.sevadar_id = :sid "
+            "ORDER BY l.name"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    return [r[0] for r in rows]
+
+
+def _get_emergency_contacts_for_sevadar(db, sevadar_id: str) -> list[EmergencyContactItem]:
+    """Return emergency/parent contacts — primary first, then by name."""
+    rows = db.execute(
+        text(
+            "SELECT name, phone, relationship, is_primary, notes "
+            "FROM emergency_contact WHERE sevadar_id = :sid "
+            "ORDER BY is_primary DESC, name"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    return [
+        EmergencyContactItem(
+            name=r[0], phone=r[1], relationship=r[2], is_primary=bool(r[3]), notes=r[4]
+        )
+        for r in rows
+    ]
+
+
+def _cert_status(expiry_date: Optional[date]) -> str:
+    """Derive certificate validity status relative to today."""
+    if expiry_date is None:
+        return "NONE"
+    today = date.today()
+    if expiry_date < today:
+        return "EXPIRED"
+    delta = (expiry_date - today).days
+    if delta <= 30:
+        return "EXPIRING"
+    return "VALID"
+
+
+def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
+    """Return certificates for the sevadar, de-duped by cert type keeping latest expiry."""
+    rows = db.execute(
+        text(
+            "SELECT ct.name, sc.id_number, sc.expiry_date "
+            "FROM sevadar_certificate sc "
+            "JOIN certificate_type ct ON ct.id = sc.certificate_type_id "
+            "WHERE sc.sevadar_id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+
+    # De-dupe by name: keep the row with the latest expiry_date.
+    # None expiry sorts AFTER real dates so a real expiry always wins over None.
+    best: dict[str, tuple] = {}  # name -> (id_number, expiry_date)
+    for row in rows:
+        cert_name, id_number, expiry_raw = row[0], row[1], row[2]
+        expiry: Optional[date] = None
+        if expiry_raw:
+            try:
+                expiry = date.fromisoformat(str(expiry_raw)[:10])
+            except ValueError:
+                expiry = None
+
+        if cert_name not in best:
+            best[cert_name] = (id_number, expiry)
+        else:
+            existing_expiry = best[cert_name][1]
+            # Prefer the row with a real (non-None) expiry; among two real
+            # expiry dates, prefer the later one.
+            if expiry is not None and (
+                existing_expiry is None or expiry > existing_expiry
+            ):
+                best[cert_name] = (id_number, expiry)
+
+    result: list[CertItem] = []
+    for cert_name in sorted(best):
+        id_number, expiry = best[cert_name]
+        result.append(
+            CertItem(
+                name=cert_name,
+                id_number=id_number or None,
+                expiry_date=expiry.isoformat() if expiry else None,
+                status=_cert_status(expiry),
+            )
+        )
+    return result
+
+
+def _get_seva_history_for_sevadar(db, sevadar_id: str) -> list["SevaHistoryItem"]:
+    """All seva for the sevadar (active + past), newest first.
+
+    Excludes the Attendance Register admin artifact; everything else (including
+    closed/past seva and Pool) is real history worth showing.
+    """
+    sevas = db.exec(
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id)
+        .order_by(Seva.start_date.desc())
+    ).all()
+    items: list[SevaHistoryItem] = []
+    for seva in sevas:
+        node = db.get(SevaArea, seva.seva_area_id)
+        if node is not None and node.name in EXCLUDED_AREA_NAMES:
+            continue
+        area = _resolve_area_names(db, seva.seva_area_id)
+        items.append(
+            SevaHistoryItem(
+                category=area.category,
+                area=area.area,
+                sub_area=area.sub_area,
+                role=seva.role.value,
+                status=seva.status.value,
+                start_date=seva.start_date.isoformat() if seva.start_date else None,
+                end_date=seva.end_date.isoformat() if seva.end_date else None,
+            )
+        )
+    return items
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "",
+    response_model=SevadarListResponse,
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def list_sevadars(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
+    status_filter: str | None = Query(default=None, alias="status"),
+    gender: str | None = Query(default=None, description="M | F | O | U"),
+    initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
+    verified: bool | None = Query(default=None, description="Filter on verified"),
+    seva_area_id: str | None = Query(
+        default=None, description="Filter to sevadars with an active seva in this seva area"
+    ),
+    search: str | None = Query(
+        default=None, description="Search by name or phone (digits)"
+    ),
+    limit: int = Query(default=50, le=200),
+    offset: int = Query(default=0),
+) -> SevadarListResponse:
+    """List sevadars, enriched with member name/gender and current active seva area.
+
+    Supports filtering by centre_id, category (root seva area name), sevadar
+    status, gender, initiated/verified flags, and a search on member name or
+    phone number.
+    """
+    # Event types to exclude from "current area" resolution (Master Tour)
+    exclude_event_type_ids = {
+        et.id
+        for et in db.exec(
+            select(EventType).where(EventType.code.in_(EXCLUDED_EVENT_TYPE_CODES))
+        ).all()
+    }
+
+    # Resolve category to ALL its root SevaArea ids (a category name can have
+    # one node per event type, e.g. Administration under Regular Seva AND Master
+    # Tour) so filtering aggregates across every matching node.
+    category_root_ids: set[str] | None = None
+    category_leaf_ids: set[str] | None = None
+
+    if category is not None:
+        roots = db.exec(
+            select(SevaArea.id).where(SevaArea.name == category, SevaArea.depth == 0)
+        ).all()
+        if not roots:
+            return SevadarListResponse(total=0, items=[])
+        category_root_ids = set(roots)
+        # Gather all leaf ids under any matching root (depth1 areas + depth2 leaves)
+        area_ids = db.exec(
+            select(SevaArea.id).where(SevaArea.parent_id.in_(list(category_root_ids)))
+        ).all()
+        leaf_ids_list = db.exec(
+            select(SevaArea.id).where(SevaArea.parent_id.in_(area_ids))
+        ).all() if area_ids else []
+        category_leaf_ids = set(leaf_ids_list) | set(area_ids)
+
+    # Build base sevadar query
+    stmt = select(Sevadar).join(Member, Member.id == Sevadar.member_id)
+
+    # Centre scoping (via the sevadar's member): national users see all.
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return SevadarListResponse(total=0, items=[])
+        stmt = stmt.where(Member.centre_id.in_(scoped_ids))
+
+    if status_filter is not None:
+        stmt = stmt.where(Sevadar.status == status_filter)
+
+    if gender is not None:
+        stmt = stmt.where(Member.gender == gender)
+
+    if initiated is not None:
+        stmt = stmt.where(Sevadar.is_initiated == initiated)
+
+    if verified is not None:
+        stmt = stmt.where(Sevadar.verified == verified)
+
+    # Name + phone search — identical semantics across all three list endpoints
+    # (see app.services.people_search). Member is already joined above. A
+    # numeric token also matches the old (legacy Django) sevadar id.
+    stmt = apply_search(stmt, search, numeric_id_col="sevadar.legacy_sevadar_id")
+
+    if category_leaf_ids is not None:
+        # Only include sevadars who have an active seva in this category. Use a
+        # correlated EXISTS rather than a JOIN: a JOIN returns the sevadar once
+        # per matching active seva, so anyone with 2+ sevas in the category was
+        # duplicated in the list (duplicate React keys) and double-counted in total.
+        stmt = stmt.where(
+            select(Seva.id)
+            .where(Seva.sevadar_id == Sevadar.id)
+            .where(Seva.status == SevaStatus.ACTIVE)
+            .where(Seva.seva_area_id.in_(list(category_leaf_ids)))
+            .exists()
+        )
+
+    if seva_area_id:
+        # Only sevadars with an active seva in this specific area.
+        stmt = stmt.where(
+            select(Seva.id)
+            .where(Seva.sevadar_id == Sevadar.id)
+            .where(Seva.status == SevaStatus.ACTIVE)
+            .where(Seva.seva_area_id == seva_area_id)
+            .exists()
+        )
+
+    # Count total
+    from sqlmodel import func
+    count_stmt = select(func.count()).select_from(stmt.subquery())
+    total = db.exec(count_stmt).one()
+
+    # Paginate (order by the displayed name — first then last)
+    stmt = stmt.order_by(Member.first_name, Member.last_name).offset(offset).limit(limit)
+    sevadars = db.exec(stmt).all()
+
+    # Build lookup of member_id -> (first_name, last_name, gender, centre_id)
+    # Use raw SQL to avoid enum deserialization issues with legacy 'title' values.
+    member_ids = [sd.member_id for sd in sevadars]
+    member_info: dict[str, tuple] = {}
+    if member_ids:
+        placeholders = ",".join(f"'{mid}'" for mid in member_ids)
+        rows = db.execute(
+            text(
+                f"SELECT id, first_name, last_name, gender, centre_id, mobile, photo_file_id "
+                f"FROM member WHERE id IN ({placeholders})"
+            )
+        ).all()
+        for row in rows:
+            member_info[row[0]] = (row[1], row[2], row[3], row[4], row[5], row[6])
+
+    items: list[SevadarListItem] = []
+    for sd in sevadars:
+        minfo = member_info.get(sd.member_id)
+        if minfo is None:
+            continue
+        first_name, last_name, gender_raw, centre_id, mobile, photo_file_id = minfo
+
+        try:
+            gender = GenderEnum(gender_raw) if gender_raw else None
+        except ValueError:
+            gender = None
+
+        # Get active seva area (skipping Attendance Register / Master Tour)
+        area_id, _, role = _get_active_seva_for_sevadar(
+            db, sd.id, category_root_ids, exclude_event_type_ids
+        )
+        current_seva = _resolve_area_names(db, area_id) if area_id else None
+
+        items.append(
+            SevadarListItem(
+                id=sd.id,
+                member_id=sd.member_id,
+                legacy_sevadar_id=sd.legacy_sevadar_id,
+                first_name=first_name,
+                last_name=last_name,
+                gender=gender,
+                mobile=mobile,
+                status=sd.status.value,
+                role=role,
+                centre_id=centre_id,
+                seva_continuous_start_date=(
+                    sd.seva_continuous_start_date.isoformat()
+                    if sd.seva_continuous_start_date
+                    else None
+                ),
+                current_seva=current_seva,
+                photo_url=_photo_url(photo_file_id),
+            )
+        )
+
+    return SevadarListResponse(total=total, items=items)
+
+
+@router.post(
+    "",
+    response_model=SevdarRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def create_sevadar(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: SevdarCreate
+) -> SevdarRead:
+    # Scope to the member's centre — can't enrol a sevadar in another centre.
+    mrow = db.execute(
+        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": body.member_id}
+    ).first()
+    assert_centre_access(access, mrow[0] if mrow else None)
+    existing = db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A sevadar record already exists for this member.",
+        )
+    sd = Sevadar(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
+    db.add(sd)
+    db.commit()
+    db.refresh(sd)
+    return SevdarRead.model_validate(sd, from_attributes=True)
+
+
+@router.get("/skill-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
+def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+    """All active skills, for the edit-form picker."""
+    rows = db.execute(
+        text("SELECT id, name FROM skill WHERE is_active = 1 ORDER BY name")
+    ).all()
+    return [{"id": r[0], "name": r[1]} for r in rows]
+
+
+@router.get("/language-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
+def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+    """All active languages, for the edit-form picker."""
+    rows = db.execute(
+        text("SELECT id, name FROM language WHERE is_active = 1 ORDER BY name")
+    ).all()
+    return [{"id": r[0], "name": r[1]} for r in rows]
+
+
+@router.get("/cert-type-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
+def cert_type_catalog(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, centre_id: str
+) -> list[dict]:
+    """A centre's active certificate types, for the edit-form picker."""
+    assert_centre_access(access, centre_id)
+    rows = db.execute(
+        text(
+            "SELECT id, name FROM certificate_type "
+            "WHERE is_active = 1 AND centre_id = :cid ORDER BY name"
+        ),
+        {"cid": centre_id},
+    ).all()
+    return [{"id": r[0], "name": r[1]} for r in rows]
+
+
+def _missing_required_documents(db, sevadar_id: str, centre_id: str) -> list[str]:
+    """Names of active, required document types (in the sevadar's own centre) with no upload."""
+    rows = db.execute(
+        text(
+            "SELECT dt.name FROM sevadar_document_type dt "
+            "WHERE dt.is_required = 1 AND dt.is_active = 1 AND dt.centre_id = :cid "
+            "AND NOT EXISTS ("
+            "  SELECT 1 FROM sevadar_document sd JOIN file f ON f.id = sd.file_id "
+            "  WHERE sd.document_type_id = dt.id AND sd.sevadar_id = :sid AND f.deleted_at IS NULL"
+            ") ORDER BY dt.name"
+        ),
+        {"sid": sevadar_id, "cid": centre_id},
+    ).all()
+    return [r[0] for r in rows]
+
+
+@router.get(
+    "/{sevadar_id}",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def get_sevadar(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> SevadarDetail:
+    """Get one sevadar, enriched with member contact, centre, and current area.
+
+    Loaded by ID, then access-checked against the sevadar's member centre so a
+    centre-scoped user can't pull a profile from another centre.
+    """
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
+
+    # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
+    row = db.execute(
+        text(
+            "SELECT first_name, last_name, gender, mobile, alt_phone, email, centre_id, "
+            "birth_year, current_occupation, photo_file_id "
+            "FROM member WHERE id = :mid"
+        ),
+        {"mid": sd.member_id},
+    ).first()
+    first_name = last_name = gender_raw = mobile = alt_phone = email = centre_id = None
+    m_birth_year = m_current_occupation = photo_file_id = None
+    if row is not None:
+        (first_name, last_name, gender_raw, mobile, alt_phone, email, centre_id,
+         m_birth_year, m_current_occupation, photo_file_id) = row
+
+    try:
+        gender = GenderEnum(gender_raw) if gender_raw else None
+    except ValueError:
+        gender = None
+
+    centre_name = None
+    if centre_id is not None:
+        crow = db.execute(
+            text("SELECT name FROM centre WHERE id = :cid"), {"cid": centre_id}
+        ).first()
+        centre_name = crow[0] if crow else None
+
+    sub_row = db.execute(
+        text(
+            "SELECT suburb, state FROM member_address "
+            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+        ),
+        {"mid": sd.member_id},
+    ).first()
+    suburb = sub_row[0] if sub_row else None
+    state = sub_row[1] if sub_row else None
+
+    exclude_event_type_ids = {
+        et.id
+        for et in db.exec(
+            select(EventType).where(EventType.code.in_(EXCLUDED_EVENT_TYPE_CODES))
+        ).all()
+    }
+    area_id, _, role = _get_active_seva_for_sevadar(
+        db, sd.id, None, exclude_event_type_ids
+    )
+    current_seva = _resolve_area_names(db, area_id) if area_id else None
+
+    avail_rows = db.execute(
+        text("SELECT weekday FROM sevadar_availability WHERE sevadar_id = :sid"),
+        {"sid": sd.id},
+    ).all()
+    availability = [r[0] for r in avail_rows]
+
+    skills = _get_skills_for_sevadar(db, sd.id)
+    languages = _get_languages_for_sevadar(db, sd.id)
+    certificates = _get_certificates_for_sevadar(db, sd.id)
+
+    return SevadarDetail(
+        id=sd.id,
+        member_id=sd.member_id,
+        legacy_sevadar_id=sd.legacy_sevadar_id,
+        first_name=first_name,
+        last_name=last_name,
+        gender=gender,
+        mobile=mobile,
+        alt_phone=alt_phone,
+        email=email,
+        status=sd.status.value,
+        role=role,
+        centre_id=centre_id,
+        centre_name=centre_name,
+        suburb=suburb,
+        state=state,
+        birth_year=m_birth_year,
+        year_initiated=sd.year_initiated,
+        is_initiated=sd.is_initiated,
+        current_occupation=m_current_occupation,
+        previous_occupation=sd.previous_occupation,
+        induction_completed=sd.induction_completed,
+        induction_completed_at=(
+            sd.induction_completed_at.isoformat() if sd.induction_completed_at else None
+        ),
+        verified=sd.verified,
+        general_comments=sd.general_comments,
+        seva_continuous_start_date=(
+            sd.seva_continuous_start_date.isoformat()
+            if sd.seva_continuous_start_date
+            else None
+        ),
+        current_seva=current_seva,
+        availability=availability,
+        skills=skills,
+        languages=languages,
+        certificates=certificates,
+        emergency_contacts=_get_emergency_contacts_for_sevadar(db, sd.id),
+        seva_history=_get_seva_history_for_sevadar(db, sd.id),
+        photo_url=_photo_url(photo_file_id),
+        qr_code=sd.qr_code,
+        has_previous_qr_code=bool(sd.previous_qr_code),
+        missing_required_documents=(
+            _missing_required_documents(db, sd.id, centre_id) if centre_id else []
+        ),
+    )
+
+
+@router.patch(
+    "/{sevadar_id}",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def update_sevadar(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str, body: SevadarUpdate
+) -> SevadarDetail:
+    """Update a sevadar's editable member-contact and sevadar fields."""
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    assert_centre_access(access, centre_id)
+
+    data = body.model_dump(exclude_unset=True)
+
+    # Snapshot the "before" value of every scalar field this request touches,
+    # so we can log a clean before/after audit row per changed field once the
+    # mutations below have applied.
+    _MEMBER_AUDIT_FIELDS = (
+        "first_name", "last_name", "gender", "mobile", "alt_phone", "email",
+        "birth_year", "current_occupation",
+    )
+    _SEVADAR_AUDIT_FIELDS = (
+        "status", "year_initiated", "is_initiated", "induction_completed",
+        "induction_completed_at", "verified", "previous_occupation", "general_comments",
+    )
+    audit_before: dict[str, object] = {}
+    audit_after: dict[str, object] = {}
+    member_audit_keys = [k for k in _MEMBER_AUDIT_FIELDS if k in data]
+    if member_audit_keys:
+        cols = ", ".join(member_audit_keys)
+        mrow = db.execute(
+            text(f"SELECT {cols} FROM member WHERE id = :mid"), {"mid": sd.member_id}
+        ).first()
+        for k in member_audit_keys:
+            audit_before[k] = getattr(mrow, k)
+            v = data[k]
+            audit_after[k] = v.value if hasattr(v, "value") else v
+    for k in _SEVADAR_AUDIT_FIELDS:
+        if k in data:
+            audit_before[k] = getattr(sd, k)
+            audit_after[k] = data[k]
+    # induction_completed_at may change even when not itself in `data` (it gets
+    # auto-stamped/cleared alongside induction_completed below) — snapshot its
+    # before-value now so that implicit change still shows up in the audit log.
+    induction_at_implicit = (
+        "induction_completed" in data and "induction_completed_at" not in data
+    )
+    if induction_at_implicit:
+        audit_before["induction_completed_at"] = sd.induction_completed_at
+
+    # Member fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
+    # birth_year + current_occupation are person-level and live on member now.
+    member_cols: dict[str, object] = {}
+    for k in (
+        "first_name", "last_name", "gender", "mobile", "alt_phone", "email",
+        "birth_year", "current_occupation",
+    ):
+        if k in data:
+            v = data[k]
+            member_cols[k] = v.value if hasattr(v, "value") else v
+    if member_cols:
+        sets = ", ".join(f"{c} = :{c}" for c in member_cols)
+        params = dict(member_cols)
+        params["mid"] = sd.member_id
+        db.execute(text(f"UPDATE member SET {sets} WHERE id = :mid"), params)
+
+    # Suburb -> the member's primary member_address (upsert)
+    if "suburb" in data:
+        existing = db.execute(
+            text(
+                "SELECT id FROM member_address "
+                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+            ),
+            {"mid": sd.member_id},
+        ).first()
+        if existing:
+            db.execute(
+                text("UPDATE member_address SET suburb = :s WHERE id = :aid"),
+                {"s": data["suburb"], "aid": existing[0]},
+            )
+        elif data["suburb"]:
+            db.execute(
+                text(
+                    "INSERT INTO member_address "
+                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    " created_at, updated_at) "
+                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "mid": sd.member_id, "s": data["suburb"]},
+            )
+
+    # Sevadar scalar fields
+    if "status" in data and data["status"]:
+        try:
+            sd.status = SevdarStatus(data["status"])
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid status: {data['status']}",
+            )
+    for k in (
+        "year_initiated", "is_initiated", "induction_completed",
+        "induction_completed_at", "verified", "previous_occupation", "general_comments",
+    ):
+        if k in data:
+            setattr(sd, k, data[k])
+    # Stamp today when induction flips on without an explicit date; clear it
+    # when un-marking so a re-completion later gets a fresh date.
+    if "induction_completed" in data:
+        if data["induction_completed"] and "induction_completed_at" not in data:
+            sd.induction_completed_at = date.today()
+        elif not data["induction_completed"]:
+            sd.induction_completed_at = None
+        if induction_at_implicit:
+            audit_after["induction_completed_at"] = sd.induction_completed_at
+    sd.updated_by = current_user.id
+    db.add(sd)
+
+    # Sub-resources — when present, REPLACE existing rows
+    if data.get("availability") is not None:
+        db.execute(
+            text("DELETE FROM sevadar_availability WHERE sevadar_id = :sid"), {"sid": sd.id}
+        )
+        for wd in data["availability"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
+                    "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "wd": wd},
+            )
+
+    if data.get("skill_ids") is not None:
+        db.execute(text("DELETE FROM sevadar_skill WHERE sevadar_id = :sid"), {"sid": sd.id})
+        for skid in data["skill_ids"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
+            )
+
+    if data.get("language_ids") is not None:
+        db.execute(text("DELETE FROM sevadar_language WHERE sevadar_id = :sid"), {"sid": sd.id})
+        for lid in data["language_ids"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "lid": lid},
+            )
+
+    if data.get("certificates") is not None:
+        db.execute(
+            text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sd.id}
+        )
+        for c in data["certificates"]:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_certificate (id, sevadar_id, "
+                    "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
+                    "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "ctid": c["certificate_type_id"],
+                    "idn": c.get("id_number") or None,
+                    "exp": c.get("expiry_date") or None,
+                },
+            )
+
+    if data.get("emergency_contacts") is not None:
+        db.execute(
+            text("DELETE FROM emergency_contact WHERE sevadar_id = :sid"), {"sid": sd.id}
+        )
+        for ec in data["emergency_contacts"]:
+            db.execute(
+                text(
+                    "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
+                    "relationship, is_primary, notes, created_at, updated_at) "
+                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "name": ec["name"],
+                    "phone": ec.get("phone") or None,
+                    "rel": ec.get("relationship") or None,
+                    "pri": 1 if ec.get("is_primary") else 0,
+                    "notes": ec.get("notes") or None,
+                },
+            )
+
+    audit_service.record_field_changes(
+        db,
+        entity_type="sevadar",
+        entity_id=sd.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        before=audit_before,
+        after=audit_after,
+    )
+
+    db.commit()
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+
+
+@router.post(
+    "/{sevadar_id}/qr-code/regenerate",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def regenerate_qr_code(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> SevadarDetail:
+    """Issue a new QR check-in token, moving the current one to previous_qr_code
+    so a mistaken regenerate can be reverted (one level)."""
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    assert_centre_access(access, centre_id)
+
+    old_qr_code = sd.qr_code
+    sd.previous_qr_code = old_qr_code
+    sd.qr_code = secrets.token_urlsafe(24)
+    sd.updated_by = current_user.id
+    db.add(sd)
+
+    audit_service.record_audit(
+        db,
+        entity_type="sevadar",
+        entity_id=sd.id,
+        action="qr_code.regenerate",
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="qr_code",
+        old_value=old_qr_code,
+        new_value=sd.qr_code,
+    )
+
+    db.commit()
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+
+
+@router.post(
+    "/{sevadar_id}/qr-code/revert",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def revert_qr_code(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> SevadarDetail:
+    """Swap qr_code back to the value it held before the last regenerate."""
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    assert_centre_access(access, centre_id)
+
+    if not sd.previous_qr_code:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="No previous QR code to revert to"
+        )
+
+    old_qr_code = sd.qr_code
+    sd.qr_code = sd.previous_qr_code
+    sd.previous_qr_code = None
+    sd.updated_by = current_user.id
+    db.add(sd)
+
+    audit_service.record_audit(
+        db,
+        entity_type="sevadar",
+        entity_id=sd.id,
+        action="qr_code.revert",
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="qr_code",
+        old_value=old_qr_code,
+        new_value=sd.qr_code,
+    )
+
+    db.commit()
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+
+
+@router.post(
+    "/register",
+    response_model=SevadarDetail,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def register_sevadar(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: SevadarRegister
+) -> SevadarDetail:
+    """Create a sevadar — for a brand-new member, or (when body.member_id is set)
+    for an existing member, in one step."""
+    if body.member_id:
+        # Link to an existing member rather than creating a duplicate.
+        mrow = db.execute(
+            text("SELECT id, centre_id FROM member WHERE id = :mid"),
+            {"mid": body.member_id},
+        ).first()
+        if mrow is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        assert_centre_access(access, mrow[1])
+        if db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A sevadar record already exists for this member.",
+            )
+        member_id = body.member_id
+        # Persist any edits made in the (pre-filled) wizard back onto the member.
+        db.execute(
+            text(
+                "UPDATE member SET first_name=:fn, last_name=:ln, gender=:g, mobile=:mob, "
+                "alt_phone=:ap, email=:em, birth_year=:by, current_occupation=:occ, "
+                "updated_by=:uid, updated_at=NOW() WHERE id=:mid"
+            ),
+            {
+                "fn": body.first_name, "ln": body.last_name,
+                "g": body.gender.value if body.gender else None,
+                "mob": body.mobile, "ap": body.alt_phone, "em": body.email,
+                "by": body.birth_year, "occ": body.current_occupation,
+                "uid": current_user.id, "mid": member_id,
+            },
+        )
+        if body.suburb is not None:
+            addr = db.execute(
+                text("SELECT id FROM member_address WHERE member_id=:mid AND is_primary=1 LIMIT 1"),
+                {"mid": member_id},
+            ).first()
+            if addr:
+                db.execute(
+                    text("UPDATE member_address SET suburb=:s WHERE id=:aid"),
+                    {"s": body.suburb, "aid": addr[0]},
+                )
+            elif body.suburb:
+                db.execute(
+                    text(
+                        "INSERT INTO member_address (id, member_id, address_type, suburb, "
+                        "country, is_primary, created_at, updated_at) "
+                        "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                    ),
+                    {"id": str(uuid.uuid4()), "mid": member_id, "s": body.suburb},
+                )
+        db.commit()
+    else:
+        assert_centre_access(access, body.centre_id)
+        member = Member(
+            centre_id=body.centre_id,
+            first_name=body.first_name,
+            last_name=body.last_name,
+            gender=body.gender,
+            mobile=body.mobile,
+            alt_phone=body.alt_phone,
+            email=body.email,
+            birth_year=body.birth_year,
+            current_occupation=body.current_occupation,
+            status=MemberStatus.ACTIVE,
+            created_by=current_user.id,
+            updated_by=current_user.id,
+        )
+        db.add(member)
+        db.commit()
+        db.refresh(member)
+        member_id = member.id
+        if body.suburb:
+            db.execute(
+                text(
+                    "INSERT INTO member_address "
+                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    " created_at, updated_at) "
+                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "mid": member_id, "s": body.suburb},
+            )
+
+    try:
+        sd_status = SevdarStatus(body.status)
+    except ValueError:
+        sd_status = SevdarStatus.ACTIVE
+    sd = Sevadar(
+        member_id=member_id,
+        status=sd_status,
+        year_initiated=body.year_initiated,
+        is_initiated=body.is_initiated,
+        induction_completed=body.induction_completed,
+        verified=body.verified,
+        previous_occupation=body.previous_occupation,
+        general_comments=body.general_comments,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(sd)
+    db.commit()
+    db.refresh(sd)
+
+    # Sub-resources — insert rows when provided (same SQL as update_sevadar).
+    if body.availability:
+        for wd in body.availability:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
+                    "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "wd": wd},
+            )
+
+    if body.skill_ids:
+        for skid in body.skill_ids:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
+            )
+
+    if body.language_ids:
+        for lid in body.language_ids:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
+                    "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4()), "sid": sd.id, "lid": lid},
+            )
+
+    if body.certificates:
+        for c in body.certificates:
+            db.execute(
+                text(
+                    "INSERT INTO sevadar_certificate (id, sevadar_id, "
+                    "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
+                    "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "ctid": c.certificate_type_id,
+                    "idn": c.id_number or None,
+                    "exp": c.expiry_date or None,
+                },
+            )
+
+    if body.emergency_contacts:
+        for ec in body.emergency_contacts:
+            db.execute(
+                text(
+                    "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
+                    "relationship, is_primary, notes, created_at, updated_at) "
+                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "sid": sd.id,
+                    "name": ec.name,
+                    "phone": ec.phone or None,
+                    "rel": ec.relationship or None,
+                    "pri": 1 if ec.is_primary else 0,
+                    "notes": ec.notes or None,
+                },
+            )
+
+    if (
+        body.suburb
+        or body.availability
+        or body.skill_ids
+        or body.language_ids
+        or body.certificates
+        or body.emergency_contacts
+    ):
+        db.commit()
+
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)
+
+
+# ---------------------------------------------------------------------------
+# Seva management (nested under a sevadar) — logic lives in seva_service.
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/{sevadar_id}/seva",
+    response_model=list[SevaRecord],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def list_sevadar_seva(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> list[SevaRecord]:
+    """List the sevadar's seva (active + past), newest first.
+
+    Each row carries its id (for edit/finish), resolved category/area/sub_area,
+    role, status, dates and the event name.  Attendance Register rows are
+    excluded (same as the seva-history view).
+    """
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
+    return seva_service.list_seva_for_sevadar(db, sevadar_id)
+
+
+@router.post(
+    "/{sevadar_id}/seva",
+    response_model=SevaRecord,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def create_sevadar_seva(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str, body: SevaCreateBody
+) -> SevaRecord:
+    """Create an ACTIVE seva for the sevadar.
+
+    The event is auto-resolved: an active event at the sevadar's centre whose
+    event_type matches the chosen seva-area leaf (first by name if several;
+    422 if none).
+    """
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
+    return seva_service.create_seva_for_sevadar(db, sevadar_id, body, current_user.id)

@@ -1,0 +1,1060 @@
+"""Rotation endpoints.
+
+POST /rotation/cycles                                  — create a rotation cycle
+GET  /rotation/cycles                                  — list cycles (with summary counts)
+GET  /rotation/cycles/{cycle_id}                       — get a single cycle + summary
+POST /rotation/cycles/{cycle_id}/generate-proposals    — auto-create KEEP proposals
+GET  /rotation/cycles/{cycle_id}/proposals             — enriched proposal board view
+PUT  /rotation/proposals/{proposal_id}                 — update a proposal (draft)
+DELETE /rotation/proposals/{proposal_id}               — remove a from-waitlist proposal
+POST /rotation/proposals/{proposal_id}/finalise        — toggle DRAFT/CONFIRMED
+POST /rotation/cycles/{cycle_id}/finalise-all          — bulk-finalise every DRAFT proposal
+GET  /rotation/cycles/{cycle_id}/final-rotations       — download final-rotations xlsx
+GET  /rotation/cycles/{cycle_id}/final-rotations/zip   — combined + all areas, zipped as one file
+POST /rotation/proposals/{proposal_id}/feedback        — upsert lead feedback
+POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle (all proposals must be CONFIRMED)
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from datetime import date, datetime
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import text
+from sqlmodel import SQLModel, select
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    assert_centre_access,
+    require_permission,
+)
+from app.models.rotation import (
+    CycleStatus,
+    LeadFeedbackCreate,
+    ProposalAction,
+    ProposalStatus,
+    RotationCycle,
+    RotationLeadFeedback,
+    RotationProposal,
+    RotationProposalCreate,
+    RotationProposalRead,
+    RotationProposalUpdate,
+)
+from app.models.seva import SevaRole
+from app.models.seva_area import SevaArea
+from app.services import audit_service
+from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
+from app.services.final_rotation_sheet import (
+    build_final_rotation_workbook,
+    build_single_area_workbook,
+)
+from app.services.rotation_service import (
+    build_cycle_summary,
+    build_proposal_board_item,
+    generate_proposals_for_cycle,
+    get_cycle_or_404,
+)
+
+router = APIRouter(prefix="/rotation", tags=["rotation"])
+
+
+# ---------------------------------------------------------------------------
+# Request/Response schemas
+# ---------------------------------------------------------------------------
+
+
+class CycleCreateRequest(SQLModel):
+    """Like RotationCycleCreate but with optional name (auto-generated if absent)."""
+
+    centre_id: str
+    category_area_id: str
+    cycle_year: int
+    name: Optional[str] = None
+    opens_at: Optional[date] = None
+    target_close_at: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class CycleSummary(SQLModel):
+    id: str
+    centre_id: str
+    category_area_id: str
+    name: str
+    cycle_year: int
+    status: str
+    opens_at: Optional[date] = None
+    target_close_at: Optional[date] = None
+    confirmed_at: Optional[date] = None
+    notes: Optional[str] = None
+    total_proposals: int = 0
+    confirmed_proposals: int = 0
+    by_action: dict[str, int] = {}
+
+
+class GenerateProposalsResponse(SQLModel):
+    created: int
+    message: str
+
+
+class FinaliseAllResponse(SQLModel):
+    finalised: int
+    message: str
+
+
+class CategoryOption(SQLModel):
+    id: str
+    name: str
+    code: str
+
+
+class WaitlistIntakeRequest(SQLModel):
+    """Bring waitlist members into a cycle as NEW proposals. Provide explicit
+    ``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue
+    position. If both are given, the explicit ids win. ``proposed_seva_area_id``
+    and ``proposed_role`` optionally stamp every created proposal up front, so the
+    planner doesn't have to set them one-by-one on the board afterwards."""
+
+    count: Optional[int] = None
+    waitlist_entry_ids: Optional[list[str]] = None
+    proposed_seva_area_id: Optional[str] = None
+    proposed_role: Optional[SevaRole] = None
+
+
+# ---------------------------------------------------------------------------
+# Centre scoping helper
+# ---------------------------------------------------------------------------
+
+
+def _proposal_centre_id(db, proposal: RotationProposal) -> str | None:
+    """The centre that owns a proposal (via its rotation cycle)."""
+    cycle = db.get(RotationCycle, proposal.rotation_cycle_id)
+    return cycle.centre_id if cycle else None
+
+
+# ---------------------------------------------------------------------------
+# Cycles
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/categories",
+    response_model=list[CategoryOption],
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def list_categories(
+    *, db: SessionDep, current_user: CurrentUser
+) -> list[CategoryOption]:
+    """Depth-0 seva areas for centre rotation (Property / Satsang / National / …).
+
+    Scoped to the regular ``REGS.*`` taxonomy — the ``MASTR.*`` duplicates belong
+    to the master-tour module, not centre rotation, and would only confuse the picker.
+    """
+    areas = db.exec(
+        select(SevaArea)
+        .where(SevaArea.depth == 0, SevaArea.code.like("REGS.%"))
+        .order_by(SevaArea.name)
+    ).all()
+    return [CategoryOption(id=a.id, name=a.name, code=a.code) for a in areas]
+
+
+@router.post(
+    "/cycles",
+    response_model=CycleSummary,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def create_cycle(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: CycleCreateRequest
+) -> CycleSummary:
+    """Create a new RotationCycle.  auto-generates `name` if absent."""
+    assert_centre_access(access, body.centre_id)
+    # Validate category_area_id is depth-0
+    cat_area = db.get(SevaArea, body.category_area_id)
+    if cat_area is None or cat_area.depth != 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="category_area_id must reference a depth-0 (category) seva_area.",
+        )
+
+    # Auto-generate name
+    from app.models.centre import Centre
+    centre = db.get(Centre, body.centre_id)
+    if centre is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+
+    # Check unique constraint
+    existing = db.exec(
+        select(RotationCycle).where(
+            RotationCycle.centre_id == body.centre_id,
+            RotationCycle.category_area_id == body.category_area_id,
+            RotationCycle.cycle_year == body.cycle_year,
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A rotation cycle already exists for this centre/category/year.",
+        )
+
+    name = body.name or f"{centre.name} {cat_area.name} {body.cycle_year} Rotation"
+
+    cycle = RotationCycle(
+        centre_id=body.centre_id,
+        category_area_id=body.category_area_id,
+        name=name,
+        cycle_year=body.cycle_year,
+        opens_at=body.opens_at,
+        target_close_at=body.target_close_at,
+        notes=body.notes,
+        status=CycleStatus.DRAFT,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(cycle)
+    db.commit()
+    db.refresh(cycle)
+
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )
+
+
+@router.get(
+    "/cycles",
+    response_model=list[CycleSummary],
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def list_cycles(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    cycle_year: int | None = Query(default=None),
+) -> list[CycleSummary]:
+    stmt = select(RotationCycle)
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return []
+        stmt = stmt.where(RotationCycle.centre_id.in_(scoped_ids))
+    if cycle_year is not None:
+        stmt = stmt.where(RotationCycle.cycle_year == cycle_year)
+
+    cycles = db.exec(stmt.order_by(RotationCycle.cycle_year.desc(), RotationCycle.name)).all()
+    result = []
+    for cycle in cycles:
+        summary = build_cycle_summary(db, cycle)
+        result.append(
+            CycleSummary(
+                id=cycle.id,
+                centre_id=cycle.centre_id,
+                category_area_id=cycle.category_area_id,
+                name=cycle.name,
+                cycle_year=cycle.cycle_year,
+                status=cycle.status.value,
+                opens_at=cycle.opens_at,
+                target_close_at=cycle.target_close_at,
+                confirmed_at=cycle.confirmed_at,
+                notes=cycle.notes,
+                **summary,
+            )
+        )
+    return result
+
+
+@router.get(
+    "/cycles/{cycle_id}",
+    response_model=CycleSummary,
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def get_cycle(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> CycleSummary:
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )
+
+
+@router.post(
+    "/cycles/{cycle_id}/generate-proposals",
+    response_model=GenerateProposalsResponse,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def generate_proposals(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> GenerateProposalsResponse:
+    """Auto-create KEEP proposals for every active sevadar in this cycle's centre+category
+    who does not already have a proposal in this cycle."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+    created = generate_proposals_for_cycle(db, cycle, created_by=current_user.id)
+    return GenerateProposalsResponse(
+        created=created,
+        message=f"Created {created} new proposals.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Proposals
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/cycles/{cycle_id}/proposals",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def list_proposals(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    action: str | None = Query(default=None),
+) -> list[dict[str, Any]]:
+    """Return enriched proposals for the board view."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    stmt = select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    if action is not None:
+        stmt = stmt.where(RotationProposal.action == action)
+
+    proposals = db.exec(stmt).all()
+    return [build_proposal_board_item(db, p) for p in proposals]
+
+
+@router.post(
+    "/cycles/{cycle_id}/proposals",
+    response_model=RotationProposalRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def add_proposal(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str, body: RotationProposalCreate
+) -> RotationProposalRead:
+    """Manually add a single proposal to a cycle."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    existing = db.exec(
+        select(RotationProposal).where(
+            RotationProposal.rotation_cycle_id == cycle_id,
+            RotationProposal.member_id == body.member_id,
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A proposal already exists for this member in this cycle.",
+        )
+
+    proposal = RotationProposal(
+        rotation_cycle_id=cycle_id,
+        **body.model_dump(),
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(proposal)
+    db.commit()
+    db.refresh(proposal)
+    return RotationProposalRead.model_validate(proposal, from_attributes=True)
+
+
+@router.post(
+    "/cycles/{cycle_id}/intake-waitlist",
+    response_model=GenerateProposalsResponse,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def intake_waitlist(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    body: WaitlistIntakeRequest,
+) -> GenerateProposalsResponse:
+    """Bring waitlist members into the cycle as NEW proposals — hand-picked
+    (waitlist_entry_ids) or the top N by queue position (count)."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    from app.models.waitlist import WaitlistEntry, WaitlistStatus
+
+    stmt = select(WaitlistEntry).where(
+        WaitlistEntry.deleted_at.is_(None),
+        WaitlistEntry.centre_id == cycle.centre_id,
+    )
+    if body.waitlist_entry_ids:
+        entries = db.exec(stmt.where(WaitlistEntry.id.in_(body.waitlist_entry_ids))).all()
+    else:
+        entries = db.exec(
+            stmt.where(WaitlistEntry.status == WaitlistStatus.WAITING).order_by(
+                WaitlistEntry.position
+            )
+        ).all()
+        if body.count is not None:
+            entries = entries[: max(0, body.count)]
+
+    existing_members = {
+        p.member_id
+        for p in db.exec(
+            select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+        ).all()
+    }
+    created = 0
+    for e in entries:
+        if e.member_id in existing_members:
+            continue
+        db.add(
+            RotationProposal(
+                rotation_cycle_id=cycle_id,
+                member_id=e.member_id,
+                from_waitlist=True,
+                waitlist_entry_id=e.id,
+                action=ProposalAction.NEW,
+                proposed_seva_area_id=body.proposed_seva_area_id,
+                proposed_role=body.proposed_role,
+                status=ProposalStatus.DRAFT,
+                created_by=current_user.id,
+                updated_by=current_user.id,
+            )
+        )
+        existing_members.add(e.member_id)
+        created += 1
+    db.commit()
+    return GenerateProposalsResponse(
+        created=created,
+        message=f"Brought {created} waitlist member(s) into the rotation.",
+    )
+
+
+@router.put(
+    "/proposals/{proposal_id}",
+    response_model=RotationProposalRead,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def update_proposal(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    proposal_id: str,
+    body: RotationProposalUpdate,
+) -> RotationProposalRead:
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    proposal_centre_id = _proposal_centre_id(db, proposal)
+    assert_centre_access(access, proposal_centre_id)
+
+    updates = body.model_dump(exclude_unset=True)
+    old_action = proposal.action
+
+    # If action = DISCONTINUE, clear proposed area
+    if updates.get("action") == ProposalAction.DISCONTINUE:
+        updates["proposed_seva_area_id"] = None
+
+    for field, value in updates.items():
+        setattr(proposal, field, value)
+
+    proposal.updated_by = current_user.id
+    db.add(proposal)
+
+    if "action" in updates and proposal.action != old_action:
+        audit_service.record_audit(
+            db,
+            entity_type="rotation_proposal",
+            entity_id=proposal.id,
+            action="update",
+            actor_id=current_user.id,
+            centre_id=proposal_centre_id,
+            field="action",
+            old_value=old_action,
+            new_value=proposal.action,
+        )
+
+    db.commit()
+    db.refresh(proposal)
+    return RotationProposalRead.model_validate(proposal, from_attributes=True)
+
+
+@router.delete(
+    "/proposals/{proposal_id}",
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def delete_proposal(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, proposal_id: str
+) -> dict:
+    """Remove a from-waitlist NEW proposal — for when the planner brought someone in
+    by mistake, or decided against them before confirming. Hard delete (mirrors
+    delete_cycle); the underlying waitlist entry is untouched, so they remain WAITING
+    and can be reconsidered or brought in again later.
+
+    Only proposals with ``from_waitlist=True`` can be removed this way — an existing
+    sevadar's KEEP/ROTATE proposal represents someone already active, and should go
+    through the DISCONTINUE action instead (which keeps a record + reason), not a
+    silent delete.
+    """
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    assert_centre_access(access, _proposal_centre_id(db, proposal))
+    if not proposal.from_waitlist:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only from-waitlist proposals can be removed this way — use Discontinue instead.",
+        )
+    db.execute(
+        text("DELETE FROM rotation_lead_feedback WHERE rotation_proposal_id = :pid"),
+        {"pid": proposal_id},
+    )
+    db.execute(text("DELETE FROM rotation_proposal WHERE id = :pid"), {"pid": proposal_id})
+    db.commit()
+    return {"deleted": True}
+
+
+@router.post(
+    "/proposals/{proposal_id}/finalise",
+    response_model=RotationProposalRead,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def finalise_proposal(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    proposal_id: str,
+) -> RotationProposalRead:
+    """Toggle proposal status between DRAFT and CONFIRMED."""
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    proposal_centre_id = _proposal_centre_id(db, proposal)
+    assert_centre_access(access, proposal_centre_id)
+
+    old_status = proposal.status
+    if proposal.status == ProposalStatus.DRAFT:
+        proposal.status = ProposalStatus.CONFIRMED
+        proposal.confirmed_by = current_user.id
+        proposal.confirmed_at = datetime.utcnow()
+    else:
+        proposal.status = ProposalStatus.DRAFT
+        proposal.confirmed_by = None
+        proposal.confirmed_at = None
+
+    proposal.updated_by = current_user.id
+    db.add(proposal)
+
+    audit_service.record_audit(
+        db,
+        entity_type="rotation_proposal",
+        entity_id=proposal.id,
+        action="update",
+        actor_id=current_user.id,
+        centre_id=proposal_centre_id,
+        field="status",
+        old_value=old_status,
+        new_value=proposal.status,
+    )
+
+    db.commit()
+    db.refresh(proposal)
+    return RotationProposalRead.model_validate(proposal, from_attributes=True)
+
+
+@router.post(
+    "/cycles/{cycle_id}/finalise-all",
+    response_model=FinaliseAllResponse,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def finalise_all_proposals(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> FinaliseAllResponse:
+    """Bulk-finalise every DRAFT proposal in the cycle to CONFIRMED, so a
+    coordinator doesn't have to click each row's checkmark individually
+    before confirming the cycle."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    drafts = db.exec(
+        select(RotationProposal).where(
+            RotationProposal.rotation_cycle_id == cycle_id,
+            RotationProposal.status == ProposalStatus.DRAFT,
+        )
+    ).all()
+
+    now = datetime.utcnow()
+    for proposal in drafts:
+        proposal.status = ProposalStatus.CONFIRMED
+        proposal.confirmed_by = current_user.id
+        proposal.confirmed_at = now
+        proposal.updated_by = current_user.id
+        db.add(proposal)
+    db.commit()
+
+    return FinaliseAllResponse(
+        finalised=len(drafts), message=f"Finalised {len(drafts)} proposal(s).",
+    )
+
+
+@router.post(
+    "/proposals/{proposal_id}/feedback",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def submit_feedback(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    proposal_id: str,
+    body: LeadFeedbackCreate,
+) -> dict:
+    """Upsert lead feedback for a proposal from the current user."""
+    proposal = db.get(RotationProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    assert_centre_access(access, _proposal_centre_id(db, proposal))
+
+    # Upsert: find existing feedback from this lead
+    existing = db.exec(
+        select(RotationLeadFeedback).where(
+            RotationLeadFeedback.rotation_proposal_id == proposal_id,
+            RotationLeadFeedback.lead_id == current_user.id,
+        )
+    ).first()
+
+    if existing is not None:
+        for field, value in body.model_dump().items():
+            setattr(existing, field, value)
+        existing.updated_by = current_user.id
+        feedback = existing
+    else:
+        feedback = RotationLeadFeedback(
+            rotation_proposal_id=proposal_id,
+            lead_id=current_user.id,
+            **body.model_dump(),
+            created_by=current_user.id,
+            updated_by=current_user.id,
+        )
+        db.add(feedback)
+
+    db.commit()
+    db.refresh(feedback)
+    return {"id": feedback.id, "rotation_proposal_id": feedback.rotation_proposal_id}
+
+
+@router.get(
+    "/cycles/{cycle_id}/feedback-form",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def download_feedback_form(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    seva_area_id: str | None = Query(default=None),
+) -> StreamingResponse:
+    """Download a blank lead-feedback xlsx (optionally for one seva area),
+    pre-filled with each sevadar's name + ID for the lead to rate."""
+    cycle = db.get(RotationCycle, cycle_id)
+    if cycle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
+    assert_centre_access(access, cycle.centre_id)
+
+    area_name = cycle.name
+    if seva_area_id:
+        a = db.execute(text("SELECT name FROM seva_area WHERE id = :id"), {"id": seva_area_id}).first()
+        if a:
+            area_name = a[0]
+
+    q = (
+        "SELECT p.member_id mid, m.title title, m.first_name fn, m.last_name ln "
+        "FROM rotation_proposal p JOIN member m ON m.id = p.member_id "
+        "WHERE p.rotation_cycle_id = :cid"
+    )
+    params: dict = {"cid": cycle_id}
+    if seva_area_id:
+        q += " AND p.current_seva_area_id = :area"
+        params["area"] = seva_area_id
+    q += " ORDER BY m.first_name, m.last_name"
+    rows = [
+        {"title": r.title, "first_name": r.fn, "last_name": r.ln, "sevadar_id": str(r.mid)[:8]}
+        for r in db.execute(text(q), params).all()
+    ]
+
+    buf = build_feedback_workbook(rows, area_name)
+    safe = "".join(c if c.isalnum() else "_" for c in area_name)[:40] or "feedback"
+    fname = f"feedback_{safe}_{cycle.cycle_year}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+def _final_rotation_items(db: SessionDep, cycle_id: str) -> list[dict]:
+    """Enriched board items for every KEEP/ROTATE/NEW/DISCONTINUE proposal in a
+    cycle — the shared input to every final-rotations xlsx builder."""
+    proposals = db.exec(
+        select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    ).all()
+
+    member_ids = [p.member_id for p in proposals]
+    member_rows: dict[str, dict] = {}
+    if member_ids:
+        placeholders = ", ".join(f":m{i}" for i in range(len(member_ids)))
+        rows = db.execute(
+            text(f"SELECT id, title, mobile, email FROM member WHERE id IN ({placeholders})"),
+            {f"m{i}": mid for i, mid in enumerate(member_ids)},
+        ).all()
+        member_rows = {str(r[0]): {"title": r[1], "mobile": r[2], "email": r[3]} for r in rows}
+
+    items = []
+    for p in proposals:
+        if p.action.value not in ("KEEP", "ROTATE", "NEW", "DISCONTINUE"):
+            continue
+        item = build_proposal_board_item(db, p)
+        item.update(member_rows.get(p.member_id, {}))
+        items.append(item)
+    return items
+
+
+@router.get(
+    "/cycles/{cycle_id}/final-rotations",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def download_final_rotations(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    area: str | None = Query(default=None),
+) -> StreamingResponse:
+    """Download the colour-coded "final rotations" workbook: Heads & 2ICs, one
+    sheet per area, and a flat searchable master list. Pass ``area`` (the
+    area's display name, e.g. "Cleaning") to instead get a single-sheet xlsx
+    for just that one area — for sending straight to that area's coordinator."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    items = _final_rotation_items(db, cycle_id)
+
+    if area:
+        buf = build_single_area_workbook(cycle.name, area, items)
+        safe = "".join(c if c.isalnum() else "_" for c in area)[:40] or "area"
+        fname = f"final_rotation_{safe}_{cycle.cycle_year}.xlsx"
+    else:
+        buf = build_final_rotation_workbook(cycle.name, items)
+        fname = f"final_rotations_{cycle.cycle_year}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get(
+    "/cycles/{cycle_id}/final-rotations/zip",
+    dependencies=[Depends(require_permission("rotation.read"))],
+)
+def download_final_rotations_zip(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    areas: list[str] = Query(default=[]),
+) -> StreamingResponse:
+    """The combined workbook plus a single-sheet xlsx for each of ``areas``,
+    bundled into one zip — so "download everything" is one file, not N."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    items = _final_rotation_items(db, cycle_id)
+
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        combined = build_final_rotation_workbook(cycle.name, items)
+        zf.writestr(f"final_rotations_{cycle.cycle_year}.xlsx", combined.getvalue())
+        for area in areas:
+            buf = build_single_area_workbook(cycle.name, area, items)
+            safe = "".join(c if c.isalnum() else "_" for c in area)[:40] or "area"
+            zf.writestr(f"final_rotation_{safe}_{cycle.cycle_year}.xlsx", buf.getvalue())
+    zip_buf.seek(0)
+
+    fname = f"final_rotations_{cycle.cycle_year}.zip"
+    return StreamingResponse(
+        zip_buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+class FeedbackUploadResult(SQLModel):
+    matched: int
+    unmatched: int
+    created: int
+    updated: int
+    unmatched_names: list[str] = []
+
+
+@router.post(
+    "/cycles/{cycle_id}/feedback/upload",
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def upload_feedback(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    file: UploadFile = File(...),
+) -> FeedbackUploadResult:
+    """Import a filled lead-feedback sheet: match each row to a proposal (by the
+    embedded Sevadar ID prefix, else First+Last) and upsert the lead's feedback."""
+    cycle = db.get(RotationCycle, cycle_id)
+    if cycle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
+    assert_centre_access(access, cycle.centre_id)
+
+    try:
+        parsed = parse_feedback_workbook(file.file.read())
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not read the spreadsheet — please upload a valid .xlsx feedback form.",
+        )
+
+    roster = db.execute(
+        text(
+            "SELECT p.id pid, p.member_id mid, p.current_seva_area_id area, "
+            "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
+            "FROM rotation_proposal p JOIN member m ON m.id = p.member_id "
+            "WHERE p.rotation_cycle_id = :cid"
+        ),
+        {"cid": cycle_id},
+    ).all()
+    by_prefix = {str(r.mid)[:8].lower(): r for r in roster}
+    by_name = {((r.fn or ""), (r.ln or "")): r for r in roster}
+
+    matched = created = updated = 0
+    unmatched_names: list[str] = []
+    now = datetime.utcnow()
+
+    for row in parsed:
+        if not row["fields"]:
+            continue  # nothing filled in for this sevadar
+        prop = by_prefix.get((row.get("sid") or "").strip().lower()) if row.get("sid") else None
+        if prop is None:
+            prop = by_name.get(
+                ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())
+            )
+        if prop is None:
+            label = " ".join(p for p in (row.get("first"), row.get("last")) if p) or (row.get("sid") or "?")
+            unmatched_names.append(label)
+            continue
+
+        matched += 1
+        existing = db.exec(
+            select(RotationLeadFeedback).where(
+                RotationLeadFeedback.rotation_proposal_id == prop.pid,
+                RotationLeadFeedback.lead_id == current_user.id,
+            )
+        ).first()
+        if existing is not None:
+            for fld, val in row["fields"].items():
+                setattr(existing, fld, val)
+            existing.submitted_at = now
+            existing.updated_by = current_user.id
+            updated += 1
+        else:
+            db.add(
+                RotationLeadFeedback(
+                    rotation_proposal_id=prop.pid,
+                    member_id=prop.mid,
+                    lead_id=current_user.id,
+                    seva_area_id=prop.area or cycle.category_area_id,
+                    submitted_at=now,
+                    created_by=current_user.id,
+                    updated_by=current_user.id,
+                    **row["fields"],
+                )
+            )
+            created += 1
+
+    db.commit()
+    return FeedbackUploadResult(
+        matched=matched,
+        unmatched=len(unmatched_names),
+        created=created,
+        updated=updated,
+        unmatched_names=unmatched_names[:50],
+    )
+
+
+@router.delete(
+    "/cycles/{cycle_id}",
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def delete_cycle(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> dict:
+    """Delete a rotation cycle and everything under it (proposals + lead feedback).
+
+    Hard delete — this is for removing a mistaken or abandoned cycle. Deleting a
+    CONFIRMED cycle is allowed but discards its record.
+    """
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+    # FK-safe order: lead_feedback -> proposals -> cycle.
+    db.execute(
+        text(
+            "DELETE f FROM rotation_lead_feedback f "
+            "JOIN rotation_proposal p ON p.id = f.rotation_proposal_id "
+            "WHERE p.rotation_cycle_id = :cid"
+        ),
+        {"cid": cycle_id},
+    )
+    db.execute(
+        text("DELETE FROM rotation_proposal WHERE rotation_cycle_id = :cid"),
+        {"cid": cycle_id},
+    )
+    db.execute(text("DELETE FROM rotation_cycle WHERE id = :cid"), {"cid": cycle_id})
+    db.commit()
+    return {"deleted": True}
+
+
+@router.post(
+    "/cycles/{cycle_id}/start",
+    response_model=CycleSummary,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def start_cycle(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> CycleSummary:
+    """Open a DRAFT cycle for review (DRAFT -> IN_REVIEW). Requires at least one
+    proposal; this locks in the roster as the active working/feedback board."""
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+    if cycle.status != CycleStatus.DRAFT:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cycle is already {cycle.status.value}; only a DRAFT cycle can be started.",
+        )
+    has_proposal = db.exec(
+        select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    ).first()
+    if has_proposal is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Generate proposals (and optionally bring in waitlist members) before starting.",
+        )
+    cycle.status = CycleStatus.IN_REVIEW
+    cycle.opens_at = cycle.opens_at or date.today()
+    cycle.updated_by = current_user.id
+    db.add(cycle)
+    db.commit()
+    db.refresh(cycle)
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )
+
+
+@router.post(
+    "/cycles/{cycle_id}/confirm",
+    response_model=CycleSummary,
+    dependencies=[Depends(require_permission("rotation.write"))],
+)
+def confirm_cycle(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str
+) -> CycleSummary:
+    """Confirm a cycle.  All proposals must have status=CONFIRMED first.
+    Returns HTTP 409 with a clear message if any proposals are still DRAFT.
+    """
+    cycle = get_cycle_or_404(db, cycle_id)
+    assert_centre_access(access, cycle.centre_id)
+
+    all_proposals = db.exec(
+        select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
+    ).all()
+
+    if not all_proposals:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cycle has no proposals. Generate proposals before confirming.",
+        )
+
+    draft_count = sum(1 for p in all_proposals if p.status == ProposalStatus.DRAFT)
+    if draft_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{draft_count} proposal(s) are still DRAFT. Finalise all proposals before confirming the cycle.",
+        )
+
+    cycle.status = CycleStatus.CONFIRMED
+    cycle.confirmed_at = date.today()
+    cycle.updated_by = current_user.id
+    db.add(cycle)
+    db.commit()
+    db.refresh(cycle)
+
+    summary = build_cycle_summary(db, cycle)
+    return CycleSummary(
+        id=cycle.id,
+        centre_id=cycle.centre_id,
+        category_area_id=cycle.category_area_id,
+        name=cycle.name,
+        cycle_year=cycle.cycle_year,
+        status=cycle.status.value,
+        opens_at=cycle.opens_at,
+        target_close_at=cycle.target_close_at,
+        confirmed_at=cycle.confirmed_at,
+        notes=cycle.notes,
+        **summary,
+    )

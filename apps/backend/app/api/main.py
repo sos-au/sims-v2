@@ -1,0 +1,41 @@
+"""Central API router — mounts all feature routers under /api/v1."""
+
+from fastapi import APIRouter
+
+from app.api.routes import (
+    attendance,
+    audit,
+    centres,
+    certificate_types,
+    files,
+    members,
+    rotation,
+    sangat_attendance,
+    seva,
+    seva_areas,
+    sevadar_documents,
+    sevadars,
+    suburbs,
+    users,
+    waitlist,
+)
+
+api_router = APIRouter(prefix="/api/v1")
+
+api_router.include_router(centres.router)
+api_router.include_router(members.router)
+api_router.include_router(members.families_router)
+api_router.include_router(sevadars.router)
+api_router.include_router(attendance.router)
+api_router.include_router(attendance.dashboard_router)
+api_router.include_router(seva_areas.router)
+api_router.include_router(seva.router)
+api_router.include_router(users.router)
+api_router.include_router(waitlist.router)
+api_router.include_router(rotation.router)
+api_router.include_router(suburbs.router)
+api_router.include_router(files.router)
+api_router.include_router(sangat_attendance.router)
+api_router.include_router(audit.router)
+api_router.include_router(sevadar_documents.router)
+api_router.include_router(certificate_types.router)
