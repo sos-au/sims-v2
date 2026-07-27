@@ -235,25 +235,23 @@ container (they use the app's engine):
 
 ### Test DB seeds (`scripts/test/`)
 
-Static SQL seeds for a local/dev database (no legacy DB required):
+Reviewed reference SQL for a local/dev database (no legacy DB required). Operational
+member data must come from deterministic synthetic fixtures, never a database export.
 
 | Script | Purpose |
 |---|---|
 | `test/seed_reference.py` | Apply `scripts/test/sql/seed_reference.sql` (centres, event types, seva areas, …) |
-| `test/seed_data.py` | Apply `scripts/test/sql/seed_data.sql` (members, sevadars, events, families, …) |
 | `test/clean_data.py` | Apply `scripts/test/sql/clean_data.sql` — remove test data; keep reference catalogs |
 | `test/clean_reference.py` | Apply `scripts/test/sql/clean_reference.sql` — remove reference + test data (RBAC untouched) |
 
 ```bash
 docker compose exec -T app python scripts/test/seed_reference.py
-docker compose exec -T app python scripts/test/seed_data.py
 ```
 
 Or apply the SQL files directly with the sqlite CLI:
 
 ```bash
 docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/test/sql/seed_reference.sql
-docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/test/sql/seed_data.sql
 ```
 
 ```bash
