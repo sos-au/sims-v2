@@ -1,0 +1,26 @@
+-- Remove operational test data; leave reference catalogs intact.
+PRAGMA foreign_keys = OFF;
+BEGIN;
+DELETE FROM rotation_lead_feedback;
+DELETE FROM rotation_proposal;
+DELETE FROM rotation_cycle;
+DELETE FROM sevadar_attendance;
+DELETE FROM sangat_attendance;
+DELETE FROM waitlist_contact_attempt;
+DELETE FROM waitlist_seva_restriction;
+DELETE FROM waitlist_entry;
+DELETE FROM seva;
+DELETE FROM event;
+DELETE FROM family_member;
+DELETE FROM family;
+DELETE FROM emergency_contact;
+DELETE FROM sevadar_availability;
+DELETE FROM sevadar_skill;
+DELETE FROM sevadar_certificate;
+DELETE FROM sevadar_language;
+DELETE FROM sevadar_document;
+DELETE FROM member_address;
+DELETE FROM sevadar;
+DELETE FROM member;
+COMMIT;
+PRAGMA foreign_keys = ON;
