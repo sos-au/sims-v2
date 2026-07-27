@@ -1,0 +1,28 @@
+# Optional hosted-style database profile for local compatibility testing.
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: sims
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-sims-local}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-local}
+      MYSQL_USER: sims
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "sims", "-p${MYSQL_PASSWORD:-sims-local}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    environment:
+      DB_URL: mysql+pymysql://sims:${MYSQL_PASSWORD:-sims-local}@mysql:3306/sims
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:

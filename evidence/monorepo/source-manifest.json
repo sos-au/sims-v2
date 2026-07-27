@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-07-28",
+  "target": {
+    "repository": "git@github.com:sos-au/sims-v2.git",
+    "branch": "main",
+    "initial_sha": "91fdaf89b431e2b3f005175566fb3b51d8f47e4f"
+  },
+  "sources": [
+    {
+      "name": "backend",
+      "repository": "git@github.com:sos-au/sims-backend.git",
+      "source_sha": "f1aa614310c344f55f5e50b24807db69b16fa24f",
+      "filtered_sha": "4f7eb3938261f09c5ebd5dc2cf588e355fe3658e",
+      "import_sha": "1ab4b95006db4b79a370f5051993e0a930be271f",
+      "subtree_commit": "1bf2648134c638919a5628b3d20486a24ae73a5e",
+      "prefix": "apps/backend",
+      "excluded_history_paths": [
+        "scripts/sql/seed_test_data.sql",
+        "scripts/test/sql/seed_data.sql"
+      ],
+      "dirty_worktree_disposition": "recovery-only in source; unpushed local-auth work excluded after P0 review findings"
+    },
+    {
+      "name": "frontend",
+      "repository": "git@github.com:sos-au/sims-frontend.git",
+      "source_sha": "1d029f77f879424fc5fa405b530fb6bf4a86afc3",
+      "import_sha": "1d029f77f879424fc5fa405b530fb6bf4a86afc3",
+      "subtree_commit": "d365dfa6f57e015b543e0a772ca2ab38235c5f35",
+      "prefix": "apps/frontend",
+      "dirty_worktree_disposition": "recovery-only in source; unpushed local-auth work excluded after P0 review findings"
+    },
+    {
+      "name": "docs",
+      "repository": "git@github.com:sos-au/sims-docs.git",
+      "source_sha": "4553f881c07a9d815ceb8c6a9d70d3d74e72a30b",
+      "import_sha": "478162427f3992dcd08ff61061c5af4fde547926",
+      "subtree_commit": "50639d0ca643fe7d62ae59d94ba4e8675457d97a",
+      "prefix": "docs",
+      "dirty_worktree_disposition": "public planning snapshot imported; private analysis, .DS_Store and databases excluded"
+    }
+  ],
+  "global_exclusions": [
+    "private analysis",
+    ".DS_Store",
+    "database files and sidecars",
+    "uploads and generated runtime data",
+    "nested Git metadata"
+  ],
+  "tags": [],
+  "lfs": "No .gitattributes or LFS pointers found; git-lfs unavailable locally"
+}
