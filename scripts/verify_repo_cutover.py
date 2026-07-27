@@ -35,9 +35,16 @@ def main() -> int:
         source_results = []
         for source in manifest["sources"]:
             source_head = run_git(repo, "ls-remote", source["repository"], "refs/heads/main").split()[0]
-            if source_head != source["source_sha"]:
+            expected_source_sha = source.get("archive_notice_sha", source["source_sha"])
+            if source_head != expected_source_sha:
                 raise MigrationError(f"source SHA changed: {source['name']}")
-            source_results.append({"name": source["name"], "sha": source_head})
+            source_results.append(
+                {
+                    "name": source["name"],
+                    "import_sha": source["source_sha"],
+                    "sha": source_head,
+                }
+            )
             if args.require_archived:
                 owner_repo = source["repository"].removeprefix("git@github.com:").removesuffix(".git")
                 try:

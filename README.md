@@ -13,9 +13,6 @@ packages/api-contracts/ Shared generated contracts (planned)
 scripts/               Repository-level tooling
 ```
 
-Private analysis, local databases, uploads and generated runtime files are not part
-of this repository.
-
 ## Local Development
 
 ```bash

@@ -17,6 +17,8 @@ application release readiness not claimed.
 - Current-tree scans found no database/sidecar, `.DS_Store` or private analysis files.
 - No tags, submodules, `.gitattributes` or LFS pointers found. `git-lfs` unavailable;
   no LFS claim made.
+- Archive notices were pushed to each source repository; final source heads are
+  recorded as `archive_notice_sha` in `source-manifest.json`.
 - `detect-secrets` findings reviewed: example database URLs, test keyword, local-only
   Compose placeholder and commit SHAs. No credential accepted as real.
 - Independent migration/exclusion review: no remaining P0/P1 findings.

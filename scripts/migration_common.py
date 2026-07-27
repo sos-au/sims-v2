@@ -157,6 +157,9 @@ def validate_source_manifest(manifest: dict[str, Any], repo: Path, revision: str
         if tree_for(repo, import_sha) != tree_at_prefix(repo, subtree_commit, prefix):
             raise MigrationError(f"{name}: imported tree differs from subtree prefix")
         require_sha(source.get("source_sha"), f"{name}.source_sha")
+        archive_notice_sha = source.get("archive_notice_sha")
+        if archive_notice_sha is not None:
+            require_sha(archive_notice_sha, f"{name}.archive_notice_sha")
         filtered_sha = source.get("filtered_sha")
         if filtered_sha is not None:
             require_sha(filtered_sha, f"{name}.filtered_sha")
