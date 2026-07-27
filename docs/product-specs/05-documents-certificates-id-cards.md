@@ -1,0 +1,160 @@
+# Documents, Certificates and ID Cards
+
+Status: Draft
+Primary scope label: parity/security
+Target phase: v1 parity
+
+## Outcome
+
+Operators can upload, validate, view, replace, expire, print and retire
+profile-related documents and ID cards without orphaned files or unauthorised
+access.
+
+## Implementation Status
+
+- Implemented today: generic file metadata, server-generated UUID keys, member
+  photo normalisation, sevadar document upload and local/Azure storage seams.
+- Legacy evidence supplied by product owner: partial A4 mail-merge PDF output
+  with known UX issues.
+- Specified but not implemented in the canonical v2 flow: authenticated file
+  access, ID-card register, BADGY XLSX output, production-ready A4 mail-merge PDF
+  output, versioned templates and server PDF provenance.
+- Known gap: current file serving does not yet enforce authenticated centre
+  access for protected documents.
+
+## Scope
+
+- Document type catalogue with allowed MIME types, size, page and expiry rules.
+- Member, family and sevadar document relationships.
+- Certificate scans and metadata.
+- ID-card register: number, issue date, expiry, status, distribution and handover.
+- Batch-first card issue/print/distribution lifecycle; per-profile edits are
+  exception handling, not the normal workflow.
+- Existing QR/card compatibility and reissue/void history.
+- Stable card/QR URL route with HTTP-to-HTTPS migration compatibility.
+- Local disk and hosted object-storage adapters.
+- Print-ready single and batch card/profile artefacts.
+- Server-generated storage key: `{entity_uuid}/{document_type}/{blob_locator}.{ext}`;
+  full `file_uuid` remains the database identity.
+- Optional compact storage locator keeps the full file UUID in metadata while
+  avoiding long object names; original filenames never determine addressing.
+- MIME sniffing, bounded size validation, checksum and optional type-specific
+  compression on ingest.
+- Versioned card templates with preview, field visibility, paper/layout settings
+  and immutable rendered output metadata.
+- Immutable batch-output revisions and explicit physical print-attempt results;
+  rendering/downloading must not mark a card printed.
+- Two printer-output adapters:
+  - BADGY PVC workflow: validated XLSX export with centre/template-specific
+    columns and image/data representation defined from an approved sample.
+  - A4 workflow: versioned mail-merge contract producing PDF output with
+    validated merge fields and page/card layout.
+
+## Invariants
+
+- Database metadata and blob lifecycle cannot diverge silently.
+- Server assigns storage key; original filename is metadata only.
+- A document slot has one active version unless its type explicitly permits
+  multiple active files; replacement creates a version, not an unexplained
+  duplicate.
+- File access requires authenticated centre policy or short-lived signed URL.
+- MIME is detected from bounded byte inspection, not trusted from extension or
+  client header alone.
+- Maximum bytes, image dimensions, PDF pages and archive depth are bounded.
+- Compression is explicit per document type and never changes an archival source
+  without recording the derived-file relationship.
+- Replacing a file creates a version/history record and cleans the old object after commit.
+- ID-card numbers and QR tokens are unique, revocable and auditable.
+- Retired cards cannot check in.
+- Storage backend is replaceable without changing API or domain services.
+- Orphan reconciliation is safe to dry-run, bounded and auditable.
+- Printer exports use an allowlisted field contract; templates cannot issue
+  arbitrary database queries or bypass field-level visibility.
+- Every batch has a reproducible input snapshot, template version, row count,
+  warnings, output checksum and actor record.
+- Batch output revisions and print attempts are immutable, idempotent and linked
+  to item-level outcomes; partial failures never hide successful or retryable rows.
+- Card status transitions are explicit and append-only; booleans cannot represent
+  print failure, damage, replacement, revocation or external handover safely.
+- Card validity is derived from lifecycle state; post-print replacement revokes or
+  voids the old card/QR before activating a replacement.
+- Transport migration must not invalidate a printed card URL or require reprinting.
+
+## UX
+
+- Upload progress, validation errors and retry state.
+- Required/missing/expired document checklist.
+- Preview/download controls shaped by role.
+- Reissue flow explains why old card/token is revoked.
+- Batch print preview includes selected records, template and output count.
+- Card operations are managed from a batch workspace with item-level warnings,
+  retries and reconciliation.
+- Output generation, physical print confirmation and distribution are separate
+  visible stages; failed items can be selected again without reversing flags.
+- Distribution supports a printable/offline manifest for distributors without
+  SIMS access.
+- Headshot placement uses approved fixed-ratio image variants, never operator-
+  selected arbitrary dimensions.
+- Supports non-Latin names and centre-specific templates.
+- Preview identifies missing fields, invalid dates, missing headshots and rows
+  excluded by policy before export.
+
+## Acceptance
+
+- [ ] v1 document, certificate and card outcomes have signed-off parity tests.
+- [ ] Upload rejects invalid type, size, page count and content.
+- [ ] Storage key uses entity UUID, document type and server-generated file UUID;
+  manual filenames cannot affect addressing.
+- [ ] Compact locator, if used, has at least 128 bits of entropy and is never a
+  truncated UUID or human identifier.
+- [ ] Same-name replacement updates the document slot/version state rather than
+  creating an unexplained active duplicate.
+- [ ] Local disk and Azure Blob adapters pass the same contract; S3 remains an
+  explicit hosted adapter milestone if required.
+- [ ] Known UUID alone cannot retrieve a protected file.
+- [ ] Replacement leaves no untracked orphan after cleanup.
+- [ ] QR reset is reversible in history before old token retirement.
+- [ ] Existing printed cards remain resolvable or are explicitly retired with a migration plan.
+- [ ] Existing HTTP card URLs redirect to the canonical HTTPS route without
+  changing token/path or exposing additional profile data.
+- [ ] Card print extract supports legacy printer/mail-merge workflows.
+- [ ] Card templates have version, owner, approval, field-visibility and render
+  metadata; rendered output can be reproduced or retrieved as an archive.
+- [ ] BADGY XLSX export matches an approved sample template, including column
+  names, ordering, formats, image handling and empty-value behaviour.
+- [ ] A4 mail-merge output produces an approved PDF with matching page/card
+  geometry and merge fields.
+- [ ] Known legacy mail-merge PDF UX defects are covered by regression tests and
+  corrected before acceptance.
+- [ ] Print batches support dry-run validation, partial-failure reporting,
+  repeatable regeneration and audit evidence.
+- [ ] Rendering or downloading output does not mark cards printed or remove rows
+  from later retry selection.
+- [ ] Physical print results support idempotent success, partial, failed and
+  not-printed outcomes at item level.
+- [ ] Replaying print-result or distribution-manifest requests cannot duplicate
+  attempts, handovers or active credentials.
+- [ ] Replaying a render request with the same operation key and input hash returns
+  the existing output; a payload conflict is rejected.
+- [ ] A distributor without SIMS access can complete a bounded handover manifest;
+  later import records external attestation and exceptions without shared login.
+- [ ] Card lifecycle supports print failure, damage, replacement, revocation,
+  expiry, return and void states.
+- [ ] One batch can manage at least fifteen cards without per-profile editing.
+- [ ] Every read/download/issue/revoke action has appropriate access evidence.
+
+## Plan
+
+1. Add typed document metadata, storage interfaces and backend capability tests.
+2. Add byte-level validation, transactional finalisation, checksums and cleanup.
+3. Add type-specific compression/derivative policy and malware/content scanning
+   decision points.
+4. Add certificate/document requirements and expiry query service.
+5. Define common card data contract and template field allowlist.
+6. Add card template versioning, approvals, render service and batch export.
+7. Add immutable output revisions and explicit print-result/retry workflow.
+8. Add BADGY XLSX adapter after sample-template mapping review.
+9. Review the supplied legacy mail-merge PDF flow, capture its data contract and
+   UX defects, then implement the corrected A4 PDF adapter.
+10. Add card/token lifecycle and legacy-token resolution.
+11. Test access, cleanup, recovery, audit, storage parity and centre boundaries.

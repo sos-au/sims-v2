@@ -1,0 +1,47 @@
+# Execution Plans
+
+Use active ExecPlan for high-risk, multi-file, migration, security, cross-centre, deployment or multi-session work.
+
+- Active plans live in [`active/`](active/).
+- Accepted plans move to [`completed/`](completed/) only after evidence and QA.
+- One plan owns one outcome.
+- Plan records red evidence, exact files, commands, recovery, handoff.
+- No implementation starts from unapproved plan.
+
+## Plan States and Conformance
+
+`Draft -> Review -> Approved -> Active -> Completed | Abandoned | Superseded`
+
+- `Approved`: authority decisions accepted, owning specs approved, required headings present, approvers named, recovery/validation reviewable.
+- `Active`: approved plan has short-lived feature branch and red baseline.
+- `Completed`: implementation, independent QA, rerun, final evidence accepted.
+
+`active/` = directory for living plans, not proof of `Active` status. Every checkpoint updates `Progress`; only scope/risk-changing facts enter `Discoveries`; material choices enter `Decision Log`. Empty evidence stays unchecked. CI must eventually validate metadata, headings, links, coverage map before approval.
+
+## Planned Sequence
+
+Filename prefixes = stable plan IDs, not order.
+
+| Order | Gate/outcome | Active plan |
+|---|---|---|
+| 0 | Current baselines and red validators | [00 Package 1](active/00-foundation-and-quality.md#package-1-current-baseline) |
+| 1 | Repository consolidation preflight | [06](active/06-monorepo-migration-preflight.md) |
+| 1a | Repository cutover | [11](active/11-monorepo-cutover.md) |
+| 1b | Toolchain, dependencies and quality gates | [00](active/00-foundation-and-quality.md) |
+| 2 | Principal/account/session schema | [01 Package 1](active/01-identity-local-auth.md#package-1-schema) |
+| 2a | Site-placement schema foundation | [12 Package 1](active/12-schema-foundation-and-reconciliation.md#package-1-site-scope-foundation) |
+| 2b | Audit writer foundation | [10](active/10-audit-evidence-foundation.md) |
+| 2c | Provider-neutral local auth runtime | [01 Packages 2-3](active/01-identity-local-auth.md#package-2-local-auth) |
+| 4 | Core migration/reconciliation | [02](active/02-parity-core-and-migration.md) |
+| 5 | Development fixtures | [05](active/05-development-fixtures.md) |
+| 5a | User identifiers and QR credentials | [15](active/15-identifiers-and-qr.md) |
+| 6 | Operational parity | [04](active/04-operational-parity.md) |
+| 7 | Waitlist/rotation hardening | [03](active/03-waitlist-rotation-hardening.md) |
+| 8 | Profile/centre/check-in quality | [07](active/07-profile-quality-centre-operations.md) |
+| 9 | Media/documents/reports | [08](active/08-media-documents-reporting-runtime.md) |
+| 10 | Attendance provenance/LAN HTTPS/local recovery | [09](active/09-attendance-provenance-and-lan-https.md) |
+| 11 | Final cross-cutting integrity/freeze | [12 Packages 2-4](active/12-schema-foundation-and-reconciliation.md#package-2-time-and-integrity) |
+| 12 | Packaging/release foundation | [14](active/14-desktop-packaging-release.md) |
+| 13 | Tour EOI/allocation | [13](active/13-tour-eoi-and-event-allocation.md) |
+
+Spec-to-plan coverage and decision authority live in [`product-specs/README.md`](../product-specs/README.md). `None` = deliberately deferred; every non-deferred spec needs at least one owning plan before approval.

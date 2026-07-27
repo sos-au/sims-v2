@@ -1,0 +1,55 @@
+# Audit Evidence Foundation
+
+Status: Draft
+Owner: Lead developer
+Authority: `product-specs/12-audit-history.md`,
+`decisions/018-audit-writer-and-database-enforcement.md`
+
+Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placement keys. No depend Plan 01 runtime auth Package 2; Plan 01 eat canonical writer before runtime mutations on.
+
+## Package 0: Contract and Coverage Registry
+
+- Define event classes: domain change, config, security decision, access activity, system/import activity.
+- Define stable action codes, source channels, actor rules, scope, retention, redaction policy.
+- Map every material route/service mutation + protected read class to event contract before implementation-ready.
+- Bound event payload, field count, query/export size, retention work.
+
+## Package 1: Canonical Writer
+
+- Swap limited field-string helper for typed canonical event writer.
+- Commit required domain mutation + audit event one transaction.
+- Record site/org scope, trusted actor, source, reason, correlation, subject version.
+- Redact secrets, tokens, raw documents, sensitive values before persist.
+- Make omission, writer failure, rollback observable + tested.
+
+## Package 2: Existing History Convergence
+
+- Map current `AuditLog` rows + domain histories. No invent actor/source facts.
+- Cover members, attendance, files/documents, cards, QR, users, waitlist, rotation — bit by bit.
+- Use explicit `legacy_unknown` where evidence incomplete.
+- Reconcile row counts, linked subjects, timestamps before retire or supersede old history.
+
+## Package 3: Database Enforcement
+
+- Restrict runtime role to required audit inserts; deny ordinary update/delete/truncate.
+- Add targeted trigger/constraint guards for audit immutability + required linked history where feasible.
+- Test direct SQL, bulk ORM writes, omitted writer, disabled trigger, rollback paths each supported database profile.
+
+## Package 4: Read Evidence and History UX
+
+- Add permission/site-scoped record timelines + bounded audit explorer.
+- Record selected sensitive reads, downloads, exports, support access. No blanket-log routine views. No monitor worker productivity.
+- Add redacted CSV/JSON evidence export with manifest + checksum.
+
+## Package 5: Retention and Integrity
+
+- Add versioned retention classes, legal-hold hooks, bounded disposition.
+- Add correction/reversal links. No edit original evidence.
+- After key custody/storage approval: signed hash-chained journal outside replaceable app DB, separate write identity/access boundary (remote append-only service or separately protected local medium). Durable DB outbox relays idempotently; journal records sequence, event hash, prior checkpoint.
+- Restore/startup compares DB outbox + external journal sequence/hash both ways; behind/ahead/divergent/unverifiable state fails closed for material writes until approved reconciliation. Direct SQLite replacement no replace journal proof.
+
+## Exit Criteria
+
+Canonical writer, durable outbox, signed external journal pass mutation rollback, relay crash/replay, key rotation/revocation, direct SQLite replacement, restore divergence, retention/hold, bounded explorer/export tests. No tamper-evidence claim, no production handoff while external journal/key boundary design-only.
+
+Every material mutation has one canonical, redacted, site-scoped evidence path; current history reconciled; protected access evidence policy-driven; database enforcement stops ordinary audit mutation without making triggers business-context authority.

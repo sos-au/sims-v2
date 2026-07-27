@@ -1,0 +1,121 @@
+# Attendance, QR Check-in and Sangat Headcounts
+
+Status: Draft
+Primary scope label: parity/enhancement
+Target phase: v1 parity
+
+## Outcome
+
+Staff record sevadar attendance via manual or QR. Operators record centre-specific Sangat headcounts with clear dates, validation, reports.
+
+## Implementation Status
+
+- Done today: attendance rows have `MANUAL`, `QR`, `LEGACY` source values, operator identity, centre checks.
+- Specified, not built: immutable card/manual/import provenance, event-vs-entry timestamps, retrospective RBAC windows, operator concentration reporting, in-SIMS intake reconciliation.
+- Known gap: attendance code stores centre-local naive timestamps. Cannot prove millisecond precision means card scanning.
+
+## Scope
+
+- Manual check-in/out, backdated correction.
+- QR resolution, confirmation, check-in/out, blocked/inactive states, legacy token support.
+- Token generation, reset, history, revocation, recovery.
+- QR reset/revert controls with explicit actor, reason, previous/current token state, recovery window.
+- Hosted multi-centre profile lookup for authorised check-in operators. Local profile isolation by default.
+- Attendance linked to explicit subject: permanent sevadar or temporary attendance subject, nullable seva/area context.
+- Immutable server-owned attendance capture method: `CARD_SCAN`, `MANUAL_ENTRY`, `IMPORT`. Legacy rows map to `IMPORT`. Classification confidence may be `CONFIRMED`, `LIKELY`, `UNKNOWN`. `UNKNOWN` not capture method. Historical classification confidence may be `CONFIRMED`, `LIKELY`, `UNKNOWN`. `UNKNOWN` never silently promoted to confirmed provenance.
+- Card/token reference for scans, import-batch reference for imports, actor identity for manual entries.
+- Attendance reports expose subject kind (`PERMANENT` or `TEMPORARY`) and assurance separately from capture method. Provisional attendance not counted as confirmed person identity until reviewed.
+- Separate event time from entry time so retrospective behaviour measurable.
+- Import external attendance into immutable in-SIMS staging rows before matching or publication. Source error CSVs are views, not working records.
+- Explainable fuzzy candidate suggestions with explicit operator decisions, durable unresolved outcomes.
+- Temporary attendance subjects and temporary card assignments for gate use before person has permanent profile or card.
+- Bulk roll-call for approved cohorts.
+- Flexible Sangat attendance events, configurable zones.
+- Optional attendance restrictions: kiosk/device/IP/rotating QR, subject to privacy review.
+
+## Invariants
+
+- Attendance event time stored as UTC instant plus centre-local business date where needed.
+- One active attendance session per permanent or temporary subject/session policy. Temporary card assignment concurrency checked atomically.
+- Duplicate check-in/out idempotent, creates no extra rows.
+- Inactive/blocked sevadar cannot check in.
+- Certificate-gated check-in enforced by same service for manual and QR paths when centre policy enables it.
+- Temporary-card policy explicitly defines whether certificate gates permit, block or defer provisional attendance. Temporary possession never grants unrelated access.
+- QR token opaque, revocable, never exposes internal IDs.
+- Historical attendance append-only or corrected through explicit reversal.
+- Capture method assigned by server endpoint/importer. Client request cannot claim it.
+- `CARD_SCAN` requires server validation of active card/token or active temporary-card assignment. Unvalidated code cannot be recorded as scan.
+- Legacy timestamp precision may help classify historical rows, but not definitive provenance when evidence ambiguous.
+- First name plus mobile never an identity key. Names, phones, emails, nicknames are candidate signals only.
+- Temporary card possession is provisional attendance evidence, not person identity or permission for unrelated operations.
+- Imported rows, match candidates, reconciliation decisions stay queryable after publication/correction/rejection/linking only within Decision 022 retention. Named legal hold may preserve covered data. Normal/absolute deadlines purge every raw/normalised/candidate/source/cache/export/backup copy and dataset key, leaving redacted event/decision/audit integrity only.
+- Attendance events have stable source/event correlation and subject-link history. Gate attendance and later intake reconciliation cannot count same event twice.
+- Subject-link projections preserve one event count while showing original provisional subject, current linked subject, any reversal/correction.
+- Manual entry beyond configured retrospective window requires explicit permission, reason, audit event.
+- Zone counts non-negative, obey configured totals/validation rules.
+
+## UX
+
+- Scan -> resolve -> confirm -> result with clear blocked/expired/inactive states.
+- Large touch targets, kiosk mode for centre operators.
+- Manual fallback always available to authorised staff.
+- Date and timezone labels explicit.
+- Manual-entry form shows event date, entry date, capture method, required reason when outside normal retrospective window.
+- Bulk roll-call supports select-all, absent/present correction, audit summary.
+- Sangat zones vary by centre and event.
+- Import inbox shows raw values beside normalised values, ranked candidates, explainable signals, previous decisions, one-click accept/reject/defer/link actions.
+- Temporary-card attendance recordable at gate before intake form reconciled, with clear provisional status.
+
+## Acceptance
+
+- [ ] Existing printed QR cards resolve without unnecessary reissue or approved retirement plan.
+- [ ] QR reset and accidental-reset recovery tested.
+- [ ] Manual, QR, backdated records share one authoritative service.
+- [ ] Duplicate, concurrent, stale-token cases safe.
+- [ ] Versioned truth table covers permanent/temporary subject, checked-in/out state,
+  manual/QR/import path, duplicate/concurrent request, blocked/inactive and
+  certificate-gate outcomes. Each case asserts response, event/reversal row effects
+  and final active-session count.
+- [ ] Cross-centre and unauthorised scan attempts leak no profile data.
+- [ ] Hosted multi-centre check-in returns only policy-approved profile fields, records centre/operator context.
+- [ ] Local deployment cannot use hosted cross-centre visibility accidentally.
+- [ ] Manual and QR check-in enforce identical configurable certificate gates.
+- [ ] Attendance provenance distinguishes card scan, manual entry, import without relying on timestamp precision, including explicit `UNKNOWN` legacy classification.
+- [ ] Card scans require and link to validated active card/token or temporary-card assignment. All unvalidated codes rejected.
+- [ ] Imports link to import batch, preserve source evidence.
+- [ ] Historical intake rows stay in SIMS with source values, normalised search values, validation results, candidate suggestions, reconciliation decisions.
+- [ ] Operators preview and bulk-assign selected historical attendance rows to confirmed sevadar or temporary subject using atomic chunks of max 250 rows/2 MiB/60 seconds. Whole job non-atomic. Durable partial outcomes, fenced lease resume/cancellation/replay, audited reversal preserve applied chunks. Conflicts, ambiguous rows, skipped records stay individually reviewable.
+- [ ] Fuzzy matching never silently attaches attendance row. Operators can accept, choose another candidate, mark not-a-match or defer.
+- [ ] Bulk candidate acceptance uses versioned calibrated threshold, blocks competing candidates within ambiguity margin, records its precision evidence.
+- [ ] Temporary card code resolves attendance only through server-validated active assignment. Its subject may stay provisional without requiring fabricated permanent sevadar profile.
+- [ ] Temporary references opaque, issuer/centre/assignment scoped, expiring, rate-limited, replay-safe. Concurrent assignment attempts deterministic.
+- [ ] Permanent and temporary subjects share one attendance service with explicit subject kind, assurance, assignment/session uniqueness, centre scope. Reports do not double-count provisional and linked identities.
+- [ ] Later linking/promoting provisional subject preserves source rows, attendance, card assignment, audit history.
+- [ ] Retention tests prove Decision 022 batch closure, named holds, complete copy/key purge, delayed/missing source timestamps, normal deadline, earliest-source-collection +24-month absolute deletion.
+- [ ] Manual entries link to operator, reason, entry timestamp.
+- [ ] Reports identify repeated manual attendance by sevadar, centre, operator without treating metric as automatic misconduct proof.
+- [ ] Retrospective windows configurable by centre/role. Entries beyond window require elevated permission and audit reason.
+- [ ] Service rejects future dates, invalid end times, contradictory attendance states.
+- [ ] Sangat headcount v1 fields preserved, flexible zones supported.
+- [ ] Attendance export bounded, filtered, centre-authorised.
+- [ ] Gate attendance and later intake publication deduplicate through stable event correlation. Matching intake evidence attaches to existing validated gate event instead of creating second row. Subject-link corrections stay audited.
+- [ ] Corrected source rows use explicit revisions and supersession, not duplicate publication or silent overwrite.
+
+## Plan
+
+1. Define token and attendance state machines.
+2. Define hosted multi-centre lookup and local isolation policy.
+3. Define provenance model and server-owned capture-method transitions.
+4. Add QR resolver, reset/revert and confirmation routes.
+5. Add token history and legacy compatibility.
+6. Add certificate-gate evaluation to authoritative check-in service.
+7. Add retrospective-window policy, reason codes, operator reporting.
+8. Add flexible headcount/zone model and UI.
+9. Add bulk roll-call and reporting selectors.
+10. Add immutable intake staging, candidate scoring, reconciliation workspace.
+11. Add temporary subject/card assignment and later promotion/link workflow.
+12. Define temporary/permanent attendance subjects, assignment/session constraints, certificate-gate policy.
+13. Classify legacy rows with confidence/evidence, including `UNKNOWN`, quarantine ambiguous cases.
+14. Add stable event correlation and publication deduplication.
+15. Define exhaustive check-in/check-out truth table before service implementation.
+16. Test timestamps, provenance, policy limits, race conditions, revocation, centre visibility, audit.

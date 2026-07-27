@@ -1,0 +1,132 @@
+# Community, Members and Families
+
+Status: Draft
+Primary scope label: parity/enhancement
+Target phase: v1 parity
+
+## Outcome
+
+Operators can maintain accurate member, address and family records, detect likely
+duplicates before creation and manage household relationships without exposing
+records across centres.
+
+## Implementation Status
+
+- Implemented today: member, family, address and centre-linked profile foundations;
+  `Member.birth_year` and `Member.current_occupation` are current person-level
+  sources, while duplicate Sevadar columns remain in schema.
+- Specified but not implemented: complete duplicate candidate review, provisional
+  attendance-subject linking and reversible merge coverage.
+- Known gap: current identity matching and merge evidence do not yet cover every
+  attendance, intake, card and temporary-subject relationship.
+
+## Scope
+
+- Member profile, contact preferences, status and soft deletion.
+- Canonical person-level birth year and current occupation on Member, including
+  non-sevadar and waitlist use.
+- Owned addresses and suburb/state validation.
+- No new street-address capture or address-field expansion without explicit schema,
+  Product and Privacy review.
+- Family create, assign, close and phone-tree data with historical membership periods.
+- Duplicate candidate search and explicit operator confirmation.
+- Temporary attendance subjects remain separate from permanent members until an
+  explicit reviewed link or promotion is approved.
+- Hosted multi-centre profile visibility and check-in lookup, subject to actor
+  scope; local deployments do not expose another centre by default.
+- Profile import/update with duplicate review before creating or moving identity.
+- Guided pre-save identity search using normalised phone/email, legacy ID, name,
+  family context and fuzzy name/address signals.
+- Controlled merge workflow that preserves attendance, documents, cards, QR
+  history, audit events and source-to-survivor mappings.
+
+## Invariants
+
+- Member belongs to one home centre unless an explicit multi-centre policy exists.
+- Family/member centre consistency is checked at each membership write. Historical
+  membership retains original centre-scope evidence after later audited home-centre
+  move.
+- Family membership uses `[effective_from, effective_until)` periods. Unknown legacy
+  start remains null/unknown, never guessed, and is treated as unbounded past for
+  overlap checks. A member has at most one household effective at any instant.
+- Household move atomically closes prior and opens successor at same instant,
+  preserving prior membership without gap or overlap.
+- Prior household links are not deleted. Corrections need actor, reason and immutable
+  before/after evidence.
+- Address values/rows have one explicit owner. Legacy shared rows copy independently
+  to every referencing owner; editing one owner never changes another.
+- Member birth year/current occupation are canonical. Existing Sevadar duplicates
+  stay retained and frozen until a separately approved reconciled removal.
+- Soft-deleted members are excluded by default but retained for history.
+- Duplicate candidates never merge automatically.
+- Every merge records source IDs, surviving ID, actor, reason and reversible mapping.
+- Contact preference and sensitive fields are policy-shaped in responses/exports.
+- A member's home centre remains distinct from any authorised operational centre;
+  visibility does not silently move ownership.
+- Linking or promoting a temporary attendance subject across centres requires
+  authorised access to both centres, an ownership decision and an audit event;
+  operational visibility never moves home-centre ownership implicitly.
+- First name plus mobile is never treated as a primary identity key; mobile numbers
+  may be shared, reused or entered incorrectly.
+
+## UX
+
+- Search by name, phone, email and known legacy ID.
+- Show likely matches before save with reason and confidence.
+- Require explicit "none of these are the same person" confirmation.
+- Family roster supports add/remove with clear centre and relationship context.
+- Family roster shows current and historical household periods; move closes current
+  period instead of erasing it.
+- Forms preserve entered values after validation errors.
+
+## Acceptance
+
+- [ ] v1 member/family workflows have API and browser parity tests.
+- [ ] Cross-centre family assignment is denied.
+- [ ] Family moves preserve prior links and enforce maximum one active/time-
+  overlapping household per member under boundary and concurrent writes.
+- [ ] Existing current family links migrate to open-ended periods without inventing
+  history; unknown start stays unknown and available source history keeps provenance.
+- [ ] Interval tests cover `[start, end)` boundaries, null/unknown legacy start,
+  same-instant move, concurrency and historical centre scope after home-centre move.
+- [ ] Member/sevadar API and UI use Member birth year/current occupation. Sevadar
+  duplicate columns remain frozen and reconciliation reports disagreements.
+- [ ] Legacy shared addresses fan out to independently owned values/rows. No new
+  street-address field or capture workflow enters this scope.
+- [ ] Hosted multi-centre lookup exposes only fields permitted by profile-visibility
+  policy and records the access.
+- [ ] Local profile rejects cross-centre lookup unless an explicit local mode
+  enables it.
+- [ ] Import/update cannot change home centre without an audited review action.
+- [ ] Duplicate warning appears before creating a likely duplicate.
+- [ ] Strong candidate matches require selecting an existing profile or an audited
+  override reason before creation.
+- [ ] Possible matches show explainable reasons and a clear "not the same person"
+  confirmation.
+- [ ] Merge transaction re-links attendance, documents, cards, QR history, intake
+  rows, candidate decisions and temporary subjects/assignments, or produces a
+  quarantined exception; it never silently drops records.
+- [ ] Merge is reviewed, audited and reversible in pre-production.
+- [ ] Merge conflicts involving active cards or QR tokens revoke/void the old
+  credential before replacement and cannot leave two active credentials.
+- [ ] Cross-home-centre merges and temporary-subject promotions require explicit
+  authorised review of both centres, preserve home-centre ownership and produce
+  dual-centre audit evidence; default behaviour is deny.
+- [ ] Family/phone-tree document requirement is either implemented or explicitly deferred.
+- [ ] Sensitive contact data is masked for roles without permission.
+- [ ] Lists paginate, filter and return stable empty/error states.
+
+## Plan
+
+1. Confirm canonical Member person fields and freeze duplicate Sevadar writes; do not
+   drop columns in this scope.
+2. Define canonical member identity and duplicate signal weights; do not use name
+   plus mobile as a key.
+3. Add candidate service, pre-save search and review endpoint.
+4. Add field-level validation and audited override workflow.
+5. Implement reversible merge service covering all dependent records.
+6. Add effective-dated family membership, close/move workflow and no-overlap guard.
+7. Fan legacy shared addresses out to owners after schema review; add no new street
+   capture.
+8. Add document/phone-tree relationship after document spec approval.
+9. Add two-centre and migration reconciliation tests.

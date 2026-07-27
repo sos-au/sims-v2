@@ -1,0 +1,32 @@
+# Identity and Access Threat Model
+
+Status: Draft
+Owner: Lead developer
+Reviewers: Security, Architecture, QA
+
+## Assets
+
+Credentials, sessions, MFA factors, recovery codes, identity mappings, user
+profiles, role assignments, centre memberships and security events.
+
+## Threats and Controls
+
+| Threat | Required control |
+|---|---|
+| Credential stuffing | Bounded per-IP/account/global limits, generic responses and telemetry. |
+| Account enumeration | Dummy verifier and timing/status/body equivalence. |
+| Session theft/fixation | Opaque server sessions, rotation, Secure/HttpOnly/SameSite, expiry and revocation. |
+| CSRF | Token plus trusted-origin checks for unsafe cookie requests. |
+| MFA bypass | Factor-change reauthentication, recovery controls and privileged-role gate. |
+| Account linking | Provider+subject uniqueness; no email-only linking. |
+| Role escalation | Identity adapter cannot assign RBAC; policy resolves from database. |
+| Centre crossover | Every selector/mutation/export validates centre ownership. |
+| Reset/invite replay | Hashed one-use tokens, expiry, atomic consumption and bounded attempts. |
+| Provider outage | Local auth remains available; adapters fail with safe typed outcome. |
+| Secret leakage | No raw password/token/credential in logs, URLs, cookies or broker payloads. |
+
+## Required Evidence
+
+Exhaustive decision-table tests, real cookie/browser flow, timing and abuse
+measurements, session invalidation, two-centre matrix, adapter contract tests,
+secret scan and independent QA.
