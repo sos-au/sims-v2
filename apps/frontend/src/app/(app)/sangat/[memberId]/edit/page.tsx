@@ -1,0 +1,330 @@
+'use client'
+
+/**
+ * Edit member — FULL PAGE form (per the design rule: edit forms are pages,
+ * not drawers). Mirrors the sevadar edit page. Loads current values, PATCHes
+ * the changed fields, returns to the member profile on save.
+ */
+import * as React from 'react'
+import Link from 'next/link'
+import { useParams, useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Icon } from '@/components/icon'
+import { useCentre } from '@/components/centre-context'
+import { SuburbInput } from '@/components/suburb-input'
+import {
+  useMember,
+  useUpdateMember,
+  useFamilies,
+  useAssignFamily,
+  type MemberUpdate,
+} from '@/lib/sangat-api'
+
+const inputStyle: React.CSSProperties = {
+  border: '1px solid var(--line-strong)',
+  borderRadius: 9,
+  padding: '9px 12px',
+  fontSize: 14,
+  color: 'var(--ink)',
+  background: 'var(--surface)',
+  outline: 'none',
+  width: '100%',
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="col" style={{ gap: 6 }}>
+      <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)' }}>{label}</span>
+      {children}
+    </label>
+  )
+}
+
+export default function EditMemberPage() {
+  const params = useParams<{ memberId: string }>()
+  const router = useRouter()
+  const { data: m, isLoading } = useMember(params.memberId)
+  const update = useUpdateMember(params.memberId)
+  const { centre, centreId } = useCentre()
+  const { data: families } = useFamilies({ centreId })
+  const assignFamily = useAssignFamily(params.memberId)
+  const [famChoice, setFamChoice] = React.useState('')
+
+  const [form, setForm] = React.useState<MemberUpdate>({})
+  const [ready, setReady] = React.useState(false)
+
+  // Seed the form once the member loads
+  React.useEffect(() => {
+    if (m && !ready) {
+      setForm({
+        first_name: m.first_name ?? '',
+        last_name: m.last_name ?? '',
+        title: m.title ?? '',
+        middle_name: m.middle_name ?? '',
+        gender: m.gender ?? 'U',
+        mobile: m.mobile ?? '',
+        alt_phone: m.alt_phone ?? '',
+        email: m.email ?? '',
+        suburb: m.suburb ?? '',
+        status: m.status,
+        contact_preference: m.contact_preference ?? 'UNSPECIFIED',
+        comments: m.comments ?? '',
+        birth_year: m.birth_year ?? null,
+        current_occupation: m.current_occupation ?? '',
+        on_waitlist: m.on_waitlist,
+      })
+      setReady(true)
+    }
+  }, [m, ready])
+
+  const set = <K extends keyof MemberUpdate>(k: K, v: MemberUpdate[K]) =>
+    setForm((f) => ({ ...f, [k]: v }))
+
+  const onSave = () => {
+    update.mutate(form, {
+      onSuccess: () => {
+        toast.success('Member updated')
+        router.push(`/sangat/${params.memberId}`)
+      },
+      onError: () => toast.error('Could not save changes'),
+    })
+  }
+
+  if (isLoading || !ready) {
+    return (
+      <div className="page fade-in">
+        <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
+          <span className="faint">Loading…</span>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="page fade-in">
+      <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
+        <Link className="btn btn-ghost btn-sm" href={`/sangat/${params.memberId}`}>
+          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to profile
+        </Link>
+      </div>
+
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">Edit member</div>
+          <h1 className="title">{[form.first_name, form.last_name].filter(Boolean).join(' ') || 'Member'}</h1>
+        </div>
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Personal details</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <Field label="Title">
+            <select style={inputStyle} value={form.title ?? ''} onChange={(e) => set('title', e.target.value || null)}>
+              <option value="">—</option>
+              <option value="Mr">Mr</option>
+              <option value="Mrs">Mrs</option>
+              <option value="Ms">Ms</option>
+              <option value="Dr">Dr</option>
+              <option value="Other">Other</option>
+            </select>
+          </Field>
+          <Field label="First name">
+            <input style={inputStyle} value={form.first_name ?? ''} onChange={(e) => set('first_name', e.target.value)} />
+          </Field>
+          <Field label="Middle name">
+            <input style={inputStyle} value={form.middle_name ?? ''} onChange={(e) => set('middle_name', e.target.value)} />
+          </Field>
+          <Field label="Last name">
+            <input style={inputStyle} value={form.last_name ?? ''} onChange={(e) => set('last_name', e.target.value)} />
+          </Field>
+          <Field label="Gender">
+            <select style={inputStyle} value={form.gender ?? 'U'} onChange={(e) => set('gender', e.target.value)}>
+              <option value="M">Male</option>
+              <option value="F">Female</option>
+              <option value="O">Other</option>
+              <option value="U">Unspecified</option>
+            </select>
+          </Field>
+          <Field label="Suburb">
+            <SuburbInput
+              value={form.suburb ?? ''}
+              onChange={(v) => set('suburb', v)}
+              state={centre?.state}
+              style={inputStyle}
+            />
+          </Field>
+          <Field label="Mobile">
+            <input style={inputStyle} value={form.mobile ?? ''} onChange={(e) => set('mobile', e.target.value)} />
+          </Field>
+          <Field label="Alternative phone">
+            <input style={inputStyle} value={form.alt_phone ?? ''} onChange={(e) => set('alt_phone', e.target.value)} />
+          </Field>
+          <Field label="Email">
+            <input style={inputStyle} value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />
+          </Field>
+        </div>
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Membership</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <Field label="Status">
+            <select style={inputStyle} value={form.status ?? 'ACTIVE'} onChange={(e) => set('status', e.target.value)}>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+              <option value="DECEASED">Deceased</option>
+              <option value="MOVED">Moved</option>
+            </select>
+          </Field>
+          <Field label="Contact preference">
+            <select
+              style={inputStyle}
+              value={form.contact_preference ?? 'UNSPECIFIED'}
+              onChange={(e) => set('contact_preference', e.target.value)}
+            >
+              <option value="UNSPECIFIED">Not specified</option>
+              <option value="YES">Yes</option>
+              <option value="NO">No</option>
+            </select>
+          </Field>
+          <Field label="Comments">
+            <textarea
+              style={{ ...inputStyle, minHeight: 78, resize: 'vertical' }}
+              value={form.comments ?? ''}
+              onChange={(e) => set('comments', e.target.value)}
+            />
+          </Field>
+        </div>
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Seva waitlist</h2>
+        <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
+          Place this member on the Satsang seva waitlist. Capture their year of birth and
+          current occupation so callers can prioritise during rotation.
+        </p>
+        <label className="row" style={{ gap: 10, alignItems: 'center', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={!!form.on_waitlist}
+            onChange={(e) => set('on_waitlist', e.target.checked)}
+            style={{ width: 16, height: 16, accentColor: 'var(--indigo-600)' }}
+          />
+          <span style={{ fontSize: 14, color: 'var(--ink)', fontWeight: 600 }}>
+            On the seva waitlist
+          </span>
+        </label>
+        {form.on_waitlist && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 16,
+              marginTop: 16,
+            }}
+          >
+            <Field label="Year of birth">
+              <input
+                type="number"
+                style={inputStyle}
+                value={form.birth_year ?? ''}
+                onChange={(e) => set('birth_year', e.target.value ? Number(e.target.value) : null)}
+                placeholder="e.g. 1985"
+              />
+            </Field>
+            <Field label="Current occupation">
+              <input
+                style={inputStyle}
+                value={form.current_occupation ?? ''}
+                onChange={(e) => set('current_occupation', e.target.value)}
+                placeholder="e.g. Engineer"
+              />
+            </Field>
+          </div>
+        )}
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Family</h2>
+        <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
+          Families are identified by their UUID. Assign this member to an existing family, or
+          create a new one.
+        </p>
+        <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
+          Current family:{' '}
+          {m?.family_id ? (
+            <code style={{ fontSize: 12, color: 'var(--ink)' }}>{m.family_id}</code>
+          ) : (
+            <span>None</span>
+          )}
+        </div>
+        <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select
+            style={{ ...inputStyle, width: 'auto', minWidth: 280, flex: 1 }}
+            value={famChoice}
+            onChange={(e) => setFamChoice(e.target.value)}
+          >
+            <option value="">Select an existing family…</option>
+            {families?.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.id.slice(0, 8)}… ·{' '}
+                {f.members
+                  .map((mm) => mm.first_name)
+                  .filter(Boolean)
+                  .join(', ') || f.suburb || 'empty'}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn"
+            disabled={!famChoice || assignFamily.isPending}
+            onClick={() =>
+              assignFamily.mutate(famChoice, {
+                onSuccess: () => {
+                  toast.success('Family assigned')
+                  setFamChoice('')
+                },
+                onError: () => toast.error('Could not assign family'),
+              })
+            }
+          >
+            Assign
+          </button>
+          <button
+            className="btn btn-ghost"
+            disabled={assignFamily.isPending}
+            onClick={() =>
+              assignFamily.mutate(null, {
+                onSuccess: () => toast.success('New family created'),
+                onError: () => toast.error('Could not create family'),
+              })
+            }
+          >
+            <Icon name="plus" /> New family
+          </button>
+        </div>
+      </div>
+
+      {/* sticky footer */}
+      <div
+        className="row"
+        style={{
+          justifyContent: 'flex-end',
+          gap: 10,
+          position: 'sticky',
+          bottom: 0,
+          background: 'var(--paper)',
+          padding: '14px 0',
+          borderTop: '1px solid var(--line)',
+        }}
+      >
+        <Link className="btn btn-ghost" href={`/sangat/${params.memberId}`}>
+          Cancel
+        </Link>
+        <button className="btn btn-primary" disabled={update.isPending} onClick={onSave}>
+          <Icon name="check" /> {update.isPending ? 'Saving…' : 'Save changes'}
+        </button>
+      </div>
+    </div>
+  )
+}

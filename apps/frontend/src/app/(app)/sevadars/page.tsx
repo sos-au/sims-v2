@@ -1,0 +1,297 @@
+'use client'
+
+/**
+ * Sevadars list — faithful port of screen-sevadars.jsx, wired to the live
+ * /sevadars API (centre-scoped, category filter + search). Whole row links to
+ * the full-page profile.
+ */
+import * as React from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { Icon } from '@/components/icon'
+import { Can } from '@/components/can'
+import { Avatar, Badge, GenderTag, fullName, isLeadRole, roleLabel } from '@/components/primitives'
+import { fileUrl } from '@/lib/api'
+import { useCentre } from '@/components/centre-context'
+import { Pagination } from '@/components/pagination'
+import { FilterSelect } from '@/components/filter-select'
+import { useSevaAreaGroups } from '@/lib/areas-api'
+import { useSevadars } from '@/lib/people-api'
+import type { Sevadar } from '@/lib/api-types'
+
+const CATEGORIES = ['All', 'Satsang', 'Property', 'Administration', 'Master Tour', 'Spiritual', 'National']
+const STATUSES = ['All', 'ACTIVE', 'INACTIVE', 'BLOCKED', 'PENDING']
+const STATUS_LABEL: Record<string, string> = {
+  All: 'All',
+  ACTIVE: 'Active',
+  INACTIVE: 'Inactive',
+  BLOCKED: 'Blocked',
+  PENDING: 'Pending',
+}
+const GENDER_OPTS = [
+  { value: 'M', label: 'Male' },
+  { value: 'F', label: 'Female' },
+  { value: 'O', label: 'Other' },
+  { value: 'U', label: 'Unspecified' },
+]
+const YES_NO_OPTS = [
+  { value: 'true', label: 'Yes' },
+  { value: 'false', label: 'No' },
+]
+const PAGE_SIZE = 50
+
+function fmtPhone(p?: string | null) {
+  if (!p) return ''
+  const d = p.replace(/\s/g, '')
+  if (/^04\d{8}$/.test(d)) return d.slice(0, 4) + ' ' + d.slice(4, 7) + ' ' + d.slice(7)
+  return p
+}
+
+function statusBadge(s: string) {
+  const label = STATUS_LABEL[s] ?? s
+  if (s === 'ACTIVE') return <Badge kind="gray" dot="var(--indigo)">{label}</Badge>
+  if (s === 'BLOCKED') return <Badge kind="gray" dot="var(--danger)">{label}</Badge>
+  return <Badge kind="gray" dot="var(--ink-faint)">{label}</Badge>
+}
+
+export default function SevadarsPage() {
+  const router = useRouter()
+  const { centre, centreId } = useCentre()
+  const [q, setQ] = React.useState('')
+  const [debounced, setDebounced] = React.useState('')
+  const [cat, setCat] = React.useState('All')
+  const [status, setStatus] = React.useState('All')
+  const [gender, setGender] = React.useState('')
+  const [initiated, setInitiated] = React.useState('')
+  const [verified, setVerified] = React.useState('')
+  const [sevaAreaId, setSevaAreaId] = React.useState('')
+  const [page, setPage] = React.useState(0)
+  const areaGroups = useSevaAreaGroups()
+
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebounced(q), 300)
+    return () => clearTimeout(t)
+  }, [q])
+
+  // Any filter/search change resets to the first page.
+  React.useEffect(
+    () => setPage(0),
+    [debounced, cat, status, gender, initiated, verified, sevaAreaId, centreId],
+  )
+
+  const { data, isLoading, isFetching } = useSevadars({
+    centreId,
+    category: cat,
+    search: debounced,
+    status,
+    gender: gender || undefined,
+    initiated: initiated === '' ? null : initiated === 'true',
+    verified: verified === '' ? null : verified === 'true',
+    sevaAreaId: sevaAreaId || undefined,
+    offset: page * PAGE_SIZE,
+    limit: PAGE_SIZE,
+  })
+  const items: Sevadar[] = data?.items ?? []
+  const total = data?.total ?? 0
+
+  return (
+    <div className="page page-wide fade-in">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">{centre?.name ?? '…'} Centre</div>
+          <h1 className="title">Sevadars</h1>
+          <p className="subtitle">
+            {data?.total ?? 0} sevadars on active records. Every sevadar is a member of the sangat
+            first.
+          </p>
+        </div>
+        <div className="row" style={{ gap: 10 }}>
+          <Can permission="sevadar.write">
+            <Link className="btn btn-primary" href="/sevadars/new">
+              <Icon name="plus" /> Add sevadar
+            </Link>
+          </Can>
+        </div>
+      </div>
+
+      {/* toolbar */}
+      <div
+        className="card card-pad"
+        style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}
+      >
+        <div className="searchbar" style={{ maxWidth: 320, flex: '1 1 240px' }}>
+          <Icon name="search" />
+          <input
+            placeholder="Search name or phone…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div className="seg">
+          {STATUSES.map((s) => (
+            <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>
+              {STATUS_LABEL[s]}
+            </button>
+          ))}
+        </div>
+        <div className="row" style={{ gap: 7, flexWrap: 'wrap' }}>
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCat(c)}
+              className={'chip' + (cat === c ? ' on' : '')}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <FilterSelect label="Gender" value={gender} onChange={setGender} options={GENDER_OPTS} />
+          <FilterSelect
+            label="Initiated"
+            value={initiated}
+            onChange={setInitiated}
+            options={YES_NO_OPTS}
+          />
+          <FilterSelect
+            label="Verified"
+            value={verified}
+            onChange={setVerified}
+            options={YES_NO_OPTS}
+          />
+          <label
+            className="row"
+            style={{ gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)', alignItems: 'center' }}
+          >
+            Seva area
+            <select
+              value={sevaAreaId}
+              onChange={(e) => setSevaAreaId(e.target.value)}
+              style={{
+                height: 34,
+                padding: '0 8px',
+                borderRadius: 8,
+                border: '1px solid var(--line)',
+                background: 'var(--surface)',
+                fontSize: 13,
+                color: 'var(--ink)',
+                maxWidth: 200,
+              }}
+            >
+              <option value="">All</option>
+              {areaGroups.map((g) => (
+                <optgroup key={g.category} label={g.category}>
+                  {g.areas.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </div>
+        <span className="muted grow" style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: 600 }}>
+          {total.toLocaleString()} results
+        </span>
+      </div>
+
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        isFetching={isFetching}
+        onPage={setPage}
+        style={{ marginBottom: 12 }}
+      />
+
+      {/* table */}
+      <div className="card" style={{ overflow: 'hidden' }}>
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th style={{ width: '24%' }}>Sevadar</th>
+              <th>Seva area</th>
+              <th>Status</th>
+              <th>Phone</th>
+              <th style={{ width: 40 }}></th>
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading && (
+              <tr>
+                <td colSpan={5} style={{ textAlign: 'center', padding: '32px', cursor: 'default' }}>
+                  <span className="faint">Loading sevadars…</span>
+                </td>
+              </tr>
+            )}
+            {!isLoading && items.length === 0 && (
+              <tr>
+                <td colSpan={5} style={{ textAlign: 'center', padding: '32px', cursor: 'default' }}>
+                  <span className="faint">No sevadars match these filters.</span>
+                </td>
+              </tr>
+            )}
+            {items.map((s) => {
+              const name = fullName(s.first_name, s.last_name)
+              return (
+                <tr key={s.id} onClick={() => router.push(`/sevadars/${s.id}`)}>
+                  <td>
+                    <div className="row" style={{ gap: 11 }}>
+                      <Avatar name={name} size={36} src={fileUrl(s.photo_url)} />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="row" style={{ gap: 7 }}>
+                          <span style={{ fontWeight: 700, color: 'var(--ink)' }}>{name}</span>
+                          <GenderTag g={s.gender} />
+                          {isLeadRole(s.role) && (
+                            <Badge kind="indigo">{roleLabel(s.role)}</Badge>
+                          )}
+                        </div>
+                        <div className="faint" style={{ fontSize: 12 }}>
+                          {s.id.slice(0, 8)}
+                          {s.legacy_sevadar_id != null && ` · #${s.legacy_sevadar_id}`}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600, color: 'var(--ink)' }}>
+                      {s.current_seva?.area ?? '—'}
+                    </div>
+                    <div className="faint" style={{ fontSize: 12 }}>
+                      {s.current_seva
+                        ? `${s.current_seva.category} · ${s.current_seva.sub_area ?? ''}`
+                        : 'No active seva'}
+                    </div>
+                  </td>
+                  <td>{statusBadge(s.status)}</td>
+                  <td>
+                    <span
+                      className="row"
+                      style={{ gap: 7, fontSize: 13, fontWeight: 600, color: 'var(--ink-soft)' }}
+                    >
+                      <Icon name="phone" style={{ width: 14, height: 14, color: 'var(--ink-faint)' }} />
+                      {fmtPhone(s.mobile) || '—'}
+                    </span>
+                  </td>
+                  <td>
+                    <Icon name="chevRight" style={{ width: 17, height: 17, color: 'var(--ink-faint)' }} />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        isFetching={isFetching}
+        onPage={setPage}
+        style={{ marginTop: 16 }}
+      />
+    </div>
+  )
+}
