@@ -27,7 +27,8 @@ docker compose up --build
 - Health check: <http://localhost:8000/health>
 
 SQLite data stays in the `sqlite_data` Docker volume. To use the optional MySQL
-profile:
+profile, set `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD` in an untracked root `.env`,
+then run:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.mysql.yml up --build
