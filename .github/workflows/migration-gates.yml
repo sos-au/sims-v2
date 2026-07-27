@@ -1,0 +1,42 @@
+name: Monorepo migration gates
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".gitignore"
+      - ".github/workflows/migration-gates.yml"
+      - "docs/**"
+      - "evidence/monorepo/**"
+      - "scripts/**"
+  pull_request:
+    paths:
+      - ".gitignore"
+      - ".github/workflows/migration-gates.yml"
+      - "docs/**"
+      - "evidence/monorepo/**"
+      - "scripts/**"
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate published docs
+        run: python scripts/validate_docs.py docs
+
+      - name: Validate migration manifest
+        run: python scripts/validate_migration_manifest.py evidence/monorepo/source-manifest.json --commit "$GITHUB_SHA"
+
+      - name: Validate Compose configuration
+        run: docker compose config --quiet

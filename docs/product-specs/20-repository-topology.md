@@ -1,10 +1,10 @@
 # Repository Topology and Contract Delivery
 
-Status: Review
+Status: Approved
 Owner: Lead developer
 Approvers: Architecture, Platform, QA, Security
 Last reviewed: 2026-07-27
-Approval evidence:
+Approval evidence: User explicitly approved Plan 06/11 implementation on 2026-07-28.
 Supersedes:
 Superseded by:
 Primary scope label: reliability
@@ -20,8 +20,7 @@ Backend, frontend, contracts, migrations, docs change atomic. Release from one v
 
 ## Authority
 
-- Decision 009 legacy Accepted. Ratification evidence needed before spec approval,
-  Plan 11 approval, repo-boundary change.
+- Decision 009 Accepted and ratified by explicit user approval on 2026-07-28.
 - Exec plans: `exec-plans/active/06-monorepo-migration-preflight.md` and
   `exec-plans/active/11-monorepo-cutover.md`.
 - Migration need explicit repo-boundary approval.

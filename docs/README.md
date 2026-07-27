@@ -8,7 +8,8 @@ Owner: Lead developer
 
 This directory = canonical planning + delivery docs for SIMS v2. Defines what build, why, how legacy parity measured, which v2 enhancements kept, what evidence needed before feature accepted.
 
-`critical-analysis/` = private working material. Excluded from doc restructure + remote publication. Canonical docs must not depend on it.
+Private analysis workspace = internal material. Excluded from publication. Canonical
+docs must not depend on it.
 
 ## Authority Order
 

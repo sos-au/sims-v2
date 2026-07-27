@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "status": "APPROVED",
+  "approved_at": "2026-07-28",
+  "candidate_sha": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190",
+  "target_repository": "git@github.com:sos-au/sims-v2.git",
+  "target_branch": "main",
+  "expected_remote_sha": "91fdaf89b431e2b3f005175566fb3b51d8f47e4f",
+  "handoff": "evidence/monorepo/plan-06-handoff.json",
+  "source_manifest": "evidence/monorepo/source-manifest.json",
+  "rollback": {
+    "source": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190",
+    "monorepo": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190",
+    "expected_remote_sha": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "status": "PASS",
+  "approved_at": "2026-07-28",
+  "candidate_sha": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190",
+  "source_manifest": "evidence/monorepo/source-manifest.json",
+  "verification": "evidence/monorepo/verification.md",
+  "checks": {
+    "history": "PASS",
+    "private_content_exclusion": "PASS",
+    "generated_database_exclusion": "PASS",
+    "git_integrity": "PASS",
+    "subtree_tree_equality": "PASS",
+    "compose_and_runtime": "PASS"
+  },
+  "notes": "Historical promotion candidate. Later repository-tooling commits are descendants and do not alter imported application trees."
+}

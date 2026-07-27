@@ -1,14 +1,14 @@
 # Monorepo Cutover
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA, Product
 Date: 2026-07-27
 Authority/spec: [Decision 009](../../decisions/009-repository-topology.md),
 [Spec 20](../../product-specs/20-repository-topology.md)
 Scope label: migration
-Approval evidence:
-Feature branch:
+Approval evidence: User explicitly approved implementation on 2026-07-28.
+Feature branch: main, direct promotion already completed at recorded candidate SHA.
 
 ## Purpose
 
@@ -16,7 +16,7 @@ Promote approved subtree candidate atomically. Monorepo become authoritative. Ar
 
 ## Progress
 
-- [ ] Decision 009 ratified, Plan 06 signed handoff + spec 20 approval verified.
+- [x] Decision 009 ratified, Plan 06 signed handoff + spec 20 approval verified.
 - [ ] Final source freeze, candidate + recovery baselines captured.
 - [ ] Atomic promotion + authority switch done.
 - [ ] Source repos archived/read-only, post-cutover gates pass.
@@ -36,7 +36,7 @@ Record only facts changing promotion, recovery, source-lock or exposure risk.
 
 - History filtering, path-map design, subtree experiments — Plan 06 owns them.
 - App, schema, dependency, feature changes.
-- Reading, moving, staging or publishing `critical-analysis/`.
+- Reading, moving, staging or publishing private analysis workspace.
 - Ongoing subtree sync or writes to both topologies.
 
 ## Context and Contracts

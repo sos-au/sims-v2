@@ -1,15 +1,15 @@
 # Monorepo Migration Preflight
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA
 Date: 2026-07-27
 Scope label: migration
-Approval evidence:
-Feature branch:
+Approval evidence: User explicitly approved implementation on 2026-07-28.
+Feature branch: main, direct promotion already completed at recorded candidate SHA.
 Authority: `decisions/009-repository-topology.md`,
 `product-specs/20-repository-topology.md`
-Phase: Prep only; no repo-boundary change authorised
+Phase: Implementation and post-cutover evidence
 
 ## Purpose
 
@@ -18,7 +18,8 @@ Prove history-preserving Git subtree migration, private-content exclusion, recov
 ## Progress
 
 - [x] Target topology + subtree direction documented.
-- [ ] Spec 20 approved; repo-boundary change explicitly authorised.
+- [x] Spec 20 approved; repo-boundary change explicitly authorised.
+- [x] User approved implementation on 2026-07-28.
 - [ ] Source/recovery manifests + restore rehearsal done.
 - [ ] Filtered-source/subtree dry-run + scans done.
 - [ ] Independent QA/rerun done.
@@ -50,7 +51,8 @@ Prove history-preserving Git subtree migration, private-content exclusion, recov
   no dependency on Plan 00 post-cutover packages.
 - `sims-backend`, `sims-frontend`, `sims-docs` stay separate Git repos.
 - Each repo hold uncommitted work that must stay intact.
-- `sims-docs/critical-analysis/` private internal reference. Excluded from published-tree migration. Never inspect, edit, stage or push in this plan.
+- Private analysis workspace is internal reference. Excluded from published-tree
+  migration. Never inspect, edit, stage or push in this plan.
 
 ## Ordered Packages
 
@@ -143,7 +145,7 @@ Prove history-preserving Git subtree migration, private-content exclusion, recov
 
 - Do not move or delete nested `.git` dirs.
 - Do not commit, push, reset or clean any source repo. Checkpoint commits allowed only in disposable staging clones, never pushed, always recorded in import manifest.
-- Do not stage `critical-analysis/`.
+- Do not stage private analysis workspace.
 - Do not copy production data, secrets, generated databases or uploads.
 
 ## Exit Criteria

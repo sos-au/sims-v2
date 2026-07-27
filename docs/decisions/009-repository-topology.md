@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Platform, QA
-Approval evidence: Legacy accepted baseline; ratification pending under 2026-07-27 gate
+Approval evidence: Legacy accepted baseline; user ratification recorded 2026-07-28.
 
 ## Decision Requested
 
@@ -50,7 +50,19 @@ git fetch --no-tags <published-docs-source> <approved-commit-sha>
 git subtree add --prefix=docs <approved-commit-sha>
 ```
 
-Run commands only in disposable staging after dirty-worktree recovery, path-map approval and source manifest capture. `sims-docs/critical-analysis/` never enters published docs subtree. Unsquashed subtree import keeps history, so docs use isolated published-only filtered source/ref before subtree command; source worktree never filtered or changed in place. Scan every imported commit/object for excluded paths, secrets and generated data before atomic promotion. Manifest records each original source/ref SHA, filtered source/ref SHA where applicable, filter recipe/version, old-to-new commit map and resulting subtree merge commit; no claim filtered history keeps original commit IDs. Approved integration ref not only retained provenance: required source branches and tags recorded as namespaced migration refs only when filtered and approved for publication; original source refs — especially docs refs with private material — stay manifest-only, outside published object database. Only collision-checked release tags recreated at monorepo root.
+Run commands only in disposable staging after dirty-worktree recovery, path-map
+approval and source manifest capture. Private analysis never enters published docs
+subtree. Unsquashed subtree import keeps history, so docs use isolated published-only
+filtered source/ref before subtree command; source worktree never filtered or changed
+in place. Scan every imported commit/object for excluded paths, secrets and generated
+data before atomic promotion. Manifest records each original source/ref SHA, filtered
+source/ref SHA where applicable, filter recipe/version, old-to-new commit map and
+resulting subtree merge commit; no claim filtered history keeps original commit IDs.
+Approved integration ref not only retained provenance: required source branches and
+tags recorded as namespaced migration refs only when filtered and approved for
+publication; original source refs, especially docs refs with private material, stay
+manifest-only, outside published object database. Only collision-checked release tags
+recreated at monorepo root.
 
 Fetch uses `--no-tags`, exact immutable SHAs, isolated object store. One-argument subtree form consumes verified commit already local; no source tag auto-imported into target before tag review.
 
