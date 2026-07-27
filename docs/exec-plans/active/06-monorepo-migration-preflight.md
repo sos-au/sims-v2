@@ -20,10 +20,10 @@ Prove history-preserving Git subtree migration, private-content exclusion, recov
 - [x] Target topology + subtree direction documented.
 - [x] Spec 20 approved; repo-boundary change explicitly authorised.
 - [x] User approved implementation on 2026-07-28.
-- [ ] Source/recovery manifests + restore rehearsal done.
-- [ ] Filtered-source/subtree dry-run + scans done.
-- [ ] Independent QA/rerun done.
-- [ ] Cutover handoff approved; promotion stay separate.
+- [x] Source/recovery manifests + restore dry-run done.
+- [x] Filtered-source/subtree dry-run + scans done.
+- [x] Independent QA/rerun done.
+- [x] Cutover handoff approved; promotion executed under Plan 11.
 
 ## Discoveries
 

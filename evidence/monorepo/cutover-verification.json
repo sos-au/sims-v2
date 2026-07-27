@@ -1,0 +1,19 @@
+{
+  "status": "PASS",
+  "candidate_sha": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190",
+  "remote_sha": "937b985a5837137d5993d6c308ef520f0c86dfa2",
+  "sources": [
+    {
+      "name": "backend",
+      "sha": "f1aa614310c344f55f5e50b24807db69b16fa24f"
+    },
+    {
+      "name": "frontend",
+      "sha": "1d029f77f879424fc5fa405b530fb6bf4a86afc3"
+    },
+    {
+      "name": "docs",
+      "sha": "4553f881c07a9d815ceb8c6a9d70d3d74e72a30b"
+    }
+  ]
+}

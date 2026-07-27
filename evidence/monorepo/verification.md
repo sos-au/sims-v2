@@ -1,8 +1,9 @@
 # Monorepo Cutover Verification
 
 Date: 2026-07-28
-Verified candidate base: `a0bb4fe`
-Disposition: Repository migration PASS; application release readiness not claimed.
+Verified candidate base: `c3b63fc`; final target: `937b985`
+Disposition: Repository migration PASS; source archive pending owner/admin action;
+application release readiness not claimed.
 
 ## Provenance and Exclusions
 

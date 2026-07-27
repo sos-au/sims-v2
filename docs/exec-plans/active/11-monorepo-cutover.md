@@ -18,13 +18,16 @@ Promote approved subtree candidate atomically. Monorepo become authoritative. Ar
 
 - [x] Decision 009 ratified, Plan 06 signed handoff + spec 20 approval verified.
 - [ ] Final source freeze, candidate + recovery baselines captured.
-- [ ] Atomic promotion + authority switch done.
+- [x] Atomic promotion + authority switch done at candidate base `c3b63fc`.
 - [ ] Source repos archived/read-only, post-cutover gates pass.
 - [ ] Independent QA, abort/restore rerun, handoff done.
 
 ## Discoveries
 
 Record only facts changing promotion, recovery, source-lock or exposure risk.
+
+- GitHub account has push access but no admin access on source repositories; archive
+  requests return HTTP 404 and require owner/admin action.
 
 ## Decision Log
 
