@@ -32,7 +32,13 @@ def _get_jwks() -> dict[str, Any]:
     if _jwks_cache and (now - _jwks_fetched_at) < _JWKS_TTL_SECONDS:
         return _jwks_cache
 
-    response = httpx.get(settings.CLERK_JWKS_URL, timeout=10)
+    # Backend API JWKS (api.clerk.com / api.clerk.dev) requires the secret key.
+    # Frontend API JWKS (.../.well-known/jwks.json) is public and needs none.
+    headers: dict[str, str] = {"Accept": "application/json"}
+    if settings.CLERK_SECRET_KEY:
+        headers["Authorization"] = f"Bearer {settings.CLERK_SECRET_KEY}"
+
+    response = httpx.get(settings.CLERK_JWKS_URL, headers=headers, timeout=10)
     response.raise_for_status()
     _jwks_cache = response.json()
     _jwks_fetched_at = now

@@ -81,8 +81,8 @@ Environment variables (see `.env.example`):
 | Variable | Purpose |
 |---|---|
 | `DB_URL` | SQLAlchemy URL, e.g. `sqlite:///./.local/sims.db` outside Docker. Compose overrides this to `sqlite:////app/.local/sims.db`. |
-| `CLERK_SECRET_KEY` | Clerk backend API key |
-| `CLERK_JWKS_URL` | Clerk JWKS endpoint used to verify session JWTs |
+| `CLERK_SECRET_KEY` | Clerk backend API key (required when `CLERK_JWKS_URL` is the Backend API) |
+| `CLERK_JWKS_URL` | JWKS endpoint for session JWT verification. Use Frontend API `…/.well-known/jwks.json` (public) or `https://api.clerk.com/v1/jwks` (needs secret) |
 | `APP_ENV` | `development` or `production` (gates the dev-auth bypass) |
 | `SECRET_KEY` | App secret for signing |
 | `ALLOWED_ORIGINS` | CORS allow-list for the frontend |
@@ -150,10 +150,26 @@ curl -H "X-Dev-User: 1" "http://localhost:8000/api/v1/members?centre_id=<id>&lim
 
 This bypass is inert in production.
 
+### First Clerk user (local)
+
+A valid Clerk JWT alone is not enough: SIMS still needs a row in `user` for that
+`clerk_user_id`. Without one, `/users/me` returns **401**
+(`User not found. Please complete registration.`).
+
+For local frontend + Clerk, set in `.env`:
+
+```bash
+AUTO_PROVISION_ADMIN=true
+```
+
+Then restart the app. The first authenticated request creates the user and
+grants `NATIONAL_ADMIN`. Turn this off once you have a real admin, and prefer
+the Clerk `user.*` webhook → `POST /api/v1/users/sync` in shared environments.
+
 ### Granting admin
 
 Set `BOOTSTRAP_ADMIN_EMAILS` (comma-separated) to auto-grant the Admin role to
-those emails when they first sign in, or use the CLI:
+those emails when they first sign in (via `/users/sync`), or use the CLI:
 
 ```bash
 docker compose exec app python scripts/grant_admin.py <email>
@@ -209,10 +225,6 @@ container (they use the app's engine):
 
 | Script | Purpose |
 |---|---|
-| `seed_reference_data.py` | Apply `scripts/sql/seed_reference_data.sql` (centres, event types, seva areas, …) |
-| `seed_test_data.py` | Apply `scripts/sql/seed_test_data.sql` (members, sevadars, events, families, …) |
-| `clean_test_data.py` | Apply `scripts/sql/clean_test_data.sql` — remove test data; keep reference catalogs |
-| `clean_reference_data.py` | Apply `scripts/sql/clean_reference_data.sql` — remove reference + test data (RBAC untouched) |
 | `migrate_legacy.py` | Import core data from the legacy Django/SQLite DB |
 | `migrate_availability.py` | Backfill sevadar weekday availability |
 | `migrate_skills_certs.py` | Backfill skills + certificates |
@@ -221,18 +233,27 @@ container (they use the app's engine):
 | `seed_demo_cycle.py` | Seed a demo rotation cycle (dev only) |
 | `grant_admin.py` | Grant the Admin role to a user by email |
 
-Populate the Docker test DB from the static SQL seeds (no legacy DB required):
+### Test DB seeds (`scripts/test/`)
+
+Static SQL seeds for a local/dev database (no legacy DB required):
+
+| Script | Purpose |
+|---|---|
+| `test/seed_reference.py` | Apply `scripts/test/sql/seed_reference.sql` (centres, event types, seva areas, …) |
+| `test/seed_data.py` | Apply `scripts/test/sql/seed_data.sql` (members, sevadars, events, families, …) |
+| `test/clean_data.py` | Apply `scripts/test/sql/clean_data.sql` — remove test data; keep reference catalogs |
+| `test/clean_reference.py` | Apply `scripts/test/sql/clean_reference.sql` — remove reference + test data (RBAC untouched) |
 
 ```bash
-docker compose exec -T app python scripts/seed_reference_data.py
-docker compose exec -T app python scripts/seed_test_data.py
+docker compose exec -T app python scripts/test/seed_reference.py
+docker compose exec -T app python scripts/test/seed_data.py
 ```
 
 Or apply the SQL files directly with the sqlite CLI:
 
 ```bash
-docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/sql/seed_reference_data.sql
-docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/sql/seed_test_data.sql
+docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/test/sql/seed_reference.sql
+docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/test/sql/seed_data.sql
 ```
 
 ```bash

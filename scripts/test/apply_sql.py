@@ -1,7 +1,7 @@
 """Apply a static SQL seed/clean script against DB_URL.
 
-Used by the thin wrappers in this directory. SQL files live in ``scripts/sql/``
-and do not depend on ``db.sqlite3.local``.
+Used by the thin wrappers in ``scripts/test/``. SQL files live in
+``scripts/test/sql/`` and do not depend on ``db.sqlite3.local``.
 """
 
 from __future__ import annotations
