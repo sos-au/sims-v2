@@ -21,7 +21,7 @@ SIMS authorization has three data tables (all pre-existing, seeded in Phase 2):
 | `user_centre_role` | A user's role **assignment**, optionally scoped to a `centre_id`, optionally time-boxed via `expires_at`, with `granted_by`. |
 
 The single source of truth for roles, permissions and the matrix is
-[`app/models/role_enum.py`](https://github.com/sos-au/sims-backend/blob/main/app/models/role_enum.py).
+[`apps/backend/app/models/role_enum.py`](../../apps/backend/app/models/role_enum.py).
 The seed migration (`0007_seed_roles_permissions`) and the test harness both
 build their rows from it via `seed_rbac()`, so they can never drift.
 
@@ -99,7 +99,7 @@ ignored.
 ### Backend — two layers
 
 1. **Permission gate.** Every route declares its permission via a FastAPI
-   dependency in [`app/api/deps.py`](https://github.com/sos-au/sims-backend/blob/main/app/api/deps.py):
+   dependency in [`apps/backend/app/api/deps.py`](../../apps/backend/app/api/deps.py):
 
    ```python
    @router.get("", dependencies=[Depends(require_permission("member.read"))])

@@ -6,7 +6,7 @@ seva **rotation** at RSSB Australia centres. It is the modern replacement for th
 legacy Django SIMS, built around a clean relational schema and a role-based
 permission model.
 
-The companion web client lives in **[`sims-frontend`](https://github.com/sos-au/sims-frontend)** (Next.js).
+The companion web client lives in **[`apps/frontend`](../frontend)** (Next.js).
 
 ---
 
