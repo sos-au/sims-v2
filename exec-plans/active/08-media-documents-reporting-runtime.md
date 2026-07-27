@@ -1,0 +1,136 @@
+# Protected Media, Documents and Reports
+
+Status: Draft
+Owner: Lead developer
+Approvers: Product, Security, Privacy, Operations, QA
+Date: 2026-07-27
+Authority/spec: [Spec 05](../../product-specs/05-documents-certificates-id-cards.md),
+[Spec 10](../../product-specs/10-reports-exports.md),
+[Spec 18](../../product-specs/18-photo-capture.md),
+[Decision 010](../../decisions/010-photo-capture-and-normalisation.md),
+[Decision 011](../../decisions/011-media-storage-and-headshot-contract.md),
+[Decision 013](../../decisions/013-utc-time-and-server-pdf-provenance.md),
+[Decision 021](../../decisions/021-id-card-batch-and-distribution-lifecycle.md)
+Scope label: parity/security
+Approval evidence:
+Feature branch:
+
+## Purpose
+
+One protected-artefact pipeline: headshots, documents, ID-card batches, generated PDF/report output. Deterministic provenance, centre scope.
+
+## Progress
+
+- [ ] Decisions 010/011/013/021 accepted or ratified; specs 05/10/18 approved.
+- [ ] Plans 01/15/10 handoffs + red baselines captured.
+- [ ] Packages 1-3 done, migration/browser evidence.
+- [ ] Independent QA, rerun, handoff done.
+
+## Discoveries
+
+- Document/file routes exist. Card batch + canonical headshot contracts do not.
+- Plan 15 owns identifier aliases/QR credentials. Plan 10 owns audit writer/journal.
+- Decision 010 legacy Accepted — needs ratification.
+
+## Decision Log
+
+| Date | Decision | Reason | Consequence |
+|---|---|---|---|
+| 2026-07-27 | Remove alerts, auth/SSO, LAN HTTPS, release work. | Other plans own those. | Plan 08 touch protected artefact pipeline only. |
+| 2026-07-27 | Plan 08 owns card/media domain tables. | Kill migration overlap with Plans 15/12. | Other plans consume this handoff. |
+
+## Non-goals
+
+- Identifier alias/QR credentials (Plan 15), temporary-card credentials (Plan 07).
+- Auth/MFA/SSO (Plan 01), audit writer/journal (Plan 10).
+- Notifications/alerts (deferred spec 14), LAN/runtime packaging (Plans 09/14).
+- Biometric recognition, public file URLs, provider-specific storage logic in routes.
+
+## Context and Contracts
+
+- Consume Plan 01 authenticated principal/site context, Plan 15 alias/QR resolver,
+  Plan 10 append-only audit interface. Do not redefine their tables/services.
+- Plan 08 owns `media_asset`, document-version, card-batch/item/output, generated-
+  artefact models/migrations. Plan 12 adds cross-cutting integrity constraints only
+  after this schema handoff.
+- Every route: Pydantic request/response models, centre policy, bounded sizes.
+- Canonical master/derivatives, immutable generated output, checksums, UTC
+  provenance = server authority. Frontend state derived only.
+
+## Ordered Packages
+
+### Package 1: Headshots and Storage
+
+Prerequisite: Decisions 010/011, spec 18, Plan 01 context. Allowed current paths:
+`apps/backend/app/models/file.py`, `app/services/files.py`, `app/api/routes/files.py`,
+`scripts/import_sevadar_photos.py`, `apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx`;
+new `app/models/media_asset.py`, `app/services/headshots.py`,
+`src/components/sevadars/headshot-editor.tsx` + matching tests/migration. No-touch:
+auth, identifier/QR, audit-writer code. First red:
+`uv run --env-file .env.test pytest app/tests/test_headshot_contract.py -q` fails
+orientation/crop/EXIF/access/orphan cases. Handoff: migration revision, canonical/
+derivative hashes, mobile browser evidence, cleanup report.
+
+### Package 2: Documents and ID-Card Batches
+
+Prerequisite: Package 1 storage contract, Plan 15 alias/QR handoff. Allowed current
+paths: `app/models/sevadar_document.py`, `app/api/routes/sevadar_documents.py`,
+read-only inventory `app/alembic/versions/0025_sevadar_documents.py` and
+`app/alembic/versions/0026_document_type_perm.py`,
+`apps/frontend/src/lib/sevadar-documents-api.ts`; new `app/models/id_card.py`,
+`app/services/id_cards.py`, `app/api/routes/id_cards.py`, card UI/tests, new
+forward migration only. Never rewrite existing revisions.
+No-touch: QR credential/token-history and audit journal tables. First red:
+`uv run --env-file .env.test pytest app/tests/test_document_versions.py
+app/tests/test_id_card_batches.py -q` fails version, 500-item cap, replay, partial-
+print, cross-centre cases. Handoff: schema/API/client diff, immutable output/
+manifest hashes, print/rollback evidence.
+
+### Package 3: PDF Provenance and Reports
+
+Prerequisite: Packages 1/2, accepted Decision 013. Allowed:
+`apps/frontend/src/app/(app)/reports/page.tsx`; new `app/services/reporting.py`,
+`app/api/routes/reports.py`, renderer/font assets, tests. No alerts/delivery jobs.
+First red: `uv run --env-file .env.test pytest app/tests/test_report_provenance.py -q`
+fails UTC/DST, scope, Unicode, reproducibility, formula-injection cases. Handoff:
+renderer/font versions, data/template hashes, output checksums, browser/export evidence.
+
+## Concrete Steps
+
+1. Approve authorities; create feature branch; capture each first-red command.
+2. Set plan `Active`; one package/PR at a time, declared paths only.
+3. Run package migration, API/client, browser gates before next package.
+4. Give Plan 12 exact domain-table/revision handoff for integrity sweep.
+5. Independent QA on immutable target SHA + artefact digests; fix, rerun full suite.
+
+## Validation
+
+- Test DB guard: `uv run --env-file .env.test python -m app.cli verify-test-database`;
+  expect disposable SQLite path, never development `db.sqlite3`.
+- Backend: `uv run --env-file .env.test alembic upgrade head`, package tests above,
+  `uv run --env-file .env.test pytest`, `uv run ruff check .`, `uv run mypy app`;
+  zero failures/warnings/unexpected skips.
+- Frontend: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`;
+  generated API types clean.
+- Runtime: root `docker compose config`, `docker compose build`; mobile headshot,
+  protected document, 500-card batch, PDF/report flows, two-centre fixtures.
+- Independent QA binds target SHA, migration head, generated artefact digests.
+
+## Recovery
+
+Stop at package boundary. Before target migration: create/hash target backup; restore-
+rehearse on disposable clone, record start/end revisions. On count/hash/FK
+mismatch: freeze target writes, restore target backup,
+run previous revision smoke, reconcile generated files by manifest. Never delete
+source media/card history. Never patch generated output. Revoke exposed file links,
+quarantine orphaned files under incident policy.
+
+## Artefacts and Interfaces
+
+Migration/API/client diffs, media/card/report manifests, renderer/font matrix,
+checksums, browser/print evidence, orphan report, restore rehearsal, QA report.
+
+## Final Evidence
+
+Approved authorities, exact paths/commands/results, migrations and counts, artefact
+digests, runtime/browser evidence, QA disposition, skipped checks, residual risk.

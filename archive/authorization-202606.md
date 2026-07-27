@@ -234,5 +234,5 @@ resolver (expiry, scope, national, missing user, the VIEWER@NULL default),
 route-level deny/allow per group, per-row centre isolation, and the webhook +
 role-assignment flows.
 
-See also [`authorization-smoke-checklist.md`](authorization-smoke-checklist.md)
+See also [`authorization-smoke-checklist-202606.md`](authorization-smoke-checklist-202606.md)
 for the manual per-role verification procedure.
