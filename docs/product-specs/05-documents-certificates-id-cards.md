@@ -28,6 +28,8 @@ access.
 ## Scope
 
 - Document type catalogue with allowed MIME types, size, page and expiry rules.
+- Centre-level certificate/document requirement configuration: required/optional,
+  expiry, review, waiver and event/check-in applicability rules without code change.
 - Member, family and sevadar document relationships.
 - Certificate scans and metadata.
 - ID-card register: number, issue date, expiry, status, distribution and handover.
@@ -74,6 +76,8 @@ access.
 - ID-card numbers and QR tokens are unique, revocable and auditable.
 - Retired cards cannot check in.
 - Storage backend is replaceable without changing API or domain services.
+- Requirement rules are centre-scoped, versioned and parameterised. A centre's local
+  checklist never becomes global behaviour by default.
 - Orphan reconciliation is safe to dry-run, bounded and auditable.
 - Printer exports use an allowlisted field contract; templates cannot issue
   arbitrary database queries or bypass field-level visibility.
@@ -106,12 +110,17 @@ access.
 - Headshot placement uses approved fixed-ratio image variants, never operator-
   selected arbitrary dimensions.
 - Supports non-Latin names and centre-specific templates.
+- Centre-specific requirement checklists show rule source, effective date, missing/
+  expired/waived state and next action.
 - Preview identifies missing fields, invalid dates, missing headshots and rows
   excluded by policy before export.
 
 ## Acceptance
 
 - [ ] v1 document, certificate and card outcomes have signed-off parity tests.
+- [ ] Centre-level requirement configuration supports required/optional documents,
+  expiry windows, review states, waivers and check-in applicability without hard-
+  coded centre logic.
 - [ ] Upload rejects invalid type, size, page count and content.
 - [ ] Storage key uses entity UUID, document type and server-generated file UUID;
   manual filenames cannot affect addressing.

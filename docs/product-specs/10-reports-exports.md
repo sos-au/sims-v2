@@ -6,22 +6,26 @@ Target phase: v1 parity
 
 ## Outcome
 
-Operators can answer v1 operational questions and export exactly the authorised
-data they need without relying on raw SQL, hard-coded dashboard fixtures or
-unbounded memory loads.
+Operators can answer every v1 operational question required for legacy retirement
+and export exactly the authorised data they need without relying on raw SQL,
+hard-coded dashboard fixtures or unbounded memory loads. Enhancements continue after
+parity.
 
 ## Implementation Status
 
 - Implemented today: limited attendance/Sangat exports and partial dashboard
   reads.
-- Specified but not implemented: complete reports, allocation/demand reporting,
-  server-generated PDF records and criteria-driven alerts.
+- Specified but not implemented: complete v1 report/export catalogue,
+  allocation/demand reporting, server-generated PDF records and criteria-driven
+  alerts.
 - Known gap: placeholder/static dashboard values must not be treated as
   authoritative operational data.
 
 ## Scope
 
 - Attendance register and trends.
+- Complete v1 report/export catalogue before retirement, with golden fixtures for
+  each required output.
 - Seva/assignment report with dynamic certificate columns.
 - Today's count and event/area summaries.
 - Allocation/demand report.
@@ -62,7 +66,8 @@ unbounded memory loads.
 
 ## Acceptance
 
-- [ ] v1 reports are reproduced against reconciled fixtures.
+- [ ] Complete v1 report/export catalogue is reviewed and every required output is
+  reproduced against reconciled fixtures before legacy retirement.
 - [ ] Every export is centre-scoped and permission-tested.
 - [ ] Large outputs stream or fail with a documented limit.
 - [ ] Dashboard contains no unsupported static operational values.
