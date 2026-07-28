@@ -8,6 +8,8 @@
  * through to the normal shell.
  */
 import * as React from "react";
+import { useRouter } from "next/navigation";
+import { setCsrfToken } from "@/lib/api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 function CenteredCard({ children }: { children: React.ReactNode }) {
@@ -39,7 +41,17 @@ function CenteredCard({ children }: { children: React.ReactNode }) {
 }
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isLoading, hasNoAccess, fullName } = useCurrentUser();
+  const router = useRouter();
+  const { isLoading, isError, hasNoAccess, fullName } = useCurrentUser();
+
+  React.useEffect(() => {
+    if (!isError) return;
+    setCsrfToken(null);
+    const next = `${window.location.pathname}${window.location.search}`;
+    const params = new URLSearchParams();
+    if (next !== "/") params.set("redirect_url", next);
+    router.replace(`/sign-in${params.size ? `?${params}` : ""}`);
+  }, [isError, router]);
 
   if (isLoading) {
     return (
@@ -47,6 +59,17 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <div style={{ fontWeight: 700, fontSize: 18 }}>SIMS</div>
         <div style={{ marginTop: 8, color: "oklch(0.55 0.02 274)" }}>
           Loading your workspace…
+        </div>
+      </CenteredCard>
+    );
+  }
+
+  if (isError) {
+    return (
+      <CenteredCard>
+        <div style={{ fontWeight: 700, fontSize: 18 }}>SIMS</div>
+        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 274)" }}>
+          Session expired. Redirecting to sign in...
         </div>
       </CenteredCard>
     );
