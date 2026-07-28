@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import pytest
 from sqlmodel import Session, select
 
 from app.models.role_enum import ALL_PERMISSIONS, ROLE_PERMISSIONS, Role
@@ -16,6 +17,7 @@ from app.services.auth import (
 
 CENTRE_X = "centre-x"
 CENTRE_Y = "centre-y"
+pytestmark = pytest.mark.unit
 
 
 def _make_user(session: Session, email: str = "u@sims.org.au") -> User:

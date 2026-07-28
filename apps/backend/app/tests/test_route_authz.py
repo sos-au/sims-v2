@@ -8,6 +8,7 @@ read path is SQLite-safe with empty data.
 
 from __future__ import annotations
 
+import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
@@ -16,6 +17,7 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
 API = "/api/v1"
+pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
 # Representative protected GET per router group → all require *some* permission.
 GROUP_ENDPOINTS = [
