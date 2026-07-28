@@ -46,4 +46,13 @@ Filename prefixes = stable plan IDs, not order.
 | 12 | Packaging/release foundation | [14](active/14-desktop-packaging-release.md) |
 | 13 | Tour EOI/allocation | [13](active/13-tour-eoi-and-event-allocation.md) |
 
+## Future Enhancements
+
+These plans are non-blocking for v1 parity/release unless Product later promotes
+them into the required sequence.
+
+| Outcome | Plan |
+|---|---|
+| Optional mobile wallet ID-card channel | [19](active/19-mobile-wallet-id-cards.md) |
+
 Spec-to-plan coverage and decision authority live in [`product-specs/README.md`](../product-specs/README.md). `None` = deliberately deferred; every non-deferred spec needs at least one owning plan before approval.
