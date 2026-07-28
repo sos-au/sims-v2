@@ -1,6 +1,6 @@
 # Identity Security Hardening
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Architecture, QA
 Date: 2026-07-28
@@ -9,7 +9,7 @@ Authority/spec: [Spec 01](../../product-specs/01-identity-access.md),
 [Decision 014](../../decisions/014-local-offline-and-sso-boundaries.md),
 [Threat model](../../threat-models/identity-access.md)
 Scope label: security
-Approval evidence:
+Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge readiness deferred from initial release.
 Feature branch:
 
 ## Purpose
@@ -20,23 +20,23 @@ real browser QA evidence.
 
 ## Progress
 
-- [ ] Product/Security confirm admin-mediated recovery and no invitation flow for
+- [x] Product/Security confirm admin-mediated recovery and no invitation flow for
   first local release.
 - [ ] TOTP red tests and data model accepted.
 - [ ] Durable throttling red tests accepted.
 - [ ] Privileged-role/session reauthorisation and audit tests accepted.
-- [ ] Username namespace and centre-admin recovery convention accepted before
-  provisioning starts.
+- [x] Common-hosted username namespace and centre-database merge readiness deferred
+  from initial release.
 - [ ] Browser/e2e auth evidence captured before production release.
 
 ## Risks
 
 - `user.id` is the immutable opaque UUID primary key. `username` is a human login
-  alias, not an identity key, but it is globally unique in the current local-auth
-  schema. Separate centre databases can therefore collide on aliases such as
-  `admin` when merged later. Before provisioning, agree either a centre-prefixed
-  convention such as `<centre-code>.admin`/`<centre-code>.<person>` or add an
-  explicit login-alias namespace model with merge reconciliation.
+  alias, not an identity key. Separate centre databases can collide on aliases such
+  as `admin` only if a future common hosted instance imports multiple local centre
+  databases. That merge may be years away and is not certain, so username namespace
+  modelling is deferred from initial local release. A later hosted/merge plan must
+  handle alias collision reports and audited renames before consolidation.
 - Email is optional contact data, so admin-mediated recovery is the release path.
   Each centre needs at least two reset-capable administrators or an approved
   break-glass process; otherwise one forgotten admin password can become a site
@@ -64,11 +64,10 @@ real browser QA evidence.
 - Recovery for first local release is admin-mediated: an authorised admin resets or
   creates credentials. Stubbed reset-confirm/invitation endpoints are not release
   contract until Product approves self-service recovery or invite onboarding.
-- Login lookup must resolve exactly one active principal. If username remains
-  global, reject provisioning collisions and document naming rules before users
-  memorise handles. If local centre databases may be consolidated, preserve each
-  user's UUID and treat username as a mutable alias that can be namespaced during
-  merge.
+- Login lookup must resolve exactly one active principal in the current database.
+  Future common-hosted consolidation must preserve each user's UUID and treat
+  username as a mutable alias that can be namespaced during merge without changing
+  role assignments or audit subject references.
 
 ## Ordered Packages
 
@@ -99,15 +98,14 @@ package with expiry, one-time use, audit, throttling and no user enumeration.
 Acceptance must include at least two reset-capable admins per centre or an
 approved break-glass path with audit and bounded expiry.
 
-### Package 4: Username Namespace and Merge Readiness
+### Package 4: Deferred Username Namespace and Merge Readiness
 
-Confirm login-handle policy before provisioning starts. If global usernames stay,
-document and test a centre-prefixed convention. If future centre-database merges
-are likely, add a `login_alias`/namespace model or migration rule so aliases can
-be renamed without changing immutable `user.id`, role assignments or audit
-subject references. Red tests first: duplicate alias rejected in one namespace,
-same short alias allowed only across approved namespaces, and merge reconciliation
-reports alias collisions before import.
+No immediate release implementation. Before any common hosted instance or centre-
+database merge, add a `login_alias`/namespace model or migration rule so aliases can
+be renamed without changing immutable `user.id`, role assignments or audit subject
+references. Red tests first for that later plan: duplicate alias rejected in one
+namespace, same short alias allowed only across approved namespaces, and merge
+reconciliation reports alias collisions before import.
 
 ### Package 5: Browser and End-to-End Evidence
 
@@ -138,9 +136,9 @@ login as the only active authority. Never run two independent authorities.
 
 ## Artefacts and Interfaces
 
-MFA factor model/migration, throttle table/migration, username namespace policy,
-privileged action matrix, security-event records, recovery/provisioning decision,
-browser/e2e report.
+MFA factor model/migration, throttle table/migration, privileged action matrix,
+security-event records, recovery/provisioning decision, deferred username merge-risk
+record, browser/e2e report.
 
 ## Final Evidence
 

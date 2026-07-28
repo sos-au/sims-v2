@@ -1,6 +1,6 @@
 # Operational Demo Fixtures
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Product, Platform, Security, Privacy, QA
 Date: 2026-07-28
@@ -9,7 +9,7 @@ Authority/spec: [Spec 15](../../product-specs/15-development-fixtures-and-refere
 [Decision 004](../../decisions/004-development-fixture-data.md),
 [Plan 14](14-desktop-packaging-release.md)
 Scope label: reliability/security
-Approval evidence:
+Approval evidence: User approved Plan 17 on 2026-07-29; satellite-centre fixture coverage required for main-centre-managed satellites.
 Feature branch:
 
 ## Purpose
@@ -20,7 +20,8 @@ screens without copying SQLite files or using production data.
 
 ## Progress
 
-- [ ] Product/QA approve minimum workflow coverage and sample labels.
+- [x] Product/QA approve minimum workflow coverage and sample labels, including
+  satellite-centre sample records.
 - [ ] Security/Privacy approve synthetic contact rules and no-source-data checks.
 - [ ] Backend fixture schema, seed code and idempotence tests complete.
 - [ ] Generated SQLite QA artefact contains operational rows from reviewed JSON.
@@ -47,6 +48,11 @@ screens without copying SQLite files or using production data.
 - Synthetic contacts use `.invalid` email domains and reserved/test phone sinks.
   Outbound email, SMS and webhooks stay disabled.
 - Production startup and seed commands keep rejecting the durable demo marker.
+- Larger centres may maintain data for smaller satellite centres in the main centre's
+  SIMS database rather than running a separate SIMS instance. Demo fixtures must
+  include this shape: Hobart and Launceston under Melbourne, and Darwin under Sydney,
+  with satellite sangat, phone-tree, sevadar and regular satsang attendance coverage
+  only where the relevant schema/provenance gates are ready.
 
 ## Ordered Packages
 
@@ -54,14 +60,19 @@ screens without copying SQLite files or using production data.
 
 Define reviewed fixture files and expected row counts. Minimum release dataset:
 
-- 4-6 members split across MEL/SYD.
+- 6-10 members split across MEL/SYD plus satellite samples for HBA/LST under MEL and
+  DRW under SYD. Satellite records remain maintained in the parent centre database,
+  not separate generated databases.
 - 2 families with linked members.
 - 3-4 sevadars with centre, role/status and availability coverage.
+- At least 1 satellite sevadar and 1 satellite family/phone-tree sample where the
+  current schema supports it.
 - Active seva assignments covering at least two seva areas.
 - 2-3 waitlist entries, including assigned caller and contact-attempt history if
   the current schema supports it.
 - 1 rotation cycle with proposal rows that exercise KEEP/ROTATE/NEW paths.
-- Optional 2 attendance rows only after attendance provenance gates are ready.
+- Optional regular satsang attendance rows for main and satellite centres only after
+  attendance provenance gates are ready.
 
 Red tests first: missing fixture file, duplicate stable key, non-`.invalid` email,
 non-reserved phone, FK orphan, wrong count, production marker missing.
@@ -113,8 +124,9 @@ SQLite file in place.
 
 ## Artefacts and Interfaces
 
-Fixture JSON/CSV files, seed manifest/counts, generated SQLite QA artefact,
-verification output, demo login notes, QA smoke report, release handoff to Plan 14.
+Fixture JSON/CSV files, seed manifest/counts including satellite coverage, generated
+SQLite QA artefact, verification output, demo login notes, QA smoke report, release
+handoff to Plan 14.
 
 ## Final Evidence
 

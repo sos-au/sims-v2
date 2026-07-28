@@ -1,9 +1,10 @@
 # Decision 016: Attendance Provenance and Retrospective Entry
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Security, Attendance Operations, QA, Product
+Accepted: 2026-07-29 user approval with Spec 00 and Plans 16/17/18.
 Related: Decisions 022 and 024
 
 ## Decision Requested
