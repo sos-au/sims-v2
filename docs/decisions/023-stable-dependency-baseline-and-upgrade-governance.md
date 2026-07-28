@@ -98,9 +98,9 @@ Initial target matrix, pending exact version/digest selection:
 |---|---|---|---|---|
 | Backend container | Exact Python, uv, Hatchling | Linux amd64 | SQLite local | clean lock/build/migration/smoke, single-writer and backup/restore |
 | Backend container | Exact Python, uv, Hatchling | Linux arm64 | SQLite local | clean lock/build/migration/smoke, single-writer and backup/restore |
-| Developer laptop | Exact Python, uv | macOS arm64 | SQLite local | sync, tests, bounded single-writer smoke and backup/restore |
+| Developer laptop | Exact Python, uv | macOS/Linux/Windows, declared workstation arch | SQLite local | sync, tests, bounded single-writer smoke and backup/restore |
 | Frontend container/CI | Exact Node LTS and npm | Linux amd64 | API contract | `npm ci`, lint, typecheck, build |
-| Frontend laptop | Exact Node LTS and npm | macOS arm64 | API contract | `npm ci`, lint, typecheck, build |
+| Frontend laptop | Exact Node LTS and npm | macOS/Linux/Windows, declared workstation arch | API contract | `npm ci`, lint, typecheck, build |
 | Hosted compatibility | Exact backend runtime | Linux amd64 | MySQL 8.4 exact patch/image digest, approved charset/collation/sql_mode/timezone | migration, integration and restore |
 
 Each row is audited from its own clean target environment/profile. Exported
