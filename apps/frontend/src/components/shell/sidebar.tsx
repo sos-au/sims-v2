@@ -6,12 +6,14 @@
  * no `perm` is always shown); empty sections are dropped. The footer shows the
  * real signed-in user and their highest role.
  */
+import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
 import { useWaitlistCount } from "@/lib/people-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { logout } from "@/lib/api";
 
 interface NavItem {
   href: string;
@@ -37,8 +39,18 @@ export function Sidebar({
   onToggle: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
   const waitlistCount = useWaitlistCount();
   const { can, fullName, highestRoleLabel } = useCurrentUser();
+
+  async function handleLogout() {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    await logout();
+    router.push("/sign-in");
+    router.refresh();
+  }
 
   const NAV: NavSection[] = [
     {
@@ -191,7 +203,12 @@ export function Sidebar({
         ))}
       </nav>
       <div className="sidebar-foot">
-        <button className="nav-item" title="Account">
+        <button
+          className="nav-item"
+          disabled={isLoggingOut}
+          onClick={handleLogout}
+          title="Sign out"
+        >
           <Avatar name={fullName || "User"} size={28} />
           <span
             className="nav-text"
@@ -205,7 +222,9 @@ export function Sidebar({
               {fullName || "User"}
             </span>
             <span style={{ fontSize: 11, color: "oklch(0.7 0.03 274)" }}>
-              {highestRoleLabel ?? "No role"}
+              {isLoggingOut
+                ? "Signing out..."
+                : (highestRoleLabel ?? "No role")}
             </span>
           </span>
         </button>

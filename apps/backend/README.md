@@ -19,7 +19,7 @@ The companion web client lives in **[`apps/frontend`](../frontend)** (Next.js).
 | ORM / models | SQLModel (`0.0.39`) on SQLAlchemy 2.x |
 | Database | SQLite **or** MySQL 8 — chosen by `DB_URL` (see below) |
 | Migrations | Alembic (`^1.13`) |
-| Auth | Clerk (JWT) + custom RBAC |
+| Auth | Local password + server-side cookie sessions + custom RBAC |
 | Dependency manager | uv (`pyproject.toml` + `uv.lock`) |
 | Container | Docker / Docker Compose |
 
@@ -80,12 +80,11 @@ Environment variables (see `.env.example`):
 | Variable | Purpose |
 |---|---|
 | `DB_URL` | SQLAlchemy URL, e.g. `sqlite:///./.local/sims.db` outside Docker. Compose overrides this to `sqlite:////app/.local/sims.db`. |
-| `CLERK_SECRET_KEY` | Clerk backend API key (required when `CLERK_JWKS_URL` is the Backend API) |
-| `CLERK_JWKS_URL` | JWKS endpoint for session JWT verification. Use Frontend API `…/.well-known/jwks.json` (public) or `https://api.clerk.com/v1/jwks` (needs secret) |
-| `APP_ENV` | `development` or `production` (gates the dev-auth bypass) |
+| `APP_ENV` | `development` or `production` (gates demo-data safety checks and secure-cookie behaviour) |
 | `SECRET_KEY` | App secret for signing |
 | `ALLOWED_ORIGINS` | CORS allow-list for the frontend |
-| `BOOTSTRAP_ADMIN_EMAILS` | Comma-separated emails auto-granted the Admin role on first sign-in |
+| `BOOTSTRAP_ADMIN_EMAILS` | Comma-separated emails auto-granted `NATIONAL_ADMIN` when that local user is created |
+| `SESSION_COOKIE_DOMAIN` | Optional parent domain for split frontend/API subdomains, e.g. `.example.org`; leave blank for localhost |
 
 ---
 
@@ -132,12 +131,18 @@ immediately after `alembic upgrade head`.
 
 ---
 
-## Authentication & authorization
+## Authentication & authorisation
 
-**Authentication** is via **Clerk** session JWTs (verified against `CLERK_JWKS_URL`).
-`CurrentUser` resolves the token to a `user` row.
+**Authentication** is local. `POST /api/v1/auth/login` verifies a local password
+credential, creates a server-side `AuthSession`, and sets an HttpOnly
+`sims_session` cookie. The browser never receives the password hash or session
+authority. Cookie-authenticated mutations require the `x-csrf-token` returned by
+login or `GET /api/v1/auth/csrf`.
 
-**Authorization** is a role + permission model. Every protected route declares the
+`CurrentUser` resolves the session cookie to a `user` row on every protected
+request and rejects revoked, expired, disabled or security-version-stale sessions.
+
+**Authorisation** is a role + permission model. Every protected route declares the
 permission it needs and is centre-scoped:
 
 ```python
@@ -153,42 +158,39 @@ Permissions follow a `domain.action` convention (`member.read`, `member.write`,
 `assert_centre_access` / `allowed_centre_ids` keep each request scoped to the
 centres the user is assigned to.
 
-### Local dev auth bypass
+### Local development sign-in
 
-When `APP_ENV=development`, requests with **no Bearer token** _or_ the header
-**`X-Dev-User: 1`** resolve to a singleton dev user
-(`dev@sims.org.au`, `clerk_user_id=dev-local`) with full access — so the frontend
-and `curl` can hit the API without Clerk configured:
+The development auth bypass has been removed. Seed demo data, then sign in through
+the frontend with the reviewed fixture account:
 
-```bash
-curl -H "X-Dev-User: 1" "http://localhost:8000/api/v1/members?centre_id=<id>&limit=5"
+```text
+demo.admin@example.invalid / DemoAdmin123!
 ```
-
-This bypass is inert in production.
-
-### First Clerk user (local)
-
-A valid Clerk JWT alone is not enough: SIMS still needs a row in `user` for that
-`clerk_user_id`. Without one, `/users/me` returns **401**
-(`User not found. Please complete registration.`).
-
-For local frontend + Clerk, set in `.env`:
-
-```bash
-AUTO_PROVISION_ADMIN=true
-```
-
-Then restart the app. The first authenticated request creates the user and
-grants `NATIONAL_ADMIN`. Turn this off once you have a real admin, and prefer
-the Clerk `user.*` webhook → `POST /api/v1/users/sync` in shared environments.
 
 ### Granting admin
 
-Set `BOOTSTRAP_ADMIN_EMAILS` (comma-separated) to auto-grant the Admin role to
-those emails when they first sign in (via `/users/sync`), or use the CLI:
+Set `BOOTSTRAP_ADMIN_EMAILS` (comma-separated) to auto-grant `NATIONAL_ADMIN` to
+matching local users when they are created, or grant it to an existing local user
+with the CLI:
 
 ```bash
-docker compose exec app python scripts/grant_admin.py <email>
+docker compose exec backend python scripts/grant_admin.py <email>
+```
+
+For a fresh database with no local users yet, set `SIMS_ADMIN_PASSWORD` to create
+that first user and grant admin in one step:
+
+```bash
+SIMS_ADMIN_PASSWORD='ChangeMe123!' docker compose exec -e SIMS_ADMIN_PASSWORD backend \
+  python scripts/grant_admin.py admin@sims.org.au
+```
+
+For migrated users that already have `user` rows, set their first local password
+with:
+
+```bash
+SIMS_LOCAL_PASSWORD='ChangeMe123!' docker compose exec -e SIMS_LOCAL_PASSWORD backend \
+  python scripts/set_local_password.py user@sims.org.au
 ```
 
 ---

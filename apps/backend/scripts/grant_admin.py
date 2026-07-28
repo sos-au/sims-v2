@@ -1,14 +1,15 @@
-"""Grant NATIONAL_ADMIN to a user — bootstrap fallback for when the Clerk
-webhook isn't easily reachable (e.g. local dev without ngrok).
+"""Grant NATIONAL_ADMIN to a local user, creating it when requested.
 
-Resolves the target by clerk_user_id first, then by email. Idempotent: only
-grants when the user currently has zero role assignments (same rule as the
-BOOTSTRAP_ADMIN_EMAILS webhook path); an already-roled user is left untouched.
-The user must have signed in at least once so a User row exists.
+Resolves the target by canonical email. Idempotent: only grants when the user
+currently has zero role assignments; an already-roled user is left untouched.
+If the user does not exist, set SIMS_ADMIN_PASSWORD to create the local identity
+first, then grant it.
 
     DB_URL=sqlite:///./.local/sims.db python scripts/grant_admin.py you@example.com
+    SIMS_ADMIN_PASSWORD='ChangeMe123!' DB_URL=sqlite:///./.local/sims.db \
+        python scripts/grant_admin.py you@example.com
     # inside docker compose:
-    docker compose exec -T -e PYTHONPATH=/app -w /app app \
+    docker compose exec -T -e PYTHONPATH=/app -e SIMS_ADMIN_PASSWORD -w /app backend \
         python scripts/grant_admin.py you@example.com
 """
 
@@ -19,27 +20,37 @@ import sys
 # locally or inside the container (mirrors app/alembic/env.py).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sqlmodel import Session, select  # noqa: E402
+from sqlmodel import Session  # noqa: E402
 
 import app.models  # noqa: F401,E402  (register metadata before queries)
 from app.core.config import settings
 from app.core.database import create_configured_engine
-from app.models.user import User
 from app.services.auth import grant_national_admin
+from app.services.local_auth import create_local_identity, get_user_by_email
 
 
 def main(ident: str) -> int:
+    email = ident.strip().casefold()
     engine = create_configured_engine(settings.DB_URL)
     with Session(engine) as db:
-        user = (
-            db.exec(select(User).where(User.clerk_user_id == ident)).first()
-            or db.exec(select(User).where(User.email == ident)).first()
-        )
+        user = get_user_by_email(db, email)
+        created = False
         if user is None:
-            print(f"No user found for {ident!r}. Ask them to sign in once first.")
-            return 1
+            password = os.getenv("SIMS_ADMIN_PASSWORD")
+            if not password:
+                print(f"No local user found for {ident!r}. Set SIMS_ADMIN_PASSWORD to create it.")
+                return 1
+            try:
+                user = create_local_identity(db, email=email, password=password)
+            except ValueError as exc:
+                print(f"Cannot create local user: {exc}")
+                return 1
+            created = True
+            print(f"Created local user {user.email}.")
         if grant_national_admin(db, user):
-            print(f"Granted NATIONAL_ADMIN to {user.email} ({user.clerk_user_id}).")
+            print(f"Granted NATIONAL_ADMIN to {user.email}.")
+        elif created:
+            print(f"Skipped grant: {user.email} already has a role assignment.")
         else:
             print(f"Skipped: {user.email} already has role assignments — nothing to do.")
         return 0
@@ -47,6 +58,6 @@ def main(ident: str) -> int:
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        print("usage: python scripts/grant_admin.py <clerk_user_id_or_email>")
+        print("usage: python scripts/grant_admin.py <email>")
         raise SystemExit(2)
     raise SystemExit(main(sys.argv[1]))

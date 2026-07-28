@@ -1,9 +1,10 @@
 # Decision 018: Audit Writer and Database Enforcement
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Security, Privacy, QA
+Accepted: 2026-07-28 local-auth foundation approval.
 
 ## Decision Requested
 

@@ -1,13 +1,25 @@
-import axios from "axios";
+import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
+import { queryClient } from "@/lib/query-client";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const CSRF_STORAGE_KEY = "sims.csrfToken";
+const CSRF_EXEMPT_PATHS = new Set([
+  "/api/v1/auth/login",
+  "/api/v1/auth/password/reset-request",
+  "/api/v1/auth/password/reset-confirm",
+  "/api/v1/auth/invitations/accept",
+]);
+const SAFE_METHODS = new Set(["get", "head", "options"]);
+
+let csrfToken: string | null = null;
 
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
+  baseURL: API_BASE,
   headers: {
     "Content-Type": "application/json",
   },
+  withCredentials: true,
 });
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 /** Absolute URL for a relative file path (e.g. photo_url "/api/v1/files/{id}")
  *  so it can be used directly as an <img src>. Passes through absolute URLs and
@@ -17,26 +29,94 @@ export function fileUrl(path: string | null | undefined): string | undefined {
   return /^https?:\/\//.test(path) ? path : `${API_BASE}${path}`;
 }
 
-const DEV_NO_AUTH = process.env.NEXT_PUBLIC_DEV_NO_AUTH === "true";
-
-// Inject auth on every request.
-api.interceptors.request.use(async (config) => {
-  // Local dev-no-auth mode: the backend resolves a dev user from this header.
-  if (DEV_NO_AUTH) {
-    config.headers["X-Dev-User"] = "1";
-    return config;
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+  if (typeof window === "undefined") return;
+  try {
+    if (token) window.sessionStorage.setItem(CSRF_STORAGE_KEY, token);
+    else window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
+  } catch {
+    // Session storage can be unavailable in hardened browser profiles.
   }
-  // Otherwise attach the Clerk token (exposed by a client component via useAuth).
-  const tokenGetter = (
-    window as typeof window & { __clerkGetToken?: () => Promise<string | null> }
-  ).__clerkGetToken;
-  if (tokenGetter) {
-    const token = await tokenGetter();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+}
+
+export function applyAuthenticatedSession(token: string): void {
+  queryClient.clear();
+  setCsrfToken(token);
+}
+
+function storedCsrfToken(): string | null {
+  if (csrfToken || typeof window === "undefined") return csrfToken;
+  try {
+    csrfToken = window.sessionStorage.getItem(CSRF_STORAGE_KEY);
+  } catch {
+    csrfToken = null;
+  }
+  return csrfToken;
+}
+
+async function ensureCsrfToken(): Promise<string> {
+  const current = storedCsrfToken();
+  if (current) return current;
+  const { data } = await axios.get<{ csrf_token: string }>(
+    `${API_BASE}/api/v1/auth/csrf`,
+    { withCredentials: true },
+  );
+  setCsrfToken(data.csrf_token);
+  return data.csrf_token;
+}
+
+function requestPath(config: InternalAxiosRequestConfig): string {
+  return new URL(config.url ?? "", config.baseURL ?? API_BASE).pathname;
+}
+
+function setRequestHeader(
+  config: InternalAxiosRequestConfig,
+  name: string,
+  value: string,
+): void {
+  const headers = AxiosHeaders.from(config.headers);
+  headers.set(name, value);
+  config.headers = headers;
+}
+
+api.interceptors.request.use(async (config) => {
+  const method = (config.method ?? "get").toLowerCase();
+  if (
+    !SAFE_METHODS.has(method) &&
+    !CSRF_EXEMPT_PATHS.has(requestPath(config))
+  ) {
+    setRequestHeader(config, "x-csrf-token", await ensureCsrfToken());
   }
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && typeof window !== "undefined") {
+      setCsrfToken(null);
+      queryClient.clear();
+      if (!window.location.pathname.startsWith("/sign-in")) {
+        const next = `${window.location.pathname}${window.location.search}`;
+        const url = new URL("/sign-in", window.location.origin);
+        if (next !== "/") url.searchParams.set("redirect_url", next);
+        window.location.assign(url.toString());
+      }
+    }
+    return Promise.reject(error);
+  },
+);
+
+export async function logout(): Promise<void> {
+  try {
+    await api.post("/api/v1/auth/logout");
+  } catch {
+    // Invalid/expired sessions still need local client state cleared.
+  } finally {
+    setCsrfToken(null);
+    queryClient.clear();
+  }
+}
 
 export default api;

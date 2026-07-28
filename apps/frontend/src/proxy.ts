@@ -1,38 +1,31 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
-const DEV_NO_AUTH = process.env.NEXT_PUBLIC_DEV_NO_AUTH === "true";
+const SESSION_COOKIE_NAME = "sims_session";
+const PUBLIC_PATHS = ["/sign-in", "/sign-up"];
 
-// A real Clerk publishable key looks like `pk_test_…` / `pk_live_…`. The repo
-// ships a placeholder, and clerkMiddleware throws a cryptic bare 500 on every
-// route when handed one. Safeguard: in development, fall back to a pass-through
-// when no real key is configured — so a dropped NEXT_PUBLIC_DEV_NO_AUTH flag or a
-// placeholder key can't take the whole app down with an opaque error. Production
-// always enforces auth (never silently disabled).
-const IS_DEV = process.env.NODE_ENV !== "production";
-const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
-const HAS_REAL_CLERK_KEY =
-  /^pk_(test|live)_/.test(PUBLISHABLE_KEY) &&
-  !PUBLISHABLE_KEY.includes("placeholder");
-
-const BYPASS_AUTH = DEV_NO_AUTH || (IS_DEV && !HAS_REAL_CLERK_KEY);
-
-if (BYPASS_AUTH && !DEV_NO_AUTH) {
-  console.warn(
-    "[proxy] No real Clerk key (NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) — running an " +
-      "auth-disabled pass-through in development. Set a real pk_test_/pk_live_ key to enable auth.",
+function isPublicRoute(pathname: string): boolean {
+  return PUBLIC_PATHS.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
 }
 
-const isPublicRoute = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
+function signInUrl(request: NextRequest): URL {
+  const url = new URL("/sign-in", request.url);
+  const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  if (next !== "/") url.searchParams.set("redirect_url", next);
+  return url;
+}
 
-// Pass-through when auth is bypassed (explicit dev-no-auth, or dev with no real
-// Clerk key); otherwise enforce Clerk auth on every non-public route.
-export default BYPASS_AUTH
-  ? () => NextResponse.next()
-  : clerkMiddleware(async (auth, req) => {
-      if (!isPublicRoute(req)) await auth.protect();
-    });
+export default function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const hasSession = request.cookies.has(SESSION_COOKIE_NAME);
+
+  if (isPublicRoute(pathname)) return NextResponse.next();
+
+  if (!hasSession) return NextResponse.redirect(signInUrl(request));
+  return NextResponse.next();
+}
 
 export const config = {
   matcher: [

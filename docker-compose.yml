@@ -9,7 +9,6 @@ services:
     environment:
       ALLOWED_ORIGINS: http://localhost:3000
       APP_ENV: development
-      AUTO_PROVISION_ADMIN: "true"
       DB_URL: sqlite:////app/.local/sims.db
       SECRET_KEY: local-development-only
     volumes:
@@ -36,7 +35,6 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
-      NEXT_PUBLIC_DEV_NO_AUTH: "true"
     volumes:
       - ./apps/frontend:/app
       - frontend_node_modules:/app/node_modules

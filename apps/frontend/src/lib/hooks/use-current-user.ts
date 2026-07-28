@@ -12,7 +12,6 @@ import api from "@/lib/api";
 
 export interface CurrentUser {
   id: string;
-  clerk_user_id: string;
   email: string;
   first_name: string | null;
   last_name: string | null;

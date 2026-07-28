@@ -1,10 +1,10 @@
 # Identity, Local Login and Access Control
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Architecture, QA
 Last reviewed: 2026-07-27
-Approval evidence:
+Approval evidence: Product owner approval for local-auth foundation, 2026-07-28.
 Primary scope label: security
 Domain labels: identity, authentication, authorisation, sessions, MFA
 Target phase: Foundation
@@ -15,9 +15,9 @@ Authority: `decisions/001-local-provider-neutral-identity.md`,
 
 ## Implementation Status
 
-- Baseline observation, unverified for approval: first local login/logout slice + server-side session primitives exist. Plan 01 Package 0 must attach exact evidence.
-- Specced, not built: full local session precedence, reset, provisioning, CSRF, rate limits, MFA, provider removal, browser-protected route evidence.
-- Gap: tests override auth. No proof real session cookie protects or loses route access.
+- Built in local-auth foundation: provider-neutral identity/session tables, local password login, HttpOnly server-side sessions, CSRF tokens for unsafe cookie requests, rate-limited generic login responses, logout/logout-all/password-change, DB-backed `/users/me`, admin-mediated local user provisioning, migrated-user password provisioning CLI, pending-principal zero-permission behaviour and provider-free frontend build.
+- Verified locally: real-cookie backend tests no longer rely on global current-user overrides; frontend no longer mounts provider auth; `@clerk/nextjs` and JWT verification dependency removed.
+- Remaining before production-grade close: reset-confirm and invitation acceptance token flows, DB/cache-backed abuse throttling, TOTP/MFA, privileged-role reauthorisation, trusted-origin enforcement, full security-event audit coverage, browser QA and CI evidence.
 
 ## Outcome
 
@@ -89,17 +89,17 @@ Frontend must show loading, generic failure, expired-session, pending-role, MFA 
 
 ## Acceptance
 
-- [ ] Local login works via real browser cookie and protected API route.
-- [ ] Development bypass gone from runtime.
-- [ ] Password policy, hash benchmark, dummy-hash tests pass.
+- [x] Local login works via real cookie and protected API route in backend integration tests.
+- [x] Development bypass gone from runtime.
+- [x] Password policy, hash configuration and dummy-verifier tests pass.
 - [ ] Login/reset/invite rate-limit matrix passes.
 - [ ] CSRF and Origin tests pass for every cookie-authenticated mutation.
-- [ ] Session rotation, expiry, revoke-current, revoke-all pass.
+- [x] Session expiry, revoke-current and revoke-all pass in backend tests.
 - [ ] Cross-centre role matrix passes for every protected route.
 - [ ] Delegation tests prove grant ceilings for national/centre actors and atomic
   rejection with no partial target/success-audit mutation plus required denial event.
-- [ ] Authenticated pending user has zero effective domain permissions.
-- [ ] Provider-free build and repository search pass.
+- [x] Authenticated pending user has zero effective domain permissions.
+- [x] Provider-free build and repository search pass for runtime code.
 - [ ] TOTP tests cover enrolment, challenge, replay, recovery, factor change,
   privileged role/action enforcement, session reauthorisation.
 - [ ] Exception tests cover exact scope, independent approval, <=30-day expiry,

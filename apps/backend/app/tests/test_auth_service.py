@@ -19,7 +19,7 @@ CENTRE_Y = "centre-y"
 
 
 def _make_user(session: Session, email: str = "u@sims.org.au") -> User:
-    user = User(clerk_user_id=f"clerk_{email}", email=email)
+    user = User(email=email)
     session.add(user)
     session.commit()
     session.refresh(user)
