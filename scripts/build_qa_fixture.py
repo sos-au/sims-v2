@@ -38,6 +38,41 @@ def fixture_hashes() -> dict[str, str]:
     return hashes
 
 
+def read_fixture(path: Path) -> dict:
+    return json.loads(path.read_text())
+
+
+def expected_row_counts() -> dict[str, int]:
+    centres = read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
+    users = read_fixture(FIXTURE_ROOT / "demo" / "users.json")
+    operational = read_fixture(FIXTURE_ROOT / "demo" / "operational.json")
+    counts = {
+        "centre": len(centres["centres"]),
+        "dev_fixture_marker": 1,
+        "identity_account": len(users["users"]),
+        "local_credential": len(users["users"]),
+        "user": len(users["users"]),
+        "user_centre_role": user_role_count(users),
+    }
+    counts.update(operational["expected_counts"])
+    return dict(sorted(counts.items()))
+
+
+def user_role_count(payload: dict) -> int:
+    total = 0
+    for row in payload["users"]:
+        if "centre_codes" in row:
+            total += len(row["centre_codes"])
+        else:
+            total += 1
+    return total
+
+
+def seed_version() -> str:
+    operational = read_fixture(FIXTURE_ROOT / "demo" / "operational.json")
+    return str(operational["seed_version"])
+
+
 def migration_head() -> str:
     versions = ROOT / "apps" / "backend" / "app" / "alembic" / "versions"
     revisions: dict[str, str | None] = {}
@@ -58,32 +93,41 @@ def migration_head() -> str:
     return ",".join(heads)
 
 
-def prepare_database(path: Path) -> dict[str, int]:
+def prepare_database(path: Path, expected_counts: dict[str, int]) -> dict[str, int]:
     with sqlite3.connect(path) as connection:
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
         if integrity is None or integrity[0] != "ok":
             raise RuntimeError(f"SQLite integrity check failed: {integrity}")
         counts: dict[str, int] = {}
-        for table in ("centre", "user", "user_centre_role", "dev_fixture_marker"):
+        for table in expected_counts:
             row = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()
             counts[table] = int(row[0])
+        mismatches = {
+            table: {"expected": expected, "actual": counts[table]}
+            for table, expected in expected_counts.items()
+            if counts[table] != expected
+        }
+        if mismatches:
+            raise RuntimeError(f"fixture row count mismatch: {mismatches}")
         return counts
 
 
 def build_manifest(database: Path, tested_sha: str) -> dict:
-    row_counts = prepare_database(database)
+    expected_counts = expected_row_counts()
+    row_counts = prepare_database(database, expected_counts)
     return {
         "schema_version": 1,
         "generated_at": iso_utc(datetime.now(UTC)),
         "tested_sha": tested_sha,
         "migration_head": migration_head(),
-        "seed_version": "2026.07.28",
+        "seed_version": seed_version(),
         "database": {
             "path": "sims-qa.sqlite3",
             "sha256": sha256_file(database),
             "bytes": database.stat().st_size,
         },
+        "expected_row_counts": expected_counts,
         "row_counts": row_counts,
         "fixture_files": fixture_hashes(),
     }

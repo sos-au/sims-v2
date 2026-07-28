@@ -10,7 +10,7 @@ Authority/spec: [Spec 15](../../product-specs/15-development-fixtures-and-refere
 [Plan 14](14-desktop-packaging-release.md)
 Scope label: reliability/security
 Approval evidence: User approved Plan 17 on 2026-07-29; satellite-centre fixture coverage required for main-centre-managed satellites.
-Feature branch:
+Feature branch: test/plan-17-operational-fixtures
 
 ## Purpose
 
@@ -22,10 +22,20 @@ screens without copying SQLite files or using production data.
 
 - [x] Product/QA approve minimum workflow coverage and sample labels, including
   satellite-centre sample records.
-- [ ] Security/Privacy approve synthetic contact rules and no-source-data checks.
-- [ ] Backend fixture schema, seed code and idempotence tests complete.
-- [ ] Generated SQLite QA artefact contains operational rows from reviewed JSON.
+- [x] Security/Privacy approve synthetic contact rules and no-source-data checks.
+- [x] Backend fixture schema, seed code and idempotence tests complete.
+- [x] Generated SQLite QA artefact contains operational rows from reviewed JSON.
 - [ ] Release candidate QA uses the generated operational fixture.
+
+## Evidence
+
+- Package 1-3 evidence is recorded under
+  `evidence/fixtures/plan-17-operational-fixtures-41cfb15/`. The reviewed seed
+  command remains `uv run --locked python -m app.cli seed demo` after Alembic
+  migration, and the QA manifest now enforces expected row counts for operational
+  fixture tables.
+- Handoff to Plan 18: the generated fixture manifest includes satellite-centre,
+  member, family, sevadar, seva, waitlist and rotation rows from reviewed JSON.
 
 ## Non-goals
 
@@ -40,6 +50,8 @@ screens without copying SQLite files or using production data.
   CI artefact checks. It did not seed operational people or workflow records.
 - Source of truth remains migrations plus reviewed JSON/CSV fixture inputs under
   `apps/backend/fixtures/`; generated SQLite is disposable output only.
+- `apps/backend/fixtures/demo/operational.json` is the reviewed operational fixture
+  source and owns expected row counts for tables it seeds.
 - `python -m app.cli seed demo` must rebuild the same dataset from an empty
   migrated DB. Docker Compose may call the same seed path, but must not ship a
   copied database.

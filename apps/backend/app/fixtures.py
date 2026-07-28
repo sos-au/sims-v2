@@ -2,37 +2,271 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import inspect
 from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.core.database import engine
+from app.models.base import AuditBase
 from app.models.centre import AustralianState, Centre
 from app.models.dev_fixture import DevFixtureMarker
+from app.models.family import Family, FamilyMember
+from app.models.member import (
+    AddressType,
+    ContactPreference,
+    GenderEnum,
+    Member,
+    MemberAddress,
+    MemberStatus,
+)
 from app.models.role_enum import Role as RoleEnum
 from app.models.role_enum import role_id
-from app.models.user import User, UserCentreRole
+from app.models.rotation import (
+    CycleStatus,
+    ProposalAction,
+    ProposalStatus,
+    RotationCycle,
+    RotationProposal,
+)
+from app.models.seva import Seva, SevaRole, SevaStatus
+from app.models.seva_area import Event, EventType, SevaArea
+from app.models.sevadar import Sevadar, SevadarAvailability, SevdarStatus, Weekday
+from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
+from app.models.waitlist import (
+    ContactMethod,
+    ContactOutcome,
+    TransportMode,
+    WaitlistContactAttempt,
+    WaitlistEntry,
+    WaitlistStatus,
+    WaitlistType,
+)
 from app.services.auth import seed_rbac
-from app.services.local_auth import ensure_local_credential
+from app.services.local_auth import (
+    LOCAL_ISSUER,
+    PASSWORD_ITERATIONS,
+    canonical_email,
+    canonical_username,
+    validate_password_policy,
+)
 
 FIXTURE_MARKER = "SIMS_DEMO_FIXTURE"
-FIXTURE_SEED_VERSION = "2026.07.28"
+FIXTURE_SEED_VERSION = "2026.07.29"
 FIXTURE_CREATED_AT = datetime(2026, 7, 28, 0, 0, 0)
 FIXTURE_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "sims:fixture")
 FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures"
+RESERVED_PHONE_E164_PREFIX = "61491570"
+RESERVED_PHONE_LOCAL_PREFIX = "0491570"
+RESERVED_PHONE_MIN_SUFFIX = 6
+RESERVED_PHONE_MAX_SUFFIX = 99
 
 
 def fixture_id(kind: str, key: str) -> str:
     return str(uuid.uuid5(FIXTURE_NAMESPACE, f"{kind}:{key}"))
 
 
-def _read_fixture(path: Path) -> dict:
+def _read_fixture(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text())
+
+
+def _fixture_key(row: dict[str, Any]) -> str:
+    return str(row["key"])
+
+
+def _parse_date(value: str | None) -> date | None:
+    if value is None:
+        return None
+    return date.fromisoformat(value)
+
+
+def _parse_datetime(value: str) -> datetime:
+    return datetime.fromisoformat(value)
+
+
+def _set_audit(record: AuditBase) -> None:
+    record.created_at = FIXTURE_CREATED_AT
+    record.updated_at = FIXTURE_CREATED_AT
+
+
+def _assert_demo_email(value: str | None, label: str) -> None:
+    if value is None or value.endswith(".invalid"):
+        return
+    raise ValueError(f"{label} must use .invalid email")
+
+
+def _assert_demo_phone(value: str | None, label: str) -> None:
+    if value is None:
+        return
+    digits = "".join(character for character in value if character.isdigit())
+    if _is_reserved_demo_phone(digits, RESERVED_PHONE_E164_PREFIX, 11):
+        return
+    if _is_reserved_demo_phone(digits, RESERVED_PHONE_LOCAL_PREFIX, 10):
+        return
+    raise ValueError(f"{label} must use reserved phone range")
+
+
+def _is_reserved_demo_phone(digits: str, prefix: str, length: int) -> bool:
+    if len(digits) != length or not digits.startswith(prefix):
+        return False
+    suffix = int(digits[-3:])
+    return RESERVED_PHONE_MIN_SUFFIX <= suffix <= RESERVED_PHONE_MAX_SUFFIX
+
+
+def _section_keys(payload: dict[str, Any], section: str) -> set[str]:
+    seen: set[str] = set()
+    for row in payload.get(section, []):
+        key = _fixture_key(row)
+        if key in seen:
+            raise ValueError(f"duplicate fixture key in {section}: {key}")
+        seen.add(key)
+    return seen
+
+
+def _require_key(keys: set[str], key: str | None, label: str) -> None:
+    if key is None or key in keys:
+        return
+    raise ValueError(f"unknown fixture reference for {label}: {key}")
+
+
+def _expected_operational_counts(payload: dict[str, Any]) -> dict[str, int]:
+    return {
+        "event": len(payload.get("events", [])),
+        "event_type": len(payload.get("event_types", [])),
+        "family": len(payload.get("families", [])),
+        "family_member": sum(len(row.get("members", [])) for row in payload.get("families", [])),
+        "member": len(payload.get("members", [])),
+        "member_address": len(payload.get("members", [])),
+        "rotation_cycle": len(payload.get("rotation_cycles", [])),
+        "rotation_proposal": len(payload.get("rotation_proposals", [])),
+        "seva": len(payload.get("seva_assignments", [])),
+        "seva_area": len(payload.get("seva_areas", [])),
+        "sevadar": len(payload.get("sevadars", [])),
+        "sevadar_availability": sum(
+            len(row.get("availability", [])) for row in payload.get("sevadars", [])
+        ),
+        "waitlist_contact_attempt": len(payload.get("waitlist_contact_attempts", [])),
+        "waitlist_entry": len(payload.get("waitlist_entries", [])),
+        "waitlist_type": len(payload.get("waitlist_types", [])),
+    }
+
+
+def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
+    provenance = payload.get("provenance", {})
+    if provenance.get("source") != "synthetic" or provenance.get("production_data") is not False:
+        raise ValueError(
+            "operational fixture provenance must be synthetic and production_data=false"
+        )
+
+    centres = _read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
+    users = _read_fixture(FIXTURE_ROOT / "demo" / "users.json")
+    centre_codes = {str(row["code"]) for row in centres["centres"]}
+    user_keys = _section_keys(users, "users")
+    for row in users["users"]:
+        for centre_code in _demo_user_centre_codes(row):
+            _require_key(centre_codes, centre_code, f"user {row['key']}")
+    member_keys = _section_keys(payload, "members")
+    _section_keys(payload, "families")
+    event_type_keys = _section_keys(payload, "event_types")
+    seva_area_keys = _section_keys(payload, "seva_areas")
+    event_keys = _section_keys(payload, "events")
+    sevadar_keys = _section_keys(payload, "sevadars")
+    waitlist_type_keys = _section_keys(payload, "waitlist_types")
+    waitlist_entry_keys = _section_keys(payload, "waitlist_entries")
+    rotation_cycle_keys = _section_keys(payload, "rotation_cycles")
+    _section_keys(payload, "seva_assignments")
+    _section_keys(payload, "waitlist_contact_attempts")
+    _section_keys(payload, "rotation_proposals")
+
+    for row in payload.get("members", []):
+        label = f"member {row['key']}"
+        _require_key(centre_codes, row.get("centre_code"), label)
+        _assert_demo_email(row.get("email"), label)
+        _assert_demo_phone(row.get("mobile"), label)
+        _assert_demo_phone(row.get("alt_phone"), label)
+    for row in payload.get("families", []):
+        _require_key(centre_codes, row.get("centre_code"), f"family {row['key']}")
+        for member in row.get("members", []):
+            _require_key(member_keys, member.get("member_key"), f"family {row['key']}")
+    for row in payload.get("seva_areas", []):
+        _require_key(event_type_keys, row.get("event_type_key"), f"seva area {row['key']}")
+        _require_key(seva_area_keys, row.get("parent_key"), f"seva area {row['key']}")
+    for row in payload.get("events", []):
+        _require_key(centre_codes, row.get("centre_code"), f"event {row['key']}")
+        _require_key(event_type_keys, row.get("event_type_key"), f"event {row['key']}")
+    for row in payload.get("sevadars", []):
+        _require_key(member_keys, row.get("member_key"), f"sevadar {row['key']}")
+    for row in payload.get("seva_assignments", []):
+        _require_key(sevadar_keys, row.get("sevadar_key"), f"seva {row['key']}")
+        _require_key(event_keys, row.get("event_key"), f"seva {row['key']}")
+        _require_key(seva_area_keys, row.get("seva_area_key"), f"seva {row['key']}")
+    for row in payload.get("waitlist_entries", []):
+        _require_key(centre_codes, row.get("centre_code"), f"waitlist entry {row['key']}")
+        _require_key(member_keys, row.get("member_key"), f"waitlist entry {row['key']}")
+        _require_key(
+            waitlist_type_keys, row.get("waitlist_type_key"), f"waitlist entry {row['key']}"
+        )
+        _require_key(user_keys, row.get("assigned_caller_key"), f"waitlist entry {row['key']}")
+    for row in payload.get("waitlist_contact_attempts", []):
+        _require_key(
+            waitlist_entry_keys,
+            row.get("waitlist_entry_key"),
+            f"waitlist contact attempt {row['key']}",
+        )
+        _require_key(
+            user_keys,
+            row.get("attempted_by_key"),
+            f"waitlist contact attempt {row['key']}",
+        )
+    for row in payload.get("rotation_cycles", []):
+        _require_key(centre_codes, row.get("centre_code"), f"rotation cycle {row['key']}")
+        _require_key(seva_area_keys, row.get("category_area_key"), f"rotation cycle {row['key']}")
+    for row in payload.get("rotation_proposals", []):
+        _require_key(
+            rotation_cycle_keys, row.get("rotation_cycle_key"), f"rotation proposal {row['key']}"
+        )
+        _require_key(member_keys, row.get("member_key"), f"rotation proposal {row['key']}")
+        _require_key(seva_area_keys, row.get("current_seva_area_key"), f"rotation {row['key']}")
+        _require_key(seva_area_keys, row.get("proposed_seva_area_key"), f"rotation {row['key']}")
+        _require_key(waitlist_entry_keys, row.get("waitlist_entry_key"), f"rotation {row['key']}")
+
+    expected_counts = payload.get("expected_counts", {})
+    if expected_counts != _expected_operational_counts(payload):
+        raise ValueError("operational fixture expected_counts do not match fixture rows")
+
+
+def demo_expected_counts() -> dict[str, int]:
+    centres = _read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
+    users = _read_fixture(FIXTURE_ROOT / "demo" / "users.json")
+    operational = _read_fixture(FIXTURE_ROOT / "demo" / "operational.json")
+    validate_operational_fixture_payload(operational)
+    return {
+        "centres": len(centres["centres"]),
+        "demo_users": len(users["users"]),
+        "demo_user_roles": _demo_user_role_count(users),
+        "identity_accounts": len(users["users"]),
+        "local_credentials": len(users["users"]),
+        **operational["expected_counts"],
+    }
+
+
+def _demo_user_centre_codes(row: dict[str, Any]) -> list[str | None]:
+    centre_codes = row.get("centre_codes")
+    if centre_codes is not None:
+        return list(centre_codes)
+    centre_code = row.get("centre_code")
+    return [centre_code] if centre_code else [None]
+
+
+def _demo_user_role_count(payload: dict[str, Any]) -> int:
+    return sum(len(_demo_user_centre_codes(row)) for row in payload["users"])
 
 
 def seed_reference_data(session: Session) -> dict[str, int]:
@@ -45,13 +279,477 @@ def seed_reference_data(session: Session) -> dict[str, int]:
         centre.name = row["name"]
         centre.code = row["code"]
         centre.state = AustralianState(row["state"])
+        centre.street_address = row.get("street_address")
+        centre.suburb = row.get("suburb")
+        centre.postcode = row.get("postcode")
         centre.is_active = True
+        centre.notes = row.get("notes")
         centre.created_at = FIXTURE_CREATED_AT
         centre.updated_at = FIXTURE_CREATED_AT
         session.add(centre)
         count += 1
     session.commit()
     return {"centres": count}
+
+
+def _centres_by_code(session: Session) -> dict[str, str]:
+    return {centre.code: centre.id for centre in session.exec(select(Centre)).all()}
+
+
+def _seed_demo_users(session: Session, payload: dict[str, Any]) -> dict[str, int]:
+    centre_ids = _centres_by_code(session)
+    user_count = 0
+    assignment_count = 0
+    for row in payload["users"]:
+        _assert_demo_email(row.get("email"), f"user {row['key']}")
+        user_id = fixture_id("user", row["key"])
+        user = session.get(User, user_id) or User(id=user_id)
+        user.username = row["username"]
+        user.email = row.get("email")
+        user.first_name = row["first_name"]
+        user.last_name = row["last_name"]
+        user.is_active = True
+        user.created_at = FIXTURE_CREATED_AT
+        user.updated_at = FIXTURE_CREATED_AT
+        session.add(user)
+        session.flush()
+        _ensure_demo_local_identity(session, user, row["password"], row["key"])
+
+        for index, centre_code in enumerate(_demo_user_centre_codes(row)):
+            assignment_key = row["key"] if index == 0 else f"{row['key']}:{centre_code}"
+            assignment_id = fixture_id("user-centre-role", assignment_key)
+            assignment = session.get(UserCentreRole, assignment_id) or UserCentreRole(
+                id=assignment_id,
+                user_id=user.id,
+                role_id=role_id(RoleEnum(row["role"])),
+            )
+            assignment.user_id = user.id
+            assignment.role_id = role_id(RoleEnum(row["role"]))
+            assignment.centre_id = centre_ids[centre_code] if centre_code else None
+            assignment.expires_at = None
+            assignment.granted_at = FIXTURE_CREATED_AT
+            assignment.created_at = FIXTURE_CREATED_AT
+            assignment.updated_at = FIXTURE_CREATED_AT
+            session.add(assignment)
+            assignment_count += 1
+        user_count += 1
+    return {
+        "demo_users": user_count,
+        "demo_user_roles": assignment_count,
+        "identity_accounts": user_count,
+        "local_credentials": user_count,
+    }
+
+
+def _fixture_password_parts(password: str, key: str) -> tuple[str, str, int]:
+    salt = hashlib.sha256(f"sims-fixture-salt:{key}".encode()).digest()[:16]
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PASSWORD_ITERATIONS)
+    return (
+        base64.b64encode(digest).decode(),
+        base64.b64encode(salt).decode(),
+        PASSWORD_ITERATIONS,
+    )
+
+
+def _ensure_demo_local_identity(session: Session, user: User, password: str, key: str) -> None:
+    validate_password_policy(password, username=user.username)
+    password_hash, password_salt, iterations = _fixture_password_parts(password, key)
+
+    credential = session.exec(
+        select(LocalCredential).where(LocalCredential.user_id == user.id)
+    ).first()
+    if credential is None:
+        credential = LocalCredential(id=fixture_id("local-credential", key), user_id=user.id)
+    credential.user_id = user.id
+    credential.password_hash = password_hash
+    credential.password_salt = password_salt
+    credential.iterations = iterations
+    credential.password_changed_at = FIXTURE_CREATED_AT
+    _set_audit(credential)
+    session.add(credential)
+
+    subject = canonical_username(user.username)
+    identity = session.exec(
+        select(IdentityAccount).where(
+            IdentityAccount.provider == "local",
+            IdentityAccount.issuer == LOCAL_ISSUER,
+            IdentityAccount.subject == subject,
+        )
+    ).first()
+    if identity is None:
+        identity = IdentityAccount(id=fixture_id("identity-account", key), user_id=user.id)
+    identity.user_id = user.id
+    identity.provider = "local"
+    identity.issuer = LOCAL_ISSUER
+    identity.subject = subject
+    identity.email = canonical_email(user.email)
+    identity.verified_at = FIXTURE_CREATED_AT
+    _set_audit(identity)
+    session.add(identity)
+
+
+def _seed_members(
+    session: Session, payload: dict[str, Any], centre_ids: dict[str, str]
+) -> dict[str, str]:
+    member_ids: dict[str, str] = {}
+    for row in payload["members"]:
+        member_id = fixture_id("member", row["key"])
+        member = session.get(Member, member_id) or Member(
+            id=member_id,
+            centre_id=centre_ids[row["centre_code"]],
+        )
+        member.centre_id = centre_ids[row["centre_code"]]
+        member.first_name = row["first_name"]
+        member.last_name = row["last_name"]
+        member.middle_name = row.get("middle_name")
+        member.preferred_name = row.get("preferred_name")
+        member.gender = GenderEnum(row["gender"])
+        member.title = row.get("title")
+        member.birth_year = row.get("birth_year")
+        member.current_occupation = row.get("current_occupation")
+        member.mobile = row.get("mobile")
+        member.alt_phone = row.get("alt_phone")
+        member.email = row.get("email")
+        member.status = MemberStatus(row.get("status", MemberStatus.ACTIVE.value))
+        member.contact_preference = ContactPreference(row["contact_preference"])
+        member.comments = row.get("comments")
+        _set_audit(member)
+        session.add(member)
+
+        address = row["address"]
+        address_id = fixture_id("member-address", row["key"])
+        member_address = session.get(MemberAddress, address_id) or MemberAddress(
+            id=address_id,
+            member_id=member.id,
+        )
+        member_address.member_id = member.id
+        member_address.address_type = AddressType.HOME
+        member_address.street_address = address.get("street_address")
+        member_address.suburb = address.get("suburb")
+        member_address.state = AustralianState(address["state"])
+        member_address.postcode = address.get("postcode")
+        member_address.country = address.get("country", "Australia")
+        member_address.is_primary = True
+        _set_audit(member_address)
+        session.add(member_address)
+        member_ids[row["key"]] = member_id
+    session.flush()
+    return member_ids
+
+
+def _seed_families(
+    session: Session,
+    payload: dict[str, Any],
+    centre_ids: dict[str, str],
+    member_ids: dict[str, str],
+) -> dict[str, str]:
+    family_ids: dict[str, str] = {}
+    for row in payload["families"]:
+        family_id = fixture_id("family", row["key"])
+        family = session.get(Family, family_id) or Family(id=family_id)
+        family.centre_id = centre_ids[row["centre_code"]]
+        family.suburb = row.get("suburb")
+        family.state = AustralianState(row["state"])
+        family.postcode = row.get("postcode")
+        family.comments = row.get("comments")
+        _set_audit(family)
+        session.add(family)
+        family_ids[row["key"]] = family_id
+
+        for member in row["members"]:
+            link_key = f"{row['key']}:{member['member_key']}"
+            link_id = fixture_id("family-member", link_key)
+            family_member = session.get(FamilyMember, link_id) or FamilyMember(
+                id=link_id,
+                family_id=family.id,
+                member_id=member_ids[member["member_key"]],
+            )
+            family_member.family_id = family.id
+            family_member.member_id = member_ids[member["member_key"]]
+            family_member.relationship = member.get("relationship")
+            _set_audit(family_member)
+            session.add(family_member)
+    session.flush()
+    return family_ids
+
+
+def _seed_event_types_and_areas(
+    session: Session, payload: dict[str, Any]
+) -> tuple[dict[str, str], dict[str, str]]:
+    event_type_ids: dict[str, str] = {}
+    for row in payload["event_types"]:
+        event_type_id = fixture_id("event-type", row["key"])
+        event_type = session.get(EventType, event_type_id) or EventType(id=event_type_id)
+        event_type.code = row["code"]
+        event_type.name = row["name"]
+        event_type.is_active = True
+        _set_audit(event_type)
+        session.add(event_type)
+        event_type_ids[row["key"]] = event_type_id
+
+    area_ids: dict[str, str] = {}
+    for row in payload["seva_areas"]:
+        area_id = fixture_id("seva-area", row["key"])
+        area = session.get(SevaArea, area_id) or SevaArea(
+            id=area_id,
+            event_type_id=event_type_ids[row["event_type_key"]],
+            name=row["name"],
+            code=row["code"],
+        )
+        parent_key = row.get("parent_key")
+        area.parent_id = area_ids[parent_key] if parent_key else None
+        area.event_type_id = event_type_ids[row["event_type_key"]]
+        area.name = row["name"]
+        area.code = row["code"]
+        area.depth = 1 if parent_key else 0
+        area.is_active = True
+        _set_audit(area)
+        session.add(area)
+        area_ids[row["key"]] = area_id
+    session.flush()
+    return event_type_ids, area_ids
+
+
+def _seed_events(
+    session: Session,
+    payload: dict[str, Any],
+    centre_ids: dict[str, str],
+    event_type_ids: dict[str, str],
+) -> dict[str, str]:
+    event_ids: dict[str, str] = {}
+    for row in payload["events"]:
+        event_id = fixture_id("event", row["key"])
+        event = session.get(Event, event_id) or Event(
+            id=event_id,
+            centre_id=centre_ids[row["centre_code"]],
+            event_type_id=event_type_ids[row["event_type_key"]],
+            name=row["name"],
+        )
+        event.centre_id = centre_ids[row["centre_code"]]
+        event.event_type_id = event_type_ids[row["event_type_key"]]
+        event.name = row["name"]
+        event.start_date = _parse_date(row.get("start_date"))
+        event.end_date = _parse_date(row.get("end_date"))
+        event.is_active = True
+        event.notes = row.get("notes")
+        _set_audit(event)
+        session.add(event)
+        event_ids[row["key"]] = event_id
+    session.flush()
+    return event_ids
+
+
+def _seed_sevadars(
+    session: Session, payload: dict[str, Any], member_ids: dict[str, str]
+) -> dict[str, str]:
+    sevadar_ids: dict[str, str] = {}
+    for row in payload["sevadars"]:
+        sevadar_id = fixture_id("sevadar", row["key"])
+        sevadar = session.get(Sevadar, sevadar_id) or Sevadar(
+            id=sevadar_id,
+            member_id=member_ids[row["member_key"]],
+        )
+        sevadar.member_id = member_ids[row["member_key"]]
+        sevadar.legacy_sevadar_id = row.get("legacy_sevadar_id")
+        sevadar.status = SevdarStatus(row["status"])
+        sevadar.birth_year = row.get("birth_year")
+        sevadar.year_initiated = row.get("year_initiated")
+        sevadar.is_initiated = row.get("is_initiated", False)
+        sevadar.current_occupation = row.get("current_occupation")
+        sevadar.induction_completed = row.get("induction_completed", False)
+        sevadar.induction_completed_at = _parse_date(row.get("induction_completed_at"))
+        sevadar.qr_code = row.get("qr_code")
+        sevadar.general_comments = row.get("general_comments")
+        sevadar.seva_continuous_start_date = _parse_date(row.get("seva_continuous_start_date"))
+        sevadar.verified = row.get("verified", False)
+        sevadar.last_verified_at = _parse_date(row.get("last_verified_at"))
+        _set_audit(sevadar)
+        session.add(sevadar)
+        sevadar_ids[row["key"]] = sevadar_id
+
+        for weekday in row.get("availability", []):
+            availability_id = fixture_id("sevadar-availability", f"{row['key']}:{weekday}")
+            availability = session.get(SevadarAvailability, availability_id) or SevadarAvailability(
+                id=availability_id,
+                sevadar_id=sevadar.id,
+            )
+            availability.sevadar_id = sevadar.id
+            availability.weekday = Weekday(weekday)
+            _set_audit(availability)
+            session.add(availability)
+    session.flush()
+    return sevadar_ids
+
+
+def _seed_seva_assignments(
+    session: Session,
+    payload: dict[str, Any],
+    sevadar_ids: dict[str, str],
+    event_ids: dict[str, str],
+    area_ids: dict[str, str],
+) -> dict[str, str]:
+    seva_ids: dict[str, str] = {}
+    for row in payload["seva_assignments"]:
+        seva_id = fixture_id("seva", row["key"])
+        seva = session.get(Seva, seva_id) or Seva(
+            id=seva_id,
+            sevadar_id=sevadar_ids[row["sevadar_key"]],
+            event_id=event_ids[row["event_key"]],
+            seva_area_id=area_ids[row["seva_area_key"]],
+        )
+        seva.sevadar_id = sevadar_ids[row["sevadar_key"]]
+        seva.event_id = event_ids[row["event_key"]]
+        seva.seva_area_id = area_ids[row["seva_area_key"]]
+        seva.role = SevaRole(row["role"])
+        seva.status = SevaStatus(row.get("status", SevaStatus.ACTIVE.value))
+        seva.start_date = _parse_date(row.get("start_date"))
+        seva.end_date = _parse_date(row.get("end_date"))
+        seva.comments = row.get("comments")
+        _set_audit(seva)
+        session.add(seva)
+        seva_ids[row["key"]] = seva_id
+    session.flush()
+    return seva_ids
+
+
+def _seed_waitlist(
+    session: Session,
+    payload: dict[str, Any],
+    centre_ids: dict[str, str],
+    member_ids: dict[str, str],
+) -> dict[str, str]:
+    waitlist_type_ids: dict[str, str] = {}
+    for row in payload["waitlist_types"]:
+        waitlist_type_id = fixture_id("waitlist-type", row["key"])
+        waitlist_type = session.get(WaitlistType, waitlist_type_id) or WaitlistType(
+            id=waitlist_type_id
+        )
+        waitlist_type.code = row["code"]
+        waitlist_type.name = row["name"]
+        waitlist_type.centre_id = centre_ids[row["centre_code"]] if row.get("centre_code") else None
+        _set_audit(waitlist_type)
+        session.add(waitlist_type)
+        waitlist_type_ids[row["key"]] = waitlist_type_id
+
+    waitlist_entry_ids: dict[str, str] = {}
+    for row in payload["waitlist_entries"]:
+        entry_id = fixture_id("waitlist-entry", row["key"])
+        entry = session.get(WaitlistEntry, entry_id) or WaitlistEntry(
+            id=entry_id,
+            member_id=member_ids[row["member_key"]],
+            waitlist_type_id=waitlist_type_ids[row["waitlist_type_key"]],
+            centre_id=centre_ids[row["centre_code"]],
+            original_waitlisted_at=_parse_date(row["original_waitlisted_at"]),
+        )
+        entry.member_id = member_ids[row["member_key"]]
+        entry.waitlist_type_id = waitlist_type_ids[row["waitlist_type_key"]]
+        entry.centre_id = centre_ids[row["centre_code"]]
+        entry.position = row["position"]
+        entry.status = WaitlistStatus(row["status"])
+        entry.assigned_caller_id = fixture_id("user", row["assigned_caller_key"])
+        entry.can_reach_on_time = row.get("can_reach_on_time")
+        entry.wednesday_available = row.get("wednesday_available")
+        entry.transport_mode = TransportMode(row["transport_mode"])
+        entry.has_family_dependent = row.get("has_family_dependent")
+        entry.family_arrangement = row.get("family_arrangement")
+        entry.planned_leave_6m = row.get("planned_leave_6m")
+        entry.original_waitlisted_at = _parse_date(row["original_waitlisted_at"])
+        entry.is_available = row.get("is_available")
+        entry.notes = row.get("notes")
+        _set_audit(entry)
+        session.add(entry)
+        waitlist_entry_ids[row["key"]] = entry_id
+
+    for row in payload["waitlist_contact_attempts"]:
+        attempt_id = fixture_id("waitlist-contact-attempt", row["key"])
+        attempt = session.get(WaitlistContactAttempt, attempt_id) or WaitlistContactAttempt(
+            id=attempt_id,
+            waitlist_entry_id=waitlist_entry_ids[row["waitlist_entry_key"]],
+            attempted_at=_parse_datetime(row["attempted_at"]),
+            attempted_by=fixture_id("user", row["attempted_by_key"]),
+        )
+        attempt.waitlist_entry_id = waitlist_entry_ids[row["waitlist_entry_key"]]
+        attempt.attempted_at = _parse_datetime(row["attempted_at"])
+        attempt.attempted_by = fixture_id("user", row["attempted_by_key"])
+        attempt.method = ContactMethod(row["method"])
+        attempt.outcome = ContactOutcome(row["outcome"])
+        attempt.notes = row.get("notes")
+        _set_audit(attempt)
+        session.add(attempt)
+    session.flush()
+    return waitlist_entry_ids
+
+
+def _seed_rotation(
+    session: Session,
+    payload: dict[str, Any],
+    centre_ids: dict[str, str],
+    member_ids: dict[str, str],
+    area_ids: dict[str, str],
+    waitlist_entry_ids: dict[str, str],
+) -> dict[str, str]:
+    cycle_ids: dict[str, str] = {}
+    for row in payload["rotation_cycles"]:
+        cycle_id = fixture_id("rotation-cycle", row["key"])
+        cycle = session.get(RotationCycle, cycle_id) or RotationCycle(
+            id=cycle_id,
+            centre_id=centre_ids[row["centre_code"]],
+            category_area_id=area_ids[row["category_area_key"]],
+            name=row["name"],
+            cycle_year=row["cycle_year"],
+        )
+        cycle.centre_id = centre_ids[row["centre_code"]]
+        cycle.category_area_id = area_ids[row["category_area_key"]]
+        cycle.name = row["name"]
+        cycle.cycle_year = row["cycle_year"]
+        cycle.status = CycleStatus(row["status"])
+        cycle.opens_at = _parse_date(row.get("opens_at"))
+        cycle.target_close_at = _parse_date(row.get("target_close_at"))
+        cycle.notes = row.get("notes")
+        _set_audit(cycle)
+        session.add(cycle)
+        cycle_ids[row["key"]] = cycle_id
+
+    proposal_ids: dict[str, str] = {}
+    for row in payload["rotation_proposals"]:
+        proposal_id = fixture_id("rotation-proposal", row["key"])
+        proposal = session.get(RotationProposal, proposal_id) or RotationProposal(
+            id=proposal_id,
+            rotation_cycle_id=cycle_ids[row["rotation_cycle_key"]],
+            member_id=member_ids[row["member_key"]],
+        )
+        proposal.rotation_cycle_id = cycle_ids[row["rotation_cycle_key"]]
+        proposal.member_id = member_ids[row["member_key"]]
+        proposal.current_seva_area_id = area_ids.get(row.get("current_seva_area_key"))
+        proposal.current_seva_start_date = _parse_date(row.get("current_seva_start_date"))
+        proposal.proposed_seva_area_id = area_ids.get(row.get("proposed_seva_area_key"))
+        proposal.proposed_role = (
+            SevaRole(row["proposed_role"]) if row.get("proposed_role") else None
+        )
+        proposal.action = ProposalAction(row["action"])
+        proposal.from_waitlist = row.get("from_waitlist", False)
+        proposal.waitlist_entry_id = waitlist_entry_ids.get(row.get("waitlist_entry_key"))
+        proposal.status = ProposalStatus(row["status"])
+        proposal.comments = row.get("comments")
+        _set_audit(proposal)
+        session.add(proposal)
+        proposal_ids[row["key"]] = proposal_id
+    session.flush()
+    return proposal_ids
+
+
+def _seed_operational_data(session: Session, payload: dict[str, Any]) -> dict[str, int]:
+    validate_operational_fixture_payload(payload)
+    centre_ids = _centres_by_code(session)
+    member_ids = _seed_members(session, payload, centre_ids)
+    _seed_families(session, payload, centre_ids, member_ids)
+    event_type_ids, area_ids = _seed_event_types_and_areas(session, payload)
+    event_ids = _seed_events(session, payload, centre_ids, event_type_ids)
+    sevadar_ids = _seed_sevadars(session, payload, member_ids)
+    _seed_seva_assignments(session, payload, sevadar_ids, event_ids, area_ids)
+    waitlist_entry_ids = _seed_waitlist(session, payload, centre_ids, member_ids)
+    _seed_rotation(session, payload, centre_ids, member_ids, area_ids, waitlist_entry_ids)
+    return dict(payload["expected_counts"])
 
 
 def _mark_demo_fixture(session: Session) -> None:
@@ -67,48 +765,14 @@ def _mark_demo_fixture(session: Session) -> None:
 
 
 def seed_demo_data(session: Session) -> dict[str, int]:
-    seed_reference_data(session)
-    payload = _read_fixture(FIXTURE_ROOT / "demo" / "users.json")
-    count = 0
-    for row in payload["users"]:
-        user_id = fixture_id("user", row["key"])
-        user = session.get(User, user_id) or User(id=user_id)
-        user.username = row["username"]
-        user.email = row.get("email")
-        user.first_name = row["first_name"]
-        user.last_name = row["last_name"]
-        user.is_active = True
-        user.created_at = FIXTURE_CREATED_AT
-        user.updated_at = FIXTURE_CREATED_AT
-        session.add(user)
-        session.flush()
-        ensure_local_credential(session, user, row["password"])
-
-        centre_id = None
-        centre_code = row.get("centre_code")
-        if centre_code:
-            centre = session.exec(select(Centre).where(Centre.code == centre_code)).one()
-            centre_id = centre.id
-
-        assignment_id = fixture_id("user-centre-role", row["key"])
-        assignment = session.get(UserCentreRole, assignment_id) or UserCentreRole(
-            id=assignment_id,
-            user_id=user.id,
-            role_id=role_id(RoleEnum(row["role"])),
-        )
-        assignment.user_id = user.id
-        assignment.role_id = role_id(RoleEnum(row["role"]))
-        assignment.centre_id = centre_id
-        assignment.expires_at = None
-        assignment.granted_at = FIXTURE_CREATED_AT
-        assignment.created_at = FIXTURE_CREATED_AT
-        assignment.updated_at = FIXTURE_CREATED_AT
-        session.add(assignment)
-        count += 1
-
+    counts = seed_reference_data(session)
+    users = _read_fixture(FIXTURE_ROOT / "demo" / "users.json")
+    operational = _read_fixture(FIXTURE_ROOT / "demo" / "operational.json")
+    counts.update(_seed_demo_users(session, users))
+    counts.update(_seed_operational_data(session, operational))
     _mark_demo_fixture(session)
     session.commit()
-    return {"demo_users": count}
+    return counts
 
 
 def demo_fixture_present(session: Session) -> bool:

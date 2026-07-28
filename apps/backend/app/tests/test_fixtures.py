@@ -10,9 +10,16 @@ from app.cli import main
 from app.fixtures import FIXTURE_MARKER, fixture_id, seed_demo_data, seed_reference_data
 from app.models.centre import Centre
 from app.models.dev_fixture import DevFixtureMarker
+from app.models.family import Family, FamilyMember
+from app.models.member import Member, MemberAddress
 from app.models.role_enum import Role
+from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
+from app.models.seva import Seva
+from app.models.seva_area import Event, EventType, SevaArea
+from app.models.sevadar import Sevadar, SevadarAvailability
+from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
-from app.models.user import User, UserCentreRole
+from app.models.waitlist import WaitlistContactAttempt, WaitlistEntry, WaitlistType
 
 pytestmark = pytest.mark.unit
 
@@ -22,9 +29,12 @@ def test_reference_seed_is_idempotent(session: Session):
     second = seed_reference_data(session)
 
     centres = session.exec(select(Centre).order_by(Centre.code)).all()
-    assert first == second == {"centres": 2}
-    assert [centre.code for centre in centres] == ["MEL", "SYD"]
+    assert first == second == {"centres": 5}
+    assert [centre.code for centre in centres] == ["DRW", "HBA", "LST", "MEL", "SYD"]
     assert [centre.id for centre in centres] == [
+        fixture_id("centre", "darwin-satellite"),
+        fixture_id("centre", "hobart-satellite"),
+        fixture_id("centre", "launceston-satellite"),
         fixture_id("centre", "melbourne"),
         fixture_id("centre", "sydney"),
     ]
@@ -32,6 +42,14 @@ def test_reference_seed_is_idempotent(session: Session):
 
 def test_demo_seed_is_idempotent_and_marked(session: Session):
     first = seed_demo_data(session)
+    credential_snapshot = [
+        (row.user_id, row.password_hash, row.password_salt, row.password_changed_at)
+        for row in session.exec(select(LocalCredential).order_by(LocalCredential.user_id)).all()
+    ]
+    identity_snapshot = [
+        (row.user_id, row.provider, row.issuer, row.subject, row.verified_at)
+        for row in session.exec(select(IdentityAccount).order_by(IdentityAccount.user_id)).all()
+    ]
     second = seed_demo_data(session)
 
     users = [user for user in session.exec(select(User)).all() if user.username.startswith("demo.")]
@@ -45,18 +63,131 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
         select(DevFixtureMarker).where(DevFixtureMarker.marker == FIXTURE_MARKER)
     ).one()
 
-    assert first == second == {"demo_users": 2}
+    expected = fixtures.demo_expected_counts()
+    assert first == second == expected
     assert len(users) == 2
-    assert len(assignments) == 2
+    assert len(assignments) == expected["demo_user_roles"]
+    assert len(session.exec(select(IdentityAccount)).all()) == expected["identity_accounts"]
+    assert len(session.exec(select(LocalCredential)).all()) == expected["local_credentials"]
+    assert credential_snapshot == [
+        (row.user_id, row.password_hash, row.password_salt, row.password_changed_at)
+        for row in session.exec(select(LocalCredential).order_by(LocalCredential.user_id)).all()
+    ]
+    assert identity_snapshot == [
+        (row.user_id, row.provider, row.issuer, row.subject, row.verified_at)
+        for row in session.exec(select(IdentityAccount).order_by(IdentityAccount.user_id)).all()
+    ]
     assert marker.seed_version == fixtures.FIXTURE_SEED_VERSION
     assert all(user.email and user.email.endswith(".invalid") for user in users)
 
     roles = set()
+    coordinator_centres = set()
     for assignment in assignments:
         role = session.get(RoleModel, assignment.role_id)
         assert role is not None
         roles.add(role.name)
+        if role.name == Role.COORDINATOR.value:
+            coordinator_centres.add(assignment.centre_id)
     assert roles == {Role.NATIONAL_ADMIN.value, Role.COORDINATOR.value}
+    assert coordinator_centres == {
+        fixture_id("centre", "hobart-satellite"),
+        fixture_id("centre", "launceston-satellite"),
+        fixture_id("centre", "melbourne"),
+    }
+
+
+def test_demo_seed_includes_operational_fixture_shape(session: Session):
+    seed_demo_data(session)
+
+    assert session.exec(select(Member)).all()
+    expected = fixtures.demo_expected_counts()
+    model_counts = {
+        "event": len(session.exec(select(Event)).all()),
+        "event_type": len(session.exec(select(EventType)).all()),
+        "family": len(session.exec(select(Family)).all()),
+        "family_member": len(session.exec(select(FamilyMember)).all()),
+        "member": len(session.exec(select(Member)).all()),
+        "member_address": len(session.exec(select(MemberAddress)).all()),
+        "rotation_cycle": len(session.exec(select(RotationCycle)).all()),
+        "rotation_proposal": len(session.exec(select(RotationProposal)).all()),
+        "seva": len(session.exec(select(Seva)).all()),
+        "seva_area": len(session.exec(select(SevaArea)).all()),
+        "sevadar": len(session.exec(select(Sevadar)).all()),
+        "sevadar_availability": len(session.exec(select(SevadarAvailability)).all()),
+        "waitlist_contact_attempt": len(session.exec(select(WaitlistContactAttempt)).all()),
+        "waitlist_entry": len(session.exec(select(WaitlistEntry)).all()),
+        "waitlist_type": len(session.exec(select(WaitlistType)).all()),
+    }
+    for table, count in model_counts.items():
+        assert count == expected[table]
+    assert session.exec(select(WaitlistType).where(WaitlistType.code == "SATSANG")).one()
+
+    centre_codes = {centre.code for centre in session.exec(select(Centre)).all()}
+    assert {"MEL", "SYD", "HBA", "LST", "DRW"}.issubset(centre_codes)
+
+    member_by_email = {member.email: member for member in session.exec(select(Member)).all()}
+    assert member_by_email["mira.bedi@example.invalid"].current_occupation == "Operations analyst"
+    assert member_by_email["leela.shah@example.invalid"].centre_id == fixture_id(
+        "centre", "hobart-satellite"
+    )
+    assert member_by_email["sohan.gill@example.invalid"].centre_id == fixture_id(
+        "centre", "darwin-satellite"
+    )
+
+    proposals = session.exec(select(RotationProposal)).all()
+    assert {proposal.action for proposal in proposals} == {
+        ProposalAction.KEEP,
+        ProposalAction.ROTATE,
+        ProposalAction.NEW,
+    }
+    assert any(proposal.from_waitlist for proposal in proposals)
+    proposal_member_ids = {proposal.member_id for proposal in proposals}
+    proposal_members = session.exec(select(Member).where(Member.id.in_(proposal_member_ids))).all()
+    assert {member.centre_id for member in proposal_members} == {fixture_id("centre", "melbourne")}
+
+    members = session.exec(select(Member)).all()
+    assert all(member.email and member.email.endswith(".invalid") for member in members)
+    assert all(member.mobile and member.mobile.startswith("+61491570") for member in members)
+
+
+def test_operational_fixture_contact_policy_rejects_source_like_values():
+    payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
+    payload["members"][0]["email"] = "person@example.com"
+
+    with pytest.raises(ValueError, match=".invalid"):
+        fixtures.validate_operational_fixture_payload(payload)
+
+    payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
+    payload["members"][0]["mobile"] = "+61412345678"
+
+    with pytest.raises(ValueError, match="reserved"):
+        fixtures.validate_operational_fixture_payload(payload)
+
+    payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
+    payload["members"][0]["mobile"] = "+61491570001"
+
+    with pytest.raises(ValueError, match="reserved"):
+        fixtures.validate_operational_fixture_payload(payload)
+
+
+def test_operational_fixture_validation_rejects_duplicate_and_orphan_keys():
+    payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
+    payload["members"].append(dict(payload["members"][0]))
+
+    with pytest.raises(ValueError, match="duplicate fixture key"):
+        fixtures.validate_operational_fixture_payload(payload)
+
+    payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
+    payload["families"][0]["members"][0]["member_key"] = "missing-member"
+
+    with pytest.raises(ValueError, match="unknown fixture reference"):
+        fixtures.validate_operational_fixture_payload(payload)
+
+    payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
+    payload["waitlist_entries"][0]["assigned_caller_key"] = "missing-user"
+
+    with pytest.raises(ValueError, match="unknown fixture reference"):
+        fixtures.validate_operational_fixture_payload(payload)
 
 
 def test_production_startup_rejects_demo_marker(session: Session, engine, monkeypatch):

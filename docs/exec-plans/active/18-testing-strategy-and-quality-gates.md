@@ -31,7 +31,7 @@ tools without treating percentages as proof of correctness.
 - [x] Product, Architecture, Platform, Security and QA approve the risk-based test policy.
 - [x] Backend test isolation and test-layer classification implemented.
 - [x] API contract and frontend component harnesses implemented; browser harness
-  remains blocked pending Plan 17 seed handoff.
+  remains pending with Plan 16/17 handoffs recorded.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
@@ -77,6 +77,9 @@ Unchecked items remain planned until linked evidence exists.
 - Plan 16 handed generic browser runner ownership to Plan 18 in
   `evidence/testing/plan-16-browser-runner-handoff-1c371c7/`. Plan 16 keeps auth
   scenario ownership and release evidence.
+- Plan 17 supplied the reviewed seed command and QA manifest handoff in
+  `evidence/fixtures/plan-17-operational-fixtures-41cfb15/`. Package 4 can activate
+  next; the browser harness itself is not yet implemented.
 
 ## Previous Answer Review
 
@@ -109,6 +112,7 @@ Unchecked items remain planned until linked evidence exists.
 | 2026-07-29 | Complete Package 2 backend isolation. | Real-cookie integration tests need migrated disposable SQLite while unit and authorisation-unit tests remain narrow. | Pytest markers are strict; integration fixtures run Alembic against temporary SQLite and delete sidecars. |
 | 2026-07-29 | Complete contract and component foundation; defer browser harness. | Package 3 is independent, but Package 4 explicitly requires Plan 16/17 handoffs. | Contract drift and frontend component commands are available; browser work remains blocked. |
 | 2026-07-29 | Accept Plan 16 generic browser-runner handoff. | Runner plumbing can be shared without moving auth scenario ownership out of Plan 16. | Package 4 still waits for Plan 17 seed command/manifest before activation. |
+| 2026-07-29 | Accept Plan 17 seed command/manifest handoff. | Browser harness needs reviewed migrated fixture data without inventing its own fixture authority. | Package 4 may activate next and consume Plan 17's seed command and manifest. |
 
 ## Non-goals
 
@@ -142,9 +146,9 @@ Unchecked items remain planned until linked evidence exists.
 - Plan 16 owns authentication and privileged-assurance browser assertions. Plan 16
   hands generic browser runner ownership to this plan while retaining auth scenario
   and Security/QA evidence ownership.
-- Plan 17 owns operational synthetic data. This plan consumes only Plan 17's reviewed
-  seed command and manifest handoff when available; it must not depend on Plan 17
-  demo-smoke completion or create a competing fixture authority.
+- Plan 17 owns operational synthetic data. This plan consumes Plan 17's reviewed seed
+  command and manifest handoff; it must not depend on Plan 17 demo-smoke completion
+  or create a competing fixture authority.
 - Plan 14 owns installer, upgrade, rollback, signing and release publication. It may
   consume only test artefacts tied to the exact release-candidate SHA and digest.
 - Spec 00, Decision 002 and Decision 003 authority blockers are explicit approval
@@ -383,8 +387,8 @@ deterministic contract command and separate frontend unit/component commands.
 ### Package 4: Browser, Runtime and Visual Regression Harness
 
 Contract: depends Packages 2-3, the Plan 16 generic browser-runner handoff and Plan
-17 Package 2/3 reviewed seed command/manifest. Package 4 must not activate without
-the Plan 17 seed handoff. Allowed paths: `apps/frontend/package.json`,
+17 Package 2/3 reviewed seed command/manifest. The prerequisite handoffs are now
+recorded. Allowed paths: `apps/frontend/package.json`,
 `apps/frontend/package-lock.json`, browser runner/config/tests, Compose test profile,
 deterministic seed orchestration, test-only certificates and browser evidence upload.
 No-touch: feature behaviour, auth policy, fixture source files unless Plan 17 hands
