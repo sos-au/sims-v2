@@ -44,8 +44,9 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
 ## Context and Contracts
 
 - Plan 11 supplies authoritative monorepo SHA; Plan 00 supplies locked build matrix.
-- Plan 05 supplies fixture archive, inner manifest, signed publication envelope;
-  this plan publishes trusted-main/RC copies only.
+- Plan 05 supplies fixture archive, inner manifest and signed publication envelope;
+  Plan 17 must add operational demo rows before release-candidate QA. This plan
+  publishes trusted-main/RC copies only.
 - Untrusted PR code never runs with publication, signing, cache-write or release secrets.
 - Privileged publisher uses fresh runner, reviewed base workflow, inert exact-
   digest inputs; no PR checkout/hooks or shared writable cache/workspace.
@@ -69,8 +70,8 @@ API `created_at`/`expires_at` interval must equal seven days within platform tim
 
 ### Package 2: Release Candidate
 
-Prerequisite: Package 1, Plan 05 fixture handoff, Plan 12 production-freeze
-recommendation. Build signed Windows/macOS RC
+Prerequisite: Package 1, Plan 05 fixture handoff, Plan 17 operational fixture
+handoff and Plan 12 production-freeze recommendation. Build signed Windows/macOS RC
 from immutable prerelease QA tag while embedding final target SemVer. Attach installer,
 SBOM, checksums, provenance, support notes, matching trusted-main/RC fixture. Red:
 install/upgrade/migration/backup/rollback, trust-class, signature or fixture-envelope

@@ -24,10 +24,15 @@ Devs make deterministic SQLite DB. No personal/operational production data recei
 
 ## Implementation Status
 
-- Current: deterministic reference/demo fixture files, reset/seed CLI, durable demo marker,
-  production guard, CI archive verification and seven-day untrusted Actions artefact upload are implemented.
-- Deferred: optional source extraction was not run; authored reference fixtures are used.
-- Handoff: trusted main/RC/release fixture publication remains Plan 14 scope.
+- Current: deterministic reference/demo fixture files, reset/seed CLI, durable demo
+  marker, production guard, CI archive verification and seven-day untrusted Actions
+  artefact upload are implemented.
+- Required before release: Plan 17 adds operational synthetic members, families,
+  sevadars, assignments, waitlist and rotation rows to the reviewed demo seed.
+- Deferred: optional source extraction was not run; authored reference fixtures are
+  used.
+- Handoff: trusted main/RC/release fixture publication remains Plan 14 scope after
+  Plan 17 operational fixture acceptance.
 
 ## Scope
 
@@ -41,6 +46,8 @@ Devs make deterministic SQLite DB. No personal/operational production data recei
 - Manifest/checksum names exact code, migration, seed inputs.
 - Demo credentials fail production startup.
 - Fixture records carry durable demo-dataset marker. Production rejects demo seed command and startup against any demo-marked dataset, independent of credentials.
+- Release candidate fixture must include the Plan 17 operational demo dataset;
+  centre/user-only fixtures are not sufficient for production-release QA.
 - Synthetic emails use `.invalid`. Phones use reserved/test sinks. Outbound email,
   SMS, webhooks stay disabled. Authorised/rate-limited source-boundary checker accepts
   reserved candidates only. Exports signed pass token binding policy + candidate-set
@@ -107,6 +114,8 @@ Workflow artefact policy:
 - [x] CI builds/validates from empty state and uploads seven-day untrusted commit-specific workflow artefact.
 - [x] Test DB stays separate from developer fixture DB.
 - [x] Manifest, not filename, records migration and fixture versions.
+- [ ] Plan 17 operational demo fixture covers members, families, sevadars,
+  assignments, waitlist and rotation from reviewed synthetic inputs before release.
 - [ ] Tester download/access/expiry/checksum instructions + tagged RC fixture path verified by Plan 14.
 - [x] Artefact <= 100 MiB compressed and 500 MiB expanded.
 - [ ] Trusted main/RC publisher rejection tests remain Plan 14 scope.

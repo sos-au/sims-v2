@@ -1,0 +1,123 @@
+# Operational Demo Fixtures
+
+Status: Draft
+Owner: Lead developer
+Approvers: Product, Platform, Security, Privacy, QA
+Date: 2026-07-28
+Authority/spec: [Spec 15](../../product-specs/15-development-fixtures-and-reference-data.md),
+[Decision 002](../../decisions/002-database-and-local-deployment.md),
+[Decision 004](../../decisions/004-development-fixture-data.md),
+[Plan 14](14-desktop-packaging-release.md)
+Scope label: reliability/security
+Approval evidence:
+Feature branch:
+
+## Purpose
+
+Extend the fixture foundation into a useful, safe operational demo dataset before
+release. Developers and testers should get a seeded app that exercises common
+screens without copying SQLite files or using production data.
+
+## Progress
+
+- [ ] Product/QA approve minimum workflow coverage and sample labels.
+- [ ] Security/Privacy approve synthetic contact rules and no-source-data checks.
+- [ ] Backend fixture schema, seed code and idempotence tests complete.
+- [ ] Generated SQLite QA artefact contains operational rows from reviewed JSON.
+- [ ] Release candidate QA uses the generated operational fixture.
+
+## Non-goals
+
+- Copying, committing or hand-editing SQLite database files.
+- Importing production people, credentials, attendance, uploads or operational rows.
+- Full parity-sized data volumes or load testing.
+- Attendance demo rows before attendance provenance model is ready.
+
+## Context and Contracts
+
+- Plan 05 delivered fixture plumbing, minimal centres/RBAC/users, demo marker and
+  CI artefact checks. It did not seed operational people or workflow records.
+- Source of truth remains migrations plus reviewed JSON/CSV fixture inputs under
+  `apps/backend/fixtures/`; generated SQLite is disposable output only.
+- `python -m app.cli seed demo` must rebuild the same dataset from an empty
+  migrated DB. Docker Compose may call the same seed path, but must not ship a
+  copied database.
+- Fixture rows use stable deterministic keys via `fixture_id`. No generated DB ID
+  becomes fixture source.
+- Synthetic contacts use `.invalid` email domains and reserved/test phone sinks.
+  Outbound email, SMS and webhooks stay disabled.
+- Production startup and seed commands keep rejecting the durable demo marker.
+
+## Ordered Packages
+
+### Package 1: Fixture Shape and Review
+
+Define reviewed fixture files and expected row counts. Minimum release dataset:
+
+- 4-6 members split across MEL/SYD.
+- 2 families with linked members.
+- 3-4 sevadars with centre, role/status and availability coverage.
+- Active seva assignments covering at least two seva areas.
+- 2-3 waitlist entries, including assigned caller and contact-attempt history if
+  the current schema supports it.
+- 1 rotation cycle with proposal rows that exercise KEEP/ROTATE/NEW paths.
+- Optional 2 attendance rows only after attendance provenance gates are ready.
+
+Red tests first: missing fixture file, duplicate stable key, non-`.invalid` email,
+non-reserved phone, FK orphan, wrong count, production marker missing.
+
+### Package 2: Seeder Implementation
+
+Extend `apps/backend/app/fixtures.py` and `apps/backend/fixtures/demo/` with
+idempotent upserts in dependency order. Keep one command:
+`uv run --locked python -m app.cli seed demo`. Red tests first: empty migrated DB
+seeds all rows, repeated seed keeps same IDs/counts, production rejects seed,
+existing fixture updates are deterministic.
+
+### Package 3: QA Artefact and Release Gate
+
+Update fixture manifest/build verification so generated `sims-qa-sqlite-<sha>`
+contains the operational rows and no WAL/SHM/uploads/source data. Plan 14 release
+candidate package must depend on this plan before signed RC QA starts.
+
+### Package 4: Demo Smoke Coverage
+
+Add backend/API or browser smoke paths that prove seeded users can view realistic
+members, sevadars, waitlist and rotation screens under their role/centre scope.
+Keep auth, centre isolation and production-demo rejection checks active.
+
+## Validation
+
+- Backend fixture tests fail before implementation and pass after:
+  `uv run --locked --env-file .env.test pytest app/tests/test_fixtures.py -q`.
+- Fresh DB build:
+  `DB_URL=sqlite:///<tmp>/sims-qa.db APP_ENV=development uv run --locked alembic upgrade head`,
+  then `DB_URL=sqlite:///<tmp>/sims-qa.db APP_ENV=development uv run --locked python -m app.cli seed demo`;
+  expected counts match the fixture manifest and repeat unchanged.
+- Full backend gates: `uv run --locked ruff check .`,
+  `uv run --locked ruff format --check .`, `uv run --locked mypy app`,
+  `uv run --locked --env-file .env.test pytest`.
+- Frontend gates and smoke evidence for seeded operational screens before RC:
+  `npm run format`, `npm run lint`, `npm run typecheck`, `npm test`,
+  `npm run build`.
+- Archive verifier confirms generated SQLite artefact has only reviewed fixture
+  data, expected counts, no uploads and no WAL/SHM residue.
+
+## Recovery
+
+Delete generated fixture DB and rebuild from migrations plus fixture inputs. On
+PII/contact leak or source-data suspicion: stop publication, remove available
+artefacts, preserve logs, notify Security/Privacy, rotate affected credentials and
+publish a new unique fixture artefact only after review. Never patch a generated
+SQLite file in place.
+
+## Artefacts and Interfaces
+
+Fixture JSON/CSV files, seed manifest/counts, generated SQLite QA artefact,
+verification output, demo login notes, QA smoke report, release handoff to Plan 14.
+
+## Final Evidence
+
+Exact seed commands/results, row counts, fixture-file digests, archive verifier
+output, UI/API smoke evidence, privacy review, skipped optional attendance rows
+and Plan 14 release-gate acknowledgement.

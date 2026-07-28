@@ -36,6 +36,7 @@ Filename prefixes = stable plan IDs, not order.
 | 4 | Core migration/reconciliation | [02](active/02-parity-core-and-migration.md) |
 | 5 | Development fixtures | [05](completed/05-development-fixtures.md) |
 | 5a | User identifiers and QR credentials | [15](active/15-identifiers-and-qr.md) |
+| 5b | Operational demo fixture release gate | [17](active/17-operational-demo-fixtures.md) |
 | 6 | Operational parity | [04](active/04-operational-parity.md) |
 | 7 | Waitlist/rotation hardening | [03](active/03-waitlist-rotation-hardening.md) |
 | 8 | Profile/centre/check-in quality | [07](active/07-profile-quality-centre-operations.md) |
