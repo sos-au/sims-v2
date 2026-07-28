@@ -1,0 +1,7 @@
+.next/
+out/
+coverage/
+.vercel/
+.impeccable/
+next-env.d.ts
+*.tsbuildinfo
