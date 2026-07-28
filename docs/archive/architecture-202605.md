@@ -19,7 +19,7 @@
 
 ## 1. Overview
 
-SIMS (Seva Information Management System) is being modernised from a Django monolith into a cloud-native, API-first platform. The new architecture prioritises security, multi-centre data isolation, and long-term operational flexibility - including the ability to run entirely on private infrastructure if cloud hosting is unavailable or unsuitable.
+SIMS (Sevadar Information Management System) is being modernised from a Django monolith into a cloud-native, API-first platform. The new architecture prioritises security, multi-centre data isolation, and long-term operational flexibility - including the ability to run entirely on private infrastructure if cloud hosting is unavailable or unsuitable.
 
 The transformation replaces a Python/Django backend and SQLite database with a modern, scalable stack built on FastAPI, MySQL, React/Next.js, and Clerk-based identity management, fronted by Cloudflare for edge security and performance.
 

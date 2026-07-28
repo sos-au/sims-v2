@@ -8,7 +8,7 @@ export default function SignUpPage() {
           <div className="brand-mark mx-auto mb-4">S</div>
           <h1 className="text-2xl font-bold text-brand-navy">SIMS</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Seva Information Management System
+            Sevadar Information Management System
           </p>
         </div>
         <h2 className="mt-8 text-lg font-semibold text-slate-900">

@@ -1,6 +1,6 @@
 # SIMS Backend
 
-**Seva Information Management System** — the FastAPI backend for managing sevadars
+**Sevadar Information Management System** — the FastAPI backend for managing sevadars
 (volunteers), the sangat (community membership), seva waitlists, and the yearly
 seva **rotation** at RSSB Australia centres. It is the modern replacement for the
 legacy Django SIMS, built around a clean relational schema and a role-based

@@ -25,7 +25,22 @@ real browser QA evidence.
 - [ ] TOTP red tests and data model accepted.
 - [ ] Durable throttling red tests accepted.
 - [ ] Privileged-role/session reauthorisation and audit tests accepted.
+- [ ] Username namespace and centre-admin recovery convention accepted before
+  provisioning starts.
 - [ ] Browser/e2e auth evidence captured before production release.
+
+## Risks
+
+- `user.id` is the immutable opaque UUID primary key. `username` is a human login
+  alias, not an identity key, but it is globally unique in the current local-auth
+  schema. Separate centre databases can therefore collide on aliases such as
+  `admin` when merged later. Before provisioning, agree either a centre-prefixed
+  convention such as `<centre-code>.admin`/`<centre-code>.<person>` or add an
+  explicit login-alias namespace model with merge reconciliation.
+- Email is optional contact data, so admin-mediated recovery is the release path.
+  Each centre needs at least two reset-capable administrators or an approved
+  break-glass process; otherwise one forgotten admin password can become a site
+  outage.
 
 ## Non-goals
 
@@ -49,6 +64,11 @@ real browser QA evidence.
 - Recovery for first local release is admin-mediated: an authorised admin resets or
   creates credentials. Stubbed reset-confirm/invitation endpoints are not release
   contract until Product approves self-service recovery or invite onboarding.
+- Login lookup must resolve exactly one active principal. If username remains
+  global, reject provisioning collisions and document naming rules before users
+  memorise handles. If local centre databases may be consolidated, preserve each
+  user's UUID and treat username as a mutable alias that can be namespaced during
+  merge.
 
 ## Ordered Packages
 
@@ -76,8 +96,20 @@ claims from docs/UI and either delete stub routes or mark them internal pending
 future scope. Add admin reset path tests if UI/API work is required. If Product
 approves self-service recovery or invitations later, create separate token-flow
 package with expiry, one-time use, audit, throttling and no user enumeration.
+Acceptance must include at least two reset-capable admins per centre or an
+approved break-glass path with audit and bounded expiry.
 
-### Package 4: Browser and End-to-End Evidence
+### Package 4: Username Namespace and Merge Readiness
+
+Confirm login-handle policy before provisioning starts. If global usernames stay,
+document and test a centre-prefixed convention. If future centre-database merges
+are likely, add a `login_alias`/namespace model or migration rule so aliases can
+be renamed without changing immutable `user.id`, role assignments or audit
+subject references. Red tests first: duplicate alias rejected in one namespace,
+same short alias allowed only across approved namespaces, and merge reconciliation
+reports alias collisions before import.
+
+### Package 5: Browser and End-to-End Evidence
 
 Add app-level browser/e2e coverage or smoke harness for sign-in, logout,
 logout-all, expired session, pending no-access user and cross-centre denial.
@@ -106,8 +138,9 @@ login as the only active authority. Never run two independent authorities.
 
 ## Artefacts and Interfaces
 
-MFA factor model/migration, throttle table/migration, privileged action matrix,
-security-event records, recovery/provisioning decision, browser/e2e report.
+MFA factor model/migration, throttle table/migration, username namespace policy,
+privileged action matrix, security-event records, recovery/provisioning decision,
+browser/e2e report.
 
 ## Final Evidence
 

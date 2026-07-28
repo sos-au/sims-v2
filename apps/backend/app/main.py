@@ -23,7 +23,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="SIMS — Seva Information Management System",
+    title="SIMS — Sevadar Information Management System",
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
