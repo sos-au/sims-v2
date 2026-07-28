@@ -1,8 +1,28 @@
+# Repository and local configuration
+.git
+.gitignore
 .DS_Store
 .env
 .env.*
-.git
-.gitignore
-.next
-node_modules
+
+# Node and Next.js output
+node_modules/
+.next/
+out/
+build/
+coverage/
+.vercel/
+.pnp
+.pnp.*
+.yarn/
+.npm/
+*.tsbuildinfo
+*.pem
+*.key
+*.p12
+*.pfx
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
