@@ -1,15 +1,16 @@
 # Decision 004: Development Fixture Data
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Security, QA, Product
+Approval evidence: User approved Decision 004 for completion on 2026-07-28.
 
 ## Decision Requested
 
 Devs need repeatable SQLite env, useful static data. No mutable DB or prod snapshot in Git.
 
-## Proposed Direction
+## Decision
 
 - Commit deterministic seed definitions + fixture files. Not working SQLite file.
 - Run migrations, then `seed_reference_data` and `seed_demo_data` via one command.
@@ -76,7 +77,7 @@ Devs need repeatable SQLite env, useful static data. No mutable DB or prod snaps
 | Commit SQLite database | Reject: binary drift, hidden data, merge conflicts, secret/PII risk. |
 | Commit SQL dump | Reject as primary: less deterministic across dialect/schema versions. |
 | Commit deterministic fixtures and seed script | Accept: reviewable, repeatable, migration-aware. |
-| Allowlisted non-sensitive source extraction plus synthetic demo seed | Proposed: reference parity, no people or prod state imported. |
+| Allowlisted non-sensitive source extraction plus synthetic demo seed | Accept: reference parity, no people or prod state imported. |
 | Download a shared dev DB | Reject: hidden dependency, uncontrolled sensitive data. |
 
 ## Acceptance

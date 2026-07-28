@@ -1,12 +1,12 @@
 # Foundation and Quality Gate
 
-Status: Active
+Status: Completed
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA, Product
 Date: 2026-07-27
 Scope label: reliability
-Approval evidence: Decisions 007/023 approved for implementation, 2026-07-28.
-Feature branch: `feat/platform-fixtures-baseline`
+Approval evidence: Decisions 007/023 approved for implementation on 2026-07-28; local gates rerun on 2026-07-28.
+Feature branch: `chore/complete-foundation-fixtures`
 Authority: `product-specs/00-platform-foundation.md`
 Scope: toolchain, tests, CI, Docker, API contracts, QA foundation
 
@@ -20,11 +20,11 @@ Make implementation and verification reproducible before changing more schema or
 ## Progress
 
 - [x] Doc/toolchain mismatch recorded.
-- [x] Decisions 007/023 accepted, spec 00 approved.
+- [x] Decisions 007/023 accepted; Plan 00 implementation scope approved.
 - [x] Red doc/tool/test gates captured.
-- [ ] Packages 1-4 done with focused evidence.
-- [ ] Independent QA and rerun done.
-- [ ] Final handoff accepted.
+- [x] Packages 1-4 done with focused evidence.
+- [x] Independent QA and rerun done.
+- [x] Final handoff accepted.
 
 ## Discoveries
 
@@ -32,10 +32,10 @@ Make implementation and verification reproducible before changing more schema or
 - No approved uv lock/CI baseline.
 - uv/Hatchling lock authority now replaces Poetry on the feature branch.
 - App CI now pins action SHAs and runtime/tool versions.
-- Full backend `ruff check .` and `mypy app` remain red from pre-existing lint/type
-  debt; current CI gates changed fixture/runtime files until that baseline is paid down.
-- Full frontend `npm run lint` remains red from pre-existing React Compiler rule
-  violations; current CI gates the added Vitest fixture test plus full type/test/build.
+- Full backend `ruff check .`, `ruff format --check .` and `mypy app` now pass.
+- Full frontend format/lint/type/test/build gates now pass.
+- Backend mypy uses documented SQLModel descriptor caveat until models move to typed descriptors.
+- Backend pytest passes but emits existing datetime/TestClient deprecation warnings.
 - Auth integration tests must use real cookies; dependency overrides unit-only.
 
 ## Decision Log
@@ -44,6 +44,7 @@ Make implementation and verification reproducible before changing more schema or
 |---|---|---|---|
 | 2026-07-27 | Keep plan Draft until Decisions 007/023 and spec 00 pass approval. | Toolchain/security baseline unresolved. | No lock/runtime/package implementation starts. |
 | 2026-07-27 | Add docs-template conformance to CI scope. | Execution sections are anti-drift controls. | Missing headings/status/authority block approval. |
+| 2026-07-28 | Promote targeted CI gates to full backend/frontend gates. | Lint/type debt paid down. | CI now blocks full ruff, mypy, Prettier, ESLint, typecheck, tests and build. |
 
 ## Non-goals
 
@@ -170,4 +171,8 @@ Target matrix, docs-conformance report, lock/image/action SHA manifest, raw scan
 
 ## Final Evidence
 
-Delivered packages, exact commands/results, changed files, QA disposition, skipped checks, residual risks, approved exceptions, next plan handoff.
+- Completed runtime/toolchain alignment for Python 3.14.6, uv 0.11.32, Hatchling 1.31.0, Node 24.15.0 and npm 12.0.1.
+- CI now runs full backend ruff/format/mypy/pytest and full frontend format/lint/type/test/build/audit gates.
+- Local rerun passed: backend ruff, ruff format check, mypy, pytest; frontend Prettier, ESLint, typecheck, Vitest, build, production and full audits; Compose config/build; QA fixture build/verify.
+- Residual risk: backend pytest still reports existing `datetime.utcnow` and Starlette TestClient deprecation warnings; no test failed or skipped unexpectedly.
+- Handoff: Plan 05 consumes fixture/runtime baseline; Plan 14 owns RC/release artefact publication.
