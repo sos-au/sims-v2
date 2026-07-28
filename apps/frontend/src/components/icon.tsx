@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 /**
  * Icon registry — maps the prototype's inline icon names to lucide-react
@@ -47,7 +47,7 @@ import {
   Columns2,
   MessageSquareText,
   type LucideIcon,
-} from 'lucide-react'
+} from "lucide-react";
 
 const REGISTRY: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -93,16 +93,16 @@ const REGISTRY: Record<string, LucideIcon> = {
   list: List,
   columns: Columns2,
   split: Columns2,
-}
+};
 
-export type IconName = keyof typeof REGISTRY
+export type IconName = keyof typeof REGISTRY;
 
 export function Icon({
   name,
   className,
   ...props
 }: { name: string; className?: string } & React.SVGProps<SVGSVGElement>) {
-  const Cmp = REGISTRY[name]
-  if (!Cmp) return null
-  return <Cmp className={className} strokeWidth={1.8} {...props} />
+  const Cmp = REGISTRY[name];
+  if (!Cmp) return null;
+  return <Cmp className={className} strokeWidth={1.8} {...props} />;
 }

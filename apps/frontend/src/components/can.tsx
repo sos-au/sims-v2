@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 /**
  * <Can> — conditionally render children based on the current user's permissions
@@ -11,24 +11,24 @@
  * When both `permission` and `role` are given, both dimensions must pass (and
  * within each dimension, any one entry suffices).
  */
-import * as React from 'react'
-import { useCurrentUser } from '@/lib/hooks/use-current-user'
+import * as React from "react";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 interface CanProps {
-  permission?: string | string[]
-  role?: string | string[]
-  fallback?: React.ReactNode
-  children: React.ReactNode
+  permission?: string | string[];
+  role?: string | string[];
+  fallback?: React.ReactNode;
+  children: React.ReactNode;
 }
 
 export function Can({ permission, role, fallback = null, children }: CanProps) {
-  const { can, hasRole, isLoading } = useCurrentUser()
+  const { can, hasRole, isLoading } = useCurrentUser();
 
   // Avoid flashing protected UI before /me resolves.
-  if (isLoading) return <>{fallback}</>
+  if (isLoading) return <>{fallback}</>;
 
-  const permOk = permission === undefined || can(permission)
-  const roleOk = role === undefined || hasRole(role)
+  const permOk = permission === undefined || can(permission);
+  const roleOk = role === undefined || hasRole(role);
 
-  return permOk && roleOk ? <>{children}</> : <>{fallback}</>
+  return permOk && roleOk ? <>{children}</> : <>{fallback}</>;
 }

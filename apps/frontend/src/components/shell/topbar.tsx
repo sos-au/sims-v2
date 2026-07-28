@@ -1,81 +1,98 @@
-'use client'
+"use client";
 
 /**
  * Topbar — centre switcher (wired to the live /centres API), global search,
  * notifications + settings. Faithful port of the prototype's topbar markup.
  */
-import * as React from 'react'
-import { Icon } from '@/components/icon'
-import { useCentre } from '@/components/centre-context'
+import * as React from "react";
+import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 
 export function Topbar({ onMenu }: { onMenu?: () => void }) {
-  const { centres, centre, setCentre } = useCentre()
-  const [open, setOpen] = React.useState(false)
+  const { centres, centre, setCentre } = useCentre();
+  const [open, setOpen] = React.useState(false);
 
   return (
     <header className="topbar">
       {/* mobile drawer toggle (hidden on desktop via CSS) */}
-      <button className="icon-btn mobile-menu-btn" onClick={onMenu} aria-label="Open menu">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <button
+        className="icon-btn mobile-menu-btn"
+        onClick={onMenu}
+        aria-label="Open menu"
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        >
           <line x1="3" y1="6" x2="21" y2="6" />
           <line x1="3" y1="12" x2="21" y2="12" />
           <line x1="3" y1="18" x2="21" y2="18" />
         </svg>
       </button>
       {/* centre switcher */}
-      <div style={{ position: 'relative' }}>
+      <div style={{ position: "relative" }}>
         <button className="centre-switch" onClick={() => setOpen((o) => !o)}>
           <span className="centre-dot" />
           <span className="city">
-            <span>{centre?.name ?? 'Select centre'}</span>
+            <span>{centre?.name ?? "Select centre"}</span>
             <small>
-              {centre ? `${centre.state} · ${centre.code}` : 'loading…'}
+              {centre ? `${centre.state} · ${centre.code}` : "loading…"}
             </small>
           </span>
           <Icon name="chevDown" />
         </button>
         {open && (
           <>
-            <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setOpen(false)} />
+            <div
+              style={{ position: "fixed", inset: 0, zIndex: 40 }}
+              onClick={() => setOpen(false)}
+            />
             <div
               className="fade-in card"
               style={{
-                position: 'absolute',
+                position: "absolute",
                 top: 48,
                 left: 0,
                 width: 300,
                 zIndex: 50,
-                boxShadow: 'var(--shadow-lg)',
+                boxShadow: "var(--shadow-lg)",
                 padding: 7,
-                maxHeight: '70vh',
-                overflowY: 'auto',
+                maxHeight: "70vh",
+                overflowY: "auto",
               }}
             >
               <div
                 className="nav-label"
-                style={{ color: 'var(--ink-mute)', padding: '6px 10px 4px' }}
+                style={{ color: "var(--ink-mute)", padding: "6px 10px 4px" }}
               >
                 Switch centre
               </div>
               {centres.map((c) => {
-                const selected = centre?.id === c.id
+                const selected = centre?.id === c.id;
                 return (
                   <button
                     key={c.id}
                     className="row"
                     style={{
-                      width: '100%',
+                      width: "100%",
                       gap: 11,
-                      padding: '9px 10px',
+                      padding: "9px 10px",
                       borderRadius: 9,
-                      border: 'none',
-                      background: selected ? 'var(--indigo-tint2)' : 'transparent',
-                      textAlign: 'left',
-                      cursor: 'pointer',
+                      border: "none",
+                      background: selected
+                        ? "var(--indigo-tint2)"
+                        : "transparent",
+                      textAlign: "left",
+                      cursor: "pointer",
                     }}
                     onClick={() => {
-                      setCentre(c)
-                      setOpen(false)
+                      setCentre(c);
+                      setOpen(false);
                     }}
                   >
                     <span
@@ -83,10 +100,12 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                         width: 32,
                         height: 32,
                         borderRadius: 8,
-                        background: selected ? 'var(--indigo)' : 'var(--paper-2)',
-                        color: selected ? 'white' : 'var(--ink-soft)',
-                        display: 'grid',
-                        placeItems: 'center',
+                        background: selected
+                          ? "var(--indigo)"
+                          : "var(--paper-2)",
+                        color: selected ? "white" : "var(--ink-soft)",
+                        display: "grid",
+                        placeItems: "center",
                         fontWeight: 800,
                         fontSize: 13,
                       }}
@@ -95,7 +114,12 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                     </span>
                     <span className="grow" style={{ flex: 1, minWidth: 0 }}>
                       <span
-                        style={{ display: 'block', fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}
+                        style={{
+                          display: "block",
+                          fontWeight: 700,
+                          fontSize: 13.5,
+                          color: "var(--ink)",
+                        }}
                       >
                         {c.name}
                       </span>
@@ -104,12 +128,12 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                       </span>
                     </span>
                     {selected && (
-                      <span style={{ color: 'var(--indigo)' }}>
+                      <span style={{ color: "var(--indigo)" }}>
                         <Icon name="check" style={{ width: 17, height: 17 }} />
                       </span>
                     )}
                   </button>
-                )
+                );
               })}
             </div>
           </>
@@ -118,17 +142,19 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
 
       <div className="searchbar">
         <Icon name="search" />
-        <input placeholder={`Search sevadars, sangat, events in ${centre?.name ?? '…'}…`} />
+        <input
+          placeholder={`Search sevadars, sangat, events in ${centre?.name ?? "…"}…`}
+        />
         <span className="kbd">⌘K</span>
       </div>
       <div style={{ flex: 1 }} />
       <button className="icon-btn">
         <Icon name="bell" />
       </button>
-      <div style={{ width: 1, height: 26, background: 'var(--line)' }} />
+      <div style={{ width: 1, height: 26, background: "var(--line)" }} />
       <button className="icon-btn">
         <Icon name="settings" />
       </button>
     </header>
-  )
+  );
 }

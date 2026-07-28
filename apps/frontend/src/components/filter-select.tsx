@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 /**
  * FilterSelect — a compact, labelled dropdown for list-page field filters.
@@ -8,11 +8,11 @@
  * a muted inline label + a native <select> styled to match the toolbar chips.
  * The first option ("All …") clears the filter by emitting an empty string.
  */
-import * as React from 'react'
+import * as React from "react";
 
 export interface FilterOption {
-  value: string
-  label: string
+  value: string;
+  label: string;
 }
 
 export function FilterSelect({
@@ -20,34 +20,39 @@ export function FilterSelect({
   value,
   onChange,
   options,
-  allLabel = 'All',
+  allLabel = "All",
 }: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  options: FilterOption[]
-  allLabel?: string
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: FilterOption[];
+  allLabel?: string;
 }) {
   return (
     <label
       className="row"
-      style={{ gap: 6, alignItems: 'center', fontSize: 12.5, color: 'var(--ink-mute)' }}
+      style={{
+        gap: 6,
+        alignItems: "center",
+        fontSize: 12.5,
+        color: "var(--ink-mute)",
+      }}
     >
       <span style={{ fontWeight: 600 }}>{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         style={{
-          border: '1px solid var(--line)',
+          border: "1px solid var(--line)",
           borderRadius: 8,
-          padding: '5px 9px',
+          padding: "5px 9px",
           fontSize: 12.5,
           fontWeight: 600,
-          color: value ? 'var(--indigo-700)' : 'var(--ink-soft)',
-          background: value ? 'var(--indigo-tint)' : 'var(--paper-2)',
-          borderColor: value ? 'var(--indigo)' : 'var(--line)',
-          outline: 'none',
-          cursor: 'pointer',
+          color: value ? "var(--indigo-700)" : "var(--ink-soft)",
+          background: value ? "var(--indigo-tint)" : "var(--paper-2)",
+          borderColor: value ? "var(--indigo)" : "var(--line)",
+          outline: "none",
+          cursor: "pointer",
         }}
       >
         <option value="">{allLabel}</option>
@@ -58,5 +63,5 @@ export function FilterSelect({
         ))}
       </select>
     </label>
-  )
+  );
 }

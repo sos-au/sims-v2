@@ -1,30 +1,30 @@
-'use client'
+"use client";
 
 /**
  * Seva-area tree hook. GET /seva-areas?category=Satsang returns the Satsang
  * root node with `.children` = the areas (used for the filter chips and the
  * generate-forms modal). We flatten to the depth-1 area names.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import api from '@/lib/api'
-import type { SevaAreaNode } from '@/lib/api-types'
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import api from "@/lib/api";
+import type { SevaAreaNode } from "@/lib/api-types";
 
-export function useSevaAreaTree(category = 'Satsang') {
+export function useSevaAreaTree(category = "Satsang") {
   return useQuery({
-    queryKey: ['seva-areas', category],
+    queryKey: ["seva-areas", category],
     staleTime: Infinity,
     queryFn: async () => {
-      const { data } = await api.get<SevaAreaNode[]>('/api/v1/seva-areas', {
+      const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
         params: { category },
-      })
-      return data
+      });
+      return data;
     },
-  })
+  });
 }
 
 // Dropped from the filter chip row entirely (not from the data — people in
 // these areas still show up under "All areas").
-const HIDDEN_AREAS = new Set(['Kitchen/Tea', 'Hall Set Up'])
+const HIDDEN_AREAS = new Set(["Kitchen/Tea", "Hall Set Up"]);
 
 /**
  * Depth-1 area names under the category root (e.g. "Audio Visual(AV)"), except
@@ -33,36 +33,39 @@ const HIDDEN_AREAS = new Set(['Kitchen/Tea', 'Hall Set Up'])
  * them instead of lumping everyone under one combined button. The generic
  * "Ushering" leaf under it is unused/empty and is dropped from the list.
  */
-export function useAreaNames(category = 'Satsang'): string[] {
-  const { data } = useSevaAreaTree(category)
-  const root = data?.[0]
-  const areas = (root?.children ?? []).filter((a) => !HIDDEN_AREAS.has(a.name))
+export function useAreaNames(category = "Satsang"): string[] {
+  const { data } = useSevaAreaTree(category);
+  const root = data?.[0];
+  const areas = (root?.children ?? []).filter((a) => !HIDDEN_AREAS.has(a.name));
   return areas.flatMap((a) =>
-    a.name === 'Ushering/Crowd Control'
-      ? a.children.filter((c) => c.name !== 'Ushering').map((c) => c.name)
+    a.name === "Ushering/Crowd Control"
+      ? a.children.filter((c) => c.name !== "Ushering").map((c) => c.name)
       : [a.name],
-  )
+  );
 }
 
 export interface AreaOption {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
 /** Collect the leaf (no-children) nodes of a tree as flat {id, name} options. */
 function leafOptions(nodes: SevaAreaNode[], parentName?: string): AreaOption[] {
-  const out: AreaOption[] = []
+  const out: AreaOption[] = [];
   for (const n of nodes) {
     if (n.children && n.children.length > 0) {
-      out.push(...leafOptions(n.children, n.name))
+      out.push(...leafOptions(n.children, n.name));
     } else {
       // A leaf whose own name repeats its parent (one-child areas) reads cleanly
       // on its own; otherwise prefix the parent area for context.
-      const label = parentName && parentName !== n.name ? `${parentName} · ${n.name}` : n.name
-      out.push({ id: n.id, name: label })
+      const label =
+        parentName && parentName !== n.name
+          ? `${parentName} · ${n.name}`
+          : n.name;
+      out.push({ id: n.id, name: label });
     }
   }
-  return out
+  return out;
 }
 
 /**
@@ -70,11 +73,13 @@ function leafOptions(nodes: SevaAreaNode[], parentName?: string): AreaOption[] {
  * picker options. Leaf ids are the `proposed_seva_area_id` values the API
  * expects. Sorted by display name.
  */
-export function useSevaAreaOptions(category = 'Satsang'): AreaOption[] {
-  const { data } = useSevaAreaTree(category)
-  const root = data?.[0]
-  if (!root) return []
-  return leafOptions(root.children ?? []).sort((a, b) => a.name.localeCompare(b.name))
+export function useSevaAreaOptions(category = "Satsang"): AreaOption[] {
+  const { data } = useSevaAreaTree(category);
+  const root = data?.[0];
+  if (!root) return [];
+  return leafOptions(root.children ?? []).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
 }
 
 /**
@@ -84,39 +89,42 @@ export function useSevaAreaOptions(category = 'Satsang'): AreaOption[] {
  */
 export function useSevaAreaFullTree() {
   return useQuery({
-    queryKey: ['seva-areas', 'all'],
+    queryKey: ["seva-areas", "all"],
     staleTime: Infinity,
     queryFn: async () => {
-      const { data } = await api.get<SevaAreaNode[]>('/api/v1/seva-areas')
-      return data
+      const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas");
+      return data;
     },
-  })
+  });
 }
 
 export interface AreaGroup {
-  category: string
-  areas: AreaOption[]
+  category: string;
+  areas: AreaOption[];
 }
 
 /** All leaf seva-areas grouped by category — for a grouped seva-area filter. */
 export function useSevaAreaGroups(): AreaGroup[] {
-  const { data } = useSevaAreaFullTree()
-  if (!data) return []
+  const { data } = useSevaAreaFullTree();
+  if (!data) return [];
   // The tree can contain duplicate depth-0 roots (e.g. two "Administration");
   // merge same-named categories so each optgroup key stays unique.
-  const byCat = new Map<string, AreaOption[]>()
+  const byCat = new Map<string, AreaOption[]>();
   for (const cat of data) {
-    byCat.set(cat.name, [...(byCat.get(cat.name) ?? []), ...leafOptions(cat.children ?? [])])
+    byCat.set(cat.name, [
+      ...(byCat.get(cat.name) ?? []),
+      ...leafOptions(cat.children ?? []),
+    ]);
   }
   return Array.from(byCat, ([category, areas]) => ({
     category,
     // Dedupe leaves by id, then sort by display name.
-    areas: Array.from(new Map(areas.map((a) => [a.id, a])).values()).sort((a, b) =>
-      a.name.localeCompare(b.name),
+    areas: Array.from(new Map(areas.map((a) => [a.id, a])).values()).sort(
+      (a, b) => a.name.localeCompare(b.name),
     ),
   }))
     .filter((g) => g.areas.length > 0)
-    .sort((a, b) => a.category.localeCompare(b.category))
+    .sort((a, b) => a.category.localeCompare(b.category));
 }
 
 // ---------------------------------------------------------------------------
@@ -128,63 +136,68 @@ export function useSevaAreaGroups(): AreaGroup[] {
 /** Full tree including inactive nodes, for the admin management page. */
 export function useSevaAreaAdminTree() {
   return useQuery({
-    queryKey: ['seva-areas', 'admin-all'],
+    queryKey: ["seva-areas", "admin-all"],
     queryFn: async () => {
-      const { data } = await api.get<SevaAreaNode[]>('/api/v1/seva-areas', {
+      const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
         params: { include_inactive: true },
-      })
-      return data
+      });
+      return data;
     },
-  })
+  });
 }
 
 export interface EventTypeOption {
-  id: string
-  code: string
-  name: string
+  id: string;
+  code: string;
+  name: string;
 }
 
 /** The (small, fixed) set of event types, for the new-category picker. */
 export function useEventTypes() {
   return useQuery({
-    queryKey: ['seva-area-event-types'],
+    queryKey: ["seva-area-event-types"],
     staleTime: Infinity,
     queryFn: async () => {
-      const { data } = await api.get<EventTypeOption[]>('/api/v1/seva-areas/event-types')
-      return data
+      const { data } = await api.get<EventTypeOption[]>(
+        "/api/v1/seva-areas/event-types",
+      );
+      return data;
     },
-  })
+  });
 }
 
 export interface SevaAreaCreateBody {
-  parent_id?: string | null
-  event_type_id?: string | null
-  name: string
+  parent_id?: string | null;
+  event_type_id?: string | null;
+  name: string;
 }
 
 export function useCreateSevaArea() {
-  const qc = useQueryClient()
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: SevaAreaCreateBody) => {
-      const { data } = await api.post<SevaAreaNode>('/api/v1/seva-areas', body)
-      return data
+      const { data } = await api.post<SevaAreaNode>("/api/v1/seva-areas", body);
+      return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['seva-areas'] }),
-  })
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["seva-areas"] }),
+  });
 }
 
 export interface SevaAreaUpdateBody {
-  name?: string
-  is_active?: boolean
+  name?: string;
+  is_active?: boolean;
 }
 
 export function useUpdateSevaArea(areaId: string) {
-  const qc = useQueryClient()
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: SevaAreaUpdateBody) => {
-      const { data } = await api.patch<SevaAreaNode>(`/api/v1/seva-areas/${areaId}`, body)
-      return data
+      const { data } = await api.patch<SevaAreaNode>(
+        `/api/v1/seva-areas/${areaId}`,
+        body,
+      );
+      return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['seva-areas'] }),
-  })
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["seva-areas"] }),
+  });
 }

@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/placeholder'
+import { Placeholder } from "@/components/placeholder";
 
 export default function ReportsPage() {
-  return <Placeholder routeKey="reports" />
+  return <Placeholder routeKey="reports" />;
 }

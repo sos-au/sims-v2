@@ -1,7 +1,7 @@
-'use client'
+"use client";
 
-import * as React from 'react'
-import { Icon } from '@/components/icon'
+import * as React from "react";
+import { Icon } from "@/components/icon";
 
 /** Prev/Next pager with an "Showing X–Y of Z" summary. Renders nothing when
  *  everything fits on one page. */
@@ -13,21 +13,21 @@ export function Pagination({
   onPage,
   style,
 }: {
-  page: number
-  pageSize: number
-  total: number
-  isFetching?: boolean
-  onPage: (p: number) => void
-  style?: React.CSSProperties
+  page: number;
+  pageSize: number;
+  total: number;
+  isFetching?: boolean;
+  onPage: (p: number) => void;
+  style?: React.CSSProperties;
 }) {
-  if (total <= pageSize) return null
-  const rangeStart = total === 0 ? 0 : page * pageSize + 1
-  const rangeEnd = Math.min(total, (page + 1) * pageSize)
+  if (total <= pageSize) return null;
+  const rangeStart = total === 0 ? 0 : page * pageSize + 1;
+  const rangeEnd = Math.min(total, (page + 1) * pageSize);
   return (
-    <div className="row" style={{ justifyContent: 'space-between', ...style }}>
+    <div className="row" style={{ justifyContent: "space-between", ...style }}>
       <span className="muted" style={{ fontSize: 13 }}>
         Showing <b className="tnum">{rangeStart.toLocaleString()}</b>–
-        <b className="tnum">{rangeEnd.toLocaleString()}</b> of{' '}
+        <b className="tnum">{rangeEnd.toLocaleString()}</b> of{" "}
         <b className="tnum">{total.toLocaleString()}</b>
         {isFetching && <span className="faint"> · loading…</span>}
       </span>
@@ -48,5 +48,5 @@ export function Pagination({
         </button>
       </div>
     </div>
-  )
+  );
 }

@@ -1,15 +1,15 @@
-'use client'
+"use client";
 
 /**
  * Sangat Attendance — manually-entered aggregate congregation headcounts per
  * satsang date (cars, adults/children by zone). Not per-person: the legacy
  * system never tracked individual congregation attendance, only totals.
  */
-import * as React from 'react'
-import { toast } from 'sonner'
-import { Icon } from '@/components/icon'
-import { Field, inputStyle } from '@/components/primitives'
-import { useCentre } from '@/components/centre-context'
+import * as React from "react";
+import { toast } from "sonner";
+import { Icon } from "@/components/icon";
+import { Field, inputStyle } from "@/components/primitives";
+import { useCentre } from "@/components/centre-context";
 import {
   downloadSangatAttendanceCsv,
   useCreateSangatAttendance,
@@ -17,46 +17,46 @@ import {
   useSangatEvents,
   useUpdateSangatAttendance,
   type SangatAttendanceRecord,
-} from '@/lib/sangat-attendance-api'
+} from "@/lib/sangat-attendance-api";
 
-const todayStr = () => new Date().toISOString().slice(0, 10)
+const todayStr = () => new Date().toISOString().slice(0, 10);
 
 interface FormState {
-  event_id: string
-  attendance_date: string
-  cars: string
-  adults_main_hall: string
-  adults_family_area: string
-  children_family_area: string
-  children_story_time: string
-  children_life_talk: string
-  sangat_in_buses: string
-  comments: string
+  event_id: string;
+  attendance_date: string;
+  cars: string;
+  adults_main_hall: string;
+  adults_family_area: string;
+  children_family_area: string;
+  children_story_time: string;
+  children_life_talk: string;
+  sangat_in_buses: string;
+  comments: string;
 }
 
 const NUMBER_FIELDS: { key: keyof FormState; label: string }[] = [
-  { key: 'cars', label: 'Cars' },
-  { key: 'adults_main_hall', label: 'Adults — main hall' },
-  { key: 'adults_family_area', label: 'Adults — family area' },
-  { key: 'children_family_area', label: 'Children — family area' },
-  { key: 'children_story_time', label: 'Children — story time' },
-  { key: 'children_life_talk', label: 'Children — life talk' },
-  { key: 'sangat_in_buses', label: 'Sangat in buses' },
-]
+  { key: "cars", label: "Cars" },
+  { key: "adults_main_hall", label: "Adults — main hall" },
+  { key: "adults_family_area", label: "Adults — family area" },
+  { key: "children_family_area", label: "Children — family area" },
+  { key: "children_story_time", label: "Children — story time" },
+  { key: "children_life_talk", label: "Children — life talk" },
+  { key: "sangat_in_buses", label: "Sangat in buses" },
+];
 
 function emptyForm(eventId: string): FormState {
   return {
     event_id: eventId,
     attendance_date: todayStr(),
-    cars: '0',
-    adults_main_hall: '0',
-    adults_family_area: '0',
-    children_family_area: '0',
-    children_story_time: '0',
-    children_life_talk: '0',
-    sangat_in_buses: '0',
-    comments: '',
-  }
+    cars: "0",
+    adults_main_hall: "0",
+    adults_family_area: "0",
+    children_family_area: "0",
+    children_story_time: "0",
+    children_life_talk: "0",
+    sangat_in_buses: "0",
+    comments: "",
+  };
 }
 
 function recordToForm(r: SangatAttendanceRecord): FormState {
@@ -70,39 +70,43 @@ function recordToForm(r: SangatAttendanceRecord): FormState {
     children_story_time: String(r.children_story_time),
     children_life_talk: String(r.children_life_talk),
     sangat_in_buses: String(r.sangat_in_buses),
-    comments: r.comments ?? '',
-  }
+    comments: r.comments ?? "",
+  };
 }
 
 export default function SangatAttendancePage() {
-  const { centre, centreId } = useCentre()
-  const { data: events = [] } = useSangatEvents(centreId)
-  const { data, isLoading } = useSangatAttendance(centreId)
-  const create = useCreateSangatAttendance()
-  const [editingId, setEditingId] = React.useState<string | null>(null)
+  const { centre, centreId } = useCentre();
+  const { data: events = [] } = useSangatEvents(centreId);
+  const { data, isLoading } = useSangatAttendance(centreId);
+  const create = useCreateSangatAttendance();
+  const [editingId, setEditingId] = React.useState<string | null>(null);
 
   // Default to the centre's "Regular Satsang {name}" event when present, else
   // the first (and usually only) REGS-type event for the centre.
   const defaultEventId = React.useMemo(() => {
-    if (!events.length) return ''
-    const match = events.find((e) => e.name === `Regular Satsang ${centre?.name ?? ''}`)
-    return (match ?? events[0]).id
-  }, [events, centre?.name])
+    if (!events.length) return "";
+    const match = events.find(
+      (e) => e.name === `Regular Satsang ${centre?.name ?? ""}`,
+    );
+    return (match ?? events[0]).id;
+  }, [events, centre?.name]);
 
-  const [form, setForm] = React.useState<FormState>(() => emptyForm(''))
-  const [prevDefaultEventId, setPrevDefaultEventId] = React.useState(defaultEventId)
+  const [form, setForm] = React.useState<FormState>(() => emptyForm(""));
+  const [prevDefaultEventId, setPrevDefaultEventId] =
+    React.useState(defaultEventId);
   if (defaultEventId !== prevDefaultEventId) {
-    setPrevDefaultEventId(defaultEventId)
-    setForm((f) => (f.event_id ? f : { ...f, event_id: defaultEventId }))
+    setPrevDefaultEventId(defaultEventId);
+    setForm((f) => (f.event_id ? f : { ...f, event_id: defaultEventId }));
   }
 
-  const set = (key: keyof FormState, value: string) => setForm((f) => ({ ...f, [key]: value }))
+  const set = (key: keyof FormState, value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
 
   const submit = (e: React.FormEvent) => {
-    e.preventDefault()
+    e.preventDefault();
     if (!form.event_id) {
-      toast.error('No event selected')
-      return
+      toast.error("No event selected");
+      return;
     }
     create.mutate(
       {
@@ -119,28 +123,29 @@ export default function SangatAttendancePage() {
       },
       {
         onSuccess: () => {
-          toast.success('Attendance recorded')
-          setForm(emptyForm(defaultEventId))
+          toast.success("Attendance recorded");
+          setForm(emptyForm(defaultEventId));
         },
         onError: (err: unknown) => {
-          const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
-          toast.error(detail || 'Could not record attendance')
+          const detail = (err as { response?: { data?: { detail?: string } } })
+            ?.response?.data?.detail;
+          toast.error(detail || "Could not record attendance");
         },
       },
-    )
-  }
+    );
+  };
 
-  const items = data?.items ?? []
+  const items = data?.items ?? [];
 
-  const [downloading, setDownloading] = React.useState(false)
+  const [downloading, setDownloading] = React.useState(false);
   async function handleDownloadCsv() {
-    setDownloading(true)
+    setDownloading(true);
     try {
-      await downloadSangatAttendanceCsv(centreId)
+      await downloadSangatAttendanceCsv(centreId);
     } catch {
-      toast.error('Could not download CSV')
+      toast.error("Could not download CSV");
     } finally {
-      setDownloading(false)
+      setDownloading(false);
     }
   }
 
@@ -149,23 +154,35 @@ export default function SangatAttendancePage() {
       <div className="page-head">
         <div>
           <h1 className="title">Sangat Attendance</h1>
-          <p className="faint" style={{ fontSize: 13, margin: '4px 0 0' }}>
-            Congregation headcounts{centre ? ` · ${centre.name}` : ''}
+          <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
+            Congregation headcounts{centre ? ` · ${centre.name}` : ""}
           </p>
         </div>
-        <button className="btn btn-ghost" onClick={handleDownloadCsv} disabled={downloading}>
-          <Icon name="download" /> {downloading ? 'Downloading…' : 'Download CSV'}
+        <button
+          className="btn btn-ghost"
+          onClick={handleDownloadCsv}
+          disabled={downloading}
+        >
+          <Icon name="download" />{" "}
+          {downloading ? "Downloading…" : "Download CSV"}
         </button>
       </div>
 
-      <form onSubmit={submit} className="card card-pad" style={{ marginBottom: 18 }}>
-        <div className="row" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <form
+        onSubmit={submit}
+        className="card card-pad"
+        style={{ marginBottom: 18 }}
+      >
+        <div
+          className="row"
+          style={{ gap: 14, flexWrap: "wrap", alignItems: "flex-end" }}
+        >
           <Field label="Date">
             <input
               type="date"
               style={inputStyle}
               value={form.attendance_date}
-              onChange={(e) => set('attendance_date', e.target.value)}
+              onChange={(e) => set("attendance_date", e.target.value)}
               required
             />
           </Field>
@@ -174,7 +191,7 @@ export default function SangatAttendancePage() {
               <select
                 style={inputStyle}
                 value={form.event_id}
-                onChange={(e) => set('event_id', e.target.value)}
+                onChange={(e) => set("event_id", e.target.value)}
               >
                 {events.map((ev) => (
                   <option key={ev.id} value={ev.id}>
@@ -200,16 +217,20 @@ export default function SangatAttendancePage() {
               type="text"
               style={{ ...inputStyle, width: 220 }}
               value={form.comments}
-              onChange={(e) => set('comments', e.target.value)}
+              onChange={(e) => set("comments", e.target.value)}
             />
           </Field>
-          <button className="btn btn-primary" type="submit" disabled={create.isPending || !form.event_id}>
-            {create.isPending ? 'Saving…' : 'Record attendance'}
+          <button
+            className="btn btn-primary"
+            type="submit"
+            disabled={create.isPending || !form.event_id}
+          >
+            {create.isPending ? "Saving…" : "Record attendance"}
           </button>
         </div>
       </form>
 
-      <div className="card" style={{ overflowX: 'auto' }}>
+      <div className="card" style={{ overflowX: "auto" }}>
         <table className="tbl">
           <thead>
             <tr>
@@ -244,7 +265,11 @@ export default function SangatAttendancePage() {
             )}
             {items.map((r) =>
               editingId === r.id ? (
-                <EditRow key={r.id} record={r} onDone={() => setEditingId(null)} />
+                <EditRow
+                  key={r.id}
+                  record={r}
+                  onDone={() => setEditingId(null)}
+                />
               ) : (
                 <tr key={r.id}>
                   <td>{r.attendance_date}</td>
@@ -259,7 +284,10 @@ export default function SangatAttendancePage() {
                   <td>{r.total_children}</td>
                   <td className="faint">{r.comments}</td>
                   <td>
-                    <button className="btn btn-ghost" onClick={() => setEditingId(r.id)}>
+                    <button
+                      className="btn btn-ghost"
+                      onClick={() => setEditingId(r.id)}
+                    >
                       Edit
                     </button>
                   </td>
@@ -270,13 +298,20 @@ export default function SangatAttendancePage() {
         </table>
       </div>
     </div>
-  )
+  );
 }
 
-function EditRow({ record, onDone }: { record: SangatAttendanceRecord; onDone: () => void }) {
-  const [form, setForm] = React.useState<FormState>(() => recordToForm(record))
-  const update = useUpdateSangatAttendance(record.id)
-  const set = (key: keyof FormState, value: string) => setForm((f) => ({ ...f, [key]: value }))
+function EditRow({
+  record,
+  onDone,
+}: {
+  record: SangatAttendanceRecord;
+  onDone: () => void;
+}) {
+  const [form, setForm] = React.useState<FormState>(() => recordToForm(record));
+  const update = useUpdateSangatAttendance(record.id);
+  const set = (key: keyof FormState, value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
 
   const save = () => {
     update.mutate(
@@ -293,13 +328,13 @@ function EditRow({ record, onDone }: { record: SangatAttendanceRecord; onDone: (
       },
       {
         onSuccess: () => {
-          toast.success('Entry updated')
-          onDone()
+          toast.success("Entry updated");
+          onDone();
         },
-        onError: () => toast.error('Could not update entry'),
+        onError: () => toast.error("Could not update entry"),
       },
-    )
-  }
+    );
+  };
 
   return (
     <tr>
@@ -308,7 +343,7 @@ function EditRow({ record, onDone }: { record: SangatAttendanceRecord; onDone: (
           type="date"
           style={{ ...inputStyle, width: 130 }}
           value={form.attendance_date}
-          onChange={(e) => set('attendance_date', e.target.value)}
+          onChange={(e) => set("attendance_date", e.target.value)}
         />
       </td>
       {NUMBER_FIELDS.map((f) => (
@@ -329,11 +364,15 @@ function EditRow({ record, onDone }: { record: SangatAttendanceRecord; onDone: (
           type="text"
           style={inputStyle}
           value={form.comments}
-          onChange={(e) => set('comments', e.target.value)}
+          onChange={(e) => set("comments", e.target.value)}
         />
       </td>
       <td className="row" style={{ gap: 6 }}>
-        <button className="btn btn-primary" onClick={save} disabled={update.isPending}>
+        <button
+          className="btn btn-primary"
+          onClick={save}
+          disabled={update.isPending}
+        >
           Save
         </button>
         <button className="btn btn-ghost" onClick={onDone}>
@@ -341,5 +380,5 @@ function EditRow({ record, onDone }: { record: SangatAttendanceRecord; onDone: (
         </button>
       </td>
     </tr>
-  )
+  );
 }

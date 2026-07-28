@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 /**
  * Sidebar — grouped nav, active item driven by pathname, collapsible, user chip
@@ -6,84 +6,128 @@
  * no `perm` is always shown); empty sections are dropped. The footer shows the
  * real signed-in user and their highest role.
  */
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { Icon } from '@/components/icon'
-import { Avatar } from '@/components/primitives'
-import { useWaitlistCount } from '@/lib/people-api'
-import { useCurrentUser } from '@/lib/hooks/use-current-user'
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Icon } from "@/components/icon";
+import { Avatar } from "@/components/primitives";
+import { useWaitlistCount } from "@/lib/people-api";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 interface NavItem {
-  href: string
-  label: string
-  icon: string
-  badge?: 'live' | number
+  href: string;
+  label: string;
+  icon: string;
+  badge?: "live" | number;
   /** Permission required to see this item; omitted → always visible. */
-  perm?: string
+  perm?: string;
 }
 
 interface NavSection {
-  section: string
-  items: NavItem[]
+  section: string;
+  items: NavItem[];
 }
 
 export function Sidebar({
   collapsed,
+  onNavigate,
   onToggle,
 }: {
-  collapsed: boolean
-  onToggle: () => void
+  collapsed: boolean;
+  onNavigate?: () => void;
+  onToggle: () => void;
 }) {
-  const pathname = usePathname()
-  const waitlistCount = useWaitlistCount()
-  const { can, fullName, highestRoleLabel } = useCurrentUser()
+  const pathname = usePathname();
+  const waitlistCount = useWaitlistCount();
+  const { can, fullName, highestRoleLabel } = useCurrentUser();
 
   const NAV: NavSection[] = [
-    { section: 'Overview', items: [{ href: '/', label: 'Dashboard', icon: 'dashboard' }] },
     {
-      section: 'People',
+      section: "Overview",
+      items: [{ href: "/", label: "Dashboard", icon: "dashboard" }],
+    },
+    {
+      section: "People",
       items: [
-        { href: '/sevadars', label: 'Sevadars', icon: 'people', perm: 'sevadar.read' },
-        { href: '/sangat', label: 'Sangat', icon: 'sangat', perm: 'member.read' },
         {
-          href: '/sangat-attendance',
-          label: 'Sangat Attendance',
-          icon: 'attendance',
-          perm: 'sangat_attendance.read',
+          href: "/sevadars",
+          label: "Sevadars",
+          icon: "people",
+          perm: "sevadar.read",
         },
-        { href: '/waitlist', label: 'Waitlist', icon: 'waitlist', badge: waitlistCount, perm: 'waitlist.read' },
+        {
+          href: "/sangat",
+          label: "Sangat",
+          icon: "sangat",
+          perm: "member.read",
+        },
+        {
+          href: "/sangat-attendance",
+          label: "Sangat Attendance",
+          icon: "attendance",
+          perm: "sangat_attendance.read",
+        },
+        {
+          href: "/waitlist",
+          label: "Waitlist",
+          icon: "waitlist",
+          badge: waitlistCount,
+          perm: "waitlist.read",
+        },
       ],
     },
     {
-      section: 'Seva',
+      section: "Seva",
       items: [
-        { href: '/attendance', label: 'Attendance', icon: 'attendance', perm: 'sevadar.read' },
-        { href: '/reports', label: 'Allocation', icon: 'demand', perm: 'sevadar.read' },
+        {
+          href: "/attendance",
+          label: "Attendance",
+          icon: "attendance",
+          perm: "sevadar.read",
+        },
+        {
+          href: "/reports",
+          label: "Allocation",
+          icon: "demand",
+          perm: "sevadar.read",
+        },
       ],
     },
     {
-      section: 'Rotation',
+      section: "Rotation",
       items: [
-        { href: '/rotation', label: 'Rotation planner', icon: 'rotation', badge: 'live', perm: 'rotation.read' },
+        {
+          href: "/rotation",
+          label: "Rotation planner",
+          icon: "rotation",
+          badge: "live",
+          perm: "rotation.read",
+        },
       ],
     },
     {
-      section: 'Admin',
+      section: "Admin",
       items: [
-        { href: '/reports', label: 'Reports', icon: 'reports', perm: 'sevadar.read' },
-        { href: '/settings', label: 'Settings', icon: 'settings' },
+        {
+          href: "/reports",
+          label: "Reports",
+          icon: "reports",
+          perm: "sevadar.read",
+        },
+        { href: "/settings", label: "Settings", icon: "settings" },
       ],
     },
-  ]
+  ];
 
   // Drop items the user lacks permission for, then drop now-empty sections.
   const visibleNav = NAV.map((grp) => ({
     ...grp,
     items: grp.items.filter((it) => !it.perm || can(it.perm)),
-  })).filter((grp) => grp.items.length > 0)
+  })).filter((grp) => grp.items.length > 0);
 
   const isActive = (href: string) =>
-    href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/')
+    href === "/"
+      ? pathname === "/"
+      : pathname === href || pathname.startsWith(href + "/");
 
   return (
     <aside className="sidebar">
@@ -94,62 +138,78 @@ export function Sidebar({
           <div className="brand-sub">Seva Information Mgmt</div>
         </div>
       </div>
-      <button className="collapse-btn" onClick={onToggle} aria-label="Toggle sidebar">
+      <button
+        className="collapse-btn"
+        onClick={onToggle}
+        aria-label="Toggle sidebar"
+      >
         <Icon name="chevLeft" />
       </button>
-      <nav style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingBottom: 8 }}>
+      <nav
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          overflowX: "hidden",
+          paddingBottom: 8,
+        }}
+      >
         {visibleNav.map((grp) => (
           <div className="nav-section" key={grp.section}>
             <div className="nav-label">{grp.section}</div>
             {grp.items.map((it, i) => {
-              const active = isActive(it.href)
+              const active = isActive(it.href);
               return (
                 <Link
                   key={it.href + i}
                   href={it.href}
-                  className={'nav-item' + (active ? ' active' : '')}
+                  className={"nav-item" + (active ? " active" : "")}
+                  onClick={onNavigate}
                   title={it.label}
                 >
                   <Icon name={it.icon} />
                   <span className="nav-text">{it.label}</span>
-                  {it.badge === 'live' && !collapsed && (
+                  {it.badge === "live" && !collapsed && (
                     <span
                       title="Rotation in progress"
                       style={{
-                        marginLeft: 'auto',
+                        marginLeft: "auto",
                         width: 8,
                         height: 8,
-                        borderRadius: '50%',
-                        background: 'oklch(0.62 0.13 158)',
-                        boxShadow: '0 0 0 3px oklch(0.62 0.13 158 / 0.25)',
+                        borderRadius: "50%",
+                        background: "oklch(0.62 0.13 158)",
+                        boxShadow: "0 0 0 3px oklch(0.62 0.13 158 / 0.25)",
                       }}
                     />
                   )}
-                  {typeof it.badge === 'number' && it.badge > 0 && !collapsed && (
-                    <span className="nav-badge">{it.badge}</span>
-                  )}
+                  {typeof it.badge === "number" &&
+                    it.badge > 0 &&
+                    !collapsed && <span className="nav-badge">{it.badge}</span>}
                 </Link>
-              )
+              );
             })}
           </div>
         ))}
       </nav>
       <div className="sidebar-foot">
         <button className="nav-item" title="Account">
-          <Avatar name={fullName || 'User'} size={28} />
+          <Avatar name={fullName || "User"} size={28} />
           <span
             className="nav-text"
-            style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              lineHeight: 1.2,
+            }}
           >
-            <span style={{ fontWeight: 700, fontSize: 13, color: 'white' }}>
-              {fullName || 'User'}
+            <span style={{ fontWeight: 700, fontSize: 13, color: "white" }}>
+              {fullName || "User"}
             </span>
-            <span style={{ fontSize: 11, color: 'oklch(0.7 0.03 274)' }}>
-              {highestRoleLabel ?? 'No role'}
+            <span style={{ fontSize: 11, color: "oklch(0.7 0.03 274)" }}>
+              {highestRoleLabel ?? "No role"}
             </span>
           </span>
         </button>
       </div>
     </aside>
-  )
+  );
 }
