@@ -18,6 +18,7 @@ from app.models.role_enum import Role as RoleEnum
 from app.models.role_enum import role_id
 from app.models.user import User, UserCentreRole
 from app.services.auth import seed_rbac
+from app.services.local_auth import ensure_local_credential
 
 FIXTURE_MARKER = "SIMS_DEMO_FIXTURE"
 FIXTURE_SEED_VERSION = "2026.07.28"
@@ -72,7 +73,6 @@ def seed_demo_data(session: Session) -> dict[str, int]:
     for row in payload["users"]:
         user_id = fixture_id("user", row["key"])
         user = session.get(User, user_id) or User(id=user_id)
-        user.clerk_user_id = row["clerk_user_id"]
         user.email = row["email"]
         user.first_name = row["first_name"]
         user.last_name = row["last_name"]
@@ -81,6 +81,7 @@ def seed_demo_data(session: Session) -> dict[str, int]:
         user.updated_at = FIXTURE_CREATED_AT
         session.add(user)
         session.flush()
+        ensure_local_credential(session, user, row["password"])
 
         centre_id = None
         centre_code = row.get("centre_code")

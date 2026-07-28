@@ -2,28 +2,18 @@
 
 Provides:
 - SessionDep     — SQLModel session injected via Depends
-- CurrentUser    — authenticated User row resolved from Clerk JWT
+- CurrentUser    — authenticated User row resolved from local session cookie
 - verify_roles() — decorator factory that checks UserCentreRole permissions
-
-Development bypass:
-  When APP_ENV=development, if there is no valid Bearer token OR the header
-  X-Dev-User: 1 is present, we resolve to a singleton dev user
-  (email=dev@sims.org.au, clerk_user_id=dev-local).  This allows all
-  endpoints to be exercised with plain curl without Clerk.
 """
 
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, Request, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
-from sqlmodel import Session, select
+from fastapi import Depends, HTTPException, Request, status
+from sqlmodel import Session
 
-from app.core.config import settings
 from app.core.database import get_session
-from app.core.security import verify_clerk_token
-from app.models.role_enum import ALL_PERMISSIONS
 from app.models.user import User
+from app.services import local_auth
 from app.services.auth import EffectiveAccess, get_effective_access
 
 # ---------------------------------------------------------------------------
@@ -36,97 +26,25 @@ SessionDep = Annotated[Session, Depends(get_session)]
 # Auth
 # ---------------------------------------------------------------------------
 
-# auto_error=False so we get None rather than 401 when no Bearer is present
-_bearer_scheme = HTTPBearer(auto_error=False)
 
-_DEV_CLERK_ID = "dev-local"
-_DEV_EMAIL = "dev@sims.org.au"
-
-
-def _get_or_create_dev_user(db: Session) -> User:
-    """Get-or-create the singleton development user."""
-    user = db.exec(select(User).where(User.clerk_user_id == _DEV_CLERK_ID)).first()
-    if user is None:
-        user = User(
-            clerk_user_id=_DEV_CLERK_ID,
-            email=_DEV_EMAIL,
-            first_name="Dev",
-            last_name="User",
-            is_active=True,
+def _get_current_user(request: Request, db: SessionDep) -> User:
+    """Resolve current local-session cookie and enforce CSRF for mutations."""
+    try:
+        user, auth_session = local_auth.authenticate_session(
+            db, request.cookies.get(local_auth.SESSION_COOKIE_NAME)
         )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
-
-
-def _get_current_user(
-    request: Request,
-    db: SessionDep,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-    x_dev_user: Annotated[str | None, Header(alias="X-Dev-User")] = None,
-) -> User:
-    """Verify Clerk JWT and return the matching User row.
-
-    In development mode, falls back to a singleton dev user when no valid
-    Bearer token is present or when X-Dev-User: 1 header is supplied.
-    """
-    is_dev = settings.APP_ENV == "development"
-
-    # --- Dev bypass: explicit header or no token at all ---
-    if is_dev:
-        use_dev = x_dev_user is not None
-        if not use_dev and (credentials is None or not credentials.credentials):
-            use_dev = True
-
-        if use_dev:
-            return _get_or_create_dev_user(db)
-
-    # --- Normal Clerk verification path ---
-    if credentials is None or not credentials.credentials:
+        if request.method not in local_auth.SAFE_METHODS:
+            local_auth.validate_csrf(request.headers.get("x-csrf-token"), auth_session)
+    except local_auth.AuthError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    try:
-        claims = verify_clerk_token(credentials.credentials)
-    except (JWTError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired token: {exc}",
-            headers={"WWW-Authenticate": "Bearer"},
         ) from exc
-
-    clerk_user_id: str = claims.get("sub", "")
-    if not clerk_user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token missing 'sub' claim",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    user = db.exec(select(User).where(User.clerk_user_id == clerk_user_id)).first()
-    if user is None:
-        if settings.AUTO_PROVISION_ADMIN:
-            from app.services.auth import auto_provision_admin
-
-            user = auto_provision_admin(db, clerk_user_id, claims)
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User not found. Please complete registration.",
-            )
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account is inactive.",
-        )
     return user
 
 
 CurrentUser = Annotated[User, Depends(_get_current_user)]
+
 
 # ---------------------------------------------------------------------------
 # Permission-based access control
@@ -139,27 +57,8 @@ CurrentUser = Annotated[User, Depends(_get_current_user)]
 #      handler via assert_centre_access() / allowed_centre_ids(), so a
 #      CENTRE_ADMIN of centre X cannot read or write centre Y's data.
 #
-# The development bypass (see _get_current_user) is preserved: the singleton
-# dev user resolves to a synthetic national-superuser access object so plain
-# curl keeps working without Clerk or seeded roles.
-
-# A national role granting every permission — used only for the dev bypass user.
-_DEV_SUPERUSER_ACCESS = EffectiveAccess(
-    national_permissions=ALL_PERMISSIONS,
-    centre_permissions={},
-    role_names=("DEV_SUPERUSER",),
-    is_national=True,
-)
-
-
-def _is_dev_user(user: User) -> bool:
-    return settings.APP_ENV == "development" and user.clerk_user_id == _DEV_CLERK_ID
-
-
 def _get_current_access(current_user: CurrentUser, db: SessionDep) -> EffectiveAccess:
-    """Resolve the current user's effective access (dev user → superuser)."""
-    if _is_dev_user(current_user):
-        return _DEV_SUPERUSER_ACCESS
+    """Resolve the current user's effective access from database roles."""
     return get_effective_access(db, current_user.id)
 
 
@@ -197,13 +96,11 @@ def verify_roles(*role_names: str):
 
     Phase 2 moved to permission-first gating (:func:`require_permission`). This
     remains so any lingering reference keeps working: it 403s unless the user
-    holds one of *role_names* (the dev/superuser bypass still applies).
+    holds one of *role_names*.
     """
     wanted = frozenset(role_names)
 
     def dependency(access: CurrentAccess) -> EffectiveAccess:
-        if access.is_national and "DEV_SUPERUSER" in access.role_names:
-            return access
         if not (wanted & set(access.role_names)):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

@@ -31,7 +31,7 @@ GROUP_ENDPOINTS = [
 
 
 def _make_user(session: Session, email: str = "u@sims.org.au") -> User:
-    user = User(clerk_user_id=f"clerk_{email}", email=email)
+    user = User(email=email)
     session.add(user)
     session.commit()
     session.refresh(user)
@@ -58,12 +58,12 @@ def _make_centre(session: Session, code: str, name: str) -> Centre:
 # ---------------------------------------------------------------------------
 
 
-def test_unscoped_user_is_denied_every_group(client, session):
+def test_unscoped_user_is_denied_every_group(authz_client, session):
     user = _make_user(session, "nobody@sims.org.au")
     _assign(session, user, Role.VIEWER, centre_id=None)  # no scope → no permissions
-    client.set_user(user)
+    authz_client.set_user(user)
     for url in GROUP_ENDPOINTS:
-        resp = client.get(url)
+        resp = authz_client.get(url)
         assert resp.status_code == 403, f"{url} should be 403, got {resp.status_code}"
 
 
@@ -72,12 +72,12 @@ def test_unscoped_user_is_denied_every_group(client, session):
 # ---------------------------------------------------------------------------
 
 
-def test_national_admin_reads_every_group(client, session):
+def test_national_admin_reads_every_group(authz_client, session):
     user = _make_user(session, "admin@sims.org.au")
     _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
-    client.set_user(user)
+    authz_client.set_user(user)
     for url in GROUP_ENDPOINTS:
-        resp = client.get(url)
+        resp = authz_client.get(url)
         assert resp.status_code == 200, f"{url} -> {resp.status_code}: {resp.text[:200]}"
 
 
@@ -86,22 +86,22 @@ def test_national_admin_reads_every_group(client, session):
 # ---------------------------------------------------------------------------
 
 
-def test_viewer_cannot_write_but_admin_can(client, session):
+def test_viewer_cannot_write_but_admin_can(authz_client, session):
     centre = _make_centre(session, "C1", "Centre One")
     viewer = _make_user(session, "viewer@sims.org.au")
     _assign(session, viewer, Role.NATIONAL_VIEWER, centre_id=None)  # all .read, no write
-    client.set_user(viewer)
+    authz_client.set_user(viewer)
 
     # centre.read works...
-    assert client.get(f"{API}/centres/{centre.id}").status_code == 200
+    assert authz_client.get(f"{API}/centres/{centre.id}").status_code == 200
     # ...but centre.write is denied.
-    resp = client.post(f"{API}/centres", json={"name": "New", "code": "NEW"})
+    resp = authz_client.post(f"{API}/centres", json={"name": "New", "code": "NEW"})
     assert resp.status_code == 403
 
     admin = _make_user(session, "natadmin@sims.org.au")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
-    client.set_user(admin)
-    resp = client.post(f"{API}/centres", json={"name": "New", "code": "NEW"})
+    authz_client.set_user(admin)
+    resp = authz_client.post(f"{API}/centres", json={"name": "New", "code": "NEW"})
     assert resp.status_code == 201, resp.text
 
 
@@ -110,25 +110,25 @@ def test_viewer_cannot_write_but_admin_can(client, session):
 # ---------------------------------------------------------------------------
 
 
-def test_centre_admin_isolated_to_own_centre(client, session):
+def test_centre_admin_isolated_to_own_centre(authz_client, session):
     centre_x = _make_centre(session, "CX", "Centre X")
     centre_y = _make_centre(session, "CY", "Centre Y")
     user = _make_user(session, "cadmin@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
-    client.set_user(user)
+    authz_client.set_user(user)
 
-    assert client.get(f"{API}/centres/{centre_x.id}").status_code == 200
-    assert client.get(f"{API}/centres/{centre_y.id}").status_code == 403
+    assert authz_client.get(f"{API}/centres/{centre_x.id}").status_code == 200
+    assert authz_client.get(f"{API}/centres/{centre_y.id}").status_code == 403
 
 
-def test_centre_list_is_scoped(client, session):
+def test_centre_list_is_scoped(authz_client, session):
     centre_x = _make_centre(session, "SX", "Scoped X")
     _make_centre(session, "SY", "Scoped Y")
     user = _make_user(session, "scoped@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
-    client.set_user(user)
+    authz_client.set_user(user)
 
-    resp = client.get(f"{API}/centres")
+    resp = authz_client.get(f"{API}/centres")
     assert resp.status_code == 200
     ids = {c["id"] for c in resp.json()}
     assert ids == {centre_x.id}  # centre Y is filtered out
@@ -140,9 +140,9 @@ def test_centre_list_is_scoped(client, session):
 # ---------------------------------------------------------------------------
 
 
-def test_user_picker_allows_coordinator(client, session):
+def test_user_picker_allows_coordinator(authz_client, session):
     centre = _make_centre(session, "CP", "Picker Centre")
     coordinator = _make_user(session, "coord@sims.org.au")
     _assign(session, coordinator, Role.COORDINATOR, centre_id=centre.id)
-    client.set_user(coordinator)
-    assert client.get(f"{API}/users").status_code == 200
+    authz_client.set_user(coordinator)
+    assert authz_client.get(f"{API}/users").status_code == 200

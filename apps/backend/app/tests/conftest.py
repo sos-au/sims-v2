@@ -41,8 +41,27 @@ def session(engine):
 
 @pytest.fixture
 def client(session):
-    """A TestClient wired to the in-memory session, with the authenticated user
-    swappable via ``client.set_user(user)`` (bypasses Clerk for tests)."""
+    """A TestClient wired to the in-memory session and real auth dependencies."""
+    from fastapi.testclient import TestClient
+
+    from app.core.database import get_session
+    from app.main import app
+
+    app.dependency_overrides[get_session] = lambda: session
+
+    c = TestClient(app)
+    try:
+        yield c
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def authz_client(session):
+    """Authorisation-unit client with explicit auth override.
+
+    Use only when testing permission gates rather than authentication mechanics.
+    """
     from fastapi.testclient import TestClient
 
     from app.api.deps import _get_current_user

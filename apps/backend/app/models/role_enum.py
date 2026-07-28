@@ -160,7 +160,7 @@ ROLE_META: dict[Role, dict] = {
     },
 }
 
-# The role assigned to brand-new Clerk signups (with centre_id = NULL → no scope).
+# The role assigned to brand-new local accounts (with centre_id = NULL → no scope).
 DEFAULT_ROLE: Role = Role.VIEWER
 
 

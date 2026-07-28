@@ -15,7 +15,6 @@ dependencies = [
     "pillow==12.3.0",
     "pydantic-settings==2.14.2",
     "pymysql==1.2.0",
-    "python-jose[cryptography]==3.5.0",
     "python-multipart==0.0.32",
     "sqlalchemy==2.0.51",
     "sqlmodel==0.0.39",

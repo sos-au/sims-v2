@@ -1,8 +1,10 @@
-"""User, Role, Permission and UserCentreRole models."""
+"""User, Role, Permission and local-auth models."""
 
 from datetime import datetime
+from enum import Enum
 from typing import Optional
 
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.models.base import AuditBase
@@ -15,18 +17,63 @@ from app.models.base import AuditBase
 class User(AuditBase, table=True):
     __tablename__ = "user"
 
-    clerk_user_id: str = Field(max_length=64, unique=True, nullable=False, index=True)
     email: str = Field(max_length=255, unique=True, nullable=False, index=True)
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=100)
     is_active: bool = Field(default=True, nullable=False)
     last_login_at: Optional[datetime] = Field(default=None, nullable=True)
+    security_version: int = Field(default=1, nullable=False)
 
     # Relationships
     centre_roles: list["UserCentreRole"] = Relationship(
         back_populates="user",
         sa_relationship_kwargs={"foreign_keys": "[UserCentreRole.user_id]"},
     )
+
+
+class IdentityProvider(str, Enum):
+    LOCAL = "local"
+
+
+class IdentityAccount(AuditBase, table=True):
+    __tablename__ = "identity_account"
+    __table_args__ = (
+        UniqueConstraint("provider", "issuer", "subject", name="uq_identity_account_subject"),
+    )
+
+    user_id: str = Field(foreign_key="user.id", max_length=36, nullable=False, index=True)
+    provider: str = Field(max_length=32, nullable=False, index=True)
+    issuer: str = Field(max_length=255, nullable=False)
+    subject: str = Field(max_length=255, nullable=False)
+    email: str = Field(max_length=255, nullable=False, index=True)
+    verified_at: Optional[datetime] = Field(default=None, nullable=True)
+
+
+class LocalCredential(AuditBase, table=True):
+    __tablename__ = "local_credential"
+
+    user_id: str = Field(
+        foreign_key="user.id", max_length=36, nullable=False, unique=True, index=True
+    )
+    password_hash: str = Field(max_length=128, nullable=False)
+    password_salt: str = Field(max_length=64, nullable=False)
+    iterations: int = Field(nullable=False)
+    password_changed_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    force_change: bool = Field(default=False, nullable=False)
+
+
+class AuthSession(AuditBase, table=True):
+    __tablename__ = "auth_session"
+
+    user_id: str = Field(foreign_key="user.id", max_length=36, nullable=False, index=True)
+    token_digest: str = Field(max_length=64, nullable=False, unique=True, index=True)
+    csrf_token: str = Field(max_length=64, nullable=False)
+    assurance_level: str = Field(default="password", max_length=32, nullable=False)
+    user_security_version: int = Field(nullable=False)
+    last_seen_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    idle_expires_at: datetime = Field(nullable=False, index=True)
+    expires_at: datetime = Field(nullable=False, index=True)
+    revoked_at: Optional[datetime] = Field(default=None, nullable=True, index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +160,6 @@ class UserCentreRole(AuditBase, table=True):
 
 class UserRead(SQLModel):
     id: str
-    clerk_user_id: str
     email: str
     first_name: Optional[str]
     last_name: Optional[str]

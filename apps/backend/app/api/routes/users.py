@@ -1,6 +1,6 @@
 """User and role management endpoints.
 
-POST   /users/sync                       — Clerk (Svix) webhook: upsert user, assign default role
+POST   /users                            — provision local user
 GET    /users/me                         — current user + roles + permissions + centres
 GET    /users                            — {id, name} list for caller/assignee pickers
 GET    /users/{id}/roles                 — a user's role assignments
@@ -10,11 +10,10 @@ DELETE /users/{id}/roles/{assignment_id} — revoke a role assignment (gated rol
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import SQLModel, select
 
 from app.api.deps import (
@@ -24,11 +23,8 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
-from app.core.config import settings
-from app.core.security import verify_clerk_webhook
 from app.models.user import Role, User, UserCentreRole
-from app.services import audit_service
-from app.services.auth import maybe_bootstrap_admin
+from app.services import audit_service, local_auth
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -45,7 +41,6 @@ class UserRef(SQLModel):
 
 class MeResponse(SQLModel):
     id: str
-    clerk_user_id: str
     email: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -77,139 +72,60 @@ class RoleAssignmentCreate(SQLModel):
     expires_at: Optional[datetime] = None
 
 
-# ---------------------------------------------------------------------------
-# POST /users/sync — Clerk webhook (NOT permission-gated; verified by signature)
-# ---------------------------------------------------------------------------
+class UserCreate(SQLModel):
+    email: str
+    password: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
 
 
-def _primary_email(data: dict) -> Optional[str]:
-    """Pull the primary email address out of a Clerk user payload."""
-    emails = data.get("email_addresses") or []
-    primary_id = data.get("primary_email_address_id")
-    for e in emails:
-        if e.get("id") == primary_id:
-            return e.get("email_address")
-    return emails[0].get("email_address") if emails else None
+class UserCreateResponse(SQLModel):
+    id: str
+    email: str
+    default_role: str | None = None
+    default_role_scope: str | None = None
 
 
-@router.post("/sync", status_code=status.HTTP_200_OK)
-async def clerk_webhook(
-    *,
-    request: Request,
-    db: SessionDep,
-    svix_id: Optional[str] = Header(default=None, alias="svix-id"),
-    svix_timestamp: Optional[str] = Header(default=None, alias="svix-timestamp"),
-    svix_signature: Optional[str] = Header(default=None, alias="svix-signature"),
-) -> dict:
-    """Upsert a User from a Clerk user.* webhook and grant the default role.
-
-    Signature is verified with the configured Svix secret. When no secret is
-    configured the webhook is accepted **only in development** (so local Clerk
-    forwarding works); in any other environment an unconfigured secret rejects.
-    """
-    body = await request.body()
-
-    secret = settings.CLERK_WEBHOOK_SECRET
-    if secret:
-        if not verify_clerk_webhook(
-            secret, body, svix_id or "", svix_timestamp or "", svix_signature or ""
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid webhook signature.",
-            )
-    elif settings.APP_ENV != "development":
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Webhook secret not configured.",
-        )
-
+@router.post(
+    "",
+    response_model=UserCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("user.write"))],
+)
+def create_user(
+    *, db: SessionDep, current_user: CurrentUser, body: UserCreate
+) -> UserCreateResponse:
     try:
-        event = json.loads(body)
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON body.")
-
-    event_type = event.get("type", "")
-    data = event.get("data") or {}
-    clerk_user_id = data.get("id")
-    if not clerk_user_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing user id.")
-
-    user = db.exec(select(User).where(User.clerk_user_id == clerk_user_id)).first()
-
-    if event_type == "user.deleted":
-        if user is not None:
-            user.is_active = False
-            db.add(user)
-            db.commit()
-        return {"status": "ok", "action": "deactivated"}
-
-    email = _primary_email(data) or (user.email if user else None)
-    first_name = data.get("first_name")
-    last_name = data.get("last_name")
-
-    if user is None:
-        if not email:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="No email on payload."
-            )
-        user = User(
-            clerk_user_id=clerk_user_id,
-            email=email,
-            first_name=first_name,
-            last_name=last_name,
-            is_active=True,
+        user = local_auth.create_local_identity(
+            db,
+            email=body.email,
+            password=body.password,
+            first_name=body.first_name,
+            last_name=body.last_name,
         )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-        # Bootstrap: the founding admin(s) listed in BOOTSTRAP_ADMIN_EMAILS get
-        # NATIONAL_ADMIN on first sign-in instead of the default role — this is
-        # how the very first admin is created without manual SQL.
-        if maybe_bootstrap_admin(db, user):
-            return {
-                "status": "ok",
-                "action": "created",
-                "user_id": user.id,
-                "default_role": "NATIONAL_ADMIN",
-                "bootstrapped": True,
-            }
-
-        # Otherwise: the seeded is_default role (VIEWER) with centre_id = NULL →
-        # NO scope. They see nothing until an admin assigns a real, scoped role.
-        default_role = db.exec(select(Role).where(Role.is_default == True)).first()  # noqa: E712
-        if default_role is not None:
-            db.add(
-                UserCentreRole(
-                    user_id=user.id,
-                    role_id=default_role.id,
-                    centre_id=None,
-                    granted_by=None,
-                )
+    default_role = db.exec(select(Role).where(Role.is_default == True)).first()  # noqa: E712
+    existing_role = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
+    assigned_default_role: Role | None = None
+    if default_role is not None and existing_role is None:
+        db.add(
+            UserCentreRole(
+                user_id=user.id,
+                role_id=default_role.id,
+                centre_id=None,
+                granted_by=current_user.id,
             )
-            db.commit()
-        return {
-            "status": "ok",
-            "action": "created",
-            "user_id": user.id,
-            "default_role": default_role.name if default_role else None,
-            "default_role_scope": "none (centre_id=NULL)",
-        }
-
-    # Existing user → update profile fields.
-    if email:
-        user.email = email
-    if first_name is not None:
-        user.first_name = first_name
-    if last_name is not None:
-        user.last_name = last_name
-    db.add(user)
-    db.commit()
-    # Late bootstrap: a pre-existing user with no roles whose email is now in the
-    # bootstrap list gets promoted on their next sync.
-    bootstrapped = maybe_bootstrap_admin(db, user)
-    return {"status": "ok", "action": "updated", "user_id": user.id, "bootstrapped": bootstrapped}
+        )
+        db.commit()
+        assigned_default_role = default_role
+    return UserCreateResponse(
+        id=user.id,
+        email=user.email,
+        default_role=assigned_default_role.name if assigned_default_role else None,
+        default_role_scope="none (centre_id=NULL)" if assigned_default_role else None,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +138,6 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
     """The current user with their roles, effective permissions and centre scope."""
     return MeResponse(
         id=current_user.id,
-        clerk_user_id=current_user.clerk_user_id,
         email=current_user.email,
         first_name=current_user.first_name,
         last_name=current_user.last_name,

@@ -4,16 +4,16 @@
   "users": [
     {
       "key": "demo-national-admin",
-      "clerk_user_id": "fixture-demo-admin",
       "email": "demo.admin@example.invalid",
+      "password": "DemoAdmin123!",
       "first_name": "Demo",
       "last_name": "Admin",
       "role": "NATIONAL_ADMIN"
     },
     {
       "key": "demo-centre-coordinator",
-      "clerk_user_id": "fixture-demo-coordinator",
       "email": "demo.coordinator@example.invalid",
+      "password": "DemoCoord123!",
       "first_name": "Demo",
       "last_name": "Coordinator",
       "role": "COORDINATOR",
