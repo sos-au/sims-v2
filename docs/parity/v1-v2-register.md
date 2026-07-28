@@ -24,32 +24,55 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-016 | Sangat attendance headcounts | Implemented fixed-zone version | Enhance | `07-attendance-qr.md` |
 | PAR-017 | Photos/documents/media | File metadata, photo path and sevadar upload exist; protected access and full lifecycle incomplete | Enhance | `05-documents-certificates-id-cards.md` |
 | PAR-018 | PDF profile summary | Client-side version exists; server provenance and immutable artefact absent | Enhance | `10-reports-exports.md` |
-| PAR-019 | Operational reports | Limited exports; placeholder/static dashboard values remain | Keep | `10-reports-exports.md` |
+| PAR-019 | Operational reports | Limited exports; placeholder/static dashboard values remain | Keep all v1 outputs before retirement; enhance later | `10-reports-exports.md` |
 | PAR-020 | Allocation/demand planning | Missing | Keep | `10-reports-exports.md` |
-| PAR-021 | Bulk data import | v1 capability absent in v2; decision undocumented | Review | `11-data-import-migration.md` |
+| PAR-021 | Bulk data import | v1 capability absent in v2; attendance and likely EOI still need controlled import paths | Keep via reviewed staging and reconciliation | `11-data-import-migration.md` |
 | PAR-022 | Users, roles and permissions | RBAC and centre scope implemented | Enhance | `01-identity-access.md` |
 | PAR-023 | Change/audit history | Audit foundation partial; members, attendance, documents and read access incomplete | Keep | `12-audit-history.md` |
 | PAR-024 | Waitlist | Enhanced contact/caller/planned-leave lifecycle implemented | Enhance and retain | `08-waitlist.md` |
 | PAR-025 | Rotation/master-tour workflow | Enhanced cycle/roster workflow implemented | Enhance and retain | `09-rotation-roster.md` |
-| PAR-026 | CSV/list exports | Partial feature exports only | Keep | `10-reports-exports.md` |
-| PAR-027 | Data merge tooling | Migration scripts exist; reconciliation incomplete | Replace | `11-data-import-migration.md` |
+| PAR-026 | CSV/list exports | Partial feature exports only | Keep all v1 exports before retirement; enhance later | `10-reports-exports.md` |
+| PAR-027 | Data merge tooling | Migration scripts exist; reconciliation incomplete | Required controlled v1-to-v2 migration tool before release | `11-data-import-migration.md` |
 | ENH-001 | Provider-neutral local authentication | First slice exists; not robust | Enhance | `01-identity-access.md` |
-| ENH-002 | Duplicate detection and merge review | Not implemented | Enhance | `03-community-members-families.md` |
+| ENH-002 | Duplicate detection, temporary profiles and merge review | Not implemented | Required for provisional attendance and operator-created duplicates | `03-community-members-families.md` |
 | ENH-003 | Field-level sensitive-data shaping | Not implemented | Enhance | `01-identity-access.md` |
 | ENH-004 | Centre-scoped catalogues and cert gates | Partial | Enhance | `04-sevadar-lifecycle.md` |
-| ENH-005 | Configurable document requirements | Not implemented | Enhance | `05-documents-certificates-id-cards.md` |
-| ENH-006 | Local laptop profile | Partial SQLite support | Enhance | `13-local-deployment-offline.md` |
+| ENH-005 | Centre-configurable document requirements | Not implemented | Required parameterised centre config | `05-documents-certificates-id-cards.md` |
+| ENH-006 | Local SQLite laptop profile | Partial SQLite support | Default release profile with runtime/migration evidence | `13-local-deployment-offline.md` |
 | ENH-007 | Notifications and criteria alerts | Not implemented | Defer after reports | `14-notifications-alerts.md` |
 | ENH-008 | Digital forms | Not implemented | Defer | `14-notifications-alerts.md` |
 
-## Approval Questions
+## Resolved Release Requirements
 
-- Is bulk import retained, replaced by a controlled migration tool, or retired?
-- Are walk-in/contractor attendance records required before a person profile?
-- Must existing printed QR cards continue working without reprint?
-- Are all centres allowed to define local certificate/document requirements?
-- Is local SQLite a supported operational profile or development convenience?
-- Which reports and exports are required before legacy retirement?
+- Bulk import remains for attendance and likely Tour EOI through controlled staging,
+  reconciliation and audit. A reviewed v1-to-v2 migration tool is required before
+  release; existing scripts may be reused only after inventory, idempotency and
+  reconciliation checks.
+- New sevadars may arrive before an onboarding form, permanent profile or issued ID
+  card exists. Attendance must support provisional/temporary subjects and temporary
+  card assignment, then later link or promote to the permanent profile without
+  losing attendance, card, document, source-row or audit history.
+- Duplicate profile merge is required for both migration ambiguity and operator data
+  entry mistakes. Merge must preserve scattered attendance and related records, or
+  quarantine conflicts for review.
+- Existing printed QR cards must continue resolving without reprint unless a specific
+  card/token is explicitly retired with migration evidence and operator sign-off.
+- Centres can define local certificate and document requirements through
+  parameterised centre-level configuration. Release cannot hard-code one centre's
+  checklist as global behaviour.
+- Local SQLite is the default initial release profile, not a development convenience.
+  It still needs migration, backup, restore, single-writer and recovery evidence
+  before support is claimed.
+- Every report and export that exists in v1 is required before legacy retirement.
+  Reporting enhancements continue after parity.
+
+## Open Design Follow-ups
+
+- Temporary/new-sevadar user journey: gate intake, later onboarding, promotion to a
+  permanent profile and duplicate-merge review UX.
+- Exact per-centre certificate/document configuration UI, permission model and
+  effective-date/versioning rules.
+- Complete v1 report/export catalogue and golden fixtures.
 
 ## Acceptance Rule
 
