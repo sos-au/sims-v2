@@ -1,6 +1,6 @@
 # Testing Strategy and Quality Gates
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, Product, QA
 Date: 2026-07-28
@@ -10,7 +10,7 @@ Authority/spec: [Spec 00](../../product-specs/00-platform-foundation.md),
 [Decision 023](../../decisions/023-stable-dependency-baseline-and-upgrade-governance.md),
 [Delivery method](../../README.md#delivery-method)
 Scope label: reliability/security
-Approval evidence:
+Approval evidence: User approved Plan 18 with Spec 00 and Decisions 003/016 on 2026-07-29.
 Supersedes:
 Superseded by:
 Feature branch:
@@ -26,9 +26,9 @@ tools without treating percentages as proof of correctness.
 ## Progress
 
 - [ ] Baseline inventory and known gate contradictions recorded on an immutable SHA.
-- [ ] Spec 00 approved, Decision 002 ratification confirmed and Decision 003
-  accepted or non-governing references moved out of this plan's authority set.
-- [ ] Product, Architecture, Platform, Security and QA approve the risk-based test policy.
+- [x] Spec 00 approved and Decision 003 accepted. Decision 002 remains the accepted
+  runtime-profile authority; separate full profile evidence stays with owning plans.
+- [x] Product, Architecture, Platform, Security and QA approve the risk-based test policy.
 - [ ] Backend test isolation and test-layer classification implemented.
 - [ ] API contract, frontend component and browser harnesses implemented.
 - [ ] Coverage baselines and non-decreasing ratchets approved.

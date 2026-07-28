@@ -1,10 +1,10 @@
 # Platform Foundation and Quality Gates
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA, Product
-Last reviewed: 2026-07-27
-Approval evidence:
+Last reviewed: 2026-07-29
+Approval evidence: User approved Spec 00 with Plans 16/17/18 and Decisions 003/016 on 2026-07-29.
 Primary scope label: reliability
 Secondary scope labels: security
 Domain labels: toolchain, CI, tests, contracts, release
@@ -20,8 +20,9 @@ SIMS get reproducible local setup, isolated tests, consistent packaging, documen
 ## Authority
 
 - Accepted runtime-profile contract: Decision 002.
-- Runtime/tool migration stay review-only under Decisions 007 and 023.
-- Implementation blocked until Decisions 007/023 accepted and exact target matrix approved.
+- Runtime/tool migration accepted under Decisions 007 and 023.
+- Plan 18 may implement testing/quality-gate work package by package; desktop,
+  browser and release claims still need their owning plan evidence.
 
 ## Implementation Status
 

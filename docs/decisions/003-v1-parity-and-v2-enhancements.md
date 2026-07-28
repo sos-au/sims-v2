@@ -1,9 +1,10 @@
 # Decision 003: v1 Parity and v2 Enhancements
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Product owner, Centre representatives, QA
+Accepted: 2026-07-29 user approval with Spec 00 and Plans 16/17/18.
 
 ## Decision Requested
 
