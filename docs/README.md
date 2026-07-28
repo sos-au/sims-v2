@@ -36,7 +36,7 @@ understand -> approved spec -> red test/evaluation -> minimum implementation
 -> correction/rerun -> broader gates -> accepted handoff
 ```
 
-Dev uses short-lived feature branches from protected `main`. Each branch gets pull request + applicable CI/QA evidence before merge. After merge, remote feature branch deleted automatically or by merger; local branch deleted only after confirming merge + pruning stale remote refs. Abandoned branches reviewed then deleted, or kept explicitly with owner + expiry. Release branches stay only while support line active.
+Dev uses short-lived feature branches from protected `main` where the provider plan supports it. Current private monorepo uses governance controls until provider branch protection is available: no direct `main` push except approved migration/emergency with recorded evidence, pull request + applicable CI/QA evidence before merge, remote feature branch deleted after merge, local branch deleted only after confirming merge + pruning stale remote refs. Abandoned branches reviewed then deleted, or kept explicitly with owner + expiry. Release branches stay only while support line active.
 
 ## Approval Gate
 

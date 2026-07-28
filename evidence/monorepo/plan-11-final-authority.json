@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "status": "PASS",
+  "recorded_at": "2026-07-28",
+  "candidate_sha": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190",
+  "target_repository": "git@github.com:sos-au/sims-v2.git",
+  "target_branch": "main",
+  "current_remote_sha": "e11f0cc87d336d0d55ad64f04d05a69b1a9c1705",
+  "source_archives": [
+    {
+      "name": "backend",
+      "repository": "git@github.com:sos-au/sims-backend.git",
+      "archived": true,
+      "head_sha": "53e0607a31f2fcc634550528a90eca6602ac6e31"
+    },
+    {
+      "name": "frontend",
+      "repository": "git@github.com:sos-au/sims-frontend.git",
+      "archived": true,
+      "head_sha": "d1ee2ca924f5e66854f786e430f5d1ee416ce396"
+    },
+    {
+      "name": "docs",
+      "repository": "git@github.com:sos-au/sims-docs.git",
+      "archived": true,
+      "head_sha": "a13bc4d3ad09d71c3283c98bf9bc539af7a77a1a"
+    }
+  ],
+  "branch_control": {
+    "provider_protection_available": false,
+    "provider_evidence": "gh api repos/sos-au/sims-v2/branches/main returned protected:false on 2026-07-28",
+    "approved_exception": "User approved governance control for the private monorepo on 2026-07-28 because provider branch protection is unavailable on the current GitHub plan.",
+    "controls": [
+      "Use short-lived feature branches for normal development.",
+      "Open a pull request before merging to main.",
+      "Require applicable CI and QA evidence before merge.",
+      "Delete remote feature branches after merge; prune local branches after confirming merge.",
+      "Allow direct main pushes only for approved migration or emergency changes with recorded evidence."
+    ]
+  },
+  "rollback": {
+    "monorepo": "e11f0cc87d336d0d55ad64f04d05a69b1a9c1705",
+    "source": "c3b63fcd9e88f9f18e6b67b7f13e5133d4749190",
+    "expected_remote_sha": "e11f0cc87d336d0d55ad64f04d05a69b1a9c1705"
+  }
+}
