@@ -19,6 +19,9 @@ access.
 - Specified but not implemented in the canonical v2 flow: authenticated file
   access, ID-card register, BADGY XLSX output, production-ready A4 mail-merge PDF
   output, versioned templates and server PDF provenance.
+- Future enhancement: optional Apple Wallet and Google Wallet ID-card distribution
+  channel is tracked in [Plan 19](../exec-plans/active/19-mobile-wallet-id-cards.md)
+  and is not required for v1 physical-card parity.
 - Known gap: current file serving does not yet enforce authenticated centre
   access for protected documents.
 
@@ -49,6 +52,10 @@ access.
     columns and image/data representation defined from an approved sample.
   - A4 workflow: versioned mail-merge contract producing PDF output with
     validated merge fields and page/card layout.
+- Optional future mobile-wallet channel: Apple Wallet and Google Wallet passes with
+  separate revocable QR credentials, approved field allowlist, consent, provider
+  credential custody and printed-card fallback. This supplements printed cards;
+  possession of a wallet pass is not identity or authorisation.
 
 ## Invariants
 
@@ -79,6 +86,9 @@ access.
 - Card validity is derived from lifecycle state; post-print replacement revokes or
   voids the old card/QR before activating a replacement.
 - Transport migration must not invalidate a printed card URL or require reprinting.
+- Mobile wallet passes, if implemented later, use separate revocable credentials
+  from printed cards so a lost phone can be revoked without forcing physical-card
+  reissue.
 
 ## UX
 

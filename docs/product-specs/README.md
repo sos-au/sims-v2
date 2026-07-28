@@ -29,6 +29,11 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 
 ## Ownership Boundaries
 
+Non-blocking future enhancement: [Plan 19](../exec-plans/active/19-mobile-wallet-id-cards.md)
+adds an optional Apple Wallet and Google Wallet ID-card distribution channel after
+the required card, QR and HTTPS foundations. It does not block Spec 05 physical-card
+parity acceptance.
+
 | Plan | Sole owned outcome/schema | Consumes |
 |---|---|---|
 | 00 | Toolchain, test isolation, quality/docs gates | 11 path authority |
@@ -36,6 +41,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 | 05 | Fixture seeds, QA fixture workflow/publisher/verifier foundation | 00/11 baseline; hands minimal verified fixture inputs to 17/14 |
 | 07 | Profile fields/workflows, centre/check-in operations, attendance-intake schema/UX | 01 auth, 12 Package 1 site placement, 15 alias relationship/resolver contract, 10 audit |
 | 08 | Media/document/card/generated-artefact domain schema and delivery | 01 auth, 15 aliases/QR, 10 audit |
+| 19 | Optional Apple Wallet and Google Wallet ID-card distribution channel | 08 card register/headshot/template handoff, 15 QR credential resolver, 09 HTTPS/card URL evidence, 10 audit |
 | 10 | Audit writer/journal/read contract | 01 Package 1 principal keys + 12 Package 1 site-placement keys |
 | 12 | Site-placement foundation plus cross-cutting FK/check/index integrity/final reconciliation | 01/07/08/10/15 handoffs; creates only site-placement tables, none owned by consumers |
 | 13 | Tour EOI/snapshot/eligibility/allocation schema and workflow | 07/10/12 attendance/identity/audit contracts |
