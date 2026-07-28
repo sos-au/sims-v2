@@ -13,7 +13,7 @@ Authority: `decisions/008-desktop-packaging-release-trains.md`,
 
 ## Outcome
 
-Every approved release build reproducibly, signed, installed, upgraded, rolled back, supported on declared Windows/macOS versions.
+Every approved release builds reproducibly, installs, upgrades existing local data, rolls back and is signed/supported on declared Windows/macOS versions.
 
 ## Release Flow
 
@@ -31,7 +31,12 @@ feature branch -> PR gates -> protected main -> development artefact
 - [ ] App UI show release version + bounded build ID from same metadata installer/package use.
 - [ ] Stable release use SemVer tag + changelog.
 - [ ] Windows/macOS installers signed, checksummed, reproducible.
-- [ ] Upgrade apply migrations safely, keep data.
+- [ ] Package keeps SQLite database and media folder in a stable data directory
+  outside the replaceable app package.
+- [ ] Upgrade instructions cover stopping SIMS, creating/verifying backup, preserving
+  SQLite DB/WAL/SHM state and media folder, running local migrations, smoke-testing
+  launch and applying rollback guidance.
+- [ ] Upgrade applies migrations safely and keeps data.
 - [ ] Rollback restore app version, no destructive data rollback.
 - [ ] Release include SBOM, support notes, known limitations.
 - [ ] Formal QA fixture = immutable tagged release asset matching commit, migration head,

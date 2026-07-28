@@ -30,11 +30,15 @@ Package SIMS for Windows + macOS. Controlled semantic releases. Keep `main` alwa
 - Patch releases hold backwards-compatible fixes only.
 - macOS artefacts codesigned/notarised. Windows artefacts signed + checksummed.
 - Every package includes SBOM, version, migration state, checksums, rollback guidance.
+- Every Windows/macOS release includes operator upgrade instructions for existing
+  local installs: locate stable data directory, stop SIMS, create/verify backup,
+  preserve SQLite database plus WAL/SHM state safely, preserve media folder, run the
+  versioned migration runner, smoke-test launch and document rollback limits.
 - App shows release version + bounded build identifier from package metadata so support can identify running deployments.
 
 ## Packaging Recommendation
 
-Package supported local operator bundle first: packaged Python backend, Next.js production frontend, SQLite data directory, migration runner, backup command, launcher. Native Tauri shell can follow if polished desktop UX, auto-update and OS integration justify operational cost.
+Package supported local operator bundle first: packaged Python backend, Next.js production frontend, stable SQLite/media data directory outside the replaceable app package, migration runner, backup command, launcher and upgrade guide. Native Tauri shell can follow if polished desktop UX, auto-update and OS integration justify operational cost.
 
 Docker Compose stays development/server package, not end-user desktop experience.
 
@@ -42,6 +46,8 @@ Docker Compose stays development/server package, not end-user desktop experience
 
 - Clean checkout + locked build.
 - Migration upgrade + backup/restore rehearsal.
+- Existing-install upgrade rehearsal moves or reuses the prior SQLite database and
+  media folder safely, runs required migrations locally and proves rollback guidance.
 - Backend/frontend tests, lint, type, accessibility, smoke browser flows.
 - Installer launch/uninstall/upgrade tests on supported Windows/macOS versions.
 - Signed artefact verification + rollback to previous version.
