@@ -1,4 +1,5 @@
 # API Contracts
 
-Generated OpenAPI clients and shared schemas will live here after their governing
-plan is approved. Backend schemas remain runtime authority until then.
+Generated OpenAPI contract artefacts live here. FastAPI request/response schemas
+remain runtime authority; `scripts/verify_api_contract.py` exports the deterministic
+OpenAPI JSON and TypeScript summary, then fails when committed artefacts drift.

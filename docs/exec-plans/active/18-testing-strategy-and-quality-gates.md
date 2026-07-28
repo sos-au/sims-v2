@@ -13,7 +13,7 @@ Scope label: reliability/security
 Approval evidence: User approved Plan 18 with Spec 00 and Decisions 003/016 on 2026-07-29.
 Supersedes:
 Superseded by:
-Feature branch: test/plan-18-backend-isolation
+Feature branch: test/plan-18-contract-frontend
 
 ## Purpose
 
@@ -30,7 +30,8 @@ tools without treating percentages as proof of correctness.
   runtime-profile authority; separate full profile evidence stays with owning plans.
 - [x] Product, Architecture, Platform, Security and QA approve the risk-based test policy.
 - [x] Backend test isolation and test-layer classification implemented.
-- [ ] API contract, frontend component and browser harnesses implemented.
+- [x] API contract and frontend component harnesses implemented; browser harness
+  remains blocked pending Plan 16/17 handoffs.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
@@ -69,6 +70,10 @@ Unchecked items remain planned until linked evidence exists.
   commands pass with strict marker/config enforcement. Existing deprecation warnings
   remain visible and unsuppressed; resolving them would touch runtime/dependency scope
   outside Package 2.
+- Package 3 evidence is recorded under
+  `evidence/testing/plan-18-contract-frontend-c4b5fb7/`. Deterministic OpenAPI drift
+  check and frontend unit/component commands pass. Browser harness remains Package 4
+  and is blocked until Plan 16 and Plan 17 provide reciprocal handoffs.
 
 ## Previous Answer Review
 
@@ -99,6 +104,7 @@ Unchecked items remain planned until linked evidence exists.
 | 2026-07-28 | Treat retries as diagnosis, not a passing result. | Automatic retry can hide nondeterminism and false confidence. | A flaky first result fails the gate until fixed or placed under an approved, expiring quarantine that does not satisfy release acceptance. |
 | 2026-07-29 | Complete Package 1 baseline inventory. | Read-only inventory can proceed before enforcement packages. | Evidence records current test/route/workflow gaps without changing runtime or test behaviour. |
 | 2026-07-29 | Complete Package 2 backend isolation. | Real-cookie integration tests need migrated disposable SQLite while unit and authorisation-unit tests remain narrow. | Pytest markers are strict; integration fixtures run Alembic against temporary SQLite and delete sidecars. |
+| 2026-07-29 | Complete contract and component foundation; defer browser harness. | Package 3 is independent, but Package 4 explicitly requires Plan 16/17 handoffs. | Contract drift and frontend component commands are available; browser work remains blocked. |
 
 ## Non-goals
 
