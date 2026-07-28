@@ -1,301 +1,111 @@
-# SIMS Backend
+# SIMS backend
 
-**Sevadar Information Management System** — the FastAPI backend for managing sevadars
-(volunteers), the sangat (community membership), seva waitlists, and the yearly
-seva **rotation** at RSSB Australia centres. It is the modern replacement for the
-legacy Django SIMS, built around a clean relational schema and a role-based
-permission model.
-
-The companion web client lives in **[`apps/frontend`](../frontend)** (Next.js).
-
----
+FastAPI backend for SIMS v2. Provides local authentication, centre-scoped
+authorisation, community-member, family, sevadar, waitlist, rotation and reporting
+APIs. Companion web client lives in [`../frontend`](../frontend).
 
 ## Stack
 
-| Concern | Choice |
-|---|---|
-| Language | Python 3.14.6 |
-| Web framework | FastAPI (`0.140.7`) + Uvicorn |
-| ORM / models | SQLModel (`0.0.39`) on SQLAlchemy 2.x |
-| Database | SQLite **or** MySQL 8 — chosen by `DB_URL` (see below) |
-| Migrations | Alembic (`^1.13`) |
-| Auth | Local password + server-side cookie sessions + custom RBAC |
-| Dependency manager | uv (`pyproject.toml` + `uv.lock`) |
-| Container | Docker / Docker Compose |
+- Python 3.14.6
+- FastAPI and Uvicorn
+- SQLModel and SQLAlchemy
+- Alembic migrations
+- SQLite local single-writer profile
+- Optional MySQL hosted-compatibility profile, subject to migration and runtime
+  evidence under Decision 002
+- uv with committed `pyproject.toml` and `uv.lock`
+- Docker Compose for local services
 
----
+## Local development
 
-## Database backend — SQLite or MySQL
-
-The same application code and migrations run on **either** engine; `DB_URL`
-decides. Pick per deployment:
-
-- **SQLite** (default) — self-contained, no separate DB server. Best for local
-  dev and single-operator/desktop installs. The app enables foreign keys, WAL
-  mode, and a busy timeout automatically. Because SQLite serialises writes, run
-  one FastAPI process, keep transactions short, and keep the DB file on a local
-  disk (not a network share).
-- **MySQL 8** — a real server for hosted, multi-user deployments (proper
-  concurrent writes, horizontal-scale-ready). Set `DB_URL=mysql+pymysql://…`;
-  for managed MySQL over TLS (e.g. Azure) also set `DB_SSL_CA` to a CA bundle.
-
-## Quick Start (Docker)
-
-Default stack runs SQLite (DB file in the `sqlite_data` volume at
-`/app/.local/sims-dev.db`); the app container mounts the source and hot-reloads.
+From repository root, use supported Compose workflow:
 
 ```bash
-# from the repository root
-docker compose up --build      # runs migrations, seeds demo data, starts API on :8000
+docker compose up --build
 ```
 
-Compose injects backend environment variables directly. It does not generate
-`apps/backend/.env`; copy `.env.example` to `.env` only for non-Compose runs or
-local overrides.
+This migrates SQLite volume, seeds reviewed demo dataset and starts API at
+<http://localhost:8000>. Interactive API documentation is at
+<http://localhost:8000/docs>; health is at <http://localhost:8000/health>.
 
-To run the MySQL stack instead, layer the opt-in override:
+Demo sign-in:
+
+```text
+demo.admin / DemoAdmin123!
+demo.coordinator / DemoCoord123!
+```
+
+Coordinator account is centre-scoped to Melbourne. Demo credentials and durable
+demo marker are development-only; production startup rejects demo data.
+
+For optional MySQL compatibility profile, provide `MYSQL_PASSWORD` and
+`MYSQL_ROOT_PASSWORD` in an untracked root `.env`, then run:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.mysql.yml up --build
 ```
 
-The API is then at **http://localhost:8000**, with interactive docs at
-**http://localhost:8000/docs**.
+MySQL is not the supported local default. Do not infer hosted support from model
+creation alone; migration, constraint, route, backup and restore evidence is
+required.
 
-### Running without Docker
+## Running without Docker
+
+From `apps/backend`:
 
 ```bash
 uv sync --locked
 mkdir -p .local
-export DB_URL="sqlite:///./.local/sims-dev.db" # or mysql+pymysql://sims:sims@localhost:3306/sims
+export APP_ENV=development
+export DB_URL=sqlite:///./.local/sims-dev.db
 uv run --locked alembic upgrade head
 uv run --locked python -m app.cli seed demo
 uv run --locked uvicorn app.main:app --reload
 ```
 
-Docker Compose stores SQLite in the `sqlite_data` volume, mounted at
-`/app/.local`. `docker compose down` keeps it; `docker compose down -v` deletes it.
+Use `.env.example` for non-Compose local configuration. Compose injects
+its environment directly and does not create `apps/backend/.env`.
 
----
+## Fixtures and test isolation
 
-## Configuration
+Reviewed JSON under `fixtures/reference/` and `fixtures/demo/` is fixture source of
+truth. Generated SQLite databases are disposable output and must not be committed or
+copied from operational environments.
 
-Environment variables (see `.env.example`):
+Current demo seed contains reference centres, RBAC and two demo users. Rich
+operational demo rows are owned by Plan 17 and are not yet part of foundation seed.
 
-| Variable | Purpose |
-|---|---|
-| `DB_URL` | SQLAlchemy URL, e.g. `sqlite:///./.local/sims-dev.db` outside Docker. Compose overrides this to `sqlite:////app/.local/sims-dev.db`. |
-| `APP_ENV` | `development` or `production` (gates demo-data safety checks and secure-cookie behaviour) |
-| `SECRET_KEY` | App secret for signing |
-| `ALLOWED_ORIGINS` | CORS allow-list for the frontend |
-| `BOOTSTRAP_ADMIN_USERNAMES` | Comma-separated usernames auto-granted `NATIONAL_ADMIN` when that local user is created |
-| `SESSION_COOKIE_DOMAIN` | Optional parent domain for split frontend/API subdomains, e.g. `.example.org`; leave blank for localhost |
-
----
-
-## Database & migrations
-
-Schema changes are managed with Alembic (`alembic.ini` → `app/alembic`).
+Run current test-database guard and backend suite from `apps/backend`:
 
 ```bash
-alembic upgrade head                         # apply all migrations
-alembic revision --autogenerate -m "message" # generate a new migration
-alembic downgrade -1                          # roll back one
+uv run --locked --env-file .env.test \
+  python -m app.cli verify-test-database
+uv run --locked --env-file .env.test pytest
 ```
 
-Use `uv run --locked` for local commands so dependencies match `uv.lock`.
+Tests must never use development database or generated `db.sqlite3`. Testing
+strategy and planned migration-driven integration harness are documented in
+[`Plan 18`](../../docs/exec-plans/active/18-testing-strategy-and-quality-gates.md).
 
-### Development fixtures
+## Backend checks
 
-Deterministic dev data is generated from reviewed JSON fixture files, never from a
-checked-in SQLite database:
+From `apps/backend`:
 
 ```bash
-uv run --locked --env-file .env.test python -m app.cli verify-test-database
-uv run --locked python -m app.cli db reset --profile development
-uv run --locked alembic upgrade head
-uv run --locked python -m app.cli seed reference
-uv run --locked python -m app.cli seed demo
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked mypy app
+uv run --locked --env-file .env.test pytest
 ```
 
-Demo users use `.invalid` addresses and add a durable marker row. Production
-startup and the demo seed command reject demo-marked production use.
+Schema changes require forward Alembic migration and sweep of affected models,
+routes, services, tests and frontend types. Review autogenerated migrations before
+committing them.
 
-Always review autogenerated migrations — Alembic can miss constraint changes.
-Current migrations:
+## Authentication and authorisation
 
-```
-0001_initial_schema          0005_waitlist_contact_method
-0002_sevadar_availability    0006_member_birth_occupation
-0003_skills_certs            0007_seed_roles_permissions
-0004_families
-```
-
-`0007` seeds the RBAC roles and permissions, so a fresh database is usable
-immediately after `alembic upgrade head`.
-
----
-
-## Authentication & authorisation
-
-**Authentication** is local. `POST /api/v1/auth/login` verifies a local password
-credential, creates a server-side `AuthSession`, and sets an HttpOnly
-`sims_session` cookie. The browser never receives the password hash or session
-authority. Cookie-authenticated mutations require the `x-csrf-token` returned by
-login or `GET /api/v1/auth/csrf`.
-
-`CurrentUser` resolves the session cookie to a `user` row on every protected
-request and rejects revoked, expired, disabled or security-version-stale sessions.
-
-**Authorisation** is a role + permission model. Every protected route declares the
-permission it needs and is centre-scoped:
-
-```python
-@router.get(
-    "/members",
-    dependencies=[Depends(require_permission("member.read"))],
-)
-def list_members(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess): ...
-```
-
-Permissions follow a `domain.action` convention (`member.read`, `member.write`,
-`sevadar.write`, `waitlist.read`, `rotation.write`, …). `CurrentAccess` +
-`assert_centre_access` / `allowed_centre_ids` keep each request scoped to the
-centres the user is assigned to.
-
-### Local development sign-in
-
-The development auth bypass has been removed. Compose seeds demo data on SQLite
-startup. For non-Compose SQLite runs, run `uv run --locked python -m app.cli seed demo`,
-then sign in through the frontend with the reviewed fixture account:
-
-```text
-demo.admin / DemoAdmin123!
-```
-
-### Granting admin
-
-Set `BOOTSTRAP_ADMIN_USERNAMES` (comma-separated) to auto-grant `NATIONAL_ADMIN` to
-matching local users when they are created, or grant it to an existing local user
-with the CLI:
-
-```bash
-docker compose exec backend python scripts/grant_admin.py <username>
-```
-
-For a fresh database with no local users yet, set `SIMS_ADMIN_PASSWORD` to create
-that first user and grant admin in one step:
-
-```bash
-SIMS_ADMIN_PASSWORD='ChangeMe123!' docker compose exec -e SIMS_ADMIN_PASSWORD backend \
-  python scripts/grant_admin.py admin
-```
-
-For migrated users that already have `user` rows, set their first local password
-with:
-
-```bash
-SIMS_LOCAL_PASSWORD='ChangeMe123!' docker compose exec -e SIMS_LOCAL_PASSWORD backend \
-  python scripts/set_local_password.py username
-```
-
----
-
-## API overview
-
-All routes are mounted under **`/api/v1`** (`app/api/main.py`). One router per
-feature in `app/api/routes/`:
-
-| Module | What it covers |
-|---|---|
-| `centres` | Centres (Melbourne, Sydney, …) |
-| `members` / `families` | Sangat membership + households; family assignment |
-| `sevadars` | Sevadar profiles, skills, certificates, weekday availability, seva history; register/convert from a member |
-| `seva_areas` | The seva taxonomy (category → area → sub-area) |
-| `seva` | Active seva assignments per sevadar |
-| `waitlist` | Seva waitlist: entries, assigned callers, contact-attempt log |
-| `rotation` | Rotation cycles, proposals (KEEP / ROTATE / NEW / DISCONTINUE), waitlist intake, lead feedback |
-| `users` | Users, roles, `/me`, role assignment |
-
----
-
-## Project structure
-
-```
-app/
-  main.py              # FastAPI app entrypoint (CORS, router mount)
-  api/
-    main.py            # /api/v1 router aggregation
-    deps.py            # SessionDep, CurrentUser, CurrentAccess, require_permission, dev-auth
-    routes/            # one file per feature
-  models/              # SQLModel tables + request/response schemas
-  services/            # stateless domain logic (e.g. rotation_service)
-  core/
-    config.py          # pydantic-settings (env vars)
-    database.py        # engine / session
-  alembic/             # migrations
-scripts/               # data migration + admin utilities
-docker-compose.yml     # local SQLite + API
-Dockerfile
-pyproject.toml
-```
-
----
-
-## Scripts
-
-One-off data-migration and admin utilities (`scripts/`), run inside the app
-container (they use the app's engine):
-
-| Script | Purpose |
-|---|---|
-| `migrate_legacy.py` | Import core data from the legacy Django/SQLite DB |
-| `migrate_availability.py` | Backfill sevadar weekday availability |
-| `migrate_skills_certs.py` | Backfill skills + certificates |
-| `migrate_families.py` | Import families / family members |
-| `backfill_email.py` | Backfill member emails from the legacy sevadar records |
-| `seed_demo_cycle.py` | Seed a demo rotation cycle (dev only) |
-| `grant_admin.py` | Grant the Admin role to a user by username |
-
-### Test DB seeds (`scripts/test/`)
-
-Reviewed reference SQL for a local/dev database (no legacy DB required). Operational
-member data must come from deterministic synthetic fixtures, never a database export.
-
-| Script | Purpose |
-|---|---|
-| `test/seed_reference.py` | Apply `scripts/test/sql/seed_reference.sql` (centres, event types, seva areas, …) |
-| `test/clean_data.py` | Apply `scripts/test/sql/clean_data.sql` — remove test data; keep reference catalogs |
-| `test/clean_reference.py` | Apply `scripts/test/sql/clean_reference.sql` — remove reference + test data (RBAC untouched) |
-
-```bash
-docker compose exec -T backend python scripts/test/seed_reference.py
-```
-
-Or apply the SQL files directly with the sqlite CLI:
-
-```bash
-docker compose exec -T backend sqlite3 /app/.local/sims-dev.db < scripts/test/sql/seed_reference.sql
-```
-
-```bash
-docker compose exec backend python scripts/<name>.py
-```
-
----
-
-## Development
-
-- **Conventions:** one `APIRouter` per feature file; service logic lives in
-  `app/services/` (and `app/utils/`), not in route handlers; UUID primary keys
-  stored as `CHAR(36)`; status fields use SQLModel enum columns.
-- **Permission-gate every new route** with `require_permission(...)` and keep it
-  centre-scoped via `CurrentAccess`.
-- **Lint / type-check:** `ruff` and `mypy` (target `py311`).
-- **Tests:** `pytest` (`app/tests/`).
-
-```bash
-poetry run ruff check .
-poetry run mypy app
-poetry run pytest
-```
+Authentication uses local usernames, password credentials, server-side cookie
+sessions and CSRF protection. Authorisation uses roles and permissions with centre
+scope enforced at route and service boundaries. See
+[`docs/product-specs/01-identity-access.md`](../../docs/product-specs/01-identity-access.md)
+and active identity-hardening plan before changing auth behaviour.
