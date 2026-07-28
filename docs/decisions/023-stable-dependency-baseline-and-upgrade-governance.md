@@ -1,6 +1,6 @@
 # Decision 023: Stable Dependency Baseline and Upgrade Governance
 
-Status: Review
+Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA, Product
@@ -92,7 +92,7 @@ the baseline review input only.
   dependency graphs and hashes for each tuple; do not claim one universal graph
   when platform markers select different packages.
 
-Initial target matrix, pending exact version/digest selection:
+Initial target matrix:
 
 | Target | Runtime/toolchain | OS/architecture | Database/profile | Evidence required |
 |---|---|---|---|---|
@@ -102,6 +102,19 @@ Initial target matrix, pending exact version/digest selection:
 | Frontend container/CI | Exact Node LTS and npm | Linux amd64 | API contract | `npm ci`, lint, typecheck, build |
 | Frontend laptop | Exact Node LTS and npm | macOS/Linux/Windows, declared workstation arch | API contract | `npm ci`, lint, typecheck, build |
 | Hosted compatibility | Exact backend runtime | Linux amd64 | MySQL 8.4 exact patch/image digest, approved charset/collation/sql_mode/timezone | migration, integration and restore |
+
+Accepted implementation pins:
+
+- Backend: Python `3.14.6`, uv `0.11.32`, Hatchling `1.31.0`.
+- Frontend: Node `24.15.0`, npm `12.0.1`.
+- npm has no LTS release train/dist-tag; `12.0.1` is the `latest` stable npm
+  release at implementation time. It requires Node `^24.15.0 || >=26.0.0`, so
+  the frontend baseline uses Node `24.15.0` and npm `12.0.1` together.
+- Backend images: `ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c`, `python:3.14.6-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6`.
+- Frontend image: `node:24.15.0-alpine@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f`.
+- CI actions: checkout `11d5960a326750d5838078e36cf38b85af677262`, setup-python `a26af69be951a213d495a4c3e4e4022e16d87065`, setup-node `49933ea5288caeca8642d1e84afbd3f7d6820020`, upload-artifact `ea165f8d65b6e75b540449e92b4886f43607fa02`.
+- npm `12.0.1` audits on final lock: `npm audit --audit-level=high --json` and
+  `npm audit --omit=dev --audit-level=high --json` report zero vulnerabilities.
 
 Each row is audited from its own clean target environment/profile. Exported
 requirements, package locks, optional dependency groups and image SBOMs are not
