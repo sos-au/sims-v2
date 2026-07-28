@@ -8,4 +8,4 @@
  *
  * Set it to anything else (or unset) to use real Clerk auth.
  */
-export const DEV_NO_AUTH = process.env.NEXT_PUBLIC_DEV_NO_AUTH === 'true'
+export const DEV_NO_AUTH = process.env.NEXT_PUBLIC_DEV_NO_AUTH === "true";

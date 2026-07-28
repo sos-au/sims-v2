@@ -1,56 +1,69 @@
-'use client'
+"use client";
 
 /**
  * Rotation planner — INDEX. Lists the centre's rotation cycles in a table;
  * each row opens that cycle's board. "New rotation" launches the wizard.
  */
-import * as React from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { toast } from 'sonner'
-import { Icon } from '@/components/icon'
-import { Badge } from '@/components/primitives'
-import { useCentre } from '@/components/centre-context'
-import { useRotationCycles, useDeleteCycle } from '@/lib/rotation-api'
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Icon } from "@/components/icon";
+import { Badge } from "@/components/primitives";
+import { useCentre } from "@/components/centre-context";
+import { useRotationCycles, useDeleteCycle } from "@/lib/rotation-api";
 
-const statusKind: Record<string, 'ok' | 'warn' | 'indigo' | 'gray'> = {
-  DRAFT: 'gray',
-  IN_REVIEW: 'indigo',
-  CONFIRMED: 'ok',
-  COMPLETE: 'ok',
-}
+const statusKind: Record<string, "ok" | "warn" | "indigo" | "gray"> = {
+  DRAFT: "gray",
+  IN_REVIEW: "indigo",
+  CONFIRMED: "ok",
+  COMPLETE: "ok",
+};
 
 function statusLabel(s: string) {
-  return s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
+  return s
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/^\w/, (c) => c.toUpperCase());
 }
 
 function fmtDate(d: string | null): string {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export default function RotationIndexPage() {
-  const { centre, centreId } = useCentre()
-  const router = useRouter()
-  const { data: cycles = [], isLoading } = useRotationCycles(centreId)
-  const deleteCycle = useDeleteCycle()
+  const { centre, centreId } = useCentre();
+  const router = useRouter();
+  const { data: cycles = [], isLoading } = useRotationCycles(centreId);
+  const deleteCycle = useDeleteCycle();
 
   const onDelete = (id: string, name: string, count: number) => {
-    if (!window.confirm(`Delete "${name}" and all ${count} proposals? This cannot be undone.`)) return
+    if (
+      !window.confirm(
+        `Delete "${name}" and all ${count} proposals? This cannot be undone.`,
+      )
+    )
+      return;
     deleteCycle.mutate(id, {
-      onSuccess: () => toast.success('Rotation deleted'),
-      onError: () => toast.error('Could not delete rotation'),
-    })
-  }
+      onSuccess: () => toast.success("Rotation deleted"),
+      onError: () => toast.error("Could not delete rotation"),
+    });
+  };
 
   return (
     <div className="page page-wide fade-in">
       <div className="page-head">
         <div>
-          <div className="eyebrow">{centre?.name ?? '…'} · Rotation</div>
+          <div className="eyebrow">{centre?.name ?? "…"} · Rotation</div>
           <h1 className="title">Rotation planner</h1>
           <p className="subtitle">
-            Yearly seva rotations for this centre. Open one to work the board, or start a new one.
+            Yearly seva rotations for this centre. Open one to work the board,
+            or start a new one.
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
@@ -61,29 +74,34 @@ export default function RotationIndexPage() {
       </div>
 
       {isLoading ? (
-        <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
+        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
           <span className="faint">Loading rotations…</span>
         </div>
       ) : cycles.length === 0 ? (
-        <div className="empty card card-pad" style={{ padding: '70px 30px', textAlign: 'center' }}>
-          <h2 className="title" style={{ fontSize: 20, marginBottom: 8 }}>No rotations yet</h2>
-          <p className="subtitle" style={{ margin: '0 auto 18px' }}>
-            {centre?.name ?? 'This centre'} has no rotation cycles. Start one to roster sevadars and
-            bring waitlist members into seva.
+        <div
+          className="empty card card-pad"
+          style={{ padding: "70px 30px", textAlign: "center" }}
+        >
+          <h2 className="title" style={{ fontSize: 20, marginBottom: 8 }}>
+            No rotations yet
+          </h2>
+          <p className="subtitle" style={{ margin: "0 auto 18px" }}>
+            {centre?.name ?? "This centre"} has no rotation cycles. Start one to
+            roster sevadars and bring waitlist members into seva.
           </p>
           <Link className="btn btn-primary" href="/rotation/new">
             <Icon name="plus" /> New rotation
           </Link>
         </div>
       ) : (
-        <div className="card" style={{ overflow: 'hidden' }}>
+        <div className="card" style={{ overflow: "hidden" }}>
           <table className="tbl">
             <thead>
               <tr>
                 <th>Rotation</th>
                 <th style={{ width: 80 }}>Year</th>
                 <th style={{ width: 130 }}>Status</th>
-                <th style={{ width: 110, textAlign: 'center' }}>Sevadars</th>
+                <th style={{ width: 110, textAlign: "center" }}>Sevadars</th>
                 <th>Breakdown</th>
                 <th style={{ width: 80 }}></th>
               </tr>
@@ -92,44 +110,62 @@ export default function RotationIndexPage() {
               {cycles.map((c) => (
                 <tr key={c.id} onClick={() => router.push(`/rotation/${c.id}`)}>
                   <td>
-                    <b style={{ color: 'var(--ink)' }}>{c.name}</b>
+                    <b style={{ color: "var(--ink)" }}>{c.name}</b>
                     <div className="faint" style={{ fontSize: 11.5 }}>
                       Opened {fmtDate(c.opens_at)}
                     </div>
                   </td>
                   <td className="tnum">{c.cycle_year}</td>
                   <td>
-                    <Badge kind={statusKind[c.status] ?? 'gray'}>{statusLabel(c.status)}</Badge>
+                    <Badge kind={statusKind[c.status] ?? "gray"}>
+                      {statusLabel(c.status)}
+                    </Badge>
                   </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <span className="tnum" style={{ fontWeight: 700 }}>{c.total_proposals}</span>
+                  <td style={{ textAlign: "center" }}>
+                    <span className="tnum" style={{ fontWeight: 700 }}>
+                      {c.total_proposals}
+                    </span>
                     <span className="faint" style={{ fontSize: 11 }}>
-                      {' '}· {c.confirmed_proposals} ✓
+                      {" "}
+                      · {c.confirmed_proposals} ✓
                     </span>
                   </td>
                   <td>
                     <span className="faint" style={{ fontSize: 12 }}>
-                      {(['KEEP', 'ROTATE', 'NEW', 'DISCONTINUE'] as const)
-                        .map((a) => `${a[0]}${a.slice(1).toLowerCase()} ${c.by_action?.[a] ?? 0}`)
-                        .join(' · ')}
+                      {(["KEEP", "ROTATE", "NEW", "DISCONTINUE"] as const)
+                        .map(
+                          (a) =>
+                            `${a[0]}${a.slice(1).toLowerCase()} ${c.by_action?.[a] ?? 0}`,
+                        )
+                        .join(" · ")}
                     </span>
                   </td>
                   <td>
-                    <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
+                    <div
+                      className="row"
+                      style={{ gap: 4, justifyContent: "flex-end" }}
+                    >
                       <button
                         className="btn btn-ghost btn-sm"
                         title="Delete rotation"
                         aria-label="Delete rotation"
                         disabled={deleteCycle.isPending}
                         onClick={(e) => {
-                          e.stopPropagation()
-                          onDelete(c.id, c.name, c.total_proposals)
+                          e.stopPropagation();
+                          onDelete(c.id, c.name, c.total_proposals);
                         }}
-                        style={{ color: 'var(--discont)' }}
+                        style={{ color: "var(--discont)" }}
                       >
                         <Icon name="x" style={{ width: 15, height: 15 }} />
                       </button>
-                      <Icon name="chevRight" style={{ width: 17, height: 17, color: 'var(--ink-faint)' }} />
+                      <Icon
+                        name="chevRight"
+                        style={{
+                          width: 17,
+                          height: 17,
+                          color: "var(--ink-faint)",
+                        }}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -139,5 +175,5 @@ export default function RotationIndexPage() {
         </div>
       )}
     </div>
-  )
+  );
 }

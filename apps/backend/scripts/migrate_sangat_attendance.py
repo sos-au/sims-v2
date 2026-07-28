@@ -12,6 +12,7 @@ Idempotent: clears existing sangat_attendance rows for the 4 matched events
 first. Run in the app container:
   docker exec sims-backend-app-1 python -m scripts.migrate_sangat_attendance
 """
+
 import sqlite3
 import uuid
 

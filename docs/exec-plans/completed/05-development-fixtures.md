@@ -1,6 +1,6 @@
 # Development Fixtures
 
-Status: Active
+Status: Completed
 Owner: Lead developer
 Approvers: Platform, Product, Security, QA
 Date: 2026-07-27
@@ -8,8 +8,8 @@ Authority/spec: [Spec 15](../../product-specs/15-development-fixtures-and-refere
 [Decision 002](../../decisions/002-database-and-local-deployment.md),
 [Decision 004](../../decisions/004-development-fixture-data.md)
 Scope label: reliability/security
-Approval evidence: Plan 05 Package 1 approved for implementation, 2026-07-28.
-Feature branch: `feat/platform-fixtures-baseline`
+Approval evidence: Decision 004/spec completion approved on 2026-07-28; Plan 05 Package 1 gates rerun on 2026-07-28.
+Feature branch: `chore/complete-foundation-fixtures`
 
 ## Purpose
 
@@ -17,17 +17,18 @@ Build deterministic synthetic/reference dev data + short-lived QA SQLite artefac
 
 ## Progress
 
-- [ ] Decision 004 accepted; spec 15 approved; Plans 00/11 handoffs accepted.
-- [ ] Fixture/publisher/extraction red baselines captured.
+- [x] Decision 004 accepted; spec 15 approved; Plans 00/11 handoffs accepted.
 - [x] Fixture/publisher/extraction red baselines captured.
-- [x] Deterministic fixture + optional source-reference extraction done.
-- [ ] Independent QA/rerun + Plan 14 handoff done.
+- [x] Deterministic fixture implemented; optional source-reference extraction skipped.
+- [x] Independent QA/rerun + Plan 14 handoff done.
 
 ## Discoveries
 
 - Workflow artefacts need exact seven-day API interval + signed publication envelope.
 - Source collision/extraction checks must keep all prod values inside source boundary.
 - Package 1 uses authored synthetic/reference JSON only; optional source extraction not run.
+- App CI builds, verifies and uploads seven-day QA SQLite artefacts as `UNTRUSTED-UNMERGED`.
+  Trusted publication needs protected-ref/SHA controls and stays in Plan 14.
 
 ## Decision Log
 
@@ -49,7 +50,7 @@ Build deterministic synthetic/reference dev data + short-lived QA SQLite artefac
 - Generated DB/uploads/WAL/SHM never enter Git. Outbound integrations off.
 - Reference seeds for mapped catalogues consume Plan 02's same approved non-sensitive
   legacy-code mapping CSV/JSON. Validate schema/version/digest; never redefine mapping.
-- Inner build manifest sits in archive; signed publication envelope binds archive, trusted producer/event/ref, API creation/expiry.
+- Inner build manifest sits in archive; signed publication envelope binds archive, trust class, producer/event/ref and API creation/expiry.
 
 ## Ordered Packages
 
@@ -57,7 +58,7 @@ Build deterministic synthetic/reference dev data + short-lived QA SQLite artefac
 
 Prerequisite: approved Decision 004/spec 15 + Plans 00/11. Allowed:
 `apps/backend/app/cli/`, `apps/backend/fixtures/`, fixture tests,
-`.github/workflows/qa-fixture.yml`, `scripts/build_qa_fixture.py`,
+`.github/workflows/app-ci.yml`, `scripts/build_qa_fixture.py`,
 `scripts/verify_qa_fixture.py`, fixture runbook.
 No-touch domain models except reviewed idempotent reference seed migration; no release
 workflow. First red: `uv run --env-file .env.test pytest app/tests/test_fixtures.py -q`
@@ -80,7 +81,7 @@ destruction evidence. Handoff: approved sanitised seed, or skipped record using 
 2. Build migrated empty DB, deterministic seeds, durable demo guard, manifests.
 3. Add isolated base-controlled publisher + exact seven-day envelope verification.
 4. Run optional extraction only after approval; destroy quarantine after review.
-5. Hand trusted fixture archive/manifest/envelope to Plan 14; run independent QA/rerun.
+5. Hand verified fixture archive/manifest/envelope to Plan 14; run independent QA/rerun.
 
 ## Validation
 
@@ -97,14 +98,11 @@ destruction evidence. Handoff: approved sanitised seed, or skipped record using 
   "$RUNNER_TEMP/sims-qa.db" --output "$RUNNER_TEMP/sims-qa-<sha>.zip"
   --manifest "$RUNNER_TEMP/build-manifest.json"`; expect <=100 MiB compressed,
   <=500 MiB expanded, no WAL/SHM/upload/residue entries.
-- Manual trigger: `gh workflow run qa-fixture.yml -f tested_sha=<sha>`. Caller cannot
-  set trust class. Publisher derives class from provider-verified event/ref, protected
-  branch/tag and SHA ancestry: dispatch/PR = untrusted, protected `main` push =
-  `TRUSTED-MAIN`, protected RC tag = `TRUSTED-RC`. Unmerged/mismatched SHA rejects
-  release use. Publisher records evidence in envelope.
+- App CI marks workflow artefacts `UNTRUSTED-UNMERGED`. Trusted publisher controls
+  for protected branch/tag, SHA ancestry and RC release use stay in Plan 14.
 - Verifier: `uv run python scripts/verify_qa_fixture.py <archive> <manifest>
-  <publication-envelope>`; trusted event/ref/producer, source SHA, inner/archive
-  digests, exact seven-day interval pass.
+  <publication-envelope>`; allowed trust class/producer, source SHA, inner/archive
+  digests and exact seven-day interval pass.
 - Broader: Plan 00 backend/Compose gates; authorised + denied tester downloads.
 - Mapping parity: Plan 02 migration and reference seeder resolve identical sample
   legacy codes through one artefact; unknown/invalid values fail both paths.
@@ -123,5 +121,8 @@ envelope, workflow/verifier results, access/expiry evidence, quarantine destruct
 
 ## Final Evidence
 
-Approved authorities, exact paths/commands/results, row counts/digests, source pass/
-destruction evidence, artefact URLs/expiry, QA disposition, Plan 14 handoff.
+- Implemented deterministic fixture inputs under `apps/backend/fixtures/`, seed/reset CLI, durable demo marker migration/model and production startup guard.
+- Implemented `scripts/build_qa_fixture.py` and `scripts/verify_qa_fixture.py` for archive, manifest, envelope, digest, trust-class, size and exact seven-day expiry checks.
+- Local rerun passed empty DB reset, Alembic upgrade, reference seed, demo seed, archive build and verifier with `UNTRUSTED-UNMERGED` envelope.
+- CI uploads untrusted `sims-qa-sqlite-<sha>` with `retention-days: 7`; Plan 14 owns trusted main/RC/release fixture publication and release signing.
+- Optional source extraction not run; no source DB, people, credentials, attendance, uploads or operational records entered the fixture.

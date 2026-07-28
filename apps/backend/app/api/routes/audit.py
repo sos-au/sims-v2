@@ -21,6 +21,7 @@ from app.models.audit_log import AuditLogListResponse, AuditLogRead
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 
+
 def _record(row) -> AuditLogRead:
     return AuditLogRead(
         id=row.id,
@@ -79,9 +80,7 @@ def list_audit_log(
         "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
     )
 
-    total = db.execute(
-        text(f"SELECT COUNT(*) FROM audit_log a WHERE {w}"), params
-    ).scalar()
+    total = db.execute(text(f"SELECT COUNT(*) FROM audit_log a WHERE {w}"), params).scalar()
     rows = db.execute(
         text(f"{select_sql} WHERE {w} ORDER BY a.created_at DESC LIMIT :lim OFFSET :off"),
         {**params, "lim": limit, "off": offset},

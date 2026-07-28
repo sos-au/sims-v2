@@ -1,57 +1,56 @@
-'use client'
+"use client";
 
 /**
  * Centre context — fetches centres from the API, defaults to Melbourne
  * (where the seeded data lives), holds the selection in React state, and
  * exposes it to every screen as a scoping filter. Persisted to localStorage.
  */
-import * as React from 'react'
-import { useQuery } from '@tanstack/react-query'
-import api from '@/lib/api'
-import type { Centre } from '@/lib/api-types'
+import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
+import api from "@/lib/api";
+import type { Centre } from "@/lib/api-types";
 
 interface CentreContextValue {
-  centres: Centre[]
-  centre: Centre | null
-  centreId: string | null
-  setCentre: (c: Centre) => void
-  isLoading: boolean
+  centres: Centre[];
+  centre: Centre | null;
+  centreId: string | null;
+  setCentre: (c: Centre) => void;
+  isLoading: boolean;
 }
 
-const CentreContext = React.createContext<CentreContextValue | null>(null)
+const CentreContext = React.createContext<CentreContextValue | null>(null);
 
-const STORAGE_KEY = 'sims_current_centre_id'
+const STORAGE_KEY = "sims_current_centre_id";
 
 async function fetchCentres(): Promise<Centre[]> {
-  const { data } = await api.get<Centre[]>('/api/v1/centres')
-  return data
+  const { data } = await api.get<Centre[]>("/api/v1/centres");
+  return data;
 }
 
 export function CentreProvider({ children }: { children: React.ReactNode }) {
   const { data: centres = [], isLoading } = useQuery({
-    queryKey: ['centres'],
+    queryKey: ["centres"],
     queryFn: fetchCentres,
     staleTime: Infinity,
-  })
-  const [centreId, setCentreId] = React.useState<string | null>(null)
-
-  // Once centres load, pick the stored one, else Melbourne, else first.
-  React.useEffect(() => {
-    if (!centres.length || centreId) return
-    const stored = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
-    const found =
-      (stored && centres.find((c) => c.id === stored)) ||
-      centres.find((c) => c.name === 'Melbourne') ||
-      centres[0]
-    if (found) setCentreId(found.id)
-  }, [centres, centreId])
+  });
+  const [selectedCentreId, setSelectedCentreId] = React.useState<string | null>(
+    () => {
+      if (typeof window === "undefined") return null;
+      return localStorage.getItem(STORAGE_KEY);
+    },
+  );
 
   const setCentre = React.useCallback((c: Centre) => {
-    setCentreId(c.id)
-    if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, c.id)
-  }, [])
+    setSelectedCentreId(c.id);
+    if (typeof window !== "undefined") localStorage.setItem(STORAGE_KEY, c.id);
+  }, []);
 
-  const centre = centres.find((c) => c.id === centreId) ?? null
+  const centre =
+    centres.find((c) => c.id === selectedCentreId) ??
+    centres.find((c) => c.name === "Melbourne") ??
+    centres[0] ??
+    null;
+  const centreId = centre?.id ?? null;
 
   const value: CentreContextValue = {
     centres,
@@ -59,13 +58,15 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
     centreId,
     setCentre,
     isLoading,
-  }
+  };
 
-  return <CentreContext.Provider value={value}>{children}</CentreContext.Provider>
+  return (
+    <CentreContext.Provider value={value}>{children}</CentreContext.Provider>
+  );
 }
 
 export function useCentre() {
-  const ctx = React.useContext(CentreContext)
-  if (!ctx) throw new Error('useCentre must be used within CentreProvider')
-  return ctx
+  const ctx = React.useContext(CentreContext);
+  if (!ctx) throw new Error("useCentre must be used within CentreProvider");
+  return ctx;
 }

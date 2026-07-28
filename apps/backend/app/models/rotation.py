@@ -44,9 +44,7 @@ class RecommendedAction(str, Enum):
 class RotationCycle(AuditBase, table=True):
     __tablename__ = "rotation_cycle"
     __table_args__ = (
-        UniqueConstraint(
-            "centre_id", "category_area_id", "cycle_year", name="uq_rotation_cycle"
-        ),
+        UniqueConstraint("centre_id", "category_area_id", "cycle_year", name="uq_rotation_cycle"),
     )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
@@ -103,9 +101,7 @@ class RotationProposal(AuditBase, table=True):
 
     # Relationships
     rotation_cycle: Optional[RotationCycle] = Relationship(back_populates="proposals")
-    lead_feedback: list["RotationLeadFeedback"] = Relationship(
-        back_populates="rotation_proposal"
-    )
+    lead_feedback: list["RotationLeadFeedback"] = Relationship(back_populates="rotation_proposal")
 
 
 # ---------------------------------------------------------------------------
@@ -124,9 +120,7 @@ class RotationLeadFeedback(AuditBase, table=True):
     )
     member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
     lead_id: str = Field(foreign_key="user.id", max_length=36, nullable=False)
-    seva_area_id: str = Field(
-        foreign_key="seva_area.id", max_length=36, nullable=False, index=True
-    )
+    seva_area_id: str = Field(foreign_key="seva_area.id", max_length=36, nullable=False, index=True)
     rating_attendance: Optional[int] = Field(default=None, nullable=True)
     rating_punctuality: Optional[int] = Field(default=None, nullable=True)
     rating_follows_instructions: Optional[int] = Field(default=None, nullable=True)

@@ -99,7 +99,9 @@ def test_webhook_is_idempotent_and_updates(client, session):
 def test_webhook_rejects_bad_signature(client, session, monkeypatch):
     from app.core import config
 
-    monkeypatch.setattr(config.settings, "CLERK_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"secret-key").decode())
+    monkeypatch.setattr(
+        config.settings, "CLERK_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"secret-key").decode()
+    )
     body = json.dumps({"type": "user.created", "data": {"id": "x"}}).encode()
     resp = client.post(
         f"{API}/users/sync",
@@ -193,7 +195,9 @@ def test_coordinator_cannot_assign_roles(client, session):
     _assign(session, coord, Role.COORDINATOR, centre_id=centre.id)  # no role.assign
     target = _make_user(session, "t2@sims.org.au")
     client.set_user(coord)
-    resp = client.post(f"{API}/users/{target.id}/roles", json={"role_name": "VIEWER", "centre_id": centre.id})
+    resp = client.post(
+        f"{API}/users/{target.id}/roles", json={"role_name": "VIEWER", "centre_id": centre.id}
+    )
     assert resp.status_code == 403
 
 

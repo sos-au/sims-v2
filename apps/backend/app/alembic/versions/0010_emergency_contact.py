@@ -30,7 +30,13 @@ def upgrade() -> None:
         sa.Column(
             "relationship",
             sa.Enum(
-                "PARENT", "SPOUSE", "SIBLING", "CHILD", "FAMILY", "FRIEND", "OTHER",
+                "PARENT",
+                "SPOUSE",
+                "SIBLING",
+                "CHILD",
+                "FAMILY",
+                "FRIEND",
+                "OTHER",
                 name="emergencycontactrelationship",
             ),
             nullable=True,

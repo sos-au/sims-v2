@@ -1,4 +1,4 @@
-import { SignUp } from '@clerk/nextjs'
+import { SignUp } from "@clerk/nextjs";
 
 export default function SignUpPage() {
   return (
@@ -6,10 +6,12 @@ export default function SignUpPage() {
       <div className="flex flex-col items-center gap-6">
         <div className="text-center">
           <h1 className="text-2xl font-bold text-brand-navy">SIMS</h1>
-          <p className="text-sm text-slate-500 mt-1">Seva Information Management System</p>
+          <p className="text-sm text-slate-500 mt-1">
+            Seva Information Management System
+          </p>
         </div>
         <SignUp />
       </div>
     </div>
-  )
+  );
 }

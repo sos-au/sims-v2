@@ -1,10 +1,10 @@
 # Development Fixture and Reference Data
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Platform, Security, QA, Product
-Last reviewed: 2026-07-27
-Approval evidence:
+Last reviewed: 2026-07-28
+Approval evidence: User approved Decision 004/spec completion on 2026-07-28.
 Primary scope label: reliability
 Secondary scope labels: security
 Domain labels: fixtures, SQLite, CI artefacts, QA
@@ -19,14 +19,15 @@ Devs make deterministic SQLite DB. No personal/operational production data recei
 ## Authority
 
 - Decision 002: disposable SQLite test/local profile evidence.
-- Decision 004: deterministic fixtures + QA artefact policy. Still Review.
-- Implementation blocked till Decision 004 + this spec approved.
+- Decision 004: deterministic fixtures + QA artefact policy. Accepted.
+- Plan 05 Package 1 implemented deterministic authored fixtures and CI artefact checks.
 
 ## Implementation Status
 
-- Current: generated local SQLite exists as dev pattern. Full seed, manifest, CI artefact contract not proved.
-- Planned: deterministic reference/synthetic seed, seven-day workflow artefacts, tagged RC fixture.
-- Gap: approved source allowlist, commands, tester access, production guard.
+- Current: deterministic reference/demo fixture files, reset/seed CLI, durable demo marker,
+  production guard, CI archive verification and seven-day untrusted Actions artefact upload are implemented.
+- Deferred: optional source extraction was not run; authored reference fixtures are used.
+- Handoff: trusted main/RC/release fixture publication remains Plan 14 scope.
 
 ## Scope
 
@@ -58,16 +59,14 @@ Devs make deterministic SQLite DB. No personal/operational production data recei
 
 ## Commands
 
-Proposed dev flow:
+Implemented local/QA flow:
 
 ```text
-uv run --locked python -m app.cli db reset --profile development
-uv run --locked alembic upgrade head
-uv run --locked python -m app.cli seed reference
-uv run --locked python -m app.cli seed demo
+DB_URL=sqlite:///<tmp>/sims-qa.db APP_ENV=development uv run --locked python -m app.cli db reset --profile qa
+DB_URL=sqlite:///<tmp>/sims-qa.db APP_ENV=development uv run --locked alembic upgrade head
+DB_URL=sqlite:///<tmp>/sims-qa.db APP_ENV=development uv run --locked python -m app.cli seed reference
+DB_URL=sqlite:///<tmp>/sims-qa.db APP_ENV=development uv run --locked python -m app.cli seed demo
 ```
-
-Final command names are implementation decisions, not current commands.
 
 ## Reference Fixture Format
 
@@ -100,17 +99,17 @@ Workflow artefact policy:
 
 ## Acceptance
 
-- [ ] Empty SQLite DB becomes usable in one documented sequence.
-- [ ] Repeated seed gives identical IDs/values or safe idempotent updates.
-- [ ] Production seed/startup rejects durable demo marker and known credentials.
-- [ ] Raw source DB, people, credentials, attendance, operational records never enter fixture.
-- [ ] Extraction has source provenance, allowlist review, sanitisation evidence.
-- [ ] PR CI builds/validates from empty state. Authorised QA PR + every successful `main` merge publish seven-day commit-specific workflow artefact.
-- [ ] Test DB stays separate from developer fixture DB.
-- [ ] Manifest, not filename, records migration and fixture versions.
-- [ ] Tester download/access/expiry/checksum instructions + tagged RC fixture path verified.
-- [ ] Artifact <= 100 MiB compressed and 500 MiB expanded. Platform owner reviews storage/GB-hour usage monthly. 80% quota alert blocks optional upload but not PR test result, and run summary explains recovery.
-- [ ] Fresh-runner publisher rejects PR execution/hooks, shared writable caches, changed SHA, wrong producer and expiry shorter or longer than seven days.
+- [x] Empty SQLite DB becomes usable in one documented sequence.
+- [x] Repeated seed gives stable IDs/values through idempotent upserts.
+- [x] Production seed/startup rejects durable demo marker and known credentials.
+- [x] Raw source DB, people, credentials, attendance and operational records never enter fixture.
+- [x] Source extraction skipped; authored reference/demo fixtures are tracked by committed file digests.
+- [x] CI builds/validates from empty state and uploads seven-day untrusted commit-specific workflow artefact.
+- [x] Test DB stays separate from developer fixture DB.
+- [x] Manifest, not filename, records migration and fixture versions.
+- [ ] Tester download/access/expiry/checksum instructions + tagged RC fixture path verified by Plan 14.
+- [x] Artefact <= 100 MiB compressed and 500 MiB expanded.
+- [ ] Trusted main/RC publisher rejection tests remain Plan 14 scope.
 
 ## Test First
 
@@ -130,7 +129,7 @@ Workflow artefact policy:
   `uv run --locked pytest app/tests -q`. Expected manifest counts/hash repeat and zero production-contact collisions.
 - Monorepo root: `uv run python scripts/verify_qa_fixture.py <archive> <manifest>
   <publication-envelope>`. Expected tested SHA, migration, inner/archive digests,
-  trusted event/ref/producer and exact seven-day creation/expiry interval pass.
+  allowed trust class/producer and exact seven-day creation/expiry interval pass.
 - GitHub: `gh run download RUN_ID -n sims-qa-sqlite-<tested-sha>`. Read-authorised tester succeeds, unauthorised user denied, expired artefact unavailable.
 - Broader: migrations, local bootstrap, full-SHA action pins, size/quota alerts, immutable tagged RC release.
 - Independent QA: tester downloads correct fixture, rejects stale/wrong build.
@@ -141,4 +140,4 @@ Delete/rebuild local/workflow fixture from migrations + seed inputs. Source data
 
 ## Final Evidence
 
-Approved allowlist, seed/manifest versions, exact commands/results, artifact URLs, digests/expiry, tagged RC match, QA disposition, residual risks.
+Seed/manifest versions, exact commands/results, artefact URLs, digests/expiry, QA disposition and residual risks. Optional source allowlist/pass token and tagged RC match are recorded only if those scopes run.

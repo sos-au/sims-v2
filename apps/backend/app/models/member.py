@@ -2,18 +2,21 @@
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.models.base import AuditBase
 from app.models.centre import AustralianState
 
+if TYPE_CHECKING:
+    from app.models.sevadar import Sevadar
+
 
 class GenderEnum(str, Enum):
     M = "M"
     F = "F"
-    O = "O"
+    O = "O"  # noqa: E741
     U = "U"
 
 

@@ -8,6 +8,7 @@ free-text. This builds ONE clean catalog and migrates:
 
 Idempotent. Run inside the app container:  python -m scripts.migrate_languages
 """
+
 import re
 import sqlite3
 import uuid
@@ -19,39 +20,96 @@ from app.core.database import engine
 # (code, name) — the clean catalog: English/Hindi/Punjabi + the real languages
 # that appeared in the legacy free-text, de-duplicated.
 CATALOG = [
-    ("ENG", "English"), ("HIN", "Hindi"), ("PUN", "Punjabi"),
-    ("GUJ", "Gujarati"), ("SIN", "Sindhi"), ("MAR", "Marathi"), ("URD", "Urdu"),
-    ("TGL", "Tagalog"), ("NEP", "Nepali"), ("TAM", "Tamil"), ("BEN", "Bengali"),
-    ("TEL", "Telugu"), ("SAN", "Sanskrit"), ("HAR", "Haryanvi"), ("DOG", "Dogri"),
-    ("ODI", "Odia"), ("GER", "German"), ("SPA", "Spanish"), ("MAL", "Malay"),
-    ("IND", "Indonesian"), ("JPN", "Japanese"), ("FRE", "French"), ("KOR", "Korean"),
-    ("GRE", "Greek"), ("MAC", "Macedonian"), ("CEB", "Cebuano"), ("BHO", "Bhojpuri"),
-    ("SWA", "Swahili"), ("ARA", "Arabic"), ("CHI", "Chinese"), ("ITA", "Italian"),
-    ("POL", "Polish"), ("MWR", "Marwari"), ("ZUL", "Zulu"), ("PAH", "Pahari"),
+    ("ENG", "English"),
+    ("HIN", "Hindi"),
+    ("PUN", "Punjabi"),
+    ("GUJ", "Gujarati"),
+    ("SIN", "Sindhi"),
+    ("MAR", "Marathi"),
+    ("URD", "Urdu"),
+    ("TGL", "Tagalog"),
+    ("NEP", "Nepali"),
+    ("TAM", "Tamil"),
+    ("BEN", "Bengali"),
+    ("TEL", "Telugu"),
+    ("SAN", "Sanskrit"),
+    ("HAR", "Haryanvi"),
+    ("DOG", "Dogri"),
+    ("ODI", "Odia"),
+    ("GER", "German"),
+    ("SPA", "Spanish"),
+    ("MAL", "Malay"),
+    ("IND", "Indonesian"),
+    ("JPN", "Japanese"),
+    ("FRE", "French"),
+    ("KOR", "Korean"),
+    ("GRE", "Greek"),
+    ("MAC", "Macedonian"),
+    ("CEB", "Cebuano"),
+    ("BHO", "Bhojpuri"),
+    ("SWA", "Swahili"),
+    ("ARA", "Arabic"),
+    ("CHI", "Chinese"),
+    ("ITA", "Italian"),
+    ("POL", "Polish"),
+    ("MWR", "Marwari"),
+    ("ZUL", "Zulu"),
+    ("PAH", "Pahari"),
 ]
 
 CODE_NAME = {"ENG": "English", "HIN": "Hindi", "PUN": "Punjabi"}
 
 # normalised free-text token -> canonical catalog name
 NORMALIZE = {
-    "english": "English", "hindi": "Hindi", "punjabi": "Punjabi",
-    "gujarati": "Gujarati", "gujrati": "Gujarati",
-    "sindhi": "Sindhi", "marathi": "Marathi", "urdu": "Urdu",
-    "tagalog": "Tagalog", "nepali": "Nepali", "tamil": "Tamil",
-    "bengali": "Bengali", "bangla": "Bengali",
-    "telugu": "Telugu", "telegu": "Telugu", "telgu": "Telugu",
-    "sanskrit": "Sanskrit", "haryanvi": "Haryanvi", "dogri": "Dogri",
-    "odia": "Odia", "odiya": "Odia",
-    "german": "German", "spanish": "Spanish",
-    "malay": "Malay", "malaysian": "Malay",
-    "indonesian": "Indonesian", "bahasa indonesia": "Indonesian", "bahasa": "Indonesian",
-    "japanese": "Japanese", "french": "French", "korean": "Korean",
-    "greek": "Greek", "macedonian": "Macedonian", "cebuano": "Cebuano",
-    "bhojpuri": "Bhojpuri", "swahili": "Swahili", "swaheri": "Swahili",
-    "arabic": "Arabic", "chinese": "Chinese", "italian": "Italian", "polish": "Polish",
-    "marwadi": "Marwari", "marwari": "Marwari", "zulu": "Zulu",
-    "himachali": "Pahari", "pahari": "Pahari",
-    "filipino": "Tagalog", "phillipines": "Tagalog", "nepalese": "Nepali",
+    "english": "English",
+    "hindi": "Hindi",
+    "punjabi": "Punjabi",
+    "gujarati": "Gujarati",
+    "gujrati": "Gujarati",
+    "sindhi": "Sindhi",
+    "marathi": "Marathi",
+    "urdu": "Urdu",
+    "tagalog": "Tagalog",
+    "nepali": "Nepali",
+    "tamil": "Tamil",
+    "bengali": "Bengali",
+    "bangla": "Bengali",
+    "telugu": "Telugu",
+    "telegu": "Telugu",
+    "telgu": "Telugu",
+    "sanskrit": "Sanskrit",
+    "haryanvi": "Haryanvi",
+    "dogri": "Dogri",
+    "odia": "Odia",
+    "odiya": "Odia",
+    "german": "German",
+    "spanish": "Spanish",
+    "malay": "Malay",
+    "malaysian": "Malay",
+    "indonesian": "Indonesian",
+    "bahasa indonesia": "Indonesian",
+    "bahasa": "Indonesian",
+    "japanese": "Japanese",
+    "french": "French",
+    "korean": "Korean",
+    "greek": "Greek",
+    "macedonian": "Macedonian",
+    "cebuano": "Cebuano",
+    "bhojpuri": "Bhojpuri",
+    "swahili": "Swahili",
+    "swaheri": "Swahili",
+    "arabic": "Arabic",
+    "chinese": "Chinese",
+    "italian": "Italian",
+    "polish": "Polish",
+    "marwadi": "Marwari",
+    "marwari": "Marwari",
+    "zulu": "Zulu",
+    "himachali": "Pahari",
+    "pahari": "Pahari",
+    "filipino": "Tagalog",
+    "phillipines": "Tagalog",
+    "nepalese": "Nepali",
     "telagu": "Telugu",
 }
 
@@ -102,8 +160,10 @@ with Session(engine) as s:
     # --- 2. (first_name, mobile) -> new sevadar id ---
     sevadar_by_key: dict[tuple, str] = {}
     for r in s.execute(
-        text("SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob "
-             "FROM sevadar sv JOIN member m ON m.id = sv.member_id")
+        text(
+            "SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob "
+            "FROM sevadar sv JOIN member m ON m.id = sv.member_id"
+        )
     ):
         sevadar_by_key[(r.fn, r.mob)] = r.sid
 
@@ -117,8 +177,11 @@ with Session(engine) as s:
             return
         seen.add((sid, lid))
         s.execute(
-            text("INSERT INTO sevadar_language (id, sevadar_id, language_id, created_at, updated_at) "
-                 "VALUES (:id, :sid, :lid, NOW(), NOW())"),
+            text(
+                "INSERT INTO sevadar_language "
+                "(id, sevadar_id, language_id, created_at, updated_at) "
+                "VALUES (:id, :sid, :lid, NOW(), NOW())"
+            ),
             {"id": str(uuid.uuid4()), "sid": sid, "lid": lid},
         )
         inserted += 1

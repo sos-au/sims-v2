@@ -7,7 +7,6 @@ from sqlmodel import Field, Relationship, SQLModel
 
 from app.models.base import AuditBase
 
-
 # ---------------------------------------------------------------------------
 # User
 # ---------------------------------------------------------------------------
@@ -72,9 +71,7 @@ class Permission(AuditBase, table=True):
 class RolePermission(SQLModel, table=True):
     __tablename__ = "role_permission"
 
-    role_id: str = Field(
-        foreign_key="role.id", primary_key=True, max_length=36, nullable=False
-    )
+    role_id: str = Field(foreign_key="role.id", primary_key=True, max_length=36, nullable=False)
     permission_id: str = Field(
         foreign_key="permission.id", primary_key=True, max_length=36, nullable=False
     )

@@ -211,10 +211,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         gender = None
 
     sub_row = db.execute(
-        text(
-            "SELECT suburb FROM member_address "
-            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
-        ),
+        text("SELECT suburb FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
         {"mid": entry.member_id},
     ).first()
     suburb = sub_row[0] if sub_row else None
@@ -328,9 +325,7 @@ def list_waitlist(
     is_available: bool | None = Query(default=None, description="Available now"),
     transport_mode: str | None = Query(default=None),
     assigned_caller_id: str | None = Query(default=None, description="Filter by assigned caller"),
-    search: str | None = Query(
-        default=None, description="Search by member name or phone (digits)"
-    ),
+    search: str | None = Query(default=None, description="Search by member name or phone (digits)"),
     year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
     birth_year: int | None = Query(default=None, description="Filter by member year of birth"),
     limit: int = Query(default=50, le=200),

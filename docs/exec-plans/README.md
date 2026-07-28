@@ -24,16 +24,16 @@ Filename prefixes = stable plan IDs, not order.
 
 | Order | Gate/outcome | Active plan |
 |---|---|---|
-| 0 | Current baselines and red validators | [00 Package 1](active/00-foundation-and-quality.md#package-1-current-baseline) |
+| 0 | Current baselines and red validators | [00 Package 1](completed/00-foundation-and-quality.md#package-1-current-baseline) |
 | 1 | Repository consolidation preflight | [06](completed/06-monorepo-migration-preflight.md) |
 | 1a | Repository cutover | [11](completed/11-monorepo-cutover.md) |
-| 1b | Toolchain, dependencies and quality gates | [00](active/00-foundation-and-quality.md) |
+| 1b | Toolchain, dependencies and quality gates | [00](completed/00-foundation-and-quality.md) |
 | 2 | Principal/account/session schema | [01 Package 1](active/01-identity-local-auth.md#package-1-schema) |
 | 2a | Site-placement schema foundation | [12 Package 1](active/12-schema-foundation-and-reconciliation.md#package-1-site-scope-foundation) |
 | 2b | Audit writer foundation | [10](active/10-audit-evidence-foundation.md) |
 | 2c | Provider-neutral local auth runtime | [01 Packages 2-3](active/01-identity-local-auth.md#package-2-local-auth) |
 | 4 | Core migration/reconciliation | [02](active/02-parity-core-and-migration.md) |
-| 5 | Development fixtures | [05](active/05-development-fixtures.md) |
+| 5 | Development fixtures | [05](completed/05-development-fixtures.md) |
 | 5a | User identifiers and QR credentials | [15](active/15-identifiers-and-qr.md) |
 | 6 | Operational parity | [04](active/04-operational-parity.md) |
 | 7 | Waitlist/rotation hardening | [03](active/03-waitlist-rotation-hardening.md) |

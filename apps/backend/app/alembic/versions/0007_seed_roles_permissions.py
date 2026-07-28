@@ -41,7 +41,5 @@ def downgrade() -> None:
     )
     bind.execute(Role.__table__.delete().where(Role.__table__.c.id.in_(seeded_role_ids)))
     bind.execute(
-        Permission.__table__.delete().where(
-            Permission.__table__.c.id.in_(seeded_permission_ids)
-        )
+        Permission.__table__.delete().where(Permission.__table__.c.id.in_(seeded_permission_ids))
     )

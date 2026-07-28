@@ -1,10 +1,10 @@
 """Sevadar endpoints.
 
-GET   /sevadars                  — paginated sevadar list enriched with member info and current active seva area
+GET   /sevadars                  — paginated sevadar list
 POST  /sevadars                  — register a member as a sevadar
 GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
 GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
-POST  /sevadars/{id}/seva        — add a new ACTIVE seva (event auto-resolved from area + sevadar's centre)
+POST  /sevadars/{id}/seva        — add a new ACTIVE seva
 POST  /sevadars/{id}/qr-code/regenerate — issue a new check-in QR token (old one becomes revertible)
 POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held before the last regenerate
 """
@@ -410,9 +410,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             existing_expiry = best[cert_name][1]
             # Prefer the row with a real (non-None) expiry; among two real
             # expiry dates, prefer the later one.
-            if expiry is not None and (
-                existing_expiry is None or expiry > existing_expiry
-            ):
+            if expiry is not None and (existing_expiry is None or expiry > existing_expiry):
                 best[cert_name] = (id_number, expiry)
 
     result: list[CertItem] = []
@@ -436,9 +434,7 @@ def _get_seva_history_for_sevadar(db, sevadar_id: str) -> list["SevaHistoryItem"
     closed/past seva and Pool) is real history worth showing.
     """
     sevas = db.exec(
-        select(Seva)
-        .where(Seva.sevadar_id == sevadar_id)
-        .order_by(Seva.start_date.desc())
+        select(Seva).where(Seva.sevadar_id == sevadar_id).order_by(Seva.start_date.desc())
     ).all()
     items: list[SevaHistoryItem] = []
     for seva in sevas:
@@ -484,9 +480,7 @@ def list_sevadars(
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
-    search: str | None = Query(
-        default=None, description="Search by name or phone (digits)"
-    ),
+    search: str | None = Query(default=None, description="Search by name or phone (digits)"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> SevadarListResponse:
@@ -521,9 +515,11 @@ def list_sevadars(
         area_ids = db.exec(
             select(SevaArea.id).where(SevaArea.parent_id.in_(list(category_root_ids)))
         ).all()
-        leaf_ids_list = db.exec(
-            select(SevaArea.id).where(SevaArea.parent_id.in_(area_ids))
-        ).all() if area_ids else []
+        leaf_ids_list = (
+            db.exec(select(SevaArea.id).where(SevaArea.parent_id.in_(area_ids))).all()
+            if area_ids
+            else []
+        )
         category_leaf_ids = set(leaf_ids_list) | set(area_ids)
 
     # Build base sevadar query
@@ -578,6 +574,7 @@ def list_sevadars(
 
     # Count total
     from sqlmodel import func
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = db.exec(count_stmt).one()
 
@@ -673,18 +670,14 @@ def create_sevadar(
 @router.get("/skill-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
 def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
     """All active skills, for the edit-form picker."""
-    rows = db.execute(
-        text("SELECT id, name FROM skill WHERE is_active = 1 ORDER BY name")
-    ).all()
+    rows = db.execute(text("SELECT id, name FROM skill WHERE is_active = 1 ORDER BY name")).all()
     return [{"id": r[0], "name": r[1]} for r in rows]
 
 
 @router.get("/language-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
 def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
     """All active languages, for the edit-form picker."""
-    rows = db.execute(
-        text("SELECT id, name FROM language WHERE is_active = 1 ORDER BY name")
-    ).all()
+    rows = db.execute(text("SELECT id, name FROM language WHERE is_active = 1 ORDER BY name")).all()
     return [{"id": r[0], "name": r[1]} for r in rows]
 
 
@@ -750,8 +743,18 @@ def get_sevadar(
     first_name = last_name = gender_raw = mobile = alt_phone = email = centre_id = None
     m_birth_year = m_current_occupation = photo_file_id = None
     if row is not None:
-        (first_name, last_name, gender_raw, mobile, alt_phone, email, centre_id,
-         m_birth_year, m_current_occupation, photo_file_id) = row
+        (
+            first_name,
+            last_name,
+            gender_raw,
+            mobile,
+            alt_phone,
+            email,
+            centre_id,
+            m_birth_year,
+            m_current_occupation,
+            photo_file_id,
+        ) = row
 
     try:
         gender = GenderEnum(gender_raw) if gender_raw else None
@@ -781,9 +784,7 @@ def get_sevadar(
             select(EventType).where(EventType.code.in_(EXCLUDED_EVENT_TYPE_CODES))
         ).all()
     }
-    area_id, _, role = _get_active_seva_for_sevadar(
-        db, sd.id, None, exclude_event_type_ids
-    )
+    area_id, _, role = _get_active_seva_for_sevadar(db, sd.id, None, exclude_event_type_ids)
     current_seva = _resolve_area_names(db, area_id) if area_id else None
 
     avail_rows = db.execute(
@@ -824,9 +825,7 @@ def get_sevadar(
         verified=sd.verified,
         general_comments=sd.general_comments,
         seva_continuous_start_date=(
-            sd.seva_continuous_start_date.isoformat()
-            if sd.seva_continuous_start_date
-            else None
+            sd.seva_continuous_start_date.isoformat() if sd.seva_continuous_start_date else None
         ),
         current_seva=current_seva,
         availability=availability,
@@ -850,7 +849,12 @@ def get_sevadar(
     dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def update_sevadar(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str, body: SevadarUpdate
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: SevadarUpdate,
 ) -> SevadarDetail:
     """Update a sevadar's editable member-contact and sevadar fields."""
     sd = db.get(Sevadar, sevadar_id)
@@ -865,12 +869,24 @@ def update_sevadar(
     # so we can log a clean before/after audit row per changed field once the
     # mutations below have applied.
     _MEMBER_AUDIT_FIELDS = (
-        "first_name", "last_name", "gender", "mobile", "alt_phone", "email",
-        "birth_year", "current_occupation",
+        "first_name",
+        "last_name",
+        "gender",
+        "mobile",
+        "alt_phone",
+        "email",
+        "birth_year",
+        "current_occupation",
     )
     _SEVADAR_AUDIT_FIELDS = (
-        "status", "year_initiated", "is_initiated", "induction_completed",
-        "induction_completed_at", "verified", "previous_occupation", "general_comments",
+        "status",
+        "year_initiated",
+        "is_initiated",
+        "induction_completed",
+        "induction_completed_at",
+        "verified",
+        "previous_occupation",
+        "general_comments",
     )
     audit_before: dict[str, object] = {}
     audit_after: dict[str, object] = {}
@@ -891,9 +907,7 @@ def update_sevadar(
     # induction_completed_at may change even when not itself in `data` (it gets
     # auto-stamped/cleared alongside induction_completed below) — snapshot its
     # before-value now so that implicit change still shows up in the audit log.
-    induction_at_implicit = (
-        "induction_completed" in data and "induction_completed_at" not in data
-    )
+    induction_at_implicit = "induction_completed" in data and "induction_completed_at" not in data
     if induction_at_implicit:
         audit_before["induction_completed_at"] = sd.induction_completed_at
 
@@ -901,8 +915,14 @@ def update_sevadar(
     # birth_year + current_occupation are person-level and live on member now.
     member_cols: dict[str, object] = {}
     for k in (
-        "first_name", "last_name", "gender", "mobile", "alt_phone", "email",
-        "birth_year", "current_occupation",
+        "first_name",
+        "last_name",
+        "gender",
+        "mobile",
+        "alt_phone",
+        "email",
+        "birth_year",
+        "current_occupation",
     ):
         if k in data:
             v = data[k]
@@ -916,10 +936,7 @@ def update_sevadar(
     # Suburb -> the member's primary member_address (upsert)
     if "suburb" in data:
         existing = db.execute(
-            text(
-                "SELECT id FROM member_address "
-                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
-            ),
+            text("SELECT id FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
             {"mid": sd.member_id},
         ).first()
         if existing:
@@ -948,8 +965,13 @@ def update_sevadar(
                 detail=f"Invalid status: {data['status']}",
             )
     for k in (
-        "year_initiated", "is_initiated", "induction_completed",
-        "induction_completed_at", "verified", "previous_occupation", "general_comments",
+        "year_initiated",
+        "is_initiated",
+        "induction_completed",
+        "induction_completed_at",
+        "verified",
+        "previous_occupation",
+        "general_comments",
     ):
         if k in data:
             setattr(sd, k, data[k])
@@ -967,9 +989,7 @@ def update_sevadar(
 
     # Sub-resources — when present, REPLACE existing rows
     if data.get("availability") is not None:
-        db.execute(
-            text("DELETE FROM sevadar_availability WHERE sevadar_id = :sid"), {"sid": sd.id}
-        )
+        db.execute(text("DELETE FROM sevadar_availability WHERE sevadar_id = :sid"), {"sid": sd.id})
         for wd in data["availability"]:
             db.execute(
                 text(
@@ -1002,9 +1022,7 @@ def update_sevadar(
             )
 
     if data.get("certificates") is not None:
-        db.execute(
-            text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sd.id}
-        )
+        db.execute(text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sd.id})
         for c in data["certificates"]:
             db.execute(
                 text(
@@ -1022,9 +1040,7 @@ def update_sevadar(
             )
 
     if data.get("emergency_contacts") is not None:
-        db.execute(
-            text("DELETE FROM emergency_contact WHERE sevadar_id = :sid"), {"sid": sd.id}
-        )
+        db.execute(text("DELETE FROM emergency_contact WHERE sevadar_id = :sid"), {"sid": sd.id})
         for ec in data["emergency_contacts"]:
             db.execute(
                 text(
@@ -1171,11 +1187,16 @@ def register_sevadar(
                 "updated_by=:uid, updated_at=NOW() WHERE id=:mid"
             ),
             {
-                "fn": body.first_name, "ln": body.last_name,
+                "fn": body.first_name,
+                "ln": body.last_name,
                 "g": body.gender.value if body.gender else None,
-                "mob": body.mobile, "ap": body.alt_phone, "em": body.email,
-                "by": body.birth_year, "occ": body.current_occupation,
-                "uid": current_user.id, "mid": member_id,
+                "mob": body.mobile,
+                "ap": body.alt_phone,
+                "em": body.email,
+                "by": body.birth_year,
+                "occ": body.current_occupation,
+                "uid": current_user.id,
+                "mid": member_id,
             },
         )
         if body.suburb is not None:
@@ -1362,7 +1383,12 @@ def list_sevadar_seva(
     dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def create_sevadar_seva(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str, body: SevaCreateBody
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: SevaCreateBody,
 ) -> SevaRecord:
     """Create an ACTIVE seva for the sevadar.
 

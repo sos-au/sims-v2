@@ -5,8 +5,8 @@ Revises:
 Create Date: 2026-06-05
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0001_initial_schema"
 down_revision = None
@@ -376,15 +376,17 @@ def upgrade() -> None:
         "waitlist_entry",
         sa.Column("id", CHAR36, primary_key=True),
         sa.Column("member_id", CHAR36, sa.ForeignKey("member.id"), nullable=False),
-        sa.Column(
-            "waitlist_type_id", CHAR36, sa.ForeignKey("waitlist_type.id"), nullable=False
-        ),
+        sa.Column("waitlist_type_id", CHAR36, sa.ForeignKey("waitlist_type.id"), nullable=False),
         sa.Column("centre_id", CHAR36, sa.ForeignKey("centre.id"), nullable=False),
         sa.Column("position", sa.SmallInteger(), nullable=False, server_default="0"),
         sa.Column(
             "status",
             sa.Enum(
-                "WAITING", "CONTACTED", "ACCEPTED", "DECLINED", "REMOVED",
+                "WAITING",
+                "CONTACTED",
+                "ACCEPTED",
+                "DECLINED",
+                "REMOVED",
                 name="waitliststatus",
             ),
             nullable=False,
@@ -395,9 +397,7 @@ def upgrade() -> None:
         sa.Column("wednesday_available", sa.Boolean(), nullable=True),
         sa.Column(
             "transport_mode",
-            sa.Enum(
-                "OWN_CAR", "PUBLIC", "CARPOOL", "BUS", "OTHER", name="transportmode"
-            ),
+            sa.Enum("OWN_CAR", "PUBLIC", "CARPOOL", "BUS", "OTHER", name="transportmode"),
             nullable=True,
         ),
         sa.Column("has_family_dependent", sa.Boolean(), nullable=True),
@@ -412,14 +412,10 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_by", CHAR36, nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.UniqueConstraint(
-            "member_id", "waitlist_type_id", "centre_id", name="uq_waitlist_entry"
-        ),
+        sa.UniqueConstraint("member_id", "waitlist_type_id", "centre_id", name="uq_waitlist_entry"),
     )
     op.create_index("ix_waitlist_entry_member_id", "waitlist_entry", ["member_id"])
-    op.create_index(
-        "ix_waitlist_entry_waitlist_type_id", "waitlist_entry", ["waitlist_type_id"]
-    )
+    op.create_index("ix_waitlist_entry_waitlist_type_id", "waitlist_entry", ["waitlist_type_id"])
     op.create_index("ix_waitlist_entry_centre_id", "waitlist_entry", ["centre_id"])
 
     # ------------------------------------------------------------------
@@ -428,9 +424,7 @@ def upgrade() -> None:
     op.create_table(
         "waitlist_seva_restriction",
         sa.Column("id", CHAR36, primary_key=True),
-        sa.Column(
-            "waitlist_entry_id", CHAR36, sa.ForeignKey("waitlist_entry.id"), nullable=False
-        ),
+        sa.Column("waitlist_entry_id", CHAR36, sa.ForeignKey("waitlist_entry.id"), nullable=False),
         sa.Column("seva_area_id", CHAR36, sa.ForeignKey("seva_area.id"), nullable=False),
         sa.Column("reason", sa.Text(), nullable=True),
         sa.Column("created_by", CHAR36, nullable=True),
@@ -450,15 +444,17 @@ def upgrade() -> None:
     op.create_table(
         "waitlist_contact_attempt",
         sa.Column("id", CHAR36, primary_key=True),
-        sa.Column(
-            "waitlist_entry_id", CHAR36, sa.ForeignKey("waitlist_entry.id"), nullable=False
-        ),
+        sa.Column("waitlist_entry_id", CHAR36, sa.ForeignKey("waitlist_entry.id"), nullable=False),
         sa.Column("attempted_at", sa.DateTime(), nullable=False),
         sa.Column("attempted_by", CHAR36, sa.ForeignKey("user.id"), nullable=False),
         sa.Column(
             "outcome",
             sa.Enum(
-                "NO_ANSWER", "LEFT_MESSAGE", "SPOKE", "DECLINED", "ACCEPTED",
+                "NO_ANSWER",
+                "LEFT_MESSAGE",
+                "SPOKE",
+                "DECLINED",
+                "ACCEPTED",
                 name="contactoutcome",
             ),
             nullable=False,
@@ -504,9 +500,7 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_rotation_cycle_centre_id", "rotation_cycle", ["centre_id"])
-    op.create_index(
-        "ix_rotation_cycle_category_area_id", "rotation_cycle", ["category_area_id"]
-    )
+    op.create_index("ix_rotation_cycle_category_area_id", "rotation_cycle", ["category_area_id"])
 
     # ------------------------------------------------------------------
     # rotation_proposal
@@ -514,28 +508,26 @@ def upgrade() -> None:
     op.create_table(
         "rotation_proposal",
         sa.Column("id", CHAR36, primary_key=True),
-        sa.Column(
-            "rotation_cycle_id", CHAR36, sa.ForeignKey("rotation_cycle.id"), nullable=False
-        ),
+        sa.Column("rotation_cycle_id", CHAR36, sa.ForeignKey("rotation_cycle.id"), nullable=False),
         sa.Column("member_id", CHAR36, sa.ForeignKey("member.id"), nullable=False),
         sa.Column("current_seva_area_id", CHAR36, sa.ForeignKey("seva_area.id"), nullable=True),
         sa.Column("current_seva_start_date", sa.Date(), nullable=True),
-        sa.Column(
-            "proposed_seva_area_id", CHAR36, sa.ForeignKey("seva_area.id"), nullable=True
-        ),
+        sa.Column("proposed_seva_area_id", CHAR36, sa.ForeignKey("seva_area.id"), nullable=True),
         sa.Column(
             "action",
             sa.Enum(
-                "KEEP", "ROTATE", "DISCONTINUE", "NEW", "REMOVE_FROM_WAITLIST",
+                "KEEP",
+                "ROTATE",
+                "DISCONTINUE",
+                "NEW",
+                "REMOVE_FROM_WAITLIST",
                 name="proposalaction",
             ),
             nullable=False,
             server_default="KEEP",
         ),
         sa.Column("from_waitlist", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.Column(
-            "waitlist_entry_id", CHAR36, sa.ForeignKey("waitlist_entry.id"), nullable=True
-        ),
+        sa.Column("waitlist_entry_id", CHAR36, sa.ForeignKey("waitlist_entry.id"), nullable=True),
         sa.Column("discontinuation_reason", sa.Text(), nullable=True),
         sa.Column(
             "status",
@@ -552,9 +544,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False),
         sa.UniqueConstraint("rotation_cycle_id", "member_id", name="uq_rotation_proposal"),
     )
-    op.create_index(
-        "ix_rotation_proposal_cycle_id", "rotation_proposal", ["rotation_cycle_id"]
-    )
+    op.create_index("ix_rotation_proposal_cycle_id", "rotation_proposal", ["rotation_cycle_id"])
     op.create_index("ix_rotation_proposal_member_id", "rotation_proposal", ["member_id"])
 
     # ------------------------------------------------------------------
@@ -591,18 +581,14 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_by", CHAR36, nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.UniqueConstraint(
-            "rotation_proposal_id", "lead_id", name="uq_rotation_lead_feedback"
-        ),
+        sa.UniqueConstraint("rotation_proposal_id", "lead_id", name="uq_rotation_lead_feedback"),
     )
     op.create_index(
         "ix_rotation_lead_feedback_proposal_id",
         "rotation_lead_feedback",
         ["rotation_proposal_id"],
     )
-    op.create_index(
-        "ix_rotation_lead_feedback_member_id", "rotation_lead_feedback", ["member_id"]
-    )
+    op.create_index("ix_rotation_lead_feedback_member_id", "rotation_lead_feedback", ["member_id"])
     op.create_index(
         "ix_rotation_lead_feedback_seva_area_id", "rotation_lead_feedback", ["seva_area_id"]
     )

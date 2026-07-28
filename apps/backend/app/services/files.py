@@ -286,7 +286,10 @@ def clear_member_photo(db: Session, member_id: str, by: str | None) -> None:
     if old_id is None:
         return
     db.execute(
-        text("UPDATE member SET photo_file_id = NULL, updated_by = :by, updated_at = :now WHERE id = :mid"),
+        text(
+            "UPDATE member SET photo_file_id = NULL, updated_by = :by, "
+            "updated_at = :now WHERE id = :mid"
+        ),
         {"by": by, "now": datetime.utcnow(), "mid": member_id},
     )
     db.commit()

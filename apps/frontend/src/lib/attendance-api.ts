@@ -1,130 +1,133 @@
-'use client'
+"use client";
 
 /**
  * Attendance data layer — a sevadar's attendance history + recording.
  *  - GET  /sevadars/{id}/attendance  -> { total, summary, items }
  *  - POST /sevadars/{id}/attendance  -> record one attendance row (check-in)
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import api from '@/lib/api'
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import api from "@/lib/api";
 import type {
   AttendanceCreate,
   AttendanceDashboard,
   AttendanceListResponse,
   AttendanceRecord,
   AttendanceTodayStatus,
-} from '@/lib/api-types'
+} from "@/lib/api-types";
 
 export function useAttendance(
   sevadarId: string | undefined,
   params?: { limit?: number; offset?: number },
 ) {
-  const { limit = 100, offset = 0 } = params ?? {}
+  const { limit = 100, offset = 0 } = params ?? {};
   return useQuery({
-    queryKey: ['attendance', sevadarId, limit, offset],
+    queryKey: ["attendance", sevadarId, limit, offset],
     enabled: !!sevadarId,
     queryFn: async () => {
       const { data } = await api.get<AttendanceListResponse>(
         `/api/v1/sevadars/${sevadarId}/attendance`,
         { params: { limit, offset } },
-      )
-      return data
+      );
+      return data;
     },
-  })
+  });
 }
 
 export function useRecordAttendance(sevadarId: string) {
-  const qc = useQueryClient()
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: AttendanceCreate) => {
       const { data } = await api.post<AttendanceRecord>(
         `/api/v1/sevadars/${sevadarId}/attendance`,
         body,
-      )
-      return data
+      );
+      return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['attendance', sevadarId] })
-      qc.invalidateQueries({ queryKey: ['attendance-today', sevadarId] })
+      qc.invalidateQueries({ queryKey: ["attendance", sevadarId] });
+      qc.invalidateQueries({ queryKey: ["attendance-today", sevadarId] });
     },
-  })
+  });
 }
 
 /** Today's check-in state for the check-in/out button. */
 export function useAttendanceToday(sevadarId: string | undefined) {
   return useQuery({
-    queryKey: ['attendance-today', sevadarId],
+    queryKey: ["attendance-today", sevadarId],
     enabled: !!sevadarId,
     queryFn: async () => {
       const { data } = await api.get<AttendanceTodayStatus>(
         `/api/v1/sevadars/${sevadarId}/attendance/today`,
-      )
-      return data
+      );
+      return data;
     },
-  })
+  });
 }
 
 /** Close today's open check-in (sets end_time). */
 export function useCheckoutAttendance(sevadarId: string) {
-  const qc = useQueryClient()
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       const { data } = await api.post<AttendanceRecord>(
         `/api/v1/sevadars/${sevadarId}/attendance/checkout`,
         {},
-      )
-      return data
+      );
+      return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['attendance', sevadarId] })
-      qc.invalidateQueries({ queryKey: ['attendance-today', sevadarId] })
+      qc.invalidateQueries({ queryKey: ["attendance", sevadarId] });
+      qc.invalidateQueries({ queryKey: ["attendance-today", sevadarId] });
     },
-  })
+  });
 }
 
 export interface DashboardParams {
-  centreId: string | null
-  from?: string | null
-  to?: string | null
-  sevaAreaId?: string | null
-  sevadarId?: string | null
-  category?: string | null
+  centreId: string | null;
+  from?: string | null;
+  to?: string | null;
+  sevaAreaId?: string | null;
+  sevadarId?: string | null;
+  category?: string | null;
 }
 
 export function useAttendanceDashboard(p: DashboardParams) {
   return useQuery({
     queryKey: [
-      'attendance-dashboard',
+      "attendance-dashboard",
       p.centreId,
-      p.from ?? '',
-      p.to ?? '',
-      p.sevaAreaId ?? '',
-      p.sevadarId ?? '',
-      p.category ?? '',
+      p.from ?? "",
+      p.to ?? "",
+      p.sevaAreaId ?? "",
+      p.sevadarId ?? "",
+      p.category ?? "",
     ],
     enabled: !!p.centreId,
     placeholderData: (prev) => prev, // keep prior view while refetching
     queryFn: async () => {
-      const { data } = await api.get<AttendanceDashboard>('/api/v1/attendance/dashboard', {
-        params: {
-          centre_id: p.centreId,
-          top: 2000,
-          ...(p.from ? { from: p.from } : {}),
-          ...(p.to ? { to: p.to } : {}),
-          ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
-          ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
-          ...(p.category ? { category: p.category } : {}),
+      const { data } = await api.get<AttendanceDashboard>(
+        "/api/v1/attendance/dashboard",
+        {
+          params: {
+            centre_id: p.centreId,
+            top: 2000,
+            ...(p.from ? { from: p.from } : {}),
+            ...(p.to ? { to: p.to } : {}),
+            ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
+            ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
+            ...(p.category ? { category: p.category } : {}),
+          },
         },
-      })
-      return data
+      );
+      return data;
     },
-  })
+  });
 }
 
 /** Download the dashboard's current filtered view as a CSV (one row per
  *  sevadar: total sessions + a per-month breakdown). */
 export async function downloadAttendanceCsv(p: DashboardParams): Promise<void> {
-  const res = await api.get('/api/v1/attendance/dashboard/export', {
+  const res = await api.get("/api/v1/attendance/dashboard/export", {
     params: {
       centre_id: p.centreId,
       ...(p.from ? { from: p.from } : {}),
@@ -133,18 +136,18 @@ export async function downloadAttendanceCsv(p: DashboardParams): Promise<void> {
       ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
       ...(p.category ? { category: p.category } : {}),
     },
-    responseType: 'blob',
-  })
-  const cd: string = res.headers['content-disposition'] ?? ''
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)
-  const filename = (match && decodeURIComponent(match[1])) || 'attendance.csv'
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename = (match && decodeURIComponent(match[1])) || "attendance.csv";
 
-  const url = window.URL.createObjectURL(res.data as Blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.URL.revokeObjectURL(url)
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 }

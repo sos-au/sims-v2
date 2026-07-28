@@ -25,6 +25,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
+from app.core.config import settings
 from app.models.centre import AustralianState
 from app.models.member import (
     ContactPreference,
@@ -33,8 +34,8 @@ from app.models.member import (
     MemberStatus,
     TitleEnum,
 )
-from app.core.config import settings
-from app.services.files import photo_url as _photo_url, set_member_photo, clear_member_photo
+from app.services.files import clear_member_photo, set_member_photo
+from app.services.files import photo_url as _photo_url
 from app.services.people_search import build_search_clauses
 
 router = APIRouter(prefix="/members", tags=["members"])
@@ -48,17 +49,17 @@ class MemberListItem(SQLModel):
     id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
-    gender: Optional[str] = None          # "M" | "F" | "O" | "U" | null
+    gender: Optional[str] = None  # "M" | "F" | "O" | "U" | null
     mobile: Optional[str] = None
     status: str
-    suburb: Optional[str] = None          # from primary member_address
+    suburb: Optional[str] = None  # from primary member_address
     is_sevadar: bool
     sevadar_id: Optional[str] = None
-    seva_area: Optional[str] = None       # "Category · Area" for active non-noise seva
+    seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
-    family_label: Optional[str] = None   # the family's UUID (its identity)
-    age: Optional[int] = None            # current year - member.birth_year
-    photo_url: Optional[str] = None      # /api/v1/files/{id} for the current photo, else null
+    family_label: Optional[str] = None  # the family's UUID (its identity)
+    age: Optional[int] = None  # current year - member.birth_year
+    photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
 
 
 class MemberListResponse(SQLModel):
@@ -97,7 +98,7 @@ class MemberDetail(SQLModel):
     age: Optional[int] = None
     on_waitlist: bool = False
     waitlist_entry_id: Optional[str] = None
-    photo_url: Optional[str] = None      # /api/v1/files/{id} for the current photo, else null
+    photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
     household: list[HouseholdMember] = []
 
 
@@ -250,9 +251,7 @@ def _resolve_seva_area_label(db, sevadar_id: str, exclude_et_ids: set[str]) -> O
 
 
 def _get_exclude_et_ids(db) -> set[str]:
-    rows = db.execute(
-        text("SELECT id FROM event_type WHERE code IN ('MASTR')")
-    ).all()
+    rows = db.execute(text("SELECT id FROM event_type WHERE code IN ('MASTR')")).all()
     return {r[0] for r in rows}
 
 
@@ -264,9 +263,7 @@ def _get_exclude_et_ids(db) -> set[str]:
 
 def _satsang_type_id(db) -> Optional[str]:
     """Resolve the default (SATSANG) waitlist type id."""
-    row = db.execute(
-        text("SELECT id FROM waitlist_type WHERE code = 'SATSANG' LIMIT 1")
-    ).first()
+    row = db.execute(text("SELECT id FROM waitlist_type WHERE code = 'SATSANG' LIMIT 1")).first()
     return row[0] if row else None
 
 
@@ -391,9 +388,7 @@ def list_members(
     # Name + phone search — identical semantics across all three list endpoints
     # (see app.services.people_search). Member carries both mobile and alt_phone.
     if search:
-        frags, sparams = build_search_clauses(
-            search, alias="m", phone_cols=["mobile", "alt_phone"]
-        )
+        frags, sparams = build_search_clauses(search, alias="m", phone_cols=["mobile", "alt_phone"])
         where_parts.extend(frags)
         params.update(sparams)
 
@@ -514,7 +509,6 @@ def list_members(
         suburb = member_suburb.get(mid)
         fam_data = member_family.get(mid)
         family_id = fam_data[0] if fam_data else None
-        fam_suburb = fam_data[1] if fam_data else None
         family_label = family_id  # family identity is its UUID, not a surname
 
         items.append(
@@ -566,19 +560,30 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
 
-    (mid, first_name, last_name, gender_raw, mobile, email, alt_phone, m_status,
-     contact_pref, comments, birth_year, current_occupation, title, middle_name,
-     photo_file_id) = row
+    (
+        mid,
+        first_name,
+        last_name,
+        gender_raw,
+        mobile,
+        email,
+        alt_phone,
+        m_status,
+        contact_pref,
+        comments,
+        birth_year,
+        current_occupation,
+        title,
+        middle_name,
+        photo_file_id,
+    ) = row
 
     # Age now derives from the member's own birth_year (no longer sevadar-only).
     age: Optional[int] = (current_year - birth_year) if birth_year else None
 
     # Waitlist tick-box state — active entry on any (currently only SATSANG) waitlist.
     wl_row = db.execute(
-        text(
-            "SELECT id FROM waitlist_entry "
-            "WHERE member_id = :mid AND deleted_at IS NULL LIMIT 1"
-        ),
+        text("SELECT id FROM waitlist_entry WHERE member_id = :mid AND deleted_at IS NULL LIMIT 1"),
         {"mid": mid},
     ).first()
     on_waitlist = wl_row is not None
@@ -586,10 +591,7 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
 
     # Primary address suburb
     addr_row = db.execute(
-        text(
-            "SELECT suburb FROM member_address "
-            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
-        ),
+        text("SELECT suburb FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
         {"mid": mid},
     ).first()
     suburb = addr_row[0] if addr_row else None
@@ -621,7 +623,6 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
 
     if fam_row:
         family_id = fam_row[0]
-        fam_suburb = fam_row[1]
         family_label = family_id  # family identity is its UUID, not a surname
 
         # Household = other members in the same family
@@ -917,10 +918,7 @@ def update_member(
     if "suburb" in data:
         suburb_val = data["suburb"]
         addr_row = db.execute(
-            text(
-                "SELECT id FROM member_address "
-                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
-            ),
+            text("SELECT id FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
             {"mid": member_id},
         ).first()
         if addr_row is not None:
@@ -997,9 +995,7 @@ def assign_family(
 
     family_id = body.family_id
     if family_id:
-        fam = db.execute(
-            text("SELECT id FROM family WHERE id = :fid"), {"fid": family_id}
-        ).first()
+        fam = db.execute(text("SELECT id FROM family WHERE id = :fid"), {"fid": family_id}).first()
         if fam is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
     else:

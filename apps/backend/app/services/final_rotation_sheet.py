@@ -66,7 +66,7 @@ def _final_role(item: dict[str, Any]) -> str | None:
     return item.get("proposed_role") or item.get("role")
 
 
-_SHEET_NAME_BAD_CHARS = set(r'\/?*[]:')
+_SHEET_NAME_BAD_CHARS = set(r"\/?*[]:")
 
 
 def _safe_sheet_name(name: str, used: set[str]) -> str:
@@ -85,7 +85,8 @@ def _safe_sheet_name(name: str, used: set[str]) -> str:
 
 def _items_for_area(area: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
-        it for it in items
+        it
+        for it in items
         if area_label(it, "current") == area or area_label(it, "proposed") == area
     ]
 
@@ -153,7 +154,12 @@ def _styles():
 
 
 def _write_row(
-    ws, row: int, values: list[Any], fill_hex: str, st: dict, bold_cols: set[int] | None = None,
+    ws,
+    row: int,
+    values: list[Any],
+    fill_hex: str,
+    st: dict,
+    bold_cols: set[int] | None = None,
 ):
     from openpyxl.styles import Font
 
@@ -230,12 +236,24 @@ def _build_heads_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None
     def _green_row(area, it, i):
         role = _final_role(it)
         return [
-            area if i == 0 else "", i + 1, it.get("first_name"), it.get("last_name"),
-            _ROLE_LABEL.get(role, role), it.get("mobile"), it.get("email"),
+            area if i == 0 else "",
+            i + 1,
+            it.get("first_name"),
+            it.get("last_name"),
+            _ROLE_LABEL.get(role, role),
+            it.get("mobile"),
+            it.get("email"),
         ]
 
     row = _write_header_and_rows(
-        ws, row, headers, st, "", _GREEN, sorted(green.items()), row_fn=_green_row,
+        ws,
+        row,
+        headers,
+        st,
+        "",
+        _GREEN,
+        sorted(green.items()),
+        row_fn=_green_row,
     )
 
     row += 2
@@ -244,15 +262,20 @@ def _build_heads_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None
     row += 1
     yellow_rows = []
     for it in items:
-        was_lead = (it.get("role") in _LEAD_ROLES)
+        was_lead = it.get("role") in _LEAD_ROLES
         if was_lead and it["action"] in ("KEEP", "ROTATE") and _final_role(it) not in _LEAD_ROLES:
             new_area = area_label(it, "proposed") or "—"
             yellow_rows.append((area_label(it, "current") or "—", it, new_area))
     yellow_rows.sort(key=lambda t: (t[0], t[1].get("first_name") or ""))
     for i, (old_area, it, new_area) in enumerate(yellow_rows):
         values = [
-            old_area, i + 1, it.get("first_name"), it.get("last_name"),
-            new_area, it.get("mobile"), it.get("email"),
+            old_area,
+            i + 1,
+            it.get("first_name"),
+            it.get("last_name"),
+            new_area,
+            it.get("mobile"),
+            it.get("email"),
         ]
         bold = {3, 4} if it.get("role") == "LEAD" else set()
         _write_row(ws, row, values, _YELLOW, st, bold_cols=bold)
@@ -271,8 +294,13 @@ def _build_heads_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None
     red_rows.sort(key=lambda it: it.get("first_name") or "")
     for i, it in enumerate(red_rows):
         values = [
-            i + 1, it.get("title"), it.get("first_name"), it.get("last_name"),
-            _ROLE_LABEL.get(it.get("role"), it.get("role")), it.get("mobile"), it.get("email"),
+            i + 1,
+            it.get("title"),
+            it.get("first_name"),
+            it.get("last_name"),
+            _ROLE_LABEL.get(it.get("role"), it.get("role")),
+            it.get("mobile"),
+            it.get("email"),
         ]
         _write_row(ws, row, values, _RED, st)
         row += 1
@@ -281,7 +309,10 @@ def _build_heads_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None
         row += 1
 
     _write_legend(
-        ws, row + 2, last_col, st,
+        ws,
+        row + 2,
+        last_col,
+        st,
         [
             (_GREEN, "Current Head / 2nd In-Charge"),
             (_YELLOW, "Was Head / 2nd In-Charge, rotating to another area as a sevadar"),
@@ -311,14 +342,18 @@ def _write_header_and_rows(ws, row, headers, st, section_title, fill_hex, groupe
 def _area_buckets(area: str, items: list[dict[str, Any]]):
     stay = [it for it in items if it["action"] == "KEEP" and area_label(it, "current") == area]
     rotated_in = [
-        it for it in items
-        if it["action"] == "ROTATE" and area_label(it, "proposed") == area
+        it
+        for it in items
+        if it["action"] == "ROTATE"
+        and area_label(it, "proposed") == area
         and area_label(it, "current") != area
     ]
     new_here = [it for it in items if it["action"] == "NEW" and area_label(it, "proposed") == area]
     rotated_out = [
-        it for it in items
-        if it["action"] == "ROTATE" and area_label(it, "current") == area
+        it
+        for it in items
+        if it["action"] == "ROTATE"
+        and area_label(it, "current") == area
         and area_label(it, "proposed") != area
     ]
     discontinued = [
@@ -352,8 +387,13 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
         # people leaving this area (rotated out or seva finished) are no
         # longer counted as part of it, so their # column stays blank.
         return [
-            number, it.get("first_name"), it.get("last_name"), role_of(it),
-            it.get("mobile"), it.get("email"), note,
+            number,
+            it.get("first_name"),
+            it.get("last_name"),
+            role_of(it),
+            it.get("mobile"),
+            it.get("email"),
+            note,
         ]
 
     def by_name(it):
@@ -379,6 +419,7 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
         + [(it, rotated_in_note(it), _LIGHT_BLUE, 1) for it in rotated_in]
         + [(it, "new", _GREEN, 2) for it in new_here]
     )
+
     # Leads sort first by role (Head, then 2nd In-Charge) regardless of
     # category, then by category/name; everyone else keeps the plain
     # category-then-name order.
@@ -407,7 +448,10 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
         row += 1
 
     _write_legend(
-        ws, row + 2, last_col, st,
+        ws,
+        row + 2,
+        last_col,
+        st,
         [
             (_WHITE, "Staying in this area"),
             (_LIGHT_BLUE, "Rotated in from another area"),
@@ -427,13 +471,24 @@ def _build_area_sheet(ws, cycle_name: str, area: str, items: list[dict[str, Any]
 def _build_all_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None:
     st = _styles()
     headers = [
-        "#", "Title", "First Name", "Last Name", "Current Area", "New Area",
-        "Action", "Role", "Phone", "Email",
+        "#",
+        "Title",
+        "First Name",
+        "Last Name",
+        "Current Area",
+        "New Area",
+        "Action",
+        "Role",
+        "Phone",
+        "Email",
     ]
     last_col = len(headers)
     color_by_action = {"KEEP": _WHITE, "ROTATE": _YELLOW, "NEW": _GREEN, "DISCONTINUE": _RED}
     action_label = {
-        "KEEP": "Staying", "ROTATE": "Rotating", "NEW": "New", "DISCONTINUE": "Seva finished",
+        "KEEP": "Staying",
+        "ROTATE": "Rotating",
+        "NEW": "New",
+        "DISCONTINUE": "Seva finished",
     }
 
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last_col)
@@ -448,17 +503,30 @@ def _build_all_sheet(ws, cycle_name: str, items: list[dict[str, Any]]) -> None:
     for i, it in enumerate(ordered):
         role = _final_role(it) or it.get("role")
         _write_row(
-            ws, row,
-            [i + 1, it.get("title"), it.get("first_name"), it.get("last_name"),
-             area_label(it, "current") or "—", area_label(it, "proposed") or "—",
-             action_label.get(it["action"], it["action"]), _ROLE_LABEL.get(role, role),
-             it.get("mobile"), it.get("email")],
-            color_by_action.get(it["action"], _WHITE), st,
+            ws,
+            row,
+            [
+                i + 1,
+                it.get("title"),
+                it.get("first_name"),
+                it.get("last_name"),
+                area_label(it, "current") or "—",
+                area_label(it, "proposed") or "—",
+                action_label.get(it["action"], it["action"]),
+                _ROLE_LABEL.get(role, role),
+                it.get("mobile"),
+                it.get("email"),
+            ],
+            color_by_action.get(it["action"], _WHITE),
+            st,
         )
         row += 1
 
     _write_legend(
-        ws, row + 2, last_col, st,
+        ws,
+        row + 2,
+        last_col,
+        st,
         [
             (_WHITE, "Staying"),
             (_YELLOW, "Rotating to another area"),

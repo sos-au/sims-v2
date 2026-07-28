@@ -1,74 +1,95 @@
-'use client'
+"use client";
 
 /**
  * Sangat member profile — FULL PAGE. Works for every member (sevadar or not).
  * For sevadars it links through to the richer sevadar profile.
  */
-import * as React from 'react'
-import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
-import { toast } from 'sonner'
-import { Icon } from '@/components/icon'
-import { Avatar, Badge, GenderTag, fullName } from '@/components/primitives'
-import { useCentre } from '@/components/centre-context'
-import { fileUrl } from '@/lib/api'
-import { useMember, useFamilies, useAssignFamily } from '@/lib/sangat-api'
-import { useUploadMemberPhoto } from '@/lib/people-api'
+import * as React from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Icon } from "@/components/icon";
+import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
+import { useCentre } from "@/components/centre-context";
+import { fileUrl } from "@/lib/api";
+import { useMember, useFamilies, useAssignFamily } from "@/lib/sangat-api";
+import { useUploadMemberPhoto } from "@/lib/people-api";
 
 const STATUS_LABEL: Record<string, string> = {
-  ACTIVE: 'Active',
-  INACTIVE: 'Inactive',
-  DECEASED: 'Deceased',
-  MOVED: 'Moved',
-}
+  ACTIVE: "Active",
+  INACTIVE: "Inactive",
+  DECEASED: "Deceased",
+  MOVED: "Moved",
+};
 
 function fmtPhone(p?: string | null) {
-  if (!p) return '—'
-  const d = p.replace(/\s/g, '')
-  if (/^04\d{8}$/.test(d)) return d.slice(0, 4) + ' ' + d.slice(4, 7) + ' ' + d.slice(7)
-  return p
+  if (!p) return "—";
+  const d = p.replace(/\s/g, "");
+  if (/^04\d{8}$/.test(d))
+    return d.slice(0, 4) + " " + d.slice(4, 7) + " " + d.slice(7);
+  return p;
 }
 
-function Row({ label, value, icon }: { label: string; value: React.ReactNode; icon?: string }) {
+function Row({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: React.ReactNode;
+  icon?: string;
+}) {
   return (
-    <div className="row" style={{ gap: 12, padding: '9px 0', borderBottom: '1px solid var(--line-soft)' }}>
-      <span className="row faint" style={{ fontSize: 13, width: 150, gap: 8, flexShrink: 0 }}>
+    <div
+      className="row"
+      style={{
+        gap: 12,
+        padding: "9px 0",
+        borderBottom: "1px solid var(--line-soft)",
+      }}
+    >
+      <span
+        className="row faint"
+        style={{ fontSize: 13, width: 150, gap: 8, flexShrink: 0 }}
+      >
         {icon && <Icon name={icon} style={{ width: 15, height: 15 }} />}
         {label}
       </span>
-      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>{value}</span>
+      <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>
+        {value}
+      </span>
     </div>
-  )
+  );
 }
 
 export default function MemberProfilePage() {
-  const params = useParams<{ memberId: string }>()
-  const router = useRouter()
-  const { data: m, isLoading, isError } = useMember(params.memberId)
-  const { centreId } = useCentre()
-  const { data: families } = useFamilies({ centreId })
-  const assignFamily = useAssignFamily(params.memberId)
-  const [showFam, setShowFam] = React.useState(false)
-  const [famChoice, setFamChoice] = React.useState('')
-  const photoInput = React.useRef<HTMLInputElement>(null)
-  const uploadPhoto = useUploadMemberPhoto(params.memberId)
+  const params = useParams<{ memberId: string }>();
+  const router = useRouter();
+  const { data: m, isLoading, isError } = useMember(params.memberId);
+  const { centreId } = useCentre();
+  const { data: families } = useFamilies({ centreId });
+  const assignFamily = useAssignFamily(params.memberId);
+  const [showFam, setShowFam] = React.useState(false);
+  const [famChoice, setFamChoice] = React.useState("");
+  const photoInput = React.useRef<HTMLInputElement>(null);
+  const uploadPhoto = useUploadMemberPhoto(params.memberId);
   const onPhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]
-    e.target.value = ''
-    if (!f) return
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
     if (!/^image\/(jpe?g|png|webp)$/.test(f.type)) {
-      toast.error('Please choose a JPEG, PNG, or WEBP image.')
-      return
+      toast.error("Please choose a JPEG, PNG, or WEBP image.");
+      return;
     }
     if (f.size > 25 * 1024 * 1024) {
-      toast.error('Image is too large (max 25 MB).')
-      return
+      toast.error("Image is too large (max 25 MB).");
+      return;
     }
     uploadPhoto.mutate(f, {
-      onSuccess: () => toast.success('Photo updated'),
-      onError: () => toast.error('Could not upload photo'),
-    })
-  }
+      onSuccess: () => toast.success("Photo updated"),
+      onError: () => toast.error("Could not upload photo"),
+    });
+  };
 
   if (!m) {
     return (
@@ -78,14 +99,20 @@ export default function MemberProfilePage() {
             <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Sangat
           </Link>
         </div>
-        <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
-          <span className="faint">{isError ? 'Member not found.' : isLoading ? 'Loading member…' : 'Member not found.'}</span>
+        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+          <span className="faint">
+            {isError
+              ? "Member not found."
+              : isLoading
+                ? "Loading member…"
+                : "Member not found."}
+          </span>
         </div>
       </div>
-    )
+    );
   }
 
-  const name = fullName(m.first_name, m.last_name)
+  const name = fullName(m.first_name, m.last_name);
 
   return (
     <div className="page page-wide fade-in">
@@ -95,13 +122,21 @@ export default function MemberProfilePage() {
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Sangat
         </Link>
         <span className="faint">/</span>
-        <span className="muted" style={{ fontWeight: 600 }}>{name}</span>
+        <span className="muted" style={{ fontWeight: 600 }}>
+          {name}
+        </span>
       </div>
 
       {/* header card */}
-      <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
-        <div style={{ background: 'oklch(0.32 0.035 274)', color: 'white', padding: '24px 28px' }}>
-          <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>
+      <div className="card" style={{ overflow: "hidden", marginBottom: 20 }}>
+        <div
+          style={{
+            background: "oklch(0.32 0.035 274)",
+            color: "white",
+            padding: "24px 28px",
+          }}
+        >
+          <div className="row" style={{ gap: 18, alignItems: "flex-start" }}>
             <button
               type="button"
               onClick={() => photoInput.current?.click()}
@@ -109,18 +144,31 @@ export default function MemberProfilePage() {
               aria-label={`Change photo for ${name}`}
               disabled={uploadPhoto.isPending}
               style={{
-                position: 'relative', border: 'none', padding: 0, background: 'none',
-                cursor: 'pointer', borderRadius: 14, flexShrink: 0,
+                position: "relative",
+                border: "none",
+                padding: 0,
+                background: "none",
+                cursor: "pointer",
+                borderRadius: 14,
+                flexShrink: 0,
               }}
             >
               <Avatar name={name} size={76} square src={fileUrl(m.photo_url)} />
               <span
                 aria-hidden
                 style={{
-                  position: 'absolute', right: -4, bottom: -4, width: 24, height: 24,
-                  borderRadius: '50%', background: 'var(--surface)', color: 'var(--indigo)',
-                  display: 'grid', placeItems: 'center', boxShadow: 'var(--shadow-sm)',
-                  border: '1px solid var(--line)',
+                  position: "absolute",
+                  right: -4,
+                  bottom: -4,
+                  width: 24,
+                  height: 24,
+                  borderRadius: "50%",
+                  background: "var(--surface)",
+                  color: "var(--indigo)",
+                  display: "grid",
+                  placeItems: "center",
+                  boxShadow: "var(--shadow-sm)",
+                  border: "1px solid var(--line)",
                 }}
               >
                 <Icon name="upload" style={{ width: 12, height: 12 }} />
@@ -129,18 +177,33 @@ export default function MemberProfilePage() {
                 ref={photoInput}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                style={{ display: 'none' }}
+                style={{ display: "none" }}
                 onChange={onPhotoPick}
               />
             </button>
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
-                <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: '-0.4px' }}>{name}</h1>
+                <h1
+                  style={{
+                    fontSize: 24,
+                    fontWeight: 800,
+                    margin: 0,
+                    letterSpacing: "-0.4px",
+                  }}
+                >
+                  {name}
+                </h1>
                 <GenderTag g={m.gender} />
               </div>
               <div
                 className="row"
-                style={{ gap: 14, marginTop: 8, fontSize: 13, color: 'oklch(0.82 0.02 274)', flexWrap: 'wrap' }}
+                style={{
+                  gap: 14,
+                  marginTop: 8,
+                  fontSize: 13,
+                  color: "oklch(0.82 0.02 274)",
+                  flexWrap: "wrap",
+                }}
               >
                 {m.family_label && <span>{m.family_label}</span>}
                 {m.age != null && (
@@ -159,10 +222,12 @@ export default function MemberProfilePage() {
               <div className="row" style={{ gap: 8, marginTop: 14 }}>
                 {m.is_sevadar ? (
                   <Badge kind="gray" dot="var(--indigo)">
-                    Sevadar{m.seva_area ? ` · ${m.seva_area}` : ''}
+                    Sevadar{m.seva_area ? ` · ${m.seva_area}` : ""}
                   </Badge>
                 ) : (
-                  <Badge kind="gray" dot="var(--ink-faint)">Community member</Badge>
+                  <Badge kind="gray" dot="var(--ink-faint)">
+                    Community member
+                  </Badge>
                 )}
                 <Badge kind="gray">{STATUS_LABEL[m.status] ?? m.status}</Badge>
               </div>
@@ -171,7 +236,7 @@ export default function MemberProfilePage() {
               <Link
                 className="btn btn-sm"
                 href={`/sangat/${m.id}/edit`}
-                style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
@@ -179,18 +244,20 @@ export default function MemberProfilePage() {
                 <Link
                   className="btn btn-sm"
                   href={`/sevadars/new?member_id=${m.id}`}
-                  style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                  style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
                 >
-                  <Icon name="people" style={{ width: 15, height: 15 }} /> Create sevadar
+                  <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
+                  Create sevadar
                 </Link>
               )}
               {m.is_sevadar && m.sevadar_id && (
                 <Link
                   className="btn btn-sm"
                   href={`/sevadars/${m.sevadar_id}`}
-                  style={{ color: 'white', background: 'oklch(0.42 0.05 274)' }}
+                  style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
                 >
-                  <Icon name="people" style={{ width: 15, height: 15 }} /> Sevadar profile
+                  <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
+                  Sevadar profile
                 </Link>
               )}
             </div>
@@ -199,47 +266,66 @@ export default function MemberProfilePage() {
       </div>
 
       {/* body */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
         <div>
-          <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>Contact details</h2>
+          <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>
+            Contact details
+          </h2>
           <Row label="Full name" value={name} icon="user" />
-          <Row label="Title" value={m.title || '—'} />
-          <Row label="Middle name" value={m.middle_name || '—'} />
-          <Row label="Gender" value={m.gender ?? '—'} />
+          <Row label="Title" value={m.title || "—"} />
+          <Row label="Middle name" value={m.middle_name || "—"} />
+          <Row label="Gender" value={m.gender ?? "—"} />
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
-          <Row label="Email" value={m.email || '—'} icon="mail" />
-          <Row label="Suburb" value={m.suburb ?? '—'} icon="mapPin" />
+          <Row label="Email" value={m.email || "—"} icon="mail" />
+          <Row label="Suburb" value={m.suburb ?? "—"} icon="mapPin" />
           <Row
             label="Contact pref."
             value={
-              m.contact_preference === 'YES' ? 'Yes' : m.contact_preference === 'NO' ? 'No' : '—'
+              m.contact_preference === "YES"
+                ? "Yes"
+                : m.contact_preference === "NO"
+                  ? "No"
+                  : "—"
             }
           />
           {m.comments && <Row label="Comments" value={m.comments} />}
         </div>
 
         <div>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 11 }}>
+          <div
+            className="row"
+            style={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: 11,
+            }}
+          >
             <h2 className="sec" style={{ fontSize: 14, margin: 0 }}>
-              Household{m.family_label ? ` · ${m.family_label}` : ''}
+              Household{m.family_label ? ` · ${m.family_label}` : ""}
             </h2>
-            <button className="btn btn-ghost btn-sm" onClick={() => setShowFam((v) => !v)}>
-              <Icon name="edit" style={{ width: 13, height: 13 }} />{' '}
-              {m.family_id ? 'Change family' : 'Assign family'}
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowFam((v) => !v)}
+            >
+              <Icon name="edit" style={{ width: 13, height: 13 }} />{" "}
+              {m.family_id ? "Change family" : "Assign family"}
             </button>
           </div>
           {showFam && (
             <div className="card card-pad" style={{ marginBottom: 12 }}>
-              <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div
+                className="row"
+                style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
+              >
                 <select
                   style={{
-                    border: '1px solid var(--line-strong)',
+                    border: "1px solid var(--line-strong)",
                     borderRadius: 8,
-                    padding: '7px 10px',
+                    padding: "7px 10px",
                     fontSize: 13,
-                    background: 'var(--surface)',
-                    color: 'var(--ink)',
+                    background: "var(--surface)",
+                    color: "var(--ink)",
                     flex: 1,
                     minWidth: 200,
                   }}
@@ -249,10 +335,13 @@ export default function MemberProfilePage() {
                   <option value="">Select a family…</option>
                   {families?.map((f) => (
                     <option key={f.id} value={f.id}>
-                      {f.id.slice(0, 8)}… ·{' '}
-                      {f.members.map((mm) => mm.first_name).filter(Boolean).join(', ') ||
+                      {f.id.slice(0, 8)}… ·{" "}
+                      {f.members
+                        .map((mm) => mm.first_name)
+                        .filter(Boolean)
+                        .join(", ") ||
                         f.suburb ||
-                        'empty'}
+                        "empty"}
                     </option>
                   ))}
                 </select>
@@ -262,11 +351,11 @@ export default function MemberProfilePage() {
                   onClick={() =>
                     assignFamily.mutate(famChoice, {
                       onSuccess: () => {
-                        toast.success('Family assigned')
-                        setFamChoice('')
-                        setShowFam(false)
+                        toast.success("Family assigned");
+                        setFamChoice("");
+                        setShowFam(false);
                       },
-                      onError: () => toast.error('Could not assign family'),
+                      onError: () => toast.error("Could not assign family"),
                     })
                   }
                 >
@@ -278,10 +367,10 @@ export default function MemberProfilePage() {
                   onClick={() =>
                     assignFamily.mutate(null, {
                       onSuccess: () => {
-                        toast.success('New family created')
-                        setShowFam(false)
+                        toast.success("New family created");
+                        setShowFam(false);
                       },
-                      onError: () => toast.error('Could not create family'),
+                      onError: () => toast.error("Could not create family"),
                     })
                   }
                 >
@@ -297,34 +386,50 @@ export default function MemberProfilePage() {
               </p>
             </div>
           ) : (
-            <div className="card" style={{ overflow: 'hidden' }}>
+            <div className="card" style={{ overflow: "hidden" }}>
               {m.household.map((h, i) => {
-                const hname = fullName(h.first_name, h.last_name)
+                const hname = fullName(h.first_name, h.last_name);
                 return (
                   <div
                     key={h.id}
                     className="row"
                     style={{
                       gap: 11,
-                      padding: '11px 15px',
-                      borderTop: i === 0 ? 'none' : '1px solid var(--line-soft)',
-                      cursor: 'pointer',
+                      padding: "11px 15px",
+                      borderTop:
+                        i === 0 ? "none" : "1px solid var(--line-soft)",
+                      cursor: "pointer",
                     }}
                     onClick={() => router.push(`/sangat/${h.id}`)}
                   >
                     <Avatar name={hname} size={30} />
-                    <span className="grow" style={{ flex: 1, fontWeight: 600, fontSize: 13.5, color: 'var(--ink)' }}>
+                    <span
+                      className="grow"
+                      style={{
+                        flex: 1,
+                        fontWeight: 600,
+                        fontSize: 13.5,
+                        color: "var(--ink)",
+                      }}
+                    >
                       {hname}
                     </span>
                     {h.is_sevadar && <Badge kind="indigo">Sevadar</Badge>}
-                    <Icon name="chevRight" style={{ width: 15, height: 15, color: 'var(--ink-faint)' }} />
+                    <Icon
+                      name="chevRight"
+                      style={{
+                        width: 15,
+                        height: 15,
+                        color: "var(--ink-faint)",
+                      }}
+                    />
                   </div>
-                )
+                );
               })}
             </div>
           )}
         </div>
       </div>
     </div>
-  )
+  );
 }

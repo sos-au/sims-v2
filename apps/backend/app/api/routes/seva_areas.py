@@ -56,9 +56,13 @@ def list_seva_areas(
     *,
     db: SessionDep,
     current_user: CurrentUser,
-    category: str | None = Query(default=None, description="Filter to this category name (depth-0)"),
+    category: str | None = Query(
+        default=None, description="Filter to this category name (depth-0)"
+    ),
     event_type: str | None = Query(default=None, description="Filter by event_type code"),
-    depth: int | None = Query(default=None, description="Return only nodes at this depth (0=categories)"),
+    depth: int | None = Query(
+        default=None, description="Return only nodes at this depth (0=categories)"
+    ),
     flat: bool = Query(default=False, description="Return flat list instead of nested tree"),
     include_inactive: bool = Query(default=False, description="Include inactive nodes"),
 ) -> list[SevaAreaRead]:
@@ -70,7 +74,7 @@ def list_seva_areas(
     """
     stmt = select(SevaArea)
     if not include_inactive:
-        stmt = stmt.where(SevaArea.is_active == True)
+        stmt = stmt.where(SevaArea.is_active == True)  # noqa: E712
 
     # If depth filter is requested, return flat list at that depth
     if depth is not None:
@@ -89,7 +93,7 @@ def list_seva_areas(
     # Build the tree from depth-0 roots
     root_stmt = select(SevaArea).where(SevaArea.depth == 0)
     if not include_inactive:
-        root_stmt = root_stmt.where(SevaArea.is_active == True)
+        root_stmt = root_stmt.where(SevaArea.is_active == True)  # noqa: E712
 
     if event_type is not None:
         et = db.exec(select(EventType).where(EventType.code == event_type)).first()

@@ -65,9 +65,7 @@ class Sevadar(AuditBase, table=True):
 class SevadarAvailability(AuditBase, table=True):
     __tablename__ = "sevadar_availability"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     weekday: Weekday = Field(nullable=False)
 
     sevadar: Optional["Sevadar"] = Relationship(back_populates="availability")
@@ -90,12 +88,8 @@ class Skill(AuditBase, table=True):
 class SevadarSkill(AuditBase, table=True):
     __tablename__ = "sevadar_skill"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
-    skill_id: str = Field(
-        foreign_key="skill.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
+    skill_id: str = Field(foreign_key="skill.id", max_length=36, nullable=False, index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -114,12 +108,8 @@ class Language(AuditBase, table=True):
 class SevadarLanguage(AuditBase, table=True):
     __tablename__ = "sevadar_language"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
-    language_id: str = Field(
-        foreign_key="language.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
+    language_id: str = Field(foreign_key="language.id", max_length=36, nullable=False, index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -142,9 +132,7 @@ class CertificateType(AuditBase, table=True):
 class SevadarCertificate(AuditBase, table=True):
     __tablename__ = "sevadar_certificate"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     certificate_type_id: str = Field(
         foreign_key="certificate_type.id", max_length=36, nullable=False, index=True
     )
@@ -203,9 +191,7 @@ class EmergencyContactRelationship(str, Enum):
 class EmergencyContact(AuditBase, table=True):
     __tablename__ = "emergency_contact"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     name: str = Field(max_length=100, nullable=False)
     phone: Optional[str] = Field(default=None, max_length=20, nullable=True)
     relationship: Optional[EmergencyContactRelationship] = Field(default=None, nullable=True)

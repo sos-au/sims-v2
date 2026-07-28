@@ -2,6 +2,7 @@
 
 Seeded from the legacy ``configmgmt_address`` list (see scripts/seed_suburbs.py).
 """
+
 from typing import Optional
 
 from sqlmodel import Field

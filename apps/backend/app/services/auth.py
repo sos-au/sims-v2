@@ -154,9 +154,7 @@ def grant_national_admin(db: Session, user: User) -> bool:
     re-granted (and no duplicate rows accrue). Returns True iff a grant was made.
     The caller need not commit — this commits its own insert.
     """
-    existing = db.exec(
-        select(UserCentreRole).where(UserCentreRole.user_id == user.id)
-    ).first()
+    existing = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
     if existing is not None:
         return False
 
@@ -268,9 +266,7 @@ def seed_rbac(bind) -> None:
         for role, meta in ROLE_META.items()
     ]
     existing_role_ids = set(
-        bind.execute(
-            select(Role.id).where(Role.id.in_([row["id"] for row in role_rows]))
-        ).scalars()
+        bind.execute(select(Role.id).where(Role.id.in_([row["id"] for row in role_rows]))).scalars()
     )
     missing_role_rows = [row for row in role_rows if row["id"] not in existing_role_ids]
     if missing_role_rows:
@@ -302,9 +298,7 @@ def seed_permissions(bind, permission_codes) -> None:
     ]
     existing_permission_ids = set(
         bind.execute(
-            select(Permission.id).where(
-                Permission.id.in_([row["id"] for row in permission_rows])
-            )
+            select(Permission.id).where(Permission.id.in_([row["id"] for row in permission_rows]))
         ).scalars()
     )
     missing_permission_rows = [

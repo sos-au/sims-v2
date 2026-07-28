@@ -111,7 +111,9 @@ async def clerk_webhook(
 
     secret = settings.CLERK_WEBHOOK_SECRET
     if secret:
-        if not verify_clerk_webhook(secret, body, svix_id or "", svix_timestamp or "", svix_signature or ""):
+        if not verify_clerk_webhook(
+            secret, body, svix_id or "", svix_timestamp or "", svix_signature or ""
+        ):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid webhook signature.",

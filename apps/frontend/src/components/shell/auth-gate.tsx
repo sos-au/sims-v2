@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 /**
  * AuthGate — top-level guard for the (app) area. While /me loads it shows a
@@ -7,63 +7,77 @@
  * "pending role assignment" screen instead of the app. Everyone else passes
  * through to the normal shell.
  */
-import * as React from 'react'
-import { useCurrentUser } from '@/lib/hooks/use-current-user'
+import * as React from "react";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 function CenteredCard({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        minHeight: '100vh',
-        display: 'grid',
-        placeItems: 'center',
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
         padding: 24,
-        background: 'var(--paper, #f7f7f8)',
+        background: "var(--paper, #f7f7f8)",
       }}
     >
       <div
         style={{
           maxWidth: 460,
-          textAlign: 'center',
-          background: 'white',
-          border: '1px solid oklch(0.92 0.01 274)',
+          textAlign: "center",
+          background: "white",
+          border: "1px solid oklch(0.92 0.01 274)",
           borderRadius: 16,
-          padding: '40px 32px',
-          boxShadow: '0 1px 3px oklch(0 0 0 / 0.06)',
+          padding: "40px 32px",
+          boxShadow: "0 1px 3px oklch(0 0 0 / 0.06)",
         }}
       >
         {children}
       </div>
     </div>
-  )
+  );
 }
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isLoading, hasNoAccess, fullName } = useCurrentUser()
+  const { isLoading, hasNoAccess, fullName } = useCurrentUser();
 
   if (isLoading) {
     return (
       <CenteredCard>
         <div style={{ fontWeight: 700, fontSize: 18 }}>SIMS</div>
-        <div style={{ marginTop: 8, color: 'oklch(0.55 0.02 274)' }}>Loading your workspace…</div>
+        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 274)" }}>
+          Loading your workspace…
+        </div>
       </CenteredCard>
-    )
+    );
   }
 
   if (hasNoAccess) {
     return (
       <CenteredCard>
-        <div className="brand-mark" style={{ margin: '0 auto 16px', width: 48, height: 48 }}>
+        <div
+          className="brand-mark"
+          style={{ margin: "0 auto 16px", width: 48, height: 48 }}
+        >
           S
         </div>
-        <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>Pending role assignment</h1>
-        <p style={{ marginTop: 12, color: 'oklch(0.45 0.02 274)', lineHeight: 1.5 }}>
-          {fullName ? `Hi ${fullName} — your` : 'Your'} account is set up, but you don&apos;t have
-          access to any centre yet. Please contact your administrator to be assigned a role.
+        <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>
+          Pending role assignment
+        </h1>
+        <p
+          style={{
+            marginTop: 12,
+            color: "oklch(0.45 0.02 274)",
+            lineHeight: 1.5,
+          }}
+        >
+          {fullName ? `Hi ${fullName} — your` : "Your"} account is set up, but
+          you don&apos;t have access to any centre yet. Please contact your
+          administrator to be assigned a role.
         </p>
       </CenteredCard>
-    )
+    );
   }
 
-  return <>{children}</>
+  return <>{children}</>;
 }

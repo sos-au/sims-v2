@@ -5,8 +5,8 @@ Revises: 0003_skills_certs
 Create Date: 2026-06-05
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0004_families"
 down_revision = "0003_skills_certs"

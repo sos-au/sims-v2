@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 /**
  * Edit sevadar — FULL PAGE form (per the design rule: edit forms are pages,
@@ -12,87 +12,110 @@
  *  - Availability    (7 weekday chips, sent as availability codes)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  */
-import * as React from 'react'
-import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
-import { toast } from 'sonner'
-import { Icon } from '@/components/icon'
+import * as React from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Icon } from "@/components/icon";
 import {
   useSevadar,
   useUpdateSevadar,
   useLanguageCatalog,
   useCertTypeCatalog,
+  type CatalogItem,
   type SevadarUpdate,
-} from '@/lib/people-api'
+} from "@/lib/people-api";
+import type { SevadarDetail } from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
-  border: '1px solid var(--line-strong)',
+  border: "1px solid var(--line-strong)",
   borderRadius: 9,
-  padding: '9px 12px',
+  padding: "9px 12px",
   fontSize: 14,
-  color: 'var(--ink)',
-  background: 'var(--surface)',
-  outline: 'none',
-  width: '100%',
-}
+  color: "var(--ink)",
+  background: "var(--surface)",
+  outline: "none",
+  width: "100%",
+};
 
 const WEEKDAYS: { code: string; label: string }[] = [
-  { code: 'MON', label: 'Mon' },
-  { code: 'TUE', label: 'Tue' },
-  { code: 'WED', label: 'Wed' },
-  { code: 'THU', label: 'Thu' },
-  { code: 'FRI', label: 'Fri' },
-  { code: 'SAT', label: 'Sat' },
-  { code: 'SUN', label: 'Sun' },
-]
+  { code: "MON", label: "Mon" },
+  { code: "TUE", label: "Tue" },
+  { code: "WED", label: "Wed" },
+  { code: "THU", label: "Thu" },
+  { code: "FRI", label: "Fri" },
+  { code: "SAT", label: "Sat" },
+  { code: "SUN", label: "Sun" },
+];
 
 /** One editable certificate row in local form state. */
 interface CertRow {
-  key: string
-  certificate_type_id: string
-  id_number: string
-  expiry_date: string
+  key: string;
+  certificate_type_id: string;
+  id_number: string;
+  expiry_date: string;
 }
 
-let certKeySeq = 0
+let certKeySeq = 0;
 function blankCertRow(): CertRow {
-  certKeySeq += 1
-  return { key: `cert-${certKeySeq}`, certificate_type_id: '', id_number: '', expiry_date: '' }
+  certKeySeq += 1;
+  return {
+    key: `cert-${certKeySeq}`,
+    certificate_type_id: "",
+    id_number: "",
+    expiry_date: "",
+  };
 }
 
 /** Relationship enum options for an emergency contact (value = UPPERCASE enum). */
 const RELATIONSHIPS: { value: string; label: string }[] = [
-  { value: 'PARENT', label: 'Parent' },
-  { value: 'SPOUSE', label: 'Spouse' },
-  { value: 'SIBLING', label: 'Sibling' },
-  { value: 'CHILD', label: 'Child' },
-  { value: 'FAMILY', label: 'Family' },
-  { value: 'FRIEND', label: 'Friend' },
-  { value: 'OTHER', label: 'Other' },
-]
+  { value: "PARENT", label: "Parent" },
+  { value: "SPOUSE", label: "Spouse" },
+  { value: "SIBLING", label: "Sibling" },
+  { value: "CHILD", label: "Child" },
+  { value: "FAMILY", label: "Family" },
+  { value: "FRIEND", label: "Friend" },
+  { value: "OTHER", label: "Other" },
+];
 
 /** One editable emergency-contact row in local form state. */
 interface ContactRow {
-  key: string
-  name: string
-  phone: string
-  relationship: string
-  is_primary: boolean
+  key: string;
+  name: string;
+  phone: string;
+  relationship: string;
+  is_primary: boolean;
 }
 
-let contactKeySeq = 0
-function blankContactRow(relationship = ''): ContactRow {
-  contactKeySeq += 1
-  return { key: `contact-${contactKeySeq}`, name: '', phone: '', relationship, is_primary: false }
+let contactKeySeq = 0;
+function blankContactRow(relationship = ""): ContactRow {
+  contactKeySeq += 1;
+  return {
+    key: `contact-${contactKeySeq}`,
+    name: "",
+    phone: "",
+    relationship,
+    is_primary: false,
+  };
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <label className="col" style={{ gap: 6 }}>
-      <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-soft)' }}>{label}</span>
+      <span
+        style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
+      >
+        {label}
+      </span>
       {children}
     </label>
-  )
+  );
 }
 
 /** A labelled checkbox toggle styled to match the design language. */
@@ -101,34 +124,35 @@ function Toggle({
   checked,
   onChange,
 }: {
-  label: string
-  checked: boolean
-  onChange: (v: boolean) => void
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
 }) {
   return (
     <label
       className="row"
       style={{
         gap: 10,
-        cursor: 'pointer',
-        padding: '10px 12px',
+        cursor: "pointer",
+        padding: "10px 12px",
         borderRadius: 10,
-        border: '1px solid ' + (checked ? 'var(--indigo-tint)' : 'var(--line)'),
-        background: checked ? 'var(--indigo-tint2)' : 'var(--surface)',
+        border: "1px solid " + (checked ? "var(--indigo-tint)" : "var(--line)"),
+        background: checked ? "var(--indigo-tint2)" : "var(--surface)",
       }}
     >
       <span
         aria-hidden
         style={{
-          display: 'inline-grid',
-          placeItems: 'center',
+          display: "inline-grid",
+          placeItems: "center",
           width: 22,
           height: 22,
           borderRadius: 6,
           flexShrink: 0,
-          background: checked ? 'var(--indigo)' : 'var(--paper-2)',
-          color: checked ? 'white' : 'var(--line-strong)',
-          border: '1px solid ' + (checked ? 'var(--indigo)' : 'var(--line-strong)'),
+          background: checked ? "var(--indigo)" : "var(--paper-2)",
+          color: checked ? "white" : "var(--line-strong)",
+          border:
+            "1px solid " + (checked ? "var(--indigo)" : "var(--line-strong)"),
         }}
       >
         {checked && <Icon name="check" style={{ width: 14, height: 14 }} />}
@@ -137,129 +161,159 @@ function Toggle({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        style={{ position: 'absolute', opacity: 0, width: 0, height: 0 }}
+        style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
       />
-      <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>{label}</span>
+      <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)" }}>
+        {label}
+      </span>
     </label>
-  )
+  );
 }
 
 export default function EditSevadarPage() {
-  const params = useParams<{ sevadarId: string }>()
-  const router = useRouter()
-  const { data: s, isLoading } = useSevadar(params.sevadarId)
-  const update = useUpdateSevadar(params.sevadarId)
-  const { data: languageCatalog = [] } = useLanguageCatalog()
-  const { data: certCatalog = [] } = useCertTypeCatalog(s?.centre_id)
+  const params = useParams<{ sevadarId: string }>();
+  const { data: sevadar, isLoading } = useSevadar(params.sevadarId);
+  const languageQuery = useLanguageCatalog();
+  const certQuery = useCertTypeCatalog(sevadar?.centre_id);
 
-  const [form, setForm] = React.useState<SevadarUpdate>({})
-  const [langIds, setLangIds] = React.useState<string[]>([])
-  const [days, setDays] = React.useState<string[]>([])
-  const [certs, setCerts] = React.useState<CertRow[]>([])
-  const [contacts, setContacts] = React.useState<ContactRow[]>([])
-  const [ready, setReady] = React.useState(false)
+  if (isLoading || !sevadar || languageQuery.isLoading || certQuery.isLoading) {
+    return (
+      <div className="page fade-in">
+        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+          <span className="faint">Loading…</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <EditSevadarForm
+      key={sevadar.id}
+      certCatalog={certQuery.data ?? []}
+      languageCatalog={languageQuery.data ?? []}
+      sevadar={sevadar}
+      sevadarId={params.sevadarId}
+    />
+  );
+}
+
+function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
+  return {
+    first_name: sevadar.first_name ?? "",
+    last_name: sevadar.last_name ?? "",
+    gender: sevadar.gender ?? "U",
+    mobile: sevadar.mobile ?? "",
+    alt_phone: sevadar.alt_phone ?? "",
+    email: sevadar.email ?? "",
+    suburb: sevadar.suburb ?? "",
+    status: sevadar.status,
+    birth_year: sevadar.birth_year ?? null,
+    year_initiated: sevadar.year_initiated ?? null,
+    is_initiated: sevadar.is_initiated ?? false,
+    induction_completed: sevadar.induction_completed ?? false,
+    induction_completed_at: sevadar.induction_completed_at ?? null,
+    verified: sevadar.verified ?? false,
+    current_occupation: sevadar.current_occupation ?? "",
+    general_comments: sevadar.general_comments ?? "",
+  };
+}
+
+function resolveLanguageIds(
+  sevadar: SevadarDetail,
+  languageCatalog: CatalogItem[],
+): string[] {
+  const want = new Set(sevadar.languages ?? []);
+  return languageCatalog.filter((c) => want.has(c.name)).map((c) => c.id);
+}
+
+function sevadarCertRows(
+  sevadar: SevadarDetail,
+  certCatalog: CatalogItem[],
+): CertRow[] {
+  const byName = new Map(certCatalog.map((c) => [c.name, c.id]));
+  return (sevadar.certificates ?? []).map((c) => ({
+    ...blankCertRow(),
+    certificate_type_id: byName.get(c.name) ?? "",
+    id_number: c.id_number ?? "",
+    expiry_date: c.expiry_date ?? "",
+  }));
+}
+
+function sevadarContactRows(sevadar: SevadarDetail): ContactRow[] {
+  return (sevadar.emergency_contacts ?? []).map((c) => ({
+    ...blankContactRow(),
+    name: c.name ?? "",
+    phone: c.phone ?? "",
+    relationship: c.relationship ?? "",
+    is_primary: c.is_primary ?? false,
+  }));
+}
+
+function EditSevadarForm({
+  certCatalog,
+  languageCatalog,
+  sevadar: s,
+  sevadarId,
+}: {
+  certCatalog: CatalogItem[];
+  languageCatalog: CatalogItem[];
+  sevadar: SevadarDetail;
+  sevadarId: string;
+}) {
+  const router = useRouter();
+  const update = useUpdateSevadar(sevadarId);
+
+  const [form, setForm] = React.useState<SevadarUpdate>(() => sevadarToForm(s));
+  const [langIds, setLangIds] = React.useState<string[]>(() =>
+    resolveLanguageIds(s, languageCatalog),
+  );
+  const [days, setDays] = React.useState<string[]>(() => [
+    ...(s.availability ?? []),
+  ]);
+  const [certs, setCerts] = React.useState<CertRow[]>(() =>
+    sevadarCertRows(s, certCatalog),
+  );
+  const [contacts, setContacts] = React.useState<ContactRow[]>(() =>
+    sevadarContactRows(s),
+  );
 
   // Under-14 emphasis: a parent/guardian contact is expected.
-  const age = s?.birth_year != null ? new Date().getFullYear() - s.birth_year : null
-  const isUnder14 = age != null && age < 14
-
-  // Seed scalars + availability once the sevadar loads.
-  React.useEffect(() => {
-    if (s && !ready) {
-      setForm({
-        first_name: s.first_name ?? '',
-        last_name: s.last_name ?? '',
-        gender: s.gender ?? 'U',
-        mobile: s.mobile ?? '',
-        alt_phone: s.alt_phone ?? '',
-        email: s.email ?? '',
-        suburb: s.suburb ?? '',
-        status: s.status,
-        birth_year: s.birth_year ?? null,
-        year_initiated: s.year_initiated ?? null,
-        is_initiated: s.is_initiated ?? false,
-        induction_completed: s.induction_completed ?? false,
-        induction_completed_at: s.induction_completed_at ?? null,
-        verified: s.verified ?? false,
-        current_occupation: s.current_occupation ?? '',
-        general_comments: s.general_comments ?? '',
-      })
-      setDays([...(s.availability ?? [])])
-      setReady(true)
-    }
-  }, [s, ready])
-
-  // Seed selected language IDs once both the sevadar and the language catalog are loaded.
-  // The detail returns language NAMES; resolve to IDs via the catalog (names are unique).
-  const languagesSeeded = React.useRef(false)
-  React.useEffect(() => {
-    if (s && languageCatalog.length && !languagesSeeded.current) {
-      const want = new Set(s.languages ?? [])
-      setLangIds(languageCatalog.filter((c) => want.has(c.name)).map((c) => c.id))
-      languagesSeeded.current = true
-    }
-  }, [s, languageCatalog])
-
-  // Seed certificate rows once both the sevadar and the cert-type catalog are loaded.
-  // Certs carry a NAME, not the type id — resolve certificate_type_id by matching name.
-  const certsSeeded = React.useRef(false)
-  React.useEffect(() => {
-    if (s && certCatalog.length && !certsSeeded.current) {
-      const byName = new Map(certCatalog.map((c) => [c.name, c.id]))
-      setCerts(
-        (s.certificates ?? []).map((c) => ({
-          ...blankCertRow(),
-          certificate_type_id: byName.get(c.name) ?? '',
-          id_number: c.id_number ?? '',
-          expiry_date: c.expiry_date ?? '',
-        }))
-      )
-      certsSeeded.current = true
-    }
-  }, [s, certCatalog])
-
-  // Seed emergency-contact rows once the sevadar loads (no catalog needed).
-  const contactsSeeded = React.useRef(false)
-  React.useEffect(() => {
-    if (s && !contactsSeeded.current) {
-      setContacts(
-        (s.emergency_contacts ?? []).map((c) => ({
-          ...blankContactRow(),
-          name: c.name ?? '',
-          phone: c.phone ?? '',
-          relationship: c.relationship ?? '',
-          is_primary: c.is_primary ?? false,
-        }))
-      )
-      contactsSeeded.current = true
-    }
-  }, [s])
+  const age =
+    s?.birth_year != null ? new Date().getFullYear() - s.birth_year : null;
+  const isUnder14 = age != null && age < 14;
 
   const set = (k: keyof SevadarUpdate, v: string | number | boolean | null) =>
-    setForm((f) => ({ ...f, [k]: v }))
+    setForm((f) => ({ ...f, [k]: v }));
 
   const toggleLang = (id: string) =>
-    setLangIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+    setLangIds((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+    );
 
   const toggleDay = (code: string) =>
-    setDays((cur) => (cur.includes(code) ? cur.filter((x) => x !== code) : [...cur, code]))
+    setDays((cur) =>
+      cur.includes(code) ? cur.filter((x) => x !== code) : [...cur, code],
+    );
 
   const setCert = (key: string, patch: Partial<CertRow>) =>
-    setCerts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+    setCerts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const addCert = () => setCerts((cur) => [...cur, blankCertRow()])
+  const addCert = () => setCerts((cur) => [...cur, blankCertRow()]);
 
-  const removeCert = (key: string) => setCerts((cur) => cur.filter((r) => r.key !== key))
+  const removeCert = (key: string) =>
+    setCerts((cur) => cur.filter((r) => r.key !== key));
 
   const setContact = (key: string, patch: Partial<ContactRow>) =>
-    setContacts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+    setContacts((cur) =>
+      cur.map((r) => (r.key === key ? { ...r, ...patch } : r)),
+    );
 
   // Default a new row's relationship to PARENT for under-14s, otherwise unset.
   const addContact = () =>
-    setContacts((cur) => [...cur, blankContactRow(isUnder14 ? 'PARENT' : '')])
+    setContacts((cur) => [...cur, blankContactRow(isUnder14 ? "PARENT" : "")]);
 
   const removeContact = (key: string) =>
-    setContacts((cur) => cur.filter((r) => r.key !== key))
+    setContacts((cur) => cur.filter((r) => r.key !== key));
 
   const onSave = () => {
     const payload: SevadarUpdate = {
@@ -281,53 +335,63 @@ export default function EditSevadarPage() {
           relationship: r.relationship || null,
           is_primary: r.is_primary,
         })),
-    }
+    };
     update.mutate(payload, {
       onSuccess: () => {
-        toast.success('Sevadar updated')
-        router.push(`/sevadars/${params.sevadarId}`)
+        toast.success("Sevadar updated");
+        router.push(`/sevadars/${sevadarId}`);
       },
-      onError: () => toast.error('Could not save changes'),
-    })
-  }
-
-  if (isLoading || !ready) {
-    return (
-      <div className="page fade-in">
-        <div className="empty card card-pad" style={{ padding: '60px 30px' }}>
-          <span className="faint">Loading…</span>
-        </div>
-      </div>
-    )
-  }
+      onError: () => toast.error("Could not save changes"),
+    });
+  };
 
   return (
     <div className="page fade-in">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
-        <Link className="btn btn-ghost btn-sm" href={`/sevadars/${params.sevadarId}`}>
-          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to profile
+        <Link className="btn btn-ghost btn-sm" href={`/sevadars/${sevadarId}`}>
+          <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to
+          profile
         </Link>
       </div>
 
       <div className="page-head">
         <div>
           <div className="eyebrow">Edit sevadar</div>
-          <h1 className="title">{[form.first_name, form.last_name].filter(Boolean).join(' ') || 'Sevadar'}</h1>
+          <h1 className="title">
+            {[form.first_name, form.last_name].filter(Boolean).join(" ") ||
+              "Sevadar"}
+          </h1>
         </div>
       </div>
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Personal details</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
+          Personal details
+        </h2>
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+        >
           <Field label="First name">
-            <input style={inputStyle} value={form.first_name ?? ''} onChange={(e) => set('first_name', e.target.value)} />
+            <input
+              style={inputStyle}
+              value={form.first_name ?? ""}
+              onChange={(e) => set("first_name", e.target.value)}
+            />
           </Field>
           <Field label="Last name">
-            <input style={inputStyle} value={form.last_name ?? ''} onChange={(e) => set('last_name', e.target.value)} />
+            <input
+              style={inputStyle}
+              value={form.last_name ?? ""}
+              onChange={(e) => set("last_name", e.target.value)}
+            />
           </Field>
           <Field label="Gender">
-            <select style={inputStyle} value={form.gender ?? 'U'} onChange={(e) => set('gender', e.target.value)}>
+            <select
+              style={inputStyle}
+              value={form.gender ?? "U"}
+              onChange={(e) => set("gender", e.target.value)}
+            >
               <option value="M">Male</option>
               <option value="F">Female</option>
               <option value="O">Other</option>
@@ -338,46 +402,80 @@ export default function EditSevadarPage() {
             <input
               style={inputStyle}
               type="number"
-              value={form.birth_year ?? ''}
-              onChange={(e) => set('birth_year', e.target.value ? Number(e.target.value) : null)}
+              value={form.birth_year ?? ""}
+              onChange={(e) =>
+                set(
+                  "birth_year",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
             />
           </Field>
           <Field label="Mobile">
-            <input style={inputStyle} value={form.mobile ?? ''} onChange={(e) => set('mobile', e.target.value)} />
+            <input
+              style={inputStyle}
+              value={form.mobile ?? ""}
+              onChange={(e) => set("mobile", e.target.value)}
+            />
           </Field>
           <Field label="Alternative phone">
-            <input style={inputStyle} value={form.alt_phone ?? ''} onChange={(e) => set('alt_phone', e.target.value)} />
+            <input
+              style={inputStyle}
+              value={form.alt_phone ?? ""}
+              onChange={(e) => set("alt_phone", e.target.value)}
+            />
           </Field>
           <Field label="Email">
-            <input style={inputStyle} value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />
+            <input
+              style={inputStyle}
+              value={form.email ?? ""}
+              onChange={(e) => set("email", e.target.value)}
+            />
           </Field>
           <Field label="Suburb">
-            <input style={inputStyle} value={form.suburb ?? ''} onChange={(e) => set('suburb', e.target.value)} />
+            <input
+              style={inputStyle}
+              value={form.suburb ?? ""}
+              onChange={(e) => set("suburb", e.target.value)}
+            />
           </Field>
         </div>
       </div>
 
       {/* 2. Sevadar details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>Sevadar details</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
+          Sevadar details
+        </h2>
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+        >
           <Field label="Current occupation">
             <input
               style={inputStyle}
-              value={form.current_occupation ?? ''}
-              onChange={(e) => set('current_occupation', e.target.value)}
+              value={form.current_occupation ?? ""}
+              onChange={(e) => set("current_occupation", e.target.value)}
             />
           </Field>
           <Field label="Year initiated">
             <input
               style={inputStyle}
               type="number"
-              value={form.year_initiated ?? ''}
-              onChange={(e) => set('year_initiated', e.target.value ? Number(e.target.value) : null)}
+              value={form.year_initiated ?? ""}
+              onChange={(e) =>
+                set(
+                  "year_initiated",
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
             />
           </Field>
           <Field label="Status">
-            <select style={inputStyle} value={form.status ?? 'ACTIVE'} onChange={(e) => set('status', e.target.value)}>
+            <select
+              style={inputStyle}
+              value={form.status ?? "ACTIVE"}
+              onChange={(e) => set("status", e.target.value)}
+            >
               <option value="ACTIVE">Active</option>
               <option value="INACTIVE">Inactive</option>
               <option value="BLOCKED">Blocked</option>
@@ -388,19 +486,27 @@ export default function EditSevadarPage() {
 
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr 1fr',
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr 1fr",
             gap: 12,
             marginTop: 16,
           }}
         >
-          <Toggle label="Is initiated" checked={!!form.is_initiated} onChange={(v) => set('is_initiated', v)} />
+          <Toggle
+            label="Is initiated"
+            checked={!!form.is_initiated}
+            onChange={(v) => set("is_initiated", v)}
+          />
           <Toggle
             label="Induction completed"
             checked={!!form.induction_completed}
-            onChange={(v) => set('induction_completed', v)}
+            onChange={(v) => set("induction_completed", v)}
           />
-          <Toggle label="Verified" checked={!!form.verified} onChange={(v) => set('verified', v)} />
+          <Toggle
+            label="Verified"
+            checked={!!form.verified}
+            onChange={(v) => set("verified", v)}
+          />
         </div>
 
         {form.induction_completed && (
@@ -409,8 +515,10 @@ export default function EditSevadarPage() {
               <input
                 type="date"
                 style={inputStyle}
-                value={form.induction_completed_at ?? ''}
-                onChange={(e) => set('induction_completed_at', e.target.value || null)}
+                value={form.induction_completed_at ?? ""}
+                onChange={(e) =>
+                  set("induction_completed_at", e.target.value || null)
+                }
               />
             </Field>
           </div>
@@ -419,9 +527,14 @@ export default function EditSevadarPage() {
         <div style={{ marginTop: 16 }}>
           <Field label="General comments">
             <textarea
-              style={{ ...inputStyle, minHeight: 92, resize: 'vertical', lineHeight: 1.5 }}
-              value={form.general_comments ?? ''}
-              onChange={(e) => set('general_comments', e.target.value)}
+              style={{
+                ...inputStyle,
+                minHeight: 92,
+                resize: "vertical",
+                lineHeight: 1.5,
+              }}
+              value={form.general_comments ?? ""}
+              onChange={(e) => set("general_comments", e.target.value)}
             />
           </Field>
         </div>
@@ -429,27 +542,31 @@ export default function EditSevadarPage() {
 
       {/* Languages */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Languages</h2>
-        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
+          Languages
+        </h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Select every language this sevadar speaks.
         </p>
         {languageCatalog.length === 0 ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>Loading languages…</p>
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            Loading languages…
+          </p>
         ) : (
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {languageCatalog.map((lg) => {
-              const on = langIds.includes(lg.id)
+              const on = langIds.includes(lg.id);
               return (
                 <button
                   key={lg.id}
                   type="button"
-                  className={'chip' + (on ? ' on' : '')}
+                  className={"chip" + (on ? " on" : "")}
                   onClick={() => toggleLang(lg.id)}
                 >
                   {on && <Icon name="check" />}
                   {lg.name}
                 </button>
-              )
+              );
             })}
           </div>
         )}
@@ -457,38 +574,49 @@ export default function EditSevadarPage() {
 
       {/* 5. Availability */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>Weekly availability</h2>
-        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
+          Weekly availability
+        </h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Tap the days this sevadar is generally available.
         </p>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           {WEEKDAYS.map((d) => {
-            const on = days.includes(d.code)
+            const on = days.includes(d.code);
             return (
               <button
                 key={d.code}
                 type="button"
-                className={'chip' + (on ? ' on' : '')}
+                className={"chip" + (on ? " on" : "")}
                 onClick={() => toggleDay(d.code)}
-                style={{ minWidth: 64, justifyContent: 'center' }}
+                style={{ minWidth: 64, justifyContent: "center" }}
               >
                 {on && <Icon name="check" />}
                 {d.label}
               </button>
-            )
+            );
           })}
         </div>
       </div>
 
       {/* 6. Certificates */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
-          <h2 className="sec" style={{ fontSize: 14 }}>Certificates &amp; licences</h2>
-          <button type="button" className="btn btn-soft btn-sm" onClick={addCert}>
+        <div
+          className="row"
+          style={{ justifyContent: "space-between", marginBottom: 4 }}
+        >
+          <h2 className="sec" style={{ fontSize: 14 }}>
+            Certificates &amp; licences
+          </h2>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={addCert}
+          >
             <Icon name="plus" /> Add certificate
           </button>
         </div>
-        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Each row records a certificate type, its reference number, and expiry.
         </p>
 
@@ -502,17 +630,19 @@ export default function EditSevadarPage() {
               <div
                 key={row.key}
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.6fr 1fr 1fr auto',
+                  display: "grid",
+                  gridTemplateColumns: "1.6fr 1fr 1fr auto",
                   gap: 10,
-                  alignItems: 'end',
+                  alignItems: "end",
                 }}
               >
                 <Field label="Certificate type">
                   <select
                     style={inputStyle}
                     value={row.certificate_type_id}
-                    onChange={(e) => setCert(row.key, { certificate_type_id: e.target.value })}
+                    onChange={(e) =>
+                      setCert(row.key, { certificate_type_id: e.target.value })
+                    }
                   >
                     <option value="">Select type…</option>
                     {certCatalog.map((c) => (
@@ -526,7 +656,9 @@ export default function EditSevadarPage() {
                   <input
                     style={inputStyle}
                     value={row.id_number}
-                    onChange={(e) => setCert(row.key, { id_number: e.target.value })}
+                    onChange={(e) =>
+                      setCert(row.key, { id_number: e.target.value })
+                    }
                   />
                 </Field>
                 <Field label="Expiry date">
@@ -534,7 +666,9 @@ export default function EditSevadarPage() {
                     style={inputStyle}
                     type="date"
                     value={row.expiry_date}
-                    onChange={(e) => setCert(row.key, { expiry_date: e.target.value })}
+                    onChange={(e) =>
+                      setCert(row.key, { expiry_date: e.target.value })
+                    }
                   />
                 </Field>
                 <button
@@ -554,13 +688,22 @@ export default function EditSevadarPage() {
 
       {/* Emergency contacts */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
-          <h2 className="sec" style={{ fontSize: 14 }}>Emergency contacts</h2>
-          <button type="button" className="btn btn-soft btn-sm" onClick={addContact}>
+        <div
+          className="row"
+          style={{ justifyContent: "space-between", marginBottom: 4 }}
+        >
+          <h2 className="sec" style={{ fontSize: 14 }}>
+            Emergency contacts
+          </h2>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={addContact}
+          >
             <Icon name="plus" /> Add contact
           </button>
         </div>
-        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 14px' }}>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Who to reach in an emergency. Mark the main person as primary.
         </p>
 
@@ -569,18 +712,21 @@ export default function EditSevadarPage() {
             className="row"
             style={{
               gap: 8,
-              alignItems: 'center',
-              padding: '8px 12px',
+              alignItems: "center",
+              padding: "8px 12px",
               marginBottom: 14,
               borderRadius: 9,
               fontSize: 12.5,
               fontWeight: 600,
-              color: 'var(--warn-ink, var(--ink))',
-              background: 'var(--warn-tint, var(--surface-2))',
-              border: '1px solid var(--warn-tint, var(--line))',
+              color: "var(--warn-ink, var(--ink))",
+              background: "var(--warn-tint, var(--surface-2))",
+              border: "1px solid var(--warn-tint, var(--line))",
             }}
           >
-            <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0 }} />
+            <Icon
+              name="warning"
+              style={{ width: 15, height: 15, flexShrink: 0 }}
+            />
             Under 14 — a parent/guardian contact is required.
           </div>
         )}
@@ -595,31 +741,37 @@ export default function EditSevadarPage() {
               <div
                 key={row.key}
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.6fr 1fr 1fr auto auto',
+                  display: "grid",
+                  gridTemplateColumns: "1.6fr 1fr 1fr auto auto",
                   gap: 10,
-                  alignItems: 'end',
+                  alignItems: "end",
                 }}
               >
                 <Field label="Name">
                   <input
                     style={inputStyle}
                     value={row.name}
-                    onChange={(e) => setContact(row.key, { name: e.target.value })}
+                    onChange={(e) =>
+                      setContact(row.key, { name: e.target.value })
+                    }
                   />
                 </Field>
                 <Field label="Phone">
                   <input
                     style={inputStyle}
                     value={row.phone}
-                    onChange={(e) => setContact(row.key, { phone: e.target.value })}
+                    onChange={(e) =>
+                      setContact(row.key, { phone: e.target.value })
+                    }
                   />
                 </Field>
                 <Field label="Relationship">
                   <select
                     style={inputStyle}
                     value={row.relationship}
-                    onChange={(e) => setContact(row.key, { relationship: e.target.value })}
+                    onChange={(e) =>
+                      setContact(row.key, { relationship: e.target.value })
+                    }
                   >
                     <option value="">Select…</option>
                     {RELATIONSHIPS.map((r) => (
@@ -631,12 +783,22 @@ export default function EditSevadarPage() {
                 </Field>
                 <label
                   className="row"
-                  style={{ gap: 7, height: 38, alignItems: 'center', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--ink-soft)' }}
+                  style={{
+                    gap: 7,
+                    height: 38,
+                    alignItems: "center",
+                    cursor: "pointer",
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: "var(--ink-soft)",
+                  }}
                 >
                   <input
                     type="checkbox"
                     checked={row.is_primary}
-                    onChange={(e) => setContact(row.key, { is_primary: e.target.checked })}
+                    onChange={(e) =>
+                      setContact(row.key, { is_primary: e.target.checked })
+                    }
                   />
                   Primary
                 </label>
@@ -659,22 +821,26 @@ export default function EditSevadarPage() {
       <div
         className="row"
         style={{
-          justifyContent: 'flex-end',
+          justifyContent: "flex-end",
           gap: 10,
-          position: 'sticky',
+          position: "sticky",
           bottom: 0,
-          background: 'var(--paper)',
-          padding: '14px 0',
-          borderTop: '1px solid var(--line)',
+          background: "var(--paper)",
+          padding: "14px 0",
+          borderTop: "1px solid var(--line)",
         }}
       >
-        <Link className="btn btn-ghost" href={`/sevadars/${params.sevadarId}`}>
+        <Link className="btn btn-ghost" href={`/sevadars/${sevadarId}`}>
           Cancel
         </Link>
-        <button className="btn btn-primary" disabled={update.isPending} onClick={onSave}>
-          <Icon name="check" /> {update.isPending ? 'Saving…' : 'Save changes'}
+        <button
+          className="btn btn-primary"
+          disabled={update.isPending}
+          onClick={onSave}
+        >
+          <Icon name="check" /> {update.isPending ? "Saving…" : "Save changes"}
         </button>
       </div>
     </div>
-  )
+  );
 }

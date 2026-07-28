@@ -21,6 +21,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     assert_no_demo_dataset_in_production()
     yield
 
+
 app = FastAPI(
     title="SIMS — Seva Information Management System",
     version="0.1.0",

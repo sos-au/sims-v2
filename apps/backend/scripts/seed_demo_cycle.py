@@ -12,7 +12,6 @@ from sqlmodel import Session, select
 
 # Import ALL models to register them with SQLAlchemy metadata before any session use.
 import app.models  # noqa: F401 — registers all table classes with SQLAlchemy
-
 from app.core.database import engine
 from app.models.centre import Centre
 from app.models.rotation import CycleStatus, RotationCycle
@@ -73,7 +72,9 @@ with Session(engine) as db:
 
     # Count total proposals
     from sqlmodel import func
+
     from app.models.rotation import RotationProposal
+
     total = db.exec(
         select(func.count()).where(RotationProposal.rotation_cycle_id == cycle.id)
     ).one()

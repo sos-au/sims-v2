@@ -1,15 +1,15 @@
-'use client'
+"use client";
 
 /**
  * Rotation board — the planner for ONE cycle (reached from the /rotation index).
  * Kanban / Table / Split layouts; moving a card optimistically updates the
  * summary; clicking a card opens the feedback Dialog (no drawers).
  */
-import * as React from 'react'
-import Link from 'next/link'
-import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { Icon } from '@/components/icon'
-import { useCentre } from '@/components/centre-context'
+import * as React from "react";
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import {
   useRotationCycle,
   useProposals,
@@ -17,113 +17,124 @@ import {
   useDeleteCycle,
   useUploadFeedback,
   useFinaliseAllProposals,
-} from '@/lib/rotation-api'
-import { useAreaNames, type AreaOption } from '@/lib/areas-api'
-import { useBulkRemoveWaitlist } from '@/lib/waitlist-api'
-import { computeStats, SummaryBar } from '@/components/rotation/summary-bar'
-import { Kanban, TableView, SplitView } from '@/components/rotation/board'
-import { FeedbackPanel } from '@/components/rotation/feedback-dialog'
-import { GenerateModal } from '@/components/rotation/generate-modal'
-import { FinalRotationsModal } from '@/components/rotation/final-rotations-modal'
-import { WaitlistIntakeModal } from '@/components/rotation/waitlist-intake-modal'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { toast } from 'sonner'
-import type { RotationProposal } from '@/lib/api-types'
+} from "@/lib/rotation-api";
+import { useAreaNames, type AreaOption } from "@/lib/areas-api";
+import { useBulkRemoveWaitlist } from "@/lib/waitlist-api";
+import { computeStats, SummaryBar } from "@/components/rotation/summary-bar";
+import { Kanban, TableView, SplitView } from "@/components/rotation/board";
+import { FeedbackPanel } from "@/components/rotation/feedback-dialog";
+import { GenerateModal } from "@/components/rotation/generate-modal";
+import { FinalRotationsModal } from "@/components/rotation/final-rotations-modal";
+import { WaitlistIntakeModal } from "@/components/rotation/waitlist-intake-modal";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import type { RotationProposal } from "@/lib/api-types";
 
-type Layout = 'kanban' | 'table' | 'split'
+type Layout = "kanban" | "table" | "split";
 
 export default function RotationBoardPage() {
-  const params = useParams<{ cycleId: string }>()
-  const cycleId = params.cycleId
-  const { centre } = useCentre()
-  const { data: cycle, isLoading: cycleLoading } = useRotationCycle(cycleId)
-  const { data: proposals = [], isLoading: propsLoading } = useProposals(cycleId)
-  const areaNames = useAreaNames('Satsang')
-  const confirmCycle = useConfirmCycle(cycleId)
-  const finaliseAll = useFinaliseAllProposals(cycleId)
-  const removeAllocated = useBulkRemoveWaitlist()
-  const deleteCycle = useDeleteCycle()
-  const uploadFeedback = useUploadFeedback(cycleId)
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const fileInputRef = React.useRef<HTMLInputElement>(null)
+  const params = useParams<{ cycleId: string }>();
+  const cycleId = params.cycleId;
+  const { centre } = useCentre();
+  const { data: cycle, isLoading: cycleLoading } = useRotationCycle(cycleId);
+  const { data: proposals = [], isLoading: propsLoading } =
+    useProposals(cycleId);
+  const areaNames = useAreaNames("Satsang");
+  const confirmCycle = useConfirmCycle(cycleId);
+  const finaliseAll = useFinaliseAllProposals(cycleId);
+  const removeAllocated = useBulkRemoveWaitlist();
+  const deleteCycle = useDeleteCycle();
+  const uploadFeedback = useUploadFeedback(cycleId);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   // Layout/area/leads-filter are seeded from the URL (?view=&area=&leads=) so a
   // sevadar-profile "back" link — or a bookmark/refresh — restores the exact view
   // the user had selected, not just the cycle at its default board layout.
   const [layout, setLayout] = React.useState<Layout>(() => {
-    const v = searchParams.get('view')
-    return v === 'table' || v === 'split' ? v : 'kanban'
-  })
-  const [area, setArea] = React.useState(() => searchParams.get('area') || 'All areas')
-  const [leadersOnly, setLeadersOnly] = React.useState(() => searchParams.get('leads') === '1')
-  const [newOnly, setNewOnly] = React.useState(() => searchParams.get('new') === '1')
-  const [unallocatedOnly, setUnallocatedOnly] = React.useState(() => searchParams.get('unallocated') === '1')
-  const [openId, setOpenId] = React.useState<string | null>(null)
-  const [genOpen, setGenOpen] = React.useState(false)
-  const [finalRotationsOpen, setFinalRotationsOpen] = React.useState(false)
-  const [waitlistOpen, setWaitlistOpen] = React.useState(false)
+    const v = searchParams.get("view");
+    return v === "table" || v === "split" ? v : "kanban";
+  });
+  const [area, setArea] = React.useState(
+    () => searchParams.get("area") || "All areas",
+  );
+  const [leadersOnly, setLeadersOnly] = React.useState(
+    () => searchParams.get("leads") === "1",
+  );
+  const [newOnly, setNewOnly] = React.useState(
+    () => searchParams.get("new") === "1",
+  );
+  const [unallocatedOnly, setUnallocatedOnly] = React.useState(
+    () => searchParams.get("unallocated") === "1",
+  );
+  const [openId, setOpenId] = React.useState<string | null>(null);
+  const [genOpen, setGenOpen] = React.useState(false);
+  const [finalRotationsOpen, setFinalRotationsOpen] = React.useState(false);
+  const [waitlistOpen, setWaitlistOpen] = React.useState(false);
 
-  const areas = ['All areas', ...areaNames]
+  const areas = ["All areas", ...areaNames];
 
   // Full path (layout/area/leads-filter as query) — the canonical URL for this view,
   // and what sevadar-profile links hand back via `?from=` so "back" restores it exactly.
   const backHref = React.useMemo(() => {
-    const q = new URLSearchParams()
-    if (layout !== 'kanban') q.set('view', layout)
-    if (area !== 'All areas') q.set('area', area)
-    if (leadersOnly) q.set('leads', '1')
-    if (newOnly) q.set('new', '1')
-    if (unallocatedOnly) q.set('unallocated', '1')
-    const qs = q.toString()
-    return `/rotation/${cycleId}${qs ? '?' + qs : ''}`
-  }, [layout, area, leadersOnly, newOnly, unallocatedOnly, cycleId])
+    const q = new URLSearchParams();
+    if (layout !== "kanban") q.set("view", layout);
+    if (area !== "All areas") q.set("area", area);
+    if (leadersOnly) q.set("leads", "1");
+    if (newOnly) q.set("new", "1");
+    if (unallocatedOnly) q.set("unallocated", "1");
+    const qs = q.toString();
+    return `/rotation/${cycleId}${qs ? "?" + qs : ""}`;
+  }, [layout, area, leadersOnly, newOnly, unallocatedOnly, cycleId]);
 
   // Mirror the current selection into the URL (replace, so it doesn't grow history).
   React.useEffect(() => {
-    router.replace(backHref, { scroll: false })
+    router.replace(backHref, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backHref])
+  }, [backHref]);
 
   // Distinct current sub-areas across the proposals — the {id, name} list the
   // generate-forms modal downloads a per-area form for.
   const formAreas: AreaOption[] = React.useMemo(() => {
-    const byId = new Map<string, string>()
+    const byId = new Map<string, string>();
     for (const p of proposals) {
-      const id = p.current_seva_area_id
-      if (!id) continue
-      const name = p.current_area?.sub_area ?? p.current_area?.area ?? id
-      if (!byId.has(id)) byId.set(id, name)
+      const id = p.current_seva_area_id;
+      if (!id) continue;
+      const name = p.current_area?.sub_area ?? p.current_area?.area ?? id;
+      if (!byId.has(id)) byId.set(id, name);
     }
     return [...byId.entries()]
       .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-  }, [proposals])
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [proposals]);
 
   const onUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = '' // allow re-picking the same file
-    if (!file) return
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-picking the same file
+    if (!file) return;
     uploadFeedback.mutate(file, {
       onSuccess: (r) => {
         const hint =
           r.unmatched_names.length > 0
-            ? ` Unmatched: ${r.unmatched_names.slice(0, 3).join(', ')}${
-                r.unmatched_names.length > 3 ? `, +${r.unmatched_names.length - 3} more` : ''
+            ? ` Unmatched: ${r.unmatched_names.slice(0, 3).join(", ")}${
+                r.unmatched_names.length > 3
+                  ? `, +${r.unmatched_names.length - 3} more`
+                  : ""
               }.`
-            : ''
+            : "";
         toast.success(
           `Imported feedback — ${r.matched} matched, ${r.created} new, ${r.updated} updated, ${r.unmatched} unmatched.${hint}`,
-        )
+        );
       },
       onError: (err: unknown) => {
         const msg =
-          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-          'Could not import feedback'
-        toast.error(msg)
+          (err as { response?: { data?: { detail?: string } } })?.response?.data
+            ?.detail ?? "Could not import feedback";
+        toast.error(msg);
       },
-    })
-  }
+    });
+  };
 
   // Matches the filter chips/toggles against the CURRENT field values — used
   // to (re)derive the frozen view below, not read directly for rendering.
@@ -132,33 +143,35 @@ export default function RotationBoardPage() {
     // Control splits into its sub-areas ("Inside Ushering" etc.) — match
     // whichever level the chip refers to.
     const inArea =
-      area === 'All areas' ||
+      area === "All areas" ||
       p.proposed_area?.area === area ||
       p.proposed_area?.sub_area === area ||
       p.current_area?.area === area ||
-      p.current_area?.sub_area === area
+      p.current_area?.sub_area === area;
     // "New (from waitlist)" alone (no area picked) narrows down to just the
     // waitlist arrivals; combined with a specific area it ADDS them on top —
     // e.g. "Cleaning" + "New" shows Cleaning's sevadars plus every waitlist
     // arrival, not the (usually empty) intersection of the two. "New ·
     // unallocated" behaves the same way, then narrows further to arrivals
     // with no proposed area yet.
-    const included = newOnly || unallocatedOnly
-      ? area === 'All areas'
-        ? p.action === 'NEW'
-        : inArea || p.action === 'NEW'
-      : inArea
-    if (!included) return false
+    const included =
+      newOnly || unallocatedOnly
+        ? area === "All areas"
+          ? p.action === "NEW"
+          : inArea || p.action === "NEW"
+        : inArea;
+    if (!included) return false;
     // Only narrow NEW arrivals by "unallocated" — the existing team always has
     // a proposed_seva_area_id (e.g. KEEP mirrors their current area), so this
     // must not filter them out too.
-    if (unallocatedOnly && p.action === 'NEW' && p.proposed_seva_area_id) return false
+    if (unallocatedOnly && p.action === "NEW" && p.proposed_seva_area_id)
+      return false;
     if (leadersOnly) {
-      const role = p.proposed_role ?? p.role // effective role for the proposed team
-      return role === 'LEAD' || role === 'ASSISTANT_COORDINATOR'
+      const role = p.proposed_role ?? p.role; // effective role for the proposed team
+      return role === "LEAD" || role === "ASSISTANT_COORDINATOR";
     }
-    return true
-  })
+    return true;
+  });
   // The visible SET is frozen the same way TableView freezes row order: once
   // shown under "New · unallocated", assigning that person an area shouldn't
   // make their row vanish mid-click — they should stay until the filters are
@@ -167,57 +180,73 @@ export default function RotationBoardPage() {
     proposals
       .map((p) => p.id)
       .sort()
-      .join(',') +
-    '|' +
+      .join(",") +
+    "|" +
     area +
-    '|' +
+    "|" +
     leadersOnly +
-    '|' +
+    "|" +
     newOnly +
-    '|' +
-    unallocatedOnly
-  const [frozenView, setFrozenView] = React.useState<{ key: string; ids: string[] } | null>(null)
+    "|" +
+    unallocatedOnly;
+  const [frozenView, setFrozenView] = React.useState<{
+    key: string;
+    ids: string[];
+  } | null>(null);
   if (!frozenView || frozenView.key !== filterKey) {
-    setFrozenView({ key: filterKey, ids: freshView.map((p) => p.id) })
+    setFrozenView({ key: filterKey, ids: freshView.map((p) => p.id) });
   }
-  const proposalById = new Map(proposals.map((p) => [p.id, p]))
-  const viewIds = frozenView && frozenView.key === filterKey ? frozenView.ids : freshView.map((p) => p.id)
-  const view = viewIds.map((id) => proposalById.get(id)).filter((p): p is RotationProposal => !!p)
+  const proposalById = new Map(proposals.map((p) => [p.id, p]));
+  const viewIds =
+    frozenView && frozenView.key === filterKey
+      ? frozenView.ids
+      : freshView.map((p) => p.id);
+  const view = viewIds
+    .map((id) => proposalById.get(id))
+    .filter((p): p is RotationProposal => !!p);
 
-  const finalised = proposals.filter((p) => p.status === 'CONFIRMED').length
-  const total = proposals.length
-  const stats = React.useMemo(() => computeStats(proposals, area), [proposals, area])
-  const allFinalised = total > 0 && finalised === total
+  const finalised = proposals.filter((p) => p.status === "CONFIRMED").length;
+  const total = proposals.length;
+  const stats = React.useMemo(
+    () => computeStats(proposals, area),
+    [proposals, area],
+  );
+  const allFinalised = total > 0 && finalised === total;
 
   const openProposal: RotationProposal | null = openId
-    ? proposals.find((p) => p.id === openId) ?? null
-    : null
+    ? (proposals.find((p) => p.id === openId) ?? null)
+    : null;
 
   const handleConfirm = () => {
     confirmCycle.mutate(undefined, {
-      onSuccess: () => toast.success('Rotation cycle confirmed'),
+      onSuccess: () => toast.success("Rotation cycle confirmed"),
       onError: (e: unknown) => {
         const msg =
-          (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-          'Could not confirm cycle'
-        toast.error(msg)
+          (e as { response?: { data?: { detail?: string } } })?.response?.data
+            ?.detail ?? "Could not confirm cycle";
+        toast.error(msg);
       },
-    })
-  }
+    });
+  };
 
-  const draftCount = total - finalised
+  const draftCount = total - finalised;
   const handleFinaliseAll = () => {
-    if (!window.confirm(`Finalise all ${draftCount} remaining proposal(s)? This can't be bulk-undone.`)) return
+    if (
+      !window.confirm(
+        `Finalise all ${draftCount} remaining proposal(s)? This can't be bulk-undone.`,
+      )
+    )
+      return;
     finaliseAll.mutate(undefined, {
       onSuccess: (r) => toast.success(r.message),
       onError: (e: unknown) => {
         const msg =
-          (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-          'Could not finalise all proposals'
-        toast.error(msg)
+          (e as { response?: { data?: { detail?: string } } })?.response?.data
+            ?.detail ?? "Could not finalise all proposals";
+        toast.error(msg);
       },
-    })
-  }
+    });
+  };
 
   // Waitlist entries behind this cycle's from-waitlist proposals, once the
   // whole rotation is confirmed — the "safe to remove from the waitlist"
@@ -225,34 +254,41 @@ export default function RotationBoardPage() {
   // change when we remove them, so `removedWaitlistIds` tracks what this
   // session already removed so the button's count (and its own visibility)
   // reflects reality instead of staying stuck at the original total.
-  const [removedWaitlistIds, setRemovedWaitlistIds] = React.useState<Set<string>>(new Set())
+  const [removedWaitlistIds, setRemovedWaitlistIds] = React.useState<
+    Set<string>
+  >(new Set());
   const allocatedWaitlistIds =
-    cycle?.status === 'CONFIRMED'
+    cycle?.status === "CONFIRMED"
       ? [
           ...new Set(
             proposals
-              .filter((p) => p.from_waitlist && p.waitlist_entry_id && p.action !== 'DISCONTINUE')
+              .filter(
+                (p) =>
+                  p.from_waitlist &&
+                  p.waitlist_entry_id &&
+                  p.action !== "DISCONTINUE",
+              )
               .map((p) => p.waitlist_entry_id as string),
           ),
         ].filter((id) => !removedWaitlistIds.has(id))
-      : []
+      : [];
   const handleRemoveAllocated = () => {
-    if (allocatedWaitlistIds.length === 0 || removeAllocated.isPending) return
+    if (allocatedWaitlistIds.length === 0 || removeAllocated.isPending) return;
     if (
       !window.confirm(
-        `Remove ${allocatedWaitlistIds.length} ${allocatedWaitlistIds.length === 1 ? 'person' : 'people'} allocated seva in this rotation from the waitlist? They'll stay on record but drop off the active waitlist.`,
+        `Remove ${allocatedWaitlistIds.length} ${allocatedWaitlistIds.length === 1 ? "person" : "people"} allocated seva in this rotation from the waitlist? They'll stay on record but drop off the active waitlist.`,
       )
     )
-      return
-    const ids = allocatedWaitlistIds
+      return;
+    const ids = allocatedWaitlistIds;
     removeAllocated.mutate(ids, {
       onSuccess: () => {
-        toast.success(`Removed ${ids.length} from the waitlist`)
-        setRemovedWaitlistIds((prev) => new Set([...prev, ...ids]))
+        toast.success(`Removed ${ids.length} from the waitlist`);
+        setRemovedWaitlistIds((prev) => new Set([...prev, ...ids]));
       },
-      onError: () => toast.error('Could not remove all entries'),
-    })
-  }
+      onError: () => toast.error("Could not remove all entries"),
+    });
+  };
 
   const back = (
     <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
@@ -260,31 +296,33 @@ export default function RotationBoardPage() {
         <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> All rotations
       </Link>
     </div>
-  )
+  );
 
   if (cycleLoading) {
     return (
       <div className="page page-wide fade-in">
         {back}
-        <div className="empty card card-pad" style={{ padding: '70px 30px' }}>
+        <div className="empty card card-pad" style={{ padding: "70px 30px" }}>
           <span className="faint">Loading rotation…</span>
         </div>
       </div>
-    )
+    );
   }
 
   if (!cycle) {
     return (
       <div className="page page-wide fade-in">
         {back}
-        <div className="empty card card-pad" style={{ padding: '70px 30px' }}>
-          <h1 className="title" style={{ marginBottom: 8 }}>Rotation not found</h1>
-          <p className="subtitle" style={{ margin: '0 auto' }}>
+        <div className="empty card card-pad" style={{ padding: "70px 30px" }}>
+          <h1 className="title" style={{ marginBottom: 8 }}>
+            Rotation not found
+          </h1>
+          <p className="subtitle" style={{ margin: "0 auto" }}>
             This rotation cycle no longer exists.
           </p>
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -298,14 +336,18 @@ export default function RotationBoardPage() {
           </div>
           <h1 className="title">{cycle.name}</h1>
           <p className="subtitle">
-            {cycle.status} · opened {fmtDate(cycle.opens_at)} · closes {fmtDate(cycle.target_close_at)}.
+            {cycle.status} · opened {fmtDate(cycle.opens_at)} · closes{" "}
+            {fmtDate(cycle.target_close_at)}.
           </p>
         </div>
-        <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <div
+          className="row"
+          style={{ gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}
+        >
           <button
             className="btn btn-ghost"
             disabled={deleteCycle.isPending}
-            style={{ color: 'var(--discont)' }}
+            style={{ color: "var(--discont)" }}
             onClick={() => {
               if (
                 window.confirm(
@@ -314,11 +356,11 @@ export default function RotationBoardPage() {
               ) {
                 deleteCycle.mutate(cycle.id, {
                   onSuccess: () => {
-                    toast.success('Rotation deleted')
-                    router.push('/rotation')
+                    toast.success("Rotation deleted");
+                    router.push("/rotation");
                   },
-                  onError: () => toast.error('Could not delete rotation'),
-                })
+                  onError: () => toast.error("Could not delete rotation"),
+                });
               }
             }}
           >
@@ -327,11 +369,17 @@ export default function RotationBoardPage() {
           <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
             <Icon name="download" /> Feedback forms
           </button>
-          <button className="btn btn-ghost" onClick={() => setFinalRotationsOpen(true)}>
+          <button
+            className="btn btn-ghost"
+            onClick={() => setFinalRotationsOpen(true)}
+          >
             <Icon name="download" /> Download final rotations
           </button>
-          {cycle.status !== 'CONFIRMED' && cycle.status !== 'COMPLETE' && (
-            <button className="btn btn-ghost" onClick={() => setWaitlistOpen(true)}>
+          {cycle.status !== "CONFIRMED" && cycle.status !== "COMPLETE" && (
+            <button
+              className="btn btn-ghost"
+              onClick={() => setWaitlistOpen(true)}
+            >
               <Icon name="plus" /> Bring in from waitlist
             </button>
           )}
@@ -339,7 +387,7 @@ export default function RotationBoardPage() {
             ref={fileInputRef}
             type="file"
             accept=".xlsx,.xls"
-            style={{ display: 'none' }}
+            style={{ display: "none" }}
             onChange={onUpload}
           />
           <button
@@ -347,7 +395,8 @@ export default function RotationBoardPage() {
             disabled={uploadFeedback.isPending}
             onClick={() => fileInputRef.current?.click()}
           >
-            <Icon name="upload" /> {uploadFeedback.isPending ? 'Uploading…' : 'Upload feedback'}
+            <Icon name="upload" />{" "}
+            {uploadFeedback.isPending ? "Uploading…" : "Upload feedback"}
           </button>
           {!allFinalised && (
             <button
@@ -356,7 +405,8 @@ export default function RotationBoardPage() {
               onClick={handleFinaliseAll}
               title={`Mark all ${draftCount} remaining proposal(s) as finalised`}
             >
-              <Icon name="check" /> {finaliseAll.isPending ? 'Finalising…' : 'Finalise all'}
+              <Icon name="check" />{" "}
+              {finaliseAll.isPending ? "Finalising…" : "Finalise all"}
             </button>
           )}
           <button
@@ -373,9 +423,9 @@ export default function RotationBoardPage() {
               onClick={handleRemoveAllocated}
               title="Remove everyone allocated seva in this rotation from the active waitlist"
             >
-              <Icon name="x" />{' '}
+              <Icon name="x" />{" "}
               {removeAllocated.isPending
-                ? 'Removing…'
+                ? "Removing…"
                 : `Remove allocated (${allocatedWaitlistIds.length})`}
             </button>
           )}
@@ -386,10 +436,10 @@ export default function RotationBoardPage() {
           while scrolling a long list during allocation */}
       <div
         style={{
-          position: 'sticky',
+          position: "sticky",
           top: 0,
           zIndex: 5,
-          background: 'var(--paper)',
+          background: "var(--paper)",
           paddingTop: 4,
           marginBottom: -4,
         }}
@@ -399,62 +449,80 @@ export default function RotationBoardPage() {
         {/* toolbar */}
         <div
           className="row"
-          style={{ justifyContent: 'space-between', margin: '20px 0 14px', flexWrap: 'wrap', gap: 12 }}
+          style={{
+            justifyContent: "space-between",
+            margin: "20px 0 14px",
+            flexWrap: "wrap",
+            gap: 12,
+          }}
         >
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          {areas.map((a) => (
-            <button key={a} onClick={() => setArea(a)} className={'chip' + (area === a ? ' on' : '')}>
-              {a}
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {areas.map((a) => (
+              <button
+                key={a}
+                onClick={() => setArea(a)}
+                className={"chip" + (area === a ? " on" : "")}
+              >
+                {a}
+              </button>
+            ))}
+            <button
+              onClick={() => setLeadersOnly((v) => !v)}
+              className={"chip" + (leadersOnly ? " on" : "")}
+              title="Show only Head Sevadars and Second Incharges in the proposed team"
+            >
+              <Icon name="star" style={{ width: 13, height: 13 }} /> Leads &amp;
+              2nd incharge
             </button>
-          ))}
-          <button
-            onClick={() => setLeadersOnly((v) => !v)}
-            className={'chip' + (leadersOnly ? ' on' : '')}
-            title="Show only Head Sevadars and Second Incharges in the proposed team"
-          >
-            <Icon name="star" style={{ width: 13, height: 13 }} /> Leads &amp; 2nd incharge
-          </button>
-          <button
-            onClick={() => setNewOnly((v) => !v)}
-            className={'chip' + (newOnly ? ' on' : '')}
-            title="Show everyone from the waitlist this cycle, added on top of the selected area"
-          >
-            <Icon name="plus" style={{ width: 13, height: 13 }} /> New (from waitlist)
-          </button>
-          <button
-            onClick={() => setUnallocatedOnly((v) => !v)}
-            className={'chip' + (unallocatedOnly ? ' on' : '')}
-            title="Show only new arrivals who don't have an area yet"
-          >
-            <Icon name="plus" style={{ width: 13, height: 13 }} /> New · unallocated
-          </button>
-        </div>
-        <div className="seg">
-          {(
-            [
-              ['kanban', 'grid', 'Board'],
-              ['table', 'list', 'Table'],
-              ['split', 'split', 'Split'],
-            ] as const
-          ).map(([k, ic, lbl]) => (
-            <button key={k} className={layout === k ? 'on' : ''} onClick={() => setLayout(k)}>
-              <span className="row" style={{ gap: 6 }}>
-                <Icon name={ic} style={{ width: 14, height: 14 }} />
-                {lbl}
-              </span>
+            <button
+              onClick={() => setNewOnly((v) => !v)}
+              className={"chip" + (newOnly ? " on" : "")}
+              title="Show everyone from the waitlist this cycle, added on top of the selected area"
+            >
+              <Icon name="plus" style={{ width: 13, height: 13 }} /> New (from
+              waitlist)
             </button>
-          ))}
-        </div>
+            <button
+              onClick={() => setUnallocatedOnly((v) => !v)}
+              className={"chip" + (unallocatedOnly ? " on" : "")}
+              title="Show only new arrivals who don't have an area yet"
+            >
+              <Icon name="plus" style={{ width: 13, height: 13 }} /> New ·
+              unallocated
+            </button>
+          </div>
+          <div className="seg">
+            {(
+              [
+                ["kanban", "grid", "Board"],
+                ["table", "list", "Table"],
+                ["split", "split", "Split"],
+              ] as const
+            ).map(([k, ic, lbl]) => (
+              <button
+                key={k}
+                className={layout === k ? "on" : ""}
+                onClick={() => setLayout(k)}
+              >
+                <span className="row" style={{ gap: 6 }}>
+                  <Icon name={ic} style={{ width: 14, height: 14 }} />
+                  {lbl}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {propsLoading && (
-        <div className="empty card card-pad" style={{ padding: '50px 30px' }}>
-          <span className="faint">Loading {cycle.total_proposals} proposals…</span>
+        <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+          <span className="faint">
+            Loading {cycle.total_proposals} proposals…
+          </span>
         </div>
       )}
 
-      {!propsLoading && layout === 'kanban' && (
+      {!propsLoading && layout === "kanban" && (
         <Kanban
           proposals={view}
           cycleId={cycleId}
@@ -463,10 +531,16 @@ export default function RotationBoardPage() {
           onBringInWaitlist={() => setWaitlistOpen(true)}
         />
       )}
-      {!propsLoading && layout === 'table' && (
-        <TableView proposals={view} cycleId={cycleId} backHref={backHref} onOpen={(p) => setOpenId(p.id)} area={area} />
+      {!propsLoading && layout === "table" && (
+        <TableView
+          proposals={view}
+          cycleId={cycleId}
+          backHref={backHref}
+          onOpen={(p) => setOpenId(p.id)}
+          area={area}
+        />
       )}
-      {!propsLoading && layout === 'split' && (
+      {!propsLoading && layout === "split" && (
         <SplitView
           proposals={view}
           cycleId={cycleId}
@@ -478,14 +552,26 @@ export default function RotationBoardPage() {
 
       {/* feedback dialog (replaces the prototype's drawer) */}
       <Dialog open={!!openId} onOpenChange={(v) => !v && setOpenId(null)}>
-        <DialogContent showCloseButton={false} className="p-0 sm:max-w-[560px] overflow-hidden gap-0">
+        <DialogContent
+          showCloseButton={false}
+          className="p-0 sm:max-w-[560px] overflow-hidden gap-0"
+        >
           {openProposal && (
-            <FeedbackPanel p={openProposal} cycleId={cycleId} onClose={() => setOpenId(null)} />
+            <FeedbackPanel
+              p={openProposal}
+              cycleId={cycleId}
+              onClose={() => setOpenId(null)}
+            />
           )}
         </DialogContent>
       </Dialog>
 
-      <GenerateModal open={genOpen} onOpenChange={setGenOpen} cycleId={cycleId} areas={formAreas} />
+      <GenerateModal
+        open={genOpen}
+        onOpenChange={setGenOpen}
+        cycleId={cycleId}
+        areas={formAreas}
+      />
       <FinalRotationsModal
         open={finalRotationsOpen}
         onOpenChange={setFinalRotationsOpen}
@@ -500,10 +586,14 @@ export default function RotationBoardPage() {
         centreId={cycle.centre_id}
       />
     </div>
-  )
+  );
 }
 
 function fmtDate(d: string | null): string {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }

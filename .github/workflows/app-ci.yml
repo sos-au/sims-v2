@@ -39,24 +39,14 @@ jobs:
       - name: Verify disposable test database
         run: uv run --locked --env-file .env.test python -m app.cli verify-test-database
 
-      - name: Lint backend fixture/runtime changes
-        run: >
-          uv run --locked ruff check
-          app/main.py
-          app/cli.py
-          app/fixtures.py
-          app/models/dev_fixture.py
-          app/tests/test_fixtures.py
-          app/alembic/versions/0031_dev_fixture_marker.py
+      - name: Lint backend
+        run: uv run --locked ruff check .
 
-      - name: Typecheck backend fixture/runtime changes
-        run: >
-          uv run --locked mypy
-          app/main.py
-          app/cli.py
-          app/fixtures.py
-          app/models/dev_fixture.py
-          app/tests/test_fixtures.py
+      - name: Check backend formatting
+        run: uv run --locked ruff format --check .
+
+      - name: Typecheck backend
+        run: uv run --locked mypy app
 
       - name: Test backend
         run: uv run --locked --env-file .env.test pytest
@@ -131,8 +121,8 @@ jobs:
           npm audit --audit-level=high --json
           npm audit --omit=dev --audit-level=high --json
 
-      - name: Lint frontend fixture test
-        run: npx eslint src/lib/utils.test.ts
+      - name: Lint frontend
+        run: npm run lint
 
       - name: Typecheck frontend
         run: npm run typecheck
@@ -140,8 +130,8 @@ jobs:
       - name: Test frontend
         run: npm test
 
-      - name: Check frontend fixture test formatting
-        run: npx prettier --check src/lib/utils.test.ts
+      - name: Check frontend formatting
+        run: npm run format
 
       - name: Build frontend
         run: npm run build

@@ -12,7 +12,7 @@ POST /rotation/cycles/{cycle_id}/finalise-all          — bulk-finalise every D
 GET  /rotation/cycles/{cycle_id}/final-rotations       — download final-rotations xlsx
 GET  /rotation/cycles/{cycle_id}/final-rotations/zip   — combined + all areas, zipped as one file
 POST /rotation/proposals/{proposal_id}/feedback        — upsert lead feedback
-POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle (all proposals must be CONFIRMED)
+POST /rotation/cycles/{cycle_id}/confirm               — confirm cycle
 """
 
 from __future__ import annotations
@@ -148,9 +148,7 @@ def _proposal_centre_id(db, proposal: RotationProposal) -> str | None:
     response_model=list[CategoryOption],
     dependencies=[Depends(require_permission("rotation.read"))],
 )
-def list_categories(
-    *, db: SessionDep, current_user: CurrentUser
-) -> list[CategoryOption]:
+def list_categories(*, db: SessionDep, current_user: CurrentUser) -> list[CategoryOption]:
     """Depth-0 seva areas for centre rotation (Property / Satsang / National / …).
 
     Scoped to the regular ``REGS.*`` taxonomy — the ``MASTR.*`` duplicates belong
@@ -185,6 +183,7 @@ def create_cycle(
 
     # Auto-generate name
     from app.models.centre import Centre
+
     centre = db.get(Centre, body.centre_id)
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
@@ -362,7 +361,12 @@ def list_proposals(
     dependencies=[Depends(require_permission("rotation.write"))],
 )
 def add_proposal(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, cycle_id: str, body: RotationProposalCreate
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    cycle_id: str,
+    body: RotationProposalCreate,
 ) -> RotationProposalRead:
     """Manually add a single proposal to a cycle."""
     cycle = get_cycle_or_404(db, cycle_id)
@@ -534,7 +538,9 @@ def delete_proposal(
     if not proposal.from_waitlist:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only from-waitlist proposals can be removed this way — use Discontinue instead.",
+            detail=(
+                "Only from-waitlist proposals can be removed this way — use Discontinue instead."
+            ),
         )
     db.execute(
         text("DELETE FROM rotation_lead_feedback WHERE rotation_proposal_id = :pid"),
@@ -625,7 +631,8 @@ def finalise_all_proposals(
     db.commit()
 
     return FinaliseAllResponse(
-        finalised=len(drafts), message=f"Finalised {len(drafts)} proposal(s).",
+        finalised=len(drafts),
+        message=f"Finalised {len(drafts)} proposal(s).",
     )
 
 
@@ -697,7 +704,9 @@ def download_feedback_form(
 
     area_name = cycle.name
     if seva_area_id:
-        a = db.execute(text("SELECT name FROM seva_area WHERE id = :id"), {"id": seva_area_id}).first()
+        a = db.execute(
+            text("SELECT name FROM seva_area WHERE id = :id"), {"id": seva_area_id}
+        ).first()
         if a:
             area_name = a[0]
 
@@ -885,7 +894,9 @@ def upload_feedback(
                 ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())
             )
         if prop is None:
-            label = " ".join(p for p in (row.get("first"), row.get("last")) if p) or (row.get("sid") or "?")
+            label = " ".join(p for p in (row.get("first"), row.get("last")) if p) or (
+                row.get("sid") or "?"
+            )
             unmatched_names.append(label)
             continue
 
@@ -1034,7 +1045,10 @@ def confirm_cycle(
     if draft_count > 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"{draft_count} proposal(s) are still DRAFT. Finalise all proposals before confirming the cycle.",
+            detail=(
+                f"{draft_count} proposal(s) are still DRAFT. "
+                "Finalise all proposals before confirming the cycle."
+            ),
         )
 
     cycle.status = CycleStatus.CONFIRMED

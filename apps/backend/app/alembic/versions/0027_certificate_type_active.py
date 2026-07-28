@@ -26,9 +26,7 @@ def upgrade() -> None:
     if bind.dialect.name == "sqlite":
         op.create_index("uq_certificate_type_name", "certificate_type", ["name"], unique=True)
     else:
-        op.create_unique_constraint(
-            "uq_certificate_type_name", "certificate_type", ["name"]
-        )
+        op.create_unique_constraint("uq_certificate_type_name", "certificate_type", ["name"])
 
 
 def downgrade() -> None:
@@ -36,7 +34,5 @@ def downgrade() -> None:
     if bind.dialect.name == "sqlite":
         op.drop_index("uq_certificate_type_name", table_name="certificate_type")
     else:
-        op.drop_constraint(
-            "uq_certificate_type_name", "certificate_type", type_="unique"
-        )
+        op.drop_constraint("uq_certificate_type_name", "certificate_type", type_="unique")
     op.drop_column("certificate_type", "is_active")
