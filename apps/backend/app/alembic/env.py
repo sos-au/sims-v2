@@ -27,6 +27,7 @@ from app.core.sqlite import (  # noqa: E402
 # noqa: F401 — imported for side-effects (SQLModel.metadata registration)
 from app.models.audit_log import AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
+from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.file import File  # noqa: F401
 from app.models.member import Member, MemberAddress  # noqa: F401
 from app.models.rotation import RotationCycle, RotationLeadFeedback, RotationProposal  # noqa: F401
@@ -55,7 +56,7 @@ if config.config_file_name is not None:
 target_metadata = SQLModel.metadata
 
 # Override sqlalchemy.url from environment if set
-db_url = os.getenv("DB_URL")
+db_url = os.getenv("DB_URL") or os.getenv("DATABASE_URL")
 if db_url:
     config.set_main_option("sqlalchemy.url", db_url)
 

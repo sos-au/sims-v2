@@ -5,11 +5,21 @@ Mounts:
   /health  — unauthenticated health check
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
 from app.core.config import settings
+from app.fixtures import assert_no_demo_dataset_in_production
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    assert_no_demo_dataset_in_production()
+    yield
 
 app = FastAPI(
     title="SIMS — Seva Information Management System",
@@ -17,6 +27,7 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 # ---------------------------------------------------------------------------

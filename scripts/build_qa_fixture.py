@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Build a deterministic QA SQLite fixture archive and manifest."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sqlite3
+import zipfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+MAX_COMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_EXPANDED_BYTES = 500 * 1024 * 1024
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE_ROOT = ROOT / "apps" / "backend" / "fixtures"
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def iso_utc(value: datetime) -> str:
+    return value.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def fixture_hashes() -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    for path in sorted(FIXTURE_ROOT.rglob("*")):
+        if path.is_file():
+            hashes[str(path.relative_to(ROOT))] = sha256_file(path)
+    return hashes
+
+
+def migration_head() -> str:
+    versions = ROOT / "apps" / "backend" / "app" / "alembic" / "versions"
+    revisions: dict[str, str | None] = {}
+    for path in versions.glob("*.py"):
+        revision = None
+        down_revision = None
+        for line in path.read_text().splitlines():
+            stripped = line.strip()
+            if stripped.startswith("revision = "):
+                revision = stripped.split("=", 1)[1].strip().strip('"')
+            elif stripped.startswith("down_revision = "):
+                value = stripped.split("=", 1)[1].strip()
+                down_revision = None if value == "None" else value.strip('"')
+        if revision:
+            revisions[revision] = down_revision
+    parents = {parent for parent in revisions.values() if parent}
+    heads = sorted(set(revisions) - parents)
+    return ",".join(heads)
+
+
+def prepare_database(path: Path) -> dict[str, int]:
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        if integrity is None or integrity[0] != "ok":
+            raise RuntimeError(f"SQLite integrity check failed: {integrity}")
+        counts: dict[str, int] = {}
+        for table in ("centre", "user", "user_centre_role", "dev_fixture_marker"):
+            row = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()
+            counts[table] = int(row[0])
+        return counts
+
+
+def build_manifest(database: Path, tested_sha: str) -> dict:
+    row_counts = prepare_database(database)
+    return {
+        "schema_version": 1,
+        "generated_at": iso_utc(datetime.now(UTC)),
+        "tested_sha": tested_sha,
+        "migration_head": migration_head(),
+        "seed_version": "2026.07.28",
+        "database": {
+            "path": "sims-qa.sqlite3",
+            "sha256": sha256_file(database),
+            "bytes": database.stat().st_size,
+        },
+        "row_counts": row_counts,
+        "fixture_files": fixture_hashes(),
+    }
+
+
+def write_archive(database: Path, manifest_path: Path, output: Path) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.write(database, "sims-qa.sqlite3")
+        archive.write(manifest_path, "build-manifest.json")
+    expanded = database.stat().st_size + manifest_path.stat().st_size
+    if output.stat().st_size > MAX_COMPRESSED_BYTES:
+        raise RuntimeError("fixture archive exceeds 100 MiB compressed cap")
+    if expanded > MAX_EXPANDED_BYTES:
+        raise RuntimeError("fixture archive exceeds 500 MiB expanded cap")
+
+
+def write_envelope(args: argparse.Namespace, archive: Path, manifest_path: Path) -> None:
+    if args.publication_envelope is None:
+        return
+    created_at = datetime.now(UTC).replace(microsecond=0)
+    expires_at = created_at + timedelta(days=7)
+    envelope = {
+        "schema_version": 1,
+        "trust_class": args.trust_class,
+        "event_name": args.event_name,
+        "ref": args.ref,
+        "repository": args.repository,
+        "workflow": args.workflow,
+        "producer": args.producer,
+        "tested_sha": args.tested_sha,
+        "artifact_name": args.artifact_name,
+        "archive_sha256": sha256_file(archive),
+        "inner_manifest_sha256": sha256_file(manifest_path),
+        "created_at": iso_utc(created_at),
+        "expires_at": iso_utc(expires_at),
+    }
+    args.publication_envelope.parent.mkdir(parents=True, exist_ok=True)
+    args.publication_envelope.write_text(json.dumps(envelope, indent=2, sort_keys=True) + "\n")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--database", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--publication-envelope", type=Path)
+    parser.add_argument("--tested-sha", default=os.getenv("GITHUB_SHA", "local"))
+    parser.add_argument("--trust-class", default="UNTRUSTED-UNMERGED")
+    parser.add_argument("--event-name", default=os.getenv("GITHUB_EVENT_NAME", "local"))
+    parser.add_argument("--ref", default=os.getenv("GITHUB_REF", "local"))
+    parser.add_argument("--repository", default=os.getenv("GITHUB_REPOSITORY", "local"))
+    parser.add_argument("--workflow", default=os.getenv("GITHUB_WORKFLOW", "local"))
+    parser.add_argument("--producer", default="github-actions")
+    parser.add_argument("--artifact-name", required=True)
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    database = args.database.resolve()
+    if not database.is_file():
+        raise RuntimeError(f"database not found: {database}")
+    manifest = build_manifest(database, args.tested_sha)
+    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+    args.manifest.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    write_archive(database, args.manifest, args.output)
+    write_envelope(args, args.output, args.manifest)
+    print(f"PASS: built QA fixture archive {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
