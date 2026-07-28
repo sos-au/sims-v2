@@ -29,6 +29,9 @@ Build deterministic synthetic/reference dev data + short-lived QA SQLite artefac
 - Package 1 uses authored synthetic/reference JSON only; optional source extraction not run.
 - App CI builds, verifies and uploads seven-day QA SQLite artefacts as `UNTRUSTED-UNMERGED`.
   Trusted publication needs protected-ref/SHA controls and stays in Plan 14.
+- Rich operational demo rows were not part of the completed foundation slice. Plan
+  17 owns release-blocking synthetic members, families, sevadars, assignments,
+  waitlist and rotation fixtures.
 
 ## Decision Log
 
@@ -126,3 +129,5 @@ envelope, workflow/verifier results, access/expiry evidence, quarantine destruct
 - Local rerun passed empty DB reset, Alembic upgrade, reference seed, demo seed, archive build and verifier with `UNTRUSTED-UNMERGED` envelope.
 - CI uploads untrusted `sims-qa-sqlite-<sha>` with `retention-days: 7`; Plan 14 owns trusted main/RC/release fixture publication and release signing.
 - Optional source extraction not run; no source DB, people, credentials, attendance, uploads or operational records entered the fixture.
+- Follow-up: Plan 17 must add reviewed operational synthetic rows before release;
+  generated SQLite remains rebuildable output, not a copied source file.

@@ -19,7 +19,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 | [`12-audit-history`](12-audit-history.md) | Security | [018](../decisions/018-audit-writer-and-database-enforcement.md) | [10](../exec-plans/active/10-audit-evidence-foundation.md) writer/journal; [04](../exec-plans/active/04-operational-parity.md) domain events/UI; [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) integrity |
 | [`13-local-deployment-offline`](13-local-deployment-offline.md) | Reliability | [002](../decisions/002-database-and-local-deployment.md), [014](../decisions/014-local-offline-and-sso-boundaries.md), [015](../decisions/015-lan-https-and-card-url-compatibility.md), [023](../decisions/023-stable-dependency-baseline-and-upgrade-governance.md) | [09](../exec-plans/active/09-attendance-provenance-and-lan-https.md) |
 | [`14-notifications-alerts`](14-notifications-alerts.md) | Deferred | [003](../decisions/003-v1-parity-and-v2-enhancements.md) | None until post-parity approval |
-| [`15-development-fixtures-and-reference-data`](15-development-fixtures-and-reference-data.md) | Foundation | [002](../decisions/002-database-and-local-deployment.md), [004](../decisions/004-development-fixture-data.md) | [05](../exec-plans/completed/05-development-fixtures.md) |
+| [`15-development-fixtures-and-reference-data`](15-development-fixtures-and-reference-data.md) | Foundation | [002](../decisions/002-database-and-local-deployment.md), [004](../decisions/004-development-fixture-data.md) | [05](../exec-plans/completed/05-development-fixtures.md) foundation; [17](../exec-plans/active/17-operational-demo-fixtures.md) operational release fixture |
 | [`16-user-facing-identifiers`](16-user-facing-identifiers.md) | Foundation | [005](../decisions/005-user-facing-identifiers.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [020](../decisions/020-legacy-identifiers-and-compact-file-locators.md) | [15](../exec-plans/active/15-identifiers-and-qr.md) schema/resolver; [07](../exec-plans/active/07-profile-quality-centre-operations.md) operations/UI; [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) integrity/reconciliation; blocked pending Decision 005 ratification, Decisions 017/020 acceptance and Product display/search approval |
 | [`17-qr-compatibility-security`](17-qr-compatibility-security.md) | Parity/security | [006](../decisions/006-qr-token-compatibility.md), [015](../decisions/015-lan-https-and-card-url-compatibility.md), [020](../decisions/020-legacy-identifiers-and-compact-file-locators.md) | [15](../exec-plans/active/15-identifiers-and-qr.md) credential/resolver; [04](../exec-plans/active/04-operational-parity.md) check-in UI; [09](../exec-plans/active/09-attendance-provenance-and-lan-https.md) LAN/provenance; [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) integrity |
 | [`18-photo-capture`](18-photo-capture.md) | Enhancement | [010](../decisions/010-photo-capture-and-normalisation.md), [011](../decisions/011-media-storage-and-headshot-contract.md) | [08](../exec-plans/active/08-media-documents-reporting-runtime.md) |
@@ -33,7 +33,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 |---|---|---|
 | 00 | Toolchain, test isolation, quality/docs gates | 11 path authority |
 | 01 | Principal/account/credential/session schema, then auth runtime foundation | 00/11 baseline; runtime consumes 12 Package 1 site placement + 10 writer; hands privileged assurance to 16 |
-| 05 | Fixture seeds, QA fixture workflow/publisher/verifier | 00/11 baseline; hands verified fixture inputs to 14 |
+| 05 | Fixture seeds, QA fixture workflow/publisher/verifier foundation | 00/11 baseline; hands minimal verified fixture inputs to 17/14 |
 | 07 | Profile fields/workflows, centre/check-in operations, attendance-intake schema/UX | 01 auth, 12 Package 1 site placement, 15 alias relationship/resolver contract, 10 audit |
 | 08 | Media/document/card/generated-artefact domain schema and delivery | 01 auth, 15 aliases/QR, 10 audit |
 | 10 | Audit writer/journal/read contract | 01 Package 1 principal keys + 12 Package 1 site-placement keys |
@@ -42,6 +42,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 | 14 | Desktop build/sign/release workflows and stable promotion | 00/05/11/12 handoffs |
 | 15 | Alias relationship symbols, human-reference/external-alias and QR-credential schema/resolvers | 00 Python 3.14/UUIDv7, 01 principal, 12 Package 1 site placement, 10 writer; no profile-field ownership |
 | 16 | Identity MFA, durable abuse throttling, username namespace policy, admin recovery, privileged assurance and auth browser QA | 01 local auth foundation, 10 audit, 12 site-placement integrity |
+| 17 | Operational synthetic demo fixture rows and release-gate QA seed coverage | 05 fixture framework, 03 waitlist/rotation scope, 07 profile/sevadar scope, 14 release fixture publication contract |
 | 06 | Repository preflight/dry-run only | 00 Package 1 validator handoff |
 | 11 | Immutable candidate promotion/provider authority/archive only | 06 signed handoff |
 
