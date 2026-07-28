@@ -16,7 +16,7 @@ export default function SignUpPage() {
         </h2>
         <p className="mt-3 text-sm leading-6 text-slate-600">
           Ask your SIMS administrator to create an account for you. If you
-          already have one, sign in with your email and password.
+          already have one, sign in with your username and password.
         </p>
         <Link
           className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/80"

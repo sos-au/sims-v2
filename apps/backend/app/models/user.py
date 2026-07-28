@@ -17,7 +17,10 @@ from app.models.base import AuditBase
 class User(AuditBase, table=True):
     __tablename__ = "user"
 
-    email: str = Field(max_length=255, unique=True, nullable=False, index=True)
+    username: str = Field(max_length=255, unique=True, nullable=False, index=True)
+    email: Optional[str] = Field(
+        default=None, max_length=255, unique=True, nullable=True, index=True
+    )
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=100)
     is_active: bool = Field(default=True, nullable=False)
@@ -45,7 +48,7 @@ class IdentityAccount(AuditBase, table=True):
     provider: str = Field(max_length=32, nullable=False, index=True)
     issuer: str = Field(max_length=255, nullable=False)
     subject: str = Field(max_length=255, nullable=False)
-    email: str = Field(max_length=255, nullable=False, index=True)
+    email: Optional[str] = Field(default=None, max_length=255, nullable=True, index=True)
     verified_at: Optional[datetime] = Field(default=None, nullable=True)
 
 
@@ -160,7 +163,8 @@ class UserCentreRole(AuditBase, table=True):
 
 class UserRead(SQLModel):
     id: str
-    email: str
+    username: str
+    email: Optional[str]
     first_name: Optional[str]
     last_name: Optional[str]
     is_active: bool

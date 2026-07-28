@@ -31,7 +31,7 @@ GROUP_ENDPOINTS = [
 
 
 def _make_user(session: Session, email: str = "u@sims.org.au") -> User:
-    user = User(email=email)
+    user = User(username=email.split("@", 1)[0], email=email)
     session.add(user)
     session.commit()
     session.refresh(user)

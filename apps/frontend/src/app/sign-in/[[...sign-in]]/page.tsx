@@ -20,7 +20,7 @@ function redirectTarget(): string {
 
 export default function SignInPage() {
   const router = useRouter();
-  const [email, setEmail] = React.useState("");
+  const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, setIsPending] = React.useState(false);
@@ -31,7 +31,7 @@ export default function SignInPage() {
     setIsPending(true);
     try {
       const { data } = await api.post<LoginResponse>("/api/v1/auth/login", {
-        email,
+        username,
         password,
       });
       applyAuthenticatedSession(data.csrf_token);
@@ -46,7 +46,7 @@ export default function SignInPage() {
       ) {
         setError("Too many attempts. Try again later.");
       } else {
-        setError("Invalid email or password.");
+        setError("Invalid username or password.");
       }
     } finally {
       setIsPending(false);
@@ -67,18 +67,18 @@ export default function SignInPage() {
           <div className="space-y-1.5">
             <label
               className="text-sm font-medium text-slate-700"
-              htmlFor="email"
+              htmlFor="username"
             >
-              Email
+              Username
             </label>
             <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
+              id="username"
+              name="username"
+              type="text"
+              autoComplete="username"
               required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
             />
           </div>
           <div className="space-y-1.5">

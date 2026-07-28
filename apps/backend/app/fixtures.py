@@ -73,7 +73,8 @@ def seed_demo_data(session: Session) -> dict[str, int]:
     for row in payload["users"]:
         user_id = fixture_id("user", row["key"])
         user = session.get(User, user_id) or User(id=user_id)
-        user.email = row["email"]
+        user.username = row["username"]
+        user.email = row.get("email")
         user.first_name = row["first_name"]
         user.last_name = row["last_name"]
         user.is_active = True

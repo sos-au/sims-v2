@@ -176,10 +176,9 @@ def grant_national_admin(db: Session, user: User) -> bool:
 
 
 def maybe_bootstrap_admin(db: Session, user: User) -> bool:
-    """Auto-grant NATIONAL_ADMIN when *user*'s email is in BOOTSTRAP_ADMIN_EMAILS
-    and they have no roles yet. Returns True iff a grant was made."""
-    emails = settings.bootstrap_admin_emails_list
-    if not emails or not user.email or user.email.lower() not in emails:
+    """Auto-grant NATIONAL_ADMIN for configured bootstrap usernames."""
+    usernames = settings.bootstrap_admin_usernames_list
+    if not usernames or user.username.lower() not in usernames:
         return False
     return grant_national_admin(db, user)
 

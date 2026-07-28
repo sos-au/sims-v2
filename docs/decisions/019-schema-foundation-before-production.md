@@ -19,8 +19,8 @@ cross-cutting contracts are not yet safe to freeze.
 
 ## Required Before Production
 
-- Replace Clerk-shaped `User.clerk_user_id` with provider-neutral identity-account
-  records and local credentials/sessions.
+- Replace vendor-shaped external subject columns with provider-neutral
+  identity-account records and local credentials/sessions.
 - Add effective site placement and external-ID alias tables.
 - Move all instants to timezone-aware UTC and make `updated_at` update reliably.
 - Add UUIDv7/internal ID migration plan plus immutable human/legacy references.

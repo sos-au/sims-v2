@@ -56,6 +56,8 @@ def _legacy_user_table():
 
 
 def _backfill_legacy_identity_accounts() -> None:
+    if not _has_column("user", "clerk_user_id"):
+        return
     user_table = _legacy_user_table()
     rows = (
         op.get_bind()
@@ -131,7 +133,7 @@ def upgrade() -> None:
         sa.Column("provider", sa.String(length=32), nullable=False),
         sa.Column("issuer", sa.String(length=255), nullable=False),
         sa.Column("subject", sa.String(length=255), nullable=False),
-        sa.Column("email", sa.String(length=255), nullable=False),
+        sa.Column("email", sa.String(length=255), nullable=True),
         sa.Column("verified_at", sa.DateTime(), nullable=True),
         sa.ForeignKeyConstraint(["user_id"], ["user.id"]),
         sa.UniqueConstraint("provider", "issuer", "subject", name="uq_identity_account_subject"),
@@ -183,10 +185,11 @@ def upgrade() -> None:
     op.create_index("ix_auth_session_revoked_at", "auth_session", ["revoked_at"])
 
     _backfill_legacy_identity_accounts()
-    with op.batch_alter_table("user") as batch_op:
-        batch_op.drop_index("ix_user_clerk_user_id")
-        batch_op.drop_constraint("uq_user_clerk_user_id", type_="unique")
-        batch_op.drop_column("clerk_user_id")
+    if _has_column("user", "clerk_user_id"):
+        with op.batch_alter_table("user") as batch_op:
+            batch_op.drop_index("ix_user_clerk_user_id")
+            batch_op.drop_constraint("uq_user_clerk_user_id", type_="unique")
+            batch_op.drop_column("clerk_user_id")
 
 
 def downgrade() -> None:

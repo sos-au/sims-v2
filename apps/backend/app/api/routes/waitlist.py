@@ -177,18 +177,18 @@ def _allocation_lookup(db, entry_ids: list[str]) -> dict[str, WaitlistAllocation
 
 
 def _user_name(db, user_id: Optional[str]) -> Optional[str]:
-    """Resolve a user id to a display name (first+last, falling back to email)."""
+    """Resolve a user id to a display name."""
     if not user_id:
         return None
     row = db.execute(
-        text("SELECT first_name, last_name, email FROM user WHERE id = :uid"),
+        text("SELECT first_name, last_name, username FROM user WHERE id = :uid"),
         {"uid": user_id},
     ).first()
     if row is None:
         return None
-    first, last, email = row
+    first, last, username = row
     name = " ".join(p for p in (first, last) if p).strip()
-    return name or email
+    return name or username
 
 
 def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
@@ -443,7 +443,7 @@ def list_waitlist(
         if caller_ids:
             cph = ",".join(f"'{cid}'" for cid in caller_ids)
             urows = db.execute(
-                text(f"SELECT id, first_name, last_name, email FROM user WHERE id IN ({cph})")
+                text(f"SELECT id, first_name, last_name, username FROM user WHERE id IN ({cph})")
             ).all()
             for urow in urows:
                 name = " ".join(p for p in (urow[1], urow[2]) if p).strip() or urow[3]
