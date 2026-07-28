@@ -40,7 +40,18 @@ select = ["E", "F", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["app/tests"]
-addopts = "-q"
+addopts = "-q --strict-config --strict-markers"
+markers = [
+    "unit: isolated service/helper tests; in-memory SQLite allowed only for this boundary",
+    "integration: route/service/database tests using migrated disposable SQLite",
+    "contract: deterministic API/schema contract checks",
+    "browser: browser/e2e checks through the running application",
+    "runtime: migration/runtime profile checks outside normal API integration",
+    "authorisation_unit: permission-gate tests using explicit current-user overrides",
+    "regression: permanent coverage for a fixed defect or retained v1 outcome",
+    "security: security-sensitive behaviour or negative matrix coverage",
+    "migration: migration/reconciliation intent within a boundary marker",
+]
 
 [tool.mypy]
 python_version = "3.14"

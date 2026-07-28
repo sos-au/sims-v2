@@ -14,6 +14,8 @@ from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
+pytestmark = pytest.mark.unit
+
 
 def test_reference_seed_is_idempotent(session: Session):
     first = seed_reference_data(session)

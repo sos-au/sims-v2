@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
@@ -12,6 +13,17 @@ from app.services.local_auth import ensure_local_credential
 
 API = "/api/v1"
 PASSWORD = "ValidPass123!"
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def session(migrated_session):
+    return migrated_session
+
+
+@pytest.fixture
+def client(migrated_client):
+    return migrated_client
 
 
 def _make_user(
