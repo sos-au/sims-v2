@@ -1,19 +1,19 @@
-FROM python:3.11-slim
+FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
+FROM python:3.14.6-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6
 
 WORKDIR /app
 
-# Install Poetry
-RUN pip install --no-cache-dir poetry==1.8.3
+COPY --from=uv /uv /uvx /bin/
 
-# Copy dependency files first for layer caching
-COPY pyproject.toml poetry.lock* ./
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/usr/local
 
-# Install runtime deps only (no dev)
-RUN poetry config virtualenvs.create false \
-    && poetry install --only main --no-root --no-interaction --no-ansi
+COPY .python-version pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 
-# Copy application source
 COPY . .
+RUN uv sync --locked --no-dev
 
 EXPOSE 8000
 

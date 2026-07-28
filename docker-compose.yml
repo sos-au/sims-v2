@@ -17,7 +17,7 @@ services:
       - sqlite_data:/app/.local
     command: >
       sh -c "set -e;
-      alembic upgrade head;
+      uv run --locked alembic upgrade head;
       exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     healthcheck:
       test:
