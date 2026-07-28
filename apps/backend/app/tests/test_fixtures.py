@@ -32,11 +32,7 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
     first = seed_demo_data(session)
     second = seed_demo_data(session)
 
-    users = [
-        user
-        for user in session.exec(select(User)).all()
-        if user.email.startswith("demo.") and user.email.endswith("@example.invalid")
-    ]
+    users = [user for user in session.exec(select(User)).all() if user.username.startswith("demo.")]
     user_ids = {user.id for user in users}
     assignments = [
         assignment
@@ -51,7 +47,7 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
     assert len(users) == 2
     assert len(assignments) == 2
     assert marker.seed_version == fixtures.FIXTURE_SEED_VERSION
-    assert all(user.email.endswith(".invalid") for user in users)
+    assert all(user.email and user.email.endswith(".invalid") for user in users)
 
     roles = set()
     for assignment in assignments:

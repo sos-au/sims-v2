@@ -9,7 +9,7 @@ services:
     environment:
       ALLOWED_ORIGINS: http://localhost:3000
       APP_ENV: development
-      DB_URL: sqlite:////app/.local/sims.db
+      DB_URL: sqlite:////app/.local/sims-dev.db
       SECRET_KEY: local-development-only
     volumes:
       - ./apps/backend:/app
@@ -17,6 +17,7 @@ services:
     command: >
       sh -c "set -e;
       uv run --locked alembic upgrade head;
+      case \"$$DB_URL\" in sqlite:*) uv run --locked python -m app.cli seed demo ;; esac;
       exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     healthcheck:
       test:

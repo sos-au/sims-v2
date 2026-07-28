@@ -15,8 +15,8 @@ Authority: `decisions/001-local-provider-neutral-identity.md`,
 
 ## Implementation Status
 
-- Built in local-auth foundation: provider-neutral identity/session tables, local password login, HttpOnly server-side sessions, CSRF tokens for unsafe cookie requests, rate-limited generic login responses, logout/logout-all/password-change, DB-backed `/users/me`, admin-mediated local user provisioning, migrated-user password provisioning CLI, pending-principal zero-permission behaviour and provider-free frontend build.
-- Verified locally: real-cookie backend tests no longer rely on global current-user overrides; frontend no longer mounts provider auth; `@clerk/nextjs` and JWT verification dependency removed.
+- Built in local-auth foundation: provider-neutral identity/session tables, username/password login, HttpOnly server-side sessions, CSRF tokens for unsafe cookie requests, rate-limited generic login responses, logout/logout-all/password-change, DB-backed `/users/me`, admin-mediated local user provisioning, migrated-user password provisioning CLI, pending-principal zero-permission behaviour and provider-free frontend build.
+- Verified locally: real-cookie backend tests no longer rely on global current-user overrides; frontend no longer mounts provider auth; external auth SDK and JWT verification dependency removed.
 - Remaining before production-grade close: reset-confirm and invitation acceptance token flows, DB/cache-backed abuse throttling, TOTP/MFA, privileged-role reauthorisation, trusted-origin enforcement, full security-event audit coverage, browser QA and CI evidence.
 
 ## Outcome
@@ -151,7 +151,7 @@ Reconcile existing users by reviewed canonical identity mapping, report email co
   `uv run --locked mypy app`; zero failures/warnings/unexpected skips.
 - `apps/frontend`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`,
   `npm run build`; local-auth route guard tested.
-- Monorepo root: `rg -n "Clerk|clerk_|CLERK_" apps scripts .github docs`; only
+- Monorepo root: provider-coupling search over apps, scripts, CI and docs; only
   approved migration/archive evidence may remain.
 - Runtime: local profile with bypass disabled. Hosted adapter contract separately.
 - Independent QA: login, expiry, revoke-all, pending role, denied cross-centre.

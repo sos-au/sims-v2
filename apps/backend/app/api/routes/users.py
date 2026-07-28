@@ -41,7 +41,8 @@ class UserRef(SQLModel):
 
 class MeResponse(SQLModel):
     id: str
-    email: str
+    username: str
+    email: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     is_active: bool
@@ -73,15 +74,17 @@ class RoleAssignmentCreate(SQLModel):
 
 
 class UserCreate(SQLModel):
-    email: str
+    username: str
     password: str
+    email: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
 
 
 class UserCreateResponse(SQLModel):
     id: str
-    email: str
+    username: str
+    email: str | None = None
     default_role: str | None = None
     default_role_scope: str | None = None
 
@@ -98,8 +101,9 @@ def create_user(
     try:
         user = local_auth.create_local_identity(
             db,
-            email=body.email,
+            username=body.username,
             password=body.password,
+            email=body.email,
             first_name=body.first_name,
             last_name=body.last_name,
         )
@@ -122,6 +126,7 @@ def create_user(
         assigned_default_role = default_role
     return UserCreateResponse(
         id=user.id,
+        username=user.username,
         email=user.email,
         default_role=assigned_default_role.name if assigned_default_role else None,
         default_role_scope="none (centre_id=NULL)" if assigned_default_role else None,
@@ -138,6 +143,7 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
     """The current user with their roles, effective permissions and centre scope."""
     return MeResponse(
         id=current_user.id,
+        username=current_user.username,
         email=current_user.email,
         first_name=current_user.first_name,
         last_name=current_user.last_name,
@@ -164,7 +170,7 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
 def list_users(*, db: SessionDep, current_user: CurrentUser) -> list[UserRef]:
     """Active users as {id, name} — for caller / assignee pickers.
 
-    name = first+last, falling back to email when no name is recorded.
+    name = first+last, falling back to username when no name is recorded.
     """
     users = db.exec(
         select(User).where(User.is_active == True)  # noqa: E712
@@ -172,7 +178,7 @@ def list_users(*, db: SessionDep, current_user: CurrentUser) -> list[UserRef]:
     refs: list[UserRef] = []
     for u in users:
         name = " ".join(p for p in (u.first_name, u.last_name) if p).strip()
-        refs.append(UserRef(id=u.id, name=name or u.email))
+        refs.append(UserRef(id=u.id, name=name or u.username))
     refs.sort(key=lambda r: r.name.lower())
     return refs
 

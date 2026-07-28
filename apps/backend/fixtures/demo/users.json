@@ -4,6 +4,7 @@
   "users": [
     {
       "key": "demo-national-admin",
+      "username": "demo.admin",
       "email": "demo.admin@example.invalid",
       "password": "DemoAdmin123!",
       "first_name": "Demo",
@@ -12,6 +13,7 @@
     },
     {
       "key": "demo-centre-coordinator",
+      "username": "demo.coordinator",
       "email": "demo.coordinator@example.invalid",
       "password": "DemoCoord123!",
       "first_name": "Demo",

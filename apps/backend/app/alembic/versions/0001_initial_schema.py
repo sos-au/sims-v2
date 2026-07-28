@@ -57,20 +57,21 @@ def upgrade() -> None:
     op.create_table(
         "user",
         sa.Column("id", CHAR36, primary_key=True),
-        sa.Column("clerk_user_id", VARCHAR64, nullable=False),
-        sa.Column("email", VARCHAR255, nullable=False),
+        sa.Column("username", VARCHAR255, nullable=False),
+        sa.Column("email", VARCHAR255, nullable=True),
         sa.Column("first_name", VARCHAR100, nullable=True),
         sa.Column("last_name", VARCHAR100, nullable=True),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("last_login_at", sa.DateTime(), nullable=True),
+        sa.Column("security_version", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("created_by", CHAR36, nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_by", CHAR36, nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.UniqueConstraint("clerk_user_id", name="uq_user_clerk_user_id"),
+        sa.UniqueConstraint("username", name="uq_user_username"),
         sa.UniqueConstraint("email", name="uq_user_email"),
     )
-    op.create_index("ix_user_clerk_user_id", "user", ["clerk_user_id"])
+    op.create_index("ix_user_username", "user", ["username"])
     op.create_index("ix_user_email", "user", ["email"])
 
     # ------------------------------------------------------------------

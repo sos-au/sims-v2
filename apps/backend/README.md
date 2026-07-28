@@ -42,12 +42,16 @@ decides. Pick per deployment:
 ## Quick Start (Docker)
 
 Default stack runs SQLite (DB file in the `sqlite_data` volume at
-`/app/.local/sims.db`); the app container mounts the source and hot-reloads.
+`/app/.local/sims-dev.db`); the app container mounts the source and hot-reloads.
 
 ```bash
-cp .env.example .env          # then fill in the values (see Configuration)
-docker compose up --build      # runs migrations, then starts API on :8000
+# from the repository root
+docker compose up --build      # runs migrations, seeds demo data, starts API on :8000
 ```
+
+Compose injects backend environment variables directly. It does not generate
+`apps/backend/.env`; copy `.env.example` to `.env` only for non-Compose runs or
+local overrides.
 
 To run the MySQL stack instead, layer the opt-in override:
 
@@ -63,8 +67,9 @@ The API is then at **http://localhost:8000**, with interactive docs at
 ```bash
 uv sync --locked
 mkdir -p .local
-export DB_URL="sqlite:///./.local/sims.db"     # or mysql+pymysql://sims:sims@localhost:3306/sims
+export DB_URL="sqlite:///./.local/sims-dev.db" # or mysql+pymysql://sims:sims@localhost:3306/sims
 uv run --locked alembic upgrade head
+uv run --locked python -m app.cli seed demo
 uv run --locked uvicorn app.main:app --reload
 ```
 
@@ -79,11 +84,11 @@ Environment variables (see `.env.example`):
 
 | Variable | Purpose |
 |---|---|
-| `DB_URL` | SQLAlchemy URL, e.g. `sqlite:///./.local/sims.db` outside Docker. Compose overrides this to `sqlite:////app/.local/sims.db`. |
+| `DB_URL` | SQLAlchemy URL, e.g. `sqlite:///./.local/sims-dev.db` outside Docker. Compose overrides this to `sqlite:////app/.local/sims-dev.db`. |
 | `APP_ENV` | `development` or `production` (gates demo-data safety checks and secure-cookie behaviour) |
 | `SECRET_KEY` | App secret for signing |
 | `ALLOWED_ORIGINS` | CORS allow-list for the frontend |
-| `BOOTSTRAP_ADMIN_EMAILS` | Comma-separated emails auto-granted `NATIONAL_ADMIN` when that local user is created |
+| `BOOTSTRAP_ADMIN_USERNAMES` | Comma-separated usernames auto-granted `NATIONAL_ADMIN` when that local user is created |
 | `SESSION_COOKIE_DOMAIN` | Optional parent domain for split frontend/API subdomains, e.g. `.example.org`; leave blank for localhost |
 
 ---
@@ -160,21 +165,22 @@ centres the user is assigned to.
 
 ### Local development sign-in
 
-The development auth bypass has been removed. Seed demo data, then sign in through
-the frontend with the reviewed fixture account:
+The development auth bypass has been removed. Compose seeds demo data on SQLite
+startup. For non-Compose SQLite runs, run `uv run --locked python -m app.cli seed demo`,
+then sign in through the frontend with the reviewed fixture account:
 
 ```text
-demo.admin@example.invalid / DemoAdmin123!
+demo.admin / DemoAdmin123!
 ```
 
 ### Granting admin
 
-Set `BOOTSTRAP_ADMIN_EMAILS` (comma-separated) to auto-grant `NATIONAL_ADMIN` to
+Set `BOOTSTRAP_ADMIN_USERNAMES` (comma-separated) to auto-grant `NATIONAL_ADMIN` to
 matching local users when they are created, or grant it to an existing local user
 with the CLI:
 
 ```bash
-docker compose exec backend python scripts/grant_admin.py <email>
+docker compose exec backend python scripts/grant_admin.py <username>
 ```
 
 For a fresh database with no local users yet, set `SIMS_ADMIN_PASSWORD` to create
@@ -182,7 +188,7 @@ that first user and grant admin in one step:
 
 ```bash
 SIMS_ADMIN_PASSWORD='ChangeMe123!' docker compose exec -e SIMS_ADMIN_PASSWORD backend \
-  python scripts/grant_admin.py admin@sims.org.au
+  python scripts/grant_admin.py admin
 ```
 
 For migrated users that already have `user` rows, set their first local password
@@ -190,7 +196,7 @@ with:
 
 ```bash
 SIMS_LOCAL_PASSWORD='ChangeMe123!' docker compose exec -e SIMS_LOCAL_PASSWORD backend \
-  python scripts/set_local_password.py user@sims.org.au
+  python scripts/set_local_password.py username
 ```
 
 ---
@@ -249,7 +255,7 @@ container (they use the app's engine):
 | `migrate_families.py` | Import families / family members |
 | `backfill_email.py` | Backfill member emails from the legacy sevadar records |
 | `seed_demo_cycle.py` | Seed a demo rotation cycle (dev only) |
-| `grant_admin.py` | Grant the Admin role to a user by email |
+| `grant_admin.py` | Grant the Admin role to a user by username |
 
 ### Test DB seeds (`scripts/test/`)
 
@@ -263,17 +269,17 @@ member data must come from deterministic synthetic fixtures, never a database ex
 | `test/clean_reference.py` | Apply `scripts/test/sql/clean_reference.sql` — remove reference + test data (RBAC untouched) |
 
 ```bash
-docker compose exec -T app python scripts/test/seed_reference.py
+docker compose exec -T backend python scripts/test/seed_reference.py
 ```
 
 Or apply the SQL files directly with the sqlite CLI:
 
 ```bash
-docker compose exec -T app sqlite3 /app/.local/sims.db < scripts/test/sql/seed_reference.sql
+docker compose exec -T backend sqlite3 /app/.local/sims-dev.db < scripts/test/sql/seed_reference.sql
 ```
 
 ```bash
-docker compose exec app python scripts/<name>.py
+docker compose exec backend python scripts/<name>.py
 ```
 
 ---

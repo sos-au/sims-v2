@@ -60,8 +60,8 @@ rechecked immediately before baseline locking.
   Next, React and React DOM; `package-lock.json` is present.
 - No `.nvmrc`, frontend Dockerfile or repository CI workflow was found.
 - `npm outdated` reports updates including Next `16.2.7 -> 16.2.12`, React
-  `19.2.4 -> 19.2.8`, Axios `1.17.0 -> 1.18.1`, Clerk `7.4.3 -> 7.6.1`,
-  React Query `5.101.0 -> 5.101.4`, Tailwind `4.3.0 -> 4.3.3` and shadcn
+  `19.2.4 -> 19.2.8`, Axios `1.17.0 -> 1.18.1`, removed auth SDK
+  `7.4.3 -> 7.6.1`, React Query `5.101.0 -> 5.101.4`, Tailwind `4.3.0 -> 4.3.3` and shadcn
   `4.10.0 -> 4.15.0`. TypeScript `5.9.3 -> 7.0.2`, ESLint `9 -> 10` and
   `@types/node 20 -> 26` are major-line changes and require separate review.
 - With npm `11.17.0`, `npm audit --omit=dev` reported 14 findings: 9 high, 4 moderate and 1 low,

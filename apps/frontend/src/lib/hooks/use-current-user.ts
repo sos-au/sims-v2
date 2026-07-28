@@ -12,7 +12,8 @@ import api from "@/lib/api";
 
 export interface CurrentUser {
   id: string;
-  email: string;
+  username: string;
+  email: string | null;
   first_name: string | null;
   last_name: string | null;
   is_active: boolean;
@@ -95,6 +96,7 @@ export function useCurrentUser() {
       : null,
     fullName:
       [me?.first_name, me?.last_name].filter(Boolean).join(" ").trim() ||
+      me?.username ||
       me?.email ||
       "",
     /** True when the user has no effective permissions (pending role assignment). */

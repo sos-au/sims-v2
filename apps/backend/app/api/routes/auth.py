@@ -14,13 +14,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class LoginRequest(SQLModel):
-    email: str
+    username: str
     password: str
 
 
 class LoginResponse(SQLModel):
     id: str
-    email: str
+    username: str
+    email: str | None = None
     first_name: str | None = None
     last_name: str | None = None
     csrf_token: str
@@ -36,7 +37,7 @@ class PasswordChangeRequest(SQLModel):
 
 
 class ResetRequest(SQLModel):
-    email: str
+    username: str
 
 
 class ResetConfirmRequest(SQLModel):
@@ -74,6 +75,7 @@ def _clear_session_cookie(response: Response) -> None:
 def _login_response(user: User, csrf_token: str) -> LoginResponse:
     return LoginResponse(
         id=user.id,
+        username=user.username,
         email=user.email,
         first_name=user.first_name,
         last_name=user.last_name,
@@ -84,7 +86,7 @@ def _login_response(user: User, csrf_token: str) -> LoginResponse:
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, response: Response, db: SessionDep) -> LoginResponse:
     try:
-        result = local_auth.login(db, email=body.email, password=body.password)
+        result = local_auth.login(db, username=body.username, password=body.password)
     except local_auth.RateLimitError as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Try later."
@@ -92,7 +94,7 @@ def login(body: LoginRequest, response: Response, db: SessionDep) -> LoginRespon
     except local_auth.AuthError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
+            detail="Invalid username or password.",
         ) from exc
     _set_session_cookie(response, result.session_token)
     return _login_response(result.user, result.session.csrf_token)

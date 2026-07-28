@@ -14,8 +14,13 @@ API = "/api/v1"
 PASSWORD = "ValidPass123!"
 
 
-def _make_user(session: Session, email: str, password: str = PASSWORD) -> User:
-    user = User(email=email.strip().casefold())
+def _make_user(
+    session: Session,
+    username: str,
+    password: str = PASSWORD,
+    email: str | None = None,
+) -> User:
+    user = User(username=username.strip().casefold(), email=email)
     session.add(user)
     session.flush()
     ensure_local_credential(session, user, password)
@@ -39,21 +44,22 @@ def _make_centre(session: Session, code: str) -> Centre:
     return centre
 
 
-def _login(client, email: str, password: str = PASSWORD) -> str:
-    resp = client.post(f"{API}/auth/login", json={"email": email, "password": password})
+def _login(client, username: str, password: str = PASSWORD) -> str:
+    resp = client.post(f"{API}/auth/login", json={"username": username, "password": password})
     assert resp.status_code == 200, resp.text
     return resp.json()["csrf_token"]
 
 
 def test_me_returns_roles_permissions_and_centres(client, session):
     centre = _make_centre(session, "ME")
-    user = _make_user(session, "me@sims.org.au")
+    user = _make_user(session, "me.user", email="me@sims.org.au")
     _assign(session, user, Role.COORDINATOR, centre_id=centre.id)
-    _login(client, user.email)
+    _login(client, user.username)
 
     resp = client.get(f"{API}/users/me")
     assert resp.status_code == 200, resp.text
     data = resp.json()
+    assert data["username"] == "me.user"
     assert data["email"] == "me@sims.org.au"
     assert data["roles"] == ["COORDINATOR"]
     assert data["centre_ids"] == [centre.id]
@@ -62,53 +68,56 @@ def test_me_returns_roles_permissions_and_centres(client, session):
 
 
 def test_me_for_unscoped_user_is_pending(client, session):
-    user = _make_user(session, "pending@sims.org.au")
+    user = _make_user(session, "pending.user")
     _assign(session, user, Role.VIEWER, centre_id=None)
-    _login(client, user.email)
+    _login(client, user.username)
 
     data = client.get(f"{API}/users/me").json()
     assert data["permissions"] == [] and data["centre_ids"] == []
 
 
 def test_create_user_as_national_admin_assigns_unscoped_default_role(client, session):
-    admin = _make_user(session, "admin@sims.org.au")
+    admin = _make_user(session, "admin.user")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
-    csrf = _login(client, admin.email)
+    csrf = _login(client, admin.username)
 
     resp = client.post(
         f"{API}/users",
         json={
-            "email": "New.User@SIMS.org.au",
+            "username": "New.User",
             "password": "NewUserPass123!",
+            "email": "new.user@sims.org.au",
             "first_name": "New",
             "last_name": "User",
         },
         headers={"x-csrf-token": csrf},
     )
     assert resp.status_code == 201, resp.text
-    user = session.exec(select(User).where(User.email == "new.user@sims.org.au")).first()
+    user = session.exec(select(User).where(User.username == "new.user")).first()
     assert user is not None
     ucr = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
     assert ucr is not None and ucr.centre_id is None
 
 
-def test_create_user_bootstrap_email_gets_admin_without_default_role(client, session, monkeypatch):
+def test_create_user_bootstrap_username_gets_admin_without_default_role(
+    client, session, monkeypatch
+):
     from app.services import auth as auth_service
 
-    monkeypatch.setattr(auth_service.settings, "BOOTSTRAP_ADMIN_EMAILS", "bootstrap@sims.org.au")
-    admin = _make_user(session, "bootstrap-admin@sims.org.au")
+    monkeypatch.setattr(auth_service.settings, "BOOTSTRAP_ADMIN_USERNAMES", "bootstrap")
+    admin = _make_user(session, "bootstrap-admin")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
-    csrf = _login(client, admin.email)
+    csrf = _login(client, admin.username)
 
     resp = client.post(
         f"{API}/users",
-        json={"email": "Bootstrap@SIMS.org.au", "password": "FounderPass123!"},
+        json={"username": "Bootstrap", "password": "FounderPass123!"},
         headers={"x-csrf-token": csrf},
     )
     assert resp.status_code == 201, resp.text
     assert resp.json()["default_role"] is None
 
-    user = session.exec(select(User).where(User.email == "bootstrap@sims.org.au")).one()
+    user = session.exec(select(User).where(User.username == "bootstrap")).one()
     rows = session.exec(
         select(UserCentreRole, RoleModel)
         .join(RoleModel, RoleModel.id == UserCentreRole.role_id)
@@ -121,10 +130,10 @@ def test_create_user_bootstrap_email_gets_admin_without_default_role(client, ses
 
 def test_assign_and_revoke_role_as_national_admin(client, session):
     centre = _make_centre(session, "RA")
-    admin = _make_user(session, "admin2@sims.org.au")
+    admin = _make_user(session, "admin2")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
-    target = _make_user(session, "target@sims.org.au")
-    csrf = _login(client, admin.email)
+    target = _make_user(session, "target")
+    csrf = _login(client, admin.username)
 
     resp = client.post(
         f"{API}/users/{target.id}/roles",
@@ -148,10 +157,10 @@ def test_assign_and_revoke_role_as_national_admin(client, session):
 
 def test_coordinator_cannot_assign_roles(client, session):
     centre = _make_centre(session, "NC")
-    coordinator = _make_user(session, "coord@sims.org.au")
+    coordinator = _make_user(session, "coord")
     _assign(session, coordinator, Role.COORDINATOR, centre_id=centre.id)
-    target = _make_user(session, "t2@sims.org.au")
-    csrf = _login(client, coordinator.email)
+    target = _make_user(session, "t2")
+    csrf = _login(client, coordinator.username)
 
     resp = client.post(
         f"{API}/users/{target.id}/roles",
@@ -164,7 +173,7 @@ def test_coordinator_cannot_assign_roles(client, session):
 def test_grant_national_admin_is_idempotent(session):
     from app.services.auth import grant_national_admin
 
-    user = _make_user(session, "idem@sims.org.au")
+    user = _make_user(session, "idem")
     assert grant_national_admin(session, user) is True
     assert grant_national_admin(session, user) is False
     ucrs = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).all()
@@ -174,10 +183,10 @@ def test_grant_national_admin_is_idempotent(session):
 def test_centre_admin_cannot_assign_national_or_other_centre(client, session):
     centre_x = _make_centre(session, "AX")
     centre_y = _make_centre(session, "AY")
-    cadmin = _make_user(session, "cadmin@sims.org.au")
+    cadmin = _make_user(session, "cadmin")
     _assign(session, cadmin, Role.CENTRE_ADMIN, centre_id=centre_x.id)
-    target = _make_user(session, "t3@sims.org.au")
-    csrf = _login(client, cadmin.email)
+    target = _make_user(session, "t3")
+    csrf = _login(client, cadmin.username)
 
     resp = client.post(
         f"{API}/users/{target.id}/roles",

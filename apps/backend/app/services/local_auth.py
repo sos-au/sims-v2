@@ -44,15 +44,30 @@ class LoginResult:
     session_token: str
 
 
-def canonical_email(value: str) -> str:
+def canonical_username(value: str) -> str:
     return value.strip().casefold()
 
 
-def get_user_by_email(db: Session, email: str) -> User | None:
-    return db.exec(select(User).where(func.lower(User.email) == canonical_email(email))).first()
+def canonical_email(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    return value.strip().casefold()
 
 
-def validate_password_policy(password: str, *, email: str = "") -> None:
+def get_user_by_username(db: Session, username: str) -> User | None:
+    return db.exec(
+        select(User).where(func.lower(User.username) == canonical_username(username))
+    ).first()
+
+
+def validate_username(username: str) -> None:
+    if len(username) < 3:
+        raise ValueError("username must be at least 3 characters")
+    if len(username) > 255:
+        raise ValueError("username must be at most 255 characters")
+
+
+def validate_password_policy(password: str, *, username: str = "") -> None:
     if len(password) < 12:
         raise ValueError("password must be at least 12 characters")
     checks = (
@@ -63,9 +78,9 @@ def validate_password_policy(password: str, *, email: str = "") -> None:
     )
     if not all(checks):
         raise ValueError("password must include lower, upper, digit and symbol characters")
-    local_part = canonical_email(email).split("@", 1)[0]
-    if local_part and local_part in canonical_email(password):
-        raise ValueError("password must not contain the email local part")
+    username = canonical_username(username)
+    if username and username in canonical_username(password):
+        raise ValueError("password must not contain the username")
 
 
 def _derive(password: str, salt: bytes, iterations: int) -> bytes:
@@ -100,36 +115,49 @@ def _now() -> datetime:
     return datetime.utcnow()
 
 
-def _check_login_rate_limit(email: str) -> None:
+def _check_login_rate_limit(username: str) -> None:
     now = _now()
     window_start = now - timedelta(seconds=LOGIN_WINDOW_SECONDS)
-    attempts = [ts for ts in _login_attempts.get(email, []) if ts > window_start]
+    attempts = [ts for ts in _login_attempts.get(username, []) if ts > window_start]
     if len(attempts) >= MAX_LOGIN_ATTEMPTS:
-        _login_attempts[email] = attempts
+        _login_attempts[username] = attempts
         raise RateLimitError("too many login attempts")
     attempts.append(now)
-    _login_attempts[email] = attempts
+    _login_attempts[username] = attempts
 
 
-def _clear_login_attempts(email: str) -> None:
-    _login_attempts.pop(email, None)
+def _clear_login_attempts(username: str) -> None:
+    _login_attempts.pop(username, None)
 
 
 def create_local_identity(
     db: Session,
     *,
-    email: str,
+    username: str,
     password: str,
+    email: str | None = None,
     first_name: str | None = None,
     last_name: str | None = None,
     is_active: bool = True,
 ) -> User:
+    username = canonical_username(username)
     email = canonical_email(email)
-    validate_password_policy(password, email=email)
-    if get_user_by_email(db, email) is not None:
-        raise ValueError("email already exists")
+    validate_username(username)
+    validate_password_policy(password, username=username)
+    if get_user_by_username(db, username) is not None:
+        raise ValueError("username already exists")
+    if email is not None:
+        existing_email = db.exec(select(User).where(func.lower(User.email) == email)).first()
+        if existing_email is not None:
+            raise ValueError("email already exists")
 
-    user = User(email=email, first_name=first_name, last_name=last_name, is_active=is_active)
+    user = User(
+        username=username,
+        email=email,
+        first_name=first_name,
+        last_name=last_name,
+        is_active=is_active,
+    )
     db.add(user)
     db.flush()
 
@@ -138,7 +166,7 @@ def create_local_identity(
             user_id=user.id,
             provider="local",
             issuer=LOCAL_ISSUER,
-            subject=email,
+            subject=username,
             email=email,
             verified_at=_now(),
         )
@@ -160,7 +188,7 @@ def create_local_identity(
 
 
 def ensure_local_credential(db: Session, user: User, password: str) -> None:
-    validate_password_policy(password, email=user.email)
+    validate_password_policy(password, username=user.username)
     existing = db.exec(select(LocalCredential).where(LocalCredential.user_id == user.id)).first()
     password_hash, password_salt, iterations = hash_password(password)
     if existing is None:
@@ -175,7 +203,7 @@ def ensure_local_credential(db: Session, user: User, password: str) -> None:
         select(IdentityAccount).where(
             IdentityAccount.provider == "local",
             IdentityAccount.issuer == LOCAL_ISSUER,
-            IdentityAccount.subject == canonical_email(user.email),
+            IdentityAccount.subject == canonical_username(user.username),
         )
     ).first()
     if identity is None:
@@ -184,7 +212,7 @@ def ensure_local_credential(db: Session, user: User, password: str) -> None:
                 user_id=user.id,
                 provider="local",
                 issuer=LOCAL_ISSUER,
-                subject=canonical_email(user.email),
+                subject=canonical_username(user.username),
                 email=canonical_email(user.email),
                 verified_at=_now(),
             )
@@ -211,10 +239,10 @@ def create_session(db: Session, user: User) -> LoginResult:
     return LoginResult(user=user, session=session, session_token=token)
 
 
-def login(db: Session, *, email: str, password: str) -> LoginResult:
-    email = canonical_email(email)
-    _check_login_rate_limit(email)
-    user = get_user_by_email(db, email)
+def login(db: Session, *, username: str, password: str) -> LoginResult:
+    username = canonical_username(username)
+    _check_login_rate_limit(username)
+    user = get_user_by_username(db, username)
     credential = None
     if user is not None:
         credential = db.exec(
@@ -223,7 +251,7 @@ def login(db: Session, *, email: str, password: str) -> LoginResult:
     password_ok = verify_password(password, credential)
     if user is None or not user.is_active or not password_ok:
         raise AuthError("invalid credentials")
-    _clear_login_attempts(email)
+    _clear_login_attempts(username)
     return create_session(db, user)
 
 
