@@ -11,14 +11,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
-
 from sqlalchemy import text
-from sqlmodel import Session, select, func
+from sqlmodel import Session, select
 
-from app.models.member import Member, GenderEnum
+import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
+from app.models.member import Member
 from app.models.rotation import (
-    CycleStatus,
     ProposalAction,
     ProposalStatus,
     RotationCycle,
@@ -28,9 +26,7 @@ from app.models.rotation import (
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
 from app.models.sevadar import Sevadar
-from app.models.user import User
 from app.services.files import photo_url as _photo_url
-
 
 # ---------------------------------------------------------------------------
 # Cycle helpers
@@ -42,7 +38,9 @@ def get_cycle_or_404(db: Session, cycle_id: str) -> RotationCycle:
     from fastapi import HTTPException, status
 
     if cycle is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rotation cycle not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Rotation cycle not found"
+        )
     return cycle
 
 
@@ -79,9 +77,7 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
     # Collect member_ids already in this cycle
     existing_member_ids = set(
         db.exec(
-            select(RotationProposal.member_id).where(
-                RotationProposal.rotation_cycle_id == cycle.id
-            )
+            select(RotationProposal.member_id).where(RotationProposal.rotation_cycle_id == cycle.id)
         ).all()
     )
 
@@ -118,7 +114,7 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
     # Find active sevas in this centre for those leaf areas
     # We need sevadar -> member -> centre join
     # centre comes from the event's centre
-    from app.models.seva_area import Event  # noqa: avoid circular at module level
+    from app.models.seva_area import Event  # noqa: F401
 
     stmt = (
         select(
@@ -218,7 +214,7 @@ def resolve_area_names(db: Session, area_id: str | None) -> dict[str, str | None
 def _fetch_member_basic(
     db: Session, member_id: str
 ) -> tuple[str | None, str | None, str | None, str | None]:
-    """Return (first_name, last_name, gender, photo_url) without ORM to avoid legacy title enum issues."""
+    """Return basic member display fields without loading legacy title enums."""
     row = db.execute(
         text("SELECT first_name, last_name, gender, photo_file_id FROM member WHERE id = :mid"),
         {"mid": member_id},
@@ -283,12 +279,11 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     first_name, last_name, gender_raw, photo_url = _fetch_member_basic(db, proposal.member_id)
 
     # Sevadar for continuous start date
-    sevadar = db.exec(
-        select(Sevadar).where(Sevadar.member_id == proposal.member_id)
-    ).first()
+    sevadar = db.exec(select(Sevadar).where(Sevadar.member_id == proposal.member_id)).first()
 
     since_date = (
-        sevadar.seva_continuous_start_date if sevadar and sevadar.seva_continuous_start_date
+        sevadar.seva_continuous_start_date
+        if sevadar and sevadar.seva_continuous_start_date
         else proposal.current_seva_start_date
     )
     since_year = since_date.year if since_date else None
@@ -343,7 +338,10 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         if mrow and mrow[0]:
             age = date.today().year - int(mrow[0])
         srow = db.execute(
-            text("SELECT suburb FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
+            text(
+                "SELECT suburb FROM member_address "
+                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+            ),
             {"mid": proposal.member_id},
         ).first()
         suburb = srow[0] if srow and srow[0] else None
@@ -361,9 +359,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
 
     # Feedback summary (average of 6 ratings across all lead feedback)
     feedback_rows = db.exec(
-        select(RotationLeadFeedback).where(
-            RotationLeadFeedback.rotation_proposal_id == proposal.id
-        )
+        select(RotationLeadFeedback).where(RotationLeadFeedback.rotation_proposal_id == proposal.id)
     ).all()
 
     feedback_summary: dict[str, Any] | None = None
@@ -385,16 +381,28 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
 
         avg_rating = round(sum(all_ratings) / len(all_ratings), 2) if all_ratings else None
 
-        wants_to_continue_values = [fb.wants_to_continue for fb in feedback_rows if fb.wants_to_continue is not None]
-        can_attend_values = [fb.can_attend_wednesday for fb in feedback_rows if fb.can_attend_wednesday is not None]
-        recommends_values = [fb.recommends_action.value for fb in feedback_rows if fb.recommends_action is not None]
-        comments = [fb.comments.strip() for fb in feedback_rows if fb.comments and fb.comments.strip()]
+        wants_to_continue_values = [
+            fb.wants_to_continue for fb in feedback_rows if fb.wants_to_continue is not None
+        ]
+        can_attend_values = [
+            fb.can_attend_wednesday for fb in feedback_rows if fb.can_attend_wednesday is not None
+        ]
+        recommends_values = [
+            fb.recommends_action.value for fb in feedback_rows if fb.recommends_action is not None
+        ]
+        comments = [
+            fb.comments.strip() for fb in feedback_rows if fb.comments and fb.comments.strip()
+        ]
 
         feedback_summary = {
             "count": len(feedback_rows),
             "avg_rating": avg_rating,
-            "wants_to_continue": wants_to_continue_values[0] if len(set(str(v) for v in wants_to_continue_values)) == 1 else None,
-            "can_attend_wednesday": can_attend_values[0] if len(set(str(v) for v in can_attend_values)) == 1 else None,
+            "wants_to_continue": wants_to_continue_values[0]
+            if len(set(str(v) for v in wants_to_continue_values)) == 1
+            else None,
+            "can_attend_wednesday": can_attend_values[0]
+            if len(set(str(v) for v in can_attend_values)) == 1
+            else None,
             "recommends_actions": list(set(recommends_values)),
             "comments": comments,
         }
@@ -424,7 +432,8 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         "caller_comments": caller_comments,
         "current_seva_start_date": (
             proposal.current_seva_start_date.isoformat()
-            if proposal.current_seva_start_date else None
+            if proposal.current_seva_start_date
+            else None
         ),
         "action": proposal.action.value,
         "from_waitlist": proposal.from_waitlist,

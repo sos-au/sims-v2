@@ -18,17 +18,15 @@ from app.models.base import AuditBase
 
 
 class AttendanceSource(str, Enum):
-    MANUAL = "MANUAL"   # recorded by hand in the UI
-    QR = "QR"           # captured via a QR check-in
-    LEGACY = "LEGACY"   # migrated from the legacy attendance register
+    MANUAL = "MANUAL"  # recorded by hand in the UI
+    QR = "QR"  # captured via a QR check-in
+    LEGACY = "LEGACY"  # migrated from the legacy attendance register
 
 
 class SevadarAttendance(AuditBase, table=True):
     __tablename__ = "sevadar_attendance"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     # Optional context only — which seva area this attendance was for. Nullable;
     # historic rows leave it unset, check-ins may stamp the sevadar's active area.
     seva_area_id: Optional[str] = Field(

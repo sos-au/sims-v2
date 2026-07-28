@@ -6,6 +6,7 @@ verifies every inbound Bearer token.  The ``sub`` claim becomes the
 """
 
 import base64
+import binascii
 import hashlib
 import hmac
 import time
@@ -112,13 +113,11 @@ def verify_clerk_webhook(
     key_b64 = secret.split("_", 1)[1] if secret.startswith("whsec_") else secret
     try:
         key = base64.b64decode(key_b64)
-    except (ValueError, base64.binascii.Error):
+    except ValueError, binascii.Error:
         return False
 
     signed_content = f"{svix_id}.{svix_timestamp}.".encode() + payload
-    expected = base64.b64encode(
-        hmac.new(key, signed_content, hashlib.sha256).digest()
-    ).decode()
+    expected = base64.b64encode(hmac.new(key, signed_content, hashlib.sha256).digest()).decode()
 
     for part in svix_signature.split():
         _, _, sig = part.partition(",")

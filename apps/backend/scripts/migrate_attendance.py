@@ -14,6 +14,7 @@ point of this migration is to attach attendance to the *person*, not a seva.
 Idempotent: clears existing source=LEGACY rows first. Run in the app container:
   docker exec sims-backend-app-1 python -m scripts.migrate_attendance
 """
+
 import sqlite3
 import uuid
 from collections import defaultdict
@@ -37,9 +38,16 @@ def clean_dt(v):
 
 
 # --- legacy lookup maps ----------------------------------------------------
-seva_sevadar = {r["id"]: r["sevadar_id"] for r in lite.execute("SELECT id, sevadar_id FROM sevamgmt_seva")}
-seva_team = {r["id"]: r["assigned_team_id"] for r in lite.execute("SELECT id, assigned_team_id FROM sevamgmt_seva")}
-sevadar_person = {r["id"]: r["person_id"] for r in lite.execute("SELECT id, person_id FROM sevamgmt_sevadar")}
+seva_sevadar = {
+    r["id"]: r["sevadar_id"] for r in lite.execute("SELECT id, sevadar_id FROM sevamgmt_seva")
+}
+seva_team = {
+    r["id"]: r["assigned_team_id"]
+    for r in lite.execute("SELECT id, assigned_team_id FROM sevamgmt_seva")
+}
+sevadar_person = {
+    r["id"]: r["person_id"] for r in lite.execute("SELECT id, person_id FROM sevamgmt_sevadar")
+}
 person_key = {
     r["id"]: key(r["first_name"], r["last_name"], r["mobile"])
     for r in lite.execute("SELECT id, first_name, last_name, mobile FROM sangat_person")
@@ -70,7 +78,8 @@ with Session(engine) as s:
 
     ins = text(
         "INSERT INTO sevadar_attendance "
-        "(id, sevadar_id, seva_area_id, scheduled_time, start_time, end_time, source, created_at, updated_at) "
+        "(id, sevadar_id, seva_area_id, scheduled_time, start_time, end_time, "
+        "source, created_at, updated_at) "
         "VALUES (:id, :sid, :area, :sch, :st, :en, 'LEGACY', NOW(), NOW())"
     )
     BATCH = 5000

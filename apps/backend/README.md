@@ -145,8 +145,7 @@ permission it needs and is centre-scoped:
     "/members",
     dependencies=[Depends(require_permission("member.read"))],
 )
-def list_members(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess):
-    ...
+def list_members(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess): ...
 ```
 
 Permissions follow a `domain.action` convention (`member.read`, `member.write`,

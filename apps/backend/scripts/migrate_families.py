@@ -36,9 +36,7 @@ member_by_key: dict[tuple, str] = {}
 member_centre: dict[str, str] = {}  # member_id -> centre_id
 
 with engine.connect() as conn:
-    for r in conn.execute(
-        text("SELECT id, first_name, mobile, centre_id FROM member")
-    ):
+    for r in conn.execute(text("SELECT id, first_name, mobile, centre_id FROM member")):
         key = (r.first_name, r.mobile)
         member_by_key[key] = r.id
         member_centre[r.id] = r.centre_id

@@ -89,17 +89,14 @@ def build_search_clauses(
                 continue
             params[key] = f"%{digits}%"
             ors = " OR ".join(
-                f"{_normalise_phone_sql(f'{alias}.{col}')} LIKE :{key}"
-                for col in phone_cols
+                f"{_normalise_phone_sql(f'{alias}.{col}')} LIKE :{key}" for col in phone_cols
             )
             if numeric_id_col:
                 ors += f" OR CAST({numeric_id_col} AS CHAR) LIKE :{key}"
             fragments.append(f"({ors})")
         else:
             params[key] = f"%{token}%"
-            fragments.append(
-                f"({alias}.first_name LIKE :{key} OR {alias}.last_name LIKE :{key})"
-            )
+            fragments.append(f"({alias}.first_name LIKE :{key} OR {alias}.last_name LIKE :{key})")
     return fragments, params
 
 

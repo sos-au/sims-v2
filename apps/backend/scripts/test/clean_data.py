@@ -20,6 +20,5 @@ for _p in (_ROOT, _TEST):
 
 from apply_sql import apply_sql_file  # noqa: E402
 
-
 if __name__ == "__main__":
     apply_sql_file("clean_data.sql")

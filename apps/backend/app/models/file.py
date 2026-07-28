@@ -23,9 +23,7 @@ from app.models.base import AuditBase
 
 class File(AuditBase, table=True):
     __tablename__ = "file"
-    __table_args__ = (
-        Index("ix_file_entity", "entity_type", "entity_id", "document_type"),
-    )
+    __table_args__ = (Index("ix_file_entity", "entity_type", "entity_id", "document_type"),)
 
     # What this file is attached to (e.g. entity_type="member", document_type="profile_photo").
     # Lookups are always by (entity_type, entity_id, document_type) together, so the

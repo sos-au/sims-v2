@@ -1,4 +1,4 @@
-"""Waitlist models — WaitlistType, WaitlistEntry, WaitlistSevaRestriction, WaitlistContactAttempt."""
+"""Waitlist models."""
 
 from datetime import date, datetime
 from enum import Enum
@@ -102,9 +102,7 @@ class WaitlistEntry(AuditBase, table=True):
     seva_restrictions: list["WaitlistSevaRestriction"] = Relationship(
         back_populates="waitlist_entry"
     )
-    contact_attempts: list["WaitlistContactAttempt"] = Relationship(
-        back_populates="waitlist_entry"
-    )
+    contact_attempts: list["WaitlistContactAttempt"] = Relationship(back_populates="waitlist_entry")
 
 
 # ---------------------------------------------------------------------------
@@ -118,9 +116,7 @@ class WaitlistSevaRestriction(AuditBase, table=True):
     waitlist_entry_id: str = Field(
         foreign_key="waitlist_entry.id", max_length=36, nullable=False, index=True
     )
-    seva_area_id: str = Field(
-        foreign_key="seva_area.id", max_length=36, nullable=False, index=True
-    )
+    seva_area_id: str = Field(foreign_key="seva_area.id", max_length=36, nullable=False, index=True)
     reason: Optional[str] = Field(default=None, nullable=True)
 
     # Relationships

@@ -69,10 +69,7 @@ def list_events_for_centre(
                 status_code=404, detail=f"EventType with code '{event_type}' not found"
             )
         stmt = stmt.where(Event.event_type_id == et.id)
-    events = db.exec(
-        stmt
-        .order_by(Event.name)
-    ).all()
+    events = db.exec(stmt.order_by(Event.name)).all()
     return [EventRead.model_validate(e, from_attributes=True) for e in events]
 
 
@@ -180,9 +177,18 @@ def export_sangat_attendance_csv(
     buf = io.StringIO()
     writer = csv.writer(buf)
     headers = [
-        "Date", "Event", "Cars", "Adults (Main Hall)", "Adults (Family Area)",
-        "Children (Family Area)", "Children (Story Time)", "Children (Life Talk)",
-        "Sangat in Buses", "Total Adults", "Total Children", "Comments",
+        "Date",
+        "Event",
+        "Cars",
+        "Adults (Main Hall)",
+        "Adults (Family Area)",
+        "Children (Family Area)",
+        "Children (Story Time)",
+        "Children (Life Talk)",
+        "Sangat in Buses",
+        "Total Adults",
+        "Total Children",
+        "Comments",
     ]
     writer.writerow(headers)
 
@@ -194,12 +200,22 @@ def export_sangat_attendance_csv(
         ).all()
         for r in rows:
             rec = _record(r)
-            writer.writerow([
-                rec.attendance_date, rec.event_name, rec.cars, rec.adults_main_hall,
-                rec.adults_family_area, rec.children_family_area, rec.children_story_time,
-                rec.children_life_talk, rec.sangat_in_buses, rec.total_adults,
-                rec.total_children, rec.comments or "",
-            ])
+            writer.writerow(
+                [
+                    rec.attendance_date,
+                    rec.event_name,
+                    rec.cars,
+                    rec.adults_main_hall,
+                    rec.adults_family_area,
+                    rec.children_family_area,
+                    rec.children_story_time,
+                    rec.children_life_talk,
+                    rec.sangat_in_buses,
+                    rec.total_adults,
+                    rec.total_children,
+                    rec.comments or "",
+                ]
+            )
 
     buf.seek(0)
     fname = f"sangat_attendance_{date_from or 'all'}_{date_to or 'all'}.csv"
@@ -229,9 +245,7 @@ def create_sangat_attendance(
     assert_centre_access(access, event.centre_id)
 
     existing = db.execute(
-        text(
-            "SELECT id FROM sangat_attendance WHERE event_id = :eid AND attendance_date = :d"
-        ),
+        text("SELECT id FROM sangat_attendance WHERE event_id = :eid AND attendance_date = :d"),
         {"eid": body.event_id, "d": body.attendance_date},
     ).first()
     if existing:

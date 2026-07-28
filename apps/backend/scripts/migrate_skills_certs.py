@@ -31,9 +31,7 @@ for r in lite.execute(
 # ---------------------------------------------------------------------------
 # 1. Skill table — insert all legacy skills; keep legacy code -> new uuid
 # ---------------------------------------------------------------------------
-legacy_skills = lite.execute(
-    "SELECT id, name, type_id FROM sevamgmt_skill"
-).fetchall()
+legacy_skills = lite.execute("SELECT id, name, type_id FROM sevamgmt_skill").fetchall()
 
 skill_uuid_by_code: dict[str, str] = {}  # legacy code -> new uuid
 

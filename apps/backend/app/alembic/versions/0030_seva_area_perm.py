@@ -34,8 +34,6 @@ def downgrade() -> None:
     bind = op.get_bind()
     pids = [permission_id(code) for code in SEVA_AREA_PERMS]
     bind.execute(
-        RolePermission.__table__.delete().where(
-            RolePermission.__table__.c.permission_id.in_(pids)
-        )
+        RolePermission.__table__.delete().where(RolePermission.__table__.c.permission_id.in_(pids))
     )
     bind.execute(Permission.__table__.delete().where(Permission.__table__.c.id.in_(pids)))

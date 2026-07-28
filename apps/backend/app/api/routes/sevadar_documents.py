@@ -115,9 +115,7 @@ def create_document_type(
         {"n": body.name, "cid": body.centre_id},
     ).first()
     if existing:
-        raise HTTPException(
-            status_code=409, detail="A document type with this name already exists"
-        )
+        raise HTTPException(status_code=409, detail="A document type with this name already exists")
     dt = SevadarDocumentType(
         centre_id=body.centre_id,
         name=body.name,

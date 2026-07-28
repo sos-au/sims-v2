@@ -26,7 +26,9 @@ router = APIRouter(prefix="/centres", tags=["centres"])
     response_model=list[CentreRead],
     dependencies=[Depends(require_permission("centre.read"))],
 )
-def list_centres(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) -> list[CentreRead]:
+def list_centres(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess
+) -> list[CentreRead]:
     stmt = select(Centre).where(Centre.is_active == True)  # noqa: E712
     # Scope the centre list to the centres the user holds a role in (national
     # users see every centre). Drives the centre switcher, so this is the
@@ -46,9 +48,7 @@ def list_centres(*, db: SessionDep, current_user: CurrentUser, access: CurrentAc
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_permission("centre.write"))],
 )
-def create_centre(
-    *, db: SessionDep, current_user: CurrentUser, body: CentreCreate
-) -> CentreRead:
+def create_centre(*, db: SessionDep, current_user: CurrentUser, body: CentreCreate) -> CentreRead:
     centre = Centre(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
     db.add(centre)
     db.commit()

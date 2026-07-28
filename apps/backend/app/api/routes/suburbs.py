@@ -2,6 +2,7 @@
 
 GET /suburbs?state=VIC  -> [{name, postcode, state}] ordered by name.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query

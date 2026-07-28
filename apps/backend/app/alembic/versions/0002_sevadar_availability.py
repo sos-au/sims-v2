@@ -5,8 +5,8 @@ Revises: 0001_initial_schema
 Create Date: 2026-06-06
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0002_sevadar_availability"
 down_revision = "0001_initial_schema"
@@ -32,9 +32,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False),
         sa.UniqueConstraint("sevadar_id", "weekday", name="uq_sevadar_weekday"),
     )
-    op.create_index(
-        "ix_sevadar_availability_sevadar_id", "sevadar_availability", ["sevadar_id"]
-    )
+    op.create_index("ix_sevadar_availability_sevadar_id", "sevadar_availability", ["sevadar_id"])
 
 
 def downgrade() -> None:

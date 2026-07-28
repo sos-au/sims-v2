@@ -25,15 +25,9 @@ class SevaStatus(str, Enum):
 class Seva(AuditBase, table=True):
     __tablename__ = "seva"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
-    event_id: str = Field(
-        foreign_key="event.id", max_length=36, nullable=False, index=True
-    )
-    seva_area_id: str = Field(
-        foreign_key="seva_area.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
+    event_id: str = Field(foreign_key="event.id", max_length=36, nullable=False, index=True)
+    seva_area_id: str = Field(foreign_key="seva_area.id", max_length=36, nullable=False, index=True)
     role: SevaRole = Field(default=SevaRole.SEVADAR, nullable=False)
     status: SevaStatus = Field(default=SevaStatus.ACTIVE, nullable=False)
     start_date: Optional[date] = Field(default=None, nullable=True)

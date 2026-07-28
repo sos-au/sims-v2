@@ -57,7 +57,11 @@ def upgrade() -> None:
         op.add_column("member", sa.Column("photo_file_id", C36, nullable=True))
         op.create_index("ix_member_photo_file_id", "member", ["photo_file_id"])
         op.create_foreign_key(
-            "fk_member_photo_file", "member", "file", ["photo_file_id"], ["id"],
+            "fk_member_photo_file",
+            "member",
+            "file",
+            ["photo_file_id"],
+            ["id"],
             ondelete="SET NULL",
         )
 

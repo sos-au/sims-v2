@@ -9,6 +9,7 @@ Idempotent: only fills rows where legacy_sevadar_id IS NULL. Run in the app
 container:
   docker exec sims-backend-app-1 python -m scripts.backfill_legacy_sevadar_id
 """
+
 import base64
 
 from sqlmodel import Session, text
@@ -42,9 +43,7 @@ with Session(engine) as s:
         updates.append({"id": r.id, "legacy_id": legacy_id})
 
     for u in updates:
-        s.execute(
-            text("UPDATE sevadar SET legacy_sevadar_id = :legacy_id WHERE id = :id"), u
-        )
+        s.execute(text("UPDATE sevadar SET legacy_sevadar_id = :legacy_id WHERE id = :id"), u)
     s.commit()
 
 print(f"backfilled: {len(updates)}")

@@ -57,7 +57,15 @@ def _decode_qr_number(qr: str) -> int | None:
 # Tokens so ubiquitous in this (Punjabi/Sikh) population that a match on one of
 # them alone is meaningless — names sharing ONLY these don't count as agreeing.
 _NAME_STOPLIST = {
-    "singh", "kaur", "devi", "lal", "ram", "kumar", "kumari", "bai", "das",
+    "singh",
+    "kaur",
+    "devi",
+    "lal",
+    "ram",
+    "kumar",
+    "kumari",
+    "bai",
+    "das",
 }
 
 
@@ -144,9 +152,15 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Import sevadar profile photos.")
     ap.add_argument("photo_dir", help="Directory of {number}_{Centre}_{Name}.jpg files")
     ap.add_argument("--dry-run", action="store_true", help="Report only; change nothing")
-    ap.add_argument("--limit", type=int, default=0, help="Process at most N matched photos (0 = all)")
-    ap.add_argument("--min-bytes", type=int, default=6000, help="Skip files smaller than this (placeholders)")
-    ap.add_argument("--no-skip-existing", action="store_true", help="Re-import even if a photo exists")
+    ap.add_argument(
+        "--limit", type=int, default=0, help="Process at most N matched photos (0 = all)"
+    )
+    ap.add_argument(
+        "--min-bytes", type=int, default=6000, help="Skip files smaller than this (placeholders)"
+    )
+    ap.add_argument(
+        "--no-skip-existing", action="store_true", help="Re-import even if a photo exists"
+    )
     args = ap.parse_args()
 
     if not os.path.isdir(args.photo_dir):
@@ -158,7 +172,8 @@ def main() -> int:
         chosen = choose_best_files(args.photo_dir, args.min_bytes)
 
         print(
-            f"photos (best per number): {len(chosen)} | sevadars with qr-number: {len(num_to_member)} "
+            f"photos (best per number): {len(chosen)} | "
+            f"sevadars with qr-number: {len(num_to_member)} "
             f"| ambiguous (colliding) numbers excluded: {len(collisions)}",
             flush=True,
         )

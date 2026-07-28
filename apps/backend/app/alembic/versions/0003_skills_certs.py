@@ -5,8 +5,8 @@ Revises: 0002_sevadar_availability
 Create Date: 2026-06-05
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0003_skills_certs"
 down_revision = "0002_sevadar_availability"
@@ -111,9 +111,7 @@ def upgrade() -> None:
         sa.Column("updated_by", CHAR36, nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
     )
-    op.create_index(
-        "ix_sevadar_certificate_sevadar_id", "sevadar_certificate", ["sevadar_id"]
-    )
+    op.create_index("ix_sevadar_certificate_sevadar_id", "sevadar_certificate", ["sevadar_id"])
     op.create_index(
         "ix_sevadar_certificate_certificate_type_id",
         "sevadar_certificate",
@@ -127,9 +125,7 @@ def downgrade() -> None:
         "ix_sevadar_certificate_certificate_type_id",
         table_name="sevadar_certificate",
     )
-    op.drop_index(
-        "ix_sevadar_certificate_sevadar_id", table_name="sevadar_certificate"
-    )
+    op.drop_index("ix_sevadar_certificate_sevadar_id", table_name="sevadar_certificate")
     op.drop_table("sevadar_certificate")
 
     op.drop_table("certificate_type")

@@ -6,6 +6,7 @@ rows — parents as relationship=PARENT, the emergency contact as is_primary=Tru
 
 Idempotent. Run inside the app container:  python -m scripts.migrate_emergency_contacts
 """
+
 import re
 import sqlite3
 import uuid
@@ -19,7 +20,15 @@ REL = {"FAMILY": "FAMILY", "FRIEND": "FRIEND"}  # legacy code -> enum (else OTHE
 # Relationship specificity — when the same person appears in two legacy slots
 # (e.g. a parent listed as BOTH the emergency contact and parent_1), keep the
 # more informative label. PARENT/SPOUSE/SIBLING/CHILD beat the generic FAMILY/FRIEND.
-SPECIFICITY = {"PARENT": 3, "SPOUSE": 3, "SIBLING": 3, "CHILD": 3, "FAMILY": 1, "FRIEND": 1, "OTHER": 0}
+SPECIFICITY = {
+    "PARENT": 3,
+    "SPOUSE": 3,
+    "SIBLING": 3,
+    "CHILD": 3,
+    "FAMILY": 1,
+    "FRIEND": 1,
+    "OTHER": 0,
+}
 
 
 def nname(x: str | None) -> str:
@@ -28,6 +37,7 @@ def nname(x: str | None) -> str:
 
 def nphone(x: str | None) -> str:
     return re.sub(r"\D", "", x or "")
+
 
 lite = sqlite3.connect("legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
@@ -46,8 +56,14 @@ def add(s, sid, name, phone, rel, primary):
             "(id, sevadar_id, name, phone, relationship, is_primary, created_at, updated_at) "
             "VALUES (:id, :sid, :name, :phone, :rel, :pri, NOW(), NOW())"
         ),
-        {"id": str(uuid.uuid4()), "sid": sid, "name": name[:100],
-         "phone": phone, "rel": rel, "pri": 1 if primary else 0},
+        {
+            "id": str(uuid.uuid4()),
+            "sid": sid,
+            "name": name[:100],
+            "phone": phone,
+            "rel": rel,
+            "pri": 1 if primary else 0,
+        },
     )
     count["n"] += 1
 
@@ -55,8 +71,10 @@ def add(s, sid, name, phone, rel, primary):
 with Session(engine) as s:
     sevadar_by_key: dict[tuple, str] = {}
     for r in s.execute(
-        text("SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob "
-             "FROM sevadar sv JOIN member m ON m.id = sv.member_id")
+        text(
+            "SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob "
+            "FROM sevadar sv JOIN member m ON m.id = sv.member_id"
+        )
     ):
         sevadar_by_key[(r.fn, r.mob)] = r.sid
 
@@ -96,7 +114,16 @@ with Session(engine) as s:
                 None,
             )
             if hit is None:
-                merged.append({"kn": kn, "kp": kp, "name": name, "phone": phone, "rel": rel, "primary": primary})
+                merged.append(
+                    {
+                        "kn": kn,
+                        "kp": kp,
+                        "name": name,
+                        "phone": phone,
+                        "rel": rel,
+                        "primary": primary,
+                    }
+                )
                 continue
             hit["primary"] = hit["primary"] or primary
             if not (hit["phone"] or "").strip() and (phone or "").strip():

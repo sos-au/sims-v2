@@ -55,7 +55,7 @@ def _norm(v: Any) -> str:
 def _to_rating(v: Any) -> int | None:
     try:
         n = int(float(v))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return n if 1 <= n <= 5 else None
 
@@ -147,8 +147,23 @@ def build_feedback_workbook(rows: list[dict], area_name: str) -> BytesIO:
         dv_rating.add(f"F5:K{last}")  # the six 1-5 ratings
         dv_yn.add(f"L5:N{last}")  # Wednesday / continue / leave planned
 
-    widths = {"A": 6, "B": 7, "C": 18, "D": 18, "E": 20, "F": 13, "G": 13, "H": 18,
-              "I": 13, "J": 13, "K": 16, "L": 22, "M": 32, "N": 26, "O": 40}
+    widths = {
+        "A": 6,
+        "B": 7,
+        "C": 18,
+        "D": 18,
+        "E": 20,
+        "F": 13,
+        "G": 13,
+        "H": 18,
+        "I": 13,
+        "J": 13,
+        "K": 16,
+        "L": 22,
+        "M": 32,
+        "N": 26,
+        "O": 40,
+    }
     for col, w in widths.items():
         ws.column_dimensions[col].width = w
 
@@ -187,7 +202,7 @@ def parse_feedback_workbook(content: bytes) -> list[dict]:
             id_at[ci] = _ID_COLS[n]
 
     out: list[dict] = []
-    for row in grid[header_idx + 1:]:
+    for row in grid[header_idx + 1 :]:
         if row is None:
             continue
         ident = {"first": None, "last": None, "sid": None}
@@ -201,7 +216,13 @@ def parse_feedback_workbook(content: bytes) -> list[dict]:
             v = row[ci] if ci < len(row) else None
             if v is None or (isinstance(v, str) and not v.strip()):
                 continue
-            pv = _to_rating(v) if kind == "rating" else _to_bool(v) if kind == "bool" else (str(v).strip() or None)
+            pv = (
+                _to_rating(v)
+                if kind == "rating"
+                else _to_bool(v)
+                if kind == "bool"
+                else (str(v).strip() or None)
+            )
             if pv is not None:
                 fields[fld] = pv
         out.append({**ident, "fields": fields})

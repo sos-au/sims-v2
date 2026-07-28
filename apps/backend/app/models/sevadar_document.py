@@ -29,9 +29,7 @@ class SevadarDocumentType(AuditBase, table=True):
 class SevadarDocument(AuditBase, table=True):
     __tablename__ = "sevadar_document"
 
-    sevadar_id: str = Field(
-        foreign_key="sevadar.id", max_length=36, nullable=False, index=True
-    )
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     document_type_id: str = Field(
         foreign_key="sevadar_document_type.id", max_length=36, nullable=False, index=True
     )

@@ -400,10 +400,7 @@ def attendance_dashboard(
     )
 
     tot = db.execute(
-        text(
-            f"SELECT COUNT(DISTINCT {sevadar_day}) n, "
-            f"COUNT(DISTINCT att.sevadar_id) d {base}"
-        ),
+        text(f"SELECT COUNT(DISTINCT {sevadar_day}) n, COUNT(DISTINCT att.sevadar_id) d {base}"),
         params,
     ).first()
     months = db.execute(

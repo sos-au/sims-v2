@@ -94,9 +94,7 @@ def upgrade() -> None:
         if new_id is None:
             continue
         bind.execute(
-            sa.text(
-                "UPDATE sevadar_certificate SET certificate_type_id = :nid WHERE id = :id"
-            ),
+            sa.text("UPDATE sevadar_certificate SET certificate_type_id = :nid WHERE id = :id"),
             {"nid": new_id, "id": row.id},
         )
 
@@ -139,9 +137,7 @@ def upgrade() -> None:
             batch_op.drop_constraint("uq_sevadar_document_type_name", type_="unique")
     else:
         op.add_column("sevadar_document_type", sa.Column("centre_id", C36, nullable=True))
-        op.drop_constraint(
-            "uq_sevadar_document_type_name", "sevadar_document_type", type_="unique"
-        )
+        op.drop_constraint("uq_sevadar_document_type_name", "sevadar_document_type", type_="unique")
 
     doc_rows = bind.execute(
         sa.text("SELECT id, name, is_required, is_active FROM sevadar_document_type")
@@ -216,16 +212,10 @@ def downgrade() -> None:
     bind = op.get_bind()
     is_sqlite = bind.dialect.name == "sqlite"
     if is_sqlite:
-        op.drop_index(
-            "uq_sevadar_document_type_centre_name", table_name="sevadar_document_type"
-        )
-        op.drop_index(
-            "ix_sevadar_document_type_centre_id", table_name="sevadar_document_type"
-        )
+        op.drop_index("uq_sevadar_document_type_centre_name", table_name="sevadar_document_type")
+        op.drop_index("ix_sevadar_document_type_centre_id", table_name="sevadar_document_type")
         with op.batch_alter_table("sevadar_document_type", recreate="always") as batch_op:
-            batch_op.drop_constraint(
-                "fk_sevadar_document_type_centre", type_="foreignkey"
-            )
+            batch_op.drop_constraint("fk_sevadar_document_type_centre", type_="foreignkey")
             batch_op.drop_column("centre_id")
     else:
         op.drop_constraint(

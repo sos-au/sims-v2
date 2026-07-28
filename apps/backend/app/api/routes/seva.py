@@ -62,7 +62,12 @@ def get_seva(
     dependencies=[Depends(require_permission("sevadar.write"))],
 )
 def update_seva(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, seva_id: str, body: SevaUpdateBody
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    seva_id: str,
+    body: SevaUpdateBody,
 ) -> SevaRecord:
     """Update seva fields. Serves both "edit" and "finish".
 

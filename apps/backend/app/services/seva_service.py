@@ -73,7 +73,9 @@ class SevaUpdateBody(SQLModel):
 # ---------------------------------------------------------------------------
 
 
-def _resolve_area_names(db, area_id: str | None) -> tuple[Optional[str], Optional[str], Optional[str]]:
+def _resolve_area_names(
+    db, area_id: str | None
+) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Walk leaf -> area -> category, returning (category, area, sub_area).
 
     Mirrors ``sevadars._resolve_area_names`` but returns a plain tuple so this
@@ -179,9 +181,7 @@ def list_seva_for_sevadar(db, sevadar_id: str) -> list[SevaRecord]:
     Excludes the Attendance Register admin artifact (same as seva history).
     """
     sevas = db.exec(
-        select(Seva)
-        .where(Seva.sevadar_id == sevadar_id)
-        .order_by(Seva.start_date.desc())
+        select(Seva).where(Seva.sevadar_id == sevadar_id).order_by(Seva.start_date.desc())
     ).all()
     records: list[SevaRecord] = []
     for seva in sevas:
@@ -236,15 +236,11 @@ def create_seva_for_sevadar(
     return _to_record(db, seva)
 
 
-def update_seva(
-    db, seva_id: str, body: SevaUpdateBody, current_user_id: str
-) -> SevaRecord:
+def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) -> SevaRecord:
     """Patch seva fields (edit + finish). Validates role/status/area."""
     seva = db.get(Seva, seva_id)
     if seva is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
 
     data = body.model_dump(exclude_unset=True)
 

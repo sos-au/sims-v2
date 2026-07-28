@@ -3,6 +3,7 @@
 Idempotent — clears and re-inserts. Distinct on (name, state).
 Run inside the app container:  python scripts/seed_suburbs.py
 """
+
 import sqlite3
 import uuid
 
