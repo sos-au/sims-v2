@@ -14,9 +14,10 @@ Authority: `decisions/002-database-and-local-deployment.md`,
 
 ## Outcome
 
-An approved centre can run SIMS locally through Docker with explicit data,
-storage, authentication, backup and support behaviour. No offline capability is
-claimed until its full consistency contract exists.
+An approved centre can run SIMS locally through Docker, a LAN/server profile or a
+Windows/macOS package with explicit data, storage, authentication, backup and support
+behaviour. No offline write capability is claimed until its full consistency contract
+exists.
 
 ## Implementation Status
 
@@ -25,6 +26,8 @@ claimed until its full consistency contract exists.
 - Specified but not implemented: complete Compose parity, packaged non-Docker
   operator bundle, local recovery, encrypted laptop-to-national backup transfer,
   server backup verification, offline read-only mode and any offline writes.
+- Initial release does not require hosted SSO. Approved local login is the release
+  path for single-laptop centres and larger LAN/server centres.
 - Known gap: in-memory test databases do not prove local migration/runtime
   behaviour.
 
@@ -37,6 +40,8 @@ claimed until its full consistency contract exists.
   must complete TOTP step-up even when MFA is optional for ordinary local users.
 - Packaged non-Docker local operator bundle as an alternative distribution path,
   if Docker cannot be assumed on supported laptops.
+- Stable data directory for packaged installs so SQLite database and media folder
+  survive app-package replacement.
 - External-service absence/failure behaviour.
 - Backup/export, restore and upgrade runbook.
 - Laptop-centre manual transfer of consistent SQLite backup file inside an encrypted
@@ -47,6 +52,9 @@ claimed until its full consistency contract exists.
 - LAN HTTPS reverse proxy, certificate renewal and stable deployment hostname.
 - Legacy HTTP card/QR URL redirect compatibility.
 - Offline read/write decision and future sync contract.
+- Multi-device LAN profile where one nominated always-on SIMS machine owns the
+  SQLite database and media folder, while other devices write through the backend
+  over trusted LAN HTTPS.
 
 ## Invariants
 
@@ -72,6 +80,10 @@ claimed until its full consistency contract exists.
   state and passes scheduled restore evidence.
 - Cloud backup/synchronisation remains deferred; local release does not depend on a
   hosted service.
+- Local SSO remains deferred for initial release; local login must meet the approved
+  security standard without external identity.
+- SQLite database files are never shared as writable network-drive state between
+  app instances.
 - Offline writes require idempotency key, base version, visible receipt,
   conflict handling and reauthorisation on replay.
 - Revoked users and removed centre access cannot replay queued mutations.
@@ -92,6 +104,10 @@ claimed until its full consistency contract exists.
 - [ ] Local login works without external identity access.
 - [ ] Supported laptop deployment has a documented Docker and non-Docker decision;
   neither path depends on cloud identity or cloud storage.
+- [ ] Windows/macOS package upgrade preserves the existing SQLite database and media
+  folder through a stable data directory or explicit stopped-app migration path.
+- [ ] LAN multi-device profile proves every write goes through one backend connected
+  to the source-of-truth SQLite database; no network-share SQLite write path exists.
 - [ ] SQLite migration/runtime contract is proven if supported.
 - [ ] Offline capability is labelled as read-only or read/write; write support
   requires queue, conflict, replay and revocation evidence.

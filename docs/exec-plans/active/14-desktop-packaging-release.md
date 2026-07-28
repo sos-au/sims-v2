@@ -14,7 +14,7 @@ Feature branch:
 
 ## Purpose
 
-Build, attest, test, promote signed Windows/macOS releases from one immutable monorepo commit. Matching QA fixture. Tested rollback.
+Build, attest, test, promote signed Windows/macOS releases from one immutable monorepo commit. Matching QA fixture. Existing-install upgrade, migration and rollback are tested.
 
 ## Progress
 
@@ -33,6 +33,7 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
 | Date | Decision | Reason | Consequence |
 |---|---|---|---|
 | 2026-07-27 | Release work removed from Plan 05. | Fixture generation and release promotion have different authority/risk. | Plan 05 supplies verified fixture input only. |
+| 2026-07-29 | Windows/macOS packages must support existing local data upgrades. | Centres may run SIMS from local laptops without Docker or hosted SSO. | Installer design keeps SQLite/media data outside replaceable app package and ships upgrade instructions. |
 
 ## Non-goals
 
@@ -52,6 +53,12 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
   digest inputs; no PR checkout/hooks or shared writable cache/workspace.
 - Every external action/reusable workflow pinned to reviewed full commit SHA.
 - RC and stable assets refer to same tested source SHA and byte-identical digests.
+- Local data directory is stable across upgrades and outside the replaceable app
+  package. SQLite database, WAL/SHM state and media folder are handled by backup/
+  restore and migration tools, not live file copy.
+- Operator upgrade guide is a release asset: stop SIMS, create verified backup,
+  install package, run local migration runner, verify media manifest, smoke-test
+  launch, then apply rollback guidance if needed.
 - Release input needs signed publication envelope trust class `TRUSTED-MAIN` or
   `TRUSTED-RC`, event/ref bound to protected `main` or immutable RC tag. Reject
   `UNTRUSTED-UNMERGED` regardless of matching SHA/digest.
@@ -74,8 +81,9 @@ Prerequisite: Package 1, Plan 05 fixture handoff, Plan 17 operational fixture
 handoff and Plan 12 production-freeze recommendation. Build signed Windows/macOS RC
 from immutable prerelease QA tag while embedding final target SemVer. Attach installer,
 SBOM, checksums, provenance, support notes, matching trusted-main/RC fixture. Red:
-install/upgrade/migration/backup/rollback, trust-class, signature or fixture-envelope
-mismatch. Handoff: immutable signed RC manifest + QA target.
+install/upgrade from an existing SQLite/media data directory, migration, backup,
+rollback, trust-class, signature or fixture-envelope mismatch. Handoff: immutable
+signed RC manifest + QA target.
 
 ### Package 3: Stable Promotion and Rollout
 
@@ -87,9 +95,9 @@ changed byte/version or failed health threshold.
 
 ## Concrete Steps
 
-1. Approve target OS/architecture, signing identities, support window. Create feature
-   branch, capture red workflow/provenance/cache/permission/version tests, set
-   plan `Active` before implementation.
+1. Approve target OS/architecture, signing identities, support window and stable
+   data-directory locations. Create feature branch, capture red workflow/provenance/
+   cache/permission/version tests, set plan `Active` before implementation.
 2. Build dev artefacts from protected `main`; verify attestations and expiry.
 3. Tag immutable RC; sign and test clean install, upgrade, migration, rollback.
 4. Run formal QA against RC installer and exact matching fixture.
@@ -108,7 +116,10 @@ changed byte/version or failed health threshold.
   dist/release-manifest.json`; `signtool verify /pa <installer>` on Windows;
   `codesign --verify --deep --strict <app>` and `spctl --assess <app>` on macOS.
 - Workflow: permission/action-pin/cache isolation tests fail unsafe fixtures, pass reviewed workflow; no PR execution/shared writable cache, and attestation subject SHA/digests and allowlisted repository/workflow producer identity match.
-- Windows/macOS: clean install, upgrade from supported prior version, backup, migration, launch/smoke, uninstall, rollback on declared target matrix.
+- Windows/macOS: clean install, upgrade from supported prior version with existing
+  SQLite database and media folder, backup, migration, launch/smoke, uninstall,
+  rollback on declared target matrix. Test proves no live database file copy and no
+  app-package data loss.
 - Promotion: `uv run python scripts/promote_release.py --rc-manifest <signed-json>
   --stable-version <semver> --approval <signed-go-no-go>`; source SHA, embedded
   version and all digests match, zero byte/version change.
@@ -130,7 +141,7 @@ or edit/re-sign failed assets in place.
 
 ## Artefacts and Interfaces
 
-Target matrix, workflow/action manifest, installers, fixture, SBOM, checksums, signatures, attestations, QA report, rollout telemetry, support and rollback record.
+Target matrix, workflow/action manifest, installers, fixture, SBOM, checksums, signatures, attestations, upgrade guide, QA report, rollout telemetry, support and rollback record.
 
 ## Final Evidence
 
