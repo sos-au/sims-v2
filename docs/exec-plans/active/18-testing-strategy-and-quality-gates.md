@@ -1,6 +1,6 @@
 # Testing Strategy and Quality Gates
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, Product, QA
 Date: 2026-07-28
@@ -13,7 +13,7 @@ Scope label: reliability/security
 Approval evidence: User approved Plan 18 with Spec 00 and Decisions 003/016 on 2026-07-29.
 Supersedes:
 Superseded by:
-Feature branch:
+Feature branch: test/plan-18-baseline-evidence
 
 ## Purpose
 
@@ -25,7 +25,7 @@ tools without treating percentages as proof of correctness.
 
 ## Progress
 
-- [ ] Baseline inventory and known gate contradictions recorded on an immutable SHA.
+- [x] Baseline inventory and known gate contradictions recorded on an immutable SHA.
 - [x] Spec 00 approved and Decision 003 accepted. Decision 002 remains the accepted
   runtime-profile authority; separate full profile evidence stays with owning plans.
 - [x] Product, Architecture, Platform, Security and QA approve the risk-based test policy.
@@ -59,6 +59,11 @@ Unchecked items remain planned until linked evidence exists.
 - GitHub branch protection is unavailable on the current private-repository plan.
   Pull requests and green CI are governance controls until provider-enforced
   required checks become available.
+- Package 1 baseline evidence is recorded under
+  `evidence/testing/plan-18-baseline-941002f/` for immutable target SHA
+  `941002f76f6ec4ff23834192b78b7d3fdebde829`. Known gaps: pytest markers not
+  declared, pytest strict markers not enabled, integration tests still use
+  `SQLModel.metadata.create_all`, and frontend component test command absent.
 
 ## Previous Answer Review
 
@@ -87,6 +92,7 @@ Unchecked items remain planned until linked evidence exists.
 | 2026-07-28 | Introduce mutation testing first on bounded, high-risk backend decision logic. | Whole-repository mutation on every pull request would be slow and noisy before test foundations mature. | Changed critical modules run targeted mutation gates; the declared critical set runs on schedule and before release. |
 | 2026-07-28 | Keep core pull-request gates additive rather than relying on path filters to remove them. | Contract, migration and cross-stack effects are easy to misclassify. | Path classification may add specialised jobs, but must not skip the stable core suite until evidence supports safe optimisation. |
 | 2026-07-28 | Treat retries as diagnosis, not a passing result. | Automatic retry can hide nondeterminism and false confidence. | A flaky first result fails the gate until fixed or placed under an approved, expiring quarantine that does not satisfy release acceptance. |
+| 2026-07-29 | Complete Package 1 baseline inventory. | Read-only inventory can proceed before enforcement packages. | Evidence records current test/route/workflow gaps without changing runtime or test behaviour. |
 
 ## Non-goals
 
