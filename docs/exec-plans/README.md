@@ -32,7 +32,7 @@ Filename prefixes = stable plan IDs, not order.
 | 2a | Site-placement schema foundation | [12 Package 1](active/12-schema-foundation-and-reconciliation.md#package-1-site-scope-foundation) |
 | 2b | Audit writer foundation | [10](active/10-audit-evidence-foundation.md) |
 | 2c | Provider-neutral local auth runtime | [01 Packages 2-3](completed/01-identity-local-auth.md#package-2-local-auth) |
-| 2d | Identity MFA, durable throttling and auth browser QA | [16](active/16-identity-security-hardening.md) |
+| 2d | Identity MFA, durable throttling, username policy, recovery and auth browser QA | [16](active/16-identity-security-hardening.md) |
 | 4 | Core migration/reconciliation | [02](active/02-parity-core-and-migration.md) |
 | 5 | Development fixtures | [05](completed/05-development-fixtures.md) |
 | 5a | User identifiers and QR credentials | [15](active/15-identifiers-and-qr.md) |

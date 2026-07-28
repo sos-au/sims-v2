@@ -57,6 +57,9 @@ code.
 
 - Identity account never grants role or centre access alone.
 - Provider subject unique by provider and issuer. No email-only auto-linking.
+- `user.id` is the immutable principal key. `username` is a login alias: unique
+  within its approved namespace, mutable through audited admin action and never
+  used as a foreign key in domain records.
 - Password hash never returned, logged or put in client cookie.
 - Cookie holds only opaque session identifier. Session server-side.
 - Unknown, disabled, invalid-password responses generic and bounded.
@@ -70,6 +73,8 @@ code.
   return an empty collection for a disjoint intersection without leaking existence.
 - Password change, admin reset, disable, role revoke and membership changes
   reauthorise existing sessions.
+- Admin-mediated recovery requires at least two reset-capable administrators per
+  centre or an approved break-glass process before production use.
 - Privileged role matrix requires TOTP before role activation and each sensitive
   action. Minimum coverage: system/user/security administrators, cross-centre/
   national operators, protected-data exporters, backup/restore operators.
