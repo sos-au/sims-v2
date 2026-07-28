@@ -1,18 +1,49 @@
 {
   "schema_version": 1,
-  "seed_version": "2026.07.28",
+  "seed_version": "2026.07.29",
   "centres": [
     {
       "key": "melbourne",
       "name": "Melbourne Centre",
       "code": "MEL",
-      "state": "VIC"
+      "state": "VIC",
+      "suburb": "Melbourne",
+      "postcode": "3000"
     },
     {
       "key": "sydney",
       "name": "Sydney Centre",
       "code": "SYD",
-      "state": "NSW"
+      "state": "NSW",
+      "suburb": "Sydney",
+      "postcode": "2000"
+    },
+    {
+      "key": "hobart-satellite",
+      "name": "Hobart Satellite",
+      "code": "HBA",
+      "state": "TAS",
+      "suburb": "Hobart",
+      "postcode": "7000",
+      "notes": "Satellite site maintained in the Melbourne centre database."
+    },
+    {
+      "key": "launceston-satellite",
+      "name": "Launceston Satellite",
+      "code": "LST",
+      "state": "TAS",
+      "suburb": "Launceston",
+      "postcode": "7250",
+      "notes": "Satellite site maintained in the Melbourne centre database."
+    },
+    {
+      "key": "darwin-satellite",
+      "name": "Darwin Satellite",
+      "code": "DRW",
+      "state": "NT",
+      "suburb": "Darwin",
+      "postcode": "0800",
+      "notes": "Satellite site maintained in the Sydney centre database."
     }
   ]
 }

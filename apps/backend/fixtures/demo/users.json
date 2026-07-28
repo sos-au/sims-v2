@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "seed_version": "2026.07.28",
+  "seed_version": "2026.07.29",
   "users": [
     {
       "key": "demo-national-admin",
@@ -19,7 +19,7 @@
       "first_name": "Demo",
       "last_name": "Coordinator",
       "role": "COORDINATOR",
-      "centre_code": "MEL"
+      "centre_codes": ["MEL", "HBA", "LST"]
     }
   ]
 }

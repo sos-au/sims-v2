@@ -1,0 +1,521 @@
+{
+  "schema_version": 1,
+  "seed_version": "2026.07.29",
+  "provenance": {
+    "source": "synthetic",
+    "production_data": false,
+    "email_domain": ".invalid",
+    "phone_policy": "au-fictional-mobile-0491570006-0491570099"
+  },
+  "expected_counts": {
+    "event": 4,
+    "event_type": 1,
+    "family": 2,
+    "family_member": 4,
+    "member": 9,
+    "member_address": 9,
+    "rotation_cycle": 1,
+    "rotation_proposal": 3,
+    "seva": 4,
+    "seva_area": 4,
+    "sevadar": 4,
+    "sevadar_availability": 7,
+    "waitlist_contact_attempt": 2,
+    "waitlist_entry": 3,
+    "waitlist_type": 1
+  },
+  "members": [
+    {
+      "key": "mel-bedi-mira",
+      "centre_code": "MEL",
+      "first_name": "Mira",
+      "last_name": "Bedi",
+      "preferred_name": "Mira",
+      "gender": "F",
+      "birth_year": 1982,
+      "current_occupation": "Operations analyst",
+      "mobile": "+61491570006",
+      "email": "mira.bedi@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Melbourne sevadar profile.",
+      "address": {
+        "suburb": "Preston",
+        "state": "VIC",
+        "postcode": "3072"
+      }
+    },
+    {
+      "key": "mel-bedi-nikhil",
+      "centre_code": "MEL",
+      "first_name": "Nikhil",
+      "last_name": "Bedi",
+      "preferred_name": "Nik",
+      "gender": "M",
+      "birth_year": 2001,
+      "mobile": "+61491570007",
+      "email": "nikhil.bedi@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Melbourne waitlist profile.",
+      "address": {
+        "suburb": "Preston",
+        "state": "VIC",
+        "postcode": "3072"
+      }
+    },
+    {
+      "key": "mel-iyer-asha",
+      "centre_code": "MEL",
+      "first_name": "Asha",
+      "last_name": "Iyer",
+      "preferred_name": "Asha",
+      "gender": "F",
+      "birth_year": 1985,
+      "current_occupation": "First aid trainer",
+      "mobile": "+61491570008",
+      "email": "asha.iyer@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Melbourne rotation profile.",
+      "address": {
+        "suburb": "Coburg",
+        "state": "VIC",
+        "postcode": "3058"
+      }
+    },
+    {
+      "key": "syd-mehta-arun",
+      "centre_code": "SYD",
+      "first_name": "Arun",
+      "last_name": "Mehta",
+      "preferred_name": "Arun",
+      "gender": "M",
+      "birth_year": 1976,
+      "current_occupation": "Teacher",
+      "mobile": "+61491570009",
+      "email": "arun.mehta@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Sydney sevadar profile.",
+      "address": {
+        "suburb": "Parramatta",
+        "state": "NSW",
+        "postcode": "2150"
+      }
+    },
+    {
+      "key": "hba-shah-leela",
+      "centre_code": "HBA",
+      "first_name": "Leela",
+      "last_name": "Shah",
+      "preferred_name": "Leela",
+      "gender": "F",
+      "birth_year": 1968,
+      "current_occupation": "Nurse",
+      "mobile": "+61491570010",
+      "email": "leela.shah@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Hobart satellite family and sevadar profile.",
+      "address": {
+        "suburb": "Hobart",
+        "state": "TAS",
+        "postcode": "7000"
+      }
+    },
+    {
+      "key": "hba-shah-dev",
+      "centre_code": "HBA",
+      "first_name": "Dev",
+      "last_name": "Shah",
+      "preferred_name": "Dev",
+      "gender": "M",
+      "birth_year": 1996,
+      "mobile": "+61491570011",
+      "email": "dev.shah@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Hobart satellite family profile.",
+      "address": {
+        "suburb": "Hobart",
+        "state": "TAS",
+        "postcode": "7000"
+      }
+    },
+    {
+      "key": "lst-rao-kiran",
+      "centre_code": "LST",
+      "first_name": "Kiran",
+      "last_name": "Rao",
+      "preferred_name": "Kiran",
+      "gender": "O",
+      "birth_year": 1989,
+      "mobile": "+61491570012",
+      "email": "kiran.rao@example.invalid",
+      "contact_preference": "UNSPECIFIED",
+      "comments": "Synthetic Launceston satellite waitlist profile.",
+      "address": {
+        "suburb": "Launceston",
+        "state": "TAS",
+        "postcode": "7250"
+      }
+    },
+    {
+      "key": "drw-gill-sohan",
+      "centre_code": "DRW",
+      "first_name": "Sohan",
+      "last_name": "Gill",
+      "preferred_name": "Sohan",
+      "gender": "M",
+      "birth_year": 1979,
+      "current_occupation": "Electrician",
+      "mobile": "+61491570013",
+      "email": "sohan.gill@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Darwin satellite sevadar profile.",
+      "address": {
+        "suburb": "Darwin",
+        "state": "NT",
+        "postcode": "0800"
+      }
+    },
+    {
+      "key": "syd-nair-priya",
+      "centre_code": "SYD",
+      "first_name": "Priya",
+      "last_name": "Nair",
+      "preferred_name": "Priya",
+      "gender": "F",
+      "birth_year": 1992,
+      "mobile": "+61491570014",
+      "email": "priya.nair@example.invalid",
+      "contact_preference": "YES",
+      "comments": "Synthetic Sydney waitlist profile.",
+      "address": {
+        "suburb": "Blacktown",
+        "state": "NSW",
+        "postcode": "2148"
+      }
+    }
+  ],
+  "families": [
+    {
+      "key": "mel-bedi-family",
+      "centre_code": "MEL",
+      "suburb": "Preston",
+      "state": "VIC",
+      "postcode": "3072",
+      "comments": "Synthetic Melbourne family and phone-tree sample.",
+      "members": [
+        {"member_key": "mel-bedi-mira", "relationship": "SELF"},
+        {"member_key": "mel-bedi-nikhil", "relationship": "CHILD"}
+      ]
+    },
+    {
+      "key": "hba-shah-family",
+      "centre_code": "HBA",
+      "suburb": "Hobart",
+      "state": "TAS",
+      "postcode": "7000",
+      "comments": "Synthetic satellite family and phone-tree sample under Melbourne.",
+      "members": [
+        {"member_key": "hba-shah-leela", "relationship": "SELF"},
+        {"member_key": "hba-shah-dev", "relationship": "CHILD"}
+      ]
+    }
+  ],
+  "event_types": [
+    {
+      "key": "weekly-satsang",
+      "code": "SATSANG",
+      "name": "Weekly satsang"
+    }
+  ],
+  "seva_areas": [
+    {
+      "key": "community-seva",
+      "event_type_key": "weekly-satsang",
+      "name": "Community Seva",
+      "code": "REGS.COMMUNITY"
+    },
+    {
+      "key": "kitchen",
+      "parent_key": "community-seva",
+      "event_type_key": "weekly-satsang",
+      "name": "Kitchen",
+      "code": "REGS.KITCHEN"
+    },
+    {
+      "key": "audio",
+      "parent_key": "community-seva",
+      "event_type_key": "weekly-satsang",
+      "name": "Audio",
+      "code": "REGS.AUDIO"
+    },
+    {
+      "key": "parking",
+      "parent_key": "community-seva",
+      "event_type_key": "weekly-satsang",
+      "name": "Parking",
+      "code": "REGS.PARKING"
+    }
+  ],
+  "events": [
+    {
+      "key": "mel-sunday-satsang",
+      "centre_code": "MEL",
+      "event_type_key": "weekly-satsang",
+      "name": "Melbourne Sunday satsang",
+      "start_date": "2026-08-02"
+    },
+    {
+      "key": "syd-sunday-satsang",
+      "centre_code": "SYD",
+      "event_type_key": "weekly-satsang",
+      "name": "Sydney Sunday satsang",
+      "start_date": "2026-08-02"
+    },
+    {
+      "key": "hba-satellite-satsang",
+      "centre_code": "HBA",
+      "event_type_key": "weekly-satsang",
+      "name": "Hobart satellite satsang",
+      "start_date": "2026-08-02"
+    },
+    {
+      "key": "drw-satellite-satsang",
+      "centre_code": "DRW",
+      "event_type_key": "weekly-satsang",
+      "name": "Darwin satellite satsang",
+      "start_date": "2026-08-02"
+    }
+  ],
+  "sevadars": [
+    {
+      "key": "mel-bedi-mira",
+      "member_key": "mel-bedi-mira",
+      "legacy_sevadar_id": 9001,
+      "status": "ACTIVE",
+      "year_initiated": 2008,
+      "is_initiated": true,
+      "current_occupation": "Operations analyst",
+      "induction_completed": true,
+      "induction_completed_at": "2026-01-10",
+      "qr_code": "DEMO-MEL-9001",
+      "seva_continuous_start_date": "2024-02-01",
+      "verified": true,
+      "last_verified_at": "2026-07-01",
+      "availability": ["SUN", "WED"]
+    },
+    {
+      "key": "syd-mehta-arun",
+      "member_key": "syd-mehta-arun",
+      "legacy_sevadar_id": 9002,
+      "status": "ACTIVE",
+      "year_initiated": 2002,
+      "is_initiated": true,
+      "current_occupation": "Teacher",
+      "induction_completed": true,
+      "induction_completed_at": "2026-01-12",
+      "qr_code": "DEMO-SYD-9002",
+      "seva_continuous_start_date": "2022-03-01",
+      "verified": true,
+      "last_verified_at": "2026-07-01",
+      "availability": ["SUN"]
+    },
+    {
+      "key": "hba-shah-leela",
+      "member_key": "hba-shah-leela",
+      "legacy_sevadar_id": 9003,
+      "status": "ACTIVE",
+      "year_initiated": 1998,
+      "is_initiated": true,
+      "current_occupation": "Nurse",
+      "induction_completed": true,
+      "induction_completed_at": "2026-01-15",
+      "qr_code": "DEMO-HBA-9003",
+      "seva_continuous_start_date": "2023-05-01",
+      "verified": true,
+      "last_verified_at": "2026-07-01",
+      "availability": ["SAT", "SUN"]
+    },
+    {
+      "key": "mel-iyer-asha",
+      "member_key": "mel-iyer-asha",
+      "legacy_sevadar_id": 9004,
+      "status": "ACTIVE",
+      "year_initiated": 2014,
+      "is_initiated": true,
+      "current_occupation": "First aid trainer",
+      "induction_completed": true,
+      "induction_completed_at": "2026-01-18",
+      "qr_code": "DEMO-MEL-9004",
+      "seva_continuous_start_date": "2025-04-01",
+      "verified": true,
+      "last_verified_at": "2026-07-01",
+      "availability": ["FRI", "SUN"]
+    }
+  ],
+  "seva_assignments": [
+    {
+      "key": "mel-mira-kitchen",
+      "sevadar_key": "mel-bedi-mira",
+      "event_key": "mel-sunday-satsang",
+      "seva_area_key": "kitchen",
+      "role": "LEAD",
+      "start_date": "2026-02-01"
+    },
+    {
+      "key": "syd-arun-audio",
+      "sevadar_key": "syd-mehta-arun",
+      "event_key": "syd-sunday-satsang",
+      "seva_area_key": "audio",
+      "role": "COORDINATOR",
+      "start_date": "2026-02-01"
+    },
+    {
+      "key": "hba-leela-kitchen",
+      "sevadar_key": "hba-shah-leela",
+      "event_key": "hba-satellite-satsang",
+      "seva_area_key": "kitchen",
+      "role": "SEVADAR",
+      "start_date": "2026-03-01"
+    },
+    {
+      "key": "mel-asha-parking",
+      "sevadar_key": "mel-iyer-asha",
+      "event_key": "mel-sunday-satsang",
+      "seva_area_key": "parking",
+      "role": "SEVADAR",
+      "start_date": "2025-04-01"
+    }
+  ],
+  "waitlist_types": [
+    {
+      "key": "general-seva",
+      "code": "SATSANG",
+      "name": "Demo general seva"
+    }
+  ],
+  "waitlist_entries": [
+    {
+      "key": "mel-nikhil-general",
+      "member_key": "mel-bedi-nikhil",
+      "waitlist_type_key": "general-seva",
+      "centre_code": "MEL",
+      "position": 1,
+      "status": "WAITING",
+      "assigned_caller_key": "demo-centre-coordinator",
+      "can_reach_on_time": true,
+      "wednesday_available": true,
+      "transport_mode": "PUBLIC",
+      "has_family_dependent": false,
+      "planned_leave_6m": false,
+      "original_waitlisted_at": "2026-01-20",
+      "is_available": true,
+      "notes": "Synthetic Melbourne waitlist row."
+    },
+    {
+      "key": "lst-kiran-general",
+      "member_key": "lst-rao-kiran",
+      "waitlist_type_key": "general-seva",
+      "centre_code": "LST",
+      "position": 2,
+      "status": "CONTACTED",
+      "assigned_caller_key": "demo-centre-coordinator",
+      "can_reach_on_time": false,
+      "wednesday_available": false,
+      "transport_mode": "BUS",
+      "has_family_dependent": false,
+      "planned_leave_6m": false,
+      "original_waitlisted_at": "2026-02-03",
+      "is_available": true,
+      "notes": "Synthetic Launceston satellite waitlist row."
+    },
+    {
+      "key": "syd-priya-general",
+      "member_key": "syd-nair-priya",
+      "waitlist_type_key": "general-seva",
+      "centre_code": "SYD",
+      "position": 1,
+      "status": "WAITING",
+      "assigned_caller_key": "demo-national-admin",
+      "can_reach_on_time": true,
+      "wednesday_available": true,
+      "transport_mode": "OWN_CAR",
+      "has_family_dependent": false,
+      "planned_leave_6m": false,
+      "original_waitlisted_at": "2026-02-14",
+      "is_available": true,
+      "notes": "Synthetic Sydney waitlist row."
+    }
+  ],
+  "waitlist_contact_attempts": [
+    {
+      "key": "lst-kiran-call-1",
+      "waitlist_entry_key": "lst-kiran-general",
+      "attempted_at": "2026-02-10T10:30:00",
+      "attempted_by_key": "demo-centre-coordinator",
+      "method": "CALL",
+      "outcome": "LEFT_MESSAGE",
+      "notes": "Synthetic call attempt."
+    },
+    {
+      "key": "syd-priya-call-1",
+      "waitlist_entry_key": "syd-priya-general",
+      "attempted_at": "2026-02-16T11:15:00",
+      "attempted_by_key": "demo-national-admin",
+      "method": "SMS",
+      "outcome": "SPOKE",
+      "notes": "Synthetic SMS attempt."
+    }
+  ],
+  "rotation_cycles": [
+    {
+      "key": "mel-community-2026",
+      "centre_code": "MEL",
+      "category_area_key": "community-seva",
+      "name": "Melbourne community seva 2026",
+      "cycle_year": 2026,
+      "status": "IN_REVIEW",
+      "opens_at": "2026-07-01",
+      "target_close_at": "2026-08-15",
+      "notes": "Synthetic rotation cycle for KEEP, ROTATE and NEW proposals."
+    }
+  ],
+  "rotation_proposals": [
+    {
+      "key": "mel-mira-keep",
+      "rotation_cycle_key": "mel-community-2026",
+      "member_key": "mel-bedi-mira",
+      "current_seva_area_key": "kitchen",
+      "current_seva_start_date": "2026-02-01",
+      "proposed_seva_area_key": "kitchen",
+      "proposed_role": "LEAD",
+      "action": "KEEP",
+      "from_waitlist": false,
+      "status": "DRAFT",
+      "comments": "Synthetic keep proposal."
+    },
+    {
+      "key": "mel-asha-rotate",
+      "rotation_cycle_key": "mel-community-2026",
+      "member_key": "mel-iyer-asha",
+      "current_seva_area_key": "parking",
+      "current_seva_start_date": "2025-04-01",
+      "proposed_seva_area_key": "audio",
+      "proposed_role": "SEVADAR",
+      "action": "ROTATE",
+      "from_waitlist": false,
+      "status": "DRAFT",
+      "comments": "Synthetic Melbourne rotate proposal."
+    },
+    {
+      "key": "mel-nikhil-new",
+      "rotation_cycle_key": "mel-community-2026",
+      "member_key": "mel-bedi-nikhil",
+      "proposed_seva_area_key": "parking",
+      "proposed_role": "SEVADAR",
+      "action": "NEW",
+      "from_waitlist": true,
+      "waitlist_entry_key": "mel-nikhil-general",
+      "status": "DRAFT",
+      "comments": "Synthetic new-from-waitlist proposal."
+    }
+  ]
+}
