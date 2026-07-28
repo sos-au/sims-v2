@@ -1,8 +1,8 @@
 # Monorepo Cutover Verification
 
 Date: 2026-07-28
-Verified candidate base: `c3b63fc`; final target: `937b985`
-Disposition: Repository migration PASS; source archive pending owner/admin action;
+Verified candidate base: `c3b63fc`; final target: `e11f0cc`
+Disposition: Repository migration PASS; source repositories archived/read-only;
 application release readiness not claimed.
 
 ## Provenance and Exclusions
@@ -18,7 +18,13 @@ application release readiness not claimed.
 - No tags, submodules, `.gitattributes` or LFS pointers found. `git-lfs` unavailable;
   no LFS claim made.
 - Archive notices were pushed to each source repository; final source heads are
-  recorded as `archive_notice_sha` in `source-manifest.json`.
+  recorded as `archive_notice_sha` in `source-manifest.json`. GitHub API confirms
+  `sims-backend`, `sims-frontend` and `sims-docs` are archived.
+- Target `main` provider branch protection is unavailable on the current private
+  GitHub plan. User approved governance control on 2026-07-28: short-lived
+  feature branches, pull requests, applicable CI/QA evidence before merge,
+  feature-branch cleanup after merge and direct `main` pushes only for approved
+  migration or emergency changes with recorded evidence.
 - `detect-secrets` findings reviewed: example database URLs, test keyword, local-only
   Compose placeholder and commit SHAs. No credential accepted as real.
 - Independent migration/exclusion review: no remaining P0/P1 findings.

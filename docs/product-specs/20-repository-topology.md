@@ -3,7 +3,7 @@
 Status: Approved
 Owner: Lead developer
 Approvers: Architecture, Platform, QA, Security
-Last reviewed: 2026-07-27
+Last reviewed: 2026-07-28
 Approval evidence: User explicitly approved Plan 06/11 implementation on 2026-07-28.
 Supersedes:
 Superseded by:
@@ -11,8 +11,8 @@ Primary scope label: reliability
 Domain labels: repository, Git, CI, contracts, migration
 Target phase: Before release automation
 Authority: [Decision 009](../decisions/009-repository-topology.md),
-[Plan 06](../exec-plans/active/06-monorepo-migration-preflight.md),
-[Plan 11](../exec-plans/active/11-monorepo-cutover.md)
+[Plan 06](../exec-plans/completed/06-monorepo-migration-preflight.md),
+[Plan 11](../exec-plans/completed/11-monorepo-cutover.md)
 
 ## Outcome
 
@@ -21,15 +21,21 @@ Backend, frontend, contracts, migrations, docs change atomic. Release from one v
 ## Authority
 
 - Decision 009 Accepted and ratified by explicit user approval on 2026-07-28.
-- Exec plans: `exec-plans/active/06-monorepo-migration-preflight.md` and
-  `exec-plans/active/11-monorepo-cutover.md`.
+- Exec plans: `exec-plans/completed/06-monorepo-migration-preflight.md` and
+  `exec-plans/completed/11-monorepo-cutover.md`.
 - Migration need explicit repo-boundary approval.
 
 ## Implementation Status
 
-- Now: three dirty repos. No boundary change authorised.
-- Planned: unsquashed exact-SHA Git subtree imports into approved prefixes.
-- Gap: recovery, filtered docs history, CI dry-run evidence incomplete.
+- Done: Plans 06/11 completed history-preserving subtree migration and cutover.
+- Current authority: monorepo `main` at `e11f0cc87d336d0d55ad64f04d05a69b1a9c1705`.
+- Source repositories are archived/read-only with final source heads recorded in
+  `evidence/monorepo/source-manifest.json`.
+- Branch protection is unavailable on the current private GitHub plan; approved
+  governance controls apply until provider enforcement is available.
+- Remaining outside migration: full path-specific app quality gates, generated
+  contract versioning, fixture publication and release automation under Plans 00,
+  05 and 14.
 
 ## Scope
 
@@ -45,13 +51,13 @@ Backend, frontend, contracts, migrations, docs change atomic. Release from one v
 
 ## Acceptance
 
-- [ ] Monorepo migration keeps history and ownership.
+- [x] Monorepo migration keeps history and ownership.
 - [ ] Path-specific CI still runs cross-cutting API/client/database tests.
 - [ ] Generated OpenAPI/types versioned with source changes.
 - [ ] Docker, local fixture, release commands run from repo root.
-- [ ] Private analysis and customer/legacy data stay outside published tree.
-- [ ] Dirty, ignored, untracked paths have imported/recovery-only/excluded dispositions with verified restore.
-- [ ] Source write lock, subtree SHA, target object/LFS scan, atomic promotion evidence pass.
+- [x] Private analysis and customer/legacy data stay outside published tree.
+- [x] Dirty, ignored, untracked paths have imported/recovery-only/excluded dispositions with verified restore.
+- [x] Source write lock, subtree SHA, target object/LFS scan, atomic promotion evidence pass.
 
 ## Test First
 
@@ -71,7 +77,7 @@ Backend, frontend, contracts, migrations, docs change atomic. Release from one v
    set tracked plan `Active`, then recapture/retest/sign final Plan 06 candidate.
 5. Run `scripts/apply_repo_cutover.py` against final handoff/approval; no tracked edit.
 6. Run `scripts/verify_repo_cutover.py`; hand off one writable authority, archived
-   sources, target SHA/protection and signed recovery evidence.
+   sources, target SHA/branch-control and signed recovery evidence.
 
 ## Verification
 

@@ -25,8 +25,8 @@ Filename prefixes = stable plan IDs, not order.
 | Order | Gate/outcome | Active plan |
 |---|---|---|
 | 0 | Current baselines and red validators | [00 Package 1](active/00-foundation-and-quality.md#package-1-current-baseline) |
-| 1 | Repository consolidation preflight | [06](active/06-monorepo-migration-preflight.md) |
-| 1a | Repository cutover | [11](active/11-monorepo-cutover.md) |
+| 1 | Repository consolidation preflight | [06](completed/06-monorepo-migration-preflight.md) |
+| 1a | Repository cutover | [11](completed/11-monorepo-cutover.md) |
 | 1b | Toolchain, dependencies and quality gates | [00](active/00-foundation-and-quality.md) |
 | 2 | Principal/account/session schema | [01 Package 1](active/01-identity-local-auth.md#package-1-schema) |
 | 2a | Site-placement schema foundation | [12 Package 1](active/12-schema-foundation-and-reconciliation.md#package-1-site-scope-foundation) |
