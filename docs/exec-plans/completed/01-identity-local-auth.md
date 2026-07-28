@@ -1,6 +1,6 @@
 # Provider-Neutral Local Identity
 
-Status: Completed
+Status: Completed (foundation slice)
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Architecture, QA
 Date: 2026-07-27
@@ -16,7 +16,9 @@ Threat model: `threat-models/identity-access.md`
 
 ## Purpose
 
-Swap bypassed/provider-coupled auth for local server sessions + database authz. Keep future adapter boundaries.
+Swap bypassed/provider-coupled auth for local server sessions + database authz.
+Keep future adapter boundaries. Production-grade privileged assurance is owned by
+Plan 16.
 
 ## Progress
 
@@ -26,13 +28,15 @@ Swap bypassed/provider-coupled auth for local server sessions + database authz. 
 - [x] Real-cookie backend evidence captured.
 - [x] Independent diff review complete; blockers fixed.
 - [x] Local backend/frontend/docs/migration verification complete.
-- [x] Ready for PR CI and merge handoff.
+- [x] PR CI and merge handoff complete.
 
 ## Discoveries
 
 - Tests overriding current-user dependency prove nothing about authentication.
 - Local and hosted centre scope need separate runtime profiles.
 - Provider removal needs user/role/site reconciliation evidence first.
+- TOTP/MFA, durable abuse throttling and privileged reauthorisation remain
+  production gates under Plan 16.
 
 ## Decision Log
 
@@ -202,9 +206,12 @@ restore development superuser fallback.
 
 Identity mapping/collision report, migration revisions, session/API contracts, rate-limit matrix, browser traces, provider-removal search, threat-model QA.
 
-## Exit Criteria
+## Foundation Exit Criteria
 
-Local auth passes browser, API, abuse, CSRF, migration, role, centre, logout-all evidence through real auth path. Adapter packages stay disabled until independently approved.
+Local username/password auth passes API, CSRF, migration, role, centre and
+logout-all evidence through the real cookie path. Adapter packages stay disabled
+until independently approved. Browser QA, durable abuse controls and privileged
+assurance move to Plan 16.
 
 ## Final Evidence
 
@@ -218,4 +225,10 @@ Approval links, delivered packages, exact commands/results, changed files, brows
 - Migration checks passed: `uv run --locked --env-file .env.test python -m app.cli db reset --profile qa`; `uv run --locked --env-file .env.test alembic upgrade head`; `uv run --locked --env-file .env.test alembic downgrade 0031_dev_fixture_marker && uv run --locked --env-file .env.test alembic upgrade head`.
 - Frontend checks passed: `npm run lint`; `npm run typecheck`; `npm test`; `npm run build`; `npm run format`.
 - Provider search: `apps/` has no runtime Clerk/dev-bypass references; remaining matches are historical migration cleanup/backfill references only.
-- Known residual gaps before production-grade Plan 01 close: reset-confirm and invitation acceptance are guarded stubs; TOTP/MFA and privileged-role reauthorisation not implemented; login rate limiting is in-memory per process; hosted split-domain deployments must set `SESSION_COOKIE_DOMAIN` or use same-origin API proxy; trusted-origin enforcement and security-event audit coverage not complete; browser QA/CI/PR evidence not attached yet.
+- Follow-up owner: Plan 16 covers production-grade identity hardening. TOTP/MFA
+  and privileged-role reauthorisation are not implemented; login rate limiting is
+  in-memory per process; hosted split-domain deployments must set
+  `SESSION_COOKIE_DOMAIN` or use same-origin API proxy; trusted-origin enforcement
+  and security-event audit coverage are incomplete; browser QA evidence is not
+  attached here. Self-service reset-confirm and invitation acceptance are guarded
+  stubs, not release-contract flows for the admin-mediated local release.

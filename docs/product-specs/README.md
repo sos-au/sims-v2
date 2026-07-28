@@ -5,7 +5,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 | Spec | Delivery group | Governing decisions (all blocking) | Owning ExecPlans |
 |---|---|---|---|
 | [`00-platform-foundation`](00-platform-foundation.md) | Foundation | [002](../decisions/002-database-and-local-deployment.md), [007](../decisions/007-python-uv-runtime.md), [023](../decisions/023-stable-dependency-baseline-and-upgrade-governance.md) | [00](../exec-plans/completed/00-foundation-and-quality.md) |
-| [`01-identity-access`](01-identity-access.md) | Security | [001](../decisions/001-local-provider-neutral-identity.md), [014](../decisions/014-local-offline-and-sso-boundaries.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [018](../decisions/018-audit-writer-and-database-enforcement.md) | [01](../exec-plans/completed/01-identity-local-auth.md), [07](../exec-plans/active/07-profile-quality-centre-operations.md), [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) |
+| [`01-identity-access`](01-identity-access.md) | Security | [001](../decisions/001-local-provider-neutral-identity.md), [014](../decisions/014-local-offline-and-sso-boundaries.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [018](../decisions/018-audit-writer-and-database-enforcement.md) | [01](../exec-plans/completed/01-identity-local-auth.md) foundation; [16](../exec-plans/active/16-identity-security-hardening.md) MFA/throttling/QA; [07](../exec-plans/active/07-profile-quality-centre-operations.md), [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) |
 | [`02-centres-reference-data`](02-centres-reference-data.md) | Foundation | [012](../decisions/012-centre-topology-and-gated-check-in.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [019](../decisions/019-schema-foundation-before-production.md) | [07](../exec-plans/active/07-profile-quality-centre-operations.md), [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) |
 | [`03-community-members-families`](03-community-members-families.md) | Parity | [003](../decisions/003-v1-parity-and-v2-enhancements.md), [005](../decisions/005-user-facing-identifiers.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [019](../decisions/019-schema-foundation-before-production.md), [020](../decisions/020-legacy-identifiers-and-compact-file-locators.md) | [02](../exec-plans/active/02-parity-core-and-migration.md), [07](../exec-plans/active/07-profile-quality-centre-operations.md), [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) |
 | [`04-sevadar-lifecycle`](04-sevadar-lifecycle.md) | Parity | [003](../decisions/003-v1-parity-and-v2-enhancements.md), [005](../decisions/005-user-facing-identifiers.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [019](../decisions/019-schema-foundation-before-production.md), [020](../decisions/020-legacy-identifiers-and-compact-file-locators.md) | [02](../exec-plans/active/02-parity-core-and-migration.md), [07](../exec-plans/active/07-profile-quality-centre-operations.md), [12](../exec-plans/active/12-schema-foundation-and-reconciliation.md) |
@@ -32,7 +32,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 | Plan | Sole owned outcome/schema | Consumes |
 |---|---|---|
 | 00 | Toolchain, test isolation, quality/docs gates | 11 path authority |
-| 01 | Principal/account/credential/session schema, then auth runtime | 00/11 baseline; runtime consumes 12 Package 1 site placement + 10 writer |
+| 01 | Principal/account/credential/session schema, then auth runtime foundation | 00/11 baseline; runtime consumes 12 Package 1 site placement + 10 writer; hands privileged assurance to 16 |
 | 05 | Fixture seeds, QA fixture workflow/publisher/verifier | 00/11 baseline; hands verified fixture inputs to 14 |
 | 07 | Profile fields/workflows, centre/check-in operations, attendance-intake schema/UX | 01 auth, 12 Package 1 site placement, 15 alias relationship/resolver contract, 10 audit |
 | 08 | Media/document/card/generated-artefact domain schema and delivery | 01 auth, 15 aliases/QR, 10 audit |
@@ -41,6 +41,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 | 13 | Tour EOI/snapshot/eligibility/allocation schema and workflow | 07/10/12 attendance/identity/audit contracts |
 | 14 | Desktop build/sign/release workflows and stable promotion | 00/05/11/12 handoffs |
 | 15 | Alias relationship symbols, human-reference/external-alias and QR-credential schema/resolvers | 00 Python 3.14/UUIDv7, 01 principal, 12 Package 1 site placement, 10 writer; no profile-field ownership |
+| 16 | Identity MFA, durable abuse throttling, privileged assurance and auth browser QA | 01 local auth foundation, 10 audit, 12 site-placement integrity |
 | 06 | Repository preflight/dry-run only | 00 Package 1 validator handoff |
 | 11 | Immutable candidate promotion/provider authority/archive only | 06 signed handoff |
 
