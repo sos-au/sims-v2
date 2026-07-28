@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SIMS — Seva Information Management System",
+  title: "SIMS — Sevadar Information Management System",
   description: "Manage sevadar rotations, assignments, and waitlists",
 };
 

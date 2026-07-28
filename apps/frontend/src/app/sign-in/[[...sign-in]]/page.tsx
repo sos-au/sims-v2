@@ -60,7 +60,7 @@ export default function SignInPage() {
           <div className="brand-mark mx-auto mb-4">S</div>
           <h1 className="text-2xl font-bold text-brand-navy">SIMS</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Seva Information Management System
+            Sevadar Information Management System
           </p>
         </div>
         <form className="space-y-4" onSubmit={onSubmit}>

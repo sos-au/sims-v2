@@ -147,7 +147,7 @@ export function Sidebar({
         <div className="brand-mark">S</div>
         <div style={{ minWidth: 0 }}>
           <div className="brand-name">SIMS</div>
-          <div className="brand-sub">Seva Information Mgmt</div>
+          <div className="brand-sub">Sevadar Info Mgmt</div>
         </div>
       </div>
       <button
