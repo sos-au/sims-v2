@@ -1,0 +1,922 @@
+{
+  "backend": {
+    "auth_override_files": [
+      "apps/backend/app/tests/conftest.py"
+    ],
+    "create_all_files": [
+      "apps/backend/app/tests/conftest.py"
+    ],
+    "markers_seen": {},
+    "migration_count": 33,
+    "pytest_config": {
+      "addopts": "-q",
+      "testpaths": [
+        "app/tests"
+      ]
+    },
+    "route_count": 92,
+    "routes": [
+      {
+        "file": "apps/backend/app/api/routes/attendance.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/{sevadar_id}/attendance",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/attendance.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars/{sevadar_id}/attendance",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/attendance.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/{sevadar_id}/attendance/today",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/attendance.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars/{sevadar_id}/attendance/checkout",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/attendance.py",
+        "method": "GET",
+        "path": "/api/v1/attendance/dashboard",
+        "router": "dashboard_router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/attendance.py",
+        "method": "GET",
+        "path": "/api/v1/attendance/dashboard/export",
+        "router": "dashboard_router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/audit.py",
+        "method": "GET",
+        "path": "/api/v1/audit-log",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "GET",
+        "path": "/api/v1/auth/csrf",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "POST",
+        "path": "/api/v1/auth/logout",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "POST",
+        "path": "/api/v1/auth/logout-all",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "POST",
+        "path": "/api/v1/auth/password/change",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "POST",
+        "path": "/api/v1/auth/password/reset-request",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "POST",
+        "path": "/api/v1/auth/password/reset-confirm",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/auth.py",
+        "method": "POST",
+        "path": "/api/v1/auth/invitations/accept",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/centres.py",
+        "method": "GET",
+        "path": "/api/v1/centres",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/centres.py",
+        "method": "POST",
+        "path": "/api/v1/centres",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/centres.py",
+        "method": "GET",
+        "path": "/api/v1/centres/{centre_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/certificate_types.py",
+        "method": "GET",
+        "path": "/api/v1/certificate-types",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/certificate_types.py",
+        "method": "POST",
+        "path": "/api/v1/certificate-types",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/certificate_types.py",
+        "method": "PATCH",
+        "path": "/api/v1/certificate-types/{type_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/files.py",
+        "method": "GET",
+        "path": "/api/v1/files/{file_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "GET",
+        "path": "/api/v1/members",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "GET",
+        "path": "/api/v1/members/{member_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "POST",
+        "path": "/api/v1/members/{member_id}/photo",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "DELETE",
+        "path": "/api/v1/members/{member_id}/photo",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "POST",
+        "path": "/api/v1/members",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "PATCH",
+        "path": "/api/v1/members/{member_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "POST",
+        "path": "/api/v1/members/{member_id}/family",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/members.py",
+        "method": "GET",
+        "path": "/api/v1/families",
+        "router": "families_router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "GET",
+        "path": "/api/v1/rotation/categories",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "GET",
+        "path": "/api/v1/rotation/cycles",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "GET",
+        "path": "/api/v1/rotation/cycles/{cycle_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/generate-proposals",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "GET",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/proposals",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/proposals",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/intake-waitlist",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "PUT",
+        "path": "/api/v1/rotation/proposals/{proposal_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "DELETE",
+        "path": "/api/v1/rotation/proposals/{proposal_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/proposals/{proposal_id}/finalise",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/finalise-all",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/proposals/{proposal_id}/feedback",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "GET",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/feedback-form",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "GET",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/final-rotations",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "GET",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/final-rotations/zip",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/feedback/upload",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "DELETE",
+        "path": "/api/v1/rotation/cycles/{cycle_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/start",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/rotation.py",
+        "method": "POST",
+        "path": "/api/v1/rotation/cycles/{cycle_id}/confirm",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sangat_attendance.py",
+        "method": "GET",
+        "path": "/api/v1/events",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sangat_attendance.py",
+        "method": "GET",
+        "path": "/api/v1/sangat-attendance",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sangat_attendance.py",
+        "method": "GET",
+        "path": "/api/v1/sangat-attendance/export",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sangat_attendance.py",
+        "method": "POST",
+        "path": "/api/v1/sangat-attendance",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sangat_attendance.py",
+        "method": "PATCH",
+        "path": "/api/v1/sangat-attendance/{entry_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/seva.py",
+        "method": "GET",
+        "path": "/api/v1/seva/{seva_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/seva.py",
+        "method": "PATCH",
+        "path": "/api/v1/seva/{seva_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/seva_areas.py",
+        "method": "GET",
+        "path": "/api/v1/seva-areas/event-types",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/seva_areas.py",
+        "method": "GET",
+        "path": "/api/v1/seva-areas",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/seva_areas.py",
+        "method": "POST",
+        "path": "/api/v1/seva-areas",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/seva_areas.py",
+        "method": "PATCH",
+        "path": "/api/v1/seva-areas/{area_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadar_documents.py",
+        "method": "GET",
+        "path": "/api/v1/sevadar-document-types",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadar_documents.py",
+        "method": "POST",
+        "path": "/api/v1/sevadar-document-types",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadar_documents.py",
+        "method": "PATCH",
+        "path": "/api/v1/sevadar-document-types/{type_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadar_documents.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/{sevadar_id}/documents",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadar_documents.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars/{sevadar_id}/documents",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadar_documents.py",
+        "method": "DELETE",
+        "path": "/api/v1/sevadars/{sevadar_id}/documents/{document_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/skill-catalog",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/language-catalog",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/cert-type-catalog",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/{sevadar_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "PATCH",
+        "path": "/api/v1/sevadars/{sevadar_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars/{sevadar_id}/qr-code/regenerate",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars/{sevadar_id}/qr-code/revert",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars/register",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "GET",
+        "path": "/api/v1/sevadars/{sevadar_id}/seva",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/sevadars.py",
+        "method": "POST",
+        "path": "/api/v1/sevadars/{sevadar_id}/seva",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/suburbs.py",
+        "method": "GET",
+        "path": "/api/v1/suburbs",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/users.py",
+        "method": "POST",
+        "path": "/api/v1/users",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/users.py",
+        "method": "GET",
+        "path": "/api/v1/users/me",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/users.py",
+        "method": "GET",
+        "path": "/api/v1/users",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/users.py",
+        "method": "GET",
+        "path": "/api/v1/users/{user_id}/roles",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/users.py",
+        "method": "POST",
+        "path": "/api/v1/users/{user_id}/roles",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/users.py",
+        "method": "DELETE",
+        "path": "/api/v1/users/{user_id}/roles/{assignment_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/waitlist.py",
+        "method": "GET",
+        "path": "/api/v1/waitlist",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/waitlist.py",
+        "method": "POST",
+        "path": "/api/v1/waitlist",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/waitlist.py",
+        "method": "GET",
+        "path": "/api/v1/waitlist/{entry_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/waitlist.py",
+        "method": "POST",
+        "path": "/api/v1/waitlist/{entry_id}/contact-attempts",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/api/routes/waitlist.py",
+        "method": "PATCH",
+        "path": "/api/v1/waitlist/{entry_id}",
+        "router": "router"
+      },
+      {
+        "file": "apps/backend/app/main.py",
+        "method": "GET",
+        "path": "/health",
+        "router": "app"
+      }
+    ],
+    "test_file_count": 5,
+    "test_files": [
+      "apps/backend/app/tests/test_auth_service.py",
+      "apps/backend/app/tests/test_fixtures.py",
+      "apps/backend/app/tests/test_local_auth.py",
+      "apps/backend/app/tests/test_route_authz.py",
+      "apps/backend/app/tests/test_users.py"
+    ],
+    "test_function_count": 37
+  },
+  "docs": {
+    "status_record_count": 78,
+    "status_records": {
+      "docs/README.md": [
+        "Planning baseline for review"
+      ],
+      "docs/architecture.md": [
+        "Draft for review"
+      ],
+      "docs/decisions/001-local-provider-neutral-identity.md": [
+        "Accepted"
+      ],
+      "docs/decisions/002-database-and-local-deployment.md": [
+        "Accepted"
+      ],
+      "docs/decisions/003-v1-parity-and-v2-enhancements.md": [
+        "Accepted"
+      ],
+      "docs/decisions/004-development-fixture-data.md": [
+        "Accepted"
+      ],
+      "docs/decisions/005-user-facing-identifiers.md": [
+        "Accepted"
+      ],
+      "docs/decisions/006-qr-token-compatibility.md": [
+        "Review"
+      ],
+      "docs/decisions/007-python-uv-runtime.md": [
+        "Accepted"
+      ],
+      "docs/decisions/008-desktop-packaging-release-trains.md": [
+        "Review"
+      ],
+      "docs/decisions/009-repository-topology.md": [
+        "Accepted"
+      ],
+      "docs/decisions/010-photo-capture-and-normalisation.md": [
+        "Accepted"
+      ],
+      "docs/decisions/011-media-storage-and-headshot-contract.md": [
+        "Review"
+      ],
+      "docs/decisions/012-centre-topology-and-gated-check-in.md": [
+        "Review"
+      ],
+      "docs/decisions/013-utc-time-and-server-pdf-provenance.md": [
+        "Review"
+      ],
+      "docs/decisions/014-local-offline-and-sso-boundaries.md": [
+        "Accepted"
+      ],
+      "docs/decisions/015-lan-https-and-card-url-compatibility.md": [
+        "Review"
+      ],
+      "docs/decisions/016-attendance-provenance-and-retrospective-entry.md": [
+        "Accepted"
+      ],
+      "docs/decisions/017-site-scope-placement-and-external-ids.md": [
+        "Accepted"
+      ],
+      "docs/decisions/018-audit-writer-and-database-enforcement.md": [
+        "Accepted"
+      ],
+      "docs/decisions/019-schema-foundation-before-production.md": [
+        "Review"
+      ],
+      "docs/decisions/020-legacy-identifiers-and-compact-file-locators.md": [
+        "Review"
+      ],
+      "docs/decisions/021-id-card-batch-and-distribution-lifecycle.md": [
+        "Review"
+      ],
+      "docs/decisions/022-attendance-intake-reconciliation-and-temporary-cards.md": [
+        "Review"
+      ],
+      "docs/decisions/023-stable-dependency-baseline-and-upgrade-governance.md": [
+        "Accepted"
+      ],
+      "docs/decisions/024-tour-eoi-and-event-allocation.md": [
+        "Review"
+      ],
+      "docs/exec-plans/active/02-parity-core-and-migration.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/03-waitlist-rotation-hardening.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/04-operational-parity.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/07-profile-quality-centre-operations.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/08-media-documents-reporting-runtime.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/09-attendance-provenance-and-lan-https.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/10-audit-evidence-foundation.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/12-schema-foundation-and-reconciliation.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/13-tour-eoi-and-event-allocation.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/14-desktop-packaging-release.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/15-identifiers-and-qr.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/active/16-identity-security-hardening.md": [
+        "Approved"
+      ],
+      "docs/exec-plans/active/17-operational-demo-fixtures.md": [
+        "Approved"
+      ],
+      "docs/exec-plans/active/18-testing-strategy-and-quality-gates.md": [
+        "Approved"
+      ],
+      "docs/exec-plans/active/19-mobile-wallet-id-cards.md": [
+        "Draft"
+      ],
+      "docs/exec-plans/completed/00-foundation-and-quality.md": [
+        "Completed"
+      ],
+      "docs/exec-plans/completed/01-identity-local-auth.md": [
+        "Completed (foundation slice)"
+      ],
+      "docs/exec-plans/completed/05-development-fixtures.md": [
+        "Completed"
+      ],
+      "docs/exec-plans/completed/06-monorepo-migration-preflight.md": [
+        "Completed"
+      ],
+      "docs/exec-plans/completed/11-monorepo-cutover.md": [
+        "Completed"
+      ],
+      "docs/parity/migration-reconciliation.md": [
+        "Draft for review"
+      ],
+      "docs/parity/v1-v2-register.md": [
+        "Draft for review"
+      ],
+      "docs/product-specs/00-platform-foundation.md": [
+        "Approved"
+      ],
+      "docs/product-specs/01-identity-access.md": [
+        "Active"
+      ],
+      "docs/product-specs/02-centres-reference-data.md": [
+        "Draft"
+      ],
+      "docs/product-specs/03-community-members-families.md": [
+        "Draft"
+      ],
+      "docs/product-specs/04-sevadar-lifecycle.md": [
+        "Draft"
+      ],
+      "docs/product-specs/05-documents-certificates-id-cards.md": [
+        "Draft"
+      ],
+      "docs/product-specs/06-events-seva-taxonomy-assignments.md": [
+        "Draft"
+      ],
+      "docs/product-specs/07-attendance-qr.md": [
+        "Draft"
+      ],
+      "docs/product-specs/08-waitlist.md": [
+        "Draft"
+      ],
+      "docs/product-specs/09-rotation-roster.md": [
+        "Draft"
+      ],
+      "docs/product-specs/10-reports-exports.md": [
+        "Draft"
+      ],
+      "docs/product-specs/11-data-import-migration.md": [
+        "Draft"
+      ],
+      "docs/product-specs/12-audit-history.md": [
+        "Draft"
+      ],
+      "docs/product-specs/13-local-deployment-offline.md": [
+        "Draft"
+      ],
+      "docs/product-specs/14-notifications-alerts.md": [
+        "Draft"
+      ],
+      "docs/product-specs/15-development-fixtures-and-reference-data.md": [
+        "Approved"
+      ],
+      "docs/product-specs/16-user-facing-identifiers.md": [
+        "Review"
+      ],
+      "docs/product-specs/17-qr-compatibility-security.md": [
+        "Draft"
+      ],
+      "docs/product-specs/18-photo-capture.md": [
+        "Draft"
+      ],
+      "docs/product-specs/19-desktop-packaging-release.md": [
+        "Draft"
+      ],
+      "docs/product-specs/20-repository-topology.md": [
+        "Approved"
+      ],
+      "docs/product-specs/21-tour-eoi-and-event-allocation.md": [
+        "Draft"
+      ],
+      "docs/role-reviews/plan-11-c3b63fcd9e88f9f18e6b67b7f13e5133d4749190.md": [
+        "PASS"
+      ],
+      "docs/templates/exec-plan.md": [
+        "Draft"
+      ],
+      "docs/templates/qa-report.md": [
+        "In review"
+      ],
+      "docs/templates/spec.md": [
+        "Draft"
+      ],
+      "docs/threat-models/centre-isolation-and-exports.md": [
+        "Draft"
+      ],
+      "docs/threat-models/files-and-documents.md": [
+        "Draft"
+      ],
+      "docs/threat-models/identity-access.md": [
+        "Active"
+      ],
+      "docs/threat-models/migration-and-local-deployment.md": [
+        "Draft"
+      ]
+    }
+  },
+  "frontend": {
+    "api_client_files": [
+      "apps/frontend/src/lib/areas-api.ts",
+      "apps/frontend/src/lib/attendance-api.ts",
+      "apps/frontend/src/lib/audit-log-api.ts",
+      "apps/frontend/src/lib/certificate-types-api.ts",
+      "apps/frontend/src/lib/people-api.ts",
+      "apps/frontend/src/lib/roles-api.ts",
+      "apps/frontend/src/lib/rotation-api.ts",
+      "apps/frontend/src/lib/sangat-api.ts",
+      "apps/frontend/src/lib/sangat-attendance-api.ts",
+      "apps/frontend/src/lib/seva-api.ts",
+      "apps/frontend/src/lib/sevadar-documents-api.ts",
+      "apps/frontend/src/lib/suburbs-api.ts",
+      "apps/frontend/src/lib/waitlist-api.ts"
+    ],
+    "app_route_files": [
+      "apps/frontend/src/app/(app)/attendance/page.tsx",
+      "apps/frontend/src/app/(app)/page.tsx",
+      "apps/frontend/src/app/(app)/reports/page.tsx",
+      "apps/frontend/src/app/(app)/rotation/[cycleId]/page.tsx",
+      "apps/frontend/src/app/(app)/rotation/new/page.tsx",
+      "apps/frontend/src/app/(app)/rotation/page.tsx",
+      "apps/frontend/src/app/(app)/sangat/[memberId]/edit/page.tsx",
+      "apps/frontend/src/app/(app)/sangat/[memberId]/page.tsx",
+      "apps/frontend/src/app/(app)/sangat/new/page.tsx",
+      "apps/frontend/src/app/(app)/sangat/page.tsx",
+      "apps/frontend/src/app/(app)/sangat-attendance/page.tsx",
+      "apps/frontend/src/app/(app)/settings/activity-log/page.tsx",
+      "apps/frontend/src/app/(app)/settings/certificate-types/page.tsx",
+      "apps/frontend/src/app/(app)/settings/document-types/page.tsx",
+      "apps/frontend/src/app/(app)/settings/page.tsx",
+      "apps/frontend/src/app/(app)/settings/roles/page.tsx",
+      "apps/frontend/src/app/(app)/settings/seva-areas/page.tsx",
+      "apps/frontend/src/app/(app)/sevadars/[sevadarId]/edit/page.tsx",
+      "apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx",
+      "apps/frontend/src/app/(app)/sevadars/new/page.tsx",
+      "apps/frontend/src/app/(app)/sevadars/page.tsx",
+      "apps/frontend/src/app/(app)/waitlist/[entryId]/page.tsx",
+      "apps/frontend/src/app/(app)/waitlist/page.tsx",
+      "apps/frontend/src/app/sign-in/[[...sign-in]]/page.tsx",
+      "apps/frontend/src/app/sign-up/[[...sign-up]]/page.tsx"
+    ],
+    "dependencies": [
+      "@base-ui/react",
+      "@tanstack/react-query",
+      "axios",
+      "class-variance-authority",
+      "clsx",
+      "jspdf",
+      "lucide-react",
+      "next",
+      "next-themes",
+      "qrcode.react",
+      "react",
+      "react-dom",
+      "sonner",
+      "tailwind-merge",
+      "tw-animate-css"
+    ],
+    "dev_dependencies": [
+      "@tailwindcss/postcss",
+      "@types/node",
+      "@types/react",
+      "@types/react-dom",
+      "eslint",
+      "eslint-config-next",
+      "prettier",
+      "shadcn",
+      "tailwindcss",
+      "typescript",
+      "vitest"
+    ],
+    "scripts": {
+      "build": "next build",
+      "dev": "next dev",
+      "format": "prettier --check .",
+      "lint": "eslint",
+      "start": "next start",
+      "test": "vitest run",
+      "typecheck": "tsc --noEmit --incremental false"
+    },
+    "test_file_count": 1,
+    "test_files": [
+      "apps/frontend/src/lib/utils.test.ts"
+    ]
+  },
+  "inventory_target_sha": "941002f76f6ec4ff23834192b78b7d3fdebde829",
+  "known_gaps": [
+    "backend pytest markers are not declared",
+    "backend pytest strict markers are not enabled",
+    "backend tests still use SQLModel.metadata.create_all",
+    "frontend has no component test command"
+  ],
+  "schema_version": 1,
+  "workflows": {
+    "workflow_file_count": 1,
+    "workflow_files": [
+      ".github/workflows/app-ci.yml"
+    ]
+  }
+}
