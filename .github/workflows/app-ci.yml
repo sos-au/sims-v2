@@ -1,0 +1,165 @@
+name: Application CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14.6"
+  UV_VERSION: "0.11.32"
+  NODE_VERSION: "24.15.0"
+  NPM_VERSION: "12.0.1"
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        run: python -m pip install "uv==${UV_VERSION}"
+
+      - name: Assert uv version
+        run: uv --version | grep "uv ${UV_VERSION}"
+
+      - name: Install backend dependencies
+        run: uv sync --locked
+
+      - name: Verify disposable test database
+        run: uv run --locked --env-file .env.test python -m app.cli verify-test-database
+
+      - name: Lint backend fixture/runtime changes
+        run: >
+          uv run --locked ruff check
+          app/main.py
+          app/cli.py
+          app/fixtures.py
+          app/models/dev_fixture.py
+          app/tests/test_fixtures.py
+          app/alembic/versions/0031_dev_fixture_marker.py
+
+      - name: Typecheck backend fixture/runtime changes
+        run: >
+          uv run --locked mypy
+          app/main.py
+          app/cli.py
+          app/fixtures.py
+          app/models/dev_fixture.py
+          app/tests/test_fixtures.py
+
+      - name: Test backend
+        run: uv run --locked --env-file .env.test pytest
+
+      - name: Build seeded QA database
+        env:
+          APP_ENV: development
+          DB_URL: sqlite:///${{ runner.temp }}/sims-qa.db
+        run: |
+          uv run --locked python -m app.cli db reset --profile qa
+          uv run --locked alembic upgrade head
+          uv run --locked python -m app.cli seed reference
+          uv run --locked python -m app.cli seed demo
+
+      - name: Package QA fixture
+        working-directory: ${{ github.workspace }}
+        run: |
+          python scripts/build_qa_fixture.py \
+            --database "${RUNNER_TEMP}/sims-qa.db" \
+            --output "${RUNNER_TEMP}/sims-qa-${GITHUB_SHA}.zip" \
+            --manifest "${RUNNER_TEMP}/build-manifest.json" \
+            --publication-envelope "${RUNNER_TEMP}/publication-envelope.json" \
+            --tested-sha "${GITHUB_SHA}" \
+            --trust-class "UNTRUSTED-UNMERGED" \
+            --artifact-name "sims-qa-sqlite-${GITHUB_SHA}"
+
+      - name: Verify QA fixture
+        working-directory: ${{ github.workspace }}
+        run: |
+          python scripts/verify_qa_fixture.py \
+            "${RUNNER_TEMP}/sims-qa-${GITHUB_SHA}.zip" \
+            "${RUNNER_TEMP}/build-manifest.json" \
+            "${RUNNER_TEMP}/publication-envelope.json" \
+            --allow-trust-class "UNTRUSTED-UNMERGED"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sims-qa-sqlite-${{ github.sha }}
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/sims-qa-${{ github.sha }}.zip
+            ${{ runner.temp }}/build-manifest.json
+            ${{ runner.temp }}/publication-envelope.json
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+
+      - name: Install npm
+        run: npm install --global "npm@${NPM_VERSION}"
+
+      - name: Assert Node and npm versions
+        run: |
+          test "$(node --version)" = "v${NODE_VERSION}"
+          test "$(npm --version)" = "${NPM_VERSION}"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Audit frontend dependencies
+        run: |
+          npm audit --audit-level=high --json
+          npm audit --omit=dev --audit-level=high --json
+
+      - name: Lint frontend fixture test
+        run: npx eslint src/lib/utils.test.ts
+
+      - name: Typecheck frontend
+        run: npm run typecheck
+
+      - name: Test frontend
+        run: npm test
+
+      - name: Check frontend fixture test formatting
+        run: npx prettier --check src/lib/utils.test.ts
+
+      - name: Build frontend
+        run: npm run build
+
+  repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Validate docs
+        run: python scripts/validate_docs.py docs
+
+      - name: Validate Compose config
+        run: docker compose config --quiet
+
+      - name: Build Compose images
+        run: docker compose build

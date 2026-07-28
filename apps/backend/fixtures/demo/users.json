@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "seed_version": "2026.07.28",
+  "users": [
+    {
+      "key": "demo-national-admin",
+      "clerk_user_id": "fixture-demo-admin",
+      "email": "demo.admin@example.invalid",
+      "first_name": "Demo",
+      "last_name": "Admin",
+      "role": "NATIONAL_ADMIN"
+    },
+    {
+      "key": "demo-centre-coordinator",
+      "clerk_user_id": "fixture-demo-coordinator",
+      "email": "demo.coordinator@example.invalid",
+      "first_name": "Demo",
+      "last_name": "Coordinator",
+      "role": "COORDINATOR",
+      "centre_code": "MEL"
+    }
+  ]
+}

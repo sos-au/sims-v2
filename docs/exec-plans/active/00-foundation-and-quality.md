@@ -1,12 +1,12 @@
 # Foundation and Quality Gate
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA, Product
 Date: 2026-07-27
 Scope label: reliability
-Approval evidence:
-Feature branch:
+Approval evidence: Decisions 007/023 approved for implementation, 2026-07-28.
+Feature branch: `feat/platform-fixtures-baseline`
 Authority: `product-specs/00-platform-foundation.md`
 Scope: toolchain, tests, CI, Docker, API contracts, QA foundation
 
@@ -20,8 +20,8 @@ Make implementation and verification reproducible before changing more schema or
 ## Progress
 
 - [x] Doc/toolchain mismatch recorded.
-- [ ] Decisions 007/023 accepted, spec 00 approved.
-- [ ] Red doc/tool/test gates captured.
+- [x] Decisions 007/023 accepted, spec 00 approved.
+- [x] Red doc/tool/test gates captured.
 - [ ] Packages 1-4 done with focused evidence.
 - [ ] Independent QA and rerun done.
 - [ ] Final handoff accepted.
@@ -30,6 +30,12 @@ Make implementation and verification reproducible before changing more schema or
 
 - Poetry lock generator and Docker Poetry version disagree.
 - No approved uv lock/CI baseline.
+- uv/Hatchling lock authority now replaces Poetry on the feature branch.
+- App CI now pins action SHAs and runtime/tool versions.
+- Full backend `ruff check .` and `mypy app` remain red from pre-existing lint/type
+  debt; current CI gates changed fixture/runtime files until that baseline is paid down.
+- Full frontend `npm run lint` remains red from pre-existing React Compiler rule
+  violations; current CI gates the added Vitest fixture test plus full type/test/build.
 - Auth integration tests must use real cookies; dependency overrides unit-only.
 
 ## Decision Log

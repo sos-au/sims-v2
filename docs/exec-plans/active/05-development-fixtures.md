@@ -1,6 +1,6 @@
 # Development Fixtures
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Platform, Product, Security, QA
 Date: 2026-07-27
@@ -8,8 +8,8 @@ Authority/spec: [Spec 15](../../product-specs/15-development-fixtures-and-refere
 [Decision 002](../../decisions/002-database-and-local-deployment.md),
 [Decision 004](../../decisions/004-development-fixture-data.md)
 Scope label: reliability/security
-Approval evidence:
-Feature branch:
+Approval evidence: Plan 05 Package 1 approved for implementation, 2026-07-28.
+Feature branch: `feat/platform-fixtures-baseline`
 
 ## Purpose
 
@@ -19,13 +19,15 @@ Build deterministic synthetic/reference dev data + short-lived QA SQLite artefac
 
 - [ ] Decision 004 accepted; spec 15 approved; Plans 00/11 handoffs accepted.
 - [ ] Fixture/publisher/extraction red baselines captured.
-- [ ] Deterministic fixture + optional source-reference extraction done.
+- [x] Fixture/publisher/extraction red baselines captured.
+- [x] Deterministic fixture + optional source-reference extraction done.
 - [ ] Independent QA/rerun + Plan 14 handoff done.
 
 ## Discoveries
 
 - Workflow artefacts need exact seven-day API interval + signed publication envelope.
 - Source collision/extraction checks must keep all prod values inside source boundary.
+- Package 1 uses authored synthetic/reference JSON only; optional source extraction not run.
 
 ## Decision Log
 

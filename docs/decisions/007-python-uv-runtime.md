@@ -1,6 +1,6 @@
 # Decision 007: Python 3.14 and uv Runtime
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Platform, Security, QA
@@ -47,3 +47,11 @@ and move supported Python runtime to 3.14 before further schema expansion.
 - Do not accept a baseline with unreviewed critical/high advisories or expired
   dependency exceptions.
 - Do not claim UUIDv7 analytics benefit until indexes/query plans are measured.
+
+## Accepted Baseline
+
+- Python: `3.14.6` in `.python-version`, backend `.python-version`, Docker and CI.
+- uv: `0.11.32` in backend Docker and CI assertion.
+- Build backend: `hatchling==1.31.0`.
+- Backend lock authority: `apps/backend/uv.lock`; Poetry lock removed.
+- Runtime commands: `uv sync --locked`, `uv run --locked`, `uv build`.
