@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SIMS frontend
 
-## Getting Started
+Next.js web client for SIMS v2. The backend lives in [`../backend`](../backend).
+Repository-wide architecture, delivery and release guidance lives in
+[`../../README.md`](../../README.md) and [`../../docs/`](../../docs/).
 
-First, run the development server:
+## Local development
+
+Run the supported local stack from repository root:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>. The backend API runs at <http://localhost:8000> and
+health endpoint is <http://localhost:8000/health>.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For frontend-only work, from `apps/frontend`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm ci
+npm run dev
+```
 
-## Learn More
+Set `NEXT_PUBLIC_API_URL` when the API is not at default local URL. Example file is
+[`.env.local.example`](.env.local.example); do not commit local secrets.
 
-To learn more about Next.js, take a look at the following resources:
+## Quality checks
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Run from `apps/frontend`:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run format
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
 
-## Deploy on Vercel
+`npm run format` checks Prettier formatting. `npm test` runs the Vitest suite.
+Frontend changes affecting authenticated or centre-scoped workflows also need the
+backend/runtime checks described in the active execution plan for the feature.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Application structure
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/app/`: Next.js routes and page layouts.
+- `src/components/`: shared UI components.
+- `src/lib/`: API clients, types and shared utilities.
+- `public/`: static assets.
+
+The frontend is not the source of truth for operational data. API responses and server-side
+persistence remain authoritative.
