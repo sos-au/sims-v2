@@ -27,6 +27,8 @@ real browser QA evidence.
 - [ ] Privileged-role/session reauthorisation and audit tests accepted.
 - [x] Common-hosted username namespace and centre-database merge readiness deferred
   from initial release.
+- [x] Generic browser runner ownership handed to Plan 18; auth scenarios and evidence
+  remain in this plan.
 - [ ] Browser/e2e auth evidence captured before production release.
 
 ## Risks
@@ -68,6 +70,9 @@ real browser QA evidence.
   Future common-hosted consolidation must preserve each user's UUID and treat
   username as a mutable alias that can be namespaced during merge without changing
   role assignments or audit subject references.
+- Plan 18 owns the generic browser runner, runtime boot probes, artefact format and
+  teardown checks. This plan owns sign-in, logout, logout-all, expired-session,
+  pending no-access and cross-centre denial scenarios plus Security/QA evidence.
 
 ## Ordered Packages
 
@@ -109,9 +114,9 @@ reconciliation reports alias collisions before import.
 
 ### Package 5: Browser and End-to-End Evidence
 
-Add app-level browser/e2e coverage or smoke harness for sign-in, logout,
-logout-all, expired session, pending no-access user and cross-centre denial.
-Capture evidence against a migrated/seeded local profile before production release.
+Consume the Plan 18 generic browser runner for sign-in, logout, logout-all, expired
+session, pending no-access user and cross-centre denial. Capture evidence against a
+migrated/seeded local profile before production release.
 
 ## Validation
 
@@ -138,7 +143,7 @@ login as the only active authority. Never run two independent authorities.
 
 MFA factor model/migration, throttle table/migration, privileged action matrix,
 security-event records, recovery/provisioning decision, deferred username merge-risk
-record, browser/e2e report.
+record, Plan 18 browser-runner handoff, browser/e2e report.
 
 ## Final Evidence
 
