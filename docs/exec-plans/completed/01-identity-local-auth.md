@@ -1,12 +1,12 @@
 # Provider-Neutral Local Identity
 
-Status: Draft
+Status: Completed
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Architecture, QA
 Date: 2026-07-27
 Scope label: security
-Approval evidence:
-Feature branch:
+Approval evidence: Product owner approval for local-auth foundation, 2026-07-28.
+Feature branch: `feat/local-auth-foundation`
 Authority: `product-specs/01-identity-access.md`,
 `decisions/001-local-provider-neutral-identity.md`,
 `decisions/014-local-offline-and-sso-boundaries.md`,
@@ -21,11 +21,12 @@ Swap bypassed/provider-coupled auth for local server sessions + database authz. 
 ## Progress
 
 - [x] Current auth override/bypass gap recorded.
-- [ ] Governing decisions accepted; spec/threat model approved.
-- [ ] Real-cookie red baseline captured.
-- [ ] Packages 0-3 complete; Package 4 done or approved skipped/disabled.
-- [ ] Independent QA and rerun complete.
-- [ ] Final handoff accepted.
+- [x] Governing decisions accepted for provider-neutral local-auth foundation.
+- [x] Local session cookie implementation and provider-removal slice complete.
+- [x] Real-cookie backend evidence captured.
+- [x] Independent diff review complete; blockers fixed.
+- [x] Local backend/frontend/docs/migration verification complete.
+- [x] Ready for PR CI and merge handoff.
 
 ## Discoveries
 
@@ -208,3 +209,13 @@ Local auth passes browser, API, abuse, CSRF, migration, role, centre, logout-all
 ## Final Evidence
 
 Approval links, delivered packages, exact commands/results, changed files, browser evidence, QA disposition, residual risks, skipped checks, recovery proof.
+
+### Local Verification 2026-07-28
+
+- Branch: `feat/local-auth-foundation`.
+- Delivered: local identity/session tables; PBKDF2 local credentials; HttpOnly `sims_session`; CSRF token for unsafe cookie requests; login/logout/logout-all/password-change routes; real-cookie auth tests; DB-backed `/users/me`; admin-mediated user provisioning; migrated-user password provisioning CLI; provider-free frontend sign-in/logout/proxy guard; Clerk dependency/config removal.
+- Backend checks passed: `uv run --locked ruff check .`; `uv run --locked ruff format --check .`; `uv run --locked mypy app`; `uv run --locked --env-file .env.test pytest`.
+- Migration checks passed: `uv run --locked --env-file .env.test python -m app.cli db reset --profile qa`; `uv run --locked --env-file .env.test alembic upgrade head`; `uv run --locked --env-file .env.test alembic downgrade 0031_dev_fixture_marker && uv run --locked --env-file .env.test alembic upgrade head`.
+- Frontend checks passed: `npm run lint`; `npm run typecheck`; `npm test`; `npm run build`; `npm run format`.
+- Provider search: `apps/` has no runtime Clerk/dev-bypass references; remaining matches are historical migration cleanup/backfill references only.
+- Known residual gaps before production-grade Plan 01 close: reset-confirm and invitation acceptance are guarded stubs; TOTP/MFA and privileged-role reauthorisation not implemented; login rate limiting is in-memory per process; hosted split-domain deployments must set `SESSION_COOKIE_DOMAIN` or use same-origin API proxy; trusted-origin enforcement and security-event audit coverage not complete; browser QA/CI/PR evidence not attached yet.

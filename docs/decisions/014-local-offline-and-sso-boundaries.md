@@ -1,9 +1,10 @@
 # Decision 014: Local Offline and SSO Boundaries
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Product, Security, Platform, QA
+Accepted: 2026-07-28 local-auth foundation approval.
 
 ## Decision Requested
 

@@ -1,9 +1,10 @@
 # Decision 017: Site Scope, Effective Placement and External IDs
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Security, Product, QA
+Accepted: 2026-07-28 local-auth foundation approval.
 
 ## Decision Requested
 

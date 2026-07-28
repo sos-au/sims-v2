@@ -1,9 +1,10 @@
 # Decision 001: Local Provider-Neutral Identity
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Product, Security, Architecture, QA
+Accepted: 2026-07-28 local-auth foundation approval.
 
 ## Decision Requested
 

@@ -1,8 +1,9 @@
 # Identity and Access Threat Model
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Reviewers: Security, Architecture, QA
+Approval evidence: Product owner approval for local-auth foundation, 2026-07-28.
 
 ## Assets
 
