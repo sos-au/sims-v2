@@ -17,11 +17,18 @@ Authority: `decisions/001-local-provider-neutral-identity.md`,
 
 - Built in local-auth foundation: provider-neutral identity/session tables, username/password login, HttpOnly server-side sessions, CSRF tokens for unsafe cookie requests, rate-limited generic login responses, logout/logout-all/password-change, DB-backed `/users/me`, admin-mediated local user provisioning, migrated-user password provisioning CLI, pending-principal zero-permission behaviour and provider-free frontend build.
 - Verified locally: real-cookie backend tests no longer rely on global current-user overrides; frontend no longer mounts provider auth; external auth SDK and JWT verification dependency removed.
-- Remaining before production-grade close: reset-confirm and invitation acceptance token flows, DB/cache-backed abuse throttling, TOTP/MFA, privileged-role reauthorisation, trusted-origin enforcement, full security-event audit coverage, browser QA and CI evidence.
+- Remaining before production-grade close: DB/cache-backed abuse throttling,
+  TOTP/MFA, privileged-role reauthorisation, trusted-origin enforcement, full
+  security-event audit coverage and browser QA evidence. Plan 16 owns these.
+  Self-service reset-confirm and invitation acceptance are not release-contract
+  flows for the admin-mediated local release.
 
 ## Outcome
 
-Known users sign in locally via secure server-side sessions, recover accounts, use approved second factors, get only centre-scoped access stored in SIMS. Future SSO adds without touching domain/RBAC code.
+Known users sign in locally via secure server-side sessions and get only centre-
+scoped access stored in SIMS. Account creation and password recovery are admin-
+mediated for the local release. Future MFA/SSO adds without touching domain/RBAC
+code.
 
 ## Authority
 
@@ -32,8 +39,9 @@ Known users sign in locally via secure server-side sessions, recover accounts, u
 ## Scope
 
 - Internal principal, identity-account, local-credential, session models.
-- Local password login/logout/logout-all/password change/reset.
-- Invite or operator provisioning. No unapproved public registration.
+- Local password login/logout/logout-all/password change.
+- Operator provisioning and admin-mediated password recovery. No unapproved public
+  registration, self-service reset or invitation flow.
 - CSRF, rate limiting, timing-equivalent responses, security events.
 - TOTP first MFA option. WebAuthn/OIDC/SAML adapter contracts only until separately approved.
 - Existing role/permission/centre assignments kept.
@@ -60,7 +68,8 @@ Known users sign in locally via secure server-side sessions, recover accounts, u
 - Hosted single-resource/mutation access denies missing, malformed or ambiguous site
   scope. Collection reads use requested-scope intersection with authorised scope and
   return an empty collection for a disjoint intersection without leaking existence.
-- Password reset, disable, role revoke, membership changes reauthorise existing sessions.
+- Password change, admin reset, disable, role revoke and membership changes
+  reauthorise existing sessions.
 - Privileged role matrix requires TOTP before role activation and each sensitive
   action. Minimum coverage: system/user/security administrators, cross-centre/
   national operators, protected-data exporters, backup/restore operators.
@@ -76,12 +85,11 @@ Known users sign in locally via secure server-side sessions, recover accounts, u
 - `POST /auth/logout`
 - `POST /auth/logout-all`
 - `POST /auth/password/change`
-- `POST /auth/password/reset-request`
-- `POST /auth/password/reset-confirm`
-- `POST /auth/invitations/accept`
 - `GET /users/me`
 
-Frontend must show loading, generic failure, expired-session, pending-role, MFA challenge, recovery states. No screen reveals whether account exists.
+Frontend must show loading, generic failure, expired-session, pending-role and MFA
+challenge states. Recovery UX is admin-mediated unless Product later approves
+self-service reset or invitations. No screen reveals whether account exists.
 
 ## Adapter Contract
 
@@ -92,7 +100,7 @@ Frontend must show loading, generic failure, expired-session, pending-role, MFA 
 - [x] Local login works via real cookie and protected API route in backend integration tests.
 - [x] Development bypass gone from runtime.
 - [x] Password policy, hash configuration and dummy-verifier tests pass.
-- [ ] Login/reset/invite rate-limit matrix passes.
+- [ ] Login and admin-recovery rate-limit matrix passes.
 - [ ] CSRF and Origin tests pass for every cookie-authenticated mutation.
 - [x] Session expiry, revoke-current and revoke-all pass in backend tests.
 - [ ] Cross-centre role matrix passes for every protected route.
