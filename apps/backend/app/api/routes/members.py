@@ -9,7 +9,6 @@ GET   /families           — family list with member roster
 
 from __future__ import annotations
 
-import uuid
 from datetime import date
 from typing import Optional
 
@@ -26,6 +25,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.config import settings
+from app.models.base import new_uuid
 from app.models.centre import AustralianState
 from app.models.member import (
     ContactPreference,
@@ -317,7 +317,7 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
             " :uid, NOW(), :uid, NOW())"
         ),
         {
-            "id": str(uuid.uuid4()),
+            "id": new_uuid(),
             "mid": member_id,
             "tid": type_id,
             "cid": centre_id,
@@ -833,7 +833,7 @@ def create_member(
                 " :uid, NOW(), :uid, NOW())"
             ),
             {
-                "id": str(uuid.uuid4()),
+                "id": new_uuid(),
                 "mid": new_member_id,
                 "suburb": suburb,
                 "uid": current_user.id,
@@ -950,7 +950,7 @@ def update_member(
                     " :uid, NOW(), :uid, NOW())"
                 ),
                 {
-                    "id": str(uuid.uuid4()),
+                    "id": new_uuid(),
                     "mid": member_id,
                     "suburb": suburb_val,
                     "uid": current_user.id,
@@ -1028,7 +1028,7 @@ def assign_family(
             ),
             {"mid": member_id},
         ).first()
-        family_id = str(uuid.uuid4())
+        family_id = new_uuid()
         db.execute(
             text(
                 "INSERT INTO family "
@@ -1061,7 +1061,7 @@ def assign_family(
             "VALUES (:id, :fid, :mid, :uid, NOW(), :uid, NOW())"
         ),
         {
-            "id": str(uuid.uuid4()),
+            "id": new_uuid(),
             "fid": family_id,
             "mid": member_id,
             "uid": current_user.id,

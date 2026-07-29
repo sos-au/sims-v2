@@ -16,12 +16,12 @@ Idempotent: clears existing source=LEGACY rows first. Run in the app container:
 """
 
 import sqlite3
-import uuid
 from collections import defaultdict
 
 from sqlmodel import Session, text
 
 from app.core.database import engine
+from app.models.base import new_uuid
 
 lite = sqlite3.connect("legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
@@ -98,7 +98,7 @@ with Session(engine) as s:
             continue
         rows.append(
             {
-                "id": str(uuid.uuid4()),
+                "id": new_uuid(),
                 "sid": next(iter(cands)),
                 "area": code_to_area.get(f"SAD{seva_team.get(r['seva_id'])}"),
                 "sch": clean_dt(r["scheduled_time"]),

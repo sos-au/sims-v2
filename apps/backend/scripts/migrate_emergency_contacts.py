@@ -9,11 +9,11 @@ Idempotent. Run inside the app container:  python -m scripts.migrate_emergency_c
 
 import re
 import sqlite3
-import uuid
 
 from sqlmodel import Session, text
 
 from app.core.database import engine
+from app.models.base import new_uuid
 
 REL = {"FAMILY": "FAMILY", "FRIEND": "FRIEND"}  # legacy code -> enum (else OTHER)
 
@@ -57,7 +57,7 @@ def add(s, sid, name, phone, rel, primary):
             "VALUES (:id, :sid, :name, :phone, :rel, :pri, NOW(), NOW())"
         ),
         {
-            "id": str(uuid.uuid4()),
+            "id": new_uuid(),
             "sid": sid,
             "name": name[:100],
             "phone": phone,

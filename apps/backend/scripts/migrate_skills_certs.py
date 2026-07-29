@@ -8,12 +8,12 @@ exactly as in migrate_availability.py. Safe to re-run (wipes target tables first
 
 import os
 import sqlite3
-import uuid
 from datetime import date
 
 from sqlalchemy import text
 
 from app.core.database import create_configured_engine
+from app.models.base import new_uuid
 
 lite = sqlite3.connect("/app/legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
@@ -39,7 +39,7 @@ with engine.begin() as conn:
     conn.execute(text("DELETE FROM sevadar_skill"))
     conn.execute(text("DELETE FROM skill"))
     for r in legacy_skills:
-        new_id = str(uuid.uuid4())
+        new_id = new_uuid()
         category = type_map.get(r["type_id"]) if r["type_id"] else None
         conn.execute(
             text(
@@ -70,7 +70,7 @@ with engine.begin() as conn:
     conn.execute(text("DELETE FROM sevadar_certificate"))
     conn.execute(text("DELETE FROM certificate_type"))
     for r in legacy_certs:
-        new_id = str(uuid.uuid4())
+        new_id = new_uuid()
         conn.execute(
             text(
                 "INSERT INTO certificate_type "
@@ -138,7 +138,7 @@ with engine.begin() as conn:
                 "(id, sevadar_id, skill_id, created_at, updated_at) "
                 "VALUES (:id, :sid, :skid, NOW(), NOW())"
             ),
-            {"id": str(uuid.uuid4()), "sid": sid, "skid": skill_uuid},
+            {"id": new_uuid(), "sid": sid, "skid": skill_uuid},
         )
         skills_inserted += 1
 
@@ -201,7 +201,7 @@ with engine.begin() as conn:
                 "VALUES (:id, :sid, :ctid, :id_num, :exp_dt, :doc, NOW(), NOW())"
             ),
             {
-                "id": str(uuid.uuid4()),
+                "id": new_uuid(),
                 "sid": sid,
                 "ctid": ct_uuid,
                 "id_num": id_number,

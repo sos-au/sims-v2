@@ -18,7 +18,6 @@ attendance, tours, demand/allocation.
 
 import os
 import sqlite3
-import uuid
 from datetime import date, datetime
 
 from sqlalchemy import text
@@ -27,6 +26,7 @@ from sqlmodel import Session
 import app.models.rotation  # noqa: F401  (register rotation tables)
 import app.models.user  # noqa: F401  (register user/role tables referenced by FKs)
 from app.core.database import create_configured_engine
+from app.models.base import new_uuid
 from app.models.centre import AustralianState, Centre
 from app.models.member import (
     AddressType,
@@ -154,7 +154,7 @@ def map_contact_pref(v):
 
 
 def new_id():
-    return str(uuid.uuid4())
+    return new_uuid()
 
 
 # ---------------------------------------------------------------------------

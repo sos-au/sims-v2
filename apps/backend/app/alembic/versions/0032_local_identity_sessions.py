@@ -5,8 +5,8 @@ Revises: 0031_dev_fixture_marker
 Create Date: 2026-07-28
 """
 
+import uuid
 from datetime import datetime
-from uuid import uuid4
 
 import sqlalchemy as sa
 from alembic import op
@@ -15,6 +15,10 @@ revision = "0032_local_identity_sessions"
 down_revision = "0031_dev_fixture_marker"
 branch_labels = None
 depends_on = None
+
+
+def _new_uuid() -> str:
+    return str(uuid.uuid7())
 
 
 def _set_sqlite_foreign_keys(enabled: bool) -> None:
@@ -76,7 +80,7 @@ def _backfill_legacy_identity_accounts() -> None:
         _identity_account_table(),
         [
             {
-                "id": str(uuid4()),
+                "id": _new_uuid(),
                 "created_by": None,
                 "created_at": now,
                 "updated_by": None,

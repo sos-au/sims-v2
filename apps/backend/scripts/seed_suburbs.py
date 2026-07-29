@@ -5,11 +5,11 @@ Run inside the app container:  python scripts/seed_suburbs.py
 """
 
 import sqlite3
-import uuid
 
 from sqlmodel import Session, text
 
 from app.core.database import engine
+from app.models.base import new_uuid
 
 VALID_STATES = {"NSW", "VIC", "WA", "SA", "QLD", "ACT", "TAS", "NT"}
 
@@ -37,7 +37,7 @@ with Session(engine) as s:
                 "INSERT INTO suburb (id, name, state, postcode, created_at, updated_at) "
                 "VALUES (:id, :name, :state, :pc, NOW(), NOW())"
             ),
-            {"id": str(uuid.uuid4()), "name": name, "state": st, "pc": (pin or None)},
+            {"id": new_uuid(), "name": name, "state": st, "pc": (pin or None)},
         )
         seeded += 1
     s.commit()

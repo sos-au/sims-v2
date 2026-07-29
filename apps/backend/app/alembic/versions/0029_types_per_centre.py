@@ -31,6 +31,10 @@ depends_on = None
 C36 = sa.String(36)
 
 
+def _new_uuid() -> str:
+    return str(uuid.uuid7())
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     is_sqlite = bind.dialect.name == "sqlite"
@@ -59,7 +63,7 @@ def upgrade() -> None:
     for row in cert_rows:
         cert_map[row.id] = {}
         for cid in centre_ids:
-            new_id = str(uuid.uuid4())
+            new_id = _new_uuid()
             cert_map[row.id][cid] = new_id
             bind.execute(
                 sa.text(
@@ -148,7 +152,7 @@ def upgrade() -> None:
     for row in doc_rows:
         old_doc_ids.append(row.id)
         for cid in centre_ids:
-            new_id = str(uuid.uuid4())
+            new_id = _new_uuid()
             bind.execute(
                 sa.text(
                     "INSERT INTO sevadar_document_type (id, name, is_required, "

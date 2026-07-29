@@ -11,11 +11,11 @@ Idempotent. Run inside the app container:  python -m scripts.migrate_languages
 
 import re
 import sqlite3
-import uuid
 
 from sqlmodel import Session, text
 
 from app.core.database import engine
+from app.models.base import new_uuid
 
 # (code, name) — the clean catalog: English/Hindi/Punjabi + the real languages
 # that appeared in the legacy free-text, de-duplicated.
@@ -146,7 +146,7 @@ with Session(engine) as s:
     s.execute(text("DELETE FROM language"))
     name_to_id: dict[str, str] = {}
     for code, name in CATALOG:
-        lid = str(uuid.uuid4())
+        lid = new_uuid()
         name_to_id[name] = lid
         s.execute(
             text(
@@ -182,7 +182,7 @@ with Session(engine) as s:
                 "(id, sevadar_id, language_id, created_at, updated_at) "
                 "VALUES (:id, :sid, :lid, NOW(), NOW())"
             ),
-            {"id": str(uuid.uuid4()), "sid": sid, "lid": lid},
+            {"id": new_uuid(), "sid": sid, "lid": lid},
         )
         inserted += 1
 

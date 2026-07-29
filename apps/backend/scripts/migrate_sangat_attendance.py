@@ -14,11 +14,11 @@ first. Run in the app container:
 """
 
 import sqlite3
-import uuid
 
 from sqlmodel import Session, text
 
 from app.core.database import engine
+from app.models.base import new_uuid
 
 lite = sqlite3.connect("legacy_db.sqlite3")
 lite.row_factory = sqlite3.Row
@@ -73,7 +73,7 @@ with Session(engine) as s:
     )
     rows = [
         {
-            "id": str(uuid.uuid4()),
+            "id": new_uuid(),
             "event_id": event_map[r["event_id"]],
             "d": r["event_date"],
             "cars": r["cars"],

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import uuid
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
@@ -22,6 +21,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.core.config import settings
+from app.models.base import new_uuid
 from app.models.file import File
 from app.storage import get_storage
 
@@ -100,7 +100,7 @@ def ingest_image(
 ) -> File:
     """Validate + normalize an image, store it, and create the authoritative row."""
     data, content_type, ext = _validate_and_normalize_image(raw)
-    file_id = str(uuid.uuid4())
+    file_id = new_uuid()
     key = f"{entity_id}/{document_type}/{file_id}.{ext}"
     checksum = hashlib.sha256(data).hexdigest()
 
@@ -177,7 +177,7 @@ def ingest_document(
         )
     content_type = _EXT_CONTENT_TYPE[ext]
 
-    file_id = str(uuid.uuid4())
+    file_id = new_uuid()
     key = f"{entity_id}/{document_type}/{file_id}.{ext}"
     checksum = hashlib.sha256(raw).hexdigest()
 

@@ -9,11 +9,11 @@ person (first_name, mobile) -> member -> sevadar. Safe to re-run (wipes first).
 
 import os
 import sqlite3
-import uuid
 
 from sqlalchemy import text
 
 from app.core.database import create_configured_engine
+from app.models.base import new_uuid
 
 WEEKDAYS = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"}
 
@@ -65,7 +65,7 @@ with engine.begin() as conn:
                 "(id, sevadar_id, weekday, created_at, updated_at) "
                 "VALUES (:id, :sid, :wd, NOW(), NOW())"
             ),
-            {"id": str(uuid.uuid4()), "sid": sid, "wd": wd},
+            {"id": new_uuid(), "sid": sid, "wd": wd},
         )
         inserted += 1
 

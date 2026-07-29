@@ -12,7 +12,6 @@ POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held befor
 from __future__ import annotations
 
 import secrets
-import uuid
 from datetime import date
 from typing import Optional
 
@@ -28,6 +27,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
+from app.models.base import new_uuid
 from app.models.member import GenderEnum, Member, MemberStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
@@ -966,7 +966,7 @@ def update_sevadar(
                     " created_at, updated_at) "
                     "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "mid": sd.member_id, "s": data["suburb"]},
+                {"id": new_uuid(), "mid": sd.member_id, "s": data["suburb"]},
             )
 
     # Sevadar scalar fields
@@ -1010,7 +1010,7 @@ def update_sevadar(
                     "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
                     "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "sid": sd.id, "wd": wd},
+                {"id": new_uuid(), "sid": sd.id, "wd": wd},
             )
 
     if data.get("skill_ids") is not None:
@@ -1021,7 +1021,7 @@ def update_sevadar(
                     "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
                     "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
+                {"id": new_uuid(), "sid": sd.id, "skid": skid},
             )
 
     if data.get("language_ids") is not None:
@@ -1032,7 +1032,7 @@ def update_sevadar(
                     "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
                     "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "sid": sd.id, "lid": lid},
+                {"id": new_uuid(), "sid": sd.id, "lid": lid},
             )
 
     if data.get("certificates") is not None:
@@ -1045,7 +1045,7 @@ def update_sevadar(
                     "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
                 ),
                 {
-                    "id": str(uuid.uuid4()),
+                    "id": new_uuid(),
                     "sid": sd.id,
                     "ctid": c["certificate_type_id"],
                     "idn": c.get("id_number") or None,
@@ -1063,7 +1063,7 @@ def update_sevadar(
                     "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
                 ),
                 {
-                    "id": str(uuid.uuid4()),
+                    "id": new_uuid(),
                     "sid": sd.id,
                     "name": ec["name"],
                     "phone": ec.get("phone") or None,
@@ -1231,7 +1231,7 @@ def register_sevadar(
                         "country, is_primary, created_at, updated_at) "
                         "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
                     ),
-                    {"id": str(uuid.uuid4()), "mid": member_id, "s": body.suburb},
+                    {"id": new_uuid(), "mid": member_id, "s": body.suburb},
                 )
     else:
         assert_centre_access(access, body.centre_id)
@@ -1269,7 +1269,7 @@ def register_sevadar(
                     " created_at, updated_at) "
                     "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "mid": member_id, "s": body.suburb},
+                {"id": new_uuid(), "mid": member_id, "s": body.suburb},
             )
 
     try:
@@ -1309,7 +1309,7 @@ def register_sevadar(
                     "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
                     "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "sid": sd.id, "wd": wd},
+                {"id": new_uuid(), "sid": sd.id, "wd": wd},
             )
 
     if body.skill_ids:
@@ -1319,7 +1319,7 @@ def register_sevadar(
                     "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
                     "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "sid": sd.id, "skid": skid},
+                {"id": new_uuid(), "sid": sd.id, "skid": skid},
             )
 
     if body.language_ids:
@@ -1329,7 +1329,7 @@ def register_sevadar(
                     "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
                     "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
                 ),
-                {"id": str(uuid.uuid4()), "sid": sd.id, "lid": lid},
+                {"id": new_uuid(), "sid": sd.id, "lid": lid},
             )
 
     if body.certificates:
@@ -1341,7 +1341,7 @@ def register_sevadar(
                     "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
                 ),
                 {
-                    "id": str(uuid.uuid4()),
+                    "id": new_uuid(),
                     "sid": sd.id,
                     "ctid": c.certificate_type_id,
                     "idn": c.id_number or None,
@@ -1358,7 +1358,7 @@ def register_sevadar(
                     "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
                 ),
                 {
-                    "id": str(uuid.uuid4()),
+                    "id": new_uuid(),
                     "sid": sd.id,
                     "name": ec.name,
                     "phone": ec.phone or None,

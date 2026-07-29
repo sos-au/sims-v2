@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +13,13 @@ from app.models.centre import Centre
 from app.models.sangat_attendance import SangatAttendance
 
 pytestmark = pytest.mark.unit
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+UUID4_PATTERNS = (
+    "".join(("uuid.", "uuid", "4(")),
+    "".join(("from uuid import ", "uuid4")),
+    "".join(("uuid", "4()")),
+)
 
 
 def _is_uuid7(value: str) -> bool:
@@ -33,3 +41,14 @@ def test_attendance_models_inherit_uuidv7_primary_keys() -> None:
 
     assert _is_uuid7(sevadar_attendance.id)
     assert _is_uuid7(sangat_attendance.id)
+
+
+def test_backend_sources_do_not_mint_uuid4_ids() -> None:
+    offenders: list[str] = []
+    for root in (BACKEND_ROOT / "app", BACKEND_ROOT / "scripts"):
+        for path in root.rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            if any(pattern in text for pattern in UUID4_PATTERNS):
+                offenders.append(str(path.relative_to(BACKEND_ROOT)))
+
+    assert offenders == []

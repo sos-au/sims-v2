@@ -13,12 +13,12 @@ Idempotent — deletes both tables (family_member first due to FK) before re-ins
 
 import os
 import sqlite3
-import uuid
 from collections import Counter
 
 from sqlalchemy import text
 
 from app.core.database import create_configured_engine
+from app.models.base import new_uuid
 
 # ---------------------------------------------------------------------------
 # Connections
@@ -92,7 +92,7 @@ with engine.begin() as conn:
 
     # Insert families
     for row in family_rows:
-        new_id = str(uuid.uuid4())
+        new_id = new_uuid()
         legacy_to_new_family[row["family_id"]] = new_id
 
         suburb = row["suburb"] or None
@@ -145,7 +145,7 @@ with engine.begin() as conn:
                 "VALUES (:id, :fid, :mid, NULL, NOW(), NOW())"
             ),
             {
-                "id": str(uuid.uuid4()),
+                "id": new_uuid(),
                 "fid": new_family_id,
                 "mid": member_id,
             },
