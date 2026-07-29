@@ -1,10 +1,10 @@
 # User-Facing References and UUIDv7
 
-Status: Review
+Status: Approved
 Owner: Lead developer
 Approvers: Product, Migration, Architecture, Security, QA
-Last reviewed: 2026-07-27
-Approval evidence:
+Last reviewed: 2026-07-30
+Approval evidence: User approved Spec 16 with ratified Decision 005, accepted Decisions 017/020 and the labelled dual-alias display/search contract on 2026-07-30.
 Supersedes:
 Superseded by:
 Primary scope label: enhancement
@@ -16,7 +16,7 @@ Authority: [Decision 005](../decisions/005-user-facing-identifiers.md),
 owning [Plan 15](../exec-plans/active/15-identifiers-and-qr.md),
 [Plan 07](../exec-plans/active/07-profile-quality-centre-operations.md),
 [Plan 12](../exec-plans/active/12-schema-foundation-and-reconciliation.md)
-Implementation gate: Blocked until Decision 005 ratification, Decisions 017/020 acceptance, Product display/search approval
+Implementation gate: Opened 2026-07-30 after Decision 005 ratification, Decisions 017/020 acceptance and Product display/search approval.
 
 ## Outcome
 
@@ -24,17 +24,20 @@ Users search members, families, sevadars by readable stable refs. UUIDv7 stay me
 
 ## Authority
 
-- Decision 005 = accepted legacy authority; ratification required.
-- Decision 017 = Review; site/namespace alias scope needs acceptance.
-- Decision 020 propose external-alias storage + legacy display/search rules.
-- Product must approve which identifier primary in UI/exports before spec become `Approved`.
+- Decision 005 = ratified internal/ref contract.
+- Decision 017 = accepted site/namespace alias scope.
+- Decision 020 = accepted external-alias storage and labelled dual-alias display/search contract.
+- Product-approved display/search precedence is recorded in Decision 020.
 
 ## Implementation Status
 
-- Implemented today: UUID identifiers + legacy values in current data, but accepted external-alias/display contract not proved.
-- Specified, not implemented: UUIDv7, centre refs, provenance-rich aliases, dual lookup, labelled UI/export.
-- Evidence: pending schema/code inventory + migrated-value report.
-- Blocker: Decision 005 ratification, Decisions 017/020 acceptance, Product display/search approval.
+- Implemented today: provenance-rich external aliases, centre-namespaced human-ref
+  allocation, exact centre-scoped resolver, and creation/fixture wiring. Existing
+  UUID identifiers remain internal merge authority.
+- Specified, not implemented: labelled frontend lookup/export and migration report
+  evidence for every retained legacy source mapping.
+- Evidence: `0034_identifier_aliases`, `test_identifiers.py`, full backend gates.
+- Remaining blocker: implementation evidence, migration reconciliation and Plan 15 handoffs.
 
 ## Scope
 

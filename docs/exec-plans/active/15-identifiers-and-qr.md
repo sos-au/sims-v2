@@ -1,6 +1,6 @@
 # User Identifiers and QR Credentials
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Product, Architecture, Migration, Security, QA
 Date: 2026-07-27
@@ -12,7 +12,7 @@ Authority/spec: [Spec 16](../../product-specs/16-user-facing-identifiers.md),
 [Decision 017](../../decisions/017-site-scope-placement-and-external-ids.md),
 [Decision 020](../../decisions/020-legacy-identifiers-and-compact-file-locators.md)
 Scope label: migration/security
-Approval evidence:
+Approval evidence: User approved Plan 15 on 2026-07-29; authority gates resolved on 2026-07-30 and identifier/QR handoffs remain centre-policy gated.
 Feature branch:
 
 ## Purpose
@@ -21,23 +21,42 @@ Ship centre-namespaced human refs, kept legacy aliases, opaque revocable QR cred
 
 ## Progress
 
-- [ ] Decision 005 ratified; Decisions 006/015/017/020 accepted; specs 16/17 approved.
+- [x] Decision 005 ratified; Decisions 006/015/017/020 accepted; specs 16/17 approved.
 - [ ] Plans 00/01/11/12 Package 1 handoffs accepted; Decisions 007/023 accepted;
   Python 3.14 UUIDv7 baseline proved.
+- [x] Package 1 schema, lease-backed allocator, scoped resolver and creation/fixture
+  wiring implemented; backend red tests and migration-head gates pass.
 - [ ] Identifier/QR inventory and red migration/security baselines captured.
 - [ ] Alias and credential packages complete with existing-card evidence.
 - [ ] Plans 07/08/12 handoffs and independent QA/rerun complete.
 
 ## Discoveries
 
-- Decision 020 blocks alias storage/display contract + all identifier migrations.
+- Decision 020 accepted the provenance-rich alias storage and labelled dual-alias display/search contract.
+- Current Package 1 lease is local single-writer fencing. Hosted/multi-database
+  clone-resistant registry remains required before claiming multi-writer support.
 - Plan 08 owns physical card batch/register; Plan 15 owns alias/credential history.
+
+## Security Findings
+
+- [ ] `P15-AUTH-001`: Package 1/2 handoffs must demonstrate that alias and QR
+  resolution never bypasses centre policy. Consume the shared route authorisation
+  regression suite, including `P08-AUTH-001` and Plan 12 cross-centre findings,
+  before accepting a card or credential consumer. Owner: Plan 15 handoff.
+- [ ] `P15-SEARCH-001`: Unified identifier/name search must not put names,
+  phone numbers, legacy IDs or card codes in URLs. Use a Pydantic request body
+  for autocomplete/search, require `POST` only, reject URL search parameters,
+  return `Cache-Control: no-store`, avoid browser/local search history by
+  default, and prove operational logs record only route template, request ID and
+  safe outcome.
 
 ## Decision Log
 
 | Date | Decision | Reason | Consequence |
 |---|---|---|---|
 | 2026-07-27 | Split from fixture Plan 05. | Separate data and approval risks. | Identifier implementation cannot ride fixture approval. |
+| 2026-07-30 | Resolve identifier/QR authority gates. | User approved Decisions 005/006/015/020 and Spec 16/17 direction. | Package 1 may implement aliases; Package 2 remains operationally gated by deferred HTTPS details. |
+| 2026-07-30 | Prefer database-native unified search before Elasticsearch/OpenSearch/Meilisearch. | Local SQLite profile and centre-scale data do not justify an extra search service yet. | Exact/prefix alias search remains DB-authoritative; hosted search engine needs later benchmark and privacy approval. |
 
 ## Non-goals
 
@@ -78,6 +97,25 @@ restore takeover before old writer fenced.
 Handoff: migration counts/collisions, alias map, API/client contract to Plan 07;
 Plan 07 returns Product-approved display/search browser evidence.
 
+### Package 1A: Unified Identifier Search Review
+
+Prerequisite: Package 1 alias model and Product-approved dual-alias labels. Add a
+single search component/API that accepts a bounded Pydantic body over `POST`, not
+a query-string URL, for terms that may contain names, phone numbers, legacy IDs,
+new human refs or card codes. All match modes require authenticated centre scope,
+a reviewed minimum term length, result cap, rate limit and no-store cache
+headers. Search order: exact active alias, prefix alias, normalised name/
+preferred-name, then restricted phone search where permission allows. Exact
+identifier matches outrank name matches. Ambiguous exact aliases return a
+reviewable collision state, not an arbitrary person. UI displays entity type,
+centre and matched identifier label, for example `Legacy Sangat ID: 0012` or
+`SIMS ref: SGT-MEL-000012`.
+
+No Elasticsearch/OpenSearch/Meilisearch in the initial local profile. SQLite
+FTS5 may be added only after measured fixture evidence shows current bounded
+queries are insufficient; any FTS index is derived and rebuildable, never
+authoritative.
+
 ### Package 2: QR Credential Compatibility
 
 Prerequisite: Package 1 + accepted Decisions 006/015. New owned paths:
@@ -93,7 +131,8 @@ evidence, Plan 08/09 interface contract.
 1. Resolve/ratify authorities and Product display/search rule.
 2. Create branch, capture red migration/security tests, set plan `Active`.
 3. Implement alias migration/allocation; reconcile every legacy value before QR work.
-4. Implement opaque credential/digest/revocation history and scoped resolver.
+4. Implement opaque credential/digest/revocation history and scoped resolver;
+   block handoff until the shared centre-authorisation regression suite passes.
 5. Hand schemas/interfaces to Plans 07/08/09/12; run independent QA/rerun.
 
 ## Validation

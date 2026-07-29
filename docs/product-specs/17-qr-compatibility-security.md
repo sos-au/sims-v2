@@ -1,9 +1,10 @@
 # QR Compatibility and Security
 
-Status: Draft
+Status: Approved
 Primary scope label: parity/security
 Target phase: v1 parity
 Authority: `decisions/006-qr-token-compatibility.md`
+Approval evidence: User approved Spec 17 with Decision 006 on 2026-07-30; Decision 015 operational details remain deferred.
 
 ## Outcome
 

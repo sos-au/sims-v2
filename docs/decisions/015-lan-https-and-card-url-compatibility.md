@@ -1,9 +1,10 @@
 # Decision 015: LAN HTTPS and Card URL Compatibility
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Platform, Security, Centre Operations, QA
+Approval evidence: User approved the proposed transport direction on 2026-07-30; hostname, supported-device matrix and migration cutoff remain deferred implementation decisions.
 
 ## Decision Requested
 
@@ -67,7 +68,7 @@ LAN-only `.local` names is not achievable without changing that constraint.
   it only redirects or returns a safe maintenance response.
 - Old and new URL flows are covered by browser, QR scanner and rollback tests.
 
-## Open Decisions
+## Deferred Implementation Decisions
 
 - Registered domain/DNS ownership and split-DNS provider.
 - Supported centre servers, laptops, phones and browsers.

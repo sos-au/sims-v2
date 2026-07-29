@@ -1,11 +1,12 @@
 # Decision 020: Legacy Identifiers and Compact File Locators
 
-Status: Review
+Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Product, Migration, Security, QA
 Amends: Decision 005 (effective only if this record is Accepted)
 Related: Decisions 011 and 017
+Approval evidence: User accepted the provenance-rich external-alias amendment and labelled dual-alias display/search precedence on 2026-07-30.
 
 ## Decision Requested
 
@@ -30,16 +31,17 @@ Keep SIMS v1 user-facing IDs. Kill manual file naming + orphan problems. No over
 - Keep source system, entity type, source row, namespace, migration run, confidence for every imported alias.
 - ID-card records link preserved card code, current profile, template, QR token history.
 
-## Approval Question
+## Approved Display/Search Contract
 
-Product must approve display/search precedence before acceptance:
+Product approved the following precedence on 2026-07-30:
 
 - migrated records keep exact v1 integer/card values as visible searchable aliases;
 - new centre-namespaced refs stay separate aliases, never overwrite or authenticate legacy values;
 - new records get new ref, no fabricated legacy identifier;
 - UI + exports label identifier type/source so operators know which value they use.
 
-Spec 16 + identifier schema work blocked until this question and external-alias-table amendment to Decision 005 accepted or rejected.
+Spec 16 and identifier schema work may proceed against this external-alias-table
+amendment to Decision 005.
 
 ## File Locator Contract
 

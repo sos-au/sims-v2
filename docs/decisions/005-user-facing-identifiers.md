@@ -4,8 +4,8 @@ Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Product, QA
-Related: Decision 020 (`Review`; proposes amendment, no effect until accepted)
-Approval evidence: Legacy accepted baseline; ratification pending under 2026-07-27 gate
+Related: Decision 020 (Accepted amendment)
+Approval evidence: User ratified current Decision 005 contract on 2026-07-30; approval comment attached to this decision.
 
 ## Decision Requested
 
@@ -20,7 +20,8 @@ UUIDv7 for internal global identity. Expose stable searchable human refs for mem
   - `SVD-MEL-000001` — sevadars.
 - Centre code = immutable namespace part. Retired codes never reused.
 - Refs unique per entity type, globally unique across centre DBs.
-- Legacy numeric IDs stay in explicit `legacy_*_id` mapping fields.
+- Legacy numeric/card values stay as exact string aliases in the provenance-rich
+  external-identifier table.
 - Ref lookup: exact, authenticated, centre-scoped. Not replace authorisation.
 - UUID = merge authority. Human-ref collision blocks merge till resolved.
 
@@ -36,6 +37,8 @@ Per-centre counters easy locally, stay globally unique via immutable centre name
 - URLs and QR payloads never expose sequential refs as security tokens.
 - User can search exact ref inside authorised scope.
 
-## Pending Amendment Boundary
+## Amendment Boundary
 
-Decision 020 proposes moving legacy IDs from fixed `legacy_*_id` fields into provenance-rich external-alias table, plus clarifying display/search precedence. Till Decision 020 accepted or rejected, this decision binding and identifier implementation blocked from picking either storage model.
+Decision 020 accepted the move from fixed `legacy_*_id` fields to a
+provenance-rich external-alias table and clarified display/search precedence.
+That amendment is now binding for new identifier implementation.

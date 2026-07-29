@@ -1,9 +1,10 @@
 # Decision 006: QR Token Compatibility and Security
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Security, Product, QA
+Approval evidence: User approved the proposed opaque QR credential contract on 2026-07-30; operational HTTPS details remain governed by Decision 015.
 
 ## Decision Requested
 
