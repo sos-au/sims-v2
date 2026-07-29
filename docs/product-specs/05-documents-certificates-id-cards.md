@@ -45,8 +45,8 @@ access.
   avoiding long object names; original filenames never determine addressing.
 - MIME sniffing, bounded size validation, checksum and optional type-specific
   compression on ingest.
-- Versioned card templates with preview, field visibility, paper/layout settings
-  and immutable rendered output metadata.
+- Versioned card templates with preview, field visibility, paper/layout settings,
+  policy classification and immutable rendered output metadata.
 - Immutable batch-output revisions and explicit physical print-attempt results;
   rendering/downloading must not mark a card printed.
 - Two printer-output adapters:
@@ -72,7 +72,23 @@ access.
 - Maximum bytes, image dimensions, PDF pages and archive depth are bounded.
 - Compression is explicit per document type and never changes an archival source
   without recording the derived-file relationship.
-- Replacing a file creates a version/history record and cleans the old object after commit.
+- Replacing an uploaded file creates a version/history record and schedules the old
+  object for cleanup after commit, grace/retention and legal-hold checks.
+- Generated outputs use an explicit `RECORD` or `TRANSIENT` policy. Record-bearing
+  outputs are immutable and superseded by linked revisions; transient outputs have
+  bounded expiry. With an approved retention schedule, missing centre policy
+  defaults profile sheets/ID-card outputs to `RECORD` and ad-hoc reports/exports to
+  `TRANSIENT`; without that schedule, profile/card outputs are first classified as
+  bounded `TRANSIENT` until approved, and other generated types remain bounded
+  `TRANSIENT` until classified. Persisted outputs require an explicit timezone-aware
+  UTC `retention_ttl` and `retention_expires_at` for persisted output, or approved
+  `stream_ttl` and `stream_expires_at` for streamed output; failed output has neither.
+  Without the applicable approved TTL, generation is rejected rather than persisted
+  or streamed.
+- Cleanup is bounded, idempotent and hold-aware across local `uploads`/`media` and
+  hosted object storage. It removes lifecycle-eligible expired bytes even when
+  superseded metadata remains for audit, without deleting required source history or
+  provenance evidence.
 - ID-card numbers and QR tokens are unique, revocable and auditable.
 - Retired cards cannot check in.
 - Storage backend is replaceable without changing API or domain services.
@@ -82,7 +98,8 @@ access.
 - Printer exports use an allowlisted field contract; templates cannot issue
   arbitrary database queries or bypass field-level visibility.
 - Every batch has a reproducible input snapshot, template version, row count,
-  warnings, output checksum and actor record.
+  warnings, output checksum, actor record, timezone-aware UTC `generated_at` and
+  effective centre/timezone context.
 - Batch output revisions and print attempts are immutable, idempotent and linked
   to item-level outcomes; partial failures never hide successful or retryable rows.
 - Card status transitions are explicit and append-only; booleans cannot represent
@@ -128,6 +145,11 @@ access.
   truncated UUID or human identifier.
 - [ ] Same-name replacement updates the document slot/version state rather than
   creating an unexplained active duplicate.
+- [ ] Centre admins can select an approved document/output policy without weakening
+  national, legal, audit or access minimums; rejected changes to class, TTL or
+  supersession controls are tested; unauthorised, cross-centre or out-of-bounds
+  changes create no policy effect and are audited; absent configuration uses the
+  documented default.
 - [ ] Local disk and Azure Blob adapters pass the same contract; S3 remains an
   explicit hosted adapter milestone if required.
 - [ ] Known UUID alone cannot retrieve a protected file.
@@ -137,8 +159,11 @@ access.
 - [ ] Existing HTTP card URLs redirect to the canonical HTTPS route without
   changing token/path or exposing additional profile data.
 - [ ] Card print extract supports legacy printer/mail-merge workflows.
-- [ ] Card templates have version, owner, approval, field-visibility and render
-  metadata; rendered output can be reproduced or retrieved as an archive.
+- [ ] Card templates have version, owner, approval and field-visibility/render
+  metadata. Rendered output metadata has persistence mode, retention class, policy
+  version, immutable centre/timezone/locale context ID/version/hash, SHA-256 byte
+  checksum, expiry/hold reference and cleanup state; output can be reproduced or
+  retrieved while retained as an archive.
 - [ ] BADGY XLSX export matches an approved sample template, including column
   names, ordering, formats, image handling and empty-value behaviour.
 - [ ] A4 mail-merge output produces an approved PDF with matching page/card
@@ -154,7 +179,10 @@ access.
 - [ ] Replaying print-result or distribution-manifest requests cannot duplicate
   attempts, handovers or active credentials.
 - [ ] Replaying a render request with the same operation key and input hash returns
-  the existing output; a payload conflict is rejected.
+  the existing persisted output while valid, or an explicit expired/re-stream
+  result according to policy; a payload conflict is rejected.
+- [ ] Superseded generated outputs are never overwritten, and expired artefacts are
+  removed only after retention/legal-hold checks with an auditable cleanup result.
 - [ ] A distributor without SIMS access can complete a bounded handover manifest;
   later import records external attestation and exceptions without shared login.
 - [ ] Card lifecycle supports print failure, damage, replacement, revocation,
@@ -165,15 +193,18 @@ access.
 ## Plan
 
 1. Add typed document metadata, storage interfaces and backend capability tests.
-2. Add byte-level validation, transactional finalisation, checksums and cleanup.
+2. Add byte-level validation, transactional finalisation, checksums and
+   policy-bounded cleanup.
 3. Add type-specific compression/derivative policy and malware/content scanning
    decision points.
 4. Add certificate/document requirements and expiry query service.
 5. Define common card data contract and template field allowlist.
 6. Add card template versioning, approvals, render service and batch export.
-7. Add immutable output revisions and explicit print-result/retry workflow.
+7. Add immutable output revisions, `RECORD`/`TRANSIENT` policy, supersession,
+   retention cleanup and explicit print-result/retry workflow.
 8. Add BADGY XLSX adapter after sample-template mapping review.
 9. Review the supplied legacy mail-merge PDF flow, capture its data contract and
    UX defects, then implement the corrected A4 PDF adapter.
 10. Add card/token lifecycle and legacy-token resolution.
-11. Test access, cleanup, recovery, audit, storage parity and centre boundaries.
+11. Test access, retention/cleanup, recovery, audit, storage parity and centre
+    boundaries.

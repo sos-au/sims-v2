@@ -4,6 +4,7 @@ Status: Review
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Product, Centre Operations, Security, QA
+Related: Decision 013
 
 ## Decision Requested
 
@@ -27,11 +28,16 @@ That auto-commit is a v1 defect, not behaviour to preserve.
 - `id_card_batch`: centre, batch number, selection criteria/snapshot, template,
   output format, creator, approval, counts, artefact checksum and lifecycle.
 - `id_card_batch_item`: batch/card link, print order, validation outcome, output
-  state, exception reason and generated artefact reference. Items remain visible
-  for retry and reconciliation.
+  state and exception reason. Items remain visible for retry and reconciliation.
+- `id_card_batch_item_output`: immutable item-to-output link containing batch item,
+  output revision, logical generation ID, item outcome and optional artefact
+  reference. Link rows are append-only: retries insert new links and cannot update
+  or delete prior item/output history.
 - `id_card_batch_output`: immutable preview/final PDF or XLSX artefact, revision,
-  input snapshot/hash, template version, checksum and generation outcome. Output
-  generation is not physical print confirmation.
+  input snapshot/hash, template version, policy classification, retention class and
+  expiry, legal-hold reference, generated_by, timezone-aware UTC `generated_at`,
+  logical generation ID, checksum and generation outcome. Output generation is not
+  physical print confirmation.
 - `id_card_print_attempt`: explicit physical-print result for one output/item,
   attempt number, idempotency key, actor, outcome, failure reason and timestamp.
   It is created only when an operator records a printer result.
@@ -51,13 +57,56 @@ That auto-commit is a v1 defect, not behaviour to preserve.
   output format, selection snapshot/hash, created/approved/rendered timestamps,
   actor IDs, item counts, warning counts and output checksum.
 - `id_card_batch_item`: batch/card foreign keys, bounded print order, validation
-  state, output state, exclusion/failure reason and artefact ID. Unique on
-  `(batch_id, card_id)`.
-- `id_card_batch_output`: batch foreign key, revision, artefact ID, output kind,
-  generation status, render operation key, template/data hashes and checksum.
-  The operation key and input hash are atomically unique per batch/request;
-  existing outputs are immutable and lost-response retries return the original
-  result rather than create a duplicate revision.
+  state, output state and exclusion/failure reason. Unique on `(batch_id, card_id)`.
+- `id_card_batch_item_output`: batch-item/output foreign keys, logical generation
+  ID, item outcome, optional artefact ID and immutable evidence reference. Unique on
+  `(batch_item_id, output_id)`. Rows are append-only and immutable.
+- `id_card_batch_output`: batch foreign key, nullable revision, artefact ID, output kind,
+  generation status, render operation key, template/data hashes, non-null policy
+  classification, policy version, retention class, `retention_expires_at`, legal-hold
+  reference, `generated_by`,
+  `generated_at`, logical generation ID, effective centre/timezone/locale context
+  ID/version/hash, immutable input snapshot ID, server-computed `input_hash`, operation
+  key, `supersedes_output_id` and
+  checksum. Revision and `supersedes_output_id` are
+  nullable for streamed output; persisted output requires revision. `artefact_id`
+  and `retention_expires_at` are nullable for streamed output or failed generation;
+  successful persisted output requires both. Streamed output requires a bounded
+  timezone-aware UTC `stream_expires_at`; persisted output has null
+  `stream_expires_at`. A logical generation ID is always present and unique per
+  render operation. `retention_expires_at`, `stream_expires_at` and `generated_at`
+  are timezone-aware UTC values with an explicit `+00:00` offset. Persisted expiry
+  satisfies `generated_at < retention_expires_at <= generated_at + approved
+  retention_ttl`; stream expiry satisfies the equivalent `stream_ttl` bound.
+  Streamed output requires `TRANSIENT`, null revision/supersession/artefact/retention
+  expiry; failed generation has `OUTPUT_FAILED`, null revision/artefact/expiry/
+  checksum/`stream_expires_at` and a failure evidence reference. Failed rows are
+  non-output attempts, not persisted output revisions. Any partial bytes enter
+  bounded, idempotent quarantine cleanup for every uncommitted object with a locator,
+  state, deadline, terminal cleanup result and audit evidence before that state is
+  committed. Successful streamed or persisted output requires a
+  checksum; successful persisted output additionally requires a non-null
+  artefact/expiry, and revisions after the first require
+  `supersedes_output_id`. Legal holds are separate mutable hold metadata with
+  append-only events, not part of the immutable output payload.
+  The operation key is unique within a batch and the server-computed input hash is
+  atomically bound to it. The server hashes versioned canonical render-request bytes
+  covering input snapshot, context ID/version/hash, template/assets, output kind and
+  format; client-supplied hash mismatch or same-key request mismatch is rejected.
+  Existing outputs are immutable. The same operation key and input hash replay the
+  existing state without minting a generation ID. Lost-response retries return the
+  original persisted artefact/link while valid; after expiry they return an explicit
+  expired state. A fresh operation key mints a new generation ID: stream-mode
+  output may use a policy-approved deterministic re-stream while within
+  `stream_expires_at`; after expiry it must mint a new expiry or return explicit
+  rejection. Expired persisted `TRANSIENT` or `RECORD` output regenerates as a new
+  persisted revision, never a stale link.
+  Deterministic re-stream requires the immutable input snapshot, context version and
+  template/assets referenced by the generation; if any required snapshot is absent,
+  re-stream is rejected rather than rebuilt from moving source data.
+  Fresh generation/reprint and same-key replay/re-stream operations are bounded by
+  policy for attempts, render bytes, render time and request rate; a fresh key cannot
+  extend a stream beyond its approved expiry without a new audited generation.
 - `id_card_print_attempt`: output/item foreign keys, attempt number, idempotency
   key scoped to one output/item request, explicit `SUCCESS`, `PARTIAL`, `FAILED`
   or `NOT_PRINTED` result, actor, reason and trusted timestamp. One key produces
@@ -82,11 +131,14 @@ authorisation.
 - `POST /api/v1/id-card-batches`: freeze the reviewed selection and create the
   batch/items using an idempotency key.
 - `GET /api/v1/id-card-batches/{batch_id}`: return batch summary and paginated
-  item results; never return unrestricted profile fields.
+  item results with append-only output-attempt links; never return unrestricted
+  profile fields.
 - `POST /api/v1/id-card-batches/{batch_id}/render`: render one approved template
-  and format; return artefact metadata, checksum and item outcomes. This does not
-  mark cards physically printed or remove them from the batch. The request carries
-  an operation key and input hash; lost responses replay the original result.
+  and format; return a logical generation ID, checksum, optional artefact metadata
+  and item outcomes. This does not mark cards physically printed or remove them
+  from the batch. The request carries an operation key and input hash; lost
+  responses replay the original result or explicit expired state; a fresh operation
+  key is required for reprint/regeneration.
 - `POST /api/v1/id-card-batches/{batch_id}/print-result`: record explicit physical
   print outcomes per selected item using an output/item-scoped idempotency key;
   support partial and failed results without changing successful items.
@@ -109,16 +161,21 @@ tests. Pagination, output rows and manifest entries are bounded explicitly.
 3. Review one batch with warnings and exclusions; no per-profile navigation.
 4. Freeze snapshot and create batch/item rows atomically.
 5. Generate preview, then final BADGY XLSX or A4 PDF output with checksum. Keep
-   every output revision downloadable from the batch.
+   every persisted output revision downloadable from the batch while within its
+   approved retention/hold policy; stream-mode output is re-streamable through its
+   logical generation ID only until `stream_expires_at`. Expired bytes are cleaned
+   without rewriting history.
 6. Leave card/item print state unchanged after rendering or downloading. Physical
    printing cannot be inferred from file generation.
 7. If the operator confirms a physical print result, record success, partial
    failure or failure explicitly against the output/item. Failed items remain
    selectable; no delete-and-reverse loop is required.
-8. Reprint selected failed items as a new output revision linked to the same batch
-   and event history. A physically damaged printed card follows replacement
-   workflow: create a new card/QR credential, revoke or void the old one, then
-   render the replacement; it is not a simple retry of the old card.
+8. Reprint selected failed items as a new persisted output revision when output is
+   persisted, including persisted `TRANSIENT`; stream-mode output creates a new
+   logical generation only. Both link to the same batch and event history. A
+   physically damaged printed card follows
+   replacement workflow: create a new card/QR credential, revoke or void the old
+   one, then render the replacement; it is not a simple retry of the old card.
 9. Treat a pre-print output failure as retryable without changing card validity.
    Treat post-print physical damage as replacement: revoke/void the old card and
    QR credential before activating its replacement, with no overlapping active
@@ -144,6 +201,10 @@ Use explicit transitions rather than booleans:
 
 Output: `DRAFT -> READY`; then `READY -> OUTPUT_GENERATED | OUTPUT_FAILED`, and
 `OUTPUT_GENERATED -> OUTPUT_PARTIAL` when only some selected items render.
+
+Output revisions are immutable and linked by supersession. Retention cleanup may
+remove expired output bytes only after policy and legal-hold checks; batch metadata,
+checksums and required audit evidence remain according to their own retention.
 
 Physical result: `OUTPUT_GENERATED | OUTPUT_PARTIAL -> PRINT_CONFIRMED | PRINT_PARTIAL | PRINT_FAILED`
 
@@ -193,8 +254,10 @@ Exceptional states include `PRINT_FAILED`, `DAMAGED`, `REVOKED`, `REPLACED`,
 - Partial printer failure does not duplicate successful cards.
 - Replaying print-result or manifest requests does not duplicate attempts or
   handover events.
-- Replaying a render operation with the same key and input hash returns the same
-  output; changing the payload under that key is rejected.
+- Replaying a valid persisted render operation with the same key and input hash
+  returns the same output; a valid stream-mode operation may re-stream until
+  `stream_expires_at`; an expired operation returns explicit expiry state. Changing
+  the payload under that key is rejected.
 - Pre-print output failure and post-print physical damage follow different
   retry/replacement paths.
 - Distributor without SIMS access can complete a controlled manifest workflow.

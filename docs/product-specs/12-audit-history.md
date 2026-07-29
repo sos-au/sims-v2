@@ -24,8 +24,8 @@ creating a second uncontrolled source of truth.
 
 - Append-only change history with before/after diff or safe field summary.
 - Sensitive-read/access evidence for profiles, files, exports, cards and reports.
-- Profile-sheet/PDF generation evidence including template version and data
-  snapshot/checksum.
+- Profile-sheet/PDF generation evidence including template version, data
+  snapshot/checksum and persistence/retention policy.
 - Attendance provenance, manual override, retrospective entry and import-batch
   evidence.
 - Intake matching decisions, temporary-subject promotion/linking, fuzzy-match
@@ -48,8 +48,14 @@ creating a second uncontrolled source of truth.
 ## Acceptance
 
 - [ ] Creates, updates, deletes, corrections, exports and sensitive reads produce expected evidence.
-- [ ] Profile-sheet and ID-card generation records actor, timestamp, template,
-  data snapshot/checksum and resulting file ID.
+- [ ] Profile-sheet and ID-card generation records actor, template, timezone-aware
+  UTC `generated_at`, immutable centre/timezone/locale context ID/version/hash, data
+  snapshot/checksum, policy classification, retention class/policy version, retention
+  policy and logical generation ID and SHA-256 output checksum, including streamed
+  output; file ID, revision and
+  timezone-aware UTC `retention_expires_at` are required when persisted and absent
+  for streamed output; streamed output records timezone-aware UTC
+  `stream_expires_at`.
 - [ ] Member, attendance, document upload/delete and protected-file reads produce
   the required audit/access evidence.
 - [ ] Attendance source, operator, reason, card/import reference and event-versus-
@@ -66,6 +72,9 @@ creating a second uncontrolled source of truth.
 - [ ] Batch render/download, explicit physical print results, retries, damaged or
   replaced cards and distribution-manifest imports produce lifecycle evidence.
 - [ ] Retention, legal hold and bounded cleanup are tested.
+- [ ] Generated-output supersession never overwrites prior evidence; expired blobs,
+  purgeable artefact metadata and links are cleaned idempotently only after policy
+  and hold checks, while required provenance and audit history remain.
 - [ ] Operator support can investigate without seeing secrets or unnecessary PII.
 
 ## Plan
