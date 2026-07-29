@@ -7,6 +7,7 @@
 
 # Node and Next.js output
 node_modules/
+.cache/
 .next/
 out/
 build/

@@ -1,0 +1,133 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const apiUrl = process.env.SIMS_E2E_API_URL ?? "http://localhost:18080";
+const username = process.env.SIMS_E2E_USERNAME ?? "demo.admin";
+const password = process.env.SIMS_E2E_PASSWORD ?? "DemoAdmin123!";
+
+interface CentreResponse {
+  name: string;
+}
+
+interface CurrentUserResponse {
+  username: string;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const harness = test.extend<{ runtimeErrors: string[] }>({
+  runtimeErrors: [
+    async ({ page }, use, testInfo) => {
+      const runtimeErrors: string[] = [];
+      await page.route(
+        /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+        (route) =>
+          route.fulfill({ body: "", contentType: "text/css", status: 200 }),
+      );
+      page.on("console", (message) => {
+        if (message.type() === "error") runtimeErrors.push(message.text());
+      });
+      page.on("pageerror", (error) => runtimeErrors.push(error.message));
+      page.on("requestfailed", (request) => {
+        runtimeErrors.push(
+          `${request.method()} ${request.url()} ${request.failure()?.errorText}`,
+        );
+      });
+      await use(runtimeErrors);
+      if (runtimeErrors.length > 0) {
+        await testInfo.attach("runtime-errors", {
+          body: runtimeErrors.join("\n"),
+          contentType: "text/plain",
+        });
+      }
+      expect(runtimeErrors).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+harness.describe("generic browser runtime harness", () => {
+  harness("backend health responds", async ({ request }) => {
+    const response = await request.get(`${apiUrl}/health`);
+    expect(response.ok()).toBe(true);
+    const body = await response.json();
+    expect(body).toEqual({
+      status: "ok",
+      service: "sims-backend",
+    });
+  });
+
+  harness(
+    "public sign-in page loads with accessible form",
+    async ({ page }) => {
+      await page.goto("/sign-in");
+
+      await expect(page.getByRole("heading", { name: "SIMS" })).toBeVisible();
+      await expect(page.getByLabel("Username")).toBeVisible();
+      await expect(page.getByLabel("Password")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+      await page.keyboard.press("Tab");
+      await expect(page.getByLabel("Username")).toBeFocused();
+
+      const accessibility = await new AxeBuilder({ page })
+        .include("form")
+        .analyze();
+      expect(accessibility.violations).toEqual([]);
+    },
+  );
+
+  harness(
+    "seeded runtime serves dashboard shell and API data",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+
+      const currentUserResponse = page.waitForResponse(
+        (response) =>
+          response.url() === `${apiUrl}/api/v1/users/me` &&
+          response.status() === 200,
+      );
+      const centresResponse = page.waitForResponse(
+        (response) =>
+          response.url() === `${apiUrl}/api/v1/centres` &&
+          response.status() === 200,
+      );
+
+      await page.goto("/");
+      const currentUserApiResponse = await currentUserResponse;
+      const centresApiResponse = await centresResponse;
+      const currentUser =
+        (await currentUserApiResponse.json()) as CurrentUserResponse;
+      const centres = (await centresApiResponse.json()) as CentreResponse[];
+      expect(currentUser.username).toBe(username);
+      expect(centres.length).toBeGreaterThan(0);
+      const centreNameMatcher = new RegExp(
+        centres.map((centre) => escapeRegExp(centre.name)).join("|"),
+        "i",
+      );
+
+      await expect(
+        page.getByRole("heading", { name: "Dashboard" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: centreNameMatcher,
+        }),
+      ).toBeVisible();
+      await expect(page.getByText(/Active sevadars/i)).toBeVisible();
+
+      const accessibility = await new AxeBuilder({ page })
+        .include(".content")
+        .analyze();
+      expect(accessibility.violations).toEqual([]);
+    },
+  );
+});
