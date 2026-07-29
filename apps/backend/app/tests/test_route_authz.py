@@ -8,11 +8,18 @@ read path is SQLite-safe with empty data.
 
 from __future__ import annotations
 
+import io
+
 import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
+from app.models.family import Family, FamilyMember
+from app.models.file import File
+from app.models.member import Member, MemberStatus
 from app.models.role_enum import Role
+from app.models.rotation import RotationCycle
+from app.models.seva_area import EventType, SevaArea
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -52,6 +59,36 @@ def _make_centre(session: Session, code: str, name: str) -> Centre:
     session.commit()
     session.refresh(centre)
     return centre
+
+
+def _make_member(session: Session, centre_id: str, first_name: str = "Test") -> Member:
+    member = Member(centre_id=centre_id, first_name=first_name)
+    session.add(member)
+    session.commit()
+    session.refresh(member)
+    return member
+
+
+def _make_rotation_cycle(session: Session, centre_id: str, suffix: str) -> RotationCycle:
+    event_type = EventType(code=f"ROT-{suffix}", name=f"Rotation {suffix}")
+    category = SevaArea(
+        event_type_id=event_type.id,
+        name=f"Rotation category {suffix}",
+        code=f"ROT.AUTH.CATEGORY.{suffix}",
+        depth=0,
+    )
+    cycle = RotationCycle(
+        centre_id=centre_id,
+        category_area_id=category.id,
+        name=f"Rotation auth test {suffix}",
+        cycle_year=2026,
+    )
+    session.add(event_type)
+    session.add(category)
+    session.add(cycle)
+    session.commit()
+    session.refresh(cycle)
+    return cycle
 
 
 # ---------------------------------------------------------------------------
@@ -148,3 +185,195 @@ def test_user_picker_allows_coordinator(authz_client, session):
     _assign(session, coordinator, Role.COORDINATOR, centre_id=centre.id)
     authz_client.set_user(coordinator)
     assert authz_client.get(f"{API}/users").status_code == 200
+
+
+def test_file_access_requires_authentication(client, session):
+    centre = _make_centre(session, "FC", "File Centre")
+    member = _make_member(session, centre.id)
+    file_row = File(
+        entity_type="member",
+        entity_id=member.id,
+        document_type="profile_photo",
+        storage_key="member/photo.jpg",
+        content_type="image/jpeg",
+    )
+    session.add(file_row)
+    session.commit()
+
+    assert client.get(f"{API}/files/{file_row.id}").status_code == 401
+
+
+def test_centre_admin_cannot_read_file_from_other_centre(authz_client, session):
+    centre_x = _make_centre(session, "FX", "File Centre X")
+    centre_y = _make_centre(session, "FY", "File Centre Y")
+    member_y = _make_member(session, centre_y.id)
+    file_row = File(
+        entity_type="member",
+        entity_id=member_y.id,
+        document_type="profile_photo",
+        storage_key="member/photo.jpg",
+        content_type="image/jpeg",
+    )
+    session.add(file_row)
+    session.commit()
+    member_y.photo_file_id = file_row.id
+    session.add(member_y)
+    user = _make_user(session, "file-admin@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
+    session.commit()
+    authz_client.set_user(user)
+
+    assert authz_client.get(f"{API}/files/{file_row.id}").status_code == 403
+
+
+def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monkeypatch):
+    centre = _make_centre(session, "FO", "File Centre Own")
+    member = _make_member(session, centre.id)
+    file_row = File(
+        entity_type="member",
+        entity_id=member.id,
+        document_type="profile_photo",
+        storage_key="member/photo.jpg",
+        content_type="image/jpeg",
+    )
+    session.add(file_row)
+    session.commit()
+    member.photo_file_id = file_row.id
+    session.add(member)
+    user = _make_user(session, "file-owner@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    session.commit()
+    authz_client.set_user(user)
+    monkeypatch.setattr(
+        "app.api.routes.files.open_file",
+        lambda _: (io.BytesIO(b"photo"), "image/jpeg"),
+    )
+
+    response = authz_client.get(f"{API}/files/{file_row.id}")
+
+    assert response.status_code == 200
+    assert response.content == b"photo"
+    assert response.headers["content-type"] == "image/jpeg"
+
+
+def test_centre_admin_cannot_assign_family_across_centres(authz_client, session):
+    centre_x = _make_centre(session, "AX", "Assignment Centre X")
+    centre_y = _make_centre(session, "AY", "Assignment Centre Y")
+    member_y = _make_member(session, centre_y.id)
+    user = _make_user(session, "family-admin@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(f"{API}/members/{member_y.id}/family", json={})
+
+    assert response.status_code == 403
+
+
+def test_centre_admin_cannot_assign_foreign_family(authz_client, session):
+    centre_x = _make_centre(session, "BX", "Branch Family Centre X")
+    centre_y = _make_centre(session, "BY", "Branch Family Centre Y")
+    member_x = _make_member(session, centre_x.id)
+    family_y = Family(centre_id=centre_y.id)
+    session.add(family_y)
+    session.commit()
+    user = _make_user(session, "branch-family-admin@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/members/{member_x.id}/family", json={"family_id": family_y.id}
+    )
+
+    assert response.status_code == 403
+
+
+def test_national_admin_cannot_link_family_across_centres(authz_client, session):
+    centre_x = _make_centre(session, "NX", "National Family Centre X")
+    centre_y = _make_centre(session, "NY", "National Family Centre Y")
+    member_x = _make_member(session, centre_x.id)
+    family_y = Family(centre_id=centre_y.id)
+    session.add(family_y)
+    session.commit()
+    user = _make_user(session, "national-family-admin@sims.org.au")
+    _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/members/{member_x.id}/family", json={"family_id": family_y.id}
+    )
+
+    assert response.status_code == 409
+    assert (
+        session.exec(select(FamilyMember).where(FamilyMember.member_id == member_x.id)).first()
+        is None
+    )
+
+
+def test_rotation_proposal_rejects_member_from_other_centre(authz_client, session):
+    centre_x = _make_centre(session, "RX", "Rotation Centre X")
+    centre_y = _make_centre(session, "RY", "Rotation Centre Y")
+    member_y = _make_member(session, centre_y.id)
+    cycle = _make_rotation_cycle(session, centre_x.id, "AUTH")
+    user = _make_user(session, "rotation-admin@sims.org.au")
+    _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/rotation/cycles/{cycle.id}/proposals",
+        json={"member_id": member_y.id},
+    )
+
+    assert response.status_code == 409
+
+
+def test_rotation_proposal_accepts_active_member_in_same_centre(authz_client, session):
+    centre = _make_centre(session, "RC", "Rotation Centre")
+    member = _make_member(session, centre.id)
+    cycle = _make_rotation_cycle(session, centre.id, "VALID")
+    user = _make_user(session, "valid-rotation-admin@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/rotation/cycles/{cycle.id}/proposals",
+        json={"member_id": member.id},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["member_id"] == member.id
+
+
+def test_centre_admin_cannot_add_other_centre_rotation_member(authz_client, session):
+    centre_x = _make_centre(session, "SX", "Scoped Rotation Centre X")
+    centre_y = _make_centre(session, "SY", "Scoped Rotation Centre Y")
+    member_y = _make_member(session, centre_y.id)
+    cycle = _make_rotation_cycle(session, centre_x.id, "SCOPED")
+    user = _make_user(session, "scoped-rotation-admin@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/rotation/cycles/{cycle.id}/proposals",
+        json={"member_id": member_y.id},
+    )
+
+    assert response.status_code == 403
+
+
+def test_rotation_proposal_rejects_inactive_member(authz_client, session):
+    centre = _make_centre(session, "IA", "Inactive Rotation Centre")
+    member = _make_member(session, centre.id)
+    member.status = MemberStatus.INACTIVE
+    session.add(member)
+    cycle = _make_rotation_cycle(session, centre.id, "INACTIVE")
+    session.commit()
+    user = _make_user(session, "inactive-rotation-admin@sims.org.au")
+    _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/rotation/cycles/{cycle.id}/proposals",
+        json={"member_id": member.id},
+    )
+
+    assert response.status_code == 404

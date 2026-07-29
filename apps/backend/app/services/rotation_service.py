@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
-from app.models.member import Member
+from app.models.member import Member, MemberStatus
 from app.models.rotation import (
     ProposalAction,
     ProposalStatus,
@@ -25,7 +25,7 @@ from app.models.rotation import (
 )
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
-from app.models.sevadar import Sevadar
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.services.files import photo_url as _photo_url
 
 # ---------------------------------------------------------------------------
@@ -131,6 +131,10 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
             Seva.seva_area_id.in_(list(all_leaf_ids)),
             Event.centre_id == cycle.centre_id,
             Member.centre_id == cycle.centre_id,
+            Member.deleted_at.is_(None),
+            Member.status == MemberStatus.ACTIVE,
+            Sevadar.deleted_at.is_(None),
+            Sevadar.status == SevdarStatus.ACTIVE,
         )
     )
 

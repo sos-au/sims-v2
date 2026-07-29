@@ -651,9 +651,12 @@ def create_sevadar(
 ) -> SevdarRead:
     # Scope to the member's centre — can't enrol a sevadar in another centre.
     mrow = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": body.member_id}
+        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
+        {"mid": body.member_id},
     ).first()
-    assert_centre_access(access, mrow[0] if mrow else None)
+    if mrow is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    assert_centre_access(access, mrow[0])
     existing = db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first()
     if existing is not None:
         raise HTTPException(
@@ -1167,7 +1170,7 @@ def register_sevadar(
     if body.member_id:
         # Link to an existing member rather than creating a duplicate.
         mrow = db.execute(
-            text("SELECT id, centre_id FROM member WHERE id = :mid"),
+            text("SELECT id, centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
             {"mid": body.member_id},
         ).first()
         if mrow is None:

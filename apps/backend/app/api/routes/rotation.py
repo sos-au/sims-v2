@@ -35,6 +35,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
+from app.models.member import Member, MemberStatus
 from app.models.rotation import (
     CycleStatus,
     LeadFeedbackCreate,
@@ -372,6 +373,47 @@ def add_proposal(
     cycle = get_cycle_or_404(db, cycle_id)
     assert_centre_access(access, cycle.centre_id)
 
+    member = db.execute(
+        text(
+            "SELECT centre_id FROM member "
+            "WHERE id = :member_id AND deleted_at IS NULL AND status = 'ACTIVE'"
+        ),
+        {"member_id": body.member_id},
+    ).first()
+    if member is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    assert_centre_access(access, member[0])
+    if member[0] != cycle.centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Rotation cycle and member must belong to the same centre.",
+        )
+
+    from app.models.waitlist import WaitlistEntry
+
+    if body.from_waitlist:
+        if body.waitlist_entry_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="waitlist_entry_id is required for a waitlist proposal.",
+            )
+        entry = db.get(WaitlistEntry, body.waitlist_entry_id)
+        if entry is None or entry.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found"
+            )
+        assert_centre_access(access, entry.centre_id)
+        if entry.centre_id != cycle.centre_id or entry.member_id != body.member_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Waitlist entry and proposal must belong to the same centre and member.",
+            )
+    elif body.waitlist_entry_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="waitlist_entry_id requires from_waitlist=true.",
+        )
+
     existing = db.exec(
         select(RotationProposal).where(
             RotationProposal.rotation_cycle_id == cycle_id,
@@ -416,9 +458,16 @@ def intake_waitlist(
 
     from app.models.waitlist import WaitlistEntry, WaitlistStatus
 
-    stmt = select(WaitlistEntry).where(
-        WaitlistEntry.deleted_at.is_(None),
-        WaitlistEntry.centre_id == cycle.centre_id,
+    stmt = (
+        select(WaitlistEntry)
+        .join(Member, Member.id == WaitlistEntry.member_id)
+        .where(
+            WaitlistEntry.deleted_at.is_(None),
+            WaitlistEntry.centre_id == cycle.centre_id,
+            Member.centre_id == cycle.centre_id,
+            Member.deleted_at.is_(None),
+            Member.status == MemberStatus.ACTIVE,
+        )
     )
     if body.waitlist_entry_ids:
         entries = db.exec(stmt.where(WaitlistEntry.id.in_(body.waitlist_entry_ids))).all()

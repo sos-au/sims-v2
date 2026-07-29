@@ -864,7 +864,8 @@ def update_member(
     """
     # Ensure the member exists (raw SQL — avoid the title enum ORM issue)
     exists = db.execute(
-        text("SELECT id, centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT id, centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
+        {"mid": member_id},
     ).first()
     if exists is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
@@ -979,6 +980,7 @@ def assign_family(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     member_id: str,
     body: FamilyAssign,
 ) -> MemberDetail:
@@ -992,12 +994,21 @@ def assign_family(
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
     member_centre_id = row[1]
+    assert_centre_access(access, member_centre_id)
 
     family_id = body.family_id
     if family_id:
-        fam = db.execute(text("SELECT id FROM family WHERE id = :fid"), {"fid": family_id}).first()
+        fam = db.execute(
+            text("SELECT id, centre_id FROM family WHERE id = :fid"), {"fid": family_id}
+        ).first()
         if fam is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+        assert_centre_access(access, fam[1])
+        if fam[1] != member_centre_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Family and member must belong to the same centre.",
+            )
     else:
         # Mint a fresh UUID family, scoped to the member's centre + suburb.
         sub = db.execute(
