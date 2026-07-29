@@ -13,7 +13,7 @@ Scope label: reliability/security
 Approval evidence: User approved Plan 18 with Spec 00 and Decisions 003/016 on 2026-07-29.
 Supersedes:
 Superseded by:
-Feature branch: test/plan-18-contract-frontend
+Feature branch: test/plan-18-browser-runtime-harness
 
 ## Purpose
 
@@ -30,8 +30,8 @@ tools without treating percentages as proof of correctness.
   runtime-profile authority; separate full profile evidence stays with owning plans.
 - [x] Product, Architecture, Platform, Security and QA approve the risk-based test policy.
 - [x] Backend test isolation and test-layer classification implemented.
-- [x] API contract and frontend component harnesses implemented; browser harness
-  remains pending with Plan 16/17 handoffs recorded.
+- [x] API contract, frontend component and generic browser/runtime harnesses
+  implemented with Plan 16/17 handoffs recorded.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
@@ -78,8 +78,12 @@ Unchecked items remain planned until linked evidence exists.
   `evidence/testing/plan-16-browser-runner-handoff-1c371c7/`. Plan 16 keeps auth
   scenario ownership and release evidence.
 - Plan 17 supplied the reviewed seed command and QA manifest handoff in
-  `evidence/fixtures/plan-17-operational-fixtures-41cfb15/`. Package 4 can activate
-  next; the browser harness itself is not yet implemented.
+  `evidence/fixtures/plan-17-operational-fixtures-41cfb15/`, unblocking Package 4.
+- Package 4 evidence is recorded under
+  `evidence/testing/plan-18-browser-runtime-e91848f/`. The generic Playwright
+  harness boots migrated/seeded Compose, probes backend health, checks public sign-
+  in accessibility, loads the authenticated shell on desktop/mobile, uploads bounded
+  browser artefacts in CI and verifies Compose process/volume cleanup.
 
 ## Previous Answer Review
 
@@ -113,6 +117,7 @@ Unchecked items remain planned until linked evidence exists.
 | 2026-07-29 | Complete contract and component foundation; defer browser harness. | Package 3 is independent, but Package 4 explicitly requires Plan 16/17 handoffs. | Contract drift and frontend component commands are available; browser work remains blocked. |
 | 2026-07-29 | Accept Plan 16 generic browser-runner handoff. | Runner plumbing can be shared without moving auth scenario ownership out of Plan 16. | Package 4 still waits for Plan 17 seed command/manifest before activation. |
 | 2026-07-29 | Accept Plan 17 seed command/manifest handoff. | Browser harness needs reviewed migrated fixture data without inventing its own fixture authority. | Package 4 may activate next and consume Plan 17's seed command and manifest. |
+| 2026-07-29 | Complete Package 4 generic browser/runtime harness. | Browser evidence needs a reusable runner before owner-plan auth/domain scenarios are added. | Playwright boots seeded Compose on isolated ports, runs desktop/mobile generic probes and uploads artefacts; Plan 16 and domain plans still own auth, denial and workflow scenarios. |
 
 ## Non-goals
 

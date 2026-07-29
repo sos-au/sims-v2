@@ -136,6 +136,44 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+  browser-runtime:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+
+      - name: Install npm
+        run: npm install --global "npm@${NPM_VERSION}"
+
+      - name: Assert Node and npm versions
+        run: |
+          test "$(node --version)" = "v${NODE_VERSION}"
+          test "$(npm --version)" = "${NPM_VERSION}"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install browser runtime
+        run: PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright npx playwright install --with-deps chromium
+
+      - name: Run browser runtime harness
+        run: npm run test:e2e:harness
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: browser-runtime-${{ github.sha }}
+          retention-days: 7
+          path: apps/frontend/.cache/playwright
+
   repository:
     runs-on: ubuntu-latest
     steps:
