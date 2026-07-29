@@ -12,13 +12,13 @@ Operator take/pick photo on mobile. Get consistent profile headshot. Metadata ha
 ## Implementation Status
 
 - Done: browser upload path, server image validation, EXIF orientation handling, JPEG normalisation.
-- Spec'd, not built: fixed headshot ratio, operator crop contract, canonical/derivative variants, full mobile browser evidence.
+- Spec'd, not built: operator crop contract, canonical/derivative variants, full mobile browser evidence.
 
 ## Acceptance
 
 - [ ] Camera and file-picker paths work on supported mobile browsers.
 - [ ] Crop guide and operator adjustment accessible.
-- [ ] Crop guide enforce one approved headshot aspect ratio. Operator cannot submit arbitrary card dimensions.
+- [ ] Crop guide enforces the approved 4:5 portrait headshot aspect ratio. Operator cannot submit arbitrary card dimensions.
 - [ ] Server output fixed format, aspect, size, orientation, quality.
 - [ ] ID-card, profile, thumbnail derivatives all from one canonical normalised headshot. Deterministic crop/fit rules.
 - [ ] EXIF/location metadata removed.
@@ -34,14 +34,14 @@ v1 problem bigger than image quality. Operators crop from different perspectives
 - Server decodes limits, applies EXIF orientation first, maps normalised rectangle
   to oriented pixels, validates/clamps bounds, rejects zero/minimum-area failure,
   crops, strips metadata, then emits canonical portrait master.
-- Proposal: 4:5 portrait master, documented pixel bounds. Card-template review must confirm final ratio before build.
+- V1 contract: 4:5 portrait master, with documented pixel bounds. The supplied BADGY card-template review confirms the ratio; final bounds remain versioned template data.
 - Server make named derivatives for card print, profile view, thumbnail. Clients must not invent own crop ratios.
-- Operator may replace photo. Old versions stay auditable during retention window. Active profile point to one canonical master.
+- Operator may replace photo. Old versions stay auditable under the approved retention policy. Active profile points to one canonical master.
 - No face recognition, identity matching, biometric embeddings.
 
 ## Plan
 
-1. Measure v1 card/web templates. Approve canonical ratio, pixel bounds, derivative variants.
+1. Measure v1 card/web templates. Keep the approved 4:5 ratio and approve pixel bounds and derivative variants.
 2. Add accessible fixed-ratio crop UI with keyboard/file-picker fallback.
 3. Add server crop/normalisation tests: orientation, transparency, oversized, low-quality, malformed images.
 4. Store canonical master plus deterministic derivatives through storage abstraction.

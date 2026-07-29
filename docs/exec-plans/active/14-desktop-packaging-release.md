@@ -34,6 +34,7 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
 |---|---|---|---|
 | 2026-07-27 | Release work removed from Plan 05. | Fixture generation and release promotion have different authority/risk. | Plan 05 supplies verified fixture input only. |
 | 2026-07-29 | Windows/macOS packages must support existing local data upgrades. | Centres may run SIMS from local laptops without Docker or hosted SSO. | Installer design keeps SQLite/media data outside replaceable app package and ships upgrade instructions. |
+| 2026-07-29 | Restricted unsigned packages are allowed for initial cross-OS testing. | Signing accounts and identities may not be ready before package install/upgrade testing. | Label `UNSIGNED-TEST`, restrict to nominated internal testers, retain immutable metadata, expire the exception at signed RC approval and never use unsigned packages for external/production release. |
 
 ## Non-goals
 
@@ -72,7 +73,7 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
 
 ### Package 1: Development Build
 
-Prerequisite: Plans 00/11. Allowed: root workflows, packaging config, version metadata, tests. No app behaviour. Red: unpinned action, stale SHA, shared untrusted cache, unsigned metadata, unsupported target. Build immutable per-merge artefacts with attestations and seven-day retention.
+Prerequisite: Plans 00/11. Allowed: root workflows, packaging config, version metadata, tests. No app behaviour. Red: unpinned action, stale SHA, shared untrusted cache, unsigned metadata, unsupported target. Package 1 may produce an `UNSIGNED-TEST` installer under the Decision 008 exception; Package 2/3 installers must be signed. Build immutable per-merge artefacts with attestations and seven-day retention.
 API `created_at`/`expires_at` interval must equal seven days within platform timestamp precision; shorter or longer artefact removed, publication fails.
 
 ### Package 2: Release Candidate
@@ -110,7 +111,8 @@ changed byte/version or failed health threshold.
 - Root: exact Plan 00 lock/lint/type/test/build/scan/Compose commands pass.
 - Build: `uv run python scripts/build_desktop.py --source-sha <sha> --version
   <final-semver> --target windows-x86_64 --output dist/windows` and equivalent
-  `macos-arm64`/`macos-x86_64`; expect signed installer, SBOM, checksums and
+  `macos-arm64`/`macos-x86_64`; Package 1 may expect an `UNSIGNED-TEST`
+  installer, while Package 2/3 expect signed installers, SBOM, checksums and
   provenance subjects in `dist/release-manifest.json`.
 - Verify: `uv run python scripts/verify_release_manifest.py
   dist/release-manifest.json`; `signtool verify /pa <installer>` on Windows;

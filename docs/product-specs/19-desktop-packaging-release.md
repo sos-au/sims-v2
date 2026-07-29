@@ -30,7 +30,11 @@ feature branch -> PR gates -> protected main -> development artefact
   size/quota owner and fail-loud recovery defined.
 - [ ] App UI show release version + bounded build ID from same metadata installer/package use.
 - [ ] Stable release use SemVer tag + changelog.
-- [ ] Windows/macOS installers signed, checksummed, reproducible.
+- [ ] Windows/macOS RC/stable installers signed, checksummed, reproducible.
+- [ ] Initial cross-OS development packages may use the Decision 008
+  `UNSIGNED-TEST` exception only for nominated internal testers, with immutable
+  source/digest/SBOM/provenance metadata and an explicit expiry before external
+  or production release.
 - [ ] Package keeps SQLite database and media folder in a stable data directory
   outside the replaceable app package.
 - [ ] Upgrade instructions cover stopping SIMS, creating/verifying backup, preserving

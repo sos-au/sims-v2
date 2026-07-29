@@ -4,7 +4,8 @@ Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Product, Privacy, Security, QA
-Approval evidence: Legacy accepted baseline; ratification pending under 2026-07-27 gate
+Approval evidence: Legacy accepted baseline; 4:5 portrait master confirmed by
+the supplied BADGY card-template review on 2026-07-29.
 
 ## Decision Requested
 
@@ -15,7 +16,7 @@ Support mobile capture/upload. Make consistent profile headshots. No face recogn
 - Browser capture use `accept="image/*" capture="user"`, normal upload fallback.
 - Target: universal web app, responsive browser flows on supported mobile Safari + Chrome.
 - Show portrait crop guide, operator can adjust.
-- Server: normalise orientation, strip EXIF, validate dimensions/size, detect obvious no-face only if approved, crop to fixed aspect/output.
+- Server: normalise orientation, strip EXIF, validate dimensions/size, detect obvious no-face only if approved, crop to fixed 4:5 portrait aspect/output.
 - No identify, no match, no face embeddings kept.
 - Keep original only if approved policy demand it. Else store normalised headshot + audit replacement.
 - Photos use document/storage access policy + centre scoping.

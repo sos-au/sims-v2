@@ -40,6 +40,7 @@ retention.
 |---|---|---|---|
 | 2026-07-27 | Remove alerts, auth/SSO, LAN HTTPS, release work. | Other plans own those. | Plan 08 touch protected artefact pipeline only. |
 | 2026-07-27 | Plan 08 owns card/media domain tables. | Kill migration overlap with Plans 15/12. | Other plans consume this handoff. |
+| 2026-07-29 | Initial release uses local disk and a 4:5 headshot master. | Local laptop/server deployments do not need hosted storage or malware scanning before release. | Azure/S3, hosted scanning and retention automation remain later milestones; centre-specific card fields stay configurable. |
 
 ## Non-goals
 
@@ -59,6 +60,9 @@ retention.
 - Canonical master/derivatives, immutable generated output, checksums, timezone-aware
   UTC provenance and policy-bounded retention = server authority. Frontend state
   derived only.
+- Initial release storage profile is local disk on laptops/local servers. Hosted
+  object storage, malware scanning and automated media-retention cleanup require
+  later milestone approval.
 
 ## Ordered Packages
 
@@ -71,8 +75,8 @@ new `app/models/media_asset.py`, `app/services/headshots.py`,
 `src/components/sevadars/headshot-editor.tsx` + matching tests/migration. No-touch:
 auth, identifier/QR, audit-writer code. First red:
 `uv run --env-file .env.test pytest app/tests/test_headshot_contract.py -q` fails
-orientation/crop/EXIF/access/orphan cases. Handoff: migration revision, canonical/
-derivative hashes, mobile browser evidence, cleanup report.
+orientation/crop/EXIF/access/orphan cases. Handoff: migration revision,
+  canonical 4:5 derivative hashes, mobile browser evidence, cleanup report.
 
 ### Package 2: Documents and ID-Card Batches
 
@@ -117,8 +121,10 @@ evidence and browser/export evidence.
   zero failures/warnings/unexpected skips.
 - Frontend: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`;
   generated API types clean.
-- Runtime: root `docker compose config`, `docker compose build`; mobile headshot,
-  protected document, 500-card batch, PDF/report flows, two-centre fixtures.
+- Runtime: root `docker compose config`, `docker compose build`; mobile 4:5
+  headshot, protected document, 500-card batch, PDF/report flows, two-centre
+  fixtures. Local disk is required for initial release; hosted adapters are
+  milestone-specific.
 - Independent QA binds target SHA, migration head, generated artefact digests.
 
 ## Recovery
