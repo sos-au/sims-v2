@@ -1,9 +1,12 @@
 # Decision 013: UTC Time and Server PDF Provenance
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Security, QA, Product
+Approval evidence: Direction approved 2026-07-29; renderer, policy, snapshot
+and redaction decisions remain deferred implementation decisions, not blockers
+for foundational development.
 Related: Decisions 011, 018 and 021
 
 ## Decision Requested
@@ -19,6 +22,10 @@ cards canonical, reproducible and auditable.
   timezone from the browser silently.
 - Generate profile sheets and ID cards on the server from versioned templates and
   approved fonts/assets.
+- Renderer, font, font-colour, background-colour and layout settings are held in
+  versioned template/theme configuration. Development may use a pinned `dev-v1`
+  bundle; production visual settings are finalised later. Clients cannot submit
+  arbitrary rendering settings.
 - Record actor, timezone-aware UTC `generated_at` timestamp, immutable effective
   centre/timezone/locale context ID/version/hash, template version, effective data
   snapshot identifier/hash, output checksum, and resulting file ID when an artefact
@@ -80,15 +87,23 @@ does the same. Existing report planning mentions PDF output but does not yet def
 canonical generation provenance, output classification or lifecycle cleanup for
 generated artefacts.
 
-## Open Decisions
+## Deferred Decisions
 
-- PDF rendering engine and supported font bundle.
-- The policy matrix, retention classes/TTLs and default for each profile-sheet,
-  card, document, report and export type.
-- Which centre-admin policy choices are permitted within the centrally approved
-  retention, access and legal-hold bounds.
-- Snapshot representation: revision ID, canonical JSON hash or both.
-- Redaction rules for each role and document/template type.
+- PDF rendering engine and supported production font/theme bundle. Development
+  can proceed with one pinned renderer and `dev-v1` font/theme bundle; production
+  byte-stability claims wait for this choice.
+- Policy matrix, retention classes/TTLs and defaults for each profile-sheet, card,
+  document, report and export type. Development uses explicit bounded test policy;
+  persisted production output requires an approved TTL and disposition rule.
+- Centre-admin policy choices within centrally approved retention, access and
+  legal-hold bounds. The service contract can progress before the final admin UI
+  option set is approved.
+- Snapshot representation. Recommended baseline is both a queryable revision ID
+  and a SHA-256 hash over deterministic canonical JSON, with the serialisation
+  algorithm/version recorded. Final field names and snapshot lifecycle remain
+  deferred.
+- Redaction rules for each role and document/template type. Field-shaping
+  interfaces and deny-by-default behaviour can progress before the complete matrix.
 
 ## Acceptance Evidence
 
@@ -97,6 +112,8 @@ generated artefacts.
 - DST and cross-centre tests preserve the same instant and correct business date.
 - Identical input/template/assets produce byte-stable or equivalently checksummed
   output under documented renderer constraints.
+- Development output records the pinned renderer, font/theme bundle and bounded
+  test policy used; final production values are required before release approval.
 - Generation audit evidence identifies actor, timezone-aware UTC `generated_at`,
   centre/timezone context, template, data state, policy classification, retention
   class/policy version and artefact when persisted.

@@ -14,7 +14,9 @@ use it.
 
 - Centre create, edit, activate/deactivate and national visibility.
 - Centre type, with configurable values such as satsang and construction.
-- Optional parent-centre relationship for satellite locations and reporting.
+- Parent-centre relationship for satellite locations and parent-managed operational
+  records; satellite data remains centre-linked without requiring a separate
+  deployment.
 - Event types, seva-area category/area/sub-area hierarchy and ordering.
 - Languages, skills, certificate types, document types and attendance zones.
 - Centre-scoped catalogues where local requirements differ.
@@ -27,8 +29,9 @@ use it.
 - A child area has one valid parent and cannot create cycles.
 - Area depth matches parent depth; leaf-only areas are selectable for seva.
 - Centre-scoped catalogue records cannot be used by another centre.
-- Satellite inclusion in parent reports is explicit, not inferred from geography
-  or user access.
+- Parent-centre assignments inherit active satellite operational scope by default;
+  a narrower or explicit deny policy can override it. Report/export output still
+  records the selected centre IDs and never includes unrelated centres.
 - Built-in values cannot be deleted when referenced; deactivate instead.
 - All reference changes are audited with actor and before/after values.
 
@@ -38,7 +41,8 @@ use it.
 - Searchable and keyboard-accessible catalogues.
 - Clear inactive/deprecated labels.
 - Preview impact before deactivating a value.
-- Centre context always visible when editing scoped data.
+- Centre context always visible when editing scoped data; attendance entry exposes
+  the authorised parent/satellite centre selector.
 
 ## Acceptance
 
@@ -47,8 +51,10 @@ use it.
 - [ ] Skills, languages, certificates and document types each have an explicit
   scope decision; current certificate/document catalogues are centre-scoped,
   while skills require migration review before changing from global scope.
-- [ ] Centre type and parent/satellite reporting behaviour have schema and policy
-  tests before rollout.
+- [ ] Centre type, parent/satellite inherited scope and selected-centre entry
+  behaviour have schema and policy tests before rollout.
+- [ ] Parent operators can enter satellite attendance and maintain satellite
+  sevadar records in the parent deployment while preserving satellite `centre_id`.
 - [ ] Invalid hierarchy, duplicate code and delete-in-use cases return stable errors.
 - [ ] Existing waitlist/seva/rotation records remain readable after deactivation.
 - [ ] Seed migration is idempotent and tested on fresh databases.
@@ -57,7 +63,8 @@ use it.
 ## Plan
 
 1. Add typed reference models, constraints and migration seed policy.
-2. Decide centre type values and parent/satellite reporting semantics.
+2. Implement approved centre type values, parent/satellite inherited scope and
+   selected-centre entry semantics.
 3. Decide whether skills become centre-scoped; map existing assignments before
    any catalogue migration.
 4. Add scoped selectors and admin services.

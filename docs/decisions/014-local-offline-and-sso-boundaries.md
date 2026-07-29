@@ -16,8 +16,8 @@ answer whether SSO blocks initial release.
 - Local deployment uses local authentication, local storage and local database;
   cloud identity and cloud object storage are not prerequisites.
 - Initial release relies on approved local login, not SSO. This standardises release
-  across centres running a single laptop package and larger centres running a LAN or
-  server profile.
+  across centres running a single laptop package and larger parent centres running
+  a LAN or server profile that also maintains registered satellite centres.
 - Windows and macOS packages are the intended end-user local path once Decision 008
   and Plan 14 approve the target matrix. Docker Compose remains the development
   reference and an optional server/operator profile, not a desktop prerequisite.

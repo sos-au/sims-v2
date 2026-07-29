@@ -16,7 +16,7 @@ history while preserving member identity and centre boundaries.
 - Status, initiation, induction, verification and availability.
 - Skills, languages, certificate metadata and expiry queries.
 - Emergency contacts and person-level attributes.
-- Active seva history and centre-aware search.
+- Active seva history, explicit operational-centre placement and centre-aware search.
 - Certificate-gated check-in requirements as an enhancement.
 - Parameterised certificate-gated check-in by centre, event, seva area or role,
   with explicit missing/expired/waived outcomes.
@@ -24,7 +24,9 @@ history while preserving member identity and centre boundaries.
 ## Invariants
 
 - Sevadar references exactly one member.
-- Member and sevadar centre ownership cannot drift.
+- Member and sevadar home-centre ownership cannot drift. A separately recorded
+  operational placement may allow authorised parent-centre maintenance of a
+  satellite sevadar without changing home ownership.
 - Certificate expiry and required fields are validated by service rules.
 - Catalogues are typed and centre-scoped where configured.
 - A retired/deactivated sevadar cannot receive new assignments or check-in.
@@ -50,6 +52,8 @@ history while preserving member identity and centre boundaries.
 - [ ] Missing, expired, pending-review and approved-waiver states have distinct
   outcomes and audit evidence.
 - [ ] Cross-centre profile access follows policy and audit rules.
+- [ ] Sevadar records retain explicit home and operational centre context;
+  parent-inherited satellite access cannot silently move ownership.
 - [ ] Search is paginated and bounded.
 - [ ] Skills remain available in UI or an explicit retirement decision is approved.
 - [ ] All profile mutations have change history.
