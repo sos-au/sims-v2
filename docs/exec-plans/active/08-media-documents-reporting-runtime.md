@@ -17,7 +17,9 @@ Feature branch:
 
 ## Purpose
 
-One protected-artefact pipeline: headshots, documents, ID-card batches, generated PDF/report output. Deterministic provenance, centre scope.
+One protected-artefact pipeline: headshots, documents, ID-card batches, generated
+PDF/report output. Deterministic provenance, centre scope and policy-bounded
+retention.
 
 ## Progress
 
@@ -54,8 +56,9 @@ One protected-artefact pipeline: headshots, documents, ID-card batches, generate
   artefact models/migrations. Plan 12 adds cross-cutting integrity constraints only
   after this schema handoff.
 - Every route: Pydantic request/response models, centre policy, bounded sizes.
-- Canonical master/derivatives, immutable generated output, checksums, UTC
-  provenance = server authority. Frontend state derived only.
+- Canonical master/derivatives, immutable generated output, checksums, timezone-aware
+  UTC provenance and policy-bounded retention = server authority. Frontend state
+  derived only.
 
 ## Ordered Packages
 
@@ -92,8 +95,10 @@ Prerequisite: Packages 1/2, accepted Decision 013. Allowed:
 `apps/frontend/src/app/(app)/reports/page.tsx`; new `app/services/reporting.py`,
 `app/api/routes/reports.py`, renderer/font assets, tests. No alerts/delivery jobs.
 First red: `uv run --env-file .env.test pytest app/tests/test_report_provenance.py -q`
-fails UTC/DST, scope, Unicode, reproducibility, formula-injection cases. Handoff:
-renderer/font versions, data/template hashes, output checksums, browser/export evidence.
+fails UTC/DST, scope, Unicode, reproducibility, formula-injection, policy and
+cleanup cases. Handoff: renderer/font versions, data/template hashes, output
+checksums, retention/expiry/legal-hold policy, supersession lineage, cleanup
+evidence and browser/export evidence.
 
 ## Concrete Steps
 
@@ -120,15 +125,17 @@ renderer/font versions, data/template hashes, output checksums, browser/export e
 
 Stop at package boundary. Before target migration: create/hash target backup; restore-
 rehearse on disposable clone, record start/end revisions. On count/hash/FK
-mismatch: freeze target writes, restore target backup,
-run previous revision smoke, reconcile generated files by manifest. Never delete
-source media/card history. Never patch generated output. Revoke exposed file links,
-quarantine orphaned files under incident policy.
+mismatch: freeze target writes, restore target backup, run previous revision smoke,
+reconcile generated files by manifest. Never delete source media/card history or
+overwrite generated output. Revoke exposed file links, quarantine orphaned files
+under incident policy. Expired generated output cleanup requires policy and
+legal-hold checks plus an auditable disposition.
 
 ## Artefacts and Interfaces
 
 Migration/API/client diffs, media/card/report manifests, renderer/font matrix,
-checksums, browser/print evidence, orphan report, restore rehearsal, QA report.
+policy/retention matrix, checksums, browser/print evidence, cleanup/orphan report,
+restore rehearsal, QA report.
 
 ## Final Evidence
 

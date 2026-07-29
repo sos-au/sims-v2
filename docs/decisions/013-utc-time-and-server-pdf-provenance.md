@@ -4,6 +4,7 @@ Status: Review
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Security, QA, Product
+Related: Decisions 011, 018 and 021
 
 ## Decision Requested
 
@@ -12,36 +13,101 @@ cards canonical, reproducible and auditable.
 
 ## Proposed Direction
 
-- Store every instant as timezone-aware UTC in application and persistence
+- Store every instant as a timezone-aware UTC instant in application and persistence
   contracts. Store centre-local business date separately where reporting needs it.
 - Reject or normalise naive API datetime input at the boundary; never infer a
   timezone from the browser silently.
 - Generate profile sheets and ID cards on the server from versioned templates and
   approved fonts/assets.
-- Record actor, UTC generation time, template version, effective data snapshot
-  identifier/hash, output checksum and resulting file ID.
-- Store the rendered PDF as an immutable file artefact subject to access policy;
-  later profile changes do not rewrite historical output.
+- Record actor, timezone-aware UTC `generated_at` timestamp, immutable effective
+  centre/timezone/locale context ID/version/hash, template version, effective data
+  snapshot identifier/hash, output checksum, and resulting file ID when an artefact
+  is persisted.
+- Classify each generated document/output type through approved policy as `RECORD`
+  or `TRANSIENT`. Default profile-sheet and ID-card outputs to `RECORD`; default
+  ad-hoc reports/exports to `TRANSIENT`. Types outside those defaults use bounded
+  `TRANSIENT` handling until explicitly classified; no omission may create
+  indefinite retention. Persisted artefacts must carry `retention_expires_at` as a
+  timezone-aware UTC timestamp with `+00:00`; its value comes from an approved
+  retention schedule, not an unbounded fallback, and must satisfy
+  `generated_at < retention_expires_at <= generated_at + approved retention_ttl`.
+- Store `RECORD` generated output as an immutable file artefact subject to access,
+  retention and legal-hold policy. `TRANSIENT` reports/exports should stream where
+  practical or use a short-lived artefact and expiring link.
+- For persisted output, when regenerated, create a new revision linked to its
+  predecessor; never overwrite an existing artefact. Persisted `TRANSIENT` output
+  follows the same lineage while retained. Streamed output has no file revision;
+  its reprint creates a new logical generation only.
+  Mark superseded artefacts for bounded, idempotent cleanup only after retention
+  expiry, legal-hold checks and audit or lifecycle requirements permit deletion.
+  Cleanup covers local `uploads`/`media` and hosted object storage, while preserving
+  required metadata and audit evidence.
+- Allow centre admins to choose among centrally approved policies per document/output
+  type, including persistence mode and retention class/TTL. Centre configuration
+  must not weaken legal, audit, access or security minimums. No-overwrite,
+  predecessor linkage and supersession semantics remain system-defined. If no
+  centre policy exists and an approved retention schedule covers the type, use the
+  defaults above; otherwise fail closed to bounded `TRANSIENT` handling.
+- Streaming is permitted only for `TRANSIENT` output. `RECORD` output must be
+  persisted as an immutable artefact with an approved expiry/disposition rule.
+- Centre-admin policy changes require an explicit centre-scoped permission, named
+  document/output type, bounded policy value and audit event. They cannot affect
+  another centre or bypass template, access, legal-hold or retention controls.
+- Every approved retention class must resolve to an explicit expiry/disposition rule
+  before implementation. Missing retention schedule/configuration fails closed to
+  bounded `TRANSIENT` handling; no default or centre policy may mean indefinite
+  retention.
+- A `TRANSIENT` output may be persisted only when its approved TTL produces an
+  explicit timezone-aware UTC `retention_expires_at`; without that TTL it must
+  stream and have no stored file artefact. Stream-mode output carries a bounded
+  timezone-aware UTC `stream_expires_at` from mandatory approved `stream_ttl` measured
+  from `generated_at`, satisfying `generated_at < stream_expires_at <= generated_at
+  + stream_ttl`; it cannot be replayed after expiry. If no approved `stream_ttl`
+  exists, generation is rejected rather than producing an unbounded stream.
+- Output checksum is SHA-256 over exact rendered bytes, including streamed response
+  bytes. Failed generations have no output checksum.
+- Immutability, no-overwrite, predecessor linkage and legal-hold precedence are
+  fixed controls, not centre-configurable options.
+- This policy covers generated artefacts, not uploaded source documents or canonical
+  media. Those follow their own document/media retention and replacement rules.
 - Support field redaction/visibility at template policy level, not ad-hoc client
   code.
 
 ## Current Evidence
 
 Current models use naive `datetime.utcnow()` defaults and some route/service code
-does the same. Existing report planning mentions PDF output but does not yet
-define canonical generation provenance or immutable artefacts.
+does the same. Existing report planning mentions PDF output but does not yet define
+canonical generation provenance, output classification or lifecycle cleanup for
+generated artefacts.
 
 ## Open Decisions
 
 - PDF rendering engine and supported font bundle.
-- Which profile-sheet/card outputs must be retained versus regenerated.
+- The policy matrix, retention classes/TTLs and default for each profile-sheet,
+  card, document, report and export type.
+- Which centre-admin policy choices are permitted within the centrally approved
+  retention, access and legal-hold bounds.
 - Snapshot representation: revision ID, canonical JSON hash or both.
 - Redaction rules for each role and document/template type.
 
 ## Acceptance Evidence
 
-- Database round-trips preserve UTC offsets or normalise to UTC by explicit rule.
+- Database round-trips preserve the instant and normalise stored timestamps to
+  timezone-aware UTC with an explicit `+00:00` offset.
 - DST and cross-centre tests preserve the same instant and correct business date.
 - Identical input/template/assets produce byte-stable or equivalently checksummed
   output under documented renderer constraints.
-- Generation audit evidence identifies actor, template, data state and artefact.
+- Generation audit evidence identifies actor, timezone-aware UTC `generated_at`,
+  centre/timezone context, template, data state, policy classification, retention
+  class/policy version and artefact when persisted.
+- Policy tests prove `RECORD` outputs are immutable, `TRANSIENT` outputs expire,
+  missing policy uses the safe default, and centre configuration cannot weaken
+  approved minimums.
+- Supersession tests prove regenerated outputs do not overwrite predecessors;
+  lifecycle tests cover every expired transient or `RECORD` artefact, including
+  superseded output. Cleanup is bounded, idempotent, hold-aware and leaves no
+  expired untracked blob in local or hosted storage while preserving held metadata
+  and audit evidence.
+- Stream tests prove `stream_expires_at` is within the approved maximum from
+  `generated_at`, successful streamed output has a checksum, and expired streams
+  cannot be replayed.
