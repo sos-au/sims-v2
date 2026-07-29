@@ -46,7 +46,8 @@ access.
 - MIME sniffing, bounded size validation, checksum and optional type-specific
   compression on ingest.
 - Versioned card templates with preview, field visibility, paper/layout settings,
-  policy classification and immutable rendered output metadata.
+  centre-specific branding/return address/card-ID placement, policy classification
+  and immutable rendered output metadata.
 - Immutable batch-output revisions and explicit physical print-attempt results;
   rendering/downloading must not mark a card printed.
 - Two printer-output adapters:
@@ -150,8 +151,8 @@ access.
   supersession controls are tested; unauthorised, cross-centre or out-of-bounds
   changes create no policy effect and are audited; absent configuration uses the
   documented default.
-- [ ] Local disk and Azure Blob adapters pass the same contract; S3 remains an
-  explicit hosted adapter milestone if required.
+- [ ] Local disk passes the initial-release storage contract; Azure Blob and S3
+  remain explicit hosted adapter milestones if required.
 - [ ] Known UUID alone cannot retrieve a protected file.
 - [ ] Replacement leaves no untracked orphan after cleanup.
 - [ ] QR reset is reversible in history before old token retirement.
@@ -165,7 +166,8 @@ access.
   checksum, expiry/hold reference and cleanup state; output can be reproduced or
   retrieved while retained as an archive.
 - [ ] BADGY XLSX export matches an approved sample template, including column
-  names, ordering, formats, image handling and empty-value behaviour.
+  names, ordering, formats, image handling, SOS/centre-specific fields,
+  rear-card ID placement and empty-value behaviour.
 - [ ] A4 mail-merge output produces an approved PDF with matching page/card
   geometry and merge fields.
 - [ ] Known legacy mail-merge PDF UX defects are covered by regression tests and

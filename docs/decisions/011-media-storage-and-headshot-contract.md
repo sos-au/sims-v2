@@ -10,6 +10,15 @@ Related: Decision 020
 
 Make uploaded files addressable, validated, portable across laptop storage and hosted object storage. Make headshots consistent across web views and ID-card templates.
 
+## Initial Release Boundary
+
+- Initial release supports local disk on laptops and locally operated servers.
+  Azure Blob and S3 are hosted-deployment milestones, not initial-release
+  blockers.
+- Initial local deployments require bounded MIME, size, dimension, page and image
+  normalisation checks. Malware scanning is deferred until hosted or externally
+  exposed upload is approved.
+
 ## Proposed Direction
 
 - Full UUID storage keys OK, stay default. Where strict filename limit exists, use separate 128-bit URL-safe `blob_locator` — no UUID truncation.
@@ -26,17 +35,39 @@ Make uploaded files addressable, validated, portable across laptop storage and h
 
 SIMS v2 already has generic `File` row, UUID-based key shape, image normalisation, local disk and Azure adapters. General-document validation still needs byte-level MIME detection. S3 not implemented. Image normalisation keeps source aspect ratio instead of enforcing headshot contract.
 
+## Card Template Review
+
+- Supplied BADGY artwork shows a landscape card with a portrait photo window of
+  approximately 4:5. Adopt a 4:5 portrait canonical headshot master for v1;
+  final pixel bounds and print derivative dimensions remain versioned template
+  data.
+- Front template uses `SOS`; centre name is variable rather than a global
+  `Melbourne` value. Rear template uses a centre-specific return address.
+- Card ID remains the human-readable value at the top right of the rear card.
+  These template fields are data/configuration, not hard-coded media content.
+
 ## Open Decisions
 
-- Approve final headshot ratio, pixel bounds, derivative variants after card template review. Proposal: 4:5 portrait.
-- Decide if malware scanning required before hosted production use.
-- Decide retention period for replaced originals and derived variants.
-- Decide if Azure, S3, or both required for first hosted release.
+- Define final 4:5 pixel bounds and named print/profile/thumbnail derivatives in
+  the approved versioned card template.
+- Retention for replaced originals and derived variants is parameterised by
+  media/document type. National Admin defines approved defaults and bounds;
+  Centre Admin selects an approved option for its centre.
+  Changes are versioned and audited and cannot weaken legal-hold, active-master,
+  access or centrally approved minimum controls. Exact policy values and cleanup
+  automation are post-initial-release work.
+- Reconsider malware scanning when hosted or externally exposed uploads enter
+  scope; it is not an initial local-deployment blocker.
+- Select Azure Blob, S3 or both when a hosted release is approved. Local disk is
+  the initial-release backend.
 
 ## Acceptance Evidence
 
-- Same upload contract passes local, Azure, S3 adapter tests.
+- Local-disk upload contract passes initial-release tests. Azure and S3 adapter
+  parity is required only for their approved hosted milestones.
 - Invalid MIME, extension mismatch, oversized content, malformed image/PDF, excessive dimensions/pages rejected.
 - Operator crop differences produce identical geometry and derivative dimensions.
+- Retention-policy choices are centre-scoped, bounded, versioned and audited;
+  implementation evidence is required after the initial release.
 - Failed metadata writes and storage failures leave no untracked blob.
 - Reconciliation finds and reports orphaned objects without deleting in dry-run.
