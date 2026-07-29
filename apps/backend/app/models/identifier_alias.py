@@ -1,0 +1,95 @@
+"""Centre-scoped human references and preserved external identifiers."""
+
+import uuid
+from datetime import datetime
+from enum import Enum
+from typing import Any, Optional
+
+from sqlalchemy import JSON, Column, UniqueConstraint
+from sqlmodel import Field, SQLModel
+
+from app.models.base import AuditBase
+
+
+def _uuid7() -> str:
+    return str(uuid.uuid7())
+
+
+class IdentifierType(str, Enum):
+    HUMAN_REF = "human_ref"
+    LEGACY = "legacy"
+    CARD_CODE = "card_code"
+
+
+class ExternalIdentifierAlias(AuditBase, table=True):
+    """Immutable display/migration alias; never an authentication credential."""
+
+    __tablename__ = "external_identifier_alias"
+    __table_args__ = (UniqueConstraint("active_key", name="uq_external_identifier_active_key"),)
+
+    id: str = Field(default_factory=_uuid7, primary_key=True, max_length=36)
+    source_system: str = Field(max_length=50, nullable=False, index=True)
+    namespace: str = Field(max_length=100, nullable=False, index=True)
+    identifier_type: IdentifierType = Field(max_length=30, nullable=False, index=True)
+    entity_type: str = Field(max_length=30, nullable=False, index=True)
+    external_id: str = Field(max_length=255, nullable=False, index=True)
+    site_scope: Optional[str] = Field(
+        default=None,
+        foreign_key="centre.id",
+        max_length=36,
+        nullable=True,
+        index=True,
+    )
+    entity_uuid: str = Field(max_length=36, nullable=False, index=True)
+    valid_from: datetime = Field(nullable=False, index=True)
+    valid_to: Optional[datetime] = Field(default=None, nullable=True, index=True)
+    source_row: Optional[str] = Field(default=None, max_length=255, nullable=True)
+    migration_run: Optional[str] = Field(default=None, max_length=100, nullable=True)
+    confidence: Optional[str] = Field(default=None, max_length=30, nullable=True)
+    provenance: dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSON, nullable=False),
+    )
+    # NULL permits historical aliases to repeat while active aliases remain unique.
+    active_key: Optional[str] = Field(default=None, max_length=600, nullable=True, index=True)
+
+
+class IdentifierNamespace(AuditBase, table=True):
+    """Per-centre/entity sequence with a fencing lease for writers."""
+
+    __tablename__ = "identifier_namespace"
+    __table_args__ = (
+        UniqueConstraint("centre_id", "entity_type", name="uq_identifier_namespace_scope"),
+    )
+
+    id: str = Field(default_factory=_uuid7, primary_key=True, max_length=36)
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    entity_type: str = Field(max_length=30, nullable=False)
+    prefix: str = Field(max_length=30, nullable=False)
+    next_sequence: int = Field(default=1, nullable=False)
+    writer_epoch: int = Field(default=0, nullable=False)
+    writer_id: Optional[str] = Field(default=None, max_length=100, nullable=True)
+    lease_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
+    lease_expires_at: Optional[datetime] = Field(default=None, nullable=True)
+
+
+class IdentifierResolveRequest(SQLModel):
+    external_id: str = Field(min_length=1, max_length=255)
+    entity_type: str = Field(min_length=1, max_length=30)
+    centre_id: str = Field(min_length=1, max_length=36)
+    namespace: Optional[str] = Field(default=None, max_length=100)
+    identifier_type: Optional[IdentifierType] = None
+
+
+class IdentifierAliasRead(SQLModel):
+    id: str
+    source_system: str
+    namespace: str
+    identifier_type: IdentifierType
+    entity_type: str
+    external_id: str
+    site_scope: Optional[str]
+    entity_uuid: str
+    valid_from: datetime
+    valid_to: Optional[datetime]
+    provenance: dict[str, Any]

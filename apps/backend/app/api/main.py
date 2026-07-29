@@ -9,6 +9,7 @@ from app.api.routes import (
     centres,
     certificate_types,
     files,
+    identifiers,
     members,
     rotation,
     sangat_attendance,
@@ -37,6 +38,7 @@ api_router.include_router(waitlist.router)
 api_router.include_router(rotation.router)
 api_router.include_router(suburbs.router)
 api_router.include_router(files.router)
+api_router.include_router(identifiers.router)
 api_router.include_router(sangat_attendance.router)
 api_router.include_router(audit.router)
 api_router.include_router(sevadar_documents.router)

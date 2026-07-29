@@ -50,6 +50,7 @@ from app.models.waitlist import (
     WaitlistType,
 )
 from app.services.auth import seed_rbac
+from app.services.identifiers import ensure_human_references
 from app.services.local_auth import (
     LOCAL_ISSUER,
     PASSWORD_ITERATIONS,
@@ -771,6 +772,7 @@ def seed_demo_data(session: Session) -> dict[str, int]:
     counts.update(_seed_demo_users(session, users))
     counts.update(_seed_operational_data(session, operational))
     _mark_demo_fixture(session)
+    ensure_human_references(session, writer_id="fixture")
     session.commit()
     return counts
 

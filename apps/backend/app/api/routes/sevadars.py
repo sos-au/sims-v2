@@ -34,6 +34,7 @@ from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
 from app.services import audit_service, seva_service
 from app.services.files import photo_url as _photo_url
+from app.services.identifiers import allocate_human_reference_for_request
 from app.services.people_search import apply_search
 from app.services.seva_service import SevaCreateBody, SevaRecord
 
@@ -665,6 +666,16 @@ def create_sevadar(
         )
     sd = Sevadar(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
     db.add(sd)
+    db.flush()
+    centre_id = mrow[0]
+    allocate_human_reference_for_request(
+        db,
+        entity_type="sevadar",
+        entity_uuid=sd.id,
+        centre_id=centre_id,
+        writer_id=f"api:{current_user.id}",
+        created_by=current_user.id,
+    )
     db.commit()
     db.refresh(sd)
     return SevdarRead.model_validate(sd, from_attributes=True)
@@ -1176,6 +1187,7 @@ def register_sevadar(
         if mrow is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
         assert_centre_access(access, mrow[1])
+        member_centre_id = mrow[1]
         if db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first() is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -1221,9 +1233,9 @@ def register_sevadar(
                     ),
                     {"id": str(uuid.uuid4()), "mid": member_id, "s": body.suburb},
                 )
-        db.commit()
     else:
         assert_centre_access(access, body.centre_id)
+        member_centre_id = body.centre_id
         member = Member(
             centre_id=body.centre_id,
             first_name=body.first_name,
@@ -1239,9 +1251,16 @@ def register_sevadar(
             updated_by=current_user.id,
         )
         db.add(member)
-        db.commit()
-        db.refresh(member)
+        db.flush()
         member_id = member.id
+        allocate_human_reference_for_request(
+            db,
+            entity_type="member",
+            entity_uuid=member_id,
+            centre_id=member_centre_id,
+            writer_id=f"api:{current_user.id}",
+            created_by=current_user.id,
+        )
         if body.suburb:
             db.execute(
                 text(
@@ -1270,6 +1289,15 @@ def register_sevadar(
         updated_by=current_user.id,
     )
     db.add(sd)
+    db.flush()
+    allocate_human_reference_for_request(
+        db,
+        entity_type="sevadar",
+        entity_uuid=sd.id,
+        centre_id=member_centre_id,
+        writer_id=f"api:{current_user.id}",
+        created_by=current_user.id,
+    )
     db.commit()
     db.refresh(sd)
 

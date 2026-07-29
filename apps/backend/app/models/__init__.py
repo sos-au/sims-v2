@@ -10,6 +10,10 @@ from app.models.centre import Centre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.family import Family, FamilyMember  # noqa: F401
 from app.models.file import File  # noqa: F401
+from app.models.identifier_alias import (  # noqa: F401
+    ExternalIdentifierAlias,
+    IdentifierNamespace,
+)
 from app.models.member import Member, MemberAddress  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,

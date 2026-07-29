@@ -36,6 +36,7 @@ from app.models.member import (
 )
 from app.services.files import clear_member_photo, set_member_photo
 from app.services.files import photo_url as _photo_url
+from app.services.identifiers import allocate_human_reference_for_request
 from app.services.people_search import build_search_clauses
 
 router = APIRouter(prefix="/members", tags=["members"])
@@ -797,6 +798,15 @@ def create_member(
         updated_by=current_user.id,
     )
     db.add(member)
+    db.flush()
+    allocate_human_reference_for_request(
+        db,
+        entity_type="member",
+        entity_uuid=member.id,
+        centre_id=body.centre_id,
+        writer_id=f"api:{current_user.id}",
+        created_by=current_user.id,
+    )
     db.commit()
     db.refresh(member)
     # Capture the id as a plain string now: writing title below expires the ORM
@@ -1032,6 +1042,15 @@ def assign_family(
                 "uid": current_user.id,
             },
         )
+
+    allocate_human_reference_for_request(
+        db,
+        entity_type="family",
+        entity_uuid=family_id,
+        centre_id=member_centre_id,
+        writer_id=f"api:{current_user.id}",
+        created_by=current_user.id,
+    )
 
     # Replace any existing membership (UNIQUE on member_id).
     db.execute(text("DELETE FROM family_member WHERE member_id = :mid"), {"mid": member_id})

@@ -3,6 +3,8 @@
 from enum import Enum
 from typing import Optional
 
+from pydantic import field_validator
+from sqlalchemy import CheckConstraint
 from sqlmodel import Field, SQLModel
 
 from app.models.base import AuditBase
@@ -21,6 +23,7 @@ class AustralianState(str, Enum):
 
 class Centre(AuditBase, table=True):
     __tablename__ = "centre"
+    __table_args__ = (CheckConstraint("code = UPPER(code)", name="ck_centre_code_upper"),)
 
     name: str = Field(max_length=100, nullable=False)
     code: str = Field(max_length=10, unique=True, nullable=False, index=True)
@@ -30,6 +33,14 @@ class Centre(AuditBase, table=True):
     postcode: Optional[str] = Field(default=None, max_length=4)
     is_active: bool = Field(default=True, nullable=False)
     notes: Optional[str] = Field(default=None, nullable=True)
+
+    @field_validator("code")
+    @classmethod
+    def normalise_code(cls, value: str) -> str:
+        normalised = value.strip().upper()
+        if not normalised:
+            raise ValueError("Centre code must not be empty")
+        return normalised
 
 
 # ---------------------------------------------------------------------------

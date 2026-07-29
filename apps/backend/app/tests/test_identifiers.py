@@ -1,0 +1,281 @@
+"""Plan 15 Package 1 identifier allocation and resolution tests."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.centre import Centre
+from app.models.family import Family
+from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
+from app.models.member import Member
+from app.models.role_enum import Role
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+from app.services.identifiers import (
+    IdentifierAliasConflict,
+    IdentifierLeaseConflict,
+    acquire_writer_lease,
+    allocate_human_reference,
+    create_external_alias,
+    resolve_identifier,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
+API = "/api/v1"
+
+
+def _make_centre(session: Session, code: str) -> Centre:
+    centre = Centre(name=f"Centre {code}", code=code)
+    session.add(centre)
+    session.commit()
+    session.refresh(centre)
+    return centre
+
+
+def _make_member(session: Session, centre_id: str, first_name: str = "Test") -> Member:
+    member = Member(centre_id=centre_id, first_name=first_name)
+    session.add(member)
+    session.commit()
+    session.refresh(member)
+    return member
+
+
+def _make_user(session: Session, username: str) -> User:
+    user = User(username=username, email=f"{username}@sims.org.au")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def _assign(session: Session, user: User, role: Role, centre_id: str | None) -> None:
+    role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
+    session.commit()
+
+
+def test_allocator_uses_centre_entity_sequence_and_uuid7(session):
+    centre = _make_centre(session, "MEL")
+    member = _make_member(session, centre.id)
+    family = Family(centre_id=centre.id)
+    session.add(family)
+    session.commit()
+
+    lease = acquire_writer_lease(
+        session,
+        centre_id=centre.id,
+        entity_type="member",
+        writer_id="writer-a",
+    )
+    member_alias = allocate_human_reference(
+        session,
+        entity_type="member",
+        entity_uuid=member.id,
+        centre_id=centre.id,
+        lease=lease,
+    )
+    family_lease = acquire_writer_lease(
+        session,
+        centre_id=centre.id,
+        entity_type="family",
+        writer_id="writer-a",
+    )
+    family_alias = allocate_human_reference(
+        session,
+        entity_type="family",
+        entity_uuid=family.id,
+        centre_id=centre.id,
+        lease=family_lease,
+    )
+
+    assert member_alias.external_id == "SGT-MEL-000001"
+    assert family_alias.external_id == "FAM-MEL-000001"
+    assert UUID(member_alias.id).version == 7
+    assert UUID(family_alias.id).version == 7
+
+
+def test_active_writer_lease_fences_other_and_expired_writer(session):
+    centre = _make_centre(session, "SYD")
+    start = datetime.now(UTC)
+    first = acquire_writer_lease(
+        session,
+        centre_id=centre.id,
+        entity_type="member",
+        writer_id="writer-a",
+        now=start,
+    )
+
+    with pytest.raises(IdentifierLeaseConflict):
+        acquire_writer_lease(
+            session,
+            centre_id=centre.id,
+            entity_type="member",
+            writer_id="writer-b",
+            now=start + timedelta(seconds=1),
+        )
+
+    second = acquire_writer_lease(
+        session,
+        centre_id=centre.id,
+        entity_type="member",
+        writer_id="writer-b",
+        now=start + timedelta(seconds=31),
+    )
+    assert second.epoch == first.epoch + 1
+    assert second.lease_id != first.lease_id
+
+
+def test_external_alias_preserves_leading_zero_and_is_centre_scoped(session):
+    centre_x = _make_centre(session, "MEL")
+    centre_y = _make_centre(session, "SYD")
+    member_x = _make_member(session, centre_x.id)
+    member_y = _make_member(session, centre_y.id)
+    create_external_alias(
+        session,
+        source_system="legacy_django",
+        namespace="member",
+        identifier_type=IdentifierType.LEGACY,
+        entity_type="member",
+        external_id="000042",
+        site_scope=centre_x.id,
+        entity_uuid=member_x.id,
+        provenance={"source_column": "person_id"},
+    )
+    create_external_alias(
+        session,
+        source_system="legacy_django",
+        namespace="member",
+        identifier_type=IdentifierType.LEGACY,
+        entity_type="member",
+        external_id="000042",
+        site_scope=centre_y.id,
+        entity_uuid=member_y.id,
+    )
+
+    resolved = resolve_identifier(
+        session,
+        external_id="000042",
+        entity_type="member",
+        centre_id=centre_x.id,
+    )
+
+    assert resolved is not None
+    assert resolved.external_id == "000042"
+    assert resolved.entity_uuid == member_x.id
+
+
+def test_overlapping_aliases_are_rejected(session):
+    centre = _make_centre(session, "BNE")
+    first_member = _make_member(session, centre.id, "First")
+    second_member = _make_member(session, centre.id, "Second")
+    start = datetime.now(UTC)
+    create_external_alias(
+        session,
+        source_system="legacy",
+        namespace="member",
+        identifier_type=IdentifierType.LEGACY,
+        entity_type="member",
+        external_id="7",
+        site_scope=centre.id,
+        entity_uuid=first_member.id,
+        valid_from=start,
+        valid_to=start + timedelta(days=1),
+    )
+
+    with pytest.raises(IdentifierAliasConflict):
+        create_external_alias(
+            session,
+            source_system="legacy",
+            namespace="member",
+            identifier_type=IdentifierType.LEGACY,
+            entity_type="member",
+            external_id="7",
+            site_scope=centre.id,
+            entity_uuid=second_member.id,
+            valid_from=start + timedelta(hours=12),
+        )
+
+
+def test_identifier_resolver_route_enforces_centre_scope(authz_client, session):
+    centre_x = _make_centre(session, "PER")
+    centre_y = _make_centre(session, "ADL")
+    member = _make_member(session, centre_x.id)
+    create_external_alias(
+        session,
+        source_system="legacy",
+        namespace="member",
+        identifier_type=IdentifierType.LEGACY,
+        entity_type="member",
+        external_id="0012",
+        site_scope=centre_x.id,
+        entity_uuid=member.id,
+    )
+    user = _make_user(session, "identifier-reader")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_x.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/identifiers/resolve",
+        json={
+            "external_id": "0012",
+            "entity_type": "member",
+            "centre_id": centre_x.id,
+        },
+    )
+    denied = authz_client.post(
+        f"{API}/identifiers/resolve",
+        json={
+            "external_id": "0012",
+            "entity_type": "member",
+            "centre_id": centre_y.id,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["entity_uuid"] == member.id
+    assert denied.status_code == 403
+
+
+def test_alias_table_stores_one_active_alias_per_key(session):
+    centre = _make_centre(session, "HOB")
+    member = _make_member(session, centre.id)
+    alias = create_external_alias(
+        session,
+        source_system="legacy",
+        namespace="member",
+        identifier_type=IdentifierType.LEGACY,
+        entity_type="member",
+        external_id="9",
+        site_scope=centre.id,
+        entity_uuid=member.id,
+    )
+    session.commit()
+
+    stored = session.get(ExternalIdentifierAlias, alias.id)
+    assert stored is not None
+    assert stored.active_key is not None
+
+
+def test_member_creation_allocates_human_reference(authz_client, session):
+    centre = _make_centre(session, "CNS")
+    user = _make_user(session, "member-creator")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/members",
+        json={"centre_id": centre.id, "first_name": "Created"},
+    )
+
+    assert response.status_code == 201, response.text
+    member_id = response.json()["id"]
+    alias = session.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == "member",
+            ExternalIdentifierAlias.entity_uuid == member_id,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+        )
+    ).one()
+    assert alias.external_id == "SGT-CNS-000001"
