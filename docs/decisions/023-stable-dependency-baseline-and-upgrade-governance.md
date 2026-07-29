@@ -105,14 +105,15 @@ Initial target matrix:
 
 Accepted implementation pins:
 
-- Backend: Python `3.14.6`, uv `0.11.32`, Hatchling `1.31.0`.
-- Frontend: Node `24.15.0`, npm `12.0.1`.
+- Backend: Python `3.14.6`, uv `0.12.0`, Hatchling `1.31.0`.
+- Frontend: Node `24.18.0`, npm `12.0.1`.
 - npm has no LTS release train/dist-tag; `12.0.1` is the `latest` stable npm
   release at implementation time. It requires Node `^24.15.0 || >=26.0.0`, so
-  the frontend baseline uses Node `24.15.0` and npm `12.0.1` together.
-- Backend images: `ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c`, `python:3.14.6-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6`.
-- Frontend image: `node:24.15.0-alpine@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f`.
-- CI actions: checkout `11d5960a326750d5838078e36cf38b85af677262`, setup-python `a26af69be951a213d495a4c3e4e4022e16d87065`, setup-node `49933ea5288caeca8642d1e84afbd3f7d6820020`, upload-artifact `ea165f8d65b6e75b540449e92b4886f43607fa02`.
+  the frontend baseline uses Node `24.18.0` and npm `12.0.1` together.
+- Backend images: `ghcr.io/astral-sh/uv:0.12.0@sha256:606e70c71c852d03f611b1e56a195d08648507018a7057fab82c4974c4eae105`, `python:3.14.6-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6`.
+- Frontend image: `node:24.18.0-alpine@sha256:a0b9bf06e4e6193cf7a0f58816cc935ff8c2a908f81e6f1a95432d679c54fbfd`.
+- CI actions: checkout `3d3c42e5aac5ba805825da76410c181273ba90b1`, setup-python `5fda3b95a4ea91299a34e894583c3862153e4b97`, setup-node `820762786026740c76f36085b0efc47a31fe5020`, upload-artifact `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a`.
+- 2026-07-29 upgrade review: Alembic `1.18.5`, FastAPI `0.140.13`, shadcn `4.16.0` and Node types `24.13.3` are current compatible patch/runtime-aligned updates. ESLint `10.x`, TypeScript `7.x` and Node types `26.x` remain separate major migrations pending compatibility evidence.
 - npm `12.0.1` audits on final lock: `npm audit --audit-level=high --json` and
   `npm audit --omit=dev --audit-level=high --json` report zero vulnerabilities.
 
