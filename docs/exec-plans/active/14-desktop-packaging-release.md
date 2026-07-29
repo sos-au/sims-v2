@@ -36,6 +36,46 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
 | 2026-07-29 | Windows/macOS packages must support existing local data upgrades. | Centres may run SIMS from local laptops without Docker or hosted SSO. | Installer design keeps SQLite/media data outside replaceable app package and ships upgrade instructions. |
 | 2026-07-29 | Restricted unsigned packages are allowed for initial cross-OS testing. | Signing accounts and identities may not be ready before package install/upgrade testing. | Label `UNSIGNED-TEST`, restrict to nominated internal testers, retain immutable metadata, expire the exception at signed RC approval and never use unsigned packages for external/production release. |
 
+## Review Note: Selective Development Builds
+
+User review on 2026-07-30 asked whether Windows/macOS package generation can be
+on demand or otherwise selective to reduce cost during initial package testing.
+This note is not an amendment to accepted Decision 008 until Product, Platform,
+Security and QA approve it.
+
+Research result: keep signed RC/stable release controls unchanged, but replace
+unconditional Windows/macOS development installers with four levels:
+
+1. every merge runs ordinary CI and a cheap packaging preflight/manifest check
+   where practical;
+2. packaging-sensitive path changes automatically build selected unsigned
+   development artefacts;
+3. `workflow_dispatch` with typed inputs builds Windows, macOS or both on
+   demand for nominated internal testers;
+4. protected tags still drive signed RC/stable release workflows and byte-
+   identical stable promotion.
+
+Commit-message switches such as `[package]` are not recommended as the primary
+control because typos, rebases and audit review are weak. If retained later,
+they should be a convenience only.
+
+Proposed Decision 008 amendment for review:
+
+> Every successful `main` merge runs ordinary CI and a lightweight packaging
+> preflight. Windows/macOS development installers are built automatically only
+> when reviewed packaging-sensitive paths change, or when an approved
+> `workflow_dispatch` request selects targets. Tagged RC/stable release builds
+> remain protected, signed and governed by the existing immutable promotion
+> contract. Selected development artefacts retain source/digest/provenance
+> metadata and bounded retention.
+
+Electron/Tauri research outcome: neither shell replaces the Python backend,
+migrations, local data directory or backup contract. Start with the packaged
+Python backend plus frontend bundle. Run a short Tauri spike only if native
+windowing, single-instance control, updater or OS integration becomes a release
+requirement. Do not add Electron merely for familiarity; it has a larger bundled
+runtime and stricter hardening burden.
+
 ## Non-goals
 
 - Fixture content/generation, dependency selection, repo cutover.
@@ -73,7 +113,7 @@ Record only facts changing target matrix, signing, provenance, rollout or recove
 
 ### Package 1: Development Build
 
-Prerequisite: Plans 00/11. Allowed: root workflows, packaging config, version metadata, tests. No app behaviour. Red: unpinned action, stale SHA, shared untrusted cache, unsigned metadata, unsupported target. Package 1 may produce an `UNSIGNED-TEST` installer under the Decision 008 exception; Package 2/3 installers must be signed. Build immutable per-merge artefacts with attestations and seven-day retention.
+Prerequisite: Plans 00/11. Allowed: root workflows, packaging config, version metadata, tests. No app behaviour. Red: unpinned action, stale SHA, shared untrusted cache, unsigned metadata, unsupported target. Package 1 may produce an `UNSIGNED-TEST` installer under the Decision 008 exception; Package 2/3 installers must be signed. Current Decision 008 still requires immutable per-merge artefacts with attestations and seven-day retention; the selective-build review note above must be approved before changing workflow triggers.
 API `created_at`/`expires_at` interval must equal seven days within platform timestamp precision; shorter or longer artefact removed, publication fails.
 
 ### Package 2: Release Candidate

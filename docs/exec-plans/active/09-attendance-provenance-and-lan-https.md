@@ -59,6 +59,19 @@ Architecture approve only where their package authority requires.
   consistency and scheduled restore on supported target.
 - No cloud backup/sync dependency in this package; hosted continuity stays deferred.
 
+Review detail from 2026-07-30: preserve the simple v1 mental model of a database
+plus media folder, but make SIMS generate and verify it. Suggested packaged data
+root shape is `database/`, `media/`, `logs/`, `run` and `backups/` under one
+stable OS data directory outside the replaceable app package. The backup action
+creates a temporary staging bundle, writes a consistent SQLite snapshot using
+SQLite online backup or an equivalent tested snapshot method, copies database-
+referenced media, writes `manifest.json` and `checksums.sha256`, verifies
+integrity, then publishes only an encrypted archive/destination for any export or
+handover. An unencrypted completed folder is allowed only as a local, owner-only
+restore staging point that is not transferred. Operators must not copy only
+`sims.sqlite3` while the app is running; WAL state and media consistency are
+handled by the command.
+
 ## Exit Criteria
 
 Attendance provenance supports security and operational controls without timestamp

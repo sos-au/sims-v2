@@ -31,6 +31,26 @@ Make uploaded files addressable, validated, portable across laptop storage and h
 - Ingest uses compensating cleanup, soft-delete grace periods, bounded orphan reconciliation with dry-run evidence.
 - No facial recognition, face matching, biometric embeddings.
 
+## Review Note: Original Filenames and Portable Local Media
+
+User review on 2026-07-30 questioned whether original filenames are worth
+retaining and asked for a v1-like database plus media-folder backup experience.
+This note is review guidance while Decision 011 remains in `Review`.
+
+- Original filename is not needed for storage integrity, addressing or security.
+  It must never become a path, object key, URL authority, audit payload or log
+  field.
+- Retain original filename only as optional, bounded display metadata for
+  document types where operators benefit from seeing the uploader's label. For
+  profile photos and generated artefacts, prefer no retained original filename
+  or a generated display label.
+- When retained, store only a basename-like, length-bounded display value after
+  normalisation. The server-generated `storage_key` remains authoritative.
+- Initial local deployments should expose one stable data directory outside the
+  replaceable app package, with database and `media/` roots easy to locate.
+  Operators should use an app-generated verified backup bundle, not raw live-file
+  copying.
+
 ## Current Evidence
 
 SIMS v2 already has generic `File` row, UUID-based key shape, image normalisation, local disk and Azure adapters. General-document validation still needs byte-level MIME detection. S3 not implemented. Image normalisation keeps source aspect ratio instead of enforcing headshot contract.
@@ -60,6 +80,9 @@ SIMS v2 already has generic `File` row, UUID-based key shape, image normalisatio
   scope; it is not an initial local-deployment blocker.
 - Select Azure Blob, S3 or both when a hosted release is approved. Local disk is
   the initial-release backend.
+- Exact Windows/macOS data-directory paths, `media/` migration from any current
+  `uploads/` roots and verified local backup UX remain Plan 14/09 implementation
+  decisions.
 
 ## Acceptance Evidence
 
