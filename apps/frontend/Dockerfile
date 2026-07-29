@@ -1,9 +1,9 @@
-FROM node:24.15.0-alpine@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f
+FROM node:24.18.0-alpine@sha256:a0b9bf06e4e6193cf7a0f58816cc935ff8c2a908f81e6f1a95432d679c54fbfd
 
 WORKDIR /app
 
 RUN npm install --global npm@12.0.1 \
-    && test "$(node --version)" = "v24.15.0" \
+    && test "$(node --version)" = "v24.18.0" \
     && test "$(npm --version)" = "12.0.1"
 
 COPY package.json package-lock.json ./
