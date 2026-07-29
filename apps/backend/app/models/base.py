@@ -7,8 +7,8 @@ from typing import Optional
 from sqlmodel import Field, SQLModel
 
 
-def _uuid() -> str:
-    return str(uuid.uuid4())
+def new_uuid() -> str:
+    return str(uuid.uuid7())
 
 
 def _now() -> datetime:
@@ -25,10 +25,10 @@ class AuditBase(SQLModel):
     """
 
     id: str = Field(
-        default_factory=_uuid,
+        default_factory=new_uuid,
         primary_key=True,
         max_length=36,
-        schema_extra={"example": "550e8400-e29b-41d4-a716-446655440000"},
+        schema_extra={"example": "0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21"},
     )
     created_by: Optional[str] = Field(default=None, max_length=36, index=True)
     created_at: datetime = Field(default_factory=_now, nullable=False)

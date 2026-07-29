@@ -1,6 +1,5 @@
 """Centre-scoped human references and preserved external identifiers."""
 
-import uuid
 from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
@@ -8,11 +7,7 @@ from typing import Any, Optional
 from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
-from app.models.base import AuditBase
-
-
-def _uuid7() -> str:
-    return str(uuid.uuid7())
+from app.models.base import AuditBase, new_uuid
 
 
 class IdentifierType(str, Enum):
@@ -27,7 +22,7 @@ class ExternalIdentifierAlias(AuditBase, table=True):
     __tablename__ = "external_identifier_alias"
     __table_args__ = (UniqueConstraint("active_key", name="uq_external_identifier_active_key"),)
 
-    id: str = Field(default_factory=_uuid7, primary_key=True, max_length=36)
+    id: str = Field(default_factory=new_uuid, primary_key=True, max_length=36)
     source_system: str = Field(max_length=50, nullable=False, index=True)
     namespace: str = Field(max_length=100, nullable=False, index=True)
     identifier_type: IdentifierType = Field(max_length=30, nullable=False, index=True)
@@ -62,7 +57,7 @@ class IdentifierNamespace(AuditBase, table=True):
         UniqueConstraint("centre_id", "entity_type", name="uq_identifier_namespace_scope"),
     )
 
-    id: str = Field(default_factory=_uuid7, primary_key=True, max_length=36)
+    id: str = Field(default_factory=new_uuid, primary_key=True, max_length=36)
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     entity_type: str = Field(max_length=30, nullable=False)
     prefix: str = Field(max_length=30, nullable=False)
