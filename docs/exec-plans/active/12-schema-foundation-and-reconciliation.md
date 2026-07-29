@@ -38,9 +38,13 @@ Close site, time, cross-cutting integrity/reconciliation gaps. Forward migration
 
 ## Discoveries
 
-- Decision 020 may amend accepted identifier storage; related migrations blocked pending disposition.
+- Decision 020 accepted the external-alias identifier amendment; Plan 12 now
+  consumes the Plan 15 alias handoff instead of blocking on storage disposition.
 - Generic file links, timestamps, audit enforcement need database/runtime proof, not model-only claims.
 - SQLite and MySQL evidence = separate target profiles.
+- UUIDv7 is the approved internal identity shape. Plan 12 must keep AuditBase
+  primary-key defaults and high-write attendance insert-locality evidence on the
+  schema-freeze checklist.
 
 ## Security Findings
 
@@ -82,7 +86,7 @@ Close site, time, cross-cutting integrity/reconciliation gaps. Forward migration
   explicit home-versus-operational placement for profile and attendance records.
 - Test DB = migration-driven disposable SQLite, loaded before app import.
 - MySQL claims need real migration/integration/restore proof.
-- Decision 020 Review status blocks identifier/external-alias finalisation.
+- Decision 020 is accepted; Plan 15 owns identifier/external-alias finalisation.
 
 ## Ordered Packages
 
@@ -111,6 +115,9 @@ approved forward integrity revision; no owner model/service workflow rewrite.
 
 - Convert instants to timezone-aware UTC; keep centre-local business dates only where reporting requires.
 - Add reliable update timestamp behaviour.
+- Prove `AuditBase` defaults generate UUIDv7 primary keys and record insert/
+  index evidence for high-write attendance tables, especially
+  `sevadar_attendance`, before production schema freeze.
 - Add status/date checks + uniqueness constraints for assignment, attendance,
   certificates, availability, skills, languages, families, headcounts. Family
   membership specifically needs database/runtime no-overlap enforcement so one
