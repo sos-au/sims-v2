@@ -12,8 +12,8 @@ import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-MAX_COMPRESSED_BYTES = 100 * 1024 * 1024
-MAX_EXPANDED_BYTES = 500 * 1024 * 1024
+MAX_COMPRESSED_BYTES = 20 * 1024 * 1024
+MAX_EXPANDED_BYTES = 50 * 1024 * 1024
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "apps" / "backend" / "fixtures"
 
@@ -140,9 +140,9 @@ def write_archive(database: Path, manifest_path: Path, output: Path) -> None:
         archive.write(manifest_path, "build-manifest.json")
     expanded = database.stat().st_size + manifest_path.stat().st_size
     if output.stat().st_size > MAX_COMPRESSED_BYTES:
-        raise RuntimeError("fixture archive exceeds 100 MiB compressed cap")
+        raise RuntimeError("fixture archive exceeds 20 MiB compressed cap")
     if expanded > MAX_EXPANDED_BYTES:
-        raise RuntimeError("fixture archive exceeds 500 MiB expanded cap")
+        raise RuntimeError("fixture archive exceeds 50 MiB expanded cap")
 
 
 def write_envelope(args: argparse.Namespace, archive: Path, manifest_path: Path) -> None:

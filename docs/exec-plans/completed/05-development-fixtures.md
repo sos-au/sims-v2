@@ -99,8 +99,8 @@ destruction evidence. Handoff: approved sanitised seed, or skipped record using 
   repeated counts/IDs/digests equal, zero PII/contact collision.
 - Archive: `uv run python scripts/build_qa_fixture.py --database
   "$RUNNER_TEMP/sims-qa.db" --output "$RUNNER_TEMP/sims-qa-<sha>.zip"
-  --manifest "$RUNNER_TEMP/build-manifest.json"`; expect <=100 MiB compressed,
-  <=500 MiB expanded, no WAL/SHM/upload/residue entries.
+  --manifest "$RUNNER_TEMP/build-manifest.json"`; expect <=20 MiB compressed,
+  <=50 MiB expanded, no WAL/SHM/upload/residue entries.
 - App CI marks workflow artefacts `UNTRUSTED-UNMERGED`. Trusted publisher controls
   for protected branch/tag, SHA ancestry and RC release use stay in Plan 14.
 - Verifier: `uv run python scripts/verify_qa_fixture.py <archive> <manifest>

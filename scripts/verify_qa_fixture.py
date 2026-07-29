@@ -12,6 +12,8 @@ from pathlib import Path, PurePosixPath
 
 FORBIDDEN_SUFFIXES = ("-wal", "-shm", "-journal")
 FORBIDDEN_PARTS = {"uploads", ".local", "__pycache__"}
+MAX_COMPRESSED_BYTES = 20 * 1024 * 1024
+MAX_EXPANDED_BYTES = 50 * 1024 * 1024
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -31,10 +33,15 @@ def parse_time(value: str) -> datetime:
 
 
 def validate_archive(archive_path: Path, manifest_bytes: bytes) -> bytes:
+    if archive_path.stat().st_size > MAX_COMPRESSED_BYTES:
+        raise RuntimeError("fixture archive exceeds 20 MiB compressed cap")
     with zipfile.ZipFile(archive_path) as archive:
         names = archive.namelist()
         if sorted(names) != ["build-manifest.json", "sims-qa.sqlite3"]:
             raise RuntimeError(f"unexpected archive entries: {names}")
+        expanded_size = sum(info.file_size for info in archive.infolist())
+        if expanded_size > MAX_EXPANDED_BYTES:
+            raise RuntimeError("fixture archive exceeds 50 MiB expanded cap")
         for name in names:
             parts = PurePosixPath(name).parts
             if ".." in parts or PurePosixPath(name).is_absolute():

@@ -117,7 +117,8 @@ Workflow artefact policy:
 - [ ] Plan 17 operational demo fixture covers members, families, sevadars,
   assignments, waitlist and rotation from reviewed synthetic inputs before release.
 - [ ] Tester download/access/expiry/checksum instructions + tagged RC fixture path verified by Plan 14.
-- [x] Artefact <= 100 MiB compressed and 500 MiB expanded.
+- [x] Development artefact <= 20 MiB compressed and 50 MiB expanded. Release/RC
+  artefact limits remain governed by their owning release plan.
 - [ ] Trusted main/RC publisher rejection tests remain Plan 14 scope.
 
 ## Test First

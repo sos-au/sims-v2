@@ -50,7 +50,7 @@ Devs need repeatable SQLite env, useful static data. No mutable DB or prod snaps
   manifest -> files.
   Repo read access required. Download via run summary or
   `gh run download RUN_ID -n sims-qa-sqlite-<tested-sha>`.
-- Compressed cap 100 MiB; expanded cap 500 MiB. Platform owner reviews Actions
+- Development fixture compressed cap 20 MiB; expanded cap 50 MiB. Platform owner reviews Actions
   storage/GB-hour monthly; 80% quota alert blocks optional upload, not test result,
   and run summary names owner/recovery. Missing required `main` artefact fails loud.
 - Formal RC QA uses unique immutable tag/release and matching fixture asset. Enable
