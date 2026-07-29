@@ -78,7 +78,7 @@ Each module own models, migrations, services, selectors, API contracts, tests. `
 1. Auth establish internal principal + assurance level.
 2. Access policy resolve role/permission + centre scope from DB state.
 3. Domain selectors filter records before detail, count or export ops.
-4. Services re-check policy + related-record ownership before mutation. Every centre-scoped table has non-null centre key + DB-enforced foreign keys; same-centre links use composite `(record_id, centre_id)` constraints, cross-centre links use explicit approved relation records. Transactions lock or compare-and-swap related revisions; direct-SQL/concurrency tests are release gates. SQLite enable foreign-key enforcement every connection; MySQL validate equivalent constraints at startup. Both profiles fail closed when enforcement disabled, cover denied cross-centre SQL tests.
+4. Services re-check policy + related-record ownership before mutation. Every centre-scoped table has non-null centre key + DB-enforced foreign keys; same-centre links use composite `(record_id, centre_id)` constraints, cross-centre links use explicit approved relation records. Parent/satellite inherited scope is an approved relation, not a same-centre shortcut. Transactions lock or compare-and-swap related revisions; direct-SQL/concurrency tests are release gates. SQLite enable foreign-key enforcement every connection; MySQL validate equivalent constraints at startup. Both profiles fail closed when enforcement disabled, cover denied cross-centre SQL tests.
 5. Sensitive fields shaped by policy. UI hiding not security.
 6. Files need policy-checked, authenticated, centre-scoped access. Any signed URL use opaque non-PII token, max 15-minute lifetime, revocable indirection or storage deny check, access audit. URL issuance never bypass policy resolution. Reads after revocation must fail.
 7. Canonical app access need HTTPS on supported deployment profiles. HTTP redirect-only for legacy card links, must not expose second unauthorised app route.
@@ -109,8 +109,8 @@ Each module own models, migrations, services, selectors, API contracts, tests. `
   |---|---|---|
   | National Admin | All normal assignable codes, including access administration; excludes `eoi.match.revise`, `eligibility.override`, `allocation.override` and maintenance-principal powers | All assigned national scope |
   | National Viewer | `community.read`, `sevadars.read`, `seva.read`, `attendance.read`, `documents.read`, `waitlist.read`, `rotation.read`, `reports.read`, `tour.read`, `reports.export`, `audit.read` | All centres; sensitive fields excluded unless separately assigned |
-  | Centre Admin | Centre-scoped read/write codes, identity/access assignment, `tour.manage`, `tour.cancel`, `eoi.reject`, `allocation.publish`; no review/eligibility/allocation override by default | Assigned centres only |
-  | Coordinator | `community.read`, `community.write`, `sevadars.read`, `sevadars.write`, `seva.read`, `seva.write`, `attendance.read`, `attendance.write`, `documents.read`, `documents.write`, `waitlist.read`, `waitlist.write`, `rotation.read`, `rotation.write`, `tour.read` | Assigned centre and permitted event scope |
+  | Centre Admin | Centre-scoped read/write codes, identity/access assignment, `tour.manage`, `tour.cancel`, `eoi.reject`, `allocation.publish`; no review/eligibility/allocation override by default | Assigned centre plus active satellites inherited by topology policy; narrower/deny scope may override |
+  | Coordinator | `community.read`, `community.write`, `sevadars.read`, `sevadars.write`, `seva.read`, `seva.write`, `attendance.read`, `attendance.write`, `documents.read`, `documents.write`, `waitlist.read`, `waitlist.write`, `rotation.read`, `rotation.write`, `tour.read` | Assigned centre plus permitted inherited satellites and event scope |
   | Viewer | `community.read`, `sevadars.read`, `seva.read`, `attendance.read`, `waitlist.read`, `rotation.read`, `tour.read` | Assigned centre only |
 
   Permissions + scope evaluated independently; role names do not bypass policy checks. Route-to-permission and role-to-scope matrix is executable QA fixture; each module read route declare matching `*.read` code, export routes need `reports.export`.
@@ -118,6 +118,10 @@ Each module own models, migrations, services, selectors, API contracts, tests. `
 - Raw EOI reconciliation use separately approved `sensitive.read` assignment scoped to operator centre/site + tour operation. Not implicit in Centre Admin or Coordinator access. Allow + deny cases tested.
 - `eoi.match.revise` is separately scoped identity-review permission; `tour.manage` alone cannot reverse a match. Centre, cycle, self-approval deny cases tested.
 - Route, resource, field, export decisions use same assignment + scope contract. Cross-centre access needs explicit assignment, not UI flag.
+- Parent-centre assignment includes active satellite centres in effective operational
+  scope by default. Every mutation and report/export requires an explicit selected
+  centre context; parent inheritance never includes unrelated centres. Satellite-only
+  assignments do not expand to parent or siblings.
 
 Audit maintenance principal non-assignable, held by deployment owner under dual control, cannot be granted through role or permission changes.
 

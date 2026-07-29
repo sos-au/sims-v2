@@ -47,6 +47,9 @@ parity.
 ## Invariants
 
 - Report selectors apply centre and field permissions before count/export.
+- Parent-centre operational scope includes active satellites by default where
+  topology policy permits; every report records selected/effective centre IDs and
+  excludes unrelated centres.
 - Export scope is frozen and recorded at generation time.
 - Every authoritative export stores a bounded row/field snapshot or equivalent
   revision/hash; live-stream exports are labelled explicitly as non-authoritative.
@@ -96,7 +99,9 @@ parity.
   configuration defaults profile/card outputs to `RECORD` and ad-hoc reports/exports
   to `TRANSIENT`; without that schedule, all generated types use bounded
   `TRANSIENT` handling until classified.
-- [ ] Parent-centre/satellite roll-up is explicit in report filters and evidence.
+- [ ] Parent-centre/satellite roll-up is explicit in report filters and evidence;
+  parent-default inherited scope, narrower/deny overrides and satellite-only
+  isolation are tested.
 - [ ] Parent/satellite roll-up has a documented scope matrix covering descendant
   inclusion, home-centre ownership and actor permissions; golden tests cover
   parent, satellite and unrelated-centre records.

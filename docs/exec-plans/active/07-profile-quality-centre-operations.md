@@ -59,7 +59,10 @@ One centre-scoped operational path: profile lookup, centre config, certificate-g
 - Consume Plan 01 principal/session, Plan 02 profile/address migration, Plan 12 site
   placement, Plan 15 aliases/QR, Plan 10 audit interfaces. No table/model duplication.
 - Plan 07 owns attendance-import batch/intake/candidate/reconciliation/temporary-subject/temporary-card-assignment domain schema and APIs from Decision 022.
-- Every route uses Pydantic request model, checks requested centre plus every related entity ID. Local and hosted scope policies tested separately.
+- Every route uses Pydantic request model, checks requested/selected centre plus
+  every related entity ID. Parent assignments inherit active satellite scope by
+  default; narrower/deny policy is explicit. Local and hosted scope policies are
+  tested separately.
 - Bulk/fuzzy/temporary-card state, bounds, retention, replay follow Decision 022.
 
 ## Ordered Packages
@@ -71,8 +74,9 @@ Prerequisite: Plans 01/02 profile handoff/12 Package 1/15. Allowed current paths
 frontend member/sevadar pages and centre context; no Member/Sevadar/address migration
 or auth/site-placement/alias table edits. First red:
 `uv run --env-file .env.test pytest app/tests/test_profile_scope.py -q` fails hosted/
-local visibility, home/operational-centre and duplicate-review cases. Handoff: API/
-client diff, two-centre matrix, browser access evidence.
+local visibility, home/operational-centre, parent/satellite inheritance and
+duplicate-review cases. Handoff: API/client diff, two-centre matrix, selected-
+centre entry and browser access evidence.
 
 - Verify Plan 02 handoff proves Member canonical birth year/current occupation across
   member, sevadar and waitlist routes, frozen duplicate Sevadar writes, mismatch
@@ -85,7 +89,8 @@ client diff, two-centre matrix, browser access evidence.
 Prerequisite: Package 1. Allowed centre/reference/certificate policy service/routes/
 UI/tests; no auth/QR/audit tables. First red: `uv run --env-file .env.test pytest
 app/tests/test_centre_topology.py app/tests/test_checkin_gates.py -q` fails cycle,
-deactivation, parent/report scope, missing/expired/waiver and manual-vs-QR parity.
+deactivation, parent/satellite scope, selected entry centre, missing/expired/waiver
+and manual-vs-QR parity.
 Handoff: topology/policy version, route matrix, blocked/allowed audit evidence.
 
 ### Package 3: Attendance Intake Reconciliation

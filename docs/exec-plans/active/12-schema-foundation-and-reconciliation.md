@@ -64,6 +64,9 @@ Close site, time, cross-cutting integrity/reconciliation gaps. Forward migration
   artefact schema; Plan 10 owns audit writer/journal schema. This plan consumes them,
   adds only cross-cutting integrity revisions.
 - Every model change needs route/service/frontend/schema sweep.
+- Parent/satellite topology is a centre relation, not a duplicated database. Schema
+  handoffs must preserve satellite `centre_id`, parent deployment ownership and
+  explicit home-versus-operational placement for profile and attendance records.
 - Test DB = migration-driven disposable SQLite, loaded before app import.
 - MySQL claims need real migration/integration/restore proof.
 - Decision 020 Review status blocks identifier/external-alias finalisation.
@@ -80,6 +83,8 @@ Handoff: role/site reconciliation, zero unexplained rows.
 
 - Consume Plan 01 principal/account keys and verified identity reconciliation.
 - Add effective site placement, no alias schema consumed or created.
+- Add parent/satellite placement and inherited-scope keys without collapsing a
+  satellite's centre identity into its parent.
 - Preserve current role/site assignments via reviewed migration.
 
 ### Package 2: Time and Integrity
@@ -109,6 +114,8 @@ token, file, card or generated-artefact table creation; no content migration. Re
 direct SQL tamper, cross-centre links, orphan writes. Handoff: integrity/recovery evidence.
 
 - Add cross-module FKs/checks linking canonical audit IDs and protected domain rows.
+- Verify selected attendance centre matches its event centre and approved parent/
+  satellite scope; preserve profile home-centre ownership across operational entries.
 - Verify Plan 07 intake, Plan 15 alias/token and Plan 08 file/card/generated-artefact references.
 - Replace weak generic links only through owner-plan-approved integrity migration.
 

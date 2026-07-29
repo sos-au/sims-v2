@@ -63,6 +63,9 @@ records across centres.
 - Contact preference and sensitive fields are policy-shaped in responses/exports.
 - A member's home centre remains distinct from any authorised operational centre;
   visibility does not silently move ownership.
+- Parent-managed satellite operations may use an authorised operational centre
+  different from the member's home centre. The selected centre and access basis
+  are recorded; home-centre ownership remains unchanged.
 - Linking or promoting a temporary attendance subject across centres requires
   authorised access to both centres, an ownership decision and an audit event;
   operational visibility never moves home-centre ownership implicitly.

@@ -64,7 +64,8 @@ screens without copying SQLite files or using production data.
   SIMS database rather than running a separate SIMS instance. Demo fixtures must
   include this shape: Hobart and Launceston under Melbourne, and Darwin under Sydney,
   with satellite sangat, phone-tree, sevadar and regular satsang attendance coverage
-  only where the relevant schema/provenance gates are ready.
+  only where the relevant schema/provenance gates are ready. Parent-scoped fixture
+  users must inherit satellite visibility, while satellite-only users remain scoped.
 
 ## Ordered Packages
 
@@ -84,7 +85,8 @@ Define reviewed fixture files and expected row counts. Minimum release dataset:
   the current schema supports it.
 - 1 rotation cycle with proposal rows that exercise KEEP/ROTATE/NEW paths.
 - Optional regular satsang attendance rows for main and satellite centres only after
-  attendance provenance gates are ready.
+  attendance provenance gates are ready; selected-centre entry must preserve the
+  satellite `centre_id` in the parent database.
 
 Red tests first: missing fixture file, duplicate stable key, non-`.invalid` email,
 non-reserved phone, FK orphan, wrong count, production marker missing.

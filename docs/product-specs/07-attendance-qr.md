@@ -20,7 +20,9 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - QR resolution, confirmation, check-in/out, blocked/inactive states, legacy token support.
 - Token generation, reset, history, revocation, recovery.
 - QR reset/revert controls with explicit actor, reason, previous/current token state, recovery window.
-- Hosted multi-centre profile lookup for authorised check-in operators. Local profile isolation by default.
+- Parent-managed satellite profile lookup for authorised operators. Hosted
+  multi-centre lookup is deferred but preserves the same parent/child semantics;
+  local deployments support one parent-centre subtree and reject unrelated centres.
 - Attendance linked to explicit subject: permanent sevadar or temporary attendance subject, nullable seva/area context.
 - Immutable server-owned attendance capture method: `CARD_SCAN`, `MANUAL_ENTRY`, `IMPORT`. Legacy rows map to `IMPORT`. Classification confidence may be `CONFIRMED`, `LIKELY`, `UNKNOWN`. `UNKNOWN` not capture method. Historical classification confidence may be `CONFIRMED`, `LIKELY`, `UNKNOWN`. `UNKNOWN` never silently promoted to confirmed provenance.
 - Card/token reference for scans, import-batch reference for imports, actor identity for manual entries.
@@ -31,6 +33,11 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Temporary attendance subjects and temporary card assignments for gate use before person has permanent profile or card.
 - Bulk roll-call for approved cohorts.
 - Flexible Sangat attendance events, configurable zones.
+- Sangat attendance entry selects an explicit operational centre from the
+  operator's authorised parent/satellite scope. The backend persists that centre
+  on the attendance/event relationship; client selection never widens access.
+- Sevadar profile and operational-placement records retain explicit centre links so
+  parent operators can maintain satellite records without changing home ownership.
 - Optional attendance restrictions: kiosk/device/IP/rotating QR, subject to privacy review.
 
 ## Invariants
@@ -53,6 +60,10 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Subject-link projections preserve one event count while showing original provisional subject, current linked subject, any reversal/correction.
 - Manual entry beyond configured retrospective window requires explicit permission, reason, audit event.
 - Zone counts non-negative, obey configured totals/validation rules.
+- Sangat attendance `centre_id` matches its event `centre_id`; parent-entered
+  satellite data remains linked to the satellite centre in the parent deployment.
+- Parent-centre inherited scope is default for active satellites, explicit deny or
+  narrower scope overrides it, and satellite-only scope never reaches its parent.
 
 ## UX
 
@@ -63,6 +74,8 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Manual-entry form shows event date, entry date, capture method, required reason when outside normal retrospective window.
 - Bulk roll-call supports select-all, absent/present correction, audit summary.
 - Sangat zones vary by centre and event.
+- Attendance entry shows a required searchable centre selector for the effective
+  parent/satellite scope.
 - Import inbox shows raw values beside normalised values, ranked candidates, explainable signals, previous decisions, one-click accept/reject/defer/link actions.
 - Temporary-card attendance recordable at gate before intake form reconciled, with clear provisional status.
 
@@ -77,7 +90,11 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
   certificate-gate outcomes. Each case asserts response, event/reversal row effects
   and final active-session count.
 - [ ] Cross-centre and unauthorised scan attempts leak no profile data.
-- [ ] Hosted multi-centre check-in returns only policy-approved profile fields, records centre/operator context.
+- [ ] Parent/satellite check-in and data-entry scope returns only policy-approved
+  fields and records centre/operator context. Hosted multi-centre behaviour later
+  reuses this policy.
+- [ ] Sangat entry permits an authorised parent operator to select a satellite,
+  persists the selected centre and rejects unrelated or satellite-to-parent access.
 - [ ] Local deployment cannot use hosted cross-centre visibility accidentally.
 - [ ] Manual and QR check-in enforce identical configurable certificate gates.
 - [ ] Attendance provenance distinguishes card scan, manual entry, import without relying on timestamp precision, including explicit `UNKNOWN` legacy classification.
@@ -104,13 +121,14 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 ## Plan
 
 1. Define token and attendance state machines.
-2. Define hosted multi-centre lookup and local isolation policy.
+2. Define parent/satellite inherited lookup, selected-centre entry and local
+   isolation policy; reuse the same semantics for hosted activation.
 3. Define provenance model and server-owned capture-method transitions.
 4. Add QR resolver, reset/revert and confirmation routes.
 5. Add token history and legacy compatibility.
 6. Add certificate-gate evaluation to authoritative check-in service.
 7. Add retrospective-window policy, reason codes, operator reporting.
-8. Add flexible headcount/zone model and UI.
+8. Add flexible headcount/zone model, centre-linked schema and selected-centre UI.
 9. Add bulk roll-call and reporting selectors.
 10. Add immutable intake staging, candidate scoring, reconciliation workspace.
 11. Add temporary subject/card assignment and later promotion/link workflow.

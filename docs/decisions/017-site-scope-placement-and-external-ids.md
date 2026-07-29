@@ -29,17 +29,22 @@ Build foundation now. SIMS: centre = operational site boundary. Centre isolation
   delegable permissions and site scope actor currently holds. Rejected grant changes
   no role, placement, target effective access or success audit; separate denied-policy
   evidence must be appended.
+- Parent-centre placement inherits active satellite operational scope by default
+  within one deployment. A narrower placement or explicit deny may remove a child;
+  satellite placement never grants parent or sibling access. Every mutation still
+  requires an explicit selected site context.
 
 ## Defer
 
-- Cross-organisation delegation and inherited policy graphs.
-- Full satellite-site policy inheritance.
+- Cross-organisation delegation and complex inherited policy graphs. The approved
+  same-organisation parent-to-satellite operational inheritance remains in scope.
 - SSO/SCIM provisioning implementation.
 - Complex placement scheduling beyond effective validity and explicit revocation.
 
 ## Hosted Profile Contract (Deferred from Phase 0)
 
-Hosted multi-centre activation, not local Phase 0, must implement and test:
+Hosted multi-centre activation, not local Phase 0, must implement and test the same
+parent/satellite semantics plus:
 
 - National read and centre-scoped write placements compose per permission and site.
   National read never widens a centre-only write grant.
@@ -48,13 +53,17 @@ Hosted multi-centre activation, not local Phase 0, must implement and test:
 - Collection selectors intersect requested scope with authorised scope. Disjoint
   scope returns an empty collection without revealing out-of-scope existence.
 
-Local Phase 0 may ship before these hosted cases only while its runtime profile
-rejects multi-site and national grants.
+Local Phase 0 may ship before hosted activation with one parent-centre subtree in
+one laptop/server deployment. It rejects unrelated-centre and national grants;
+parent-to-satellite inherited scope and explicit selected-site entry remain active.
 
 ## Acceptance Evidence
 
 - Two-site tests prove read/write/file/report isolation.
-- Hosted multi-site access and local single-site mode use same resolver, different allowed context sets.
+- Hosted multi-site access and local parent-subtree mode use the same resolver with
+  different allowed context sets.
+- Parent-assigned users inherit active satellite scope by default; satellite-only
+  users cannot reach parent or sibling centres; narrower/deny overrides are tested.
 - Placement expiry/revocation change access without changing historical records.
 - External-ID collisions block import/merge, not silently rewrite IDs.
 - Overlapping time-valid aliases rejected or quarantined with collision evidence. Cross-centre and time-bound collision tests mandatory.
