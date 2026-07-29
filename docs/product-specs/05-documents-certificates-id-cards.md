@@ -16,14 +16,15 @@ access.
   photo normalisation, sevadar document upload and local/Azure storage seams.
 - Legacy evidence supplied by product owner: partial A4 mail-merge PDF output
   with known UX issues.
-- Specified but not implemented in the canonical v2 flow: authenticated file
-  access, ID-card register, BADGY XLSX output, production-ready A4 mail-merge PDF
-  output, versioned templates and server PDF provenance.
+- Implemented today: authenticated centre-scoped access for member profile-photo
+  files and sevadar documents. Still specified but not implemented in the
+  canonical v2 flow: ID-card register, BADGY XLSX output, production-ready A4
+  mail-merge PDF output, versioned templates and server PDF provenance.
 - Future enhancement: optional Apple Wallet and Google Wallet ID-card distribution
   channel is tracked in [Plan 19](../exec-plans/active/19-mobile-wallet-id-cards.md)
   and is not required for v1 physical-card parity.
-- Known gap: current file serving does not yet enforce authenticated centre
-  access for protected documents.
+- Remaining gap: document-specific access rules for future file types beyond
+  member profile photos and sevadar documents are not yet implemented.
 
 ## Scope
 

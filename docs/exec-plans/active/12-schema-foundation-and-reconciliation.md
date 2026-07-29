@@ -1,11 +1,11 @@
 # Schema Foundation and Reconciliation
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Architecture, Product, Migration, Security, QA
 Date: 2026-07-27
 Scope label: migration
-Approval evidence:
+Approval evidence: User approved Plan 12 on 2026-07-29; cross-centre integrity findings must be closed before dependent package handoffs.
 Feature branch:
 Authority: [Specs 01-07](../../product-specs/README.md),
 [Spec 11](../../product-specs/11-data-import-migration.md),
@@ -41,6 +41,19 @@ Close site, time, cross-cutting integrity/reconciliation gaps. Forward migration
 - Decision 020 may amend accepted identifier storage; related migrations blocked pending disposition.
 - Generic file links, timestamps, audit enforcement need database/runtime proof, not model-only claims.
 - SQLite and MySQL evidence = separate target profiles.
+
+## Security Findings
+
+- [x] `P12-AUTH-001` closed 2026-07-29: `apps/backend/app/api/routes/members.py::assign_family`
+  must enforce member centre scope and reject assigning a member to a family in
+  another or unscoped centre. Owner: member/family route package; Plan 12
+  verifies the cross-centre integrity handoff.
+- [x] `P12-AUTH-002` closed 2026-07-29: `apps/backend/app/api/routes/rotation.py::add_proposal`
+  must verify the proposed member exists, is active, and belongs to the cycle's
+  centre. Owner: rotation route package; Plan 12 verifies the integrity test and
+  migration handoff.
+- [x] Dependent Plans 08 and 15 may proceed past the authorization gate: all
+  three findings are covered by `app/tests/test_route_authz.py` and `authz_client`.
 
 ## Decision Log
 

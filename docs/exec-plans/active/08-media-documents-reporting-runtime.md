@@ -1,6 +1,6 @@
 # Protected Media, Documents and Reports
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Operations, QA
 Date: 2026-07-27
@@ -12,7 +12,7 @@ Authority/spec: [Spec 05](../../product-specs/05-documents-certificates-id-cards
 [Decision 013](../../decisions/013-utc-time-and-server-pdf-provenance.md),
 [Decision 021](../../decisions/021-id-card-batch-and-distribution-lifecycle.md)
 Scope label: parity/security
-Approval evidence:
+Approval evidence: User approved Plan 08 on 2026-07-29; protected file access remains a Package 1 entry gate.
 Feature branch:
 
 ## Purpose
@@ -33,6 +33,13 @@ retention.
 - Document/file routes exist. Card batch + canonical headshot contracts do not.
 - Plan 15 owns identifier aliases/QR credentials. Plan 10 owns audit writer/journal.
 - Decision 010 legacy Accepted — needs ratification.
+
+## Security Findings
+
+- [x] `P08-AUTH-001` closed 2026-07-29: `apps/backend/app/api/routes/files.py::serve_file`
+  requires authenticated `member.read` access, resolves the owning member or
+  sevadar centre, and rejects out-of-scope reads before opening storage. Owner:
+  Package 1. Regression coverage: `app/tests/test_route_authz.py`.
 
 ## Decision Log
 
@@ -74,8 +81,9 @@ Prerequisite: Decisions 010/011, spec 18, Plan 01 context. Allowed current paths
 new `app/models/media_asset.py`, `app/services/headshots.py`,
 `src/components/sevadars/headshot-editor.tsx` + matching tests/migration. No-touch:
 auth, identifier/QR, audit-writer code. First red:
-`uv run --env-file .env.test pytest app/tests/test_headshot_contract.py -q` fails
-orientation/crop/EXIF/access/orphan cases. Handoff: migration revision,
+  `uv run --env-file .env.test pytest app/tests/test_headshot_contract.py
+  app/tests/test_route_authz.py -q` fails orientation/crop/EXIF/access/orphan
+  cases. Handoff: migration revision,
   canonical 4:5 derivative hashes, mobile browser evidence, cleanup report.
 
 ### Package 2: Documents and ID-Card Batches
