@@ -59,6 +59,12 @@ def _insert_alias(bind, values: dict) -> None:
     )
 
 
+def _set_sqlite_foreign_keys(enabled: bool) -> None:
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        bind.exec_driver_sql(f"PRAGMA foreign_keys={'ON' if enabled else 'OFF'}")
+
+
 def _backfill_human_refs(bind) -> None:
     centres = bind.execute(sa.text("SELECT id, code FROM centre ORDER BY id")).mappings().all()
     entity_queries = {
@@ -200,6 +206,7 @@ def _backfill_legacy_sevadar_aliases(bind) -> None:
 
 
 def upgrade() -> None:
+    _set_sqlite_foreign_keys(False)
     duplicate_codes = (
         op.get_bind()
         .execute(sa.text("SELECT lower(code) FROM centre GROUP BY lower(code) HAVING COUNT(*) > 1"))

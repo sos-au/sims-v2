@@ -85,13 +85,20 @@ def run_migrations_online() -> None:
     if is_sqlite_url(url):
         event.listen(connectable, "connect", configure_sqlite_connection)
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            compare_type=True,
-        )
-        with context.begin_transaction():
-            context.run_migrations()
+        try:
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                compare_type=True,
+            )
+            with context.begin_transaction():
+                context.run_migrations()
+        finally:
+            # SQLite cannot enable foreign-key checks during an active transaction.
+            # Restore them after Alembic commits or rolls back migrations that need
+            # temporary parent-table reconstruction.
+            if is_sqlite_url(url):
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
 
 
 if context.is_offline_mode():

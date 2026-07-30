@@ -74,13 +74,13 @@ def _sqlite_url(path: Path) -> str:
     return f"sqlite:///{path}"
 
 
-def _run_migrations(db_url: str) -> None:
+def _run_migrations(db_url: str, revision: str = "head") -> None:
     previous_db_url = os.environ.get("DB_URL")
     os.environ["DB_URL"] = db_url
     try:
         config = Config("alembic.ini")
         config.set_main_option("sqlalchemy.url", db_url)
-        command.upgrade(config, "head")
+        command.upgrade(config, revision)
     finally:
         if previous_db_url is None:
             os.environ.pop("DB_URL", None)
