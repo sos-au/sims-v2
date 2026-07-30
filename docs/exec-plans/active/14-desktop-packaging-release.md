@@ -90,17 +90,18 @@ Current facts:
   switch. The frontend has dynamic UUID routes and API-backed authenticated
   screens, so a route and Next-docs review is required before changing
   `next.config.ts`.
-- No package-size, cold-start, memory or local-SQLite throughput baseline is
-  accepted yet. Optimisation starts after measurement.
+- No package-size, cold-start, memory, password-hash timing or local-SQLite
+  throughput baseline is accepted yet. Optimisation starts after measurement on
+  the declared target matrix, including the slowest supported local hardware.
 
 Draft approach for review:
 
 1. Keep the default target as packaged Python backend plus Next standalone
    frontend until evidence proves a leaner runtime meets feature parity.
 2. Add release-budget baselines before packaging implementation: installer size,
-   unpacked size, first launch, warm launch, idle memory, peak memory during
-   import/report flows, and representative SQLite p95 query timings on the QA
-   fixture.
+   unpacked size, first launch, warm launch, idle memory, password hash/create/
+   verify timing, peak memory during import/report flows, and representative
+   SQLite p95 query timings on the QA fixture.
 3. Apply low-risk reductions first: production-only dependencies, Next
    standalone tracing, excluded tests/docs/dev artefacts, compressed static
    assets, and external local data directory kept outside the replaceable app
@@ -115,8 +116,11 @@ Draft approach for review:
 Proposed budget gates for Package 1 review:
 
 - Installer and unpacked sizes recorded per target OS, with deltas explained.
-- First-launch and warm-launch timings captured on one supported Windows and one
-  supported macOS machine.
+- First-launch and warm-launch timings captured on the lower-bound supported
+  hardware for each Windows/macOS OS/architecture target.
+- Password hash/create/verify timings captured on the lower-bound supported
+  hardware for each Windows/macOS OS/architecture target. Development-laptop
+  timing is not release evidence.
 - Local SQLite dashboard, attendance and member-search queries meet agreed p95
   targets on the QA fixture or record blocking fixes in the owning plan.
 - Static-export decision recorded as keep, spike or reject with route evidence.
@@ -181,9 +185,10 @@ changed byte/version or failed health threshold.
 
 ## Concrete Steps
 
-1. Approve target OS/architecture, signing identities, support window and stable
-   data-directory locations. Create feature branch, capture red workflow/provenance/
-   cache/permission/version tests, set plan `Active` before implementation.
+1. Approve target OS/architecture, minimum supported hardware, signing
+   identities, support window and stable data-directory locations. Create feature
+   branch, capture red workflow/provenance/cache/permission/version tests, set
+   plan `Active` before implementation.
 2. Build dev artefacts from protected `main`; verify attestations and expiry.
 3. Tag immutable RC; sign and test clean install, upgrade, migration, rollback.
 4. Run formal QA against RC installer and exact matching fixture.
@@ -204,9 +209,10 @@ changed byte/version or failed health threshold.
   `codesign --verify --deep --strict <app>` and `spctl --assess <app>` on macOS.
 - Workflow: permission/action-pin/cache isolation tests fail unsafe fixtures, pass reviewed workflow; no PR execution/shared writable cache, and attestation subject SHA/digests and allowlisted repository/workflow producer identity match.
 - Windows/macOS: clean install, upgrade from supported prior version with existing
-  SQLite database and media folder, backup, migration, launch/smoke, uninstall,
-  rollback on declared target matrix. Test proves no live database file copy and no
-  app-package data loss.
+  SQLite database and media folder, backup, migration, launch/smoke, auth
+  password-hash timing, uninstall and rollback on declared target matrix. Include
+  the lower-bound supported hardware for each Windows/macOS OS/architecture
+  target. Test proves no live database file copy and no app-package data loss.
 - Promotion: `uv run python scripts/promote_release.py --rc-manifest <signed-json>
   --stable-version <semver> --approval <signed-go-no-go>`; source SHA, embedded
   version and all digests match, zero byte/version change.

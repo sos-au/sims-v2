@@ -37,6 +37,9 @@ feature branch -> PR gates -> protected main -> development artefact
   or production release.
 - [ ] Package keeps SQLite database and media folder in a stable data directory
   outside the replaceable app package.
+- [ ] Release target matrix declares minimum supported local hardware for each
+  Windows/macOS OS/architecture target, and records launch, auth password-hash and
+  local SQLite timings on each lower-bound target before approval.
 - [ ] Upgrade instructions cover stopping SIMS, creating/verifying backup, preserving
   SQLite DB/WAL/SHM state and media folder, running local migrations, smoke-testing
   launch and applying rollback guidance.
