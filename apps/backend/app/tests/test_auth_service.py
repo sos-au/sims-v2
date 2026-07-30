@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.core.time import utc_now_naive
 from app.models.role_enum import ALL_PERMISSIONS, ROLE_PERMISSIONS, Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -56,7 +57,7 @@ def test_expired_role_is_excluded(session: Session):
         user,
         Role.CENTRE_ADMIN,
         centre_id=CENTRE_X,
-        expires_at=datetime.utcnow() - timedelta(days=1),
+        expires_at=utc_now_naive() - timedelta(days=1),
     )
     assert get_user_roles_and_permissions(session, user.id, CENTRE_X) == set()
     assert get_effective_access(session, user.id).centre_ids == frozenset()

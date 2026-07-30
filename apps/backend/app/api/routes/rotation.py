@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from datetime import date, datetime
+from datetime import date
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -35,6 +35,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
+from app.core.time import utc_now_naive
 from app.models.member import Member, MemberStatus
 from app.models.rotation import (
     CycleStatus,
@@ -623,7 +624,7 @@ def finalise_proposal(
     if proposal.status == ProposalStatus.DRAFT:
         proposal.status = ProposalStatus.CONFIRMED
         proposal.confirmed_by = current_user.id
-        proposal.confirmed_at = datetime.utcnow()
+        proposal.confirmed_at = utc_now_naive()
     else:
         proposal.status = ProposalStatus.DRAFT
         proposal.confirmed_by = None
@@ -670,7 +671,7 @@ def finalise_all_proposals(
         )
     ).all()
 
-    now = datetime.utcnow()
+    now = utc_now_naive()
     for proposal in drafts:
         proposal.status = ProposalStatus.CONFIRMED
         proposal.confirmed_by = current_user.id
@@ -932,7 +933,7 @@ def upload_feedback(
 
     matched = created = updated = 0
     unmatched_names: list[str] = []
-    now = datetime.utcnow()
+    now = utc_now_naive()
 
     for row in parsed:
         if not row["fields"]:

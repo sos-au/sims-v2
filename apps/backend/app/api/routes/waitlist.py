@@ -9,7 +9,6 @@ POST  /waitlist/{id}/contact-attempts — log a contact attempt (Call/SMS/Email/
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -24,6 +23,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
+from app.core.time import utc_now_naive
 from app.models.member import GenderEnum, Member
 from app.models.rotation import RotationCycle, RotationProposal
 from app.models.waitlist import (
@@ -582,7 +582,7 @@ def log_contact_attempt(
 
     attempt = WaitlistContactAttempt(
         waitlist_entry_id=entry.id,
-        attempted_at=datetime.utcnow(),
+        attempted_at=utc_now_naive(),
         attempted_by=current_user.id,
         method=body.method,
         outcome=outcome,
@@ -642,7 +642,7 @@ def update_waitlist_entry(
         # Stamp the removal time when crossing into REMOVED; clear it on restore so
         # an accidentally-removed member reads as active again.
         if new_status == WaitlistStatus.REMOVED and entry.status != WaitlistStatus.REMOVED:
-            entry.removed_at = datetime.utcnow()
+            entry.removed_at = utc_now_naive()
         elif new_status != WaitlistStatus.REMOVED:
             entry.removed_at = None
         entry.status = new_status

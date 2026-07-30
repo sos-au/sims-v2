@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import io
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fastapi import HTTPException, status
 from PIL import Image, ImageOps
@@ -21,6 +21,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.core.config import settings
+from app.core.time import utc_now_naive
 from app.models.base import new_uuid
 from app.models.file import File
 from app.storage import get_storage
@@ -230,7 +231,7 @@ def soft_delete_file(db: Session, file_id: str | None, by: str | None) -> None:
         return
     f = db.get(File, file_id)
     if f and f.deleted_at is None:
-        f.deleted_at = datetime.utcnow()
+        f.deleted_at = utc_now_naive()
         f.updated_by = by
         db.add(f)
         db.commit()
@@ -267,7 +268,7 @@ def set_member_photo(
                 "UPDATE member SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
                 "WHERE id = :mid"
             ),
-            {"fid": f.id, "by": by, "now": datetime.utcnow(), "mid": member_id},
+            {"fid": f.id, "by": by, "now": utc_now_naive(), "mid": member_id},
         )
         db.commit()
     except Exception:
@@ -290,7 +291,7 @@ def clear_member_photo(db: Session, member_id: str, by: str | None) -> None:
             "UPDATE member SET photo_file_id = NULL, updated_by = :by, "
             "updated_at = :now WHERE id = :mid"
         ),
-        {"by": by, "now": datetime.utcnow(), "mid": member_id},
+        {"by": by, "now": utc_now_naive(), "mid": member_id},
     )
     db.commit()
     soft_delete_file(db, old_id, by)
@@ -300,7 +301,7 @@ def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False)
     """Reconciliation/GC: hard-delete soft-deleted files past the grace period,
     and remove orphan blobs (keys in storage with no File row at all)."""
     storage = get_storage()
-    cutoff = datetime.utcnow() - timedelta(days=older_than_days)
+    cutoff = utc_now_naive() - timedelta(days=older_than_days)
 
     purged = 0
     stale = db.exec(

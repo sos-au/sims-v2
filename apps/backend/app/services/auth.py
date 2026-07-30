@@ -15,11 +15,11 @@ Scope rules (see :mod:`app.models.role_enum` for the rationale):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 
 from sqlmodel import Session, select
 
 from app.core.config import settings
+from app.core.time import utc_now_naive
 from app.models.role_enum import (
     PERMISSIONS,
     ROLE_META,
@@ -103,7 +103,7 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         .where(UserCentreRole.user_id == user_id)
     ).all()
 
-    now = datetime.utcnow()
+    now = utc_now_naive()
     national: set[str] = set()
     centre_perms: dict[str, set[str]] = {}
     role_names: set[str] = set()
@@ -195,7 +195,7 @@ def seed_rbac(bind) -> None:
     ``bind`` may be a SQLAlchemy ``Connection`` (Alembic) or ``Session``. The
     caller is responsible for committing.
     """
-    now = datetime.utcnow()
+    now = utc_now_naive()
 
     role_rows = [
         {
@@ -223,7 +223,7 @@ def seed_rbac(bind) -> None:
 
 def seed_permissions(bind, permission_codes) -> None:
     """Insert missing permissions and role links for ``permission_codes``."""
-    now = datetime.utcnow()
+    now = utc_now_naive()
     codes = [code for code in permission_codes if code in PERMISSIONS]
     if not codes:
         return

@@ -18,7 +18,7 @@ Create Date: 2026-07-13
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -35,10 +35,14 @@ def _new_uuid() -> str:
     return str(uuid.uuid7())
 
 
+def _utc_now_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     is_sqlite = bind.dialect.name == "sqlite"
-    now = datetime.utcnow()
+    now = _utc_now_naive()
     centre_ids = [r[0] for r in bind.execute(sa.text("SELECT id FROM centre")).all()]
 
     # --- certificate_type ---------------------------------------------------

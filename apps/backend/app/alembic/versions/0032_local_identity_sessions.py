@@ -6,7 +6,7 @@ Create Date: 2026-07-28
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -19,6 +19,10 @@ depends_on = None
 
 def _new_uuid() -> str:
     return str(uuid.uuid7())
+
+
+def _utc_now_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _set_sqlite_foreign_keys(enabled: bool) -> None:
@@ -75,7 +79,7 @@ def _backfill_legacy_identity_accounts() -> None:
     )
     if not rows:
         return
-    now = datetime.utcnow()
+    now = _utc_now_naive()
     op.bulk_insert(
         _identity_account_table(),
         [

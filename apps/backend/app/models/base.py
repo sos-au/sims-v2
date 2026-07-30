@@ -6,13 +6,15 @@ from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
+from app.core.time import utc_now_naive
+
 
 def new_uuid() -> str:
     return str(uuid.uuid7())
 
 
 def _now() -> datetime:
-    return datetime.utcnow()
+    return utc_now_naive()
 
 
 class AuditBase(SQLModel):
