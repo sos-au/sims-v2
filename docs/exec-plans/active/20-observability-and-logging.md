@@ -14,8 +14,9 @@ Feature branch:
 ## Purpose
 
 Add high-signal, secure operational observability for local laptop, LAN server
-and future hosted profiles. Keep operational logs separate from canonical audit
-evidence. Default local deployments must not send centre data to third parties.
+profiles. Keep operational logs separate from canonical audit evidence. Default
+local deployments must not send centre data to third parties. Hosted telemetry is
+not part of this stage.
 
 ## Progress
 
@@ -24,7 +25,7 @@ evidence. Default local deployments must not send centre data to third parties.
 - [ ] Redaction, request correlation and logging-failure tests captured.
 - [ ] Backend structured logging package complete.
 - [ ] Packaged local log rotation and support-bundle evidence complete.
-- [ ] Optional telemetry export reviewed before any hosted/provider integration.
+- [x] Remote telemetry export deferred to a future hosted-solution plan.
 
 ## Discoveries
 
@@ -32,10 +33,10 @@ evidence. Default local deployments must not send centre data to third parties.
   contract.
 - JSON output alone is insufficient; fields, values, lengths, severity and
   redaction must be stable.
-- OpenTelemetry is the right compatibility target for correlation and future
-  export. Its Python logs SDK is still described as under development, so first
-  package should use Python's standard `logging` API with an OTel-compatible
-  schema rather than make OTel logs a hard dependency.
+- OpenTelemetry is the right compatibility target for correlation. Its Python
+  logs SDK is still described as under development, so first package should use
+  Python's standard `logging` API with an OTel-compatible schema rather than make
+  OTel logs a hard dependency. Export/provider integration stays deferred.
 - Sources reviewed: OWASP Logging Cheat Sheet, OpenTelemetry logs/Python/HTTP
   semantic conventions, Python logging HOWTO, Grafana Loki overview and Sentry
   breadcrumbs/logging guidance.
@@ -46,11 +47,13 @@ evidence. Default local deployments must not send centre data to third parties.
 |---|---|---|---|
 | 2026-07-30 | Keep operational logs, audit evidence and telemetry as separate lanes for review. | They answer different support/security questions and have different retention/privacy rules. | If approved, logs may reference audit event IDs but must not replace audit writer evidence. |
 | 2026-07-30 | Default local profile has no remote telemetry export. | Centre laptop/server deployments may contain sensitive local data and no cloud-processing approval exists. | If approved, remote Sentry/Loki/OTel export needs explicit profile approval. |
+| 2026-07-30 | Remove telemetry export from this plan's delivery scope. | Initial local release needs safe local logging and support bundles only. | Reconsider remote export only in a future hosted-solution plan with provider, retention, tenancy and privacy approval. |
 
 ## Non-goals
 
 - Replacing the Plan 10 audit writer or append-only audit journal.
 - Sending production centre logs to a vendor by default.
+- Any remote telemetry/export provider integration for the local release.
 - Logging request/response bodies, document bytes, credentials, QR secrets or raw
   personal data.
 - Adding alerting or incident-response workflows beyond logging evidence.
@@ -109,11 +112,13 @@ Add rotated local logs, retention, owner-only permission checks and a bounded
 redacted support-bundle command or UI action. The support bundle excludes
 database/media content by default and includes a checksum manifest.
 
-### Package 5: Optional Telemetry Export
+### Package 5: Hosted Telemetry Export (Deferred)
 
-Add traces/metrics first through an approved exporter boundary. Add log export
-only after Python SDK maturity, privacy, retention, tenant isolation and provider
-review pass. Unsafe endpoints or credentials fail closed.
+No implementation in this plan. Reopen only if a hosted solution is approved.
+That future plan must add traces/metrics first through an approved exporter
+boundary. Log export can follow only after Python SDK maturity, privacy,
+retention, tenant isolation and provider review pass. Unsafe endpoints or
+credentials must fail closed.
 
 ## Concrete Steps
 
@@ -123,7 +128,8 @@ review pass. Unsafe endpoints or credentials fail closed.
 3. Implement Package 1 only; run full backend gates and inspect log samples.
 4. Add request/domain packages one at a time, preserving route behaviour.
 5. Add packaged local log/support-bundle evidence before installer RC.
-6. Defer any remote export until hosted profile approval.
+6. Keep remote export out of this stage; reopen only under a hosted-solution
+   plan.
 
 ## Validation
 
@@ -142,8 +148,8 @@ review pass. Unsafe endpoints or credentials fail closed.
 
 ## Recovery
 
-Disable optional remote export first. If redaction or retention fails, stop
-publication, preserve suspect logs under incident controls, rotate exposed
+If future hosted export exists, disable it first. If redaction or retention fails,
+stop publication, preserve suspect logs under incident controls, rotate exposed
 secrets, delete unsafe support bundles and rerun leak tests. Do not delete audit
 evidence except through approved retention/legal-hold workflow.
 
@@ -163,7 +169,7 @@ risk.
 1. Approve operational logs, audit evidence and telemetry as separate lanes.
 2. Choose local log retention and byte caps.
 3. Approve redacted support bundle as initial diagnostic path.
-4. Confirm remote error/telemetry export is opt-in and not part of initial local
-   deployment.
+4. Confirm remote error/telemetry export is deferred outside this plan until a
+   hosted solution exists.
 5. Confirm whether centre operators can view local operational logs or only
    export them for a restricted support role.
