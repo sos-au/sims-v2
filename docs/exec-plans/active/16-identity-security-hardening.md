@@ -24,6 +24,7 @@ real browser QA evidence.
   first local release.
 - [ ] TOTP red tests and data model accepted.
 - [ ] Durable throttling red tests accepted.
+- [ ] Production password-storage and blocklist review accepted.
 - [ ] Privileged-role/session reauthorisation and audit tests accepted.
 - [x] Common-hosted username namespace and centre-database merge readiness deferred
   from initial release.
@@ -55,6 +56,10 @@ real browser QA evidence.
 
 - Plan 01 delivered username/password login, server-side cookie sessions, CSRF,
   revocation and provider-free frontend build.
+- Plan 01 now documents the local password baseline after 2026-07-30 review:
+  PBKDF2-HMAC-SHA256 with 600,000 iterations for new hashes, 16-byte salts,
+  15-character minimum, no composition rule and a small local blocklist. This is
+  acceptable as a local foundation, not the final production-hardening gate.
 - Ordinary local users may sign in with password only until MFA policy is approved.
 - Privileged access must require fresh TOTP assurance before role activation and
   sensitive actions. Minimum privileged set: user/security administrators,
@@ -93,6 +98,14 @@ window start/count/lock expiry, cap retained rows, clean expired rows, use gener
 responses. Red tests first: restart-safe lockout, multi-session consistency,
 expiry unlock, bounded table growth, no account-enumeration signal.
 
+Also close password baseline gaps before production release: approve a large
+offline compromised/common-password blocklist, keep no-composition passphrase
+rules, record hash timing on Plan 14's declared minimum Windows/macOS hardware,
+and decide whether PBKDF2 remains required for FIPS/stdlib packaging or whether
+Argon2id/scrypt plus algorithm-version storage is acceptable. Add peppering only
+if the secret can live outside SQLite with approved custody, rotation, backup and
+restore evidence.
+
 ### Package 3: Recovery and Provisioning Decision
 
 Confirm admin-mediated recovery. If approved, remove self-service reset/invite
@@ -120,9 +133,9 @@ migrated/seeded local profile before production release.
 
 ## Validation
 
-- Backend: TOTP, throttle, session reauthorisation and recovery/provisioning tests
-  pass with real cookie auth path; no current-user override outside labelled
-  authorisation unit tests.
+- Backend: TOTP, throttle, password blocklist/hash-upgrade, session
+  reauthorisation and recovery/provisioning tests pass with real cookie auth path;
+  no current-user override outside labelled authorisation unit tests.
 - Backend: `uv run --locked ruff check .`, `uv run --locked ruff format --check .`,
   `uv run --locked mypy app`, `uv run --locked --env-file .env.test pytest`.
 - Migration: fresh and representative upgrade paths prove new auth tables and
@@ -141,9 +154,10 @@ login as the only active authority. Never run two independent authorities.
 
 ## Artefacts and Interfaces
 
-MFA factor model/migration, throttle table/migration, privileged action matrix,
-security-event records, recovery/provisioning decision, deferred username merge-risk
-record, Plan 18 browser-runner handoff, browser/e2e report.
+MFA factor model/migration, throttle table/migration, password-storage review,
+blocklist evidence, privileged action matrix, security-event records,
+recovery/provisioning decision, deferred username merge-risk record, Plan 18
+browser-runner handoff, browser/e2e report.
 
 ## Final Evidence
 

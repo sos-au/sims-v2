@@ -19,11 +19,31 @@ from app.services.auth import maybe_bootstrap_admin
 SESSION_COOKIE_NAME = "sims_session"
 SESSION_MAX_AGE_SECONDS = 8 * 60 * 60
 SESSION_IDLE_SECONDS = 30 * 60
-PASSWORD_ITERATIONS = 210_000
+PASSWORD_MIN_LENGTH = 15
+PASSWORD_MAX_LENGTH = 128
+PASSWORD_VERIFY_MAX_LENGTH = 1024
+PASSWORD_ITERATIONS = 600_000
 LOCAL_ISSUER = "sims-local"
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 15 * 60
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+_BLOCKED_PASSWORDS = {
+    "admin",
+    "administrator",
+    "changeme",
+    "demo",
+    "letmein",
+    "password",
+    "password123",
+    "passwordpassword",
+    "qwerty",
+    "rssb",
+    "satsang",
+    "seva",
+    "sims",
+    "welcome",
+}
 
 _DUMMY_SALT = b"sims-local-auth-dummy-salt"
 _DUMMY_HASH = hashlib.pbkdf2_hmac("sha256", b"invalid-password", _DUMMY_SALT, PASSWORD_ITERATIONS)
@@ -69,18 +89,22 @@ def validate_username(username: str) -> None:
 
 
 def validate_password_policy(password: str, *, username: str = "") -> None:
-    if len(password) < 12:
-        raise ValueError("password must be at least 12 characters")
-    checks = (
-        any(char.islower() for char in password),
-        any(char.isupper() for char in password),
-        any(char.isdigit() for char in password),
-        any(not char.isalnum() for char in password),
-    )
-    if not all(checks):
-        raise ValueError("password must include lower, upper, digit and symbol characters")
+    if len(password) < PASSWORD_MIN_LENGTH:
+        raise ValueError(f"password must be at least {PASSWORD_MIN_LENGTH} characters")
+    if len(password) > PASSWORD_MAX_LENGTH:
+        raise ValueError(f"password must be at most {PASSWORD_MAX_LENGTH} characters")
+    if not password.strip():
+        raise ValueError("password must contain a non-space character")
+    normalised_password = password.casefold()
+    compact_password = "".join(char for char in normalised_password if char.isalnum())
+    if normalised_password in _BLOCKED_PASSWORDS or compact_password in _BLOCKED_PASSWORDS:
+        raise ValueError("password is too easy to guess")
     username = canonical_username(username)
-    if username and username in canonical_username(password):
+    compact_username = "".join(char for char in username if char.isalnum())
+    if username and (
+        username in normalised_password
+        or (compact_username and compact_username in compact_password)
+    ):
         raise ValueError("password must not contain the username")
 
 
@@ -99,12 +123,17 @@ def hash_password(password: str) -> tuple[str, str, int]:
 
 
 def verify_password(password: str, credential: LocalCredential | None) -> bool:
+    if len(password) > PASSWORD_VERIFY_MAX_LENGTH:
+        hmac.compare_digest(_derive("", _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
+        return False
     if credential is None:
         hmac.compare_digest(_derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS), _DUMMY_HASH)
         return False
     salt = base64.b64decode(credential.password_salt.encode())
     expected = base64.b64decode(credential.password_hash.encode())
     actual = _derive(password, salt, credential.iterations)
+    if credential.iterations < PASSWORD_ITERATIONS:
+        _derive(password, _DUMMY_SALT, PASSWORD_ITERATIONS - credential.iterations)
     return hmac.compare_digest(actual, expected)
 
 

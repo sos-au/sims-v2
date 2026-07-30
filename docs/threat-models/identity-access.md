@@ -15,6 +15,7 @@ profiles, role assignments, centre memberships and security events.
 | Threat | Required control |
 |---|---|
 | Credential stuffing | Bounded per-IP/account/global limits, generic responses and telemetry. |
+| Offline password-hash cracking | Salted adaptive password hashing, current work-factor evidence, blocklist controls and an upgrade path for algorithm/work-factor changes. |
 | Account enumeration | Dummy verifier and timing/status/body equivalence. |
 | Session theft/fixation | Opaque server sessions, rotation, Secure/HttpOnly/SameSite, expiry and revocation. |
 | CSRF | Token plus trusted-origin checks for unsafe cookie requests. |

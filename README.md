@@ -22,7 +22,7 @@ docker compose up --build
 - Frontend: <http://localhost:3000>
 - Backend API: <http://localhost:8000>
 - Health check: <http://localhost:8000/health>
-- Demo sign-in: `demo.admin` / `DemoAdmin123!`
+- Demo sign-in: `demo.admin` / `local release passphrase 123`
 
 Docker Compose injects backend environment variables directly and seeds reviewed
 demo data on SQLite startup. It does not generate `apps/backend/.env`; create that

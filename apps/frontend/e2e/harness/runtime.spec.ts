@@ -3,7 +3,8 @@ import { expect, test } from "@playwright/test";
 
 const apiUrl = process.env.SIMS_E2E_API_URL ?? "http://localhost:18080";
 const username = process.env.SIMS_E2E_USERNAME ?? "demo.admin";
-const password = process.env.SIMS_E2E_PASSWORD ?? "DemoAdmin123!";
+const password =
+  process.env.SIMS_E2E_PASSWORD ?? "local release passphrase 123";
 
 interface CentreResponse {
   name: string;

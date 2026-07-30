@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from sqlmodel import Session, select
 
 from app.models.role_enum import Role
-from app.models.user import AuthSession, User, UserCentreRole
+from app.models.user import AuthSession, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.services import local_auth
 
 API = "/api/v1"
-PASSWORD = "ValidPass123!"
+PASSWORD = "valid passphrase 123"
 pytestmark = pytest.mark.integration
 
 
@@ -80,7 +82,7 @@ def test_create_local_identity_rejects_existing_mixed_case_username(session):
 
     try:
         local_auth.create_local_identity(
-            session, username="existing.user", password="AnotherPass123!"
+            session, username="existing.user", password="another passphrase 123"
         )
     except ValueError as exc:
         assert str(exc) == "username already exists"
@@ -107,7 +109,7 @@ def test_login_response_is_generic_for_unknown_disabled_and_bad_password(client,
     bodies = [
         {"username": "missing.user", "password": PASSWORD},
         {"username": "disabled.user", "password": PASSWORD},
-        {"username": "disabled.user", "password": "WrongPass123!"},
+        {"username": "disabled.user", "password": "wrong passphrase 123"},
     ]
     for body in bodies:
         resp = client.post(f"{API}/auth/login", json=body)
@@ -176,8 +178,10 @@ def test_password_policy_and_hash_configuration(session):
     credential = session.exec(
         select(local_auth.LocalCredential).where(local_auth.LocalCredential.user_id == user.id)
     ).one()
-    assert credential.iterations >= 200_000
+    assert credential.iterations >= 600_000
     assert local_auth.verify_password(PASSWORD, credential)
+
+    local_auth.ensure_local_credential(session, user, "long enough words")
 
     try:
         local_auth.ensure_local_credential(session, user, "short")
@@ -185,6 +189,80 @@ def test_password_policy_and_hash_configuration(session):
         pass
     else:
         raise AssertionError("weak password should fail")
+
+    try:
+        local_auth.ensure_local_credential(session, user, "password password")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("blocked password should fail")
+
+    for bad_password in ("               ", "policy passphrase 123"):
+        try:
+            local_auth.ensure_local_credential(session, user, bad_password)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("context or blank password should fail")
+
+
+def test_legacy_hash_verification_is_padded(monkeypatch: pytest.MonkeyPatch) -> None:
+    legacy_iterations = 210_000
+    salt = b"legacy-auth-salt"
+    digest = local_auth._derive(PASSWORD, salt, legacy_iterations)
+    credential = LocalCredential(
+        user_id="legacy-user",
+        password_hash=base64.b64encode(digest).decode(),
+        password_salt=base64.b64encode(salt).decode(),
+        iterations=legacy_iterations,
+    )
+    calls: list[int] = []
+    original_derive = local_auth._derive
+
+    def wrapped_derive(password: str, salt: bytes, iterations: int) -> bytes:
+        _ = password, salt
+        calls.append(iterations)
+        return original_derive(password, salt, iterations)
+
+    monkeypatch.setattr(local_auth, "_derive", wrapped_derive)
+
+    assert local_auth.verify_password("wrong passphrase 123", credential) is False
+    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS - legacy_iterations]
+
+    calls.clear()
+    assert local_auth.verify_password(PASSWORD, credential) is True
+    assert calls == [legacy_iterations, local_auth.PASSWORD_ITERATIONS - legacy_iterations]
+
+
+def test_legacy_password_above_new_max_still_verifies() -> None:
+    legacy_iterations = 210_000
+    legacy_password = "x" * (local_auth.PASSWORD_MAX_LENGTH + 1)
+    salt = b"legacy-long-password"
+    digest = local_auth._derive(legacy_password, salt, legacy_iterations)
+    credential = LocalCredential(
+        user_id="legacy-long-user",
+        password_hash=base64.b64encode(digest).decode(),
+        password_salt=base64.b64encode(salt).decode(),
+        iterations=legacy_iterations,
+    )
+
+    assert local_auth.verify_password(legacy_password, credential) is True
+
+
+def test_overlong_password_verification_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[int, int]] = []
+    original_derive = local_auth._derive
+
+    def wrapped_derive(password: str, salt: bytes, iterations: int) -> bytes:
+        _ = salt
+        calls.append((len(password), iterations))
+        return original_derive(password, salt, iterations)
+
+    monkeypatch.setattr(local_auth, "_derive", wrapped_derive)
+
+    overlong = "x" * (local_auth.PASSWORD_VERIFY_MAX_LENGTH + 1)
+    assert local_auth.verify_password(overlong, None) is False
+    assert calls == [(0, local_auth.PASSWORD_ITERATIONS)]
 
 
 def test_pending_principal_has_zero_effective_permissions(client, session):

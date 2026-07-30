@@ -12,7 +12,7 @@ from app.models.user import User, UserCentreRole
 from app.services.local_auth import ensure_local_credential
 
 API = "/api/v1"
-PASSWORD = "ValidPass123!"
+PASSWORD = "valid passphrase 123"
 pytestmark = pytest.mark.integration
 
 
@@ -97,7 +97,7 @@ def test_create_user_as_national_admin_assigns_unscoped_default_role(client, ses
         f"{API}/users",
         json={
             "username": "New.User",
-            "password": "NewUserPass123!",
+            "password": "fresh account passphrase 123",
             "email": "new.user@sims.org.au",
             "first_name": "New",
             "last_name": "User",
@@ -123,7 +123,7 @@ def test_create_user_bootstrap_username_gets_admin_without_default_role(
 
     resp = client.post(
         f"{API}/users",
-        json={"username": "Bootstrap", "password": "FounderPass123!"},
+        json={"username": "Bootstrap", "password": "founder passphrase 123"},
         headers={"x-csrf-token": csrf},
     )
     assert resp.status_code == 201, resp.text

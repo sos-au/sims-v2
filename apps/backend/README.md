@@ -31,8 +31,8 @@ This migrates SQLite volume, seeds reviewed demo dataset and starts API at
 Demo sign-in:
 
 ```text
-demo.admin / DemoAdmin123!
-demo.coordinator / DemoCoord123!
+demo.admin / local release passphrase 123
+demo.coordinator / centre release passphrase 123
 ```
 
 Coordinator account is centre-scoped to Melbourne. Demo credentials and durable

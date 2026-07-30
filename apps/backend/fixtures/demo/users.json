@@ -6,7 +6,7 @@
       "key": "demo-national-admin",
       "username": "demo.admin",
       "email": "demo.admin@example.invalid",
-      "password": "DemoAdmin123!",
+      "password": "local release passphrase 123",
       "first_name": "Demo",
       "last_name": "Admin",
       "role": "NATIONAL_ADMIN"
@@ -15,7 +15,7 @@
       "key": "demo-centre-coordinator",
       "username": "demo.coordinator",
       "email": "demo.coordinator@example.invalid",
-      "password": "DemoCoord123!",
+      "password": "centre release passphrase 123",
       "first_name": "Demo",
       "last_name": "Coordinator",
       "role": "COORDINATOR",

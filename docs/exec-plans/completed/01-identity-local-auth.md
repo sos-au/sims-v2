@@ -105,7 +105,10 @@ dependencies, Pydantic routes/schemas, session store, security events and tests.
 No provider removal yet. Red: login/session/CSRF/rate-limit/revocation tests.
 Handoff: API contract and bypass-disabled runtime proof.
 
-- Add password policy and measured hash configuration.
+- Add foundation password policy and measured hash configuration. Follow-up
+  review on 2026-07-30 tightened this to the documented NIST/OWASP baseline
+  below; production-grade MFA, durable throttling and fuller blocklist controls
+  remain Plan 16 gates.
 - Add dummy verification and bounded login input.
 - Canonicalise email at account creation and login; enforce case-insensitive uniqueness; report existing mixed-case collisions.
 - Add CSRF, rate limits, generic responses, reset, provisioning.
@@ -212,6 +215,51 @@ Local username/password auth passes API, CSRF, migration, role, centre and
 logout-all evidence through the real cookie path. Adapter packages stay disabled
 until independently approved. Browser QA, durable abuse controls and privileged
 assurance move to Plan 16.
+
+## Password Security Baseline
+
+2026-07-30 review result: the original foundation was functional but under-
+documented and not strong enough to describe as best-practice complete. Current
+code is now aligned to the local-release baseline below; remaining release gates
+stay in Plan 16.
+
+- Passwords are not encrypted and are never stored as plaintext. They are stored
+  as salted one-way hashes.
+- Current storage algorithm: PBKDF2-HMAC-SHA256 via Python `hashlib.pbkdf2_hmac`.
+  Each credential has a random 16-byte salt and stores the work factor used for
+  verification.
+- Current new-password work factor: 600,000 iterations. This matches the OWASP
+  Password Storage Cheat Sheet recommendation for PBKDF2-HMAC-SHA256 where PBKDF2
+  is selected. A 2026-07-30 development-machine measurement was about 0.067
+  seconds per hash, but this is a sanity check only. Release acceptance must use
+  Plan 14's declared minimum Windows/macOS hardware; if that target exceeds the
+  agreed auth budget, Security/Platform must revisit work factor, algorithm or
+  minimum hardware rather than relying on this laptop measurement.
+- PBKDF2-HMAC-SHA256 remains the local foundation choice because it is in the
+  Python standard library, is FIPS-friendly, avoids native packaging risk for the
+  desktop runtime and verifies older hashes because the stored iteration count is
+  per credential. OWASP still prefers Argon2id for new systems where available;
+  Plan 16 must reassess Argon2id/scrypt versus packaging/FIPS requirements before
+  production hardening closes.
+- Password selection now follows the NIST/OWASP direction: minimum 15 characters
+  for the current password-only local flow, maximum 128 characters to prevent long
+  password denial-of-service, no upper/lower/digit/symbol composition rule, all
+  characters accepted as submitted, and no silent truncation. Verification keeps a
+  larger bounded input cap so older credentials above the new creation maximum can
+  still authenticate; anything beyond that safety cap needs admin-mediated reset.
+- A small normalised local blocklist rejects obvious service/common passwords,
+  blank-like passwords and passwords containing the username. Plan 16 must add an
+  approved larger offline compromised/common-password blocklist before production
+  release; no hosted breach-check API is allowed for local profiles without
+  Privacy/Security approval.
+- Verification uses a dummy PBKDF2 calculation for missing credentials and
+  `hmac.compare_digest` for constant-time hash comparison.
+- No pepper is used in the local foundation. A pepper only helps if stored outside
+  the SQLite database and recoverable under approved secret custody; Plan 16 or a
+  hosted plan must decide this with backup/restore and rotation evidence.
+- Algorithm/version metadata is implicit today apart from the stored iteration
+  count. Plan 16 should add explicit algorithm/version storage or a PHC-style
+  representation if Argon2id/scrypt or peppered hashes are introduced.
 
 ## Final Evidence
 
