@@ -76,6 +76,51 @@ windowing, single-instance control, updater or OS integration becomes a release
 requirement. Do not add Electron merely for familiarity; it has a larger bundled
 runtime and stricter hardening burden.
 
+## Review Note: Lean Runtime and Package Budget
+
+User review on 2026-07-30 asked for a lean package/runtime performance plan
+before changing the desktop bundle. This note is a draft only; Product,
+Platform, Security and QA must approve any runtime target change.
+
+Current facts:
+
+- `apps/frontend/next.config.ts` uses `output: "standalone"`, so the frontend
+  package still expects a Node runtime.
+- Static export may remove the Node server, but it is not a safe mechanical
+  switch. The frontend has dynamic UUID routes and API-backed authenticated
+  screens, so a route and Next-docs review is required before changing
+  `next.config.ts`.
+- No package-size, cold-start, memory or local-SQLite throughput baseline is
+  accepted yet. Optimisation starts after measurement.
+
+Draft approach for review:
+
+1. Keep the default target as packaged Python backend plus Next standalone
+   frontend until evidence proves a leaner runtime meets feature parity.
+2. Add release-budget baselines before packaging implementation: installer size,
+   unpacked size, first launch, warm launch, idle memory, peak memory during
+   import/report flows, and representative SQLite p95 query timings on the QA
+   fixture.
+3. Apply low-risk reductions first: production-only dependencies, Next
+   standalone tracing, excluded tests/docs/dev artefacts, compressed static
+   assets, and external local data directory kept outside the replaceable app
+   package.
+4. Evaluate static export only as a separate spike after reading the relevant
+   Next guides in `node_modules/next/dist/docs/` and proving every dynamic route,
+   auth gate, API call and fallback path still works in the desktop runtime.
+5. Reject any option that removes migration, backup/restore, audit, media or
+   offline local-data guarantees. Smaller package is not acceptable if recovery
+   or centre operations degrade.
+
+Proposed budget gates for Package 1 review:
+
+- Installer and unpacked sizes recorded per target OS, with deltas explained.
+- First-launch and warm-launch timings captured on one supported Windows and one
+  supported macOS machine.
+- Local SQLite dashboard, attendance and member-search queries meet agreed p95
+  targets on the QA fixture or record blocking fixes in the owning plan.
+- Static-export decision recorded as keep, spike or reject with route evidence.
+
 ## Non-goals
 
 - Fixture content/generation, dependency selection, repo cutover.
