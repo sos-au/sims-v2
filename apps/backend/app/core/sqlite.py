@@ -7,6 +7,7 @@ function shims and pragmas below only attach when the URL is SQLite.
 """
 
 import os
+import sqlite3
 from datetime import UTC, date, datetime
 
 from sqlalchemy.engine import make_url
@@ -35,6 +36,18 @@ def engine_connect_args(db_url: str) -> dict[str, object]:
 
 def _sqlite_now() -> str:
     return datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" ")
+
+
+def _sqlite_adapt_date(value: date) -> str:
+    return value.isoformat()
+
+
+def _sqlite_adapt_datetime(value: datetime) -> str:
+    return value.isoformat(sep=" ")
+
+
+sqlite3.register_adapter(date, _sqlite_adapt_date)
+sqlite3.register_adapter(datetime, _sqlite_adapt_datetime)
 
 
 def _sqlite_datetime(value: object) -> datetime | None:
@@ -67,6 +80,11 @@ def configure_sqlite_connection(dbapi_connection, _connection_record) -> None:
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA busy_timeout=10000")
     cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA synchronous=NORMAL")
+    cursor.execute("PRAGMA temp_store=MEMORY")
+    cursor.execute("PRAGMA cache_size=-32000")
+    cursor.execute("PRAGMA mmap_size=134217728")
+    cursor.execute("PRAGMA optimize")
     cursor.close()
 
     dbapi_connection.create_function("NOW", 0, _sqlite_now)

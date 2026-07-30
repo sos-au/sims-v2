@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -92,6 +92,11 @@ def _record(row) -> AttendanceRecord:
         duration_minutes=int(row.dur) if row.dur is not None else None,
         source=row.source,
     )
+
+
+def _day_bounds(day: date) -> tuple[datetime, datetime]:
+    start = datetime.combine(day, time.min)
+    return start, start + timedelta(days=1)
 
 
 @router.get(
@@ -185,15 +190,17 @@ def record_attendance(
     # Record the wall-clock time at the sevadar's centre (naive, centre-local),
     # not UTC — attendance times are shown as-is and must match the local clock.
     start_time = body.start_time or datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+    day_start, day_end = _day_bounds(start_time.date())
 
     # Block a new check-in only while a session is still OPEN — you must check
     # out before checking in again. Multiple check-in/out cycles a day are fine.
     open_row = db.execute(
         text(
             "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid "
-            "AND deleted_at IS NULL AND end_time IS NULL AND DATE(start_time) = :d LIMIT 1"
+            "AND deleted_at IS NULL AND end_time IS NULL "
+            "AND start_time >= :day_start AND start_time < :day_end LIMIT 1"
         ),
-        {"sid": sevadar_id, "d": start_time.date()},
+        {"sid": sevadar_id, "day_start": day_start, "day_end": day_end},
     ).first()
     if open_row:
         raise HTTPException(status_code=409, detail="Already checked in — check out first")
@@ -244,13 +251,15 @@ def attendance_today(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
     today = datetime.now(_centre_tz(db, centre)).date()
+    day_start, day_end = _day_bounds(today)
     row = db.execute(
         text(
             "SELECT id, start_time FROM sevadar_attendance "
             "WHERE sevadar_id = :sid AND deleted_at IS NULL AND end_time IS NULL "
-            "AND DATE(start_time) = :d ORDER BY start_time DESC LIMIT 1"
+            "AND start_time >= :day_start AND start_time < :day_end "
+            "ORDER BY start_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "d": today},
+        {"sid": sevadar_id, "day_start": day_start, "day_end": day_end},
     ).first()
     if row is None:
         return AttendanceTodayStatus(status="NONE")
@@ -274,12 +283,14 @@ def checkout_attendance(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
     now = datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+    day_start, day_end = _day_bounds(now.date())
     row = db.execute(
         text(
             "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid AND deleted_at IS NULL "
-            "AND DATE(start_time) = :d AND end_time IS NULL ORDER BY start_time DESC LIMIT 1"
+            "AND start_time >= :day_start AND start_time < :day_end "
+            "AND end_time IS NULL ORDER BY start_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "d": now.date()},
+        {"sid": sevadar_id, "day_start": day_start, "day_end": day_end},
     ).first()
     if row is None:
         raise HTTPException(status_code=409, detail="No open check-in for today")

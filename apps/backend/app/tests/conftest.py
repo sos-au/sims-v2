@@ -55,7 +55,10 @@ def engine(request: pytest.FixtureRequest):
         poolclass=StaticPool,
     )
     SQLModel.metadata.create_all(eng)
-    return eng
+    try:
+        yield eng
+    finally:
+        eng.dispose()
 
 
 @pytest.fixture

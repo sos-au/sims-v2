@@ -15,13 +15,13 @@ from app.core.sqlite import (
 
 
 def create_configured_engine(db_url: str, *, echo: bool = False) -> Engine:
-    configured_engine = create_engine(
-        db_url,
-        echo=echo,
-        pool_pre_ping=True,
-        pool_recycle=3600,
-        connect_args=engine_connect_args(db_url),
-    )
+    kwargs: dict[str, object] = {
+        "echo": echo,
+        "connect_args": engine_connect_args(db_url),
+    }
+    if not is_sqlite_url(db_url):
+        kwargs.update(pool_pre_ping=True, pool_recycle=3600)
+    configured_engine = create_engine(db_url, **kwargs)
     if is_sqlite_url(db_url):
         event.listen(configured_engine, "connect", configure_sqlite_connection)
     return configured_engine
