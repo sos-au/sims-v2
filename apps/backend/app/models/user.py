@@ -147,7 +147,11 @@ class UserCentreRole(AuditBase, table=True):
     role_id: str = Field(foreign_key="role.id", max_length=36, nullable=False)
     granted_at: datetime = Field(default_factory=utc_now_naive, nullable=False)
     granted_by: Optional[str] = Field(default=None, foreign_key="user.id", max_length=36)
+    valid_from: datetime = Field(default_factory=utc_now_naive, nullable=False)
     expires_at: Optional[datetime] = Field(default=None, nullable=True)
+    revoked_at: Optional[datetime] = Field(default=None, nullable=True)
+    revoked_by: Optional[str] = Field(default=None, foreign_key="user.id", max_length=36)
+    grant_source: str = Field(default="ADMIN", max_length=32, nullable=False)
 
     # Relationships
     user: Optional[User] = Relationship(

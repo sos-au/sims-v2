@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.core.time import utc_now_naive
+from app.models.centre import Centre
 from app.models.role_enum import (
     PERMISSIONS,
     ROLE_META,
@@ -104,13 +105,21 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
     ).all()
 
     now = utc_now_naive()
+    child_centres: dict[str, set[str]] = {}
+    for centre_id, parent_id in db.execute(select(Centre.id, Centre.parent_centre_id)).all():
+        if parent_id is not None:
+            child_centres.setdefault(parent_id, set()).add(centre_id)
     national: set[str] = set()
     centre_perms: dict[str, set[str]] = {}
     role_names: set[str] = set()
     has_national = False
 
     for ucr, role in rows:
+        if ucr.valid_from > now:
+            continue
         if ucr.expires_at is not None and ucr.expires_at <= now:
+            continue
+        if ucr.revoked_at is not None:
             continue
         perms = _permissions_for_role(db, role)
         role_names.add(role.name)
@@ -118,7 +127,9 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
             has_national = True
             national |= perms
         elif ucr.centre_id is not None:
-            centre_perms.setdefault(ucr.centre_id, set()).update(perms)
+            scoped_centres = {ucr.centre_id} | child_centres.get(ucr.centre_id, set())
+            for centre_id in scoped_centres:
+                centre_perms.setdefault(centre_id, set()).update(perms)
         # non-national role with NULL centre_id → grants nothing (no scope)
 
     return EffectiveAccess(

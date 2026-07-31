@@ -24,13 +24,18 @@ export interface UserRoleAssignment {
   centre_name: string | null;
   granted_at: string;
   granted_by: string | null;
+  valid_from: string;
   expires_at: string | null;
+  revoked_at: string | null;
+  grant_source: string;
 }
 
 export interface RoleAssignmentCreate {
   role_name: string;
   centre_id?: string | null;
+  valid_from?: string | null;
   expires_at?: string | null;
+  grant_source?: string;
 }
 
 /** The five SIMS roles. `national` roles ignore centre scope. */

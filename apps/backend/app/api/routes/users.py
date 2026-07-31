@@ -23,6 +23,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
+from app.core.time import utc_now_naive
 from app.models.user import Role, User, UserCentreRole
 from app.services import audit_service, local_auth
 
@@ -63,14 +64,19 @@ class UserRoleAssignment(SQLModel):
     centre_name: Optional[str] = None
     granted_at: datetime
     granted_by: Optional[str] = None
+    valid_from: datetime
     expires_at: Optional[datetime] = None
+    revoked_at: Optional[datetime] = None
+    grant_source: str
 
 
 class RoleAssignmentCreate(SQLModel):
     role_id: Optional[str] = None
     role_name: Optional[str] = None  # either role_id or role_name
     centre_id: Optional[str] = None
+    valid_from: Optional[datetime] = None
     expires_at: Optional[datetime] = None
+    grant_source: str = "ADMIN"
 
 
 class UserCreate(SQLModel):
@@ -205,7 +211,10 @@ def _assignment_view(db: SessionDep, ucr: UserCentreRole) -> UserRoleAssignment:
         centre_name=centre_name,
         granted_at=ucr.granted_at,
         granted_by=ucr.granted_by,
+        valid_from=ucr.valid_from,
         expires_at=ucr.expires_at,
+        revoked_at=ucr.revoked_at,
+        grant_source=ucr.grant_source,
     )
 
 
@@ -220,7 +229,12 @@ def get_user_roles(
     """List a user's role assignments (enriched with role + centre names)."""
     if db.get(User, user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    rows = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user_id)).all()
+    rows = db.exec(
+        select(UserCentreRole).where(
+            UserCentreRole.user_id == user_id,
+            UserCentreRole.revoked_at.is_(None),
+        )
+    ).all()
     return [_assignment_view(db, r) for r in rows]
 
 
@@ -260,6 +274,29 @@ def assign_role(
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
 
+    valid_from = body.valid_from or utc_now_naive()
+    if body.expires_at is not None and body.expires_at <= valid_from:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="expires_at must be later than valid_from.",
+        )
+    existing = db.exec(
+        select(UserCentreRole).where(
+            UserCentreRole.user_id == user_id,
+            UserCentreRole.role_id == role.id,
+            UserCentreRole.centre_id == body.centre_id,
+            UserCentreRole.revoked_at.is_(None),
+        )
+    ).all()
+    for row in existing:
+        overlaps_end = row.expires_at is None or valid_from < row.expires_at
+        starts_before_end = body.expires_at is None or row.valid_from < body.expires_at
+        if overlaps_end and starts_before_end:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An overlapping active role placement already exists.",
+            )
+
     # Centre-scoped assigners can only grant non-national roles within their own
     # centre(s); national assigners are unrestricted.
     if not access.is_national:
@@ -274,7 +311,9 @@ def assign_role(
         user_id=user_id,
         role_id=role.id,
         centre_id=body.centre_id,
+        valid_from=valid_from,
         expires_at=body.expires_at,
+        grant_source=body.grant_source,
         granted_by=current_user.id,
     )
     db.add(assignment)
@@ -333,6 +372,10 @@ def revoke_role(
         old_value=role.name if role else None,
     )
 
-    db.delete(assignment)
+    assignment.revoked_at = utc_now_naive()
+    assignment.revoked_by = current_user.id
+    assignment.updated_by = current_user.id
+    assignment.updated_at = utc_now_naive()
+    db.add(assignment)
     db.commit()
     return {"status": "revoked", "assignment_id": assignment_id}
