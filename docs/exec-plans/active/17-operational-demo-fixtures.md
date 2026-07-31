@@ -27,6 +27,16 @@ screens without copying SQLite files or using production data.
 - [x] Generated SQLite QA artefact contains operational rows from reviewed JSON.
 - [ ] Release candidate QA uses the generated operational fixture.
 
+## QA Review
+
+- [x] Independent QA executed against `316efd0a277c68589111aa85ea6a69a0b7a7ce35`.
+- [ ] Final QA passed; review failed on release-candidate, workflow-smoke,
+  satellite-scope and current-SHA evidence gates.
+- Report: [`docs/role-reviews/plan-17-316efd0a277c68589111aa85ea6a69a0b7a7ce35.md`](../../role-reviews/plan-17-316efd0a277c68589111aa85ea6a69a0b7a7ce35.md).
+
+Plan remains active. Do not move to `completed/` until findings are corrected
+and QA reruns against a new immutable target.
+
 ## Evidence
 
 - Package 1-3 evidence is recorded under
