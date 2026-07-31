@@ -1,7 +1,7 @@
 """Centre model — represents a physical RSSB centre/satsang location."""
 
 from enum import Enum
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import field_validator
 from sqlalchemy import CheckConstraint
@@ -21,6 +21,23 @@ class AustralianState(str, Enum):
     NT = "NT"
 
 
+class CentreType(str, Enum):
+    PARENT = "PARENT"
+    SATELLITE = "SATELLITE"
+
+
+_STATE_TIMEZONES = {
+    "VIC": "Australia/Melbourne",
+    "NSW": "Australia/Sydney",
+    "ACT": "Australia/Sydney",
+    "QLD": "Australia/Brisbane",
+    "SA": "Australia/Adelaide",
+    "WA": "Australia/Perth",
+    "TAS": "Australia/Hobart",
+    "NT": "Australia/Darwin",
+}
+
+
 class Centre(AuditBase, table=True):
     __tablename__ = "centre"
     __table_args__ = (CheckConstraint("code = UPPER(code)", name="ck_centre_code_upper"),)
@@ -28,11 +45,22 @@ class Centre(AuditBase, table=True):
     name: str = Field(max_length=100, nullable=False)
     code: str = Field(max_length=10, unique=True, nullable=False, index=True)
     state: Optional[AustralianState] = Field(default=None, nullable=True)
+    centre_type: CentreType = Field(default=CentreType.PARENT, nullable=False)
+    parent_centre_id: Optional[str] = Field(
+        default=None, foreign_key="centre.id", max_length=36, nullable=True, index=True
+    )
+    timezone: str = Field(default="Australia/Melbourne", max_length=64, nullable=False)
     street_address: Optional[str] = Field(default=None, max_length=255)
     suburb: Optional[str] = Field(default=None, max_length=100)
     postcode: Optional[str] = Field(default=None, max_length=4)
     is_active: bool = Field(default=True, nullable=False)
     notes: Optional[str] = Field(default=None, nullable=True)
+
+    def __init__(self, **data: Any) -> None:
+        if "timezone" not in data and data.get("state") is not None:
+            state = getattr(data["state"], "value", data["state"])
+            data["timezone"] = _STATE_TIMEZONES.get(state, "Australia/Melbourne")
+        super().__init__(**data)
 
     @field_validator("code")
     @classmethod
@@ -52,10 +80,19 @@ class CentreCreate(SQLModel):
     name: str
     code: str
     state: Optional[AustralianState] = None
+    centre_type: CentreType = CentreType.PARENT
+    parent_centre_id: Optional[str] = None
+    timezone: str = "Australia/Melbourne"
     street_address: Optional[str] = None
     suburb: Optional[str] = None
     postcode: Optional[str] = None
     notes: Optional[str] = None
+
+    def __init__(self, **data: Any) -> None:
+        if "timezone" not in data and data.get("state") is not None:
+            state = getattr(data["state"], "value", data["state"])
+            data["timezone"] = _STATE_TIMEZONES.get(state, "Australia/Melbourne")
+        super().__init__(**data)
 
 
 class CentreRead(SQLModel):
@@ -63,6 +100,9 @@ class CentreRead(SQLModel):
     name: str
     code: str
     state: Optional[AustralianState]
+    centre_type: CentreType
+    parent_centre_id: Optional[str]
+    timezone: str
     street_address: Optional[str]
     suburb: Optional[str]
     postcode: Optional[str]

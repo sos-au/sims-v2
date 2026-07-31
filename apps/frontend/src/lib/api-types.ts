@@ -12,6 +12,9 @@ export interface Centre {
   name: string;
   code: string;
   state: string;
+  centre_type: "PARENT" | "SATELLITE";
+  parent_centre_id?: string | null;
+  timezone: string;
   street_address?: string | null;
   suburb?: string | null;
   postcode?: string | null;

@@ -596,6 +596,10 @@
       },
       "CentreCreate": {
         "properties": {
+          "centre_type": {
+            "$ref": "#/components/schemas/CentreType",
+            "default": "PARENT"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -614,6 +618,17 @@
               }
             ],
             "title": "Notes"
+          },
+          "parent_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Centre Id"
           },
           "postcode": {
             "anyOf": [
@@ -657,6 +672,11 @@
               }
             ],
             "title": "Suburb"
+          },
+          "timezone": {
+            "default": "Australia/Melbourne",
+            "title": "Timezone",
+            "type": "string"
           }
         },
         "required": [
@@ -668,6 +688,9 @@
       },
       "CentreRead": {
         "properties": {
+          "centre_type": {
+            "$ref": "#/components/schemas/CentreType"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -695,6 +718,17 @@
             ],
             "title": "Notes"
           },
+          "parent_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Centre Id"
+          },
           "postcode": {
             "anyOf": [
               {
@@ -737,6 +771,10 @@
               }
             ],
             "title": "Suburb"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
           }
         },
         "required": [
@@ -744,6 +782,9 @@
           "name",
           "code",
           "state",
+          "centre_type",
+          "parent_centre_id",
+          "timezone",
           "street_address",
           "suburb",
           "postcode",
@@ -752,6 +793,14 @@
         ],
         "title": "CentreRead",
         "type": "object"
+      },
+      "CentreType": {
+        "enum": [
+          "PARENT",
+          "SATELLITE"
+        ],
+        "title": "CentreType",
+        "type": "string"
       },
       "CertEdit": {
         "properties": {
@@ -3055,6 +3104,11 @@
             ],
             "title": "Expires At"
           },
+          "grant_source": {
+            "default": "ADMIN",
+            "title": "Grant Source",
+            "type": "string"
+          },
           "role_id": {
             "anyOf": [
               {
@@ -3076,6 +3130,18 @@
               }
             ],
             "title": "Role Name"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
           }
         },
         "title": "RoleAssignmentCreate",
@@ -5891,6 +5957,10 @@
             ],
             "title": "Expires At"
           },
+          "grant_source": {
+            "title": "Grant Source",
+            "type": "string"
+          },
           "granted_at": {
             "format": "date-time",
             "title": "Granted At",
@@ -5915,12 +5985,29 @@
             "title": "Is National",
             "type": "boolean"
           },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
           "role_id": {
             "title": "Role Id",
             "type": "string"
           },
           "role_name": {
             "title": "Role Name",
+            "type": "string"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
             "type": "string"
           }
         },
@@ -5929,7 +6016,9 @@
           "role_id",
           "role_name",
           "is_national",
-          "granted_at"
+          "granted_at",
+          "valid_from",
+          "grant_source"
         ],
         "title": "UserRoleAssignment",
         "type": "object"

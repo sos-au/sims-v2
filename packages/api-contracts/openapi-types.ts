@@ -100,6 +100,7 @@ export type ApiSchemaName =
   | "CategoryOption"
   | "CentreCreate"
   | "CentreRead"
+  | "CentreType"
   | "CertEdit"
   | "CertItem"
   | "CertificateTypeCreate"
@@ -287,6 +288,7 @@ export const apiContract = {
     "CategoryOption",
     "CentreCreate",
     "CentreRead",
+    "CentreType",
     "CertEdit",
     "CertItem",
     "CertificateTypeCreate",

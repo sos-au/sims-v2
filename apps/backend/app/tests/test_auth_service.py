@@ -8,6 +8,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.core.time import utc_now_naive
+from app.models.centre import Centre, CentreType
 from app.models.role_enum import ALL_PERMISSIONS, ROLE_PERMISSIONS, Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -134,3 +135,46 @@ def test_multiple_centre_assignments_are_isolated(session: Session):
 
     access = get_effective_access(session, user.id)
     assert access.centre_ids == frozenset({CENTRE_X, CENTRE_Y})
+
+
+def test_parent_placement_inherits_active_satellite_scope(session: Session):
+    parent = Centre(id=CENTRE_X, name="Parent", code="PAR")
+    satellite = Centre(
+        id=CENTRE_Y,
+        name="Satellite",
+        code="SAT",
+        centre_type=CentreType.SATELLITE,
+        parent_centre_id=CENTRE_X,
+    )
+    session.add_all([parent, satellite])
+    session.commit()
+    user = _make_user(session, "parent@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre_id=CENTRE_X)
+
+    assert "sevadar.write" in get_user_roles_and_permissions(session, user.id, CENTRE_Y)
+    assert get_effective_access(session, user.id).centre_ids == frozenset({CENTRE_X, CENTRE_Y})
+
+
+def test_revoked_and_future_placements_have_no_access(session: Session):
+    user = _make_user(session, "future@sims.org.au")
+    role_row = session.exec(select(RoleModel).where(RoleModel.name == Role.VIEWER.value)).one()
+    now = utc_now_naive()
+    session.add_all(
+        [
+            UserCentreRole(
+                user_id=user.id,
+                role_id=role_row.id,
+                centre_id=CENTRE_X,
+                valid_from=now + timedelta(days=1),
+            ),
+            UserCentreRole(
+                user_id=user.id,
+                role_id=role_row.id,
+                centre_id=CENTRE_Y,
+                revoked_at=now,
+            ),
+        ]
+    )
+    session.commit()
+
+    assert get_effective_access(session, user.id).centre_ids == frozenset()

@@ -6,7 +6,7 @@ Approvers: Architecture, Product, Migration, Security, QA
 Date: 2026-07-27
 Scope label: migration
 Approval evidence: User approved Plan 12 on 2026-07-29; cross-centre integrity findings must be closed before dependent package handoffs.
-Feature branch:
+Feature branch: feature/plan12-site-scope-foundation
 Authority: [Specs 01-07](../../product-specs/README.md),
 [Spec 11](../../product-specs/11-data-import-migration.md),
 [Spec 12](../../product-specs/12-audit-history.md),
@@ -40,6 +40,8 @@ Close site, time, cross-cutting integrity/reconciliation gaps. Forward migration
 
 - Decision 020 accepted the external-alias identifier amendment; Plan 12 now
   consumes the Plan 15 alias handoff instead of blocking on storage disposition.
+- Package 1 foundation slice adds centre topology/timezone fields and effective
+  role-placement lifecycle; domain-owner placement handoffs remain open.
 - Generic file links, timestamps, audit enforcement need database/runtime proof, not model-only claims.
 - SQLite and MySQL evidence = separate target profiles.
 - UUIDv7 is the approved internal identity shape. Plan 12 must keep AuditBase

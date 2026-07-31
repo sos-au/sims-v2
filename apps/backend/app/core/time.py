@@ -25,8 +25,13 @@ def utc_now_naive() -> datetime:
 
 
 def centre_timezone(db: Session, centre_id: str) -> ZoneInfo:
-    row = db.execute(text("SELECT state FROM centre WHERE id = :id"), {"id": centre_id}).first()
-    state = ((row[0] if row else "") or "").strip().upper()
+    row = db.execute(
+        text("SELECT timezone, state FROM centre WHERE id = :id"), {"id": centre_id}
+    ).first()
+    configured = (row[0] if row else None) or ""
+    if configured:
+        return ZoneInfo(configured)
+    state = ((row[1] if row else "") or "").strip().upper()
     return ZoneInfo(_STATE_TIMEZONES.get(state, "Australia/Melbourne"))
 
 
