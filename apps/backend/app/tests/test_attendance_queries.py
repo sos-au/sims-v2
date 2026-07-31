@@ -99,3 +99,20 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
     assert dashboard.total_sessions == 2
     assert dashboard.distinct_sevadars == 2
     assert dashboard.by_sevadar[0].sessions == 2
+
+    filtered = attendance_dashboard(
+        db=session,
+        current_user=None,
+        access=access,
+        centre_id=centre.id,
+        date_from=today - timedelta(days=2),
+        date_to=today - timedelta(days=2),
+        seva_area_id=None,
+        sevadar_id=None,
+        category=None,
+        top=20,
+    )
+
+    assert filtered.total_sessions == 1
+    assert filtered.distinct_sevadars == 1
+    assert filtered.by_sevadar[0].sessions == 1

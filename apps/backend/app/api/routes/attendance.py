@@ -177,7 +177,14 @@ def record_attendance(
 
     # Record the wall-clock time at the sevadar's centre (naive, centre-local),
     # not UTC — attendance times are shown as-is and must match the local clock.
-    start_time = _centre_local_time(body.start_time, centre_timezone(db, centre))
+    centre_tz = centre_timezone(db, centre)
+    start_time = _centre_local_time(body.start_time, centre_tz)
+    end_time = _centre_local_time(body.end_time, centre_tz) if body.end_time is not None else None
+    scheduled_time = (
+        _centre_local_time(body.scheduled_time, centre_tz)
+        if body.scheduled_time is not None
+        else None
+    )
     day_start, day_end = _day_bounds(start_time.date())
 
     # Block a new check-in only while a session is still OPEN — you must check
@@ -196,9 +203,9 @@ def record_attendance(
     att = SevadarAttendance(
         sevadar_id=sevadar_id,
         seva_area_id=body.seva_area_id,
-        scheduled_time=body.scheduled_time,
+        scheduled_time=scheduled_time,
         start_time=start_time,
-        end_time=body.end_time,
+        end_time=end_time,
         source=body.source,
         created_by=current_user.id,
     )
