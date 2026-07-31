@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
+from app.core.time import centre_today
 from app.models.member import Member, MemberStatus
 from app.models.rotation import (
     ProposalAction,
@@ -31,6 +32,15 @@ from app.services.files import photo_url as _photo_url
 # ---------------------------------------------------------------------------
 # Cycle helpers
 # ---------------------------------------------------------------------------
+
+
+def _sunday_days(start: date, end: date) -> list[date]:
+    """Return bounded Sunday dates in an inclusive date range."""
+    first = start + timedelta(days=(6 - start.weekday()) % 7)
+    if first > end:
+        return []
+    count = (end - first).days // 7 + 1
+    return [first + timedelta(days=7 * offset) for offset in range(count)]
 
 
 def get_cycle_or_404(db: Session, cycle_id: str) -> RotationCycle:
@@ -317,19 +327,35 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
                 {"sid": sevadar.id, "area": proposal.current_seva_area_id},
             ).first()
             current_role = rrow[0] if rrow else None
-        # Sundays attended in the last 12 months, in MELBOURNE local time. start_time is
-        # stored UTC, so a Sunday-morning satsang lands on Saturday UTC — convert first.
-        # (DAYOFWEEK 1 = Sunday; CONVERT_TZ named zone is DST-aware.)
-        mel = "CONVERT_TZ(start_time, 'UTC', 'Australia/Melbourne')"
-        arow = db.execute(
-            text(
-                f"SELECT COUNT(DISTINCT DATE({mel})) FROM sevadar_attendance "
-                "WHERE sevadar_id = :sid AND deleted_at IS NULL AND start_time >= :since "
-                f"AND DAYOFWEEK({mel}) = 1"
-            ),
-            {"sid": sevadar.id, "since": date.today() - timedelta(days=365)},
+        # Attendance stores centre-local wall-clock time until Plan 12's UTC
+        # migration. Bind the bounded Sunday set instead of using dialect-specific
+        # date conversion functions in the query.
+        cycle_row = db.execute(
+            text("SELECT centre_id FROM rotation_cycle WHERE id = :id"),
+            {"id": proposal.rotation_cycle_id},
         ).first()
-        attendance_12m = int(arow[0]) if arow and arow[0] else 0
+        today = centre_today(db, cycle_row[0]) if cycle_row else date.today()
+        since = today - timedelta(days=365)
+        until = today + timedelta(days=1)
+        sundays = _sunday_days(since, today)
+        if sundays:
+            placeholders = ",".join(f":sun{i}" for i in range(len(sundays)))
+            sunday_params = {f"sun{i}": day for i, day in enumerate(sundays)}
+            arow = db.execute(
+                text(
+                    "SELECT COUNT(DISTINCT attendance_day) FROM sevadar_attendance "
+                    "WHERE sevadar_id = :sid AND deleted_at IS NULL "
+                    "AND start_time >= :since AND start_time < :until "
+                    f"AND attendance_day IN ({placeholders})"
+                ),
+                {
+                    "sid": sevadar.id,
+                    "since": since,
+                    "until": until,
+                    **sunday_params,
+                },
+            ).first()
+            attendance_12m = int(arow[0]) if arow and arow[0] else 0
 
     # Waitlist context (age / suburb / caller comments) for NEW-from-waitlist cards.
     age = None

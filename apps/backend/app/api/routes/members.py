@@ -25,6 +25,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.config import settings
+from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import AustralianState
 from app.models.member import (
@@ -302,7 +303,8 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
             db.execute(
                 text(
                     "UPDATE waitlist_entry SET deleted_at = NULL, position = :pos, "
-                    "status = 'WAITING', updated_by = :uid, updated_at = NOW() "
+                    "status = 'WAITING', updated_by = :uid, "
+                    "updated_at = CURRENT_TIMESTAMP "
                     "WHERE id = :id"
                 ),
                 {"pos": pos, "uid": user_id, "id": existing[0]},
@@ -313,8 +315,8 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
             "INSERT INTO waitlist_entry "
             "(id, member_id, waitlist_type_id, centre_id, position, status, "
             " original_waitlisted_at, created_by, created_at, updated_by, updated_at) "
-            "VALUES (:id, :mid, :tid, :cid, :pos, 'WAITING', CURDATE(), "
-            " :uid, NOW(), :uid, NOW())"
+            "VALUES (:id, :mid, :tid, :cid, :pos, 'WAITING', :today, "
+            " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
         ),
         {
             "id": new_uuid(),
@@ -322,6 +324,7 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
             "tid": type_id,
             "cid": centre_id,
             "pos": _next_waitlist_position(db, centre_id, type_id),
+            "today": centre_today(db, centre_id),
             "uid": user_id,
         },
     )
@@ -331,8 +334,8 @@ def _remove_waitlist_entry(db, member_id: str, user_id: str) -> None:
     """Soft-remove any active waitlist entries for this member (untick)."""
     db.execute(
         text(
-            "UPDATE waitlist_entry SET deleted_at = NOW(), updated_by = :uid, "
-            "updated_at = NOW() WHERE member_id = :mid AND deleted_at IS NULL"
+            "UPDATE waitlist_entry SET deleted_at = CURRENT_TIMESTAMP, updated_by = :uid, "
+            "updated_at = CURRENT_TIMESTAMP WHERE member_id = :mid AND deleted_at IS NULL"
         ),
         {"mid": member_id, "uid": user_id},
     )
@@ -830,7 +833,7 @@ def create_member(
                 "(id, member_id, address_type, suburb, country, is_primary, "
                 " created_by, created_at, updated_by, updated_at) "
                 "VALUES (:id, :mid, 'HOME', :suburb, 'Australia', 1, "
-                " :uid, NOW(), :uid, NOW())"
+                " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": new_uuid(),
@@ -921,7 +924,7 @@ def update_member(
         params = dict(member_cols)
         params["mid"] = member_id
         db.execute(
-            text(f"UPDATE member SET {sets}, updated_at = NOW() WHERE id = :mid"),
+            text(f"UPDATE member SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :mid"),
             params,
         )
 
@@ -936,7 +939,7 @@ def update_member(
             db.execute(
                 text(
                     "UPDATE member_address SET suburb = :suburb, "
-                    "updated_by = :uid, updated_at = NOW() WHERE id = :aid"
+                    "updated_by = :uid, updated_at = CURRENT_TIMESTAMP WHERE id = :aid"
                 ),
                 {"suburb": suburb_val, "uid": current_user.id, "aid": addr_row[0]},
             )
@@ -947,7 +950,7 @@ def update_member(
                     "(id, member_id, address_type, suburb, country, is_primary, "
                     " created_by, created_at, updated_by, updated_at) "
                     "VALUES (:id, :mid, 'HOME', :suburb, 'Australia', 1, "
-                    " :uid, NOW(), :uid, NOW())"
+                    " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
                 ),
                 {
                     "id": new_uuid(),
@@ -1033,7 +1036,8 @@ def assign_family(
             text(
                 "INSERT INTO family "
                 "(id, centre_id, suburb, created_by, created_at, updated_by, updated_at) "
-                "VALUES (:id, :cid, :suburb, :uid, NOW(), :uid, NOW())"
+                "VALUES (:id, :cid, :suburb, :uid, CURRENT_TIMESTAMP, "
+                ":uid, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": family_id,
@@ -1058,7 +1062,8 @@ def assign_family(
         text(
             "INSERT INTO family_member "
             "(id, family_id, member_id, created_by, created_at, updated_by, updated_at) "
-            "VALUES (:id, :fid, :mid, :uid, NOW(), :uid, NOW())"
+            "VALUES (:id, :fid, :mid, :uid, CURRENT_TIMESTAMP, "
+            ":uid, CURRENT_TIMESTAMP)"
         ),
         {
             "id": new_uuid(),

@@ -1,10 +1,12 @@
 # Decision 021: ID-Card Batch and Distribution Lifecycle
 
-Status: Review
+Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Product, Centre Operations, Security, QA
 Related: Decision 013
+Approval evidence: User approved on 2026-07-31, including placeholder and BADGY
+package clarifications below.
 
 ## Decision Requested
 
@@ -150,8 +152,60 @@ authorisation.
   hash reject conflicting replays; per-card conflicts are quarantined without
   losing successful handovers.
 
-Initial batch size is capped at 500 cards, with 15 cards required in acceptance
-tests. Pagination, output rows and manifest entries are bounded explicitly.
+Initial batch size is capped at 500 cards. Fifteen cards is acceptance-test size,
+not an operator limit: it proves one batch can complete a meaningful multi-card
+selection, validation, print and reconciliation flow. Pagination, output rows and
+manifest entries are bounded explicitly.
+
+## Missing-Photo Placeholder Policy
+
+- A missing headshot remains a preflight warning and excludes the item by default.
+- A Centre Admin may self-approve a placeholder for an urgent batch item through
+  the `id_cards.placeholder_photo.approve` permission. Approval is centre-scoped,
+  requires a reason and is recorded on the batch item and generated-output snapshot.
+  National Admin inherits this permission. Coordinator and Viewer must not approve
+  or select a placeholder.
+- Placeholder selection uses the recorded member gender only: `M` uses approved
+  male artwork and `F` uses approved female artwork. Missing, `O` or `U` uses
+  approved neutral artwork. The system must not infer or change gender for printing.
+- Placeholder artwork is a versioned, centrally owned template asset. It is never
+  stored as a member photo, never overwrites `member.photo_file_id` and never
+  suppresses the profile's missing-photo warning.
+- The rendered item and manifest record `PHOTO`, `PLACEHOLDER_MALE`,
+  `PLACEHOLDER_FEMALE` or `PLACEHOLDER_NEUTRAL` as photo source. Placeholder use
+  requires an explicit warning in preflight, preview and output history.
+
+## BADGY Workstation Package
+
+- Final BADGY output is one protected ZIP per batch revision. It contains only the
+  selected card image derivatives, `badgy-import.xlsx`, a checksum manifest and
+  short extraction instructions. It must not expose server media paths, storage
+  keys or unrelated profiles.
+- Each approved template defines a fixed local extraction root, initially
+  `C:\SIMS-CardPrint`. The XLSX `Image1` values use
+  `C:\SIMS-CardPrint\<batch-id>\images\<item-id>.jpg`; operators extract the ZIP
+  to that exact folder, then import the XLSX into BADGY without per-row edits.
+- Archive names are package-local and deterministic. The top-level folder uses the
+  display batch number plus output revision, for example
+  `MEL-ID-20260731-001-R01`. Image files use zero-padded print order and the
+  immutable display card code, for example `images\0001_30001.jpg`. The XLSX
+  `Image1` value is therefore
+  `C:\SIMS-CardPrint\MEL-ID-20260731-001-R01\images\0001_30001.jpg`.
+  Print order is four digits, unique within an output revision, and supports the
+  500-card batch limit. Card code characters are restricted to an approved
+  filesystem-safe allowlist. Member names, UUIDs, blob locators, server paths and
+  source filenames must not appear in export filenames.
+- The checksum manifest binds each export filename to its immutable batch item,
+  card display code, image checksum and photo source. A selected reprint creates a
+  new output revision directory; it never overwrites an earlier archive or image.
+- The system validates the configured root as an absolute local path and includes
+  it in the immutable template/output snapshot. Different workstations require a
+  separately approved template configuration; an arbitrary client-supplied path is
+  not accepted.
+- The archive replaces continuous server-media replication. It is an immutable,
+  retention-bounded generated output with an input hash, checksum, download audit
+  and cleanup/hold handling. A printer operator without SIMS receives only the
+  selected package through approved local transfer.
 
 ## Operator Workflow
 
@@ -160,7 +214,8 @@ tests. Pagination, output rows and manifest entries are bounded explicitly.
    documents, card code, QR state and template fields.
 3. Review one batch with warnings and exclusions; no per-profile navigation.
 4. Freeze snapshot and create batch/item rows atomically.
-5. Generate preview, then final BADGY XLSX or A4 PDF output with checksum. Keep
+5. Generate preview, then final BADGY workstation ZIP, containing XLSX plus
+   selected image derivatives, or A4 PDF output with checksum. Keep
    every persisted output revision downloadable from the batch while within its
    approved retention/hold policy; stream-mode output is re-streamable through its
    logical generation ID only until `stream_expires_at`. Expired bytes are cleaned
@@ -246,8 +301,13 @@ Exceptional states include `PRINT_FAILED`, `DAMAGED`, `REVOKED`, `REPLACED`,
 
 ## Acceptance Evidence
 
-- Fifteen cards can be selected, validated, printed and reconciled from one batch.
+- Fifteen cards can be selected, validated, printed and reconciled from one batch;
+  batches accept up to 500 cards.
 - Missing photo/template/card data produces item-level warnings before printing.
+- Placeholder use remains excluded by default; a Centre Admin can self-approve an
+  auditable male, female or neutral placeholder without changing profile media.
+- A BADGY ZIP extracts to its configured local root and imports without server
+  media access, shared-folder synchronisation or per-row path edits.
 - Generating or downloading output does not hide rows or mutate card print state.
 - A failed print can be retried for selected items without deleting records or
   reversing ten separate per-card flags.

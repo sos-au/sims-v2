@@ -1004,7 +1004,8 @@ def update_sevadar(
                     "INSERT INTO member_address "
                     "(id, member_id, address_type, suburb, country, is_primary, "
                     " created_at, updated_at) "
-                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "mid": sd.member_id, "s": data["suburb"]},
             )
@@ -1048,7 +1049,8 @@ def update_sevadar(
             db.execute(
                 text(
                     "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
-                    "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
+                    "created_at, updated_at) VALUES (:id, :sid, :wd, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "sid": sd.id, "wd": wd},
             )
@@ -1059,7 +1061,8 @@ def update_sevadar(
             db.execute(
                 text(
                     "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
-                    "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
+                    "created_at, updated_at) VALUES (:id, :sid, :skid, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "sid": sd.id, "skid": skid},
             )
@@ -1070,7 +1073,8 @@ def update_sevadar(
             db.execute(
                 text(
                     "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
-                    "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
+                    "created_at, updated_at) VALUES (:id, :sid, :lid, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "sid": sd.id, "lid": lid},
             )
@@ -1082,7 +1086,8 @@ def update_sevadar(
                 text(
                     "INSERT INTO sevadar_certificate (id, sevadar_id, "
                     "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
-                    "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
+                    "VALUES (:id, :sid, :ctid, :idn, :exp, CURRENT_TIMESTAMP, "
+                    "CURRENT_TIMESTAMP)"
                 ),
                 {
                     "id": new_uuid(),
@@ -1100,7 +1105,8 @@ def update_sevadar(
                 text(
                     "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
                     "relationship, is_primary, notes, created_at, updated_at) "
-                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
+                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {
                     "id": new_uuid(),
@@ -1258,7 +1264,10 @@ def register_sevadar(
             sets = ", ".join(f"{c}=:{c}" for c in member_cols)
             params = dict(member_cols)
             params["mid"] = member_id
-            db.execute(text(f"UPDATE member SET {sets}, updated_at=NOW() WHERE id=:mid"), params)
+            db.execute(
+                text(f"UPDATE member SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:mid"),
+                params,
+            )
         if body.suburb is not None:
             addr = db.execute(
                 text("SELECT id FROM member_address WHERE member_id=:mid AND is_primary=1 LIMIT 1"),
@@ -1274,7 +1283,8 @@ def register_sevadar(
                     text(
                         "INSERT INTO member_address (id, member_id, address_type, suburb, "
                         "country, is_primary, created_at, updated_at) "
-                        "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                        "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, "
+                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                     ),
                     {"id": new_uuid(), "mid": member_id, "s": body.suburb},
                 )
@@ -1320,7 +1330,8 @@ def register_sevadar(
                     "INSERT INTO member_address "
                     "(id, member_id, address_type, suburb, country, is_primary, "
                     " created_at, updated_at) "
-                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, NOW(), NOW())"
+                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "mid": member_id, "s": body.suburb},
             )
@@ -1361,7 +1372,8 @@ def register_sevadar(
             db.execute(
                 text(
                     "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
-                    "created_at, updated_at) VALUES (:id, :sid, :wd, NOW(), NOW())"
+                    "created_at, updated_at) VALUES (:id, :sid, :wd, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "sid": sd.id, "wd": wd},
             )
@@ -1371,7 +1383,8 @@ def register_sevadar(
             db.execute(
                 text(
                     "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
-                    "created_at, updated_at) VALUES (:id, :sid, :skid, NOW(), NOW())"
+                    "created_at, updated_at) VALUES (:id, :sid, :skid, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "sid": sd.id, "skid": skid},
             )
@@ -1381,7 +1394,8 @@ def register_sevadar(
             db.execute(
                 text(
                     "INSERT INTO sevadar_language (id, sevadar_id, language_id, "
-                    "created_at, updated_at) VALUES (:id, :sid, :lid, NOW(), NOW())"
+                    "created_at, updated_at) VALUES (:id, :sid, :lid, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {"id": new_uuid(), "sid": sd.id, "lid": lid},
             )
@@ -1392,7 +1406,8 @@ def register_sevadar(
                 text(
                     "INSERT INTO sevadar_certificate (id, sevadar_id, "
                     "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
-                    "VALUES (:id, :sid, :ctid, :idn, :exp, NOW(), NOW())"
+                    "VALUES (:id, :sid, :ctid, :idn, :exp, CURRENT_TIMESTAMP, "
+                    "CURRENT_TIMESTAMP)"
                 ),
                 {
                     "id": new_uuid(),
@@ -1409,7 +1424,8 @@ def register_sevadar(
                 text(
                     "INSERT INTO emergency_contact (id, sevadar_id, name, phone, "
                     "relationship, is_primary, notes, created_at, updated_at) "
-                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, NOW(), NOW())"
+                    "VALUES (:id, :sid, :name, :phone, :rel, :pri, :notes, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {
                     "id": new_uuid(),
