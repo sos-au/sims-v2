@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from alembic import command
@@ -12,6 +13,7 @@ from alembic.config import Config
 from sqlalchemy import event, text
 from sqlmodel import Session, create_engine
 
+from app.api.routes.attendance import _centre_local_time
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
@@ -62,6 +64,12 @@ def test_sunday_day_generation_is_bounded() -> None:
         datetime(2026, 1, 18).date(),
         datetime(2026, 1, 25).date(),
     ]
+
+
+def test_aware_attendance_time_is_converted_to_centre_local() -> None:
+    value = datetime(2026, 1, 1, 13, 30, tzinfo=UTC)
+
+    assert _centre_local_time(value, ZoneInfo("Australia/Melbourne")) == datetime(2026, 1, 2, 0, 30)
 
 
 def test_attendance_day_upgrade_preserves_existing_rows(tmp_path: Path) -> None:

@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -67,6 +68,14 @@ def _record(row) -> AttendanceRecord:
         duration_minutes=int(row.dur) if row.dur is not None else None,
         source=row.source,
     )
+
+
+def _centre_local_time(value: datetime | None, tz: ZoneInfo) -> datetime:
+    if value is None:
+        return datetime.now(tz).replace(tzinfo=None)
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(tz).replace(tzinfo=None)
 
 
 def _day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -168,7 +177,7 @@ def record_attendance(
 
     # Record the wall-clock time at the sevadar's centre (naive, centre-local),
     # not UTC — attendance times are shown as-is and must match the local clock.
-    start_time = body.start_time or datetime.now(centre_timezone(db, centre)).replace(tzinfo=None)
+    start_time = _centre_local_time(body.start_time, centre_timezone(db, centre))
     day_start, day_end = _day_bounds(start_time.date())
 
     # Block a new check-in only while a session is still OPEN — you must check

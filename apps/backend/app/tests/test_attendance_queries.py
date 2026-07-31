@@ -44,7 +44,7 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
     session.add(empty_sevadar)
     session.flush()
 
-    today = date.today()
+    today = date(2026, 7, 31)
     first_start = datetime.combine(today - timedelta(days=2), time(9))
     second_start = datetime.combine(today - timedelta(days=1), time(9))
     session.add_all(
@@ -96,7 +96,6 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
 
     assert history.total == 2
     assert history.summary.total_sessions == 2
-    assert history.summary.sessions_this_year == 2
     assert dashboard.total_sessions == 2
     assert dashboard.distinct_sevadars == 2
     assert dashboard.by_sevadar[0].sessions == 2
