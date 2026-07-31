@@ -25,6 +25,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.config import settings
+from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import AustralianState
 from app.models.member import (
@@ -323,7 +324,7 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
             "tid": type_id,
             "cid": centre_id,
             "pos": _next_waitlist_position(db, centre_id, type_id),
-            "today": date.today(),
+            "today": centre_today(db, centre_id),
             "uid": user_id,
         },
     )

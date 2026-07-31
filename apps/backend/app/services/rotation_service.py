@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
+from app.core.time import centre_today
 from app.models.member import Member, MemberStatus
 from app.models.rotation import (
     ProposalAction,
@@ -329,9 +330,14 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
         # Attendance stores centre-local wall-clock time until Plan 12's UTC
         # migration. Bind the bounded Sunday set instead of using dialect-specific
         # date conversion functions in the query.
-        since = date.today() - timedelta(days=365)
-        until = date.today() + timedelta(days=1)
-        sundays = _sunday_days(since, date.today())
+        cycle_row = db.execute(
+            text("SELECT centre_id FROM rotation_cycle WHERE id = :id"),
+            {"id": proposal.rotation_cycle_id},
+        ).first()
+        today = centre_today(db, cycle_row[0]) if cycle_row else date.today()
+        since = today - timedelta(days=365)
+        until = today + timedelta(days=1)
+        sundays = _sunday_days(since, today)
         if sundays:
             placeholders = ",".join(f":sun{i}" for i in range(len(sundays)))
             sunday_params = {f"sun{i}": day for i, day in enumerate(sundays)}

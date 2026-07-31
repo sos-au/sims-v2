@@ -28,8 +28,14 @@ def upgrade() -> None:
         "sevadar_attendance",
         ["sevadar_id", "attendance_day"],
     )
+    op.create_index(
+        "ix_sevadar_attendance_day_sevadar",
+        "sevadar_attendance",
+        ["attendance_day", "sevadar_id"],
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_sevadar_attendance_day_sevadar", table_name="sevadar_attendance")
     op.drop_index("ix_sevadar_attendance_sevadar_day", table_name="sevadar_attendance")
     op.drop_column("sevadar_attendance", "attendance_day")

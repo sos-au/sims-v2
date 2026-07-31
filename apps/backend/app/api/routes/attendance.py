@@ -13,7 +13,6 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -28,6 +27,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
+from app.core.time import centre_timezone
 from app.models.attendance import (
     AreaCount,
     AttendanceCreate,
@@ -54,26 +54,6 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
         {"sid": sevadar_id},
     ).first()
     return row[0] if row else None
-
-
-# AU state -> IANA timezone. Attendance is stored as naive *centre-local* time
-# (matching the legacy data), so a check-in reads the wall clock at the centre.
-_STATE_TZ = {
-    "VIC": "Australia/Melbourne",
-    "NSW": "Australia/Sydney",
-    "ACT": "Australia/Sydney",
-    "QLD": "Australia/Brisbane",
-    "SA": "Australia/Adelaide",
-    "WA": "Australia/Perth",
-    "TAS": "Australia/Hobart",
-    "NT": "Australia/Darwin",
-}
-
-
-def _centre_tz(db, centre_id: str) -> ZoneInfo:
-    row = db.execute(text("SELECT state FROM centre WHERE id = :id"), {"id": centre_id}).first()
-    state = ((row[0] if row else "") or "").strip().upper()
-    return ZoneInfo(_STATE_TZ.get(state, "Australia/Melbourne"))
 
 
 def _record(row) -> AttendanceRecord:
@@ -114,7 +94,7 @@ def list_attendance(
     assert_centre_access(access, centre)
 
     summary_duration = duration_minutes_expr("start_time", "end_time", db)
-    today = datetime.now(_centre_tz(db, centre)).date()
+    today = datetime.now(centre_timezone(db, centre)).date()
     year_start = date(today.year, 1, 1)
     next_year = date(today.year + 1, 1, 1)
 
@@ -188,7 +168,7 @@ def record_attendance(
 
     # Record the wall-clock time at the sevadar's centre (naive, centre-local),
     # not UTC — attendance times are shown as-is and must match the local clock.
-    start_time = body.start_time or datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+    start_time = body.start_time or datetime.now(centre_timezone(db, centre)).replace(tzinfo=None)
     day_start, day_end = _day_bounds(start_time.date())
 
     # Block a new check-in only while a session is still OPEN — you must check
@@ -249,7 +229,7 @@ def attendance_today(
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
-    today = datetime.now(_centre_tz(db, centre)).date()
+    today = datetime.now(centre_timezone(db, centre)).date()
     day_start, day_end = _day_bounds(today)
     row = db.execute(
         text(
@@ -281,7 +261,7 @@ def checkout_attendance(
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
-    now = datetime.now(_centre_tz(db, centre)).replace(tzinfo=None)
+    now = datetime.now(centre_timezone(db, centre)).replace(tzinfo=None)
     day_start, day_end = _day_bounds(now.date())
     row = db.execute(
         text(
@@ -345,10 +325,10 @@ def _attendance_where(
         for i, cid in enumerate(scoped):
             params[f"c{i}"] = cid
     if date_from is not None:
-        where.append("att.start_time >= :dfrom")
+        where.append("att.attendance_day >= :dfrom")
         params["dfrom"] = date_from
     if date_to is not None:
-        where.append("att.start_time < :dto")
+        where.append("att.attendance_day < :dto")
         params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
     if seva_area_id:
         where.append("att.seva_area_id = :area")
@@ -409,13 +389,16 @@ def attendance_dashboard(
         f"WHERE {w}"
     )
 
-    tot = db.execute(
+    total_days = db.execute(
         text(
-            "SELECT COUNT(*) n, COUNT(DISTINCT day_rows.sevadar_id) d "
+            "SELECT COUNT(*) n "
             "FROM (SELECT DISTINCT att.sevadar_id, att.attendance_day "
             f"{base} AND att.attendance_day IS NOT NULL) AS day_rows"
         ),
         params,
+    ).first()
+    distinct_sevadars = db.execute(
+        text(f"SELECT COUNT(DISTINCT att.sevadar_id) d {base}"), params
     ).first()
     months = db.execute(
         text(
@@ -478,8 +461,8 @@ def attendance_dashboard(
     ]
 
     return AttendanceDashboard(
-        total_sessions=int(tot.n or 0),
-        distinct_sevadars=int(tot.d or 0),
+        total_sessions=int(total_days.n or 0),
+        distinct_sevadars=int(distinct_sevadars.d or 0),
         period_from=date_from,
         period_to=date_to,
         by_month=[MonthCount(month=r.mo, sessions=int(r.n)) for r in months],

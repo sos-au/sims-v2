@@ -26,7 +26,10 @@ class AttendanceSource(str, Enum):
 
 class SevadarAttendance(AuditBase, table=True):
     __tablename__ = "sevadar_attendance"
-    __table_args__ = (Index("ix_sevadar_attendance_sevadar_day", "sevadar_id", "attendance_day"),)
+    __table_args__ = (
+        Index("ix_sevadar_attendance_sevadar_day", "sevadar_id", "attendance_day"),
+        Index("ix_sevadar_attendance_day_sevadar", "attendance_day", "sevadar_id"),
+    )
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     # Optional context only — which seva area this attendance was for. Nullable;

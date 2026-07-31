@@ -48,7 +48,9 @@ def test_attendance_day_is_generated_and_indexed(migrated_session: Session) -> N
     index_rows = migrated_session.execute(text("PRAGMA index_list('sevadar_attendance')")).all()
 
     assert str(day[0]) == "2026-01-02"
-    assert any(row[1] == "ix_sevadar_attendance_sevadar_day" for row in index_rows)
+    index_names = {row[1] for row in index_rows}
+    assert "ix_sevadar_attendance_sevadar_day" in index_names
+    assert "ix_sevadar_attendance_day_sevadar" in index_names
 
 
 def test_sunday_day_generation_is_bounded() -> None:

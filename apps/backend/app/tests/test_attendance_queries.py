@@ -14,7 +14,7 @@ from app.models.member import Member
 from app.models.sevadar import Sevadar
 from app.services.auth import EffectiveAccess
 
-pytestmark = [pytest.mark.unit, pytest.mark.regression]
+pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
 
 def _attendance_access(centre_id: str) -> EffectiveAccess:
@@ -26,7 +26,8 @@ def _attendance_access(centre_id: str) -> EffectiveAccess:
     )
 
 
-def test_attendance_aggregates_run_on_sqlite(session: Session) -> None:
+def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
+    session = migrated_session
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.flush()
@@ -35,6 +36,12 @@ def test_attendance_aggregates_run_on_sqlite(session: Session) -> None:
     session.flush()
     sevadar = Sevadar(member_id=member.id)
     session.add(sevadar)
+    session.flush()
+    empty_member = Member(centre_id=centre.id, first_name="No Start")
+    session.add(empty_member)
+    session.flush()
+    empty_sevadar = Sevadar(member_id=empty_member.id)
+    session.add(empty_sevadar)
     session.flush()
 
     today = date.today()
@@ -60,6 +67,7 @@ def test_attendance_aggregates_run_on_sqlite(session: Session) -> None:
                 end_time=second_start + timedelta(hours=2),
                 source=AttendanceSource.MANUAL,
             ),
+            SevadarAttendance(sevadar_id=empty_sevadar.id, source=AttendanceSource.MANUAL),
         ]
     )
     session.commit()
@@ -78,8 +86,8 @@ def test_attendance_aggregates_run_on_sqlite(session: Session) -> None:
         current_user=None,
         access=access,
         centre_id=centre.id,
-        date_from=today - timedelta(days=3),
-        date_to=today,
+        date_from=None,
+        date_to=None,
         seva_area_id=None,
         sevadar_id=None,
         category=None,
@@ -90,4 +98,5 @@ def test_attendance_aggregates_run_on_sqlite(session: Session) -> None:
     assert history.summary.total_sessions == 2
     assert history.summary.sessions_this_year == 2
     assert dashboard.total_sessions == 2
+    assert dashboard.distinct_sevadars == 2
     assert dashboard.by_sevadar[0].sessions == 2
