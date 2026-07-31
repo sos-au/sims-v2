@@ -12,9 +12,16 @@ export interface AuditLogEntry {
   entity_type: string;
   entity_id: string;
   action: string;
+  event_class: string;
+  source: string;
+  schema_version: number;
   field: string | null;
   old_value: string | null;
   new_value: string | null;
+  correlation_id: string | null;
+  reason: string | null;
+  subject_version: number | null;
+  redaction_policy: string;
   centre_id: string | null;
   actor_name: string | null;
   created_at: string;

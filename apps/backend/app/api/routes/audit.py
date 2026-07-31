@@ -18,6 +18,7 @@ from app.api.deps import (
 )
 from app.core.sql import full_name_expr
 from app.models.audit_log import AuditLogListResponse, AuditLogRead
+from app.services.audit_contract import redact_reason, redact_value
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 
@@ -28,9 +29,16 @@ def _record(row) -> AuditLogRead:
         entity_type=row.entity_type,
         entity_id=row.entity_id,
         action=row.action,
+        event_class=row.event_class,
+        source=row.source,
+        schema_version=row.schema_version,
         field=row.field,
-        old_value=row.old_value,
-        new_value=row.new_value,
+        old_value=redact_value(row.field, row.old_value),
+        new_value=redact_value(row.field, row.new_value),
+        correlation_id=row.correlation_id,
+        reason=redact_reason(row.reason),
+        subject_version=row.subject_version,
+        redaction_policy=row.redaction_policy,
         centre_id=row.centre_id,
         actor_name=(row.actor_name or None),
         created_at=row.created_at,
@@ -74,8 +82,9 @@ def list_audit_log(
         params["eid"] = entity_id
     w = " AND ".join(where)
     select_sql = (
-        "SELECT a.id, a.entity_type, a.entity_id, a.action, a.field, a.old_value, "
-        "a.new_value, a.centre_id, a.created_at, "
+        "SELECT a.id, a.entity_type, a.entity_id, a.action, a.event_class, a.source, "
+        "a.schema_version, a.field, a.old_value, a.new_value, a.correlation_id, a.reason, "
+        "a.subject_version, a.redaction_policy, a.centre_id, a.created_at, "
         f"{full_name_expr('u.first_name', 'u.last_name', db)} AS actor_name "
         "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
     )
