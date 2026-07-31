@@ -79,6 +79,6 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0034_identifier_aliases"
+            == "0035_attendance_day_index"
         )
     engine.dispose()

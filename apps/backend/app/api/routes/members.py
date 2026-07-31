@@ -313,8 +313,8 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
             "INSERT INTO waitlist_entry "
             "(id, member_id, waitlist_type_id, centre_id, position, status, "
             " original_waitlisted_at, created_by, created_at, updated_by, updated_at) "
-            "VALUES (:id, :mid, :tid, :cid, :pos, 'WAITING', CURDATE(), "
-            " :uid, NOW(), :uid, NOW())"
+            "VALUES (:id, :mid, :tid, :cid, :pos, 'WAITING', :today, "
+            " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
         ),
         {
             "id": new_uuid(),
@@ -322,6 +322,7 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
             "tid": type_id,
             "cid": centre_id,
             "pos": _next_waitlist_position(db, centre_id, type_id),
+            "today": date.today(),
             "uid": user_id,
         },
     )

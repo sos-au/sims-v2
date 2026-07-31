@@ -119,22 +119,26 @@ def list_attendance(
     assert_centre_access(access, centre)
 
     summary_duration = duration_minutes_expr("start_time", "end_time", db)
+    today = datetime.now(_centre_tz(db, centre)).date()
+    year_start = date(today.year, 1, 1)
+    next_year = date(today.year + 1, 1, 1)
 
     srow = db.execute(
         text(
             f"""
-            SELECT COUNT(DISTINCT DATE(start_time)) AS n,
+            SELECT COUNT(DISTINCT attendance_day) AS n,
                    COALESCE(SUM({summary_duration}), 0) AS mins,
                    MAX(start_time) AS last_at,
                    MIN(start_time) AS first_at,
                    COUNT(DISTINCT CASE
-                       WHEN YEAR(start_time) = YEAR(CURDATE()) THEN DATE(start_time)
+                       WHEN start_time >= :year_start AND start_time < :next_year
+                       THEN attendance_day
                    END) AS this_year
             FROM sevadar_attendance
             WHERE sevadar_id = :sid AND deleted_at IS NULL
             """
         ),
-        {"sid": sevadar_id},
+        {"sid": sevadar_id, "year_start": year_start, "next_year": next_year},
     ).first()
     total = int(srow.n or 0)
     summary = AttendanceSummary(
@@ -399,7 +403,7 @@ def attendance_dashboard(
         return AttendanceDashboard(period_from=date_from, period_to=date_to)
     where, params = filters
     w = " AND ".join(where)
-    sevadar_day = distinct_sevadar_day_expr("att.sevadar_id", "att.start_time", db)
+    sevadar_day = distinct_sevadar_day_expr("att.sevadar_id", "att.attendance_day", db)
     month_bucket = month_bucket_expr("att.start_time", db)
     sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
     base = (
@@ -434,7 +438,7 @@ def attendance_dashboard(
         text(
             "SELECT att.sevadar_id sid, "
             f"{sevadar_name} nm, "
-            f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+            f"COUNT(DISTINCT att.attendance_day) n {base} "
             "GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
         ),
         {**params, "top": top},
@@ -450,7 +454,7 @@ def attendance_dashboard(
             text(
                 "SELECT att.sevadar_id sid, "
                 f"{month_bucket} mo, "
-                f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                f"COUNT(DISTINCT att.attendance_day) n {base} "
                 f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
                 "GROUP BY att.sevadar_id, mo"
             ),
@@ -530,7 +534,7 @@ def export_attendance_csv(
             text(
                 "SELECT att.sevadar_id sid, "
                 f"{sevadar_name} nm, "
-                f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                f"COUNT(DISTINCT att.attendance_day) n {base} "
                 "GROUP BY att.sevadar_id, nm ORDER BY nm"
             ),
             params,
@@ -546,7 +550,7 @@ def export_attendance_csv(
                 text(
                     "SELECT att.sevadar_id sid, "
                     f"{month_bucket} mo, "
-                    f"COUNT(DISTINCT DATE(att.start_time)) n {base} "
+                    f"COUNT(DISTINCT att.attendance_day) n {base} "
                     f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
                     "GROUP BY att.sevadar_id, mo"
                 ),
