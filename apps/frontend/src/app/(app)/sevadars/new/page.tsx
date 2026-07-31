@@ -213,8 +213,6 @@ function initialRegisterForm(prefill: MemberDetail | null): SevadarRegister {
     alt_phone: prefill?.alt_phone ?? "",
     email: prefill?.email ?? "",
     suburb: prefill?.suburb ?? "",
-    contact_preference: prefill?.contact_preference ?? "UNSPECIFIED",
-    comments: prefill?.comments ?? "",
     birth_year: prefill?.birth_year ?? null,
     year_initiated: null,
     is_initiated: false,
@@ -452,26 +450,6 @@ function AddSevadarForm({
               onChange={(v) => set("suburb", v)}
               state={centre?.state}
               style={inputStyle}
-            />
-          </Field>
-          <Field label="Contact preference">
-            <select
-              style={inputStyle}
-              value={form.contact_preference ?? "UNSPECIFIED"}
-              onChange={(e) => set("contact_preference", e.target.value)}
-            >
-              <option value="UNSPECIFIED">Not specified</option>
-              <option value="YES">Yes</option>
-              <option value="NO">No</option>
-            </select>
-          </Field>
-        </div>
-        <div style={{ marginTop: 16 }}>
-          <Field label="Comments">
-            <textarea
-              style={{ ...inputStyle, minHeight: 78, resize: "vertical" }}
-              value={form.comments ?? ""}
-              onChange={(e) => set("comments", e.target.value)}
             />
           </Field>
         </div>
