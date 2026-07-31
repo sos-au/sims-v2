@@ -21,6 +21,8 @@ Support mobile capture/upload. Make consistent profile headshots. No face recogn
 - V1 canonical master: 800x1000 pixels, RGB JPEG, quality 85, fixed centre crop
   after EXIF orientation. Named derivative sizes are 800x1000 card print,
   400x500 profile and 160x200 thumbnail; all are versioned contract values.
+- The current upload endpoint uses centre crop until the approved normalised
+  operator-crop request contract and UI are delivered in Plan 8 Package 1.
 - No identify, no match, no face embeddings kept.
 - Keep original only if approved policy demand it. Else store normalised headshot + audit replacement.
 - Photos use document/storage access policy + centre scoping.

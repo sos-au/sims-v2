@@ -30,6 +30,7 @@ from app.storage import get_storage
 # convert("RGB") takes the primary frame, so it normalizes to a plain JPEG.
 _ALLOWED_IMAGE = {"JPEG", "PNG", "WEBP", "MPO"}
 _HEADSHOT_SIZE = (800, 1000)  # v1 canonical 4:5 master, fixed for card/profile use
+_MIN_HEADSHOT_SIZE = (400, 500)
 _JPEG_QUALITY = 85
 _MAX_PIXELS = 40_000_000  # ~40 Mpx hard cap (decompression-bomb guard, checked pre-decode)
 
@@ -63,6 +64,7 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         width, height = probe.size
         n_frames = getattr(probe, "n_frames", 1)
         probe.verify()
+        orientation = probe.getexif().get(274, 1)
     except Exception:
         raise HTTPException(status_code=400, detail="Not a valid image file.")
     if fmt not in _ALLOWED_IMAGE:
@@ -72,6 +74,14 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         )
     if width * height > _MAX_PIXELS:
         raise HTTPException(status_code=400, detail="Image dimensions are too large.")
+    oriented_width, oriented_height = (
+        (height, width) if orientation in {5, 6, 7, 8} else (width, height)
+    )
+    if oriented_width < _MIN_HEADSHOT_SIZE[0] or oriented_height < _MIN_HEADSHOT_SIZE[1]:
+        raise HTTPException(
+            status_code=400,
+            detail="Image is too small for a headshot; minimum dimensions are 400x500 pixels.",
+        )
     # Reject animated (GIF/APNG/animated-WEBP). MPO is multi-frame by design (stereo
     # JPEG) — we intentionally keep its primary frame, so it's exempt.
     if fmt != "MPO" and n_frames and n_frames > 1:

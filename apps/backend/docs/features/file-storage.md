@@ -47,10 +47,18 @@ AZURE_STORAGE_CONTAINER=sims-files
 ## Ingest pipeline (images)
 
 Validate-by-decoding (never trust the client `Content-Type`), then **re-encode**:
-EXIF-stripped (incl. GPS), auto-oriented, flattened to RGB, downscaled to ≤1024px,
-JPEG q85. This validates the file, neutralises polyglot/malicious payloads, and
-compresses in one pass. Allowlist: JPEG/PNG/WEBP/MPO. Write order is
-**blob → row**, with a compensating blob delete if the row write fails.
+EXIF-stripped (incl. GPS), auto-oriented, centre-cropped to the fixed 800x1000
+4:5 v1 headshot master, flattened to RGB and JPEG q85. Inputs must be at least
+400x500 after EXIF orientation. This validates the file, neutralises
+polyglot/malicious payloads, and compresses in one pass. Allowlist:
+JPEG/PNG/WEBP/MPO. Write order is **blob → row**, with a compensating blob delete
+if the row write fails.
+
+The current upload API has no operator crop rectangle; centre crop is the
+deterministic fallback only. Existing stored files are not silently rewritten and
+may have legacy dimensions. A bounded backfill/version gate is required before
+those rows qualify as canonical card-print input. Named card/profile/thumbnail
+derivatives remain Plan 8 Package 1 work.
 
 ## Serving — capability URLs
 

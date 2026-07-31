@@ -5,22 +5,34 @@ from __future__ import annotations
 import io
 
 import pytest
-from PIL import Image
+from fastapi import HTTPException
+from PIL import Image, ImageDraw
 
 from app.services.files import _validate_and_normalize_image
 
 pytestmark = [pytest.mark.unit, pytest.mark.regression]
 
 
-def _jpeg_bytes(size: tuple[int, int]) -> bytes:
+def _jpeg_bytes(size: tuple[int, int], orientation: int | None = None) -> bytes:
     image = Image.new("RGB", size, (120, 80, 40))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, size[0] // 2, size[1]), fill=(220, 40, 40))
+    draw.rectangle((size[0] // 2, 0, size[0], size[1]), fill=(40, 80, 220))
     output = io.BytesIO()
-    image.save(output, format="JPEG")
+    save_options: dict = {"format": "JPEG"}
+    if orientation is not None:
+        exif = image.getexif()
+        exif[274] = orientation
+        save_options["exif"] = exif.tobytes()
+    image.save(output, **save_options)
     return output.getvalue()
 
 
 def test_headshot_output_has_fixed_v1_dimensions_and_format() -> None:
-    data, content_type, extension = _validate_and_normalize_image(_jpeg_bytes((1600, 800)))
+    plain_data, _, _ = _validate_and_normalize_image(_jpeg_bytes((1600, 800)))
+    data, content_type, extension = _validate_and_normalize_image(
+        _jpeg_bytes((1600, 800), orientation=6)
+    )
 
     output = Image.open(io.BytesIO(data))
 
@@ -28,5 +40,30 @@ def test_headshot_output_has_fixed_v1_dimensions_and_format() -> None:
     assert output.format == "JPEG"
     assert output.mode == "RGB"
     assert output.getexif() == {}
+    assert data != plain_data
+    top_right = output.getpixel((790, 10))
+    bottom_right = output.getpixel((790, 990))
+    assert isinstance(top_right, tuple) and len(top_right) >= 3
+    assert isinstance(bottom_right, tuple) and len(bottom_right) >= 3
+    assert top_right[0] > top_right[2]
+    assert bottom_right[2] > bottom_right[0]
     assert content_type == "image/jpeg"
     assert extension == "jpg"
+
+
+def test_headshot_rejects_small_source() -> None:
+    with pytest.raises(HTTPException, match="minimum dimensions are 400x500"):
+        _validate_and_normalize_image(_jpeg_bytes((399, 500)))
+
+    rotated_data, _, _ = _validate_and_normalize_image(_jpeg_bytes((500, 400), orientation=6))
+    assert Image.open(io.BytesIO(rotated_data)).size == (800, 1000)
+
+
+def test_headshot_rejects_malformed_exif(monkeypatch: pytest.MonkeyPatch) -> None:
+    def raise_malformed_exif(_image: Image.Image):
+        raise ValueError("malformed EXIF")
+
+    monkeypatch.setattr(Image.Image, "getexif", raise_malformed_exif)
+
+    with pytest.raises(HTTPException, match="Not a valid image file"):
+        _validate_and_normalize_image(_jpeg_bytes((800, 1000)))
