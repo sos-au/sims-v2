@@ -25,10 +25,3 @@ def month_bucket_expr(date_col: str, db: Session) -> str:
     if is_sqlite(db):
         return f"strftime('%Y-%m', {date_col})"
     return f"CONCAT(YEAR({date_col}), '-', LPAD(MONTH({date_col}), 2, '0'))"
-
-
-def distinct_sevadar_day_expr(sevadar_col: str, day_col: str, db: Session) -> str:
-    """Build a stable distinct key from sevadar id and indexed day column."""
-    if is_sqlite(db):
-        return f"{sevadar_col} || '|' || {day_col}"
-    return f"CONCAT({sevadar_col}, '|', {day_col})"

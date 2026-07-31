@@ -50,6 +50,12 @@ def test_attendance_aggregates_run_on_sqlite(session: Session) -> None:
             ),
             SevadarAttendance(
                 sevadar_id=sevadar.id,
+                start_time=first_start + timedelta(hours=3),
+                end_time=first_start + timedelta(hours=4),
+                source=AttendanceSource.MANUAL,
+            ),
+            SevadarAttendance(
+                sevadar_id=sevadar.id,
                 start_time=second_start,
                 end_time=second_start + timedelta(hours=2),
                 source=AttendanceSource.MANUAL,

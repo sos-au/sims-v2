@@ -27,12 +27,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
-from app.core.sql import (
-    distinct_sevadar_day_expr,
-    duration_minutes_expr,
-    full_name_expr,
-    month_bucket_expr,
-)
+from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
 from app.models.attendance import (
     AreaCount,
     AttendanceCreate,
@@ -300,7 +295,8 @@ def checkout_attendance(
         raise HTTPException(status_code=409, detail="No open check-in for today")
     db.execute(
         text(
-            "UPDATE sevadar_attendance SET end_time = :now, updated_at = NOW(), updated_by = :uid "
+            "UPDATE sevadar_attendance SET end_time = :now, updated_at = CURRENT_TIMESTAMP, "
+            "updated_by = :uid "
             "WHERE id = :id"
         ),
         {"now": now, "uid": current_user.id, "id": row.id},
@@ -403,7 +399,6 @@ def attendance_dashboard(
         return AttendanceDashboard(period_from=date_from, period_to=date_to)
     where, params = filters
     w = " AND ".join(where)
-    sevadar_day = distinct_sevadar_day_expr("att.sevadar_id", "att.attendance_day", db)
     month_bucket = month_bucket_expr("att.start_time", db)
     sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
     base = (
@@ -415,31 +410,40 @@ def attendance_dashboard(
     )
 
     tot = db.execute(
-        text(f"SELECT COUNT(DISTINCT {sevadar_day}) n, COUNT(DISTINCT att.sevadar_id) d {base}"),
+        text(
+            "SELECT COUNT(*) n, COUNT(DISTINCT day_rows.sevadar_id) d "
+            "FROM (SELECT DISTINCT att.sevadar_id, att.attendance_day "
+            f"{base} AND att.attendance_day IS NOT NULL) AS day_rows"
+        ),
         params,
     ).first()
     months = db.execute(
         text(
-            f"SELECT {month_bucket} mo, "
-            f"COUNT(DISTINCT {sevadar_day}) n {base} "
-            "AND att.start_time IS NOT NULL GROUP BY mo ORDER BY mo"
+            "SELECT day_rows.mo, COUNT(*) n "
+            "FROM (SELECT DISTINCT att.sevadar_id, att.attendance_day, "
+            f"{month_bucket} mo {base} "
+            "AND att.attendance_day IS NOT NULL AND att.start_time IS NOT NULL) AS day_rows "
+            "GROUP BY day_rows.mo ORDER BY day_rows.mo"
         ),
         params,
     ).all()
     areas = db.execute(
         text(
-            "SELECT att.seva_area_id aid, COALESCE(a.name, 'General') nm, "
-            f"COUNT(DISTINCT {sevadar_day}) n {base} "
-            "GROUP BY att.seva_area_id, nm ORDER BY n DESC"
+            "SELECT day_rows.aid, day_rows.nm, COUNT(*) n "
+            "FROM (SELECT DISTINCT att.sevadar_id, att.attendance_day, "
+            "att.seva_area_id aid, COALESCE(a.name, 'General') nm "
+            f"{base} AND att.attendance_day IS NOT NULL) AS day_rows "
+            "GROUP BY day_rows.aid, day_rows.nm ORDER BY n DESC"
         ),
         params,
     ).all()
     sevadars = db.execute(
         text(
-            "SELECT att.sevadar_id sid, "
-            f"{sevadar_name} nm, "
-            f"COUNT(DISTINCT att.attendance_day) n {base} "
-            "GROUP BY att.sevadar_id, nm ORDER BY n DESC LIMIT :top"
+            "SELECT day_rows.sid, day_rows.nm, COUNT(*) n "
+            "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+            f"{sevadar_name} nm {base} "
+            "AND att.attendance_day IS NOT NULL) AS day_rows "
+            "GROUP BY day_rows.sid, day_rows.nm ORDER BY n DESC LIMIT :top"
         ),
         {**params, "top": top},
     ).all()
@@ -452,11 +456,12 @@ def attendance_dashboard(
         sp = {f"s{i}": sid for i, sid in enumerate(top_ids)}
         for r in db.execute(
             text(
-                "SELECT att.sevadar_id sid, "
-                f"{month_bucket} mo, "
-                f"COUNT(DISTINCT att.attendance_day) n {base} "
-                f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
-                "GROUP BY att.sevadar_id, mo"
+                "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
+                "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+                f"{month_bucket} mo {base} "
+                f"AND att.attendance_day IS NOT NULL AND att.start_time IS NOT NULL "
+                f"AND att.sevadar_id IN ({ph})) AS day_rows "
+                "GROUP BY day_rows.sid, day_rows.mo"
             ),
             {**params, **sp},
         ).all():
@@ -532,10 +537,11 @@ def export_attendance_csv(
         )
         sevadars = db.execute(
             text(
-                "SELECT att.sevadar_id sid, "
-                f"{sevadar_name} nm, "
-                f"COUNT(DISTINCT att.attendance_day) n {base} "
-                "GROUP BY att.sevadar_id, nm ORDER BY nm"
+                "SELECT day_rows.sid, day_rows.nm, COUNT(*) n "
+                "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+                f"{sevadar_name} nm {base} "
+                "AND att.attendance_day IS NOT NULL) AS day_rows "
+                "GROUP BY day_rows.sid, day_rows.nm ORDER BY day_rows.nm"
             ),
             params,
         ).all()
@@ -548,11 +554,12 @@ def export_attendance_csv(
             sp = {f"s{i}": sid for i, sid in enumerate(sevadar_ids)}
             for r in db.execute(
                 text(
-                    "SELECT att.sevadar_id sid, "
-                    f"{month_bucket} mo, "
-                    f"COUNT(DISTINCT att.attendance_day) n {base} "
-                    f"AND att.start_time IS NOT NULL AND att.sevadar_id IN ({ph}) "
-                    "GROUP BY att.sevadar_id, mo"
+                    "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
+                    "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+                    f"{month_bucket} mo {base} "
+                    f"AND att.attendance_day IS NOT NULL AND att.start_time IS NOT NULL "
+                    f"AND att.sevadar_id IN ({ph})) AS day_rows "
+                    "GROUP BY day_rows.sid, day_rows.mo"
                 ),
                 {**params, **sp},
             ).all():
