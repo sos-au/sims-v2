@@ -1,9 +1,11 @@
 # Mobile Photo Capture and Headshot Normalisation
 
-Status: Draft
+Status: Approved
 Primary scope label: parity/enhancement
 Target phase: Documents/media
 Authority: `decisions/010-photo-capture-and-normalisation.md`
+Approval evidence: User approved Spec 18 to proceed on 2026-07-31; v1 canonical
+headshot dimensions pinned at 800x1000 pixels.
 
 ## Outcome
 
@@ -11,7 +13,8 @@ Operator take/pick photo on mobile. Get consistent profile headshot. Metadata ha
 
 ## Implementation Status
 
-- Done: browser upload path, server image validation, EXIF orientation handling, JPEG normalisation.
+- Done: browser upload path, server image validation, EXIF orientation handling,
+  fixed 800x1000 RGB JPEG normalisation.
 - Spec'd, not built: operator crop contract, canonical/derivative variants, full mobile browser evidence.
 
 ## Acceptance
@@ -34,7 +37,8 @@ v1 problem bigger than image quality. Operators crop from different perspectives
 - Server decodes limits, applies EXIF orientation first, maps normalised rectangle
   to oriented pixels, validates/clamps bounds, rejects zero/minimum-area failure,
   crops, strips metadata, then emits canonical portrait master.
-- V1 contract: 4:5 portrait master, with documented pixel bounds. The supplied BADGY card-template review confirms the ratio; final bounds remain versioned template data.
+- V1 contract: 4:5 portrait master at 800x1000 pixels. Named derivatives are
+  800x1000 card print, 400x500 profile and 160x200 thumbnail.
 - Server make named derivatives for card print, profile view, thumbnail. Clients must not invent own crop ratios.
 - Operator may replace photo. Old versions stay auditable under the approved retention policy. Active profile points to one canonical master.
 - No face recognition, identity matching, biometric embeddings.

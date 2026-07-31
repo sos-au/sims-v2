@@ -1,8 +1,10 @@
 # Documents, Certificates and ID Cards
 
-Status: Draft
+Status: Approved
 Primary scope label: parity/security
 Target phase: v1 parity
+Approval evidence: User approved Spec 05 to proceed on 2026-07-31, including
+Decision 021 batch, placeholder and BADGY workstation-package clarifications.
 
 ## Outcome
 

@@ -1,8 +1,9 @@
 # Audit, Access History and Data Governance
 
-Status: Draft
+Status: Approved
 Primary scope label: security/reliability
 Target phase: Foundation before sensitive production use
+Approval evidence: User approved Spec 12 to proceed on 2026-07-31.
 
 ## Implementation Status
 

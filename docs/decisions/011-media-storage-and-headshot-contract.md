@@ -1,10 +1,12 @@
 # Decision 011: Media Storage and Headshot Contract
 
-Status: Review
+Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Product, Privacy, Security, QA
 Related: Decision 020
+Approval evidence: User approved Decision 011 on 2026-07-31. V1 headshot
+dimensions are pinned by Decision 010 and this contract.
 
 ## Decision Requested
 
@@ -35,7 +37,7 @@ Make uploaded files addressable, validated, portable across laptop storage and h
 
 User review on 2026-07-30 questioned whether original filenames are worth
 retaining and asked for a v1-like database plus media-folder backup experience.
-This note is review guidance while Decision 011 remains in `Review`.
+This note is retained implementation guidance.
 
 - Original filename is not needed for storage integrity, addressing or security.
   It must never become a path, object key, URL authority, audit payload or log
@@ -53,14 +55,14 @@ This note is review guidance while Decision 011 remains in `Review`.
 
 ## Current Evidence
 
-SIMS v2 already has generic `File` row, UUID-based key shape, image normalisation, local disk and Azure adapters. General-document validation still needs byte-level MIME detection. S3 not implemented. Image normalisation keeps source aspect ratio instead of enforcing headshot contract.
+SIMS v2 already has generic `File` row, UUID-based key shape, image normalisation, local disk and Azure adapters. General-document validation still needs byte-level MIME detection. S3 not implemented. Image normalisation enforces the pinned 800x1000 headshot contract.
 
 ## Card Template Review
 
 - Supplied BADGY artwork shows a landscape card with a portrait photo window of
-  approximately 4:5. Adopt a 4:5 portrait canonical headshot master for v1;
-  final pixel bounds and print derivative dimensions remain versioned template
-  data.
+  approximately 4:5. V1 canonical headshot master is fixed at 800x1000 pixels;
+  card print is 800x1000, profile is 400x500 and thumbnail is 160x200. Templates
+  control placement and presentation, not these source dimensions.
 - Front template uses `SOS`; centre name is variable rather than a global
   `Melbourne` value. Rear template uses a centre-specific return address.
 - Card ID remains the human-readable value at the top right of the rear card.
@@ -68,8 +70,9 @@ SIMS v2 already has generic `File` row, UUID-based key shape, image normalisatio
 
 ## Open Decisions
 
-- Define final 4:5 pixel bounds and named print/profile/thumbnail derivatives in
-  the approved versioned card template.
+- Keep the pinned headshot dimensions versioned with the template contract. Any
+  future size change requires a new template/derivative version and migration
+  evidence; clients must not choose dimensions.
 - Retention for replaced originals and derived variants is parameterised by
   media/document type. National Admin defines approved defaults and bounds;
   Centre Admin selects an approved option for its centre.
