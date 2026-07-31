@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import logging
 from datetime import timedelta
 
 from fastapi import HTTPException, status
@@ -24,6 +25,7 @@ from app.core.config import settings
 from app.core.time import utc_now_naive
 from app.models.base import new_uuid
 from app.models.file import File
+from app.services.headshots import ensure_headshot_derivatives
 from app.storage import get_storage
 
 # Allowlist of decodable image formats. MPO is a multi-frame JPEG (some phones);
@@ -38,6 +40,7 @@ _MAX_PIXELS = 40_000_000  # ~40 Mpx hard cap (decompression-bomb guard, checked 
 # compressed file (PNG/WEBP compress flat rasters >1000:1) can declare a
 # multi-gigapixel canvas; we reject on declared dimensions before decoding.
 Image.MAX_IMAGE_PIXELS = _MAX_PIXELS
+logger = logging.getLogger(__name__)
 
 
 def _validate_and_normalize_image(
@@ -176,6 +179,9 @@ def ingest_image(
             checksum=checksum,
             created_by=created_by,
             updated_by=created_by,
+            variant="master",
+            image_width=_HEADSHOT_SIZE[0],
+            image_height=_HEADSHOT_SIZE[1],
         )
         db.add(f)
         db.commit()
@@ -188,7 +194,9 @@ def ingest_image(
         try:
             storage.delete(key)
         except Exception:
-            pass
+            logger.exception(
+                "Failed to remove image blob after row failure", extra={"storage_key": key}
+            )
         raise
 
 
@@ -263,7 +271,9 @@ def ingest_document(
         try:
             storage.delete(key)
         except Exception:
-            pass
+            logger.exception(
+                "Failed to remove document blob after row failure", extra={"storage_key": key}
+            )
         raise
 
 
@@ -286,10 +296,24 @@ def soft_delete_file(db: Session, file_id: str | None, by: str | None) -> None:
     if not file_id:
         return
     f = db.get(File, file_id)
-    if f and f.deleted_at is None:
-        f.deleted_at = utc_now_naive()
-        f.updated_by = by
-        db.add(f)
+    if f is None:
+        return
+    files = [f]
+    files.extend(
+        db.exec(
+            select(File).where(
+                File.source_file_id == file_id,
+                File.deleted_at.is_(None),
+            )
+        ).all()
+    )
+    deleted_at = utc_now_naive()
+    for row in files:
+        if row.deleted_at is None:
+            row.deleted_at = deleted_at
+            row.updated_by = by
+            db.add(row)
+    if files:
         db.commit()
 
 
@@ -330,7 +354,9 @@ def set_member_photo(
         width=width,
         height=height,
     )
+    derivatives: list[File] = []
     try:
+        derivatives = ensure_headshot_derivatives(db, f, commit=False)
         old_id = _member_photo_file_id(db, member_id)
         db.execute(
             text(
@@ -344,10 +370,41 @@ def set_member_photo(
         # The file row + blob already committed; mark the new file for GC so a
         # failed pointer update doesn't leak an unreferenced, never-purged file.
         db.rollback()
-        soft_delete_file(db, f.id, by)
+        try:
+            soft_delete_file(db, f.id, by)
+        except Exception:
+            logger.exception("Failed to retire failed headshot generation", extra={"file_id": f.id})
+        storage = get_storage()
+        for derivative in derivatives:
+            try:
+                storage.delete(derivative.storage_key)
+            except Exception:
+                logger.exception(
+                    "Failed to remove uncommitted derivative blob",
+                    extra={"storage_key": derivative.storage_key},
+                )
         raise
     if old_id and old_id != f.id:
-        soft_delete_file(db, old_id, by)
+        try:
+            soft_delete_file(db, old_id, by)
+        except Exception:
+            logger.exception("Failed to retire replaced headshot", extra={"file_id": old_id})
+            try:
+                db.rollback()
+                db.execute(
+                    text(
+                        "UPDATE member SET photo_file_id = :old_id, updated_by = :by, "
+                        "updated_at = :now WHERE id = :mid"
+                    ),
+                    {"old_id": old_id, "by": by, "now": utc_now_naive(), "mid": member_id},
+                )
+                db.commit()
+                soft_delete_file(db, f.id, by)
+            except Exception:
+                logger.exception(
+                    "Failed to restore previous headshot pointer", extra={"member_id": member_id}
+                )
+            raise
     return f
 
 
@@ -373,9 +430,10 @@ def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False)
     cutoff = utc_now_naive() - timedelta(days=older_than_days)
 
     purged = 0
-    stale = db.exec(
-        select(File).where(File.deleted_at.is_not(None), File.deleted_at < cutoff)
-    ).all()
+    stale = sorted(
+        db.exec(select(File).where(File.deleted_at.is_not(None), File.deleted_at < cutoff)).all(),
+        key=lambda row: row.source_file_id is None,
+    )
     for f in stale:
         if not dry_run:
             storage.delete(f.storage_key)

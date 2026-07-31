@@ -25,7 +25,7 @@ Blob, later S3).
 | Local-disk backend (laptop) | `app/storage/local.py` |
 | Azure Blob backend (lazy SDK import) | `app/storage/azure.py` |
 | Backend factory (`get_storage()`, by `STORAGE_BACKEND`) | `app/storage/__init__.py` |
-| `file` table (authoritative row) | `app/models/file.py` + migration `0017` |
+| `file` table (authoritative row) | `app/models/file.py` + migrations `0017`, `0038` |
 | `member.photo_file_id` FK | `app/models/member.py` |
 | Ingest / serve / replace / GC | `app/services/files.py` |
 | Serve route `GET /api/v1/files/{id}` | `app/api/routes/files.py` |
@@ -47,28 +47,28 @@ AZURE_STORAGE_CONTAINER=sims-files
 ## Ingest pipeline (images)
 
 Validate-by-decoding (never trust the client `Content-Type`), then **re-encode**:
-EXIF-stripped (incl. GPS), auto-oriented, centre-cropped to the fixed 800x1000
-4:5 v1 headshot master, flattened to RGB and JPEG q85. Inputs must be at least
+EXIF-stripped (incl. GPS), auto-oriented, cropped by submitted rectangle or
+centre-cropped by fallback to the fixed 800x1000 4:5 v1 headshot master, flattened
+to RGB and JPEG q85. Inputs must be at least
 400x500 after EXIF orientation. This validates the file, neutralises
 polyglot/malicious payloads, and compresses in one pass. Allowlist:
 JPEG/PNG/WEBP/MPO. Write order is **blob → row**, with a compensating blob delete
 if the row write fails.
 
-The current upload API has no operator crop rectangle; centre crop is the
-deterministic fallback only. Existing stored files are not silently rewritten and
-may have legacy dimensions. A bounded backfill/version gate is required before
-those rows qualify as canonical card-print input. Named card/profile/thumbnail
-derivatives remain Plan 8 Package 1 work.
+The upload API accepts a normalised operator crop rectangle; omitted fields use
+deterministic centre crop. Each new canonical master emits named `card_print`,
+`profile` and `thumbnail` variants with source-file provenance and fixed sizes.
+Existing stored files are not silently rewritten and may have legacy dimensions.
+A bounded backfill/version gate is required before those rows qualify as
+canonical card-print input.
 
 ## Serving — capability URLs
 
-`GET /files/{id}` streams through the app (works for every backend) and is
-**unauthenticated by design**: the id is an unguessable UUID, because an
-`<img src>` can't send a Bearer token and avatars render constantly. Trade-off
-accepted for an internal tool; the URL routes through our backend (not a public
-blob), so signed-URL / token-gating can be layered on later without changing the
-URL shape. `Cache-Control: private, max-age=86400` + `ETag` (a new photo → new
-id, so caching is safe).
+`GET /files/{id}` streams through the app (works for every backend) and requires
+an authenticated, centre-scoped read permission. Derivative ids resolve through
+their current canonical master, so replacing or deleting a photo revokes access
+to all variants. `Cache-Control: private, max-age=86400` + `ETag` (a new photo →
+new id, so caching is safe).
 
 ## GC / orphans
 
@@ -105,7 +105,7 @@ First local run: **1902 imported**, 8 name-mismatches flagged for manual review,
 2. App settings on `sots-sims-mel-api`: `STORAGE_BACKEND=azure`,
    `AZURE_STORAGE_CONNECTION_STRING=...`, `AZURE_STORAGE_CONTAINER=sims-files`.
 3. Build/deploy the backend image (Pillow + azure-storage-blob are in `pyproject`/lock).
-4. Run migration `0017` on the prod MySQL.
+4. Run Alembic `upgrade head` on prod MySQL (includes derivative migration `0038`).
 5. Run the import against prod (Azure backend) with the photos mounted.
 
 ## Known follow-ups

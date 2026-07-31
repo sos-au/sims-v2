@@ -55,7 +55,7 @@ This note is retained implementation guidance.
 
 ## Current Evidence
 
-SIMS v2 already has generic `File` row, UUID-based key shape, image normalisation, local disk and Azure adapters. General-document validation still needs byte-level MIME detection. S3 not implemented. New image uploads enforce the pinned 800x1000 headshot contract; existing files need a bounded backfill before canonical card use, and named derivatives are not yet emitted.
+SIMS v2 already has generic `File` row, UUID-based key shape, image normalisation, local disk and Azure adapters. General-document validation still needs byte-level MIME detection. S3 not implemented. New image uploads enforce the pinned 800x1000 headshot contract and emit named card/profile/thumbnail derivatives with immutable source provenance; existing files need a bounded backfill before canonical card use.
 
 ## Card Template Review
 

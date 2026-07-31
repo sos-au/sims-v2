@@ -29,10 +29,14 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
         owner = db.execute(
             text(
                 "SELECT centre_id FROM member "
-                "WHERE id = :member_id AND photo_file_id = :file_id "
-                "AND deleted_at IS NULL"
+                "WHERE id = :member_id AND deleted_at IS NULL "
+                "AND (photo_file_id = :file_id OR photo_file_id = :source_file_id)"
             ),
-            {"member_id": f.entity_id, "file_id": f.id},
+            {
+                "member_id": f.entity_id,
+                "file_id": f.id,
+                "source_file_id": f.source_file_id,
+            },
         ).first()
     else:
         owner = db.execute(

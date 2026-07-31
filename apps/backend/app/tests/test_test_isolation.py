@@ -61,6 +61,17 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
             ),
             {"id": "member-1", "centre_id": "centre-1", "now": now},
         )
+        session.execute(
+            text(
+                "INSERT INTO file "
+                "(id, entity_type, entity_id, document_type, storage_key, content_type, "
+                "size_bytes, created_at, updated_at) "
+                "VALUES (:id, 'member', 'member-1', 'profile_photo', 'member/master.jpg', "
+                "'image/jpeg', 1, :now, :now)"
+            ),
+            {"id": "file-1", "now": now},
+        )
+        session.execute(text("UPDATE member SET photo_file_id = 'file-1' WHERE id = 'member-1'"))
         session.commit()
     engine.dispose()
 
@@ -79,6 +90,6 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0037_audit_event_contract"
+            == "0038_headshot_derivatives"
         )
     engine.dispose()

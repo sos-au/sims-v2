@@ -22,6 +22,7 @@ from app.models.rotation import RotationCycle
 from app.models.seva_area import EventType, SevaArea
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.services.files import soft_delete_file
 
 API = "/api/v1"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -254,6 +255,65 @@ def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monke
     assert response.status_code == 200
     assert response.content == b"photo"
     assert response.headers["content-type"] == "image/jpeg"
+
+
+def test_centre_admin_can_read_current_photo_derivative(authz_client, session, monkeypatch):
+    centre = _make_centre(session, "FD", "File Derivative Centre")
+    member = _make_member(session, centre.id)
+    master = File(
+        entity_type="member",
+        entity_id=member.id,
+        document_type="profile_photo",
+        storage_key="member/master.jpg",
+        content_type="image/jpeg",
+        variant="master",
+    )
+    session.add(master)
+    session.commit()
+    derivative = File(
+        entity_type="member",
+        entity_id=member.id,
+        document_type="profile_photo_thumbnail",
+        storage_key="member/thumbnail.jpg",
+        content_type="image/jpeg",
+        variant="thumbnail",
+        source_file_id=master.id,
+        image_width=160,
+        image_height=200,
+    )
+    session.add(derivative)
+    member.photo_file_id = master.id
+    session.add(member)
+    user = _make_user(session, "file-derivative@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    session.commit()
+    authz_client.set_user(user)
+    monkeypatch.setattr(
+        "app.api.routes.files.open_file",
+        lambda _: (io.BytesIO(b"thumbnail"), "image/jpeg"),
+    )
+
+    response = authz_client.get(f"{API}/files/{derivative.id}")
+
+    assert response.status_code == 200
+    assert response.content == b"thumbnail"
+
+    replacement = File(
+        entity_type="member",
+        entity_id=member.id,
+        document_type="profile_photo",
+        storage_key="member/replacement.jpg",
+        content_type="image/jpeg",
+        variant="master",
+    )
+    session.add(replacement)
+    member.photo_file_id = replacement.id
+    session.add(member)
+    session.commit()
+    assert authz_client.get(f"{API}/files/{derivative.id}").status_code == 404
+
+    soft_delete_file(session, master.id, user.id)
+    assert authz_client.get(f"{API}/files/{derivative.id}").status_code == 404
 
 
 def test_centre_admin_cannot_assign_family_across_centres(authz_client, session):
