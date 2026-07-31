@@ -40,11 +40,18 @@ _MAX_PIXELS = 40_000_000  # ~40 Mpx hard cap (decompression-bomb guard, checked 
 Image.MAX_IMAGE_PIXELS = _MAX_PIXELS
 
 
-def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
+def _validate_and_normalize_image(
+    raw: bytes,
+    *,
+    x: float = 0,
+    y: float = 0,
+    width: float = 1,
+    height: float = 1,
+) -> tuple[bytes, str, str]:
     """Validate by decoding (not by trusting the client), then re-encode.
 
-    Re-encoding strips EXIF (incl. GPS/PII), applies EXIF orientation, crops to
-    the fixed v1 headshot contract, and emits a clean JPEG. Returns
+    Re-encoding strips EXIF (incl. GPS/PII), applies EXIF orientation, maps the
+    normalised crop rectangle, and emits a clean JPEG. Returns
     (bytes, mime, ext).
     """
     max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
@@ -55,13 +62,17 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         )
     if not raw:
         raise HTTPException(status_code=400, detail="Empty file.")
+    if min(x, y, width, height) < 0 or max(x, y, width, height) > 1:
+        raise HTTPException(status_code=400, detail="Crop coordinates must be in [0, 1].")
+    if width <= 0 or height <= 0 or x + width > 1 or y + height > 1:
+        raise HTTPException(status_code=400, detail="Crop rectangle is outside image bounds.")
 
     # First pass: read header (lazy — no pixel decode yet), bound dimensions BEFORE
     # the expensive verify()/decode, then verify it's a real image.
     try:
         probe = Image.open(io.BytesIO(raw))
         fmt = (probe.format or "").upper()
-        width, height = probe.size
+        source_width, source_height = probe.size
         n_frames = getattr(probe, "n_frames", 1)
         probe.verify()
         orientation = probe.getexif().get(274, 1)
@@ -72,16 +83,29 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
             status_code=400,
             detail=f"Unsupported image type ({fmt or 'unknown'}). Use JPEG, PNG, or WEBP.",
         )
-    if width * height > _MAX_PIXELS:
+    if source_width * source_height > _MAX_PIXELS:
         raise HTTPException(status_code=400, detail="Image dimensions are too large.")
     oriented_width, oriented_height = (
-        (height, width) if orientation in {5, 6, 7, 8} else (width, height)
+        (source_height, source_width)
+        if orientation in {5, 6, 7, 8}
+        else (source_width, source_height)
     )
     if oriented_width < _MIN_HEADSHOT_SIZE[0] or oriented_height < _MIN_HEADSHOT_SIZE[1]:
         raise HTTPException(
             status_code=400,
             detail="Image is too small for a headshot; minimum dimensions are 400x500 pixels.",
         )
+    has_submitted_crop = (x, y, width, height) != (0, 0, 1, 1)
+    if has_submitted_crop:
+        crop_width = width * oriented_width
+        crop_height = height * oriented_height
+        if crop_width < _MIN_HEADSHOT_SIZE[0] or crop_height < _MIN_HEADSHOT_SIZE[1]:
+            raise HTTPException(
+                status_code=400,
+                detail="Crop is too small; minimum dimensions are 400x500 pixels.",
+            )
+        if abs((crop_width / crop_height) - (4 / 5)) > 0.01:
+            raise HTTPException(status_code=400, detail="Crop rectangle must use a 4:5 ratio.")
     # Reject animated (GIF/APNG/animated-WEBP). MPO is multi-frame by design (stereo
     # JPEG) — we intentionally keep its primary frame, so it's exempt.
     if fmt != "MPO" and n_frames and n_frames > 1:
@@ -92,6 +116,16 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         img = Image.open(io.BytesIO(raw))
         img = ImageOps.exif_transpose(img)  # honour orientation, then drop EXIF
         img = img.convert("RGB")  # flatten alpha/palette for JPEG
+        if (x, y, width, height) != (0, 0, 1, 1):
+            image_width, image_height = img.size
+            img = img.crop(
+                (
+                    round(x * image_width),
+                    round(y * image_height),
+                    round((x + width) * image_width),
+                    round((y + height) * image_height),
+                )
+            )
         img = ImageOps.fit(
             img,
             _HEADSHOT_SIZE,
@@ -114,9 +148,15 @@ def ingest_image(
     raw: bytes,
     original_filename: str | None,
     created_by: str | None,
+    x: float = 0,
+    y: float = 0,
+    width: float = 1,
+    height: float = 1,
 ) -> File:
     """Validate + normalize an image, store it, and create the authoritative row."""
-    data, content_type, ext = _validate_and_normalize_image(raw)
+    data, content_type, ext = _validate_and_normalize_image(
+        raw, x=x, y=y, width=width, height=height
+    )
     file_id = new_uuid()
     key = f"{entity_id}/{document_type}/{file_id}.{ext}"
     checksum = hashlib.sha256(data).hexdigest()
@@ -261,7 +301,16 @@ def _member_photo_file_id(db: Session, member_id: str) -> str | None:
 
 
 def set_member_photo(
-    db: Session, member_id: str, raw: bytes, original_filename: str | None, by: str | None
+    db: Session,
+    member_id: str,
+    raw: bytes,
+    original_filename: str | None,
+    by: str | None,
+    *,
+    x: float = 0,
+    y: float = 0,
+    width: float = 1,
+    height: float = 1,
 ) -> File:
     """Replace a member's profile photo; soft-deletes the previous one.
 
@@ -276,6 +325,10 @@ def set_member_photo(
         raw=raw,
         original_filename=original_filename,
         created_by=by,
+        x=x,
+        y=y,
+        width=width,
+        height=height,
     )
     try:
         old_id = _member_photo_file_id(db, member_id)

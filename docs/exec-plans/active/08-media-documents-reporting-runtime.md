@@ -30,8 +30,9 @@ retention.
 
 ## Discoveries
 
-- Document/file routes exist. Canonical 800x1000 headshot contract now applies to
-  new uploads; card batch and derivative/backfill workflows remain open.
+- Document/file routes exist. Canonical 800x1000 headshot contract and normalised
+  operator crop request now apply to new uploads; card batch and derivative/backfill
+  workflows remain open.
 - Plan 15 owns identifier aliases/QR credentials. Plan 10 owns audit writer/journal.
 - Decision 010 accepted with pinned 800x1000 v1 headshot dimensions.
 

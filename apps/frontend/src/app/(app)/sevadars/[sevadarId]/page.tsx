@@ -44,6 +44,10 @@ import {
 } from "@/lib/attendance-api";
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
 import { FinishSevaDialog } from "@/components/sevadars/finish-seva-dialog";
+import {
+  HeadshotEditor,
+  type HeadshotSelection,
+} from "@/components/sevadars/headshot-editor";
 import type {
   AttendanceRecord,
   CertItem,
@@ -365,21 +369,9 @@ export default function SevadarProfilePage() {
 
   // Profile photo upload (lives on the member; '' until the sevadar loads — the
   // upload control only renders once `s` exists, so it never fires with an empty id).
-  const photoInput = React.useRef<HTMLInputElement>(null);
   const uploadPhoto = useUploadMemberPhoto(s?.member_id ?? "");
-  const onPhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    if (!f) return;
-    if (!/^image\/(jpe?g|png|webp)$/.test(f.type)) {
-      toast.error("Please choose a JPEG, PNG, or WEBP image.");
-      return;
-    }
-    if (f.size > 25 * 1024 * 1024) {
-      toast.error("Image is too large (max 25 MB).");
-      return;
-    }
-    uploadPhoto.mutate(f, {
+  const onPhotoUpload = (selection: HeadshotSelection) => {
+    uploadPhoto.mutate(selection, {
       onSuccess: () => toast.success("Photo updated"),
       onError: () => toast.error("Could not upload photo"),
     });
@@ -439,11 +431,9 @@ export default function SevadarProfilePage() {
             className="row"
             style={{ gap: 18, paddingBottom: 20, alignItems: "flex-start" }}
           >
-            <button
-              type="button"
-              onClick={() => photoInput.current?.click()}
-              title="Change photo"
-              aria-label={`Change photo for ${name}`}
+            <HeadshotEditor
+              name={name}
+              onUpload={onPhotoUpload}
               disabled={uploadPhoto.isPending}
               style={{
                 position: "relative",
@@ -475,14 +465,7 @@ export default function SevadarProfilePage() {
               >
                 <Icon name="upload" style={{ width: 13, height: 13 }} />
               </span>
-              <input
-                ref={photoInput}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                style={{ display: "none" }}
-                onChange={onPhotoPick}
-              />
-            </button>
+            </HeadshotEditor>
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
                 <h1

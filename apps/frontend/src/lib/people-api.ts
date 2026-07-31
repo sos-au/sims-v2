@@ -154,9 +154,25 @@ export function useRevertQrCode(sevadarId: string) {
 export function useUploadMemberPhoto(memberId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (file: File) => {
+    mutationFn: async ({
+      file,
+      x,
+      y,
+      width,
+      height,
+    }: {
+      file: File;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }) => {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("x", String(x));
+      fd.append("y", String(y));
+      fd.append("width", String(width));
+      fd.append("height", String(height));
       const { data } = await api.post(`/api/v1/members/${memberId}/photo`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });

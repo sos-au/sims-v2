@@ -51,6 +51,28 @@ def test_headshot_output_has_fixed_v1_dimensions_and_format() -> None:
     assert extension == "jpg"
 
 
+def test_headshot_crop_position_is_applied_before_single_encode() -> None:
+    data, _, _ = _validate_and_normalize_image(
+        _jpeg_bytes((1600, 800)), x=0.6, y=0, width=0.4, height=1
+    )
+
+    output = Image.open(io.BytesIO(data))
+    left = output.getpixel((10, 500))
+    right = output.getpixel((790, 500))
+    assert isinstance(left, tuple) and isinstance(right, tuple)
+    assert left[2] > left[0]
+    assert right[2] > right[0]
+
+
+def test_headshot_rejects_invalid_crop_geometry() -> None:
+    raw = _jpeg_bytes((1600, 1200))
+
+    with pytest.raises(HTTPException, match="4:5 ratio"):
+        _validate_and_normalize_image(raw, x=0, y=0, width=0.5, height=1)
+    with pytest.raises(HTTPException, match="too small"):
+        _validate_and_normalize_image(raw, x=0, y=0, width=0.001, height=0.00125)
+
+
 def test_headshot_rejects_small_source() -> None:
     with pytest.raises(HTTPException, match="minimum dimensions are 400x500"):
         _validate_and_normalize_image(_jpeg_bytes((399, 500)))

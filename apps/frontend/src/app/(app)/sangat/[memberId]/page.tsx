@@ -14,6 +14,10 @@ import { useCentre } from "@/components/centre-context";
 import { fileUrl } from "@/lib/api";
 import { useMember, useFamilies, useAssignFamily } from "@/lib/sangat-api";
 import { useUploadMemberPhoto } from "@/lib/people-api";
+import {
+  HeadshotEditor,
+  type HeadshotSelection,
+} from "@/components/sevadars/headshot-editor";
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: "Active",
@@ -71,21 +75,9 @@ export default function MemberProfilePage() {
   const assignFamily = useAssignFamily(params.memberId);
   const [showFam, setShowFam] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
-  const photoInput = React.useRef<HTMLInputElement>(null);
   const uploadPhoto = useUploadMemberPhoto(params.memberId);
-  const onPhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    if (!f) return;
-    if (!/^image\/(jpe?g|png|webp)$/.test(f.type)) {
-      toast.error("Please choose a JPEG, PNG, or WEBP image.");
-      return;
-    }
-    if (f.size > 25 * 1024 * 1024) {
-      toast.error("Image is too large (max 25 MB).");
-      return;
-    }
-    uploadPhoto.mutate(f, {
+  const onPhotoUpload = (selection: HeadshotSelection) => {
+    uploadPhoto.mutate(selection, {
       onSuccess: () => toast.success("Photo updated"),
       onError: () => toast.error("Could not upload photo"),
     });
@@ -137,11 +129,9 @@ export default function MemberProfilePage() {
           }}
         >
           <div className="row" style={{ gap: 18, alignItems: "flex-start" }}>
-            <button
-              type="button"
-              onClick={() => photoInput.current?.click()}
-              title="Change photo"
-              aria-label={`Change photo for ${name}`}
+            <HeadshotEditor
+              name={name}
+              onUpload={onPhotoUpload}
               disabled={uploadPhoto.isPending}
               style={{
                 position: "relative",
@@ -173,14 +163,7 @@ export default function MemberProfilePage() {
               >
                 <Icon name="upload" style={{ width: 12, height: 12 }} />
               </span>
-              <input
-                ref={photoInput}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                style={{ display: "none" }}
-                onChange={onPhotoPick}
-              />
-            </button>
+            </HeadshotEditor>
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
                 <h1

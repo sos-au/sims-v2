@@ -14,8 +14,8 @@ Operator take/pick photo on mobile. Get consistent profile headshot. Metadata ha
 ## Implementation Status
 
 - Done: browser upload path, server image validation, EXIF orientation handling,
-  fixed 800x1000 RGB JPEG normalisation.
-- Spec'd, not built: operator crop contract, canonical/derivative variants, full mobile browser evidence.
+  fixed 800x1000 RGB JPEG normalisation, accessible operator crop contract and UI.
+- Spec'd, not built: canonical/derivative variants, full mobile browser evidence.
 
 ## Acceptance
 
@@ -35,7 +35,7 @@ v1 problem bigger than image quality. Operators crop from different perspectives
 - Browser displays EXIF-oriented preview and submits top-left-origin normalised
   coordinates `(x, y, width, height)` in `[0,1]` for that oriented image.
 - Server decodes limits, applies EXIF orientation first, maps normalised rectangle
-  to oriented pixels, validates/clamps bounds, rejects zero/minimum-area failure,
+  to oriented pixels, validates bounds, rejects zero/minimum-area failure,
   crops, strips metadata, then emits canonical portrait master.
 - V1 contract: 4:5 portrait master at 800x1000 pixels. Named derivatives are
   800x1000 card print, 400x500 profile and 160x200 thumbnail.

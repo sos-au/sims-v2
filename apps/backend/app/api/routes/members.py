@@ -10,11 +10,12 @@ GET   /families           — family list with member roster
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from pydantic import model_validator
 from sqlalchemy import text
-from sqlmodel import SQLModel
+from sqlmodel import Field, SQLModel
 
 from app.api.deps import (
     CurrentAccess,
@@ -102,6 +103,30 @@ class MemberDetail(SQLModel):
     waitlist_entry_id: Optional[str] = None
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
     household: list[HouseholdMember] = []
+
+
+class HeadshotCrop(SQLModel):
+    x: float = Field(default=0, ge=0, le=1)
+    y: float = Field(default=0, ge=0, le=1)
+    width: float = Field(default=1, gt=0, le=1)
+    height: float = Field(default=1, gt=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "HeadshotCrop":
+        if self.x + self.width > 1 or self.y + self.height > 1:
+            raise ValueError("Crop rectangle is outside image bounds.")
+        return self
+
+
+def _headshot_crop_from_form(
+    x: Annotated[float, Form(ge=0, le=1)] = 0,
+    y: Annotated[float, Form(ge=0, le=1)] = 0,
+    width: Annotated[float, Form(gt=0, le=1)] = 1,
+    height: Annotated[float, Form(gt=0, le=1)] = 1,
+) -> HeadshotCrop:
+    if x + width > 1 or y + height > 1:
+        raise HTTPException(status_code=422, detail="Crop rectangle is outside image bounds.")
+    return HeadshotCrop(x=x, y=y, width=width, height=height)
 
 
 class MemberUpdate(SQLModel):
@@ -713,6 +738,7 @@ def upload_member_photo(
     access: CurrentAccess,
     member_id: str,
     file: UploadFile = File(...),
+    crop: Annotated[HeadshotCrop, Depends(_headshot_crop_from_form)],
 ) -> MemberDetail:
     """Set/replace a member's profile photo (validated + normalized server-side)."""
     row = db.execute(
@@ -731,7 +757,17 @@ def upload_member_photo(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
         )
-    set_member_photo(db, member_id, raw, file.filename, current_user.id)
+    set_member_photo(
+        db,
+        member_id,
+        raw,
+        file.filename,
+        current_user.id,
+        x=crop.x,
+        y=crop.y,
+        width=crop.width,
+        height=crop.height,
+    )
     return _build_member_detail(db, member_id)
 
 
