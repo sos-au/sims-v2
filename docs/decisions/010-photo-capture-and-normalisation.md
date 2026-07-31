@@ -5,7 +5,8 @@ Date: 2026-07-26
 Owner: Lead developer
 Approvers: Product, Privacy, Security, QA
 Approval evidence: Legacy accepted baseline; 4:5 portrait master confirmed by
-the supplied BADGY card-template review on 2026-07-29.
+the supplied BADGY card-template review on 2026-07-29. V1 canonical dimensions
+approved and pinned at 800x1000 pixels on 2026-07-31.
 
 ## Decision Requested
 
@@ -17,6 +18,11 @@ Support mobile capture/upload. Make consistent profile headshots. No face recogn
 - Target: universal web app, responsive browser flows on supported mobile Safari + Chrome.
 - Show portrait crop guide, operator can adjust.
 - Server: normalise orientation, strip EXIF, validate dimensions/size, detect obvious no-face only if approved, crop to fixed 4:5 portrait aspect/output.
+- V1 canonical master: 800x1000 pixels, RGB JPEG, quality 85, fixed centre crop
+  after EXIF orientation. Named derivative sizes are 800x1000 card print,
+  400x500 profile and 160x200 thumbnail; all are versioned contract values.
+- The current upload endpoint uses centre crop until the approved normalised
+  operator-crop request contract and UI are delivered in Plan 8 Package 1.
 - No identify, no match, no face embeddings kept.
 - Keep original only if approved policy demand it. Else store normalised headshot + audit replacement.
 - Photos use document/storage access policy + centre scoping.
@@ -25,7 +31,8 @@ Support mobile capture/upload. Make consistent profile headshots. No face recogn
 
 - Mobile Safari/Chrome capture + file-picker fallback pass.
 - Landscape, rotated, oversized, low-quality, multi-face cases have defined outcomes.
-- Output dimensions/aspect/format deterministic.
+- Output dimensions (800x1000), aspect (4:5), format (RGB JPEG) and quality
+  (85) deterministic.
 - EXIF + location metadata removed.
 - No biometric template made or stored.
 - Upload, replacement, access, deletion audited.

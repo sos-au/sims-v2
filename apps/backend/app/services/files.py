@@ -29,7 +29,9 @@ from app.storage import get_storage
 # Allowlist of decodable image formats. MPO is a multi-frame JPEG (some phones);
 # convert("RGB") takes the primary frame, so it normalizes to a plain JPEG.
 _ALLOWED_IMAGE = {"JPEG", "PNG", "WEBP", "MPO"}
-_MAX_PHOTO_DIM = 1024  # px on the longest side — plenty for avatars + profile views
+_HEADSHOT_SIZE = (800, 1000)  # v1 canonical 4:5 master, fixed for card/profile use
+_MIN_HEADSHOT_SIZE = (400, 500)
+_JPEG_QUALITY = 85
 _MAX_PIXELS = 40_000_000  # ~40 Mpx hard cap (decompression-bomb guard, checked pre-decode)
 
 # Belt-and-suspenders: also cap Pillow's process-global bomb threshold. A small
@@ -41,9 +43,9 @@ Image.MAX_IMAGE_PIXELS = _MAX_PIXELS
 def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
     """Validate by decoding (not by trusting the client), then re-encode.
 
-    Re-encoding strips EXIF (incl. GPS/PII), applies EXIF orientation, flattens
-    to RGB, downscales, and emits a clean JPEG — which both validates the file
-    and neutralises polyglot/malicious payloads. Returns (bytes, mime, ext).
+    Re-encoding strips EXIF (incl. GPS/PII), applies EXIF orientation, crops to
+    the fixed v1 headshot contract, and emits a clean JPEG. Returns
+    (bytes, mime, ext).
     """
     max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
     if len(raw) > max_bytes:
@@ -62,6 +64,7 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         width, height = probe.size
         n_frames = getattr(probe, "n_frames", 1)
         probe.verify()
+        orientation = probe.getexif().get(274, 1)
     except Exception:
         raise HTTPException(status_code=400, detail="Not a valid image file.")
     if fmt not in _ALLOWED_IMAGE:
@@ -71,6 +74,14 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         )
     if width * height > _MAX_PIXELS:
         raise HTTPException(status_code=400, detail="Image dimensions are too large.")
+    oriented_width, oriented_height = (
+        (height, width) if orientation in {5, 6, 7, 8} else (width, height)
+    )
+    if oriented_width < _MIN_HEADSHOT_SIZE[0] or oriented_height < _MIN_HEADSHOT_SIZE[1]:
+        raise HTTPException(
+            status_code=400,
+            detail="Image is too small for a headshot; minimum dimensions are 400x500 pixels.",
+        )
     # Reject animated (GIF/APNG/animated-WEBP). MPO is multi-frame by design (stereo
     # JPEG) — we intentionally keep its primary frame, so it's exempt.
     if fmt != "MPO" and n_frames and n_frames > 1:
@@ -81,9 +92,14 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         img = Image.open(io.BytesIO(raw))
         img = ImageOps.exif_transpose(img)  # honour orientation, then drop EXIF
         img = img.convert("RGB")  # flatten alpha/palette for JPEG
-        img.thumbnail((_MAX_PHOTO_DIM, _MAX_PHOTO_DIM))  # shrink-only, keeps aspect
+        img = ImageOps.fit(
+            img,
+            _HEADSHOT_SIZE,
+            method=Image.Resampling.LANCZOS,
+            centering=(0.5, 0.5),
+        )
         out = io.BytesIO()
-        img.save(out, format="JPEG", quality=85, optimize=True)
+        img.save(out, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
     except Exception:
         raise HTTPException(status_code=400, detail="Could not process the image.")
     return out.getvalue(), "image/jpeg", "jpg"

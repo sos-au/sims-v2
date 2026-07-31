@@ -1,8 +1,9 @@
 # Reports, Dashboards and Exports
 
-Status: Draft
+Status: Approved
 Primary scope label: parity/enhancement
 Target phase: v1 parity
+Approval evidence: User approved Spec 10 to proceed on 2026-07-31.
 
 ## Outcome
 

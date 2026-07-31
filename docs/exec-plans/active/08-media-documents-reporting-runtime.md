@@ -13,7 +13,7 @@ Authority/spec: [Spec 05](../../product-specs/05-documents-certificates-id-cards
 [Decision 021](../../decisions/021-id-card-batch-and-distribution-lifecycle.md)
 Scope label: parity/security
 Approval evidence: User approved Plan 08 on 2026-07-29; protected file access remains a Package 1 entry gate.
-Feature branch:
+Feature branch: feature/plan08-headshot-contract
 
 ## Purpose
 
@@ -23,16 +23,17 @@ retention.
 
 ## Progress
 
-- [ ] Decisions 010/011/013/021 accepted or ratified; specs 05/10/18 approved.
+- [x] Decisions 010/011/013/021 accepted or ratified; specs 05/10/18 approved.
 - [ ] Plans 01/15/10 handoffs + red baselines captured.
 - [ ] Packages 1-3 done, migration/browser evidence.
 - [ ] Independent QA, rerun, handoff done.
 
 ## Discoveries
 
-- Document/file routes exist. Card batch + canonical headshot contracts do not.
+- Document/file routes exist. Canonical 800x1000 headshot contract now applies to
+  new uploads; card batch and derivative/backfill workflows remain open.
 - Plan 15 owns identifier aliases/QR credentials. Plan 10 owns audit writer/journal.
-- Decision 010 legacy Accepted — needs ratification.
+- Decision 010 accepted with pinned 800x1000 v1 headshot dimensions.
 
 ## Security Findings
 
