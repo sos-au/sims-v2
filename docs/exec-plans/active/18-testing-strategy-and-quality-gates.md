@@ -37,6 +37,16 @@ tools without treating percentages as proof of correctness.
 - [ ] Pull-request, scheduled and release quality gates implemented.
 - [ ] Independent QA and full rerun complete on one immutable target.
 
+## QA Review
+
+- [x] Independent QA executed against `316efd0a277c68589111aa85ea6a69a0b7a7ce35`.
+- [ ] Final QA passed; review failed on Packages 5-6, supply-chain,
+  generated-contract authority, current-SHA evidence and governance gates.
+- Report: [`docs/role-reviews/plan-18-316efd0a277c68589111aa85ea6a69a0b7a7ce35.md`](../../role-reviews/plan-18-316efd0a277c68589111aa85ea6a69a0b7a7ce35.md).
+
+Plan remains active. Do not move to `completed/` until findings are corrected
+and QA reruns against a new immutable target.
+
 Unchecked items remain planned until linked evidence exists.
 
 ## Discoveries
