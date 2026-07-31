@@ -685,6 +685,8 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
             value={fullName(s.first_name, s.last_name)}
             icon="user"
           />
+          <Row label="Title" value={s.title ?? "—"} />
+          <Row label="Middle name" value={s.middle_name ?? "—"} />
           <Row label="Gender" value={s.gender ?? "—"} />
           <Row
             label="Birth year"
@@ -697,6 +699,8 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
           <Row label="Mobile" value={s.mobile ?? "—"} icon="phone" />
           <Row label="Alt. phone" value={s.alt_phone ?? "—"} icon="phone" />
           <Row label="Email" value={s.email ?? "—"} icon="mail" />
+          <Row label="Contact preference" value={s.contact_preference ?? "—"} />
+          <Row label="Member comments" value={s.comments ?? "—"} />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
         </Section>

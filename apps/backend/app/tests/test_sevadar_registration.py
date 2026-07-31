@@ -1,0 +1,77 @@
+"""Sevadar registration profile-field coverage."""
+
+from __future__ import annotations
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.centre import Centre
+from app.models.role_enum import Role
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+
+pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
+API = "/api/v1"
+
+
+def _make_centre(session: Session) -> Centre:
+    centre = Centre(name="Melbourne", code="MEL")
+    session.add(centre)
+    session.commit()
+    session.refresh(centre)
+    return centre
+
+
+def _make_user(session: Session) -> User:
+    user = User(username="sevadar-admin", email="sevadar-admin@sims.org.au")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def _assign(session: Session, user: User, centre_id: str) -> None:
+    role_row = session.exec(
+        select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)
+    ).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
+    session.commit()
+
+
+def test_register_sevadar_returns_sangat_member_fields(authz_client, session):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Amrita",
+            "middle_name": "Kaur",
+            "last_name": "Singh",
+            "title": "Dr",
+            "gender": "F",
+            "contact_preference": "NO",
+            "comments": "Call after 6 pm",
+            "current_occupation": "Nurse",
+            "status": "ACTIVE",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    created = response.json()
+    assert created["title"] == "Dr"
+    assert created["middle_name"] == "Kaur"
+    assert created["contact_preference"] == "NO"
+    assert created["comments"] == "Call after 6 pm"
+
+    profile = authz_client.get(f"{API}/sevadars/{created['id']}")
+
+    assert profile.status_code == 200, profile.text
+    data = profile.json()
+    assert data["title"] == "Dr"
+    assert data["middle_name"] == "Kaur"
+    assert data["contact_preference"] == "NO"
+    assert data["comments"] == "Call after 6 pm"

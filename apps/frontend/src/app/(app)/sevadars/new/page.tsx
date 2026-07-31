@@ -19,6 +19,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
+import { SuburbInput } from "@/components/suburb-input";
 import {
   useRegisterSevadar,
   useLanguageCatalog,
@@ -204,12 +205,16 @@ function initialRegisterForm(prefill: MemberDetail | null): SevadarRegister {
   return {
     centre_id: "",
     first_name: prefill?.first_name ?? "",
+    title: prefill?.title ?? null,
+    middle_name: prefill?.middle_name ?? "",
     last_name: prefill?.last_name ?? "",
     gender: prefill?.gender ?? "U",
     mobile: prefill?.mobile ?? "",
     alt_phone: prefill?.alt_phone ?? "",
     email: prefill?.email ?? "",
     suburb: prefill?.suburb ?? "",
+    contact_preference: prefill?.contact_preference ?? "UNSPECIFIED",
+    comments: prefill?.comments ?? "",
     birth_year: prefill?.birth_year ?? null,
     year_initiated: null,
     is_initiated: false,
@@ -294,6 +299,7 @@ function AddSevadarForm({
       return toast.error("First name is required");
     const payload: SevadarRegister = {
       ...form,
+      title: form.title || null,
       member_id: memberId ?? undefined,
       centre_id: centreId,
       availability: days,
@@ -359,11 +365,32 @@ function AddSevadarForm({
         <div
           style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
         >
+          <Field label="Title">
+            <select
+              style={inputStyle}
+              value={form.title ?? ""}
+              onChange={(e) => set("title", e.target.value || null)}
+            >
+              <option value="">—</option>
+              <option value="Mr">Mr</option>
+              <option value="Mrs">Mrs</option>
+              <option value="Ms">Ms</option>
+              <option value="Dr">Dr</option>
+              <option value="Other">Other</option>
+            </select>
+          </Field>
           <Field label="First name" required>
             <input
               style={inputStyle}
               value={form.first_name ?? ""}
               onChange={(e) => set("first_name", e.target.value)}
+            />
+          </Field>
+          <Field label="Middle name">
+            <input
+              style={inputStyle}
+              value={form.middle_name ?? ""}
+              onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
           <Field label="Last name">
@@ -420,10 +447,31 @@ function AddSevadarForm({
             />
           </Field>
           <Field label="Suburb">
-            <input
-              style={inputStyle}
+            <SuburbInput
               value={form.suburb ?? ""}
-              onChange={(e) => set("suburb", e.target.value)}
+              onChange={(v) => set("suburb", v)}
+              state={centre?.state}
+              style={inputStyle}
+            />
+          </Field>
+          <Field label="Contact preference">
+            <select
+              style={inputStyle}
+              value={form.contact_preference ?? "UNSPECIFIED"}
+              onChange={(e) => set("contact_preference", e.target.value)}
+            >
+              <option value="UNSPECIFIED">Not specified</option>
+              <option value="YES">Yes</option>
+              <option value="NO">No</option>
+            </select>
+          </Field>
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <Field label="Comments">
+            <textarea
+              style={{ ...inputStyle, minHeight: 78, resize: "vertical" }}
+              value={form.comments ?? ""}
+              onChange={(e) => set("comments", e.target.value)}
             />
           </Field>
         </div>

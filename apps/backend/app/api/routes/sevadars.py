@@ -28,7 +28,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.base import new_uuid
-from app.models.member import GenderEnum, Member, MemberStatus
+from app.models.member import ContactPreference, GenderEnum, Member, MemberStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
@@ -115,6 +115,8 @@ class SevadarDetail(SQLModel):
     legacy_sevadar_id: Optional[int] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    title: Optional[str] = None
+    middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -130,6 +132,8 @@ class SevadarDetail(SQLModel):
     is_initiated: bool = False
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
+    contact_preference: Optional[str] = None
+    comments: Optional[str] = None
     induction_completed: bool = False
     induction_completed_at: Optional[str] = None
     verified: bool = False
@@ -173,11 +177,15 @@ class SevadarUpdate(SQLModel):
     # member contact
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    title: Optional[TitleEnum] = None
+    middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
     suburb: Optional[str] = None
+    contact_preference: Optional[ContactPreference] = None
+    comments: Optional[str] = None
     # sevadar details
     status: Optional[str] = None
     birth_year: Optional[int] = None
@@ -213,11 +221,15 @@ class SevadarRegister(SQLModel):
     centre_id: str
     first_name: str
     last_name: Optional[str] = None
+    title: Optional[TitleEnum] = None
+    middle_name: Optional[str] = None
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
     suburb: Optional[str] = None
+    contact_preference: Optional[ContactPreference] = None
+    comments: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: bool = False
@@ -748,18 +760,22 @@ def get_sevadar(
     # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
         text(
-            "SELECT first_name, last_name, gender, mobile, alt_phone, email, centre_id, "
-            "birth_year, current_occupation, photo_file_id "
+            "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, email, "
+            "centre_id, birth_year, current_occupation, contact_preference, comments, "
+            "photo_file_id "
             "FROM member WHERE id = :mid"
         ),
         {"mid": sd.member_id},
     ).first()
-    first_name = last_name = gender_raw = mobile = alt_phone = email = centre_id = None
+    first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = email = None
+    centre_id = contact_preference = comments = None
     m_birth_year = m_current_occupation = photo_file_id = None
     if row is not None:
         (
             first_name,
             last_name,
+            title,
+            middle_name,
             gender_raw,
             mobile,
             alt_phone,
@@ -767,6 +783,8 @@ def get_sevadar(
             centre_id,
             m_birth_year,
             m_current_occupation,
+            contact_preference,
+            comments,
             photo_file_id,
         ) = row
 
@@ -817,6 +835,8 @@ def get_sevadar(
         legacy_sevadar_id=sd.legacy_sevadar_id,
         first_name=first_name,
         last_name=last_name,
+        title=title,
+        middle_name=middle_name,
         gender=gender,
         mobile=mobile,
         alt_phone=alt_phone,
@@ -832,6 +852,8 @@ def get_sevadar(
         is_initiated=sd.is_initiated,
         current_occupation=m_current_occupation,
         previous_occupation=sd.previous_occupation,
+        contact_preference=contact_preference,
+        comments=comments,
         induction_completed=sd.induction_completed,
         induction_completed_at=(
             sd.induction_completed_at.isoformat() if sd.induction_completed_at else None
@@ -885,12 +907,16 @@ def update_sevadar(
     _MEMBER_AUDIT_FIELDS = (
         "first_name",
         "last_name",
+        "title",
+        "middle_name",
         "gender",
         "mobile",
         "alt_phone",
         "email",
         "birth_year",
         "current_occupation",
+        "contact_preference",
+        "comments",
     )
     _SEVADAR_AUDIT_FIELDS = (
         "status",
@@ -931,12 +957,16 @@ def update_sevadar(
     for k in (
         "first_name",
         "last_name",
+        "title",
+        "middle_name",
         "gender",
         "mobile",
         "alt_phone",
         "email",
         "birth_year",
         "current_occupation",
+        "contact_preference",
+        "comments",
     ):
         if k in data:
             v = data[k]
@@ -1194,26 +1224,31 @@ def register_sevadar(
                 detail="A sevadar record already exists for this member.",
             )
         member_id = body.member_id
-        # Persist any edits made in the (pre-filled) wizard back onto the member.
-        db.execute(
-            text(
-                "UPDATE member SET first_name=:fn, last_name=:ln, gender=:g, mobile=:mob, "
-                "alt_phone=:ap, email=:em, birth_year=:by, current_occupation=:occ, "
-                "updated_by=:uid, updated_at=NOW() WHERE id=:mid"
-            ),
-            {
-                "fn": body.first_name,
-                "ln": body.last_name,
-                "g": body.gender.value if body.gender else None,
-                "mob": body.mobile,
-                "ap": body.alt_phone,
-                "em": body.email,
-                "by": body.birth_year,
-                "occ": body.current_occupation,
-                "uid": current_user.id,
-                "mid": member_id,
-            },
-        )
+        # Persist edits from the pre-filled wizard back onto the member record.
+        member_cols: dict[str, object] = {}
+        for k in (
+            "first_name",
+            "last_name",
+            "title",
+            "middle_name",
+            "gender",
+            "mobile",
+            "alt_phone",
+            "email",
+            "birth_year",
+            "current_occupation",
+            "contact_preference",
+            "comments",
+        ):
+            if k in body.model_fields_set:
+                v = getattr(body, k)
+                member_cols[k] = v.value if hasattr(v, "value") else v
+        if member_cols:
+            member_cols["updated_by"] = current_user.id
+            sets = ", ".join(f"{c}=:{c}" for c in member_cols)
+            params = dict(member_cols)
+            params["mid"] = member_id
+            db.execute(text(f"UPDATE member SET {sets}, updated_at=NOW() WHERE id=:mid"), params)
         if body.suburb is not None:
             addr = db.execute(
                 text("SELECT id FROM member_address WHERE member_id=:mid AND is_primary=1 LIMIT 1"),
@@ -1244,6 +1279,9 @@ def register_sevadar(
             mobile=body.mobile,
             alt_phone=body.alt_phone,
             email=body.email,
+            middle_name=body.middle_name,
+            contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
+            comments=body.comments,
             birth_year=body.birth_year,
             current_occupation=body.current_occupation,
             status=MemberStatus.ACTIVE,
@@ -1253,6 +1291,11 @@ def register_sevadar(
         db.add(member)
         db.flush()
         member_id = member.id
+        if body.title is not None:
+            db.execute(
+                text("UPDATE member SET title = :title WHERE id = :mid"),
+                {"title": body.title.value, "mid": member_id},
+            )
         allocate_human_reference_for_request(
             db,
             entity_type="member",

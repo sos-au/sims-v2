@@ -182,6 +182,8 @@ export interface SevaUpdate {
 }
 
 export interface SevadarDetail extends Sevadar {
+  title: string | null;
+  middle_name: string | null;
   mobile: string | null;
   alt_phone: string | null;
   email: string | null;
@@ -192,6 +194,8 @@ export interface SevadarDetail extends Sevadar {
   year_initiated: number | null;
   is_initiated: boolean;
   current_occupation: string | null;
+  contact_preference: string | null;
+  comments: string | null;
   induction_completed: boolean;
   induction_completed_at: string | null;
   verified: boolean;

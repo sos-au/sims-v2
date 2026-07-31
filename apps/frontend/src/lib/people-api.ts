@@ -31,11 +31,15 @@ export interface EmergencyContactInput {
 export interface SevadarUpdate {
   first_name?: string | null;
   last_name?: string | null;
+  title?: string | null;
+  middle_name?: string | null;
   gender?: string | null;
   mobile?: string | null;
   alt_phone?: string | null;
   email?: string | null;
   suburb?: string | null;
+  contact_preference?: string | null;
+  comments?: string | null;
   status?: string;
   birth_year?: number | null;
   year_initiated?: number | null;
@@ -63,11 +67,15 @@ export interface SevadarRegister {
   centre_id: string;
   first_name: string;
   last_name?: string | null;
+  title?: string | null;
+  middle_name?: string | null;
   gender?: string | null;
   mobile?: string | null;
   alt_phone?: string | null;
   email?: string | null;
   suburb?: string | null;
+  contact_preference?: string | null;
+  comments?: string | null;
   birth_year?: number | null;
   year_initiated?: number | null;
   is_initiated?: boolean;

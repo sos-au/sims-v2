@@ -20,6 +20,7 @@ export type ApiPath =
   | "/api/v1/events"
   | "/api/v1/families"
   | "/api/v1/files/{file_id}"
+  | "/api/v1/identifiers/resolve"
   | "/api/v1/members"
   | "/api/v1/members/{member_id}"
   | "/api/v1/members/{member_id}/family"
@@ -124,6 +125,9 @@ export type ApiSchemaName =
   | "GenerateProposalsResponse"
   | "HTTPValidationError"
   | "HouseholdMember"
+  | "IdentifierAliasRead"
+  | "IdentifierResolveRequest"
+  | "IdentifierType"
   | "InvitationAcceptRequest"
   | "LeadFeedbackCreate"
   | "LoginRequest"
@@ -210,6 +214,7 @@ export const apiContract = {
     "/api/v1/events",
     "/api/v1/families",
     "/api/v1/files/{file_id}",
+    "/api/v1/identifiers/resolve",
     "/api/v1/members",
     "/api/v1/members/{member_id}",
     "/api/v1/members/{member_id}/family",
@@ -307,6 +312,9 @@ export const apiContract = {
     "GenerateProposalsResponse",
     "HTTPValidationError",
     "HouseholdMember",
+    "IdentifierAliasRead",
+    "IdentifierResolveRequest",
+    "IdentifierType",
     "InvitationAcceptRequest",
     "LeadFeedbackCreate",
     "LoginRequest",

@@ -1731,6 +1731,145 @@
         "title": "HouseholdMember",
         "type": "object"
       },
+      "IdentifierAliasRead": {
+        "properties": {
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_uuid": {
+            "title": "Entity Uuid",
+            "type": "string"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "identifier_type": {
+            "$ref": "#/components/schemas/IdentifierType"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
+          },
+          "site_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Scope"
+          },
+          "source_system": {
+            "title": "Source System",
+            "type": "string"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "id",
+          "source_system",
+          "namespace",
+          "identifier_type",
+          "entity_type",
+          "external_id",
+          "site_scope",
+          "entity_uuid",
+          "valid_from",
+          "valid_to",
+          "provenance"
+        ],
+        "title": "IdentifierAliasRead",
+        "type": "object"
+      },
+      "IdentifierResolveRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "external_id": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "External Id",
+            "type": "string"
+          },
+          "identifier_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentifierType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          }
+        },
+        "required": [
+          "external_id",
+          "entity_type",
+          "centre_id"
+        ],
+        "title": "IdentifierResolveRequest",
+        "type": "object"
+      },
+      "IdentifierType": {
+        "enum": [
+          "human_ref",
+          "legacy",
+          "card_code"
+        ],
+        "title": "IdentifierType",
+        "type": "string"
+      },
       "InvitationAcceptRequest": {
         "properties": {
           "password": {
@@ -4064,6 +4203,28 @@
             "title": "Certificates",
             "type": "array"
           },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Preference"
+          },
           "current_occupation": {
             "anyOf": [
               {
@@ -4200,6 +4361,17 @@
             "title": "Member Id",
             "type": "string"
           },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
           "missing_required_documents": {
             "default": [],
             "items": {
@@ -4315,6 +4487,17 @@
               }
             ],
             "title": "Suburb"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "verified": {
             "default": false,
@@ -4708,6 +4891,27 @@
             ],
             "title": "Certificates"
           },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactPreference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "current_occupation": {
             "anyOf": [
               {
@@ -4815,6 +5019,17 @@
             ],
             "title": "Member Id"
           },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
           "mobile": {
             "anyOf": [
               {
@@ -4866,6 +5081,16 @@
               }
             ],
             "title": "Suburb"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "verified": {
             "default": false,
@@ -4943,6 +5168,27 @@
               }
             ],
             "title": "Certificates"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactPreference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "current_occupation": {
             "anyOf": [
@@ -5071,6 +5317,17 @@
             ],
             "title": "Last Name"
           },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
           "mobile": {
             "anyOf": [
               {
@@ -5128,6 +5385,16 @@
               }
             ],
             "title": "Suburb"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "verified": {
             "anyOf": [
@@ -7680,6 +7947,48 @@
         "summary": "Serve File",
         "tags": [
           "files"
+        ]
+      }
+    },
+    "/api/v1/identifiers/resolve": {
+      "post": {
+        "description": "Resolve an exact alias without widening the caller's centre scope.",
+        "operationId": "resolve_alias_api_v1_identifiers_resolve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifierResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierAliasRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Alias",
+        "tags": [
+          "identifiers"
         ]
       }
     },

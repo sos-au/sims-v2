@@ -200,12 +200,16 @@ export default function EditSevadarPage() {
 function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
   return {
     first_name: sevadar.first_name ?? "",
+    title: sevadar.title ?? null,
+    middle_name: sevadar.middle_name ?? "",
     last_name: sevadar.last_name ?? "",
     gender: sevadar.gender ?? "U",
     mobile: sevadar.mobile ?? "",
     alt_phone: sevadar.alt_phone ?? "",
     email: sevadar.email ?? "",
     suburb: sevadar.suburb ?? "",
+    contact_preference: sevadar.contact_preference ?? "UNSPECIFIED",
+    comments: sevadar.comments ?? "",
     status: sevadar.status,
     birth_year: sevadar.birth_year ?? null,
     year_initiated: sevadar.year_initiated ?? null,
@@ -318,6 +322,7 @@ function EditSevadarForm({
   const onSave = () => {
     const payload: SevadarUpdate = {
       ...form,
+      title: form.title || null,
       availability: days,
       language_ids: langIds,
       certificates: certs
@@ -372,11 +377,32 @@ function EditSevadarForm({
         <div
           style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
         >
+          <Field label="Title">
+            <select
+              style={inputStyle}
+              value={form.title ?? ""}
+              onChange={(e) => set("title", e.target.value || null)}
+            >
+              <option value="">—</option>
+              <option value="Mr">Mr</option>
+              <option value="Mrs">Mrs</option>
+              <option value="Ms">Ms</option>
+              <option value="Dr">Dr</option>
+              <option value="Other">Other</option>
+            </select>
+          </Field>
           <Field label="First name">
             <input
               style={inputStyle}
               value={form.first_name ?? ""}
               onChange={(e) => set("first_name", e.target.value)}
+            />
+          </Field>
+          <Field label="Middle name">
+            <input
+              style={inputStyle}
+              value={form.middle_name ?? ""}
+              onChange={(e) => set("middle_name", e.target.value)}
             />
           </Field>
           <Field label="Last name">
@@ -437,6 +463,26 @@ function EditSevadarForm({
               style={inputStyle}
               value={form.suburb ?? ""}
               onChange={(e) => set("suburb", e.target.value)}
+            />
+          </Field>
+          <Field label="Contact preference">
+            <select
+              style={inputStyle}
+              value={form.contact_preference ?? "UNSPECIFIED"}
+              onChange={(e) => set("contact_preference", e.target.value)}
+            >
+              <option value="UNSPECIFIED">Not specified</option>
+              <option value="YES">Yes</option>
+              <option value="NO">No</option>
+            </select>
+          </Field>
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <Field label="Comments">
+            <textarea
+              style={{ ...inputStyle, minHeight: 78, resize: "vertical" }}
+              value={form.comments ?? ""}
+              onChange={(e) => set("comments", e.target.value)}
             />
           </Field>
         </div>
