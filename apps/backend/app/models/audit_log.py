@@ -21,9 +21,16 @@ class AuditLog(AuditBase, table=True):
     entity_type: str = Field(max_length=40, nullable=False, index=True)
     entity_id: str = Field(max_length=36, nullable=False, index=True)
     action: str = Field(max_length=40, nullable=False)
+    event_class: str = Field(default="DOMAIN_CHANGE", max_length=32, nullable=False)
+    source: str = Field(default="API", max_length=32, nullable=False)
+    schema_version: int = Field(default=1, nullable=False)
     field: Optional[str] = Field(default=None, max_length=60, nullable=True)
     old_value: Optional[str] = Field(default=None, max_length=500, nullable=True)
     new_value: Optional[str] = Field(default=None, max_length=500, nullable=True)
+    correlation_id: Optional[str] = Field(default=None, max_length=64, nullable=True, index=True)
+    reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
+    subject_version: Optional[int] = Field(default=None, nullable=True)
+    redaction_policy: str = Field(default="default-v1", max_length=32, nullable=False)
     # Scopes visibility for CENTRE_ADMIN readers; null for entities with no
     # single owning centre (e.g. a national-level user/role change).
     centre_id: Optional[str] = Field(
@@ -41,9 +48,16 @@ class AuditLogRead(SQLModel):
     entity_type: str
     entity_id: str
     action: str
+    event_class: str
+    source: str
+    schema_version: int
     field: Optional[str] = None
     old_value: Optional[str] = None
     new_value: Optional[str] = None
+    correlation_id: Optional[str] = None
+    reason: Optional[str] = None
+    subject_version: Optional[int] = None
+    redaction_policy: str = "default-v1"
     centre_id: Optional[str] = None
     actor_name: Optional[str] = None
     created_at: datetime

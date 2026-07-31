@@ -419,6 +419,17 @@
             ],
             "title": "Centre Id"
           },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -430,6 +441,10 @@
           },
           "entity_type": {
             "title": "Entity Type",
+            "type": "string"
+          },
+          "event_class": {
+            "title": "Event Class",
             "type": "string"
           },
           "field": {
@@ -468,6 +483,41 @@
               }
             ],
             "title": "Old Value"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "redaction_policy": {
+            "default": "default-v1",
+            "title": "Redaction Policy",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "subject_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Version"
           }
         },
         "required": [
@@ -475,6 +525,9 @@
           "entity_type",
           "entity_id",
           "action",
+          "event_class",
+          "source",
+          "schema_version",
           "created_at"
         ],
         "title": "AuditLogRead",

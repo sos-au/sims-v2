@@ -9,7 +9,9 @@ Approval evidence: User approved Spec 12 to proceed on 2026-07-31.
 
 - Implemented today: generic `AuditLog` table, field-diff helper, audit route and
   selected calls from users, sevadars, waitlist and rotation flows.
-- Specified but not implemented: canonical event contract, coverage/redaction
+- Implemented slice: typed event contract, bounded redaction and event metadata
+  fields in the canonical writer.
+- Specified but not implemented: complete mutation/read coverage, coverage/redaction
   registry, member/attendance/document coverage, protected-read evidence,
   retention, correction/reversal and database append-only enforcement.
 - Known gap: current rows are field-oriented strings with limited context and do

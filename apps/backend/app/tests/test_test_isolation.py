@@ -79,6 +79,6 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0036_site_scope_foundation"
+            == "0037_audit_event_contract"
         )
     engine.dispose()

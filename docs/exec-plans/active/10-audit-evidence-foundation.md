@@ -1,12 +1,17 @@
 # Audit Evidence Foundation
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Authority: `product-specs/12-audit-history.md`,
 `decisions/018-audit-writer-and-database-enforcement.md`
 Approval evidence: User approved Plan 10 to proceed on 2026-07-31.
+Feature branch: feature/plan10-audit-writer
 
 Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placement keys. No depend Plan 01 runtime auth Package 2; Plan 01 eat canonical writer before runtime mutations on.
+
+Current slice: typed event classes, bounded redaction and durable audit metadata
+fields. Route coverage, database enforcement, retention and external journal
+remain later packages.
 
 ## Package 0: Contract and Coverage Registry
 
