@@ -29,7 +29,8 @@ from app.storage import get_storage
 # Allowlist of decodable image formats. MPO is a multi-frame JPEG (some phones);
 # convert("RGB") takes the primary frame, so it normalizes to a plain JPEG.
 _ALLOWED_IMAGE = {"JPEG", "PNG", "WEBP", "MPO"}
-_MAX_PHOTO_DIM = 1024  # px on the longest side — plenty for avatars + profile views
+_HEADSHOT_SIZE = (800, 1000)  # v1 canonical 4:5 master, fixed for card/profile use
+_JPEG_QUALITY = 85
 _MAX_PIXELS = 40_000_000  # ~40 Mpx hard cap (decompression-bomb guard, checked pre-decode)
 
 # Belt-and-suspenders: also cap Pillow's process-global bomb threshold. A small
@@ -41,9 +42,9 @@ Image.MAX_IMAGE_PIXELS = _MAX_PIXELS
 def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
     """Validate by decoding (not by trusting the client), then re-encode.
 
-    Re-encoding strips EXIF (incl. GPS/PII), applies EXIF orientation, flattens
-    to RGB, downscales, and emits a clean JPEG — which both validates the file
-    and neutralises polyglot/malicious payloads. Returns (bytes, mime, ext).
+    Re-encoding strips EXIF (incl. GPS/PII), applies EXIF orientation, crops to
+    the fixed v1 headshot contract, and emits a clean JPEG. Returns
+    (bytes, mime, ext).
     """
     max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
     if len(raw) > max_bytes:
@@ -81,9 +82,14 @@ def _validate_and_normalize_image(raw: bytes) -> tuple[bytes, str, str]:
         img = Image.open(io.BytesIO(raw))
         img = ImageOps.exif_transpose(img)  # honour orientation, then drop EXIF
         img = img.convert("RGB")  # flatten alpha/palette for JPEG
-        img.thumbnail((_MAX_PHOTO_DIM, _MAX_PHOTO_DIM))  # shrink-only, keeps aspect
+        img = ImageOps.fit(
+            img,
+            _HEADSHOT_SIZE,
+            method=Image.Resampling.LANCZOS,
+            centering=(0.5, 0.5),
+        )
         out = io.BytesIO()
-        img.save(out, format="JPEG", quality=85, optimize=True)
+        img.save(out, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
     except Exception:
         raise HTTPException(status_code=400, detail="Could not process the image.")
     return out.getvalue(), "image/jpeg", "jpg"
