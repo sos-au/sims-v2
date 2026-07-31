@@ -1,7 +1,7 @@
 """Sevadar endpoints.
 
 GET   /sevadars                  — paginated sevadar list
-POST  /sevadars                  — register a member as a sevadar
+POST  /sevadars                  — register a member as a sevadar (issues QR)
 GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
 GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
 POST  /sevadars/{id}/seva        — add a new ACTIVE seva
@@ -47,6 +47,11 @@ router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 #     a real ongoing area
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
 EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+
+
+def _new_qr_code() -> str:
+    """Create an opaque, high-entropy token for a new sevadar QR code."""
+    return secrets.token_urlsafe(24)
 
 
 # ---------------------------------------------------------------------------
@@ -676,7 +681,12 @@ def create_sevadar(
             status_code=status.HTTP_409_CONFLICT,
             detail="A sevadar record already exists for this member.",
         )
-    sd = Sevadar(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
+    sd = Sevadar(
+        **body.model_dump(),
+        qr_code=_new_qr_code(),
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
     db.add(sd)
     db.flush()
     centre_id = mrow[0]
@@ -1135,7 +1145,7 @@ def regenerate_qr_code(
 
     old_qr_code = sd.qr_code
     sd.previous_qr_code = old_qr_code
-    sd.qr_code = secrets.token_urlsafe(24)
+    sd.qr_code = _new_qr_code()
     sd.updated_by = current_user.id
     db.add(sd)
 
@@ -1322,6 +1332,7 @@ def register_sevadar(
     sd = Sevadar(
         member_id=member_id,
         status=sd_status,
+        qr_code=_new_qr_code(),
         year_initiated=body.year_initiated,
         is_initiated=body.is_initiated,
         induction_completed=body.induction_completed,

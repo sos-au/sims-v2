@@ -6,6 +6,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
+from app.models.member import Member
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -38,7 +39,7 @@ def _assign(session: Session, user: User, centre_id: str) -> None:
     session.commit()
 
 
-def test_register_sevadar_returns_sangat_member_fields(authz_client, session):
+def test_sevadar_creation_issues_qr_and_returns_member_fields(authz_client, session):
     centre = _make_centre(session)
     user = _make_user(session)
     _assign(session, user, centre.id)
@@ -66,6 +67,7 @@ def test_register_sevadar_returns_sangat_member_fields(authz_client, session):
     assert created["middle_name"] == "Kaur"
     assert created["contact_preference"] == "NO"
     assert created["comments"] == "Call after 6 pm"
+    assert len(created["qr_code"]) >= 32
 
     profile = authz_client.get(f"{API}/sevadars/{created['id']}")
 
@@ -75,3 +77,17 @@ def test_register_sevadar_returns_sangat_member_fields(authz_client, session):
     assert data["middle_name"] == "Kaur"
     assert data["contact_preference"] == "NO"
     assert data["comments"] == "Call after 6 pm"
+    assert data["qr_code"] == created["qr_code"]
+
+    member = Member(centre_id=centre.id, first_name="Direct")
+    session.add(member)
+    session.commit()
+    session.refresh(member)
+
+    direct_response = authz_client.post(
+        f"{API}/sevadars",
+        json={"member_id": member.id, "status": "ACTIVE"},
+    )
+
+    assert direct_response.status_code == 201, direct_response.text
+    assert len(direct_response.json()["qr_code"]) >= 32
