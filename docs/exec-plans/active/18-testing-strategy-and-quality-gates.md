@@ -35,6 +35,9 @@ tools without treating percentages as proof of correctness.
 - [x] Warnings and xfails fail the backend test gate; CI skips fail the backend job.
 - [x] Initial backend/frontend coverage baselines and version-controlled floors
   recorded in `evidence/testing/plan-18-coverage-baseline-d6536ea/`.
+- [x] Mutation-engine compatibility attempt recorded in
+  `evidence/testing/plan-18-mutation-pilot-233ce8d/`; mutmut was rejected after
+  fail-closed Python 3.14 subprocess segfaults.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
