@@ -44,6 +44,9 @@ tools without treating percentages as proof of correctness.
 - [x] Current-main core CI and residual-risk record captured in
   `evidence/testing/plan-18-current-target-eff5d18/`; this is not final
   independent QA approval.
+- [x] Backend/frontend dependency exports, pip-audit, npm audit and CycloneDX
+  baseline recorded in `evidence/testing/plan-18-supply-chain-b0d79d9/`; OSV,
+  Trivy, licence and exception gates remain open.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
