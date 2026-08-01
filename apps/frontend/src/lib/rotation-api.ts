@@ -15,9 +15,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
+  FeedbackBody,
   FeedbackUploadResult,
+  CreateCycleBody,
+  FinaliseAllResult,
   ProposalUpdate,
-  RotationAction,
+  RotationCategory,
   RotationCycle,
   RotationProposal,
 } from "@/lib/api-types";
@@ -137,11 +140,6 @@ export function useFinaliseProposal(cycleId: string) {
   });
 }
 
-export interface FinaliseAllResult {
-  finalised: number;
-  message: string;
-}
-
 /** Bulk-finalise every DRAFT proposal in the cycle to CONFIRMED in one call. */
 export function useFinaliseAllProposals(cycleId: string) {
   const qc = useQueryClient();
@@ -189,22 +187,6 @@ export function useRemoveProposal(cycleId: string) {
       qc.invalidateQueries({ queryKey: rotationKeys.cycle(cycleId) });
     },
   });
-}
-
-export interface FeedbackBody {
-  member_id: string;
-  seva_area_id: string;
-  submitted_at: string;
-  attendance_rating?: number;
-  punctuality_rating?: number;
-  follows_instructions_rating?: number;
-  responsible_rating?: number;
-  team_player_rating?: number;
-  takes_initiative_rating?: number;
-  wants_to_continue?: boolean;
-  can_attend_wednesday?: boolean;
-  recommends_action?: RotationAction;
-  comment?: string;
 }
 
 export function useSubmitFeedback(cycleId: string) {
@@ -368,19 +350,6 @@ export function useConfirmCycle(cycleId: string) {
 
 // ---- Create-rotation flow -------------------------------------------------
 
-export interface RotationCategory {
-  id: string;
-  name: string;
-  code: string;
-}
-
-export interface CreateCycleBody {
-  centre_id: string;
-  category_area_id: string;
-  cycle_year: number;
-  name?: string | null;
-}
-
 /** Depth-0 categories a rotation can be created for (Property / Satsang / …). */
 export function useRotationCategories() {
   return useQuery({
@@ -483,7 +452,7 @@ function applyUpdate(
   body: ProposalUpdate,
 ): RotationProposal {
   const next = { ...p };
-  if (body.action !== undefined) next.action = body.action;
+  if (body.action != null) next.action = body.action;
   if (body.proposed_seva_area_id !== undefined)
     next.proposed_seva_area_id = body.proposed_seva_area_id;
   if (body.proposed_role !== undefined) next.proposed_role = body.proposed_role;

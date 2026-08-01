@@ -27,7 +27,7 @@ function statusLabel(s: string) {
     .replace(/^\w/, (c) => c.toUpperCase());
 }
 
-function fmtDate(d: string | null): string {
+function fmtDate(d: string | null | undefined): string {
   if (!d) return "—";
   return new Date(d).toLocaleDateString("en-AU", {
     day: "numeric",

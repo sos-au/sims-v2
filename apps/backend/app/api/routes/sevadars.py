@@ -66,6 +66,11 @@ class SevaAreaSummary(SQLModel):
     seva_area_id: Optional[str] = None
 
 
+class CatalogItem(SQLModel):
+    id: str
+    name: str
+
+
 class CertItem(SQLModel):
     name: str
     id_number: Optional[str] = None
@@ -703,24 +708,36 @@ def create_sevadar(
     return SevdarRead.model_validate(sd, from_attributes=True)
 
 
-@router.get("/skill-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
-def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+@router.get(
+    "/skill-catalog",
+    response_model=list[CatalogItem],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[CatalogItem]:
     """All active skills, for the edit-form picker."""
     rows = db.execute(text("SELECT id, name FROM skill WHERE is_active = 1 ORDER BY name")).all()
-    return [{"id": r[0], "name": r[1]} for r in rows]
+    return [CatalogItem(id=r[0], name=r[1]) for r in rows]
 
 
-@router.get("/language-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
-def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+@router.get(
+    "/language-catalog",
+    response_model=list[CatalogItem],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def language_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[CatalogItem]:
     """All active languages, for the edit-form picker."""
     rows = db.execute(text("SELECT id, name FROM language WHERE is_active = 1 ORDER BY name")).all()
-    return [{"id": r[0], "name": r[1]} for r in rows]
+    return [CatalogItem(id=r[0], name=r[1]) for r in rows]
 
 
-@router.get("/cert-type-catalog", dependencies=[Depends(require_permission("sevadar.read"))])
+@router.get(
+    "/cert-type-catalog",
+    response_model=list[CatalogItem],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
 def cert_type_catalog(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, centre_id: str
-) -> list[dict]:
+) -> list[CatalogItem]:
     """A centre's active certificate types, for the edit-form picker."""
     assert_centre_access(access, centre_id)
     rows = db.execute(
@@ -730,7 +747,7 @@ def cert_type_catalog(
         ),
         {"cid": centre_id},
     ).all()
-    return [{"id": r[0], "name": r[1]} for r in rows]
+    return [CatalogItem(id=r[0], name=r[1]) for r in rows]
 
 
 def _missing_required_documents(db, sevadar_id: str, centre_id: str) -> list[str]:

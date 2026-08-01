@@ -9,47 +9,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
   FamilyItem,
+  MemberCreate,
   MemberDetail,
+  MemberUpdate,
   MembersResponse,
 } from "@/lib/api-types";
 
+export type { MemberCreate, MemberUpdate } from "@/lib/api-types";
+
 export type MemberFilter = "all" | "sevadars" | "non_sevadars";
-
-export interface MemberUpdate {
-  first_name?: string | null;
-  last_name?: string | null;
-  title?: string | null;
-  middle_name?: string | null;
-  gender?: string | null;
-  mobile?: string | null;
-  alt_phone?: string | null;
-  email?: string | null;
-  status?: string;
-  comments?: string | null;
-  contact_preference?: string | null;
-  suburb?: string | null;
-  birth_year?: number | null;
-  current_occupation?: string | null;
-  on_waitlist?: boolean;
-}
-
-export interface MemberCreate {
-  centre_id: string;
-  first_name: string;
-  last_name?: string | null;
-  title?: string | null;
-  middle_name?: string | null;
-  gender?: string | null;
-  mobile?: string | null;
-  alt_phone?: string | null;
-  email?: string | null;
-  suburb?: string | null;
-  contact_preference?: string | null;
-  comments?: string | null;
-  birth_year?: number | null;
-  current_occupation?: string | null;
-  on_waitlist?: boolean;
-}
 
 /** Create a new sangat member (POST /members). Mirrors useRegisterSevadar. */
 export function useCreateMember() {

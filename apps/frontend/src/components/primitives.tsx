@@ -112,7 +112,7 @@ export function RatingDots({
   );
 }
 
-export function GenderTag({ g }: { g: string | null }) {
+export function GenderTag({ g }: { g: string | null | undefined }) {
   if (!g) return null;
   return (
     <span
@@ -302,7 +302,10 @@ export const ACTION_META: Record<
 
 export const ACTION_ORDER = ["KEEP", "ROTATE", "NEW", "DISCONTINUE"] as const;
 
-export function fullName(first: string | null, last: string | null): string {
+export function fullName(
+  first: string | null | undefined,
+  last: string | null | undefined,
+): string {
   return [first, last].filter(Boolean).join(" ") || "Unknown";
 }
 

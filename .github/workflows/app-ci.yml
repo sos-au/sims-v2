@@ -42,6 +42,10 @@ jobs:
       - name: Verify disposable test database
         run: uv run --locked --env-file .env.test python -m app.cli verify-test-database
 
+      - name: Verify generated OpenAPI export
+        working-directory: ${{ github.workspace }}
+        run: uv run --project apps/backend --locked python scripts/verify_api_contract.py
+
       - name: Lint backend
         run: uv run --locked ruff check .
 
@@ -119,6 +123,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Verify generated API types
+        run: npm run contract:check
 
       - name: Audit frontend dependencies
         run: |

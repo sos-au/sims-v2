@@ -112,7 +112,7 @@ async function exportSevadarPdf(s: SevadarDetail) {
       y = 54;
     }
   };
-  const fmt = (iso: string | null) =>
+  const fmt = (iso: string | null | undefined) =>
     iso
       ? new Date(iso).toLocaleDateString("en-AU", {
           day: "numeric",
@@ -128,7 +128,7 @@ async function exportSevadarPdf(s: SevadarDetail) {
   };
   const team = (h: SevaHistoryItem) =>
     [h.category, h.area].filter(Boolean).join(" - ") || "—";
-  const phone = (p: string | null) => {
+  const phone = (p: string | null | undefined) => {
     const d = (p ?? "").replace(/\D/g, "");
     return d.length === 10
       ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`
@@ -922,7 +922,7 @@ const CERT_BADGE: Record<
   NONE: { kind: "gray", label: "No expiry" },
 };
 
-function fmtDate(iso: string | null) {
+function fmtDate(iso: string | null | undefined) {
   if (!iso) return null;
   const d = new Date(iso);
   return d.toLocaleDateString("en-AU", {
@@ -1088,7 +1088,7 @@ function Availability({ availability }: { availability: string[] }) {
   );
 }
 
-function fmtFullDate(iso: string | null): string | null {
+function fmtFullDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
   return new Date(iso).toLocaleDateString("en-AU", {
     day: "2-digit",
@@ -1330,7 +1330,7 @@ function SevaHistory({ sevadarId }: { sevadarId: string }) {
   );
 }
 
-function fmtTimeOnly(iso: string | null): string {
+function fmtTimeOnly(iso: string | null | undefined): string {
   if (!iso) return "";
   return new Date(iso).toLocaleTimeString("en-AU", {
     hour: "2-digit",
@@ -1338,7 +1338,7 @@ function fmtTimeOnly(iso: string | null): string {
   });
 }
 
-function fmtDuration(min: number | null): string | null {
+function fmtDuration(min: number | null | undefined): string | null {
   if (min == null) return null;
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
@@ -1545,7 +1545,7 @@ function Documents({
   missingRequired,
 }: {
   sevadarId: string;
-  centreId: string;
+  centreId: string | null | undefined;
   missingRequired: string[];
 }) {
   const { data: types = [] } = useDocumentTypes(centreId);

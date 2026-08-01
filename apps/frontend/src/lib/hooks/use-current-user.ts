@@ -9,19 +9,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
-
-export interface CurrentUser {
-  id: string;
-  username: string;
-  email: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  is_active: boolean;
-  roles: string[];
-  permissions: string[];
-  centre_ids: string[];
-  is_national: boolean;
-}
+import type { CurrentUser } from "@/lib/api-types";
 
 async function fetchMe(): Promise<CurrentUser> {
   const { data } = await api.get<CurrentUser>("/api/v1/users/me");

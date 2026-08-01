@@ -3,12 +3,7 @@
 /** Suburb reference data for the state-scoped suburb dropdown. */
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
-
-export interface SuburbOption {
-  name: string;
-  postcode: string | null;
-  state: string;
-}
+import type { SuburbOption } from "@/lib/api-types";
 
 /** All suburbs for a state (VIC / NSW / …). Cached aggressively — reference data. */
 export function useSuburbs(state: string | null | undefined) {

@@ -25,7 +25,11 @@ import {
   useUpdateProposal,
 } from "@/lib/rotation-api";
 import { useSevaAreaOptions } from "@/lib/areas-api";
-import type { RotationAction, RotationProposal } from "@/lib/api-types";
+import type {
+  RotationAction,
+  RotationProposal,
+  SevaRole,
+} from "@/lib/api-types";
 
 const M = ACTION_META;
 
@@ -200,7 +204,9 @@ export function RoleSelect({
         e.stopPropagation();
         update.mutate({
           id: p.id,
-          body: { proposed_role: e.target.value || null },
+          body: {
+            proposed_role: e.target.value ? (e.target.value as SevaRole) : null,
+          },
         });
       }}
       style={{

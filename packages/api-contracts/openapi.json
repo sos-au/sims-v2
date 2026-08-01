@@ -567,6 +567,34 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "height": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
           }
         },
         "required": [
@@ -622,6 +650,24 @@
           "name"
         ],
         "title": "CallerRef",
+        "type": "object"
+      },
+      "CatalogItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CatalogItem",
         "type": "object"
       },
       "CategoryOption": {
@@ -1553,6 +1599,29 @@
           "notes"
         ],
         "title": "EventRead",
+        "type": "object"
+      },
+      "EventTypeOption": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "EventTypeOption",
         "type": "object"
       },
       "FamilyAssign": {
@@ -3084,6 +3153,68 @@
         "title": "ProposalAction",
         "type": "string"
       },
+      "ProposalFeedbackRead": {
+        "properties": {
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating"
+          },
+          "can_attend_wednesday": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Attend Wednesday"
+          },
+          "comments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "recommends_actions": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendedAction"
+            },
+            "title": "Recommends Actions",
+            "type": "array"
+          },
+          "wants_to_continue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wants To Continue"
+          }
+        },
+        "required": [
+          "count",
+          "recommends_actions",
+          "comments"
+        ],
+        "title": "ProposalFeedbackRead",
+        "type": "object"
+      },
       "ProposalStatus": {
         "enum": [
           "DRAFT",
@@ -3198,6 +3329,370 @@
           }
         },
         "title": "RoleAssignmentCreate",
+        "type": "object"
+      },
+      "RotationAreaRef": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area Id"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          }
+        },
+        "title": "RotationAreaRef",
+        "type": "object"
+      },
+      "RotationProposalBoardRead": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ProposalAction"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "attendance_12m": {
+            "title": "Attendance 12M",
+            "type": "integer"
+          },
+          "caller_comments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Caller Comments",
+            "type": "array"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "current_area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RotationAreaRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Seva Area Id"
+          },
+          "current_seva_start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Seva Start Date"
+          },
+          "discontinuation_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discontinuation Reason"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalFeedbackRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "from_waitlist": {
+            "title": "From Waitlist",
+            "type": "boolean"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "proposed_area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RotationAreaRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposed_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SevaRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposed_seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Seva Area Id"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "rotation_cycle_id": {
+            "title": "Rotation Cycle Id",
+            "type": "string"
+          },
+          "seva_continuous_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Continuous Months"
+          },
+          "seva_on_break": {
+            "title": "Seva On Break",
+            "type": "boolean"
+          },
+          "seva_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Since"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "since_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since Year"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "waitlist_entry_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waitlist Entry Id"
+          }
+        },
+        "required": [
+          "id",
+          "rotation_cycle_id",
+          "member_id",
+          "first_name",
+          "last_name",
+          "gender",
+          "photo_url",
+          "since_year",
+          "current_area",
+          "proposed_area",
+          "current_seva_area_id",
+          "proposed_seva_area_id",
+          "role",
+          "proposed_role",
+          "sevadar_id",
+          "attendance_12m",
+          "seva_since",
+          "seva_continuous_months",
+          "seva_on_break",
+          "age",
+          "suburb",
+          "caller_comments",
+          "current_seva_start_date",
+          "action",
+          "from_waitlist",
+          "waitlist_entry_id",
+          "discontinuation_reason",
+          "status",
+          "confirmed_at",
+          "comments",
+          "feedback"
+        ],
+        "title": "RotationProposalBoardRead",
         "type": "object"
       },
       "RotationProposalCreate": {
@@ -5830,6 +6325,35 @@
         ],
         "title": "SevdarStatus",
         "type": "string"
+      },
+      "SuburbOption": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "SuburbOption",
+        "type": "object"
       },
       "TitleEnum": {
         "enum": [
@@ -9251,8 +9775,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/RotationProposalBoardRead"
                   },
                   "title": "Response List Proposals Api V1 Rotation Cycles  Cycle Id  Proposals Get",
                   "type": "array"
@@ -10007,8 +10530,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/EventTypeOption"
                   },
                   "title": "Response List Event Types Api V1 Seva Areas Event Types Get",
                   "type": "array"
@@ -10579,8 +11101,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CatalogItem"
                   },
                   "title": "Response Cert Type Catalog Api V1 Sevadars Cert Type Catalog Get",
                   "type": "array"
@@ -10616,8 +11137,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CatalogItem"
                   },
                   "title": "Response Language Catalog Api V1 Sevadars Language Catalog Get",
                   "type": "array"
@@ -10685,8 +11205,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CatalogItem"
                   },
                   "title": "Response Skill Catalog Api V1 Sevadars Skill Catalog Get",
                   "type": "array"
@@ -11359,8 +11878,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/SuburbOption"
                   },
                   "title": "Response List Suburbs Api V1 Suburbs Get",
                   "type": "array"

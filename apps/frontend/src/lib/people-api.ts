@@ -9,87 +9,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import type {
+  CatalogItem,
   SevadarDetail,
   SevadarListResponse,
+  SevadarRegister,
+  SevadarUpdate,
   WaitlistListResponse,
 } from "@/lib/api-types";
 
-export interface CertificateInput {
-  certificate_type_id: string;
-  id_number?: string | null;
-  expiry_date?: string | null;
-}
-
-export interface EmergencyContactInput {
-  name: string;
-  phone?: string | null;
-  relationship?: string | null;
-  is_primary?: boolean;
-  notes?: string | null;
-}
-
-export interface SevadarUpdate {
-  first_name?: string | null;
-  last_name?: string | null;
-  title?: string | null;
-  middle_name?: string | null;
-  gender?: string | null;
-  mobile?: string | null;
-  alt_phone?: string | null;
-  email?: string | null;
-  suburb?: string | null;
-  contact_preference?: string | null;
-  comments?: string | null;
-  status?: string;
-  birth_year?: number | null;
-  year_initiated?: number | null;
-  is_initiated?: boolean;
-  induction_completed?: boolean;
-  induction_completed_at?: string | null;
-  verified?: boolean;
-  current_occupation?: string | null;
-  general_comments?: string | null;
-  availability?: string[];
-  language_ids?: string[];
-  certificates?: CertificateInput[];
-  emergency_contacts?: EmergencyContactInput[];
-}
+export type {
+  CatalogItem,
+  SevadarRegister,
+  SevadarUpdate,
+} from "@/lib/api-types";
 
 /** A catalog entry — used for languages and certificate types. */
-export interface CatalogItem {
-  id: string;
-  name: string;
-}
-
-export interface SevadarRegister {
-  /** When set, create the sevadar for this EXISTING member instead of a new one. */
-  member_id?: string | null;
-  centre_id: string;
-  first_name: string;
-  last_name?: string | null;
-  title?: string | null;
-  middle_name?: string | null;
-  gender?: string | null;
-  mobile?: string | null;
-  alt_phone?: string | null;
-  email?: string | null;
-  suburb?: string | null;
-  contact_preference?: string | null;
-  comments?: string | null;
-  birth_year?: number | null;
-  year_initiated?: number | null;
-  is_initiated?: boolean;
-  induction_completed?: boolean;
-  verified?: boolean;
-  current_occupation?: string | null;
-  general_comments?: string | null;
-  status?: string;
-  availability?: string[];
-  language_ids?: string[];
-  certificates?: CertificateInput[];
-  emergency_contacts?: EmergencyContactInput[];
-}
-
 export function useRegisterSevadar() {
   const qc = useQueryClient();
   return useMutation({

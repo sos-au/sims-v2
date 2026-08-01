@@ -18,7 +18,7 @@ from app.models.family import Family, FamilyMember
 from app.models.file import File
 from app.models.member import Member, MemberStatus
 from app.models.role_enum import Role
-from app.models.rotation import RotationCycle
+from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
 from app.models.seva_area import EventType, SevaArea
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -384,6 +384,33 @@ def test_rotation_proposal_rejects_member_from_other_centre(authz_client, sessio
     )
 
     assert response.status_code == 409
+
+
+def test_rotation_proposal_board_returns_typed_response(authz_client, session):
+    centre = _make_centre(session, "BOARD", "Board Centre")
+    cycle = _make_rotation_cycle(session, centre.id, "BOARD")
+    member = _make_member(session, centre.id, "Board Member")
+    session.add(
+        RotationProposal(
+            rotation_cycle_id=cycle.id,
+            member_id=member.id,
+            action=ProposalAction.KEEP,
+        )
+    )
+    session.commit()
+
+    user = _make_user(session, "board-rotation-admin@sims.org.au")
+    _assign(session, user, Role.NATIONAL_ADMIN)
+    authz_client.set_user(user)
+
+    response = authz_client.get(f"{API}/rotation/cycles/{cycle.id}/proposals")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload) == 1
+    assert payload[0]["id"]
+    assert payload[0]["action"] == "KEEP"
+    assert payload[0]["feedback"] is None
 
 
 def test_rotation_proposal_accepts_active_member_in_same_centre(authz_client, session):

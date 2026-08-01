@@ -28,6 +28,7 @@ import {
 } from "@/lib/people-api";
 import { useMember } from "@/lib/sangat-api";
 import type { MemberDetail } from "@/lib/api-types";
+import type { Gender, Title } from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -205,10 +206,10 @@ function initialRegisterForm(prefill: MemberDetail | null): SevadarRegister {
   return {
     centre_id: "",
     first_name: prefill?.first_name ?? "",
-    title: prefill?.title ?? null,
+    title: prefill?.title ? (prefill.title as Title) : null,
     middle_name: prefill?.middle_name ?? "",
     last_name: prefill?.last_name ?? "",
-    gender: prefill?.gender ?? "U",
+    gender: (prefill?.gender ?? "U") as Gender,
     mobile: prefill?.mobile ?? "",
     alt_phone: prefill?.alt_phone ?? "",
     email: prefill?.email ?? "",
@@ -367,7 +368,9 @@ function AddSevadarForm({
             <select
               style={inputStyle}
               value={form.title ?? ""}
-              onChange={(e) => set("title", e.target.value || null)}
+              onChange={(e) =>
+                set("title", e.target.value ? (e.target.value as Title) : null)
+              }
             >
               <option value="">—</option>
               <option value="Mr">Mr</option>
@@ -402,7 +405,7 @@ function AddSevadarForm({
             <select
               style={inputStyle}
               value={form.gender ?? "U"}
-              onChange={(e) => set("gender", e.target.value)}
+              onChange={(e) => set("gender", e.target.value as Gender)}
             >
               <option value="M">Male</option>
               <option value="F">Female</option>

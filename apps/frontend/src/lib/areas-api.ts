@@ -7,7 +7,12 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-import type { SevaAreaNode } from "@/lib/api-types";
+import type {
+  SevaAreaCreateBody,
+  EventTypeOption,
+  SevaAreaNode,
+  SevaAreaUpdateBody,
+} from "@/lib/api-types";
 
 export function useSevaAreaTree(category = "Satsang") {
   return useQuery({
@@ -146,12 +151,6 @@ export function useSevaAreaAdminTree() {
   });
 }
 
-export interface EventTypeOption {
-  id: string;
-  code: string;
-  name: string;
-}
-
 /** The (small, fixed) set of event types, for the new-category picker. */
 export function useEventTypes() {
   return useQuery({
@@ -166,12 +165,6 @@ export function useEventTypes() {
   });
 }
 
-export interface SevaAreaCreateBody {
-  parent_id?: string | null;
-  event_type_id?: string | null;
-  name: string;
-}
-
 export function useCreateSevaArea() {
   const qc = useQueryClient();
   return useMutation({
@@ -181,11 +174,6 @@ export function useCreateSevaArea() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["seva-areas"] }),
   });
-}
-
-export interface SevaAreaUpdateBody {
-  name?: string;
-  is_active?: boolean;
 }
 
 export function useUpdateSevaArea(areaId: string) {

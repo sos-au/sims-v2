@@ -154,6 +154,7 @@ function ManageRolesModal({
     assign.mutate(
       {
         role_name: roleName,
+        grant_source: "ADMIN",
         centre_id: needsCentre ? centreId : null,
         expires_at: expiresAt ? `${expiresAt}T23:59:59` : null,
       },

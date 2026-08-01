@@ -19,7 +19,12 @@ import {
   useAssignFamily,
   type MemberUpdate,
 } from "@/lib/sangat-api";
-import type { MemberDetail } from "@/lib/api-types";
+import type {
+  ContactPreference,
+  Gender,
+  MemberDetail,
+  Title,
+} from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -78,15 +83,16 @@ function memberToForm(member: MemberDetail): MemberUpdate {
   return {
     first_name: member.first_name ?? "",
     last_name: member.last_name ?? "",
-    title: member.title ?? "",
+    title: member.title ? (member.title as Title) : null,
     middle_name: member.middle_name ?? "",
-    gender: member.gender ?? "U",
+    gender: (member.gender ?? "U") as Gender,
     mobile: member.mobile ?? "",
     alt_phone: member.alt_phone ?? "",
     email: member.email ?? "",
     suburb: member.suburb ?? "",
     status: member.status,
-    contact_preference: member.contact_preference ?? "UNSPECIFIED",
+    contact_preference: (member.contact_preference ??
+      "UNSPECIFIED") as ContactPreference,
     comments: member.comments ?? "",
     birth_year: member.birth_year ?? null,
     current_occupation: member.current_occupation ?? "",
@@ -154,7 +160,9 @@ function EditMemberForm({
             <select
               style={inputStyle}
               value={form.title ?? ""}
-              onChange={(e) => set("title", e.target.value || null)}
+              onChange={(e) =>
+                set("title", e.target.value ? (e.target.value as Title) : null)
+              }
             >
               <option value="">—</option>
               <option value="Mr">Mr</option>
@@ -189,7 +197,7 @@ function EditMemberForm({
             <select
               style={inputStyle}
               value={form.gender ?? "U"}
-              onChange={(e) => set("gender", e.target.value)}
+              onChange={(e) => set("gender", e.target.value as Gender)}
             >
               <option value="M">Male</option>
               <option value="F">Female</option>
@@ -252,7 +260,9 @@ function EditMemberForm({
             <select
               style={inputStyle}
               value={form.contact_preference ?? "UNSPECIFIED"}
-              onChange={(e) => set("contact_preference", e.target.value)}
+              onChange={(e) =>
+                set("contact_preference", e.target.value as ContactPreference)
+              }
             >
               <option value="UNSPECIFIED">Not specified</option>
               <option value="YES">Yes</option>
