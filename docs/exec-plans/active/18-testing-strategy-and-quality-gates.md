@@ -47,6 +47,10 @@ tools without treating percentages as proof of correctness.
 - [x] Backend/frontend dependency exports, pip-audit, npm audit and CycloneDX
   baseline recorded in `evidence/testing/plan-18-supply-chain-b0d79d9/`; OSV,
   Trivy, licence and exception gates remain open.
+- [x] Digest-pinned OSV `2.4.0` identity and lock/export scans recorded in
+  `evidence/testing/plan-18-scanner-baseline-33d671c/`; Trivy identity was
+  asserted, but source/image scanning remains open. Decision 023 still names
+  `2.2.4` as its candidate assertion and needs an authority update.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
