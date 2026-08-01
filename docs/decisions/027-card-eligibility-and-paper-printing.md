@@ -20,9 +20,11 @@ Spec 23 approval remains separate implementation gate.
 
 Some centres print PVC cards with BADGY at about AUD 1-1.50 per card. Operators
 manually inspect attendance for each request and may print PVC for infrequent or
-short-stay sevadars who could use temporary or paper cards. Paper centres currently
-place front/back together and fold before laminating. Duplex-capable printers could
-print aligned fronts/backs, laminate full sheet and cut cards without folding.
+ short-stay sevadars who could use temporary or paper cards. Existing paper output
+ places front/back together on one printed side; operator folds at the middle seam
+ and puts card into a sleeve. Lamination may be used separately where centre process
+ requires it. Duplex-capable printers could print aligned fronts/backs, then support
+ full-sheet finishing and cutting without middle-seam folding.
 
 ## Decision
 
@@ -130,10 +132,15 @@ approved exception policy.
 
 ### Paper print modes
 
-- `PAPER_SIMPLEX_FOLD`: front/back paired on same side for centres that fold before
-  lamination. Existing option retained as fallback.
+- `PAPER_SIMPLEX_FOLD`: existing paper A4 PDF mode. Front and back faces are paired
+  next to each other on the same printed side, with centre seam/cut guidance. Operator
+  folds at middle seam, then puts card into sleeve or laminates according to centre
+  practice. This is a retained supported mode, not deprecated and not merely a
+  fallback. Supplied sample PDF is evidence for this mode.
 - `PAPER_DUPLEX_SHEET`: front grid on one side and registration-matched back grid on
-  reverse. Supports approved A4 and A3 printer profiles.
+  reverse, so finished card is already aligned without middle-seam folding. Supports
+  approved A4 and A3 printer profiles. This is an additional optional profile, not a
+  replacement for `PAPER_SIMPLEX_FOLD`.
 - `PAPER_MANUAL_TWO_PASS`: separately calibrated front and back passes for a simplex
   printer, with explicit sheet reinsertion face/orientation and transformed back grid.
 - Duplex output orders each front sheet with corresponding transformed back sheet.
@@ -146,11 +153,17 @@ approved exception policy.
 - Output instructions state page size, duplex mode, flip edge, tray/stock, 100% scale,
   lamination and cutting order. Duplex allows full-sheet lamination then cutting.
 - Unsupported or uncalibrated duplex/manual-two-pass cannot generate final output.
-  Operator chooses approved simplex-fold profile or separately approved manual
-  two-pass profile; no silent
+  Operator chooses retained fold-and-sleeve profile or separately approved duplex/
+  manual two-pass profile; no silent
   fallback that can misalign cards.
 - PDF generation does not send to printer directly. Physical result remains explicit
   Decision 021 print attempt with item outcomes.
+
+The supplied temporary-card PDF is layout evidence only, not permanent-card data.
+The same fold-and-sleeve grid may serve permanent paper cards: permanent output
+replaces the left `TEMP CARD ONLY` panel with approved photo and replaces lower
+placeholder content with sevadar name, while preserving card code, QR, centre and
+return-address geometry. Template data rules remain separate from paper geometry.
 
 ## Primary Operator Journey
 
@@ -164,7 +177,9 @@ approved exception policy.
    opens Decision 022 issue flow without making permanent card row.
 5. Choose approved output/printer profile. Preview sheet geometry, card count, cost
    estimate and exclusions.
-6. Generate BADGY, simplex-fold or duplex PDF; print and record item results.
+ 6. Generate BADGY, retained simplex-fold, duplex or manual-two-pass PDF; print and
+    record item results. Preview shows whether fold/seam, sleeve, lamination or
+    duplex finishing applies.
 7. Retry failures without changing successful item/card state. Distribution follows
    existing manifest lifecycle.
 
@@ -218,6 +233,9 @@ approved exception policy.
   migration must not invent threshold from prior printing practice.
 - Existing paper templates need explicit simplex-fold profile and golden geometry
   before use in new workspace.
+- Product-supplied temporary-card PDF must be archived as versioned golden fixture
+  with content digest before approval. It validates layout only; permanent-card
+  fixture separately validates photo/name substitutions.
 - Printer/driver/firmware change invalidates calibration until measured reapproval.
 - Attendance corrections after approval can make evidence stale. Policy must define
   re-evaluation notices, but batch creation always atomically compares frozen policy,
@@ -242,8 +260,8 @@ approved exception policy.
   printer profile and flip edge; uncalibrated profile rejects final generation.
 - Manual two-pass tests cover sheet face/orientation, back transform, reinsertion,
   multi-sheet order and partially filled final sheet without front/back mismatch.
-- Simplex-fold fallback remains available. Duplex sheets laminate then cut without
-  folding.
+- Retained simplex-fold profile remains selectable and unchanged. Duplex sheets can
+  laminate then cut without folding; sleeve/lamination choice remains centre-specific.
 - Rendering/download never marks print success. Partial failure/retry remains
   item-level and idempotent.
 - Batch creation rejects changed policy/attendance revisions and re-evaluates before
