@@ -7,6 +7,7 @@ a defensive guard against traversal.
 
 from __future__ import annotations
 
+import io
 import os
 from pathlib import Path
 from typing import BinaryIO, Iterator
@@ -44,6 +45,19 @@ class LocalDiskStorage:
 
     def open(self, key: str) -> BinaryIO:
         return open(self._path(key), "rb")
+
+    def open_bounded(self, key: str, max_bytes: int) -> BinaryIO:
+        output = io.BytesIO()
+        with open(self._path(key), "rb") as source:
+            remaining = max_bytes + 1
+            while remaining:
+                chunk = source.read(min(64 * 1024, remaining))
+                if not chunk:
+                    break
+                output.write(chunk)
+                remaining -= len(chunk)
+        output.seek(0)
+        return output
 
     def delete(self, key: str) -> None:
         try:

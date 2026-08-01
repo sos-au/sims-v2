@@ -25,6 +25,9 @@ class MemoryStorage:
     def open(self, key: str) -> io.BytesIO:
         return io.BytesIO(self.blobs[key])
 
+    def open_bounded(self, key: str, max_bytes: int) -> io.BytesIO:
+        return io.BytesIO(self.blobs[key][: max_bytes + 1])
+
     def delete(self, key: str) -> None:
         self.blobs.pop(key, None)
 

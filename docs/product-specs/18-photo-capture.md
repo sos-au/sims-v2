@@ -16,7 +16,7 @@ Operator take/pick photo on mobile. Get consistent profile headshot. Metadata ha
 - Done: browser upload path, server image validation, EXIF orientation handling,
   fixed 800x1000 RGB JPEG normalisation, accessible operator crop contract and UI,
   deterministic card/profile/thumbnail variants.
-- Spec'd, not built: legacy backfill and full mobile browser evidence.
+- Spec'd, not run: legacy backfill execution evidence and full mobile browser evidence.
 
 ## Acceptance
 

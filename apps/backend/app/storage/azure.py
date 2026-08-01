@@ -47,6 +47,18 @@ class AzureBlobStorage:
         stream = self._blob(key).download_blob()
         return io.BytesIO(stream.readall())
 
+    def open_bounded(self, key: str, max_bytes: int) -> BinaryIO:
+        output = io.BytesIO()
+        remaining = max_bytes + 1
+        stream = self._blob(key).download_blob()
+        for chunk in stream.chunks():
+            output.write(chunk[:remaining])
+            remaining -= min(len(chunk), remaining)
+            if remaining == 0:
+                break
+        output.seek(0)
+        return output
+
     def delete(self, key: str) -> None:
         try:
             self._blob(key).delete_blob()
