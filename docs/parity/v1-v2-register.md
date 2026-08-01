@@ -3,8 +3,14 @@
 Status: Draft for review
 Date: 2026-07-26
 Primary gate: legacy retirement and safe operating baseline
+Version baseline: Decision 003 defines v1 as previous running Django SIMS and v2 as
+current FastAPI/React repository. Exact Django revision/deployed variant remains
+required evidence before parity completion.
+Register v1 baseline ID: `PENDING-FROZEN-DJANGO-BASELINE`. One approved manifest must
+replace this value before any row completes; all parity rows inherit that baseline and
+cite capability-specific code/workflow evidence within it.
 
-| ID | v1 capability | Current v2 evidence | Proposed disposition | Planned spec |
+| ID | Capability / scope item | Current v2 evidence | Proposed disposition | Planned spec |
 |---|---|---|---|---|
 | PAR-001 | Sangat members and person records | Members CRUD exists | Enhance | `03-community-members-families.md` |
 | PAR-002 | Families/households and phone-tree data | Families exist; phone-tree documents incomplete | Enhance | `03-community-members-families.md` |
@@ -29,8 +35,7 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-021 | Bulk data import | v1 capability absent in v2; attendance and likely EOI still need controlled import paths | Keep via reviewed staging and reconciliation | `11-data-import-migration.md` |
 | PAR-022 | Users, roles and permissions | RBAC and centre scope implemented | Enhance | `01-identity-access.md` |
 | PAR-023 | Change/audit history | Audit foundation partial; members, attendance, documents and read access incomplete | Keep | `12-audit-history.md` |
-| PAR-024 | Waitlist | Enhanced contact/caller/planned-leave lifecycle implemented | Enhance and retain | `08-waitlist.md` |
-| PAR-025 | Rotation/master-tour workflow | Enhanced cycle/roster workflow implemented | Enhance and retain | `09-rotation-roster.md` |
+| PAR-024 | Waitlist | Old Django app had limited waitlist; current v2 has enhanced contact/caller/planned-leave lifecycle | Enhance | `08-waitlist.md` |
 | PAR-026 | CSV/list exports | Partial feature exports only | Keep all v1 exports before retirement; enhance later | `10-reports-exports.md` |
 | PAR-027 | Data merge tooling | Migration scripts exist; reconciliation incomplete | Required controlled v1-to-v2 migration tool before release | `11-data-import-migration.md` |
 | ENH-001 | Provider-neutral local authentication | First slice exists; not robust | Enhance | `01-identity-access.md` |
@@ -43,6 +48,7 @@ Primary gate: legacy retirement and safe operating baseline
 | ENH-008 | Digital forms | Not implemented | Defer | `14-notifications-alerts.md` |
 | ENH-009 | Monthly contact audience/WhatsApp preparation | Manual SIMS v1 export, spreadsheet attendance filtering, shared-number deduplication and Google Contacts import | Add first-class policy/snapshot/delta/export workflow; direct WhatsApp integration deferred | `22-recurring-contact-audience-exports.md` |
 | ENH-010 | PVC eligibility and duplex paper card printing | Attendance checked per request; paper cards require front/back folding | Add centre-configurable PVC gate, explicit paper/temporary alternatives and calibrated A4/A3 duplex mode | `23-card-eligibility-and-paper-printing.md` |
+| ENH-011 | Rotation/master-tour workflow | Absent from old Django app; enhanced cycle/roster workflow exists in current v2 | Retain as v2-only enhancement with contract/regression evidence; exclude from v1 parity count | `09-rotation-roster.md` |
 
 ## Resolved Release Requirements
 
