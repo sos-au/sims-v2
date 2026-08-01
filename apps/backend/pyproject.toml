@@ -25,6 +25,7 @@ dev = [
     "httpx2==2.9.1",
     "mypy==2.3.0",
     "pytest==9.1.1",
+    "pytest-cov==6.2.1",
     "ruff==0.16.0",
 ]
 
@@ -53,6 +54,16 @@ markers = [
     "security: security-sensitive behaviour or negative matrix coverage",
     "migration: migration/reconciliation intent within a boundary marker",
 ]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+omit = ["app/tests/*"]
+
+[tool.coverage.report]
+precision = 2
+show_missing = true
+fail_under = 60.0
 
 [tool.mypy]
 python_version = "3.14"
