@@ -42,6 +42,7 @@ Primary gate: legacy retirement and safe operating baseline
 | ENH-007 | Notifications and criteria alerts | Not implemented | Defer after reports | `14-notifications-alerts.md` |
 | ENH-008 | Digital forms | Not implemented | Defer | `14-notifications-alerts.md` |
 | ENH-009 | Monthly contact audience/WhatsApp preparation | Manual SIMS v1 export, spreadsheet attendance filtering, shared-number deduplication and Google Contacts import | Add first-class policy/snapshot/delta/export workflow; direct WhatsApp integration deferred | `22-recurring-contact-audience-exports.md` |
+| ENH-010 | PVC eligibility and duplex paper card printing | Attendance checked per request; paper cards require front/back folding | Add centre-configurable PVC gate, explicit paper/temporary alternatives and calibrated A4/A3 duplex mode | `23-card-eligibility-and-paper-printing.md` |
 
 ## Resolved Release Requirements
 

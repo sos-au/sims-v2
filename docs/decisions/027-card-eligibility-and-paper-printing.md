@@ -1,0 +1,241 @@
+# Decision 027: Card Eligibility and Paper Printing
+
+Status: Review
+Date: 2026-08-01
+Owner: Lead developer
+Approvers: Centre Operations, Card Operations, Product, Privacy, Security, Finance, QA
+Related: Decisions 013, 021 and 022
+Amends: Decision 021 after this decision is Accepted
+Approval evidence: Pending named approver review.
+
+## Decision Requested
+
+Amend accepted Decision 021 with centre-configurable physical card requests, optional
+attendance eligibility for PVC, explicit paper/temporary alternatives and calibrated
+A4/A3 duplex printing. Decision 021 remains unchanged until this decision is
+accepted. Acceptance must add reciprocal `Amended by` backlink to Decision 021;
+Spec 23 approval remains separate implementation gate.
+
+## Current Problem
+
+Some centres print PVC cards with BADGY at about AUD 1-1.50 per card. Operators
+manually inspect attendance for each request and may print PVC for infrequent or
+short-stay sevadars who could use temporary or paper cards. Paper centres currently
+place front/back together and fold before laminating. Duplex-capable printers could
+print aligned fronts/backs, laminate full sheet and cut cards without folding.
+
+## Decision
+
+### Request and policy model
+
+- `card_issue_policy`: centre, `[effective_from, effective_until)` centre-local date
+  period, revision, allowed fulfilment media,
+  PVC attendance-gate setting, Spec 07 attendance criterion, exception policy,
+  short-stay review rule, estimated unit cost/currency and approvers.
+- `id_card_request`: centre, exclusive typed subject target (`PERMANENT` with
+  `sevadar_id`, or `TEMPORARY` with Plan 07 provisional-subject ID), request reason,
+  requested medium, policy/revision, attendance snapshot/result, recommendation,
+  review state, operator/approver, decision reason, optional temporary-assignment
+  handoff ID and lifecycle.
+- `printer_profile`: centre/workstation label, supported page sizes, simplex/duplex,
+  duplex flip edge, printable margins, registration calibration, scale and approved
+  template/output modes. It stores no network printer credentials.
+- Request eligibility, batch rendering, physical print result and distribution are
+  separate. Approval does not mark card printed; render does not mark print success.
+- Current non-superseded policy periods for one centre cannot overlap. Activation
+  atomically closes old period and opens successor; stale revision/overlap rejects.
+  At most one policy applies on as-of date. Gap/no policy preserves Decision 021
+  baseline and disables Decision 027 attendance/media enhancements.
+
+Request states:
+
+```text
+REQUESTED -> EVALUATING -> ELIGIBLE | REVIEW_REQUIRED | NOT_ELIGIBLE
+ELIGIBLE | REVIEW_REQUIRED | NOT_ELIGIBLE -> APPROVED_PVC | APPROVED_PAPER |
+                                            TEMPORARY_HANDOFF | DEFERRED | REJECTED
+APPROVED_PVC | APPROVED_PAPER -> BATCHED -> FULFILLED
+TEMPORARY_HANDOFF -> FULFILLED
+ELIGIBLE | REVIEW_REQUIRED | NOT_ELIGIBLE | DEFERRED -> EVALUATING
+REQUESTED | EVALUATING | DEFERRED | TEMPORARY_HANDOFF -> CANCELLED
+BATCHED -> CLOSED_WITH_EXCEPTION
+```
+
+Re-evaluation appends result under current policy/revisions; it never overwrites prior
+result. `REVIEW_REQUIRED` or `NOT_ELIGIBLE` may become `APPROVED_PVC` only with
+PVC-specific override permission and bounded reason. They may become approved paper
+without attendance override when all non-attendance Decision 021 checks pass.
+`NOT_ELIGIBLE` cannot become PVC through generic card-write permission.
+
+Subject-kind guards are mandatory: `PERMANENT` may reach `APPROVED_PVC`,
+`APPROVED_PAPER`, `DEFERRED` or `REJECTED`, but never `TEMPORARY_HANDOFF`;
+`TEMPORARY` may reach `TEMPORARY_HANDOFF`, `DEFERRED` or `REJECTED`, but never a
+permanent approval or Decision 021 batch.
+
+`TEMPORARY_HANDOFF` is valid only for a Plan 07 provisional subject and completes
+when Decision 022 temporary-card assignment succeeds. It creates no permanent card.
+`BATCHED -> FULFILLED` requires linked Decision 021 card/distribution milestone
+approved by centre policy, normally active card or confirmed handover. Failed or
+excluded item stays retryable. `CLOSED_WITH_EXCEPTION` needs authorised reason and
+must prove no active card was created for unresolved request.
+
+### PVC attendance eligibility
+
+- PVC attendance gate is centre-configurable and disabled by default. Enabling it
+  requires policy owner, effective date and approved Spec 07 criterion.
+- Criterion may use distinct attendance days, sessions or verified duration, with
+  rolling period and exact threshold operator. Example `>= 6 attendance days` is
+  configuration, not global rule.
+- Evaluation freezes attendance selector version/input revisions and explains count,
+  period, included/excluded evidence and exact failed rule. No per-profile manual
+  report lookup is needed.
+- Reversed/duplicate/provisional/unknown attendance follows Spec 07 policy. Missing
+  evidence produces `REVIEW_REQUIRED`, not invented zero or automatic approval.
+- Policy change does not rewrite prior decisions. Stale pending request re-evaluates
+  under explicit current policy and preserves old result.
+
+### Fulfilment recommendation
+
+Supported media:
+
+- `PVC_PERMANENT`: durable physical card under Decision 021.
+- `PAPER_PERMANENT`: same approved permanent card identity/QR and explicit expiry,
+  printed/laminated on paper under Decision 021 lifecycle.
+- `TEMPORARY_CARD`: provisional bearer credential under Decision 022; not permanent
+  ID card or proof of identity.
+
+Below-threshold PVC request for known permanent profile defaults to paper or deferral
+according to centre policy. Temporary-card handoff is available only for a
+provisional subject under Decision 022. It does not silently issue PVC and does not
+block valid attendance/check-in rights.
+
+Short-stay decision uses expected operational need, intended departure/review date
+and approved structured reason. Nationality, overseas origin, visa status or country
+must not influence automatic or manual eligibility. Known permanent profile may
+receive expiring paper card; unknown or provisional person uses Decision 022
+temporary subject/card path. Temporary or paper choice remains visible and audited.
+
+Estimated unit cost is informational and versioned by centre/media. Batch preview
+shows estimated total and avoided PVC cost. Cost never overrides safety, access or
+approved exception policy.
+
+### Paper print modes
+
+- `PAPER_SIMPLEX_FOLD`: front/back paired on same side for centres that fold before
+  lamination. Existing option retained as fallback.
+- `PAPER_DUPLEX_SHEET`: front grid on one side and registration-matched back grid on
+  reverse. Supports approved A4 and A3 printer profiles.
+- `PAPER_MANUAL_TWO_PASS`: separately calibrated front and back passes for a simplex
+  printer, with explicit sheet reinsertion face/orientation and transformed back grid.
+- Duplex output orders each front sheet with corresponding transformed back sheet.
+  Transformation is versioned by page size, portrait/landscape, long/short-edge flip,
+  rows/columns and printer calibration. No untested generic mirroring.
+- Template defines physical card size, safe area, bleed, gutters, crop marks,
+  printable margins, minimum DPI, colour settings and 100% scale requirement.
+- First use and any printer/driver/profile change requires calibration sheet and
+  measured front/back registration acceptance before live card output.
+- Output instructions state page size, duplex mode, flip edge, tray/stock, 100% scale,
+  lamination and cutting order. Duplex allows full-sheet lamination then cutting.
+- Unsupported or uncalibrated duplex/manual-two-pass cannot generate final output.
+  Operator chooses approved simplex-fold profile or separately approved manual
+  two-pass profile; no silent
+  fallback that can misalign cards.
+- PDF generation does not send to printer directly. Physical result remains explicit
+  Decision 021 print attempt with item outcomes.
+
+## Primary Operator Journey
+
+1. Open `Card requests`; select centre and view requests with profile, attendance
+   result, recommendation, missing requirements and last evaluation date.
+2. Create request or bounded batch selection. System evaluates active policy in one
+   server operation and returns eligible/review/not-eligible groups.
+3. Review exceptions and short-stay cases. Choose PVC, permanent paper, temporary
+   card handoff, defer or reject; record reason where required.
+4. Approved permanent requests enter Decision 021 batch workspace. Temporary choice
+   opens Decision 022 issue flow without making permanent card row.
+5. Choose approved output/printer profile. Preview sheet geometry, card count, cost
+   estimate and exclusions.
+6. Generate BADGY, simplex-fold or duplex PDF; print and record item results.
+7. Retry failures without changing successful item/card state. Distribution follows
+   existing manifest lifecycle.
+
+## Permissions and Audit
+
+- Proposed permissions: `id_cards.request`, `id_cards.evaluate`, `id_cards.approve`,
+  `id_cards.attendance_override`, `id_cards.render`, `id_cards.print_result` and
+  `id_cards.policy.manage`, `id_cards.policy.approve`,
+  `id_cards.printer_profile.manage` and
+  `id_cards.calibration.approve`, each centre-scoped.
+- Override is not inherited from ordinary request/render permission. Reason, policy,
+  attendance evidence, approver and before/after decision are immutable.
+- Policy activation and calibration approval need current revision, centre scope and
+  immutable independent approver evidence. Add `id_cards.policy.approve`; policy
+  editor cannot approve/activate own revision. Cross-centre, self, stale or overlap
+  approval has no effect.
+- Outputs and snapshots follow Decision 013 retention/checksum rules. Request record
+  stores criterion/result count, expected departure/review date and structured reason,
+  not raw attendance history, nationality, visa data or unrestricted free text.
+  Request-record retention needs approved operational-record schedule before use.
+  Audit/logs omit raw attendance histories and unnecessary visitor details.
+
+## Alternatives Rejected
+
+- Hard-code six attendances globally: rejected; centres and attendance units differ.
+- Check attendance manually per request: rejected; slow and inconsistent.
+- Automatically deny overseas visitors: rejected; origin does not prove duration or
+  operational need.
+- Treat paper and temporary cards as same: rejected; permanent paper card and
+  provisional bearer credential have different identity/lifecycle meaning.
+- Replace simplex-fold with duplex: rejected; many printers lack reliable duplex.
+- Generate one duplex PDF for every printer: rejected; flip/margin registration
+  differs and misalignment wastes stock.
+
+## Open Approval Questions
+
+- Approve centre policies, default disabled gate and allowed threshold units/windows.
+- Approve who can override attendance and whether independent approval is required.
+- Approve short-stay reason codes, review date and paper/temporary validity limits.
+- Confirm paper permanent card lifecycle/expiry and whether same QR can later move to
+  PVC replacement or needs replacement credential.
+- Approve A4/A3 card dimensions, sheet grids, bleed, crop marks, registration
+  tolerance, stock/lamination instructions and golden outputs.
+- Approve cost source, update owner and whether estimates appear outside card admin.
+
+## Migration Impact and Open Risks
+
+- Existing cards and historical paper/PVC outputs retain Decision 021 state. Do not
+  infer request eligibility retrospectively.
+- Every centre starts with attendance gate disabled until approved policy activates;
+  migration must not invent threshold from prior printing practice.
+- Existing paper templates need explicit simplex-fold profile and golden geometry
+  before use in new workspace.
+- Printer/driver/firmware change invalidates calibration until measured reapproval.
+- Attendance corrections after approval can make evidence stale. Policy must define
+  re-evaluation notices, but batch creation always atomically compares frozen policy,
+  selector and attendance input revisions. Change returns request to `EVALUATING` or
+  rejects batching; it never prints from stale eligibility or silently revokes an
+  already active card.
+- Paper permanent card to PVC replacement may affect QR/card credential lifecycle and
+  remains blocked pending open approval answer.
+
+## Acceptance Evidence
+
+- Enabled/disabled centre policies and exact attendance boundaries produce expected
+  request decisions from same Spec 07 fixture.
+- Policy tests cover adjacent periods, overlap rejection, gaps, centre-local boundary,
+  stale activation and independent approval/no self-approval.
+- Operator sees count/reason in queue and can process bounded batch without opening
+  each profile or attendance report.
+- Below-threshold and short-stay flows choose paper/temporary/defer explicitly; no
+  automatic or manual nationality/visa/country-based decision.
+- Override needs dedicated permission/reason and leaves immutable evidence.
+- A4/A3 duplex golden sheets align fronts/backs within approved tolerance for each
+  printer profile and flip edge; uncalibrated profile rejects final generation.
+- Manual two-pass tests cover sheet face/orientation, back transform, reinsertion,
+  multi-sheet order and partially filled final sheet without front/back mismatch.
+- Simplex-fold fallback remains available. Duplex sheets laminate then cut without
+  folding.
+- Rendering/download never marks print success. Partial failure/retry remains
+  item-level and idempotent.
+- Batch creation rejects changed policy/attendance revisions and re-evaluates before
+  any batch item or output effect.
+- Cost estimate is reproducible from policy version and never changes eligibility.

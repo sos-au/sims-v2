@@ -27,6 +27,7 @@ Specs ordered by dependency. Decision links may include `Review` records — con
 | [`20-repository-topology`](20-repository-topology.md) | Foundation | [009](../decisions/009-repository-topology.md) | [06](../exec-plans/completed/06-monorepo-migration-preflight.md), [11](../exec-plans/completed/11-monorepo-cutover.md) |
 | [`21-tour-eoi-and-event-allocation`](21-tour-eoi-and-event-allocation.md) | Enhancement | [005](../decisions/005-user-facing-identifiers.md), [016](../decisions/016-attendance-provenance-and-retrospective-entry.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [018](../decisions/018-audit-writer-and-database-enforcement.md), [020](../decisions/020-legacy-identifiers-and-compact-file-locators.md), [022](../decisions/022-attendance-intake-reconciliation-and-temporary-cards.md), [024](../decisions/024-tour-eoi-and-event-allocation.md) | [13](../exec-plans/active/13-tour-eoi-and-event-allocation.md) |
 | [`22-recurring-contact-audience-exports`](22-recurring-contact-audience-exports.md) | Enhancement/security | [012](../decisions/012-centre-topology-and-gated-check-in.md), [013](../decisions/013-utc-time-and-server-pdf-provenance.md), [017](../decisions/017-site-scope-placement-and-external-ids.md), [018](../decisions/018-audit-writer-and-database-enforcement.md), [026](../decisions/026-recurring-contact-audience-exports.md) | [21](../exec-plans/active/21-recurring-contact-audience-exports.md) |
+| [`23-card-eligibility-and-paper-printing`](23-card-eligibility-and-paper-printing.md) | Enhancement | [013](../decisions/013-utc-time-and-server-pdf-provenance.md), [021](../decisions/021-id-card-batch-and-distribution-lifecycle.md), [022](../decisions/022-attendance-intake-reconciliation-and-temporary-cards.md), [027](../decisions/027-card-eligibility-and-paper-printing.md) | [22](../exec-plans/active/22-card-eligibility-and-paper-printing.md) |
 
 ## Ownership Boundaries
 
@@ -51,6 +52,7 @@ parity acceptance.
 | 16 | Identity MFA, durable abuse throttling, username namespace policy, admin recovery, privileged assurance and auth browser QA | 01 local auth foundation, 10 audit, 12 site-placement integrity |
 | 17 | Operational synthetic demo fixture rows and release-gate QA seed coverage | 05 fixture framework, 03 waitlist/rotation scope, 07 profile/sevadar scope, 14 release fixture publication contract |
 | 21 | Recurring contact-audience policy, aliases, snapshots, deltas and output workspace | 03 phone, 06 assignment, 07 attendance, 10 report/output and 10 audit handoffs |
+| 22 | Card request eligibility, media recommendation, paper printer profiles and pure layout/render transforms | 07 attendance, 07 temporary-card and 08 permanent-card/output orchestration/persistence handoffs |
 | 06 | Repository preflight/dry-run only | 00 Package 1 validator handoff |
 | 11 | Immutable candidate promotion/provider authority/archive only | 06 signed handoff |
 
