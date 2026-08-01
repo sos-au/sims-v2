@@ -154,9 +154,7 @@ def ensure_headshot_derivatives(
     except IntegrityError:
         db.rollback()
         _restore_storage(storage, saved_keys, replaced)
-        committed = [
-            row for row in _active_variants(db, master.id) if row.deleted_at is None
-        ]
+        committed = [row for row in _active_variants(db, master.id) if row.deleted_at is None]
         if len(committed) == len(HEADSHOT_VARIANTS) and all(
             storage.exists(row.storage_key) for row in committed
         ):

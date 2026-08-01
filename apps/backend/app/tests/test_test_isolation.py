@@ -154,8 +154,7 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
             == "Australia/Sydney"
         )
         role_columns = {
-            row[1]
-            for row in session.execute(text("PRAGMA table_info(user_centre_role)")).all()
+            row[1] for row in session.execute(text("PRAGMA table_info(user_centre_role)")).all()
         }
         assert {"valid_from", "revoked_at", "revoked_by", "grant_source"} <= role_columns
         with pytest.raises(IntegrityError):

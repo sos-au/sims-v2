@@ -213,9 +213,11 @@ def upgrade() -> None:
     if not _has_index(bind, "centre", "ix_centre_parent_centre_id"):
         op.create_index("ix_centre_parent_centre_id", "centre", ["parent_centre_id"])
 
-    timezone_values = bind.execute(
-        sa.text("SELECT DISTINCT timezone FROM centre WHERE timezone IS NOT NULL")
-    ).scalars().all()
+    timezone_values = (
+        bind.execute(sa.text("SELECT DISTINCT timezone FROM centre WHERE timezone IS NOT NULL"))
+        .scalars()
+        .all()
+    )
     preserve_custom_timezones = had_timezone and any(
         value != "Australia/Melbourne" for value in timezone_values
     )
