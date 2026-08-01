@@ -39,6 +39,16 @@ def pytest_collection_modifyitems(items):
             )
 
 
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Make skipped tests visible failures in CI, not silent evidence gaps."""
+    if os.environ.get("PYTEST_FAIL_ON_SKIP") != "1":
+        return
+    terminal_reporter = session.config.pluginmanager.getplugin("terminalreporter")
+    skipped = terminal_reporter.stats.get("skipped", []) if terminal_reporter else []
+    if skipped:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
 def _reject_integration_marker(request: pytest.FixtureRequest, fixture_name: str) -> None:
     if request.node.get_closest_marker("integration"):
         raise pytest.UsageError(
