@@ -32,6 +32,8 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Explainable fuzzy candidate suggestions with explicit operator decisions, durable unresolved outcomes.
 - Temporary attendance subjects and temporary card assignments for gate use before person has permanent profile or card.
 - Bulk roll-call for approved cohorts.
+- Reusable attendance-criteria selector for authorised reports, contact audiences
+  and card eligibility; each policy declares count unit, window and provenance.
 - Flexible Sangat attendance events, configurable zones.
 - Sangat attendance entry selects an explicit operational centre from the
   operator's authorised parent/satellite scope. The backend persists that centre
@@ -64,6 +66,18 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
   satellite data remains linked to the satellite centre in the parent deployment.
 - Parent-centre inherited scope is default for active satellites, explicit deny or
   narrower scope overrides it, and satellite-only scope never reaches its parent.
+- Attendance criteria start from explicit base cohort, not attendance rows. People
+  with zero qualifying attendance remain evaluable and return count zero.
+- Criteria declare one count unit: distinct centre-local attendance days, distinct
+  sessions, or verified duration. UI must not label person-days as sessions.
+- Criteria declare as-of date/timezone, inclusive start and exclusive end, threshold
+  operator/value, event/team filters, accepted capture methods/confidence and
+  temporary-subject treatment. A rolling month window uses calendar arithmetic in
+  centre timezone, not fixed 30-day multiplication.
+- Reversed/duplicate attendance never counts. Corrected replacement counts once at
+  authoritative event time. Recorded time is provenance, not window membership.
+- No global attendance threshold exists. Each consuming versioned policy records its
+  selector version and frozen result/input revisions for later explanation.
 
 ## UX
 
@@ -71,6 +85,8 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Large touch targets, kiosk mode for centre operators.
 - Manual fallback always available to authorised staff.
 - Date and timezone labels explicit.
+- Criteria builder says `attendance days`, `sessions` or `hours` exactly, previews
+  date boundaries and shows why each subject qualifies, fails or needs review.
 - Manual-entry form shows event date, entry date, capture method, required reason when outside normal retrospective window.
 - Bulk roll-call supports select-all, absent/present correction, audit summary.
 - Sangat zones vary by centre and event.
@@ -115,6 +131,11 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - [ ] Service rejects future dates, invalid end times, contradictory attendance states.
 - [ ] Sangat headcount v1 fields preserved, flexible zones supported.
 - [ ] Attendance export bounded, filtered, centre-authorised.
+- [ ] Reusable criteria tests cover zero attendance, exact threshold boundary,
+  distinct-day versus session count, rolling calendar window, timezone/DST,
+  reversal/correction, provisional subjects and late import.
+- [ ] Contact audience and card eligibility given same policy/version/input snapshot
+  receive same attendance outcome; frontend labels cannot redefine count semantics.
 - [ ] Gate attendance and later intake publication deduplicate through stable event correlation. Matching intake evidence attaches to existing validated gate event instead of creating second row. Subject-link corrections stay audited.
 - [ ] Corrected source rows use explicit revisions and supersession, not duplicate publication or silent overwrite.
 
@@ -137,3 +158,5 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 14. Add stable event correlation and publication deduplication.
 15. Define exhaustive check-in/check-out truth table before service implementation.
 16. Test timestamps, provenance, policy limits, race conditions, revocation, centre visibility, audit.
+17. Add versioned reusable attendance-criteria selector and golden fixtures before
+    contact-audience or card-eligibility consumers implement their own filters.

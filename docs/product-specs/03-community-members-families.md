@@ -23,6 +23,8 @@ records across centres.
 ## Scope
 
 - Member profile, contact preferences, status and soft deletion.
+- Contact points preserve raw values and derive purpose-scoped normalised values,
+  country certainty and validation state for search, communication and export.
 - Canonical person-level birth year and current occupation on Member, including
   non-sevadar and waitlist use.
 - Owned addresses and suburb/state validation.
@@ -71,6 +73,19 @@ records across centres.
   operational visibility never moves home-centre ownership implicitly.
 - First name plus mobile is never treated as a primary identity key; mobile numbers
   may be shared, reused or entered incorrectly.
+- Phone storage preserves operator-entered value and records parsed E.164 value,
+  country/region basis, parser version and `VALID`, `INVALID` or `UNCERTAIN` result.
+  Search formatting is not export normalisation. Local default country may assist
+  parsing only when source format and centre policy make that basis explicit; it must
+  not guess country for ambiguous international numbers.
+- Primary and alternate phone purpose are explicit. A communication export selects
+  only approved phone purpose and contact-preference state; missing preference or
+  uncertain number follows policy-defined review/exclusion, never silent inclusion.
+- Normalised phone is not unique. Shared family/reused numbers remain linked to each
+  source member. Conflicting preferences, countries or ownership enter review rather
+  than choosing one person silently.
+- Phone changes keep prior normalised value and effective history needed for audited
+  recurring-contact deltas. Old values are not identity aliases or login credentials.
 
 ## UX
 
@@ -81,6 +96,9 @@ records across centres.
 - Family roster shows current and historical household periods; move closes current
   period instead of erasing it.
 - Forms preserve entered values after validation errors.
+- Contact fields show raw value, interpreted international form and country basis
+  before save when interpretation changes dialling meaning. Shared-number warning
+  names no out-of-scope person.
 
 ## Acceptance
 
@@ -117,6 +135,14 @@ records across centres.
   dual-centre audit evidence; default behaviour is deny.
 - [ ] Family/phone-tree document requirement is either implemented or explicitly deferred.
 - [ ] Sensitive contact data is masked for roles without permission.
+- [ ] Australian local and `+61` forms resolve to same E.164 value only under explicit
+  Australian parsing basis; valid Indian/other international numbers retain their
+  country code and ambiguous values stay `UNCERTAIN`.
+- [ ] Shared phone values remain legal. Exports can deduplicate by normalised number
+  without merging people, leaking family membership or discarding conflicting
+  contact preferences.
+- [ ] Raw, normalised, country basis, parser version, preference and effective phone
+  history survive audited correction and support deterministic snapshot deltas.
 - [ ] Lists paginate, filter and return stable empty/error states.
 
 ## Plan
@@ -133,3 +159,5 @@ records across centres.
    capture.
 8. Add document/phone-tree relationship after document spec approval.
 9. Add two-centre and migration reconciliation tests.
+10. Add versioned phone parsing, purpose/preference and shared-number review contract;
+    migrate raw values without inventing country codes.

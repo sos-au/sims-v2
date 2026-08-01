@@ -31,6 +31,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`023-stable-dependency-baseline-and-upgrade-governance.md`](023-stable-dependency-baseline-and-upgrade-governance.md)
 - [`024-tour-eoi-and-event-allocation.md`](024-tour-eoi-and-event-allocation.md)
 - [`025-team-wise-seva-allocation.md`](025-team-wise-seva-allocation.md)
+- [`026-recurring-contact-audience-exports.md`](026-recurring-contact-audience-exports.md)
 
 ## Decision States
 
@@ -64,6 +65,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Attendance and temporary subjects | 012, 015, 016, 017, 022, 024 |
 | Tour EOI and allocation | 024 |
 | Ordinary seva staffing and allocation | 025 |
+| Contact audience exports | 026 |
 
 Before `Accepted`, record alternatives, consequences, migration impact, open risks,
 owner/approvers and approval evidence. `Amends`/`Amended by` and `Supersedes`/
