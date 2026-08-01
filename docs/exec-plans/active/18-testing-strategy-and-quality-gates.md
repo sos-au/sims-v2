@@ -41,6 +41,9 @@ tools without treating percentages as proof of correctness.
 - [x] Second mutation-engine compatibility attempt recorded in
   `evidence/testing/plan-18-mutation-pilot-a0632a5/`; mutmut 3.7.0 was rejected
   after all 224 single-worker mutant processes segfaulted during SQLite setup.
+- [x] Current-main core CI and residual-risk record captured in
+  `evidence/testing/plan-18-current-target-eff5d18/`; this is not final
+  independent QA approval.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
