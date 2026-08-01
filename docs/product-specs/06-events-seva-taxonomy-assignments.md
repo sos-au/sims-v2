@@ -1,66 +1,307 @@
-# Events, Seva Taxonomy and Assignments
+# Events, Seva Taxonomy, Team Staffing and Assignments
 
 Status: Draft
+Owner: Lead developer
+Approvers: Seva Management, Centre Operations, Product, Architecture, QA
+Last reviewed: 2026-08-01
 Primary scope label: parity/enhancement
+Domain labels: events, seva taxonomy, team staffing, assignments, vacancies
 Target phase: v1 parity
+Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
+`decisions/012-centre-topology-and-gated-check-in.md`,
+`decisions/017-site-scope-placement-and-external-ids.md`,
+`decisions/019-schema-foundation-before-production.md`,
+`decisions/025-team-wise-seva-allocation.md`
 
 ## Outcome
 
-Administrators define events and hierarchical seva areas. Coordinators create,
-assign, update, finish and report seva without inconsistent centre/event/area
-relationships.
+Operators maintain each team's expected posts and move, replace, start or end seva
+without leaving stale current records, hiding vacancies or creating inconsistent
+centre/event/team relationships.
+
+## Authority
+
+- v1 parity keeps events, seva taxonomy, assignments and allocation/demand planning.
+- Current v2 has person-first assignment create/edit/finish and hierarchical seva
+  areas, but no staffing requirement, vacancy or atomic move/replace workflow.
+- Decision 025 is `Review`; its team-wise model must be accepted before this spec can
+  advance to `Approved` or authorise implementation.
+- Owning plans: Plan 02 for workflow/domain migration and Plan 12 for owner-approved
+  final integrity constraints. Non-owning report/export consumers are Spec 10 through
+  Plans 04/08.
+- Open approval questions remain in Decision 025.
+
+## Implementation Status
+
+- Implemented today: assignment role, optional start/end dates, `ACTIVE`, `INACTIVE`
+  and `CLOSED` status; staged taxonomy picker; profile history; separate edit and
+  finish actions.
+- Specified but not implemented: team staffing requirements, derived vacancies,
+  allocation issues, team board, atomic transitions, correction revisions and
+  demand-versus-actual reporting source.
+- Known gaps: create always sets `ACTIVE`; update mutates area, role, dates and status
+  independently; no overlap, leaf, date/status, requirement or vacancy enforcement;
+  multiple active assignments can be hidden behind one "current seva" display;
+  runtime routes use `sevadar.read/write` while target access contract uses
+  `seva.read/write`.
 
 ## Scope
 
 - Event type and event CRUD with centre/date/status.
-- Category -> area -> sub-area taxonomy.
-- Seva assignment with role, dates, status and optional context.
-- Member/sevadar eligibility and certificate requirements.
-- Assignment history and conflict warnings.
-- Cross-field validation for status, start date, end date and completion state.
-- Guided correction path for inconsistent data rather than silent field rewrites.
+- Category -> area -> assignable team taxonomy.
+- Effective-dated team staffing requirements by role and required count.
+- Effective-dated team compliance tags, such as `CHILD_CONTACT`, assigned through
+  approved centre policy rather than inferred from editable team names.
+- Team-wise allocation board for `Fill vacancy`, `Replace`, `Move` and `End`.
+- Seva assignment with sevadar, team, role, inclusive dates, service-managed status
+  and mandatory explicit Event context.
+- Derived vacancy/over-allocation and owned unresolved allocation issues.
+- Member/sevadar eligibility, certificate requirements and assignment conflicts.
+- Assignment history, correction/reversal and bulk transition preview.
+- Allocation/demand read model consumed by reports and exports.
+- Tour selection/capacity remains Spec 21. Published Tour and rotation handoffs use
+  this spec's ordinary-assignment transition boundary.
 
-## Invariants
+## Terms
 
-- Event, seva area and assignment centre relationships agree.
-- A sevadar cannot have conflicting active assignments under configured rules.
-- Finished/cancelled assignments are immutable except through correction workflow.
-- Only selectable leaf taxonomy values can be assigned.
-- Deactivated taxonomy values remain readable in history.
-- Related IDs are checked against the parent event/cycle centre.
-- A past end date cannot coexist with an active state unless an explicit correction
-  or exception state is used.
-- A future end date is valid only where the configured state machine defines an
-  active-until date; otherwise the operator must choose the correct state.
-- Date/status rules are enforced by the API service as well as the UI.
+- **Allocation context:** explicit Event; its centre and event type constrain teams,
+  requirements and assignments.
+- **Team:** assignable leaf seva taxonomy value matching allocation event type.
+- **Post:** expected role in a team. `2IC` displays canonical Assistant Coordinator.
+- **Staffing requirement:** effective-dated required count and over-allocation policy
+  for team/role.
+- **Occupancy:** current non-deleted/non-quarantined/non-superseded `ACTIVE` or
+  `CLOSED` assignment with non-null start, valid on selected as-of date.
+- **Vacancy:** positive difference between required count and occupancy.
+- **Allocation issue:** owned follow-up for an explicitly unresolved vacancy; never
+  replacement for requirement or vacancy.
 
-## UX
+## Contracts
 
-- Separate staged taxonomy pickers; never one concatenated unfiltered dropdown.
-- Event context visible in assignment forms.
-- Conflict and missing-certificate warnings before save.
-- Field-level validation explains contradictory dates/statuses and preserves
-  entered values for correction.
-- Bulk assignment has preview, validation and partial-failure report.
-- Assignment history shows actor, time, previous and new state.
+### Source of truth and centre scope
+
+- Staffing requirements define expected posts. Assignments define actual occupancy.
+  Frontend roster state and saved report rows are derived views.
+- Allocation context is explicit Event ID. Routine writes must not auto-select first
+  active Event by name. Event must be active and effective date must fall within its
+  optional inclusive start/end dates; null boundary is open-ended. Event, centre,
+  event type, team, requirement and assignment relationships agree. Related IDs are
+  checked against selected centre and permitted parent/
+  satellite scope at API and service boundaries.
+- Only selectable leaf taxonomy values can become teams. Deactivated values remain
+  readable in history but reject new requirements and assignments.
+- Vacancy uses effective-dated requirement minus effective-dated occupancy. A null
+  sevadar or placeholder person must not represent vacancy.
+- Occupancy without applicable requirement appears as `Unconfigured demand` on board
+  and report. Routine fill/replace/move into unconfigured team/post is blocked; end
+  and correction remain available.
+- Singular requirements, including normal 2IC count of one, reject duplicate
+  occupancy and concurrent races. Approved over-allocation policy is explicit;
+  operator free text cannot create capacity.
+- Requirement periods use inclusive centre-local dates and positive counts. Current
+  non-superseded periods for one event/team/role cannot overlap; at most one applies
+  on as-of date. Requirement change closes old period before new period starts.
+- Compliance tags use stable codes, effective dates, owner/revision and audit history.
+  Certificate/alert rules consume tag as-of date; renaming team does not change rule.
+- Compliance-tag periods use `[effective_from, effective_until)` centre-local dates.
+  Current non-superseded periods for one team/tag cannot overlap; at most one revision
+  applies on selected as-of date. Atomic successor activation closes prior period.
+
+### Dates and lifecycle
+
+- Start/end are inclusive centre-local business dates. Instants and audit times use
+  timezone-aware UTC. End date cannot precede start date.
+- `ACTIVE` is confirmed open-ended assignment. `CLOSED` is confirmed assignment with
+  fixed end date. `CANCELLED` contributes no occupancy. `INACTIVE` is legacy-only and
+  not selectable in new workflows.
+- Display precedence is `Cancelled`, then `Scheduled` when start is future, then
+  `Past` when end is before as-of date, then `Ending` when end is present, else
+  `Current`. A `CLOSED` row with future end remains occupied through that date and is
+  labelled `Ends on <date>`, not misleadingly shown as past.
+- Effective transition date `D` defaults each conflicting old assignment to end on
+  `D - 1 day` with `CLOSED` status, and starts new assignment on `D`. Service writes
+  both sides; operator cannot save only new row.
+- Conflict scheduled on/after `D` is not closed on `D - 1`. It needs explicit
+  `CANCELLED` (never commenced), reschedule/correction or non-overlapping new end;
+  preview cannot generate end-before-start assignment.
+- For `End`, `D` is first vacant day and selected assignment ends `D - 1 day`.
+- Deliberate gap needs bounded reason and impact preview. Conflicting overlap is
+  rejected unless accepted conflict policy classifies assignments as compatible.
+- Past or future as-of reads use dates, not current frontend state or most recently
+  created row.
+- Finished/cancelled records are immutable outside correction/reversal. Correction
+  preserves original revision, actor, reason and before/after values.
+
+### Transition command
+
+- Every API route uses a Pydantic request model. Routine allocation uses one typed
+  transition command, not independent patches to status, end date and new record.
+- Command includes Event context, effective date, target team/role, explicit outgoing
+  assignment ID/revision for `Replace` or `End`, incoming sevadar where applicable,
+  expected requirement/conflicting-assignment revisions, vacancy resolutions and
+  idempotency key.
+- Command includes one resolution per conflicting assignment: assignment ID/revision,
+  action `CLOSE_BEFORE_D`, `CANCEL_SCHEDULED`, `RESCHEDULE`, or
+  `KEEP_AND_END_NEW`, required proposed dates and bounded reason. Started conflict may
+  close before `D`; scheduled conflict cannot use that action. `KEEP_AND_END_NEW`
+  requires new assignment end before conflict start.
+- Service loads outgoing assignment by ID/revision and all assignments for incoming
+  person whose effective range overlaps proposed range on or after `D`, including
+  scheduled assignments. It validates eligibility/certificates and computes impact.
+- Commit compares preview inputs/revisions again and atomically closes old records,
+  creates new record, writes allocation issues and appends audit/outbox evidence.
+  Stale input or any failed row rolls back interactive operation.
+- Exact replay returns prior result. Changed replay, stale preview or conflicting
+  writer rejects without partial effects.
+- Bulk commands have reviewed row/chunk/time bounds. They use same rules and report
+  durable per-row outcomes; partial success occurs only between committed chunks.
+- Retirement uses separate bounded typed command containing retirement effective
+  date, exact IDs/revisions for every current or scheduled assignment and vacancy
+  resolutions. Started assignments overlapping retirement date become `CLOSED` on
+  `D - 1 day`; assignments starting on/after `D` become `CANCELLED`. Service locks
+  and rechecks complete affected set, then commits all assignment, issue, sevadar
+  status and audit changes together. Any stale/missing row or failed action rolls
+  back whole retirement. Above approved interactive bound, retirement rejects until
+  separate End actions complete; retirement never uses partial bulk chunks.
+
+### Vacancy resolution
+
+- Preview lists every vacancy and over-allocation created in target and source teams,
+  including vacancy caused by moving incoming person out of current post.
+- Each new vacancy must have replacement in same operation, or an explicit open
+  allocation issue with reason, responsible owner and review date. Operator may
+  cancel operation to request missing information.
+- Known valid move may commit with explicit open issue. Old assignment must not stay
+  falsely current only to make board appear staffed.
+- Filling vacancy or changing requirement records `resolution_effective_date` on
+  linked issue. Future-dated resolution remains `Scheduled`; issue closes only when
+  that date arrives and fresh vacancy calculation for that date returns zero. An
+  acknowledgement never suppresses vacancy from board, report, count or export.
+
+### Permissions and audit
+
+- Reads require centre-scoped `seva.read`; requirement and assignment writes require
+  centre-scoped `seva.write` pending accepted narrower permission split.
+- Cutover migrates existing role grants and routes from runtime `sevadar.read/write`
+  use to target `seva.read/write`; allow/deny and rollback tests prevent access loss or
+  accidental widening.
+- Read-only roles receive no misleading mutation controls. Role label alone never
+  bypasses permission and centre policy.
+- Requirement revisions, previews committed, transitions, vacancy acknowledgements,
+  corrections and bulk outcomes record actor, UTC time, centre-local effective date,
+  reason where required, operation key and before/after revisions.
+
+## Primary UX
+
+1. Open `Seva allocation`; select explicit Event context and effective date.
+2. Review teams grouped by required, filled, vacant and over-allocated posts. Default
+   focus is items needing action, not sevadar directory.
+3. Choose `Fill vacancy`, `Replace`, `Move` or `End` from team/post. Replace/end
+   identifies exact outgoing assignment; `D` means first vacant day for end.
+4. Select sevadar where needed. Show eligibility and current conflicting seva before
+   confirmation.
+5. Show one impact preview containing outgoing target occupant, incoming person's old
+   post, computed `D - 1 day` closures, new start and all resulting vacancies.
+6. Resolve each vacancy with replacement or explicit owner/review follow-up. Confirm
+   once.
+7. Show affected teams, saved records and unresolved issues after commit.
+
+Sevadar profile shows derived current assignments and full history. Its routine
+allocation action opens this journey with sevadar preselected. Profile retains a
+permission-gated correction action; it does not offer independent routine status,
+date and role edits.
+
+Forms preserve entered values after validation errors. Errors use plain labels and
+state corrective action. Team board and preview are keyboard-complete, responsive
+and do not encode vacancy/status by colour alone.
 
 ## Acceptance
 
-- [ ] Full event admin workflow exists.
-- [ ] Taxonomy CRUD and hierarchy validation pass.
-- [ ] Cross-centre event/area/sevadar combinations are rejected.
-- [ ] Assignment state transition table is exhaustive.
-- [ ] Invalid status/date combinations are rejected with stable field errors.
-- [ ] Future scheduled end dates and past completed end dates have distinct,
-  tested state transitions.
-- [ ] Search supports area, event, role, availability and certificate criteria.
-- [ ] Bulk actions are bounded, idempotent and report partial failures.
+- [ ] Full event admin workflow and taxonomy hierarchy validation pass.
+- [ ] Staffing requirement changes are effective-dated, audited and cannot infer
+  policy from current occupants; overlap and boundary rules admit one applicable
+  current revision per event/team/role/date.
+- [ ] Team compliance-tag changes are effective-dated/audited; child-contact rules use
+  stable tag and never team-name text matching.
+- [ ] Compliance-tag adjacent boundaries, overlap/stale activation and historical
+  as-of reads return one deterministic revision.
+- [ ] 2IC replacement atomically closes outgoing target occupant, resolves each
+  incoming-person conflict through valid close/cancel/reschedule/bounded-new-end,
+  starts new assignment and exposes any source vacancy.
+- [ ] Normal transition applies `D - 1 day` and `CLOSED` to started conflicting old
+  records; scheduled conflicts require explicit cancel/reschedule/bounded-new-end.
+  Operator cannot omit resolution or commit half transition.
+- [ ] Missing replacement data creates explicit owned vacancy issue or cancels
+  operation; no fake person, silent gap or stale old assignment.
+- [ ] Assignment without applicable requirement stays visible as `Unconfigured
+  demand`; allocation into that post is blocked without hiding existing history.
+- [ ] Assignment state/date transition table covers all legal and illegal create,
+  transition, finish, cancel and correction cases.
+- [ ] Past, current, ending and future as-of board/profile/report results agree at
+  inclusive date boundaries and Australian timezone/DST cases.
+- [ ] Display-state table proves precedence for every legal status/date combination.
+- [ ] Cross-centre event/team/requirement/sevadar combinations are rejected.
+- [ ] Inactive Event or effective date outside optional Event dates rejects new
+  transition while historical reads remain available.
+- [ ] Concurrent allocation to singular post admits one writer and leaves no partial
+  old/new records for rejected writer.
+- [ ] Missing start dates, deleted/quarantined rows and superseded corrections never
+  count as occupancy; migration quarantines unresolved rows before write enablement.
+- [ ] Future fills/requirement changes schedule issue resolution; issue closes only
+  after `resolution_effective_date` vacancy recalculation returns zero.
+- [ ] Retirement command handles every current/scheduled assignment and resulting
+  vacancy in one bounded transaction; stale/missing/over-bound input rejects with no
+  sevadar or assignment status changes.
+- [ ] Permission migration preserves intended assignment operators and proves
+  `seva.read/write` allow/deny behaviour without widening centre scope.
+- [ ] Search supports team, event, role, availability and certificate criteria.
+- [ ] Bulk actions are bounded, idempotent and report partial failures by row/chunk.
+- [ ] Team board and transition journey pass keyboard, screen-reader, mobile and
+  status-not-colour-only checks.
 
-## Plan
+## Test First
 
-1. Harden centre and hierarchy constraints.
-2. Define assignment state/date transition table and correction states.
-3. Add event admin service/API/UI.
-4. Move assignment mutations to services with field-level validation.
-5. Add eligibility/conflict query services.
-6. Add state, policy, migration and concurrency tests.
+- Capture current failures: new assignment can coexist with unclosed current row;
+  profile-only update can vacate source post invisibly; invalid status/date pairs
+  save; two writers can fill one singular post.
+- Add service/API table tests for requirement periods, vacancy calculation,
+  `D - 1 day`, future-effective transition, gaps, overlap, correction and replay.
+- Add transaction fault tests after each close/create/issue/audit write; expected
+  result is complete operation or no assignment effects.
+- Add migration fixtures for valid `INACTIVE` mapping, null starts across every
+  status, contradictory rows, deleted/superseded rows, duplicate singular posts,
+  ambiguous team/Event mapping and missing requirements.
+- Add browser tests for 2IC replace/move, incomplete management request, stale preview,
+  read-only role and profile-to-team handoff.
+- Reconcile board, profile and report output against one dated golden fixture.
+
+## Implementation Plan
+
+1. Approve Decision 025 and this spec; inventory team mappings, role labels,
+   assignment conflicts and staffing requirement sources.
+2. Add owner-plan forward schema for effective-dated staffing requirements,
+   assignment lifecycle/correction revisions and allocation issues; preserve existing
+   history and quarantine ambiguity.
+3. Add requirement, occupancy, vacancy and impact selectors with centre/as-of bounds.
+4. Replace routine independent assignment mutation with preview/commit transition
+   service and Pydantic API commands; keep explicit correction boundary.
+5. Add team allocation board and redirect profile routine actions into it.
+6. Hand owner-approved constraints to Plan 12. Spec 10 and its Plans 04/08 consume
+   allocation/demand read model without owning assignment writes.
+7. Run migration, state, concurrency, permission, accessibility, browser and
+   independent QA gates before enabling writes.
+
+## Recovery
+
+Forward migration preserves all assignment rows and emits mapping/reconciliation
+reports. Feature enablement waits for approved requirements and zero unexplained
+singular-post conflicts. Failed transition retries by idempotency key. Rollback turns
+off team-wise writes; it must not delete requirements, issues, corrections or
+transition history.
+
+## Final Evidence
+
+Decision/spec approval, reviewed mappings and requirement sources, migrations,
+reconciliation counts, state/concurrency/API/browser tests, board-profile-report
+golden fixture, accessibility evidence, independent QA, changed files, skipped
+checks and residual risks.

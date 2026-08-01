@@ -21,7 +21,8 @@ Scope label: security/migration
 Approval evidence:
 Feature branch:
 
-Decision 005 legacy Accepted, needs ratification. Decisions 012, 017, 018, 020, 022 still Review. No implementation until all required authorities/specs pass.
+Decisions 005, 012, 017, 018 and 020 are Accepted. Each package waits for its own
+approved specs/dependency handoffs. Decision 022 remains Review and blocks Package 3.
 
 ## Purpose
 
@@ -59,6 +60,13 @@ One centre-scoped operational path: profile lookup, centre config, certificate-g
 - Consume Plan 01 principal/session, Plan 02 profile/address migration, Plan 12 site
   placement, Plan 15 aliases/QR, Plan 10 audit interfaces. No table/model duplication.
 - Plan 07 owns attendance-import batch/intake/candidate/reconciliation/temporary-subject/temporary-card-assignment domain schema and APIs from Decision 022.
+- Package 3 owns first-class gate intake: search, provisional-subject creation,
+  temporary stock/on-demand card assignment, optional atomic check-in, return/revoke
+  and link/promote handoff. It must not create dummy permanent profiles or media.
+- Plan 08 owns generated-output/template persistence. Package 3 consumes its renderer;
+  single-card on-demand output may use approved Plan 08 template. Batch paper-sheet
+  output requires approved Plan 22 profile/transform handoff. Plan 07 owns temporary
+  assignment/output-attempt linkage, not render adapter.
 - Every route uses Pydantic request model, checks requested/selected centre plus
   every related entity ID. Parent assignments inherit active satellite scope by
   default; narrower/deny policy is explicit. Local and hosted scope policies are
@@ -95,12 +103,15 @@ Handoff: topology/policy version, route matrix, blocked/allowed audit evidence.
 
 ### Package 3: Attendance Intake Reconciliation
 
-Prerequisite: Packages 1/2 and accepted Decision 022. Owned new paths:
+Prerequisite: Packages 1/2, accepted Decision 022 and Plan 08 generated-output/template
+handoff for on-demand mode. Owned new paths:
 `app/models/attendance_intake.py`, `app/services/attendance_reconciliation.py`,
 `app/api/routes/attendance_intake.py`, migrations/tests and reconciliation UI.
 No Tour-specific EOI tables. First red: `uv run --env-file .env.test pytest
 app/tests/test_attendance_reconciliation.py -q` fails revision/tombstone, bounded
-chunk/fence/cancel/replay, temporary-card nonce and retention cases. Handoff: schema/
+chunk/fence/cancel/replay, temporary-card nonce/return races, atomic issue-only and
+issue-and-check-in bind-failure/retry/concurrency, unknown-field/template,
+link/promote/merge and retention cases. Handoff: schema/
 state contract, migration counts, Plan 13 interface and operator browser evidence.
 
 - Define versioned table-driven check-in/check-out outcomes across permanent/
@@ -108,6 +119,17 @@ state contract, migration counts, Plan 13 interface and operator browser evidenc
   concurrent request and blocked/inactive/certificate-gate state. No-subject import
   quarantines with zero attendance/session effects. Assert response, event/reversal/
   quarantine effects and final active-session count.
+- Add typed `issue_only` and `issue_and_check_in` commands. Search candidates first;
+  bind reviewed existing permanent/temporary target, or create provisional subject
+  with null unknown identity fields only after candidate override; bind stock or
+  generated paper card; request approved temporary template output through Plan 08
+  handoff; record generation/physical result separately; compare-and-swap revisions.
+- Add link-existing, promote-new and Spec 03 merge handoffs preserving original
+  temporary subject/card/attendance evidence and one reporting projection.
+- Record product-reported Melbourne pilot as unverified requirement evidence. Before
+  pilot success claim, capture immutable dates/operators/counts/defects/rollback and
+  named sign-off. Repository evidence uses redacted operator references and immutable
+  off-repository approval reference/hash; never copy live personal data.
 
 ### Package 4: Cross-Centre Authorisation Sweep
 
@@ -129,7 +151,9 @@ Handoff: route/body-ID inventory, allowed/denied matrix, zero unresolved paths.
 - Guard: `uv run --env-file .env.test python -m app.cli verify-test-database` proves disposable SQLite, rejects dev URL/`db.sqlite3`.
 - Backend: targeted package commands, `.env.test` migration/full pytest, ruff/mypy; zero warnings/unexpected skips.
 - Frontend: `npm ci`, lint/type/test/build; local/hosted two-centre browser matrix.
-- Runtime: root Compose, real-cookie auth, manual/QR gate parity, 5,000-row intake job with 250-row atomic chunks, crash/fence/cancel/replay, retention boundaries.
+- Runtime: root Compose, real-cookie auth, manual/QR gate parity, temporary
+  issue-and-check-in plus link/promote/merge flow and output retry, 5,000-row intake
+  job with 250-row atomic chunks, crash/fence/cancel/replay, retention boundaries.
 - Profile/attendance matrices: canonical person fields, owner-isolated addresses and
   exhaustive check-in/check-out truth table pass under duplicate/concurrent attempts.
 - Independent QA binds target SHA, migration head, browser/report evidence.
@@ -140,7 +164,9 @@ Stop at package boundary. Freeze intake/check-in writes before target snapshot/m
 
 ## Artefacts and Interfaces
 
-Schema/API/client diffs, topology/scope matrices, intake manifests/state outcomes, temporary-card evidence, migration/restore reports, browser traces, QA report.
+Schema/API/client diffs, topology/scope matrices, intake manifests/state outcomes,
+temporary-card template/atomic gate/promotion evidence, pilot report,
+migration/restore reports, browser traces, QA report.
 
 ## Final Evidence
 

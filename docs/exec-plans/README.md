@@ -55,5 +55,11 @@ them into the required sequence.
 | Outcome | Plan |
 |---|---|
 | Optional mobile wallet ID-card channel | [19](active/19-mobile-wallet-id-cards.md) |
+| Monthly contact-audience snapshots/deltas and Google Contacts export | [21](active/21-recurring-contact-audience-exports.md) |
+| PVC request eligibility and calibrated paper printing | [22](active/22-card-eligibility-and-paper-printing.md) |
+| Offline in-app notification task inbox | [23](active/23-notification-task-inbox.md) |
+
+Plans 21-23 are Draft and non-blocking for v1 parity. ACS/SES delivery and digital
+forms are outside Plan 23; Product may promote approved in-app task work separately.
 
 Spec-to-plan coverage and decision authority live in [`product-specs/README.md`](../product-specs/README.md). `None` = deliberately deferred; every non-deferred spec needs at least one owning plan before approval.

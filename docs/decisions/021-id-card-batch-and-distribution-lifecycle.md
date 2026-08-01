@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Product, Centre Operations, Security, QA
-Related: Decision 013
+Related: Decision 013; Decision 027 (Review proposed enhancement)
 Approval evidence: User approved on 2026-07-31, including placeholder and BADGY
 package clarifications below.
 

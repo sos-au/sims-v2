@@ -14,7 +14,7 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-006 | Certificates/licences and scans | Metadata exists; secure document flow incomplete | Enhance | `05-documents-certificates-id-cards.md` |
 | PAR-007 | Weekday availability | Implemented | Keep | `04-sevadar-lifecycle.md` |
 | PAR-008 | Event/seva taxonomy | Hierarchical Seva Areas implemented | Enhance | `06-events-seva-taxonomy-assignments.md` |
-| PAR-009 | Seva assignments | Implemented | Enhance | `06-events-seva-taxonomy-assignments.md` |
+| PAR-009 | Seva assignments | Person-first create/edit/finish exists; atomic move/replace, date/status enforcement and vacancy impact are missing | Enhance with team-wise transition | `06-events-seva-taxonomy-assignments.md` |
 | PAR-010 | Events administration | Data exists; full CRUD/UI incomplete | Keep | `06-events-seva-taxonomy-assignments.md` |
 | PAR-011 | Manual attendance | Implemented and redesigned; provenance, retrospective policy and audit controls incomplete | Enhance | `07-attendance-qr.md` |
 | PAR-012 | QR check-in/out flow | Missing as operational flow | Keep | `07-attendance-qr.md` |
@@ -25,7 +25,7 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-017 | Photos/documents/media | File metadata, photo path and sevadar upload exist; protected access and full lifecycle incomplete | Enhance | `05-documents-certificates-id-cards.md` |
 | PAR-018 | PDF profile summary | Client-side version exists; server provenance and immutable artefact absent | Enhance | `10-reports-exports.md` |
 | PAR-019 | Operational reports | Limited exports; placeholder/static dashboard values remain | Keep all v1 outputs before retirement; enhance later | `10-reports-exports.md` |
-| PAR-020 | Allocation/demand planning | Missing | Keep | `10-reports-exports.md` |
+| PAR-020 | Allocation/demand planning | Missing: no effective-dated staffing requirements, derived vacancies, team allocation board or owned vacancy follow-up | Keep; Spec 06 owns write/source model and Spec 10 consumes report read model | `06-events-seva-taxonomy-assignments.md`, `10-reports-exports.md` |
 | PAR-021 | Bulk data import | v1 capability absent in v2; attendance and likely EOI still need controlled import paths | Keep via reviewed staging and reconciliation | `11-data-import-migration.md` |
 | PAR-022 | Users, roles and permissions | RBAC and centre scope implemented | Enhance | `01-identity-access.md` |
 | PAR-023 | Change/audit history | Audit foundation partial; members, attendance, documents and read access incomplete | Keep | `12-audit-history.md` |
@@ -34,13 +34,15 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-026 | CSV/list exports | Partial feature exports only | Keep all v1 exports before retirement; enhance later | `10-reports-exports.md` |
 | PAR-027 | Data merge tooling | Migration scripts exist; reconciliation incomplete | Required controlled v1-to-v2 migration tool before release | `11-data-import-migration.md` |
 | ENH-001 | Provider-neutral local authentication | First slice exists; not robust | Enhance | `01-identity-access.md` |
-| ENH-002 | Duplicate detection, temporary profiles and merge review | Not implemented | Required for provisional attendance and operator-created duplicates | `03-community-members-families.md` |
+| ENH-002 | Duplicate detection, temporary attendance subjects and merge review | Not implemented; Melbourne v1 pilot reportedly uses dummy permanent-looking profiles/cards as workaround | Required first-class provisional issue/link/promote/merge journey; dummy identity/media values prohibited in permanent and temporary records | `03-community-members-families.md`, `07-attendance-qr.md` |
 | ENH-003 | Field-level sensitive-data shaping | Not implemented | Enhance | `01-identity-access.md` |
 | ENH-004 | Centre-scoped catalogues and cert gates | Partial | Enhance | `04-sevadar-lifecycle.md` |
 | ENH-005 | Centre-configurable document requirements | Not implemented | Required parameterised centre config | `05-documents-certificates-id-cards.md` |
 | ENH-006 | Local SQLite laptop profile | Partial SQLite support | Default release profile with runtime/migration evidence | `13-local-deployment-offline.md` |
-| ENH-007 | Notifications and criteria alerts | Not implemented | Defer after reports | `14-notifications-alerts.md` |
+| ENH-007 | In-app notification task inbox and criteria alerts | Not implemented; dashboard attention values are static | Add centre-configurable offline task inbox after source metadata/selectors; ACS/SES delivery deferred | `14-notifications-alerts.md` |
 | ENH-008 | Digital forms | Not implemented | Defer | `14-notifications-alerts.md` |
+| ENH-009 | Monthly contact audience/WhatsApp preparation | Manual SIMS v1 export, spreadsheet attendance filtering, shared-number deduplication and Google Contacts import | Add first-class policy/snapshot/delta/export workflow; direct WhatsApp integration deferred | `22-recurring-contact-audience-exports.md` |
+| ENH-010 | PVC eligibility and duplex paper card printing | Attendance checked per request; paper cards require front/back folding | Add centre-configurable PVC gate, explicit paper/temporary alternatives and calibrated A4/A3 duplex mode | `23-card-eligibility-and-paper-printing.md` |
 
 ## Resolved Release Requirements
 
@@ -49,7 +51,7 @@ Primary gate: legacy retirement and safe operating baseline
   release; existing scripts may be reused only after inventory, idempotency and
   reconciliation checks.
 - New sevadars may arrive before an onboarding form, permanent profile or issued ID
-  card exists. Attendance must support provisional/temporary subjects and temporary
+  card exists. Attendance must support provisional attendance subjects and temporary
   card assignment, then later link or promote to the permanent profile without
   losing attendance, card, document, source-row or audit history.
 - Duplicate profile merge is required for both migration ambiguity and operator data
@@ -68,11 +70,16 @@ Primary gate: legacy retirement and safe operating baseline
 
 ## Open Design Follow-ups
 
-- Temporary/new-sevadar user journey: gate intake, later onboarding, promotion to a
+- Temporary-subject/new-sevadar user journey: gate intake, later onboarding, promotion to a
   permanent profile and duplicate-merge review UX.
 - Exact per-centre certificate/document configuration UI, permission model and
   effective-date/versioning rules.
 - Complete v1 report/export catalogue and golden fixtures.
+- Pending Decision 025 acceptance: ordinary seva allocation becomes team-first;
+  requirements define expected posts, dated assignments define occupancy, vacancies
+  remain visible, and move/replace atomically closes conflicting old records.
+- Team-to-taxonomy mappings, required role/count templates, concurrent-seva conflict
+  rules, allowed vacancy reasons/review cadence and requirement-maintenance ownership.
 
 ## Acceptance Rule
 

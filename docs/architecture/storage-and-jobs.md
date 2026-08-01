@@ -20,6 +20,12 @@ Jobs have typed payloads, bounded retries, timeout, lease, idempotency key,
 terminal failure, alert/support receipt and reauthorisation. They never accept
 unbounded user input or fabricated privileged context.
 
+Recurring local jobs record centre timezone/as-of date and UTC run instant. One
+lease/fence owns each partition. Startup performs bounded current-state catch-up;
+it does not replay one notification per missed interval. Long gaps enter visible
+support state and require full evaluation. Exact replay and higher-fence takeover
+cannot duplicate domain effects.
+
 ## Exports
 
 Export jobs freeze authorised filter scope, stream or cap output, redact fields,
