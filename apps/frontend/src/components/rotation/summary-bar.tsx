@@ -40,7 +40,8 @@ export function computeStats(
 
   if (area && area !== "All areas") {
     const matches = (
-      ref: { area: string | null; sub_area: string | null } | null | undefined,
+      ref:
+        { area?: string | null; sub_area?: string | null } | null | undefined,
     ) => ref?.area === area || ref?.sub_area === area;
     const cur = proposals.filter((p) => matches(p.current_area));
     const next = proposals.filter(

@@ -9,34 +9,13 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import type {
+  RoleAssignmentCreate,
+  UserRef,
+  UserRoleAssignment,
+} from "@/lib/api-types";
 
-export interface UserRef {
-  id: string;
-  name: string;
-}
-
-export interface UserRoleAssignment {
-  id: string;
-  role_id: string;
-  role_name: string;
-  is_national: boolean;
-  centre_id: string | null;
-  centre_name: string | null;
-  granted_at: string;
-  granted_by: string | null;
-  valid_from: string;
-  expires_at: string | null;
-  revoked_at: string | null;
-  grant_source: string;
-}
-
-export interface RoleAssignmentCreate {
-  role_name: string;
-  centre_id?: string | null;
-  valid_from?: string | null;
-  expires_at?: string | null;
-  grant_source?: string;
-}
+export type { UserRef } from "@/lib/api-types";
 
 /** The five SIMS roles. `national` roles ignore centre scope. */
 export const ASSIGNABLE_ROLES = [

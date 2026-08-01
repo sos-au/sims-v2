@@ -51,6 +51,9 @@ tools without treating percentages as proof of correctness.
   `evidence/testing/plan-18-scanner-baseline-33d671c/`; Trivy identity was
   asserted, but source/image scanning remains open. Decision 023 still names
   `2.2.4` as its candidate assertion and needs an authority update.
+- [x] OpenAPI JSON and full TypeScript contract generation now use separate
+  pinned checks; frontend API aliases consume generated component schemas and
+  the rotation board response has an explicit backend response model.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.

@@ -45,6 +45,7 @@ from app.models.rotation import (
     RotationCycle,
     RotationLeadFeedback,
     RotationProposal,
+    RotationProposalBoardRead,
     RotationProposalCreate,
     RotationProposalRead,
     RotationProposalUpdate,
@@ -334,6 +335,7 @@ def generate_proposals(
 
 @router.get(
     "/cycles/{cycle_id}/proposals",
+    response_model=list[RotationProposalBoardRead],
     dependencies=[Depends(require_permission("rotation.read"))],
 )
 def list_proposals(

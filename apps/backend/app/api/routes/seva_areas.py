@@ -21,7 +21,7 @@ this catalog is NOT centre-scoped, so write access is gated behind
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlmodel import select
+from sqlmodel import SQLModel, select
 
 from app.api.deps import CurrentUser, SessionDep, require_permission
 from app.models.seva_area import (
@@ -37,14 +37,21 @@ router = APIRouter(prefix="/seva-areas", tags=["seva-areas"])
 MAX_DEPTH = 2  # 0=category, 1=area, 2=sub-area (leaf)
 
 
+class EventTypeOption(SQLModel):
+    id: str
+    code: str
+    name: str
+
+
 @router.get(
     "/event-types",
+    response_model=list[EventTypeOption],
     dependencies=[Depends(require_permission("sevadar.read"))],
 )
-def list_event_types(*, db: SessionDep, current_user: CurrentUser) -> list[dict]:
+def list_event_types(*, db: SessionDep, current_user: CurrentUser) -> list[EventTypeOption]:
     """All event types, for the new-category picker."""
     rows = db.exec(select(EventType).where(EventType.is_active == True)).all()  # noqa: E712
-    return [{"id": r.id, "code": r.code, "name": r.name} for r in rows]
+    return [EventTypeOption(id=r.id, code=r.code, name=r.name) for r in rows]
 
 
 @router.get(

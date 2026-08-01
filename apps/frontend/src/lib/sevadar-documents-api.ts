@@ -7,38 +7,12 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-
-export interface DocumentType {
-  id: string;
-  centre_id: string;
-  name: string;
-  is_required: boolean;
-  is_active: boolean;
-}
-
-export interface DocumentTypeCreate {
-  centre_id: string;
-  name: string;
-  is_required?: boolean;
-}
-
-export interface DocumentTypeUpdate {
-  name?: string;
-  is_required?: boolean;
-  is_active?: boolean;
-}
-
-export interface SevadarDocumentRecord {
-  id: string;
-  sevadar_id: string;
-  document_type_id: string;
-  document_type_name: string;
-  document_date: string | null;
-  file_id: string;
-  original_filename: string | null;
-  size_bytes: number;
-  uploaded_at: string;
-}
+import type {
+  DocumentType,
+  DocumentTypeCreate,
+  DocumentTypeUpdate,
+  SevadarDocumentRecord,
+} from "@/lib/api-types";
 
 export function useDocumentTypes(
   centreId: string | null | undefined,

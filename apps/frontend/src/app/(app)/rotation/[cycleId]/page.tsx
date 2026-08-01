@@ -589,7 +589,7 @@ export default function RotationBoardPage() {
   );
 }
 
-function fmtDate(d: string | null): string {
+function fmtDate(d: string | null | undefined): string {
   if (!d) return "—";
   return new Date(d).toLocaleDateString("en-AU", {
     day: "numeric",

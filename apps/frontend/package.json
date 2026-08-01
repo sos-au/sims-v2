@@ -16,6 +16,8 @@
     "test:coverage:component": "vitest run --config vitest.component.config.ts --coverage --coverage.reportsDirectory=coverage/component",
     "test:e2e:harness:install": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright install chromium",
     "test:e2e:harness": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test --config=playwright.config.ts",
+    "contract:generate": "openapi-typescript ../../packages/api-contracts/openapi.json -o ../../packages/api-contracts/openapi-types.ts",
+    "contract:check": "tmp=$(mktemp) && trap 'rm -f \"$tmp\"' EXIT && openapi-typescript ../../packages/api-contracts/openapi.json -o \"$tmp\" >/dev/null && cmp --silent \"$tmp\" ../../packages/api-contracts/openapi-types.ts",
     "format": "prettier --check ."
   },
   "dependencies": {
@@ -49,6 +51,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.2.12",
     "jsdom": "30.0.0",
+    "openapi-typescript": "7.13.0",
     "prettier": "3.9.6",
     "shadcn": "4.16.0",
     "tailwindcss": "4.3.3",

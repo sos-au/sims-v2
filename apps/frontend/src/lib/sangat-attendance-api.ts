@@ -9,52 +9,19 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import type {
+  SangatAttendanceCreate,
+  SangatAttendanceListResponse,
+  SangatAttendanceRecord,
+  SangatAttendanceUpdate,
+  SangatEvent,
+} from "@/lib/api-types";
 
-export interface SangatEvent {
-  id: string;
-  centre_id: string;
-  event_type_id: string;
-  name: string;
-  start_date: string | null;
-  end_date: string | null;
-  is_active: boolean;
-  notes: string | null;
-}
-
-export interface SangatAttendanceRecord {
-  id: string;
-  event_id: string;
-  event_name: string;
-  centre_id: string;
-  attendance_date: string;
-  cars: number;
-  adults_main_hall: number;
-  adults_family_area: number;
-  children_family_area: number;
-  children_story_time: number;
-  children_life_talk: number;
-  sangat_in_buses: number;
-  total_adults: number;
-  total_children: number;
-  comments: string | null;
-}
-
-export interface SangatAttendanceCreate {
-  event_id: string;
-  attendance_date: string;
-  cars: number;
-  adults_main_hall: number;
-  adults_family_area: number;
-  children_family_area: number;
-  children_story_time: number;
-  children_life_talk: number;
-  sangat_in_buses: number;
-  comments?: string | null;
-}
-
-export type SangatAttendanceUpdate = Partial<
-  Omit<SangatAttendanceCreate, "event_id">
->;
+export type {
+  SangatAttendanceCreate,
+  SangatAttendanceRecord,
+  SangatAttendanceUpdate,
+} from "@/lib/api-types";
 
 export function useSangatEvents(centreId: string | null) {
   return useQuery({
@@ -78,16 +45,16 @@ export function useSangatAttendance(
     queryKey: ["sangat-attendance", centreId, from ?? "", to ?? ""],
     enabled: !!centreId,
     queryFn: async () => {
-      const { data } = await api.get<{
-        total: number;
-        items: SangatAttendanceRecord[];
-      }>("/api/v1/sangat-attendance", {
-        params: {
-          centre_id: centreId,
-          ...(from ? { from } : {}),
-          ...(to ? { to } : {}),
+      const { data } = await api.get<SangatAttendanceListResponse>(
+        "/api/v1/sangat-attendance",
+        {
+          params: {
+            centre_id: centreId,
+            ...(from ? { from } : {}),
+            ...(to ? { to } : {}),
+          },
         },
-      });
+      );
       return data;
     },
   });
