@@ -54,6 +54,9 @@ tools without treating percentages as proof of correctness.
 - [x] OpenAPI JSON and full TypeScript contract generation now use separate
   pinned checks; frontend API aliases consume generated component schemas and
   the rotation board response has an explicit backend response model.
+- [ ] Mutation exception approval recorded in
+  `evidence/testing/plan-18-mutation-exception-172f373/`; mutmut remains
+  fail-closed and Package 5 remains open until Security and QA approve.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
