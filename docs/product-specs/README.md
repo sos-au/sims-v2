@@ -42,7 +42,7 @@ parity acceptance.
 | 01 | Principal/account/credential/session schema, then auth runtime foundation | 00/11 baseline; runtime consumes 12 Package 1 site placement + 10 writer; hands privileged assurance to 16 |
 | 05 | Fixture seeds, QA fixture workflow/publisher/verifier foundation | 00/11 baseline; hands minimal verified fixture inputs to 17/14 |
 | 07 | Profile fields/workflows, centre/check-in operations, attendance-intake schema/UX | 01 auth, 12 Package 1 site placement, 15 alias relationship/resolver contract, 10 audit |
-| 08 | Media/document/card/generated-artefact domain schema and delivery | 01 auth, 15 aliases/QR, 10 audit |
+| 08 | Media/document/permanent-card batch/output and generated-artefact persistence/orchestration | 01 auth, 15 aliases/QR, 10 audit; consumes Plan 22 pure paper transforms when approved |
 | 19 | Optional Apple Wallet and Google Wallet ID-card distribution channel | 08 card register/headshot/template handoff, 15 QR credential resolver, 09 HTTPS/card URL evidence, 10 audit |
 | 10 | Audit writer/journal/read contract | 01 Package 1 principal keys + 12 Package 1 site-placement keys |
 | 12 | Site-placement foundation plus cross-cutting FK/check/index integrity/final reconciliation | 01/07/08/10/15 handoffs; creates only site-placement tables, none owned by consumers |
@@ -51,8 +51,8 @@ parity acceptance.
 | 15 | Alias relationship symbols, human-reference/external-alias and QR-credential schema/resolvers | 00 Python 3.14/UUIDv7, 01 principal, 12 Package 1 site placement, 10 writer; no profile-field ownership |
 | 16 | Identity MFA, durable abuse throttling, username namespace policy, admin recovery, privileged assurance and auth browser QA | 01 local auth foundation, 10 audit, 12 site-placement integrity |
 | 17 | Operational synthetic demo fixture rows and release-gate QA seed coverage | 05 fixture framework, 03 waitlist/rotation scope, 07 profile/sevadar scope, 14 release fixture publication contract |
-| 21 | Recurring contact-audience policy, aliases, snapshots, deltas and output workspace | 03 phone, 06 assignment, 07 attendance, 10 report/output and 10 audit handoffs |
-| 22 | Card request eligibility, media recommendation, paper printer profiles and pure layout/render transforms | 07 attendance, 07 temporary-card and 08 permanent-card/output orchestration/persistence handoffs |
+| 21 | Recurring contact-audience policy, aliases, snapshots, deltas and output workspace | 03 phone, 06 assignment, Plan 09 attendance criteria, Spec 10 provenance, Plan 08 generated-output persistence and Plan 10 audit handoffs |
+| 22 | Card request eligibility, media recommendation, paper printer profiles and pure layout/render transforms | 09 attendance criteria, 07 temporary-card and 08 permanent-card/output orchestration/persistence handoffs |
 | 23 | In-app task rules, evaluator, occurrence lifecycle and inbox | 03/04 person, 05 document/certificate, 06 assignment, 10 report, 10 audit and 20 logging handoffs |
 | 06 | Repository preflight/dry-run only | 00 Package 1 validator handoff |
 | 11 | Immutable candidate promotion/provider authority/archive only | 06 signed handoff |

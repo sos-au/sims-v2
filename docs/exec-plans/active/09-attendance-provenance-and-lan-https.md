@@ -22,6 +22,10 @@ Architecture approve only where their package authority requires.
 - Server paths assign `CARD_SCAN`, `MANUAL_ENTRY`, `IMPORT`. Distinguish confirmed provenance from provisional temporary-card subject evidence.
 - Add configurable role/centre retrospective windows and permissions.
 - Add operator/service reports for manual-entry concentration and review.
+- Own reusable versioned attendance-criteria selector from Spec 07: explicit base
+  cohort, zero counts, day/session/duration unit, centre-local window, provenance,
+  correction/reversal and frozen input revision. First red:
+  `uv run --env-file .env.test pytest app/tests/test_attendance_criteria.py -q`.
 - Consume Plan 07 attendance-intake, reconciliation, temporary-subject/card schema and services unchanged. Add provenance/LAN integration only. No competing migrations or state machine. External error CSV stays export-only.
 
 ## Package 2: Legacy Classification
@@ -78,6 +82,9 @@ Attendance provenance supports security and operational controls without timesta
 heuristics. Existing HTTP card links keep working through trusted HTTPS deployment,
 no reprinting. Laptop centres can send verified encrypted SQLite backups manually to
 national team; server centres prove daily backup restore.
+Plan 21/22 consumer handoff additionally requires attendance-criteria API/service
+revision, source-owner tests and golden selector fixture accepted; consumers must not
+reimplement count/window logic.
 
 ## Red Evidence, Commands and Handoff
 
