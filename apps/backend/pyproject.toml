@@ -40,7 +40,8 @@ select = ["E", "F", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["app/tests"]
-addopts = "-q --strict-config --strict-markers"
+addopts = "-q --strict-config --strict-markers --runxfail"
+filterwarnings = ["error"]
 markers = [
     "unit: isolated service/helper tests; in-memory SQLite allowed only for this boundary",
     "integration: route/service/database tests using migrated disposable SQLite",

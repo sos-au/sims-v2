@@ -36,6 +36,9 @@ jobs:
       - name: Install backend dependencies
         run: uv sync --locked
 
+      - name: Fail on skipped tests
+        run: echo "PYTEST_FAIL_ON_SKIP=1" >> "$GITHUB_ENV"
+
       - name: Verify disposable test database
         run: uv run --locked --env-file .env.test python -m app.cli verify-test-database
 
