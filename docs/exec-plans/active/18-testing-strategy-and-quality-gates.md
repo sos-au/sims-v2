@@ -33,6 +33,8 @@ tools without treating percentages as proof of correctness.
 - [x] API contract, frontend component and generic browser/runtime harnesses
   implemented with Plan 16/17 handoffs recorded.
 - [x] Warnings and xfails fail the backend test gate; CI skips fail the backend job.
+- [x] Initial backend/frontend coverage baselines and version-controlled floors
+  recorded in `evidence/testing/plan-18-coverage-baseline-d6536ea/`.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.

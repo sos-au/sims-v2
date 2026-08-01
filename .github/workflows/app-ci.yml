@@ -52,7 +52,7 @@ jobs:
         run: uv run --locked mypy app
 
       - name: Test backend
-        run: uv run --locked --env-file .env.test pytest
+        run: uv run --locked --env-file .env.test pytest --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
 
       - name: Build seeded QA database
         env:
@@ -93,6 +93,7 @@ jobs:
             ${{ runner.temp }}/sims-qa-${{ github.sha }}.zip
             ${{ runner.temp }}/build-manifest.json
             ${{ runner.temp }}/publication-envelope.json
+            apps/backend/coverage.xml
 
   frontend:
     runs-on: ubuntu-latest
@@ -132,6 +133,9 @@ jobs:
 
       - name: Test frontend
         run: npm test
+
+      - name: Test frontend coverage
+        run: npm run test:coverage
 
       - name: Check frontend formatting
         run: npm run format

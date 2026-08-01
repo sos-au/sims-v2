@@ -11,6 +11,9 @@
     "test": "npm run test:unit && npm run test:component",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:component": "vitest run --config vitest.component.config.ts",
+    "test:coverage": "npm run test:coverage:unit && npm run test:coverage:component",
+    "test:coverage:unit": "vitest run --config vitest.config.ts --coverage --coverage.reportsDirectory=coverage/unit",
+    "test:coverage:component": "vitest run --config vitest.component.config.ts --coverage --coverage.reportsDirectory=coverage/component",
     "test:e2e:harness:install": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright install chromium",
     "test:e2e:harness": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test --config=playwright.config.ts",
     "format": "prettier --check ."
@@ -42,6 +45,7 @@
     "@types/node": "24.13.3",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
+    "@vitest/coverage-v8": "4.1.10",
     "eslint": "9.39.5",
     "eslint-config-next": "16.2.12",
     "jsdom": "30.0.0",
