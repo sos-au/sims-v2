@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import event, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
@@ -90,6 +91,82 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0038_headshot_derivatives"
+            == "0039_site_scope_recovery"
         )
+    engine.dispose()
+
+
+def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'partial-site-scope.db'}"
+    _run_migrations(db_url, "0035_attendance_day_index")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO centre "
+                "(id, name, code, is_active, created_at, updated_at) "
+                "VALUES ('centre-1', 'Melbourne', 'MEL', 1, :now, :now)"
+            ),
+            {"now": datetime(2026, 1, 1)},
+        )
+        connection.execute(
+            text("ALTER TABLE centre ADD COLUMN centre_type VARCHAR(9) DEFAULT 'PARENT' NOT NULL")
+        )
+        connection.execute(text("ALTER TABLE centre ADD COLUMN parent_centre_id VARCHAR(36)"))
+        connection.execute(
+            text(
+                "ALTER TABLE centre ADD COLUMN timezone VARCHAR(64) "
+                "DEFAULT 'Australia/Melbourne' NOT NULL"
+            )
+        )
+        connection.execute(
+            text("UPDATE centre SET timezone = 'Pacific/Auckland' WHERE id = 'centre-1'")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO centre "
+                "(id, name, code, state, is_active, centre_type, timezone, created_at, updated_at) "
+                "VALUES ('centre-2', 'Sydney', 'SYD', 'NSW', 1, 'PARENT', "
+                "'Australia/Melbourne', :now, :now)"
+            ),
+            {"now": datetime(2026, 1, 1)},
+        )
+        connection.execute(text("ALTER TABLE user_centre_role ADD COLUMN valid_from DATETIME"))
+        connection.execute(text("ALTER TABLE user_centre_role ADD COLUMN revoked_at DATETIME"))
+        connection.execute(text("ALTER TABLE user_centre_role ADD COLUMN revoked_by VARCHAR(36)"))
+        connection.execute(text("ALTER TABLE user_centre_role ADD COLUMN grant_source VARCHAR(32)"))
+    engine.dispose()
+
+    _run_migrations(db_url)
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert version == "0039_site_scope_recovery"
+        assert (
+            session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
+            == "Pacific/Auckland"
+        )
+        assert (
+            session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-2'")).scalar_one()
+            == "Australia/Sydney"
+        )
+        role_columns = {
+            row[1]
+            for row in session.execute(text("PRAGMA table_info(user_centre_role)")).all()
+        }
+        assert {"valid_from", "revoked_at", "revoked_by", "grant_source"} <= role_columns
+        with pytest.raises(IntegrityError):
+            session.execute(
+                text(
+                    "INSERT INTO centre "
+                    "(id, name, code, is_active, centre_type, parent_centre_id, timezone, "
+                    "created_at, updated_at) VALUES "
+                    "('centre-3', 'Satellite', 'SAT', 1, 'SATELLITE', 'missing', "
+                    "'Australia/Melbourne', :now, :now)"
+                ),
+                {"now": datetime(2026, 1, 1)},
+            )
     engine.dispose()
