@@ -27,8 +27,8 @@ stable private aliases, international-phone handling and reviewed additions/remo
   team assignment. Spec 07 owns attendance criteria. Spec 10 owns generic output
   provenance and export safety.
 - Plan 21 owns audience policy/snapshot/delta/export implementation. It consumes
-  source selectors and Plan 10/08 generated-output/audit handoffs; it does not own
-  member, assignment or attendance writes.
+  Plan 09 tested attendance-criteria selector and Plan 10/08 generated-output/audit
+  handoffs; it does not own member, assignment or attendance writes.
 
 ## Implementation Status
 
@@ -62,12 +62,23 @@ stable private aliases, international-phone handling and reviewed additions/remo
   attendance selector version, contact rule, supplemental revision and output adapter.
 - Published snapshots and alias assignments are immutable/superseded. Current pointer
   changes through compare-and-swap after all review items resolve.
+- Alias register, supplemental recipients and snapshot/reconciliation links are
+  personal-data operational records, not generated-output TTL records. Audience policy
+  defines approved retention and legal hold before activation. While audience active,
+  retain minimum current anchor/alias continuity; after retirement, purge direct
+  person/phone links by approved deadline and keep only redacted counts/hashes/audit.
+  Historical snapshots follow same bounded direct-link purge; immutable metadata does
+  not justify indefinite personal linkage.
 - One E.164 number produces one phone row. Shared-person links remain in restricted
   evidence, not phone package.
 - Alias continuity uses stable anchor. Ambiguous shared-number or person continuity is
   manual review; alias slots never recycle across unrelated anchors.
 - Supplemental recipients require type (`MANAGEMENT` or `TEST`), protected phone,
-  owner, reason, effective range and review expiry. Real values never enter fixtures.
+  owner, reason, effective range and review expiry. Real recipient either links to
+  authoritative Member contact preference, or stores separately approved broadcast
+  purpose state (`PERMITTED`, `BLOCKED`, `UNKNOWN`), approval evidence/revision and
+  number-level suppression. `UNKNOWN`/`BLOCKED`/suppressed cannot export. Real values
+  never enter fixtures.
 - Delta compares compatible published snapshots and distinguishes add, remove, phone
   change, unchanged and review. Incompatible policy/parser/scope version forces full
   refresh.
@@ -97,6 +108,8 @@ stable private aliases, international-phone handling and reviewed additions/remo
 - [ ] Membership-mode and attendance criteria use source specs without duplicated
   business logic.
 - [ ] Shared phone exports once and conflicting preference/country enters review.
+- [ ] Supplemental management recipient exports only with current `PERMITTED`
+  purpose evidence and no suppression; unknown/blocked/expired state is excluded.
 - [ ] Stable alias and `PHONE_CHANGED` survive monthly recurrence; unrelated person
   never inherits retired alias.
 - [ ] Phone-only operator cannot access real-name reconciliation report.
@@ -106,6 +119,9 @@ stable private aliases, international-phone handling and reviewed additions/remo
   have deterministic tested outcomes.
 - [ ] Centre/satellite, permission, PII logging, formula, checksum, expiry, cleanup,
   concurrency and replay tests pass.
+- [ ] Audience retirement and retention tests purge supplemental phones, snapshot
+  person links and alias anchors after hold checks while preserving redacted audit;
+  active audience keeps only minimum continuity data under reviewed schedule.
 - [ ] Browser test covers monthly pool-team journey through completion attestation.
 
 ## Test First
@@ -127,7 +143,8 @@ stable private aliases, international-phone handling and reviewed additions/remo
 2. Resolve phone-derived tenure-file privacy blocker; record disposition.
 3. Add policy, supplemental recipient, alias, run/snapshot/review/delta schemas through
    forward migration and owner-approved Plan 12 integrity handoff.
-4. Add bounded cohort/attendance/contact selectors and preview service.
+4. Add bounded assignment/contact cohort composition and preview service; consume
+   accepted Plan 09 attendance-criteria selector without reimplementing it.
 5. Add compare-and-swap publication and stable alias/delta service.
 6. Add protected Google Contacts and reconciliation output adapters.
 7. Add monthly workspace, completion attestation, fixtures, browser and independent QA.
@@ -138,6 +155,8 @@ Disable new runs without deleting published snapshot/alias history. Failed or st
 run never changes current pointer. Restore verifies snapshot/alias counts and hashes.
 Leaked output revokes download, triggers incident handling and cleanup; aliases are
 not rotated unless approved because silent rotation harms device reconciliation.
+Audience retirement stops new runs and starts operational-record retention/purge; it
+does not preserve direct contact links indefinitely for recovery convenience.
 
 ## Final Evidence
 

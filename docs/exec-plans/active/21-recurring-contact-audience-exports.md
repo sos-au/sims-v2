@@ -17,7 +17,8 @@ and stable snapshot delta without spreadsheets becoming source of truth.
 
 ## Progress
 
-- [ ] Decision 026 accepted; Specs 03/06/07/10/22 approved.
+- [ ] Decision 026 accepted; Specs 03/06/07/10/22 approved; Plan 09 tested
+  attendance-criteria selector handoff accepted.
 - [ ] Privacy review closes phone-derived tenure-file blocker.
 - [ ] Golden Google Contacts sample and audience policies approved.
 - [ ] Packages 1-3 complete with migration/browser evidence.
@@ -57,8 +58,10 @@ and stable snapshot delta without spreadsheets becoming source of truth.
 
 ### Package 1: Policy, Selector and Privacy Foundation
 
-Prerequisite: accepted/approved authorities and privacy-blocker disposition. Add
-audience policy/supplemental/alias/run models, migrations, bounded selectors and
+Prerequisite: accepted/approved authorities, privacy-blocker disposition and accepted
+Plan 09 attendance-criteria API/service/golden-fixture handoff. Add audience
+policy/supplemental/alias/run models, migrations, assignment/contact audience
+composition and
 synthetic fixtures. First red: `test_contact_audience_policy.py` fails membership,
 zero-attendance, E.164, shared-number, preference and cross-centre cases. Handoff:
 schema, policy matrix, source-revision/hash and Plan 12 constraints.

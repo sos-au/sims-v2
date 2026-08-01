@@ -38,12 +38,12 @@ Each centre configures versioned `contact_audience_policy`:
 - purpose and label, such as `ALL_TEAMS` or `PROPERTY_POOL_ACTIVE`;
 - selected centre/event context and effective assignment as-of date;
 - selected team IDs and membership mode:
-  - `ANY_SELECTED`: at least one active assignment in selected teams, with any
+  - `ANY_SELECTED`: at least one effective as-of occupancy in selected teams, with any
     additional team allowed;
-  - `ONLY_SELECTED`: at least one selected-team assignment and no active assignment
+  - `ONLY_SELECTED`: at least one selected-team occupancy and no effective occupancy
     outside selected teams;
-  - `SELECTED_AND_OTHER`: at least one selected-team assignment and at least one
-    active assignment outside selected teams;
+  - `SELECTED_AND_OTHER`: at least one selected-team occupancy and at least one
+    effective occupancy outside selected teams;
 - optional role/status inclusion;
 - optional attendance criterion from Spec 07, including count unit, rolling window,
   comparison operator, threshold, event/capture/confidence filters and as-of date;
@@ -53,7 +53,9 @@ Each centre configures versioned `contact_audience_policy`:
 - output adapter/version, bounds, retention and required approvers.
 
 Team membership uses effective-dated ordinary assignments from Decision 025/Spec 06,
-not rotation proposals or current frontend state. Attendance criterion may be
+including `ACTIVE` open-ended and `CLOSED` rows whose end includes as-of date; it does
+not mean status enum `ACTIVE`. It never uses rotation proposals or current frontend
+state. Attendance criterion may be
 disabled for maintained audiences where active assignment alone is sufficient.
 
 ### Phone selection and deduplication
@@ -69,8 +71,10 @@ disabled for maintained audiences where active assignment alone is sufficient.
 - Invalid, missing, opted-out/suppressed and uncertain numbers appear in preview
   reason counts but not phone-operator CSV.
 - Supplemental real recipients live in protected centre data, never code or Git
-  fixtures. Synthetic delivery-check recipients use reserved test sinks and are
-  visibly classified; they cannot be mistaken for real people.
+  fixtures. They require same communication-purpose/preference and number-level
+  suppression checks as member contacts; “management” cannot bypass opt-out. Synthetic
+  delivery-check recipients use reserved test sinks and are visibly classified; they
+  cannot be mistaken for real people.
 
 ### Stable privacy labels
 
@@ -126,7 +130,11 @@ One publication can generate two separately authorised outputs:
 
 Google Contacts headers, UTF-8 encoding, phone type/value fields and empty-value
 behaviour come from versioned approved golden sample. CSV formula-leading cells are
-neutralised. Exact-byte SHA-256, row count, adapter version and expiry are recorded.
+field-specific: phone value is server-generated trusted E.164 matching
+`^\+[1-9][0-9]{1,14}$` and kept unchanged for Google import; alias matches strict
+`^\*[0-9]+$`. Phone package permits no untrusted free text. Restricted report
+neutralises every untrusted formula-leading string. Exact-byte SHA-256, row count,
+adapter version and expiry are recorded.
 
 ## Primary Operator Journey
 
@@ -195,11 +203,14 @@ neutralised. Exact-byte SHA-256, row count, adapter version and expiry are recor
 ## Acceptance Evidence
 
 - `ONLY_SELECTED`, `ANY_SELECTED` and `SELECTED_AND_OTHER` return expected subjects
-  from effective-dated multi-team assignments.
+  from effective-dated multi-team assignments, including future-ending `CLOSED`
+  occupancy and excluding past-ended rows.
 - Attendance example over 18 months includes zero-attendance cohort and handles exact
   threshold, reversals, corrections and centre timezone deterministically.
 - Australian and international E.164 numbers export correctly; shared number appears
   once; uncertain/conflicting number enters review.
+- Supplemental real recipient with missing preference or active suppression is
+  excluded/reviewed under same policy as member contact.
 - Alias remains stable month to month. Unique person's changed phone keeps alias and
   appears as `PHONE_CHANGED`; alias never moves to unrelated person.
 - Phone package contains no real name, member ID, team or attendance data.
@@ -208,3 +219,5 @@ neutralised. Exact-byte SHA-256, row count, adapter version and expiry are recor
 - Stale/concurrent publication, replay and oversized run fail without partial current
   snapshot or output.
 - Formula, scope, permission, audit, checksum, expiry and cleanup tests pass.
+- Google import preserves validated leading `+` E.164 values; malicious/untrusted
+  restricted-report cells are neutralised without changing phone package format.
