@@ -38,6 +38,9 @@ tools without treating percentages as proof of correctness.
 - [x] Mutation-engine compatibility attempt recorded in
   `evidence/testing/plan-18-mutation-pilot-233ce8d/`; mutmut was rejected after
   fail-closed Python 3.14 subprocess segfaults.
+- [x] Second mutation-engine compatibility attempt recorded in
+  `evidence/testing/plan-18-mutation-pilot-a0632a5/`; mutmut 3.7.0 was rejected
+  after all 224 single-worker mutant processes segfaulted during SQLite setup.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.
