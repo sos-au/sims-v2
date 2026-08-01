@@ -40,6 +40,9 @@ tools without treating percentages as proof of correctness.
 ## QA Review
 
 - [x] Independent QA executed against `316efd0a277c68589111aa85ea6a69a0b7a7ce35`.
+- [x] User accepted the historical direct-main governance exception on 2026-08-01;
+  subsequent work uses short-lived branches, pull requests and green CI, including
+  PRs #27-#30. This closes governance finding `P1` for historical target only.
 - [ ] Final QA passed; review failed on Packages 5-6, supply-chain,
   generated-contract authority, current-SHA evidence and governance gates.
 - Report: [`docs/role-reviews/plan-18-316efd0a277c68589111aa85ea6a69a0b7a7ce35.md`](../../role-reviews/plan-18-316efd0a277c68589111aa85ea6a69a0b7a7ce35.md).
@@ -128,6 +131,7 @@ Unchecked items remain planned until linked evidence exists.
 | 2026-07-29 | Accept Plan 16 generic browser-runner handoff. | Runner plumbing can be shared without moving auth scenario ownership out of Plan 16. | Package 4 still waits for Plan 17 seed command/manifest before activation. |
 | 2026-07-29 | Accept Plan 17 seed command/manifest handoff. | Browser harness needs reviewed migrated fixture data without inventing its own fixture authority. | Package 4 may activate next and consume Plan 17's seed command and manifest. |
 | 2026-07-29 | Complete Package 4 generic browser/runtime harness. | Browser evidence needs a reusable runner before owner-plan auth/domain scenarios are added. | Playwright boots seeded Compose on isolated ports, runs desktop/mobile generic probes and uploads artefacts; Plan 16 and domain plans still own auth, denial and workflow scenarios. |
+| 2026-08-01 | Accept historical direct-main governance exception as one-time. | Provider branch protection is unavailable, and subsequent work uses pull requests with green CI. | Record PR/CI evidence for future merges; Packages 5-6, supply-chain, generated-contract, current-SHA and other QA findings remain open. |
 
 ## Non-goals
 

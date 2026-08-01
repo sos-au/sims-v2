@@ -2,7 +2,7 @@
 
 Status: Accepted
 Implementation evidence: Pending
-Approval evidence: Legacy accepted baseline; ratification pending under 2026-07-27 gate
+Approval evidence: User ratified Decision 002 on 2026-08-01; legacy accepted defaults remain in force pending implementation evidence.
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Architecture, Platform, QA

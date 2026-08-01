@@ -1,9 +1,10 @@
 # Decision 022: Attendance Intake Reconciliation and Temporary Cards
 
-Status: Review
+Status: Approved
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Attendance Operations, Product, Privacy, Security, QA
+Approval evidence: User approved Decision 022 on 2026-08-01; temporary-subject and reconciliation defaults remain in force pending implementation evidence.
 Related: Decisions 005, 016, 020 and 024
 
 ## Decision Requested

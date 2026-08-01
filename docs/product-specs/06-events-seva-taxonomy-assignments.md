@@ -1,9 +1,10 @@
 # Events, Seva Taxonomy, Team Staffing and Assignments
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Seva Management, Centre Operations, Product, Architecture, QA
 Last reviewed: 2026-08-01
+Approval evidence: User approved Spec 06 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
 Primary scope label: parity/enhancement
 Domain labels: events, seva taxonomy, team staffing, assignments, vacancies
 Target phase: v1 parity
@@ -68,6 +69,8 @@ centre/event/team relationships.
   requirements and assignments.
 - **Team:** assignable leaf seva taxonomy value matching allocation event type.
 - **Post:** expected role in a team. `2IC` displays canonical Assistant Coordinator.
+  `3IC` is an optional role enabled by team/event configuration and is not required
+  by default.
 - **Staffing requirement:** effective-dated required count and over-allocation policy
   for team/role.
 - **Occupancy:** current non-deleted/non-quarantined/non-superseded `ACTIVE` or
