@@ -62,8 +62,9 @@ document, certificate and age/guardian follow-up. External delivery stays deferr
 
 Add stable typed rule configuration, effective periods, approval, occurrence/owner/
 history schema and permissions. First red: `test_alert_rules.py` fails overlap,
-unknown source, state transition, suppression/reopen, role removal and cross-centre
-cases. Handoff: schema/state/permission matrix and Plan 12 constraints.
+unknown source, state transition, mutation replay/race, suppression/reopen, role
+removal, retention/legal-hold/purge and cross-centre cases. Handoff: schema/state/
+permission/retention matrix and Plan 12 constraints.
 Allowed new paths: `app/models/alerts.py`, `app/services/alert_rules.py`,
 `app/api/routes/alerts.py`, forward migration and matching tests. No source-domain
 table edits.

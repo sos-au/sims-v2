@@ -121,6 +121,11 @@ SUPPRESSED -> SUPERSEDED
 - Role/user removal or loss of required centre/field permission returns claimed task
   to centre queue at next synchronous authorisation/evaluation check; task cannot stay
   owned by actor who can no longer access source.
+- Every claim, acknowledge, progress, resolve, dismiss, suppress and reopen command
+  carries expected task/owner/source revisions plus payload-bound idempotency key.
+  Service locks/rechecks task and access, appends one history event, then commits state/
+  owner atomically. Exact replay returns same event/result; changed replay or stale
+  writer rejects. Concurrent claim has one winner and cannot overwrite newer resolve.
 
 ## Initial Rule Semantics
 
@@ -216,10 +221,15 @@ SUPPRESSED -> SUPERSEDED
   superseded, waived and unknown evidence according to policy.
 - [ ] Task state tests cover claim, acknowledgement, resolution, dismissal,
   suppression expiry, supersession, reopen, escalation and role removal.
+- [ ] Human mutation race/replay tests prove one claim winner, stale resolve/suppress
+  rejection, exact idempotent replay and one history event per successful command.
 - [ ] Report/task boundary prevents report export/import from mutating task lifecycle.
 - [ ] Offline startup catch-up, lease/fence, chunk crash, replay and evaluator failure
   produce no duplicate occurrences or hidden stale state.
 - [ ] Cross-centre/field-denied users cannot infer task subject or source evidence.
+- [ ] Activation rejects missing task-record retention schedule. Purge/legal-hold
+  tests remove direct subject links at deadline, preserve redacted audit integrity and
+  prevent suppressed/resolved history becoming indefinite sensitive storage.
 - [ ] In-app task release passes without ACS/SES configuration or internet.
 - [ ] Dashboard has no static operational alerts; count comes from authorised task API.
 - [ ] Browser evidence covers WWCC queue, age/form review, claim, resolve, stale source
