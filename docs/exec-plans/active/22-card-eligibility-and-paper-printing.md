@@ -65,8 +65,9 @@ Decision 021 batch or Decision 022 issue flow.
 
 ### Package 3: Paper Render Profiles
 
-Add printer profile/calibration, A4/A3 simplex-fold/duplex/manual-two-pass adapters,
-preview and instructions. First red: `test_paper_card_rendering.py` fails page/flip,
+Add printer profile/calibration while preserving existing A4 fold-and-sleeve output;
+add optional A4/A3 duplex/manual-two-pass adapters, preview and instructions. First
+red: `test_paper_card_rendering.py` fails baseline fold/sleeve, page/flip,
 front-back transform, multi-sheet pairing, partially filled final sheet, manual
 reinsertion, margins, crop marks, checksum and uncalibrated denial. Handoff:
 golden PDFs, measured registration and print-result evidence.

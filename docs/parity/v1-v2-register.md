@@ -47,7 +47,7 @@ cite capability-specific code/workflow evidence within it.
 | ENH-007 | In-app notification task inbox and criteria alerts | Not implemented; dashboard attention values are static | Add centre-configurable offline task inbox after source metadata/selectors; ACS/SES delivery deferred | `14-notifications-alerts.md` |
 | ENH-008 | Digital forms | Not implemented | Defer | `14-notifications-alerts.md` |
 | ENH-009 | Monthly contact audience/WhatsApp preparation | Manual SIMS v1 export, spreadsheet attendance filtering, shared-number deduplication and Google Contacts import | Add first-class policy/snapshot/delta/export workflow; direct WhatsApp integration deferred | `22-recurring-contact-audience-exports.md` |
-| ENH-010 | PVC eligibility and duplex paper card printing | Attendance checked per request; paper cards require front/back folding | Add centre-configurable PVC gate, explicit paper/temporary alternatives and calibrated A4/A3 duplex mode | `23-card-eligibility-and-paper-printing.md` |
+| ENH-010 | PVC eligibility and paper card printing profiles | Existing A4 PDF places front/back faces next to each other; operator folds at centre seam and sleeves card. Attendance checked per request. | Retain fold-and-sleeve output unchanged; add optional calibrated A4/A3 duplex profile with front/back aligned on opposite sheet sides, plus centre-configurable PVC gate and paper/temporary alternatives | `23-card-eligibility-and-paper-printing.md` |
 | ENH-011 | Rotation/master-tour workflow | Absent from old Django app; enhanced cycle/roster workflow exists in current v2 | Retain as v2-only enhancement with contract/regression evidence; exclude from v1 parity count | `09-rotation-roster.md` |
 
 ## Resolved Release Requirements

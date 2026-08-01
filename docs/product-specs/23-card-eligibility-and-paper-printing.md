@@ -41,7 +41,9 @@ paper sheets without manual per-profile attendance checks.
 - Card request queue, evaluation snapshot, recommendation, decision and override.
 - PVC permanent, paper permanent and temporary-card handoff.
 - Short-stay review based on declared operational dates/reason, not nationality.
-- Versioned printer profiles and A4/A3 simplex-fold/duplex/manual-two-pass modes.
+- Versioned printer profiles and modes: retained A4 fold-and-sleeve output, optional
+  calibrated A4/A3 duplex sheet output and optional manual two-pass output. A3 is not
+  assumed for existing fold-and-sleeve output until separate template/profile approval.
 - Geometry, calibration, preview, finishing instructions and golden PDFs.
 - Cost estimates by policy/media for batch planning only.
 - Decision 021 batch/print/distribution remains permanent-card authority.
@@ -95,13 +97,22 @@ paper sheets without manual per-profile attendance checks.
 - [ ] Short-stay decision never uses nationality, overseas origin, country or visa
   data and retains minimised structured review reason.
 - [ ] Temporary recommendation hands off to Decision 022 without fake permanent row.
-- [ ] A4/A3 simplex and duplex golden PDFs match approved geometry; front/back
-  registration, flip edges, crop marks and 100% scale are tested.
+- [ ] Existing fold-and-sleeve golden PDF remains unchanged: front/back faces are
+  adjacent on same side, centre seam/cut guidance remains usable, and folded card
+  fits approved sleeve/lamination process.
+- [ ] Supplied temporary-card layout is archived as layout-only golden fixture;
+  permanent paper fixture proves photo replaces `TEMP CARD ONLY` panel and sevadar
+  name replaces lower placeholder without changing geometry.
+- [ ] Optional A4/A3 duplex golden PDFs match approved geometry; front/back
+  registration, flip edges, crop marks and 100% scale are tested. Duplex output does
+  not remove or silently replace fold-and-sleeve profile.
 - [ ] Unsupported/uncalibrated profile cannot create final duplex output.
 - [ ] Reported printer/driver/profile change revokes calibration before further
   output; new measured revision is required. UI does not claim automatic detection.
 - [ ] Manual two-pass proof covers reinsertion face/orientation, multi-sheet order and
   partially filled final sheet.
+- [ ] Duplex tests prove front/back pairing across multiple sheets, partially filled
+  final sheet and exact card order; duplex is never selected as silent fallback.
 - [ ] Batch partial/retry, permission, stale revision, concurrency, audit, checksum,
   retention and recovery tests pass.
 - [ ] Batch creation rechecks policy, selector and attendance input revisions and
@@ -114,8 +125,9 @@ paper sheets without manual per-profile attendance checks.
   rolling timezone/DST boundaries; complete zero versus missing evidence; authorised
   PVC override; short-stay paper and provisional temporary outcomes.
 - State-table tests for every request transition and denial.
-- Golden PDF raster/geometry tests for each page size, side and flip transform;
-  physical calibration evidence required separately.
+- Golden PDF raster/geometry tests cover retained fold-and-sleeve baseline, optional
+  duplex page size/side/flip transforms and manual two-pass; physical calibration
+  evidence required separately.
 - Browser tests for queue, explanation, mixed batch, blocked calibration and retry.
 
 ## Implementation Plan
@@ -126,8 +138,9 @@ paper sheets without manual per-profile attendance checks.
    card keys and Plan 12 integrity handoff.
 3. Add attendance evaluation and recommendation service with temporary-card handoff.
 4. Add request queue, approvals and bounded batch operations.
-5. Add A4/A3 simplex/duplex/manual-two-pass pure render transforms, calibration and
-   instructions; Plan 08 orchestrates and persists generated outputs.
+5. Preserve A4 fold-and-sleeve transform. Add optional A4/A3 duplex and manual
+   two-pass pure render transforms, calibration and instructions; Plan 08 orchestrates
+   and persists generated outputs.
 6. Add cost preview, physical evidence, browser and independent QA.
 
 ## Recovery
