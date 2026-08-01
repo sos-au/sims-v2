@@ -54,8 +54,9 @@ REQUESTED -> EVALUATING -> ELIGIBLE | REVIEW_REQUIRED | NOT_ELIGIBLE
 ELIGIBLE | REVIEW_REQUIRED | NOT_ELIGIBLE -> APPROVED_PVC | APPROVED_PAPER |
                                             TEMPORARY_HANDOFF | DEFERRED | REJECTED
 APPROVED_PVC | APPROVED_PAPER -> BATCHED -> FULFILLED
-TEMPORARY_HANDOFF -> FULFILLED
+TEMPORARY_HANDOFF -> FULFILLED | CLOSED_WITH_EXCEPTION
 ELIGIBLE | REVIEW_REQUIRED | NOT_ELIGIBLE | DEFERRED -> EVALUATING
+APPROVED_PVC | APPROVED_PAPER -> EVALUATING | CANCELLED
 REQUESTED | EVALUATING | DEFERRED | TEMPORARY_HANDOFF -> CANCELLED
 BATCHED -> CLOSED_WITH_EXCEPTION
 ```
@@ -65,6 +66,9 @@ result. `REVIEW_REQUIRED` or `NOT_ELIGIBLE` may become `APPROVED_PVC` only with
 PVC-specific override permission and bounded reason. They may become approved paper
 without attendance override when all non-attendance Decision 021 checks pass.
 `NOT_ELIGIBLE` cannot become PVC through generic card-write permission.
+Approved request may return to `EVALUATING` only before batching, preserving approval
+history; cancellation before batching needs reason. Once batched, Decision 021 item
+lifecycle governs retry/closure and request cannot silently re-evaluate.
 
 Subject-kind guards are mandatory: `PERMANENT` may reach `APPROVED_PVC`,
 `APPROVED_PAPER`, `DEFERRED` or `REJECTED`, but never `TEMPORARY_HANDOFF`;
@@ -72,7 +76,13 @@ Subject-kind guards are mandatory: `PERMANENT` may reach `APPROVED_PVC`,
 permanent approval or Decision 021 batch.
 
 `TEMPORARY_HANDOFF` is valid only for a Plan 07 provisional subject and completes
-when Decision 022 temporary-card assignment succeeds. It creates no permanent card.
+only when Decision 022 assignment is active and preprinted stock handover is attested,
+or on-demand output has explicit `PRINT_CONFIRMED` plus handover. Assignment/render
+success alone is not fulfilment. Failed/non-handed output remains retryable; explicit
+exception closure revokes assignment and records why. It creates no permanent card.
+Cancellation from `TEMPORARY_HANDOFF` is allowed before assignment activation. After
+activation, cancel command must atomically revoke assignment and record no-handover;
+otherwise use `CLOSED_WITH_EXCEPTION`. No terminal request may leave active bearer.
 `BATCHED -> FULFILLED` requires linked Decision 021 card/distribution milestone
 approved by centre policy, normally active card or confirmed handover. Failed or
 excluded item stays retryable. `CLOSED_WITH_EXCEPTION` needs authorised reason and
@@ -238,4 +248,9 @@ approved exception policy.
   item-level and idempotent.
 - Batch creation rejects changed policy/attendance revisions and re-evaluates before
   any batch item or output effect.
+- Approved-before-batch requests can re-evaluate/cancel with history; batched requests
+  cannot. Temporary fulfilment tests require print/stock handover and revoke assignment
+  on exception closure.
+- `TEMPORARY_HANDOFF -> CANCELLED` after activation atomically revokes bearer and
+  records no-handover; failed revoke rolls back cancellation and leaves request open.
 - Cost estimate is reproducible from policy version and never changes eligibility.

@@ -25,7 +25,8 @@ paper sheets without manual per-profile attendance checks.
   orchestration. This spec and Plan 22 own request eligibility, media recommendation,
   printer profiles and pure paper layout/render transforms handed to Plan 08 output
   lifecycle.
-- Spec 07 owns attendance metric. Decision 022/Plan 07 own temporary subjects/cards.
+- Spec 07/Plan 09 own attendance metric/selector. Decision 022/Plan 07 own temporary
+  subjects/cards.
 
 ## Implementation Status
 

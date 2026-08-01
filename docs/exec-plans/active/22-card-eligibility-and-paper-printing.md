@@ -18,7 +18,8 @@ Decision 021 batch foundation, without duplicating temporary-card or attendance 
 ## Progress
 
 - [ ] Decision 027 accepted; Specs 05/07/23 approved.
-- [ ] Plan 08 card schema/API handoff and Plan 07 temporary-card handoff accepted.
+- [ ] Plan 08 card schema/API, Plan 07 temporary-card and Plan 09 tested
+  attendance-criteria selector handoffs accepted.
 - [ ] Centre policy, permissions, costs and A4/A3 golden geometry approved.
 - [ ] Packages 1-3 complete with physical/browser evidence.
 - [ ] Independent QA and rerun complete.
@@ -73,7 +74,7 @@ golden PDFs, measured registration and print-result evidence.
 ## Concrete Steps
 
 1. Approve authorities, samples, thresholds, permissions and physical tolerances.
-2. Capture first-red evidence and set plan `Active` only with Plan 07/08 handoffs.
+2. Capture first-red evidence and set plan `Active` only with Plan 07/08/09 handoffs.
 3. Implement one package/atomic PR and reconcile migration/output before next.
 4. Test physical A4/A3 profiles on named supported printers without personal data.
 5. Independent QA reruns state, permissions, browser and physical evidence.
