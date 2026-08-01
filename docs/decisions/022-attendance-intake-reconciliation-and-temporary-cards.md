@@ -3,7 +3,7 @@
 Status: Review
 Date: 2026-07-27
 Owner: Lead developer
-Approvers: Attendance Operations, Product, Security, QA
+Approvers: Attendance Operations, Product, Privacy, Security, QA
 Related: Decisions 005, 016, 020 and 024
 
 ## Decision Requested
@@ -278,6 +278,15 @@ expose internal IDs or log code/reference.
 - Provide audit report for unresolved rows, temporary subjects, accepted fuzzy matches, reversals, operator concentration.
 - Close batch when all rows reach `PUBLISHED`, `REJECTED`, `SUPERSEDED` or
   `WITHDRAWN`; unresolved rows need owner/review date and auto-close at 12 months.
+- Gate-created temporary subject has independent `collected_at`, owner and review
+  date even when no import batch exists. Assignment expiry starts unresolved review.
+  Normal raw identity/contact purge is last assignment close or link/promotion
+  resolution +12 months; absolute local limit is earliest subject collection +24
+  months. Named legal hold is only exception.
+- Purge removes temporary name/mobile/email/photo/search values and direct candidate
+  evidence while retaining random subject ID, attendance/card event links and redacted
+  decision/audit integrity. No-form unresolved subject does not keep PII indefinitely;
+  attendance remains attributable to anonymous provisional subject after purge.
 - Raw intake PII normal purge = batch close +12 months; absolute local limit =
   immutable earliest signed source collection time +24 months. Renewal cannot extend
   absolute limit. Missing/ambiguous source collection time enters restricted
@@ -324,6 +333,8 @@ expose internal IDs or log code/reference.
 - Retention tests cover batch closure, delayed imports, missing timestamps, named
   legal hold, normal +12-month purge, earliest-collection +24-month key/copy
   destruction and redacted audit survival.
+- Gate-only retention tests cover no import batch/form, assignment expiry, link/
+  promotion clock, raw temporary PII purge and anonymous attendance continuity.
 
 ## Alternatives, Migration Impact and Open Risks
 
