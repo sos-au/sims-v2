@@ -34,7 +34,7 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-026 | CSV/list exports | Partial feature exports only | Keep all v1 exports before retirement; enhance later | `10-reports-exports.md` |
 | PAR-027 | Data merge tooling | Migration scripts exist; reconciliation incomplete | Required controlled v1-to-v2 migration tool before release | `11-data-import-migration.md` |
 | ENH-001 | Provider-neutral local authentication | First slice exists; not robust | Enhance | `01-identity-access.md` |
-| ENH-002 | Duplicate detection, temporary profiles and merge review | Not implemented | Required for provisional attendance and operator-created duplicates | `03-community-members-families.md` |
+| ENH-002 | Duplicate detection, temporary attendance subjects and merge review | Not implemented; Melbourne v1 pilot reportedly uses dummy permanent-looking profiles/cards as workaround | Required first-class provisional issue/link/promote/merge journey; dummy identity/media values prohibited in permanent and temporary records | `03-community-members-families.md`, `07-attendance-qr.md` |
 | ENH-003 | Field-level sensitive-data shaping | Not implemented | Enhance | `01-identity-access.md` |
 | ENH-004 | Centre-scoped catalogues and cert gates | Partial | Enhance | `04-sevadar-lifecycle.md` |
 | ENH-005 | Centre-configurable document requirements | Not implemented | Required parameterised centre config | `05-documents-certificates-id-cards.md` |
@@ -51,7 +51,7 @@ Primary gate: legacy retirement and safe operating baseline
   release; existing scripts may be reused only after inventory, idempotency and
   reconciliation checks.
 - New sevadars may arrive before an onboarding form, permanent profile or issued ID
-  card exists. Attendance must support provisional/temporary subjects and temporary
+  card exists. Attendance must support provisional attendance subjects and temporary
   card assignment, then later link or promote to the permanent profile without
   losing attendance, card, document, source-row or audit history.
 - Duplicate profile merge is required for both migration ambiguity and operator data
@@ -70,7 +70,7 @@ Primary gate: legacy retirement and safe operating baseline
 
 ## Open Design Follow-ups
 
-- Temporary/new-sevadar user journey: gate intake, later onboarding, promotion to a
+- Temporary-subject/new-sevadar user journey: gate intake, later onboarding, promotion to a
   permanent profile and duplicate-merge review UX.
 - Exact per-centre certificate/document configuration UI, permission model and
   effective-date/versioning rules.

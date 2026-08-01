@@ -13,6 +13,8 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Done today: attendance rows have `MANUAL`, `QR`, `LEGACY` source values, operator identity, centre checks.
 - Specified, not built: immutable card/manual/import provenance, event-vs-entry timestamps, retrospective RBAC windows, operator concentration reporting, in-SIMS intake reconciliation.
 - Known gap: attendance code stores centre-local naive timestamps. Cannot prove millisecond precision means card scanning.
+- Product-reported Melbourne v1 pilot uses dummy permanent-looking profiles and fake
+  temporary artwork; no canonical v2 temporary-subject/card runtime exists.
 
 ## Scope
 
@@ -31,6 +33,8 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Import external attendance into immutable in-SIMS staging rows before matching or publication. Source error CSVs are views, not working records.
 - Explainable fuzzy candidate suggestions with explicit operator decisions, durable unresolved outcomes.
 - Temporary attendance subjects and temporary card assignments for gate use before person has permanent profile or card.
+- First-class `Issue temporary card` command can atomically create provisional subject,
+  bind stock/on-demand card and optionally check in, with unknown identity fields null.
 - Bulk roll-call for approved cohorts.
 - Reusable attendance-criteria selector for authorised reports, contact audiences
   and card eligibility; each policy declares count unit, window and provenance.
@@ -57,6 +61,8 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Legacy timestamp precision may help classify historical rows, but not definitive provenance when evidence ambiguous.
 - First name plus mobile never an identity key. Names, phones, emails, nicknames are candidate signals only.
 - Temporary card possession is provisional attendance evidence, not person identity or permission for unrelated operations.
+- Dummy names, mobiles, emails or uploaded fake profile photos must not satisfy
+  temporary-subject or card rendering requirements.
 - Imported rows, match candidates, reconciliation decisions stay queryable after publication/correction/rejection/linking only within Decision 022 retention. Named legal hold may preserve covered data. Normal/absolute deadlines purge every raw/normalised/candidate/source/cache/export/backup copy and dataset key, leaving redacted event/decision/audit integrity only.
 - Attendance events have stable source/event correlation and subject-link history. Gate attendance and later intake reconciliation cannot count same event twice.
 - Subject-link projections preserve one event count while showing original provisional subject, current linked subject, any reversal/correction.
@@ -94,6 +100,10 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
   parent/satellite scope.
 - Import inbox shows raw values beside normalised values, ranked candidates, explainable signals, previous decisions, one-click accept/reject/defer/link actions.
 - Temporary-card attendance recordable at gate before intake form reconciled, with clear provisional status.
+- Gate workspace searches existing people/temporary subjects, then offers one reviewed
+  issue-and-check-in action. It shows due-return and unresolved-promotion queues.
+- Temporary card preview comes from approved template asset and safe display code;
+  no operator upload of "Temp Card Only" profile image.
 
 ## Acceptance
 
@@ -121,9 +131,19 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - [ ] Fuzzy matching never silently attaches attendance row. Operators can accept, choose another candidate, mark not-a-match or defer.
 - [ ] Bulk candidate acceptance uses versioned calibrated threshold, blocks competing candidates within ambiguity margin, records its precision evidence.
 - [ ] Temporary card code resolves attendance only through server-validated active assignment. Its subject may stay provisional without requiring fabricated permanent sevadar profile.
+- [ ] Issue-and-check-in is atomic/idempotent: subject, card assignment and attendance
+  all commit once or none commit; issue-only remains explicit separate action.
+- [ ] Issue-only atomically commits subject + card assignment once or none, with same
+  payload-bound replay/stale-card guarantees as issue-and-check-in.
+- [ ] Unknown name/mobile/photo remain null/unknown and template still renders a
+  polished temporary card without dummy email or permanent profile/card row.
+- [ ] On-demand output records generation and explicit print outcome; failed print
+  retries same assignment and never marks handover or creates duplicate subject.
 - [ ] Temporary references opaque, issuer/centre/assignment scoped, expiring, rate-limited, replay-safe. Concurrent assignment attempts deterministic.
 - [ ] Permanent and temporary subjects share one attendance service with explicit subject kind, assurance, assignment/session uniqueness, centre scope. Reports do not double-count provisional and linked identities.
 - [ ] Later linking/promoting provisional subject preserves source rows, attendance, card assignment, audit history.
+- [ ] Link-existing, promote-new and merge-duplicate paths run duplicate/centre/card
+  conflict checks and preserve one canonical attendance count with original evidence.
 - [ ] Retention tests prove Decision 022 batch closure, named holds, complete copy/key purge, delayed/missing source timestamps, normal deadline, earliest-source-collection +24-month absolute deletion.
 - [ ] Manual entries link to operator, reason, entry timestamp.
 - [ ] Reports identify repeated manual attendance by sevadar, centre, operator without treating metric as automatic misconduct proof.
@@ -153,6 +173,8 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 9. Add bulk roll-call and reporting selectors.
 10. Add immutable intake staging, candidate scoring, reconciliation workspace.
 11. Add temporary subject/card assignment and later promotion/link workflow.
+11a. Add gate-first search, atomic issue-only/issue-and-check-in and generated
+     temporary-card template; prohibit dummy permanent profile fields/media.
 12. Define temporary/permanent attendance subjects, assignment/session constraints, certificate-gate policy.
 13. Classify legacy rows with confidence/evidence, including `UNKNOWN`, quarantine ambiguous cases.
 14. Add stable event correlation and publication deduplication.
