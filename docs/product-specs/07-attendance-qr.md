@@ -1,6 +1,7 @@
 # Attendance, QR Check-in and Sangat Headcounts
 
-Status: Draft
+Status: Approved
+Approval evidence: User approved Spec 07 on 2026-08-01 with Decision 022; current defaults remain in force pending implementation evidence.
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 

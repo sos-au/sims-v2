@@ -1,6 +1,7 @@
 # Data Import, Migration and Reconciliation
 
-Status: Draft
+Status: Approved
+Approval evidence: User approved Spec 11 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
 Primary scope label: migration
 Target phase: Before legacy retirement
 

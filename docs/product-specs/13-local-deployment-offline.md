@@ -1,10 +1,10 @@
 # Local Deployment and Offline Readiness
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Product, Platform, Security, QA
 Last reviewed: 2026-07-28
-Approval evidence:
+Approval evidence: User approved Spec 13 on 2026-08-01 with Decision 002; current defaults remain in force pending implementation evidence.
 Primary scope label: reliability/security
 Target phase: Platform foundation; offline writes deferred
 Authority: `decisions/002-database-and-local-deployment.md`,

@@ -1,9 +1,10 @@
 # Decision 019: Schema Foundation Before Production
 
-Status: Review
+Status: Approved
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Architecture, Security, Product, QA
+Approval evidence: User approved Decision 019 on 2026-08-01; listed defaults remain in force pending implementation evidence.
 
 ## Decision Requested
 

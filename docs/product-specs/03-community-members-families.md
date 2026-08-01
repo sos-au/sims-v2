@@ -1,18 +1,19 @@
 # Community, Members and Families
 
-Status: Draft
+Status: Approved
+Approval evidence: User approved Spec 03 on 2026-08-01 with terminology comments only; user-facing references in outcome and implementation summary use "sangat".
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 
 ## Outcome
 
-Operators can maintain accurate member, address and family records, detect likely
+Operators can maintain accurate sangat, address and family records, detect likely
 duplicates before creation and manage household relationships without exposing
 records across centres.
 
 ## Implementation Status
 
-- Implemented today: member, family, address and centre-linked profile foundations;
+- Implemented today: sangat, family, address and centre-linked profile foundations;
   `Member.birth_year` and `Member.current_occupation` are current person-level
   sources, while duplicate Sevadar columns remain in schema.
 - Specified but not implemented: complete duplicate candidate review, provisional

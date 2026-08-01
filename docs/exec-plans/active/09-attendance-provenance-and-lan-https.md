@@ -1,6 +1,6 @@
 # Attendance Provenance, LAN HTTPS and Local Recovery
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Authority: `product-specs/07-attendance-qr.md`,
 `13-local-deployment-offline.md`, `17-qr-compatibility-security.md`,
@@ -10,10 +10,16 @@ Authority: `product-specs/07-attendance-qr.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
 `decisions/022-attendance-intake-reconciliation-and-temporary-cards.md`
 
+Approval evidence: User approved Plan 09 on 2026-08-01 with Specs 07 and 13,
+Decision 002 and Decision 022; current defaults remain in force pending package
+implementation evidence.
+
 Approval gates apply per package: Packages 1/2 need Specs 07 and Decisions 016/017/
 022; Package 3 needs Specs 13/17 and Decision 015; Package 4 needs Spec 13 and
 Decision 002 ratification. Product, Attendance Operations, Security, QA, Platform and
-Architecture approve only where their package authority requires.
+Architecture approve only where their package authority requires. Approved status
+authorises implementation of packages whose dependency handoffs are complete; it
+does not waive those handoffs.
 
 ## Package 1: Attendance Provenance
 
@@ -97,8 +103,9 @@ reimplement count/window logic.
   backup restore and rollback runbook.
 - Required files: attendance/source migrations, token/URL policy, reverse-proxy
   configuration, certificate automation, backup command/manifest, transfer/restore
-  runbook, test fixtures, scan reports, handoff checklist. No implementation
-  authorised from this draft.
+   runbook, test fixtures, scan reports, handoff checklist. Implementation is
+   authorised for approved packages with complete dependency handoffs; no package
+   may bypass its stated approval, scope or evidence gate.
 
 ## Recovery
 

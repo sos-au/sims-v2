@@ -1,6 +1,7 @@
 # Sevadar Lifecycle and Profile
 
-Status: Draft
+Status: Approved
+Approval evidence: User approved Spec 04 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 
