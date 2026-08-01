@@ -50,6 +50,8 @@ centre/event/team relationships.
 - Event type and event CRUD with centre/date/status.
 - Category -> area -> assignable team taxonomy.
 - Effective-dated team staffing requirements by role and required count.
+- Effective-dated team compliance tags, such as `CHILD_CONTACT`, assigned through
+  approved centre policy rather than inferred from editable team names.
 - Team-wise allocation board for `Fill vacancy`, `Replace`, `Move` and `End`.
 - Seva assignment with sevadar, team, role, inclusive dates, service-managed status
   and mandatory explicit Event context.
@@ -99,6 +101,11 @@ centre/event/team relationships.
 - Requirement periods use inclusive centre-local dates and positive counts. Current
   non-superseded periods for one event/team/role cannot overlap; at most one applies
   on as-of date. Requirement change closes old period before new period starts.
+- Compliance tags use stable codes, effective dates, owner/revision and audit history.
+  Certificate/alert rules consume tag as-of date; renaming team does not change rule.
+- Compliance-tag periods use `[effective_from, effective_until)` centre-local dates.
+  Current non-superseded periods for one team/tag cannot overlap; at most one revision
+  applies on selected as-of date. Atomic successor activation closes prior period.
 
 ### Dates and lifecycle
 
@@ -206,6 +213,10 @@ and do not encode vacancy/status by colour alone.
 - [ ] Staffing requirement changes are effective-dated, audited and cannot infer
   policy from current occupants; overlap and boundary rules admit one applicable
   current revision per event/team/role/date.
+- [ ] Team compliance-tag changes are effective-dated/audited; child-contact rules use
+  stable tag and never team-name text matching.
+- [ ] Compliance-tag adjacent boundaries, overlap/stale activation and historical
+  as-of reads return one deterministic revision.
 - [ ] 2IC replacement atomically closes outgoing target occupant, closes incoming
   person's conflicting old assignment, starts new assignment and exposes any source
   vacancy.

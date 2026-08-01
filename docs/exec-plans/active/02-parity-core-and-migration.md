@@ -44,6 +44,26 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
   assignment authority.
 - Package hands Plan 12 owner-approved status/date, effective-period and singular-post
   constraints; Plan 12 does not redesign allocation workflow.
+- Plan 02 owns source-domain additions required by Plan 23: guardian relationship/
+  evidence contract on Member/family side and effective team compliance-tag contract
+  in Spec 06. Handoff includes schema/API revision, selectors, permissions and tests;
+  Plan 23 consumes and must not recreate source tables.
+
+## Plan 23 Source Handoff
+
+- Guardian source package owns typed relationship/evidence, effective state and
+  centre-scoped selector under Member/family domain. First red:
+  `uv run --env-file .env.test pytest app/tests/test_guardian_evidence.py -q` fails
+  parent-versus-guardian, unknown, effective-date, permission and cross-centre cases.
+- Team compliance source package owns effective `[from, until)` tag records and as-of
+  selector under event/seva domain. First red:
+  `uv run --env-file .env.test pytest app/tests/test_team_compliance_tags.py -q`
+  fails overlap, adjacent boundary, stale activation, team rename and centre scope.
+- Handoff evidence: forward migrations, Pydantic API/client contracts, stable codes,
+  source selector revisions, permission allow/deny matrix and exact test results.
+- Acceptance requires guardian selector never infer legal guardian from `Parent`, and
+  compliance selector never infer `CHILD_CONTACT` from editable team name. Plan 23
+  may activate only after both handoffs accepted.
 
 ## Migration Handoff
 
@@ -61,3 +81,5 @@ allocation/demand report agree on dated occupancy; move/replace tests prove atom
 old-record closure and explicit source vacancies. V2 schema improvements are
 captured in register. Legacy retirement remains blocked by open QR, cards, documents,
 reports, audit or approved deferrals.
+Plan 23 source handoff additionally needs guardian/compliance selectors and acceptance
+evidence above; it does not make notification inbox part of parity exit.

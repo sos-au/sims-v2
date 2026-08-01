@@ -27,6 +27,9 @@ records across centres.
   country certainty and validation state for search, communication and export.
 - Canonical person-level birth year and current occupation on Member, including
   non-sevadar and waitlist use.
+- Age-band rules may use birth year for annual review windows. Exact birthday triggers
+  require separately approved date-of-birth collection, purpose, access and retention;
+  system must not invent day/month from birth year.
 - Owned addresses and suburb/state validation.
 - No new street-address capture or address-field expansion without explicit schema,
   Product and Privacy review.
@@ -34,6 +37,8 @@ records across centres.
 - Duplicate candidate search and explicit operator confirmation.
 - Temporary attendance subjects remain separate from permanent members until an
   explicit reviewed link or promotion is approved.
+- Guardian is explicit typed relationship/evidence where centre policy requires it;
+  “Parent” contact must not be assumed to be legal guardian without reviewed state.
 - Hosted multi-centre profile visibility and check-in lookup, subject to actor
   scope; local deployments do not expose another centre by default.
 - Profile import/update with duplicate review before creating or moving identity.
@@ -86,6 +91,8 @@ records across centres.
   than choosing one person silently.
 - Phone changes keep prior normalised value and effective history needed for audited
   recurring-contact deltas. Old values are not identity aliases or login credentials.
+- Missing guardian/form data follows centre policy as block, review task or not
+  applicable. Frontend warning alone cannot claim requirement enforcement.
 
 ## UX
 
@@ -143,6 +150,10 @@ records across centres.
   contact preferences.
 - [ ] Raw, normalised, country basis, parser version, preference and effective phone
   history survive audited correction and support deterministic snapshot deltas.
+- [ ] Birth-year age rules identify annual threshold cohort without claiming exact
+  birthday; exact-date rule returns `UNKNOWN` unless approved full date exists.
+- [ ] Guardian requirement distinguishes parent/guardian/unknown and is enforced by
+  service or creates explicit task according to versioned centre policy.
 - [ ] Lists paginate, filter and return stable empty/error states.
 
 ## Plan
