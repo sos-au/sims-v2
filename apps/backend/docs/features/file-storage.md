@@ -33,6 +33,7 @@ Blob, later S3).
 | `photo_url` in responses | members + sevadars list/detail |
 | Frontend: `fileUrl()`, upload hooks, Avatar `src` | `src/lib/api.ts`, `people-api.ts`, profile/list pages |
 | Bulk import | `scripts/import_sevadar_photos.py` |
+| Legacy headshot backfill | `scripts/backfill_headshots.py` + `app/services/headshot_backfill.py` |
 
 ## Settings (`app/core/config.py`)
 
@@ -61,6 +62,12 @@ deterministic centre crop. Each new canonical master emits named `card_print`,
 Existing stored files are not silently rewritten and may have legacy dimensions.
 A bounded backfill/version gate is required before those rows qualify as
 canonical card-print input.
+
+Run `python scripts/backfill_headshots.py` for a dry-run report. Use
+`--apply --limit N` for an explicit batch; each run caps `N` at 500 and leaves
+replaced source rows soft-deleted for audit and later GC. If a scan reports a
+`next_cursor`, pass it as `--after-id` on the next run to continue past clean
+masters.
 
 ## Serving — capability URLs
 

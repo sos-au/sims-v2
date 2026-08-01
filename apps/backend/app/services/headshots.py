@@ -10,6 +10,7 @@ from PIL import Image
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.core.config import settings
 from app.models.base import new_uuid
 from app.models.file import File
 from app.storage import get_storage
@@ -38,7 +39,6 @@ def _active_variants(db: Session, master_id: str) -> list[File]:
         db.exec(
             select(File).where(
                 File.source_file_id == master_id,
-                File.deleted_at.is_(None),
             )
         ).all()
     )
@@ -47,8 +47,11 @@ def _active_variants(db: Session, master_id: str) -> list[File]:
 def _stored_checksum(storage, key: str) -> tuple[str | None, bytes | None]:
     if not storage.exists(key):
         return None, None
-    with storage.open(key) as stream:
-        data = stream.read()
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    with storage.open_bounded(key, max_bytes) as stream:
+        data = stream.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"stored derivative exceeds {settings.MAX_UPLOAD_MB} MB")
     return hashlib.sha256(data).hexdigest(), data
 
 
@@ -69,15 +72,22 @@ def _restore_storage(storage, saved_keys: list[str], replaced: list[tuple[str, b
             )
 
 
-def ensure_headshot_derivatives(db: Session, master: File, *, commit: bool = True) -> list[File]:
+def ensure_headshot_derivatives(
+    db: Session,
+    master: File,
+    *,
+    commit: bool = True,
+    master_data: bytes | None = None,
+) -> list[File]:
     """Create or repair named variants for one immutable canonical master."""
-    if master.variant != "master":
+    if master.variant != "master" or master.deleted_at is not None:
         raise ValueError("Headshot derivatives require a master file")
 
     existing = {row.variant: row for row in _active_variants(db, master.id)}
     storage = get_storage()
-    with storage.open(master.storage_key) as stream:
-        master_data = stream.read()
+    if master_data is None:
+        with storage.open(master.storage_key) as stream:
+            master_data = stream.read()
 
     result: list[File] = []
     saved_keys: list[str] = []
@@ -110,6 +120,7 @@ def ensure_headshot_derivatives(db: Session, master: File, *, commit: bool = Tru
                 db.add(row)
             else:
                 row.content_type = "image/jpeg"
+                row.deleted_at = None
                 row.image_width = size[0]
                 row.image_height = size[1]
                 row.size_bytes = len(data)
@@ -143,7 +154,7 @@ def ensure_headshot_derivatives(db: Session, master: File, *, commit: bool = Tru
     except IntegrityError:
         db.rollback()
         _restore_storage(storage, saved_keys, replaced)
-        committed = _active_variants(db, master.id)
+        committed = [row for row in _active_variants(db, master.id) if row.deleted_at is None]
         if len(committed) == len(HEADSHOT_VARIANTS) and all(
             storage.exists(row.storage_key) for row in committed
         ):

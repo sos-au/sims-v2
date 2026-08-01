@@ -29,6 +29,10 @@ class Storage(Protocol):
         """Open ``key`` for reading. Raises FileNotFoundError if absent."""
         ...
 
+    def open_bounded(self, key: str, max_bytes: int) -> BinaryIO:
+        """Open at most ``max_bytes + 1`` bytes for bounded validation reads."""
+        ...
+
     def delete(self, key: str) -> None:
         """Delete ``key``. Idempotent — a missing key is not an error."""
         ...

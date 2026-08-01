@@ -335,6 +335,7 @@ def set_member_photo(
     y: float = 0,
     width: float = 1,
     height: float = 1,
+    expected_old_id: str | None = None,
 ) -> File:
     """Replace a member's profile photo; soft-deletes the previous one.
 
@@ -358,13 +359,20 @@ def set_member_photo(
     try:
         derivatives = ensure_headshot_derivatives(db, f, commit=False)
         old_id = _member_photo_file_id(db, member_id)
-        db.execute(
-            text(
-                "UPDATE member SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
-                "WHERE id = :mid"
-            ),
-            {"fid": f.id, "by": by, "now": utc_now_naive(), "mid": member_id},
+        update_sql = (
+            "UPDATE member SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
+            "WHERE id = :mid AND deleted_at IS NULL"
         )
+        update_params = {"fid": f.id, "by": by, "now": utc_now_naive(), "mid": member_id}
+        if expected_old_id is not None:
+            update_sql += " AND photo_file_id = :expected_old_id"
+            update_params["expected_old_id"] = expected_old_id
+        updated = db.execute(
+            text(update_sql),
+            update_params,
+        )
+        if updated.rowcount != 1:
+            raise RuntimeError("Member photo changed during backfill")
         db.commit()
     except Exception:
         # The file row + blob already committed; mark the new file for GC so a
@@ -421,6 +429,21 @@ def clear_member_photo(db: Session, member_id: str, by: str | None) -> None:
     )
     db.commit()
     soft_delete_file(db, old_id, by)
+
+
+def retire_file_if_not_current(db: Session, file_id: str, member_id: str, by: str) -> None:
+    """Retire master and variants only while member points elsewhere."""
+    db.execute(
+        text(
+            "UPDATE file SET deleted_at = :now, updated_by = :by "
+            "WHERE (id = :file_id OR source_file_id = :file_id) "
+            "AND deleted_at IS NULL "
+            "AND NOT EXISTS (SELECT 1 FROM member WHERE id = :member_id "
+            "AND photo_file_id = :file_id AND deleted_at IS NULL)"
+        ),
+        {"now": utc_now_naive(), "by": by, "file_id": file_id, "member_id": member_id},
+    )
+    db.commit()
 
 
 def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False) -> dict:

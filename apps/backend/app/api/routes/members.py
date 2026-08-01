@@ -718,7 +718,8 @@ def get_member(
 ) -> MemberDetail:
     """Get one member with full contact info and household."""
     row = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
+        {"mid": member_id},
     ).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
@@ -742,7 +743,8 @@ def upload_member_photo(
 ) -> MemberDetail:
     """Set/replace a member's profile photo (validated + normalized server-side)."""
     row = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
+        {"mid": member_id},
     ).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
@@ -785,7 +787,8 @@ def delete_member_photo(
 ) -> MemberDetail:
     """Remove a member's profile photo (soft-deletes the file; reverts to initials)."""
     row = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
+        {"mid": member_id},
     ).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
