@@ -121,6 +121,9 @@ centre/event/team relationships.
 - Effective transition date `D` defaults each conflicting old assignment to end on
   `D - 1 day` with `CLOSED` status, and starts new assignment on `D`. Service writes
   both sides; operator cannot save only new row.
+- Conflict scheduled on/after `D` is not closed on `D - 1`. It needs explicit
+  `CANCELLED` (never commenced), reschedule/correction or non-overlapping new end;
+  preview cannot generate end-before-start assignment.
 - For `End`, `D` is first vacant day and selected assignment ends `D - 1 day`.
 - Deliberate gap needs bounded reason and impact preview. Conflicting overlap is
   rejected unless accepted conflict policy classifies assignments as compatible.
@@ -137,6 +140,11 @@ centre/event/team relationships.
   assignment ID/revision for `Replace` or `End`, incoming sevadar where applicable,
   expected requirement/conflicting-assignment revisions, vacancy resolutions and
   idempotency key.
+- Command includes one resolution per conflicting assignment: assignment ID/revision,
+  action `CLOSE_BEFORE_D`, `CANCEL_SCHEDULED`, `RESCHEDULE`, or
+  `KEEP_AND_END_NEW`, required proposed dates and bounded reason. Started conflict may
+  close before `D`; scheduled conflict cannot use that action. `KEEP_AND_END_NEW`
+  requires new assignment end before conflict start.
 - Service loads outgoing assignment by ID/revision and all assignments for incoming
   person whose effective range overlaps proposed range on or after `D`, including
   scheduled assignments. It validates eligibility/certificates and computes impact.
@@ -217,11 +225,12 @@ and do not encode vacancy/status by colour alone.
   stable tag and never team-name text matching.
 - [ ] Compliance-tag adjacent boundaries, overlap/stale activation and historical
   as-of reads return one deterministic revision.
-- [ ] 2IC replacement atomically closes outgoing target occupant, closes incoming
-  person's conflicting old assignment, starts new assignment and exposes any source
-  vacancy.
-- [ ] Normal transition always applies `D - 1 day` and `CLOSED` to old records;
-  operator cannot forget either field or commit half transition.
+- [ ] 2IC replacement atomically closes outgoing target occupant, resolves each
+  incoming-person conflict through valid close/cancel/reschedule/bounded-new-end,
+  starts new assignment and exposes any source vacancy.
+- [ ] Normal transition applies `D - 1 day` and `CLOSED` to started conflicting old
+  records; scheduled conflicts require explicit cancel/reschedule/bounded-new-end.
+  Operator cannot omit resolution or commit half transition.
 - [ ] Missing replacement data creates explicit owned vacancy issue or cancels
   operation; no fake person, silent gap or stale old assignment.
 - [ ] Assignment without applicable requirement stays visible as `Unconfigured

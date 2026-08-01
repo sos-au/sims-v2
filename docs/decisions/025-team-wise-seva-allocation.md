@@ -72,9 +72,12 @@ full staffing effect and write all related records together.
   when end is before as-of date; otherwise `Ending` when end is present; otherwise
   `Current`. A future-end `CLOSED` assignment occupies its post through end date and
   displays as `Ends on <date>`. Frontend state is not authoritative.
-- For effective date `D`, normal replacement or move closes every conflicting old
-  assignment on `D - 1 day`, sets its status to `CLOSED`, and starts the new
-  assignment on `D`. Operator confirms one transition, not separate record edits.
+- For effective date `D`, normal replacement or move closes each conflicting
+  assignment that already started before `D` on `D - 1 day`, sets status `CLOSED`,
+  and starts new assignment on `D`. Conflicting assignment scheduled on/after `D`
+  cannot receive pre-start end date: preview must explicitly cancel it if it never
+  commenced, reschedule/correct it, or shorten new assignment before that start.
+  Operator confirms one transition, not separate record edits.
 - For `End`, `D` is first vacant day; selected assignment ends on `D - 1 day`. UI may
   ask for "last day served" but must show computed vacancy start before confirmation.
 - Default transition is contiguous. A deliberate gap needs a bounded reason and is
@@ -212,13 +215,15 @@ the team allocation journey with the sevadar preselected.
 
 ## Acceptance Evidence
 
-- A 2IC replacement closes outgoing target assignment, closes any conflicting source
-  assignment for incoming person, creates new target assignment and shows resulting
-  source vacancy in one operation.
+- A 2IC replacement closes outgoing target assignment, resolves each incoming-person
+  conflict through close/cancel/reschedule/bounded-new-end contract, creates new
+  target assignment and shows resulting source vacancy in one operation.
 - Omitting replacement details produces explicit owned vacancy, not a silent gap,
   fake sevadar or stale old assignment.
 - Tests prove `D - 1 day`, inclusive boundaries, future transitions, correction,
   conflicting overlap rejection and status/date combinations.
+- Scheduled-conflict tests prove no end-before-start row: explicit cancel, reschedule
+  or bounded-new-assignment resolution is required and audited.
 - Concurrent 2IC allocation admits one occupant and rejects stale second writer.
 - Team board, sevadar history, report and export agree for past, current and future
   as-of dates.
