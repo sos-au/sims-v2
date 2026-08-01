@@ -17,6 +17,9 @@ history while preserving member identity and centre boundaries.
 - Skills, languages, certificate metadata and expiry queries.
 - Emergency contacts and person-level attributes.
 - Active seva history, explicit operational-centre placement and centre-aware search.
+- Derived current, scheduled, ending, past and cancelled seva presentation from
+  authoritative assignment dates/status; routine allocation hands off to team-wise
+  workflow.
 - Certificate-gated check-in requirements as an enhancement.
 - Parameterised certificate-gated check-in by centre, event, seva area or role,
   with explicit missing/expired/waived outcomes.
@@ -31,6 +34,17 @@ history while preserving member identity and centre boundaries.
 - Catalogues are typed and centre-scoped where configured.
 - A retired/deactivated sevadar cannot receive new assignments or check-in.
 - Historical attendance and assignments remain readable.
+- Sevadar profile is assignment history/correction view, not ordinary allocation
+  authority. Routine add/move/replace/end actions use Spec 06 team transition so old
+  assignment closure and resulting vacancies cannot be missed.
+- Sevadar lifecycle status and seva assignment lifecycle status are separate. Retiring
+  a sevadar blocks new assignments but does not rewrite assignment history. Retirement
+  with current or scheduled assignments must preview and close/cancel them through
+  one bounded all-or-nothing Spec 06 retirement transition. If affected assignments
+  exceed interactive bound, retirement is blocked until separate Ends complete; it
+  must not use partial-success bulk chunks.
+- "Current seva" is derived for selected centre-local as-of date. UI must not choose
+  only most recently created active row or hide other valid assignments/conflicts.
 - Check-in policy evaluates current certificate state at the authoritative service
   boundary, not only in the UI.
 
@@ -42,6 +56,9 @@ history while preserving member identity and centre boundaries.
 - Clear required/expired/missing document indicators.
 - Search by area, skill, certificate, availability and status.
 - Read-only roles never receive misleading write controls.
+- Profile shows each assignment's team, post, inclusive dates and derived display
+  state. Routine allocation opens `Seva allocation` with sevadar preselected;
+  permission-gated correction remains separate and records reason/history.
 
 ## Acceptance
 
@@ -57,6 +74,13 @@ history while preserving member identity and centre boundaries.
 - [ ] Search is paginated and bounded.
 - [ ] Skills remain available in UI or an explicit retirement decision is approved.
 - [ ] All profile mutations have change history.
+- [ ] Profile, team board and assignment report agree on scheduled/current/ending/
+  past/cancelled assignments, including future-ending `CLOSED` rows.
+- [ ] Retirement cannot leave current or scheduled assignments occupying posts; one
+  bounded atomic preview resolves them or retirement is rejected without partial
+  changes. Above bound, separate Ends must complete before retirement.
+- [ ] Profile routine move/replace cannot save independent role, end date or status
+  changes outside Spec 06 transition command.
 
 ## Plan
 
@@ -66,3 +90,5 @@ history while preserving member identity and centre boundaries.
 4. Model check-in policy context and waiver/review state.
 5. Add API, UI and export field-shaping contracts.
 6. Add state, expiry, centre and audit tests.
+7. Replace profile-first routine allocation with team-workflow handoff and retain
+   explicit correction/history view.

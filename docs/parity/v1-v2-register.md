@@ -14,7 +14,7 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-006 | Certificates/licences and scans | Metadata exists; secure document flow incomplete | Enhance | `05-documents-certificates-id-cards.md` |
 | PAR-007 | Weekday availability | Implemented | Keep | `04-sevadar-lifecycle.md` |
 | PAR-008 | Event/seva taxonomy | Hierarchical Seva Areas implemented | Enhance | `06-events-seva-taxonomy-assignments.md` |
-| PAR-009 | Seva assignments | Implemented | Enhance | `06-events-seva-taxonomy-assignments.md` |
+| PAR-009 | Seva assignments | Person-first create/edit/finish exists; atomic move/replace, date/status enforcement and vacancy impact are missing | Enhance with team-wise transition | `06-events-seva-taxonomy-assignments.md` |
 | PAR-010 | Events administration | Data exists; full CRUD/UI incomplete | Keep | `06-events-seva-taxonomy-assignments.md` |
 | PAR-011 | Manual attendance | Implemented and redesigned; provenance, retrospective policy and audit controls incomplete | Enhance | `07-attendance-qr.md` |
 | PAR-012 | QR check-in/out flow | Missing as operational flow | Keep | `07-attendance-qr.md` |
@@ -25,7 +25,7 @@ Primary gate: legacy retirement and safe operating baseline
 | PAR-017 | Photos/documents/media | File metadata, photo path and sevadar upload exist; protected access and full lifecycle incomplete | Enhance | `05-documents-certificates-id-cards.md` |
 | PAR-018 | PDF profile summary | Client-side version exists; server provenance and immutable artefact absent | Enhance | `10-reports-exports.md` |
 | PAR-019 | Operational reports | Limited exports; placeholder/static dashboard values remain | Keep all v1 outputs before retirement; enhance later | `10-reports-exports.md` |
-| PAR-020 | Allocation/demand planning | Missing | Keep | `10-reports-exports.md` |
+| PAR-020 | Allocation/demand planning | Missing: no effective-dated staffing requirements, derived vacancies, team allocation board or owned vacancy follow-up | Keep; Spec 06 owns write/source model and Spec 10 consumes report read model | `06-events-seva-taxonomy-assignments.md`, `10-reports-exports.md` |
 | PAR-021 | Bulk data import | v1 capability absent in v2; attendance and likely EOI still need controlled import paths | Keep via reviewed staging and reconciliation | `11-data-import-migration.md` |
 | PAR-022 | Users, roles and permissions | RBAC and centre scope implemented | Enhance | `01-identity-access.md` |
 | PAR-023 | Change/audit history | Audit foundation partial; members, attendance, documents and read access incomplete | Keep | `12-audit-history.md` |
@@ -73,6 +73,11 @@ Primary gate: legacy retirement and safe operating baseline
 - Exact per-centre certificate/document configuration UI, permission model and
   effective-date/versioning rules.
 - Complete v1 report/export catalogue and golden fixtures.
+- Pending Decision 025 acceptance: ordinary seva allocation becomes team-first;
+  requirements define expected posts, dated assignments define occupancy, vacancies
+  remain visible, and move/replace atomically closes conflicting old records.
+- Team-to-taxonomy mappings, required role/count templates, concurrent-seva conflict
+  rules, allowed vacancy reasons/review cadence and requirement-maintenance ownership.
 
 ## Acceptance Rule
 
