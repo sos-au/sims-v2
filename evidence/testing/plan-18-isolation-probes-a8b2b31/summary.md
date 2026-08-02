@@ -24,8 +24,6 @@ approval and independent-QA work.
 - `uv run --locked mypy app`: PASS.
 - `uv run --locked --env-file .env.test pytest --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml`: PASS, 116 tests, 60.85% coverage.
 - Hosted Application CI run `30725770120`: backend, frontend, browser-runtime and repository jobs PASS.
-- Independent review of PR #42 at head
-  `4e93e8a888180b5a2c289640bf6d28aeead5883d`: no findings.
 
 ## Residual Risk
 
