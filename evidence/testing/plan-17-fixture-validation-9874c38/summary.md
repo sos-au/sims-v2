@@ -1,6 +1,6 @@
 # Plan 17 Fixture Validation Evidence
 
-Target SHA: `9874c38c3be32a75eaa13616196136f437db9a4c` (main)
+Target SHA: `9874c38d2f96bb25ad9aabd22c81740c8c720a68` (main)
 Recorded: 2026-08-02
 Disposition: fixture validation PASS; Plan 17 remains open for smoke, scope and release gates
 
