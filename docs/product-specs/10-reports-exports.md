@@ -4,8 +4,8 @@ Status: Approved
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 Approval evidence: User approved Spec 10 to proceed on 2026-07-31.
-Demand/report gate: Decision 029 remains `Review`; Plan 25 cannot implement its
-allocation/demand slice until Decision 029, Decision 025 and this slice are accepted.
+Demand/report gate: Decision 029 and this Spec 10 slice are accepted for Plan 25's
+adapter/report work. Decision 025 remains `Review` and gates canonical staffing writes.
 Retirement dependency: Decision 028 removes availability report fields only after
 acceptance and AV-04-04 `RETIREMENT_ACTIVE`; current approved report contract remains
 unchanged until both gates.

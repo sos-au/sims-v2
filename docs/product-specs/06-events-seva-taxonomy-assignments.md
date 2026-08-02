@@ -16,9 +16,9 @@ Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/028-retire-availability.md`,
 `decisions/029-seva-demand-and-allocation-report.md`
 
-Retirement amendment: Decision 028 remains `Review`; current approved assignment
-contract stays in force until acceptance. After Decision 028 acceptance and AV-02-02
-`RETIREMENT_ACTIVE`, availability is not an assignment filter.
+Retirement amendment: Decision 028 is `Accepted`; current approved assignment
+contract stays in force until AV-02-02 `RETIREMENT_ACTIVE`. After that handoff,
+availability is not an assignment filter.
 
 ## Outcome
 
@@ -33,9 +33,8 @@ centre/event/team relationships.
   areas, but no staffing requirement, vacancy or atomic move/replace workflow.
 - Decision 025 is `Review`; its team-wise model must be accepted before new team-wise
   implementation may proceed. Existing approved Spec 06 scope remains unchanged.
-- Decision 029 is `Review`; its demand/report slice cannot authorise implementation
-  until Decision 025, Decision 029 and the named Spec 06/10 demand/report slices are
-  accepted.
+- Decision 029 is `Accepted` for its demand/report adapter slice. Decision 025 remains
+  `Review`; canonical staffing-requirement writes remain gated on Decision 025.
 - Owning plans: Plan 02 for canonical workflow/domain migration, Plan 12 for
   owner-approved final integrity constraints and Plan 25 for the compatibility adapter
   and report slice. Non-owning report/export consumers are Spec 10 through Plans 04/08.
@@ -268,9 +267,10 @@ and do not encode vacancy/status by colour alone.
   sevadar or assignment status changes.
 - [ ] Permission migration preserves intended assignment operators and proves
   `seva.read/write` allow/deny behaviour without widening centre scope.
-- [ ] Until Decision 028 acceptance, current approved search supports team, event,
-  role, availability and certificate criteria.
-- [ ] After Decision 028 acceptance and AV-02-02 `RETIREMENT_ACTIVE`, availability is retired and cannot become an
+- [ ] Before AV-02-02 `RETIREMENT_ACTIVE`, current approved search and any existing
+  availability filter remain available only as a read-only migration-safety view; it
+  cannot affect assignment or eligibility, and no new availability scope may be added.
+- [ ] After AV-02-02 `RETIREMENT_ACTIVE`, availability is retired and cannot become an
   assignment filter.
 - [ ] Bulk actions are bounded, idempotent and report partial failures by row/chunk.
 - [ ] Team board and transition journey pass keyboard, screen-reader, mobile and

@@ -1,6 +1,6 @@
 # Seva Demand and Allocation Report
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Product, Seva Operations, Security, QA
 Date: 2026-08-02
@@ -16,27 +16,32 @@ Authority/spec: [Spec 06](../../product-specs/06-events-seva-taxonomy-assignment
 [Decision 019](../../decisions/019-schema-foundation-before-production.md); PAR-020
 in [parity register](../../parity/v1-v2-register.md)
 Scope label: parity
-Approval evidence: Pending named approval for Decision 025, Decision 029 and Spec 06/10.
+Approval evidence: Other developer approval in source requirement branch `840296f` covers
+the demand/report slice; user confirmed that approval is authoritative on 2026-08-02.
+Decision 025 remains a separate Review-gated canonical staffing authority.
 
 ## Purpose
 
-Deliver a bounded PAR-020 demand/report slice using Decision 025 effective-dated
-requirements, dated distinct assignment occupancy, explicit `Unconfigured demand`
-rows and a centre-scoped read-only allocation report with bounded CSV export. This
+Deliver a bounded PAR-020 demand/report slice using a frozen read-only contract for
+Decision 025 effective-dated requirements, dated distinct assignment occupancy,
+explicit `Unconfigured demand` rows and a centre-scoped read-only allocation report
+with bounded CSV export. This
 does not close PAR-020's team board, vacancy workflow or owned follow-up gaps. No
 Supply entity. No Tour EOI path.
 
 ## Progress
 
-- [ ] Decision 025 and Decision 029 accepted with named evidence.
-- [ ] Spec 06/10 demand/report slice accepted.
+- [x] Decision 029 accepted for adapter/report scope.
+- [ ] Decision 025 accepted for canonical staffing changes.
+- [x] Spec 06/10 demand/report slice approved by authoritative requirement owner.
 - [ ] Plans 01, 02, 08, 10 and 12 handoffs and red baselines captured.
 - [ ] Packages 1-3 done with migration/browser evidence.
 - [ ] Independent QA, rerun and owner handoff done.
 - [ ] PAR-020 register updated with slice evidence; PAR-020 remains open until the
   Decision 025 team board and vacancy outcome are complete.
 
-Unchecked items remain blocked. This Draft authorises no implementation.
+Plan 25 is approved for adapter/report work. Canonical staffing-write changes remain
+blocked until Decision 025 is accepted.
 
 ## Discoveries
 
@@ -67,8 +72,9 @@ Unchecked items remain blocked. This Draft authorises no implementation.
 
 ## Context and Contracts
 
-- Decision 025 and Decision 029 are `Review`; implementation cannot start until both
-  are accepted and Spec 06/10 gates are recorded.
+- Decision 029 and the Spec 06/10 demand/report slice are approved for this plan.
+  Decision 025 remains `Review`; canonical staffing-requirement writes remain blocked
+  until Decision 025 acceptance.
 - Consume Plan 01 authenticated principal/site context and Plan 12 site/integrity
   handoffs. Parent/satellite inheritance and satellite isolation apply to every query.
 - Consume Plan 10 canonical audit writer for demand mutations and material exports.
@@ -79,7 +85,13 @@ Unchecked items remain blocked. This Draft authorises no implementation.
   child paths plus the allocation report read model. Canonical requirement writes and
   assignment status/revision/quarantine remain with Plan 02/Spec 06. Plan 02/Spec 06
   hand off canonical requirement ID/revision schema, writer, transaction and CAS
-  contract before adapter work. Plan 08 owns generic reports and artefact infrastructure.
+  contract before canonical staffing-write exposure. Plan 02's team-wise allocation
+  package remains Decision 025-gated; its assignment status/revision/quarantine handoff
+  is required only for Package 2. Plan 08 owns generic reports and artefact
+  infrastructure.
+- Until Decision 025 is accepted, Package 1 may implement only the frozen read-only
+  requirement contract and boundary fixtures; it must not persist or alter canonical
+  staffing requirements.
 - Plan 02 owns the shared migration runner. Plan 25 owns mapping rules and evidence,
   then hands an idempotent mapping manifest to Plan 02.
 - Occupancy counts distinct non-deleted, non-quarantined, non-superseded assignments
@@ -95,8 +107,10 @@ Unchecked items remain blocked. This Draft authorises no implementation.
 
 ### Package 1: Permissions and Demand Adapter
 
-Prerequisite: accepted Decision 025/029, accepted Spec 06/10 slice, Plan 01 and Plan
-12 handoffs, Plan 02 assignment/migration handoff, and Plan 10 writer interface.
+Prerequisite: accepted Decision 029, accepted Spec 06/10 slice, Plan 01 and Plan 12
+handoffs, and Plan 10 writer interface. Decision 025 acceptance is required before
+canonical staffing-write exposure. Plan 02 assignment/migration handoff is required
+for Package 2 occupancy reads, not Package 1 adapter work.
 The adapter has no independent demand writer and Plan 01 supplies central role grants.
 Allowed paths: named demand adapter/service/route, generated contracts and tests. No-touch:
 Tour, rotation/waitlist, Plan 08 artefact schema and Plan 10 audit tables. First red:
@@ -107,8 +121,9 @@ API contract and scoped adapter evidence.
 
 ### Package 2: Allocation Report Read Model
 
-Prerequisite: Package 1, Plan 02 assignment status/revision/quarantine handoff, Spec 06
-ownership and Plan 10/08 handoffs. Allowed paths: allocation report service/route and
+Prerequisite: Package 1, Plan 02 assignment status/revision/quarantine handoff (not its
+Decision 025-gated team-wise allocation package), Spec 06 ownership and Plan 10/08
+handoffs. Allowed paths: allocation report service/route and
 tests. Report stays read-only. First red:
 `uv run --env-file .env.test pytest app/tests/test_allocation_report.py -q` proves
 dated Met/Over/Short rows, distinct occupancy, malformed status/date exclusion,
@@ -118,24 +133,26 @@ Handoff: read-model contract, golden fixtures and filter evidence.
 
 ### Package 3: CSV Export, Frontend and Legacy Mapping
 
-Prerequisite: Package 2, Plan 08 provenance, Plan 10 audit and Plan 02 importer
-handoffs. Plan 25 owns only demand mapping rules and evidence; Plan 02 owns importer
-execution. Allowed paths: allocation export child route, frontend allocation report
-surfaces, mapping manifest, fixtures and tests. First red:
+Prerequisite: Package 2, Plan 08 provenance and Plan 10 audit handoffs. Plan 25 owns
+read-only demand mapping analysis and evidence; Plan 02 owns importer execution after
+Decision 025 acceptance. Allowed paths: allocation export child route, frontend
+allocation report surfaces, read-only mapping manifest, fixtures and tests. First red:
 `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
 proves export permission, formula neutralisation, checksum/filter freeze, TOTAL
 consistency, denial without artefact and audit correlation. Browser evidence proves
-demand write and report read remain separate.
+read-only demand contract and report read remain separate; demand writes stay deferred
+until Decision 025 acceptance.
 
 ## Concrete Steps
 
-1. Record named approvals for Decisions 025/029 and the Spec 06/10 demand/report
-   slice; update authority links and gates.
+1. Record Decision 029 approval for the adapter/report slice and retain Decision 025 as
+   the canonical staffing-write gate; update authority links and gates.
 2. Set Plan 25 `Approved`, then create a feature branch and capture each package's
    first-red command before implementation.
 3. Implement Package 1 and prove centre isolation before report work.
 4. Implement Package 2 with dated occupancy and `Unconfigured demand` golden cases.
-5. Implement Package 3 export provenance, frontend and Plan 02 mapping handoff.
+5. Implement Package 3 export provenance, frontend and read-only mapping evidence;
+   defer Plan 02 importer handoff until Decision 025 acceptance.
 6. Capture independent QA on one immutable SHA and update PAR-020 only with evidence.
 
 ## Validation

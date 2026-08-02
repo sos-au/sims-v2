@@ -2,19 +2,19 @@
 
 Status: Approved
 Approval evidence: User approved Spec 04 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
-Retirement amendment: Decision 028 (`Review`) retires unintended availability scope;
-current approved contract is unchanged until decision acceptance. No further
-availability development is authorised.
+Retirement amendment: Decision 028 (`Accepted`) retires v2 availability scope;
+current approved contract remains only until AV-02-07 `RETIREMENT_ACTIVE`. No further
+availability development or Django-to-v2 migration is authorised.
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 
 ## Outcome
 
 Operators can register, verify, update, search and retire sevadars with complete
-skills, languages, certificates, weekday availability, emergency contacts and seva
-history while preserving member identity and centre boundaries until Decision 028 is
-accepted. After Decision 028 acceptance and AV-02-07 `RETIREMENT_ACTIVE`, the
-retirement target removes weekday availability.
+skills, languages, certificates, emergency contacts and seva history while preserving
+member identity and centre boundaries. After AV-02-07 `RETIREMENT_ACTIVE`, the
+retirement target removes weekday availability from v2; genuine v1 rows remain only
+as controlled migration evidence.
 
 ## Scope
 
@@ -22,12 +22,10 @@ retirement target removes weekday availability.
 - Status, initiation, induction and verification.
 - Skills, languages, certificate metadata and expiry queries.
 - Emergency contacts and person-level attributes.
-- Until Decision 028 acceptance, weekday availability remains in current approved
-  scope; no new availability development is authorised.
-- Retirement target, effective only after Decision 028 acceptance and AV-02-07
-  `RETIREMENT_ACTIVE`: availability is
-  removed from v2 target scope. After acceptance, existing backfill rows are migration
-  evidence only and must not be shown, edited, imported or used operationally.
+- Retirement target, effective only after AV-02-07
+  `RETIREMENT_ACTIVE`: availability is removed from v2 target scope. After that
+  handoff, existing backfill rows are migration evidence only and must not be shown,
+  edited, imported or used operationally.
 - Active seva history, explicit operational-centre placement and centre-aware search.
 - Derived current, scheduled, ending, past and cancelled seva presentation from
   authoritative assignment dates/status; routine allocation hands off to team-wise
@@ -63,14 +61,12 @@ retirement target removes weekday availability.
 ## UX
 
 - Guided registration with duplicate candidates.
-- Until Decision 028 acceptance, sections include identity, contacts, skills,
-  languages, certificates, weekday availability and emergency contacts. After
-  Decision 028 acceptance and AV-02-07 `RETIREMENT_ACTIVE`, the retirement target has
-  no availability section.
+- Before AV-02-07 `RETIREMENT_ACTIVE`, sections preserve current approved behaviour
+  for migration safety but do not add availability capability. After the handoff, the
+  retirement target has no availability section.
 - Clear required/expired/missing document indicators.
-- Until Decision 028 acceptance, search includes area, skill, certificate,
-  availability and status. After Decision 028 acceptance and AV-02-07
-  `RETIREMENT_ACTIVE`, availability is removed.
+- Before AV-02-07 `RETIREMENT_ACTIVE`, search preserves current approved behaviour for
+  migration safety. After the handoff, availability is removed.
 - Read-only roles never receive misleading write controls.
 - Profile shows each assignment's team, post, inclusive dates and derived display
   state. Routine allocation opens `Seva allocation` with sevadar preselected;

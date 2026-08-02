@@ -1,14 +1,19 @@
 # Decision 028: Retire Sevadar Availability
 
-Status: Review
+Status: Accepted
 Date: 2026-08-02
 Owner: Lead developer
 Approvers: Product, Centre Operations, Architecture, Privacy, QA
 Related: Decisions 003, 024 and 025
-Approval evidence: Pending named approver review.
+Approval evidence: User confirmed on 2026-08-02 that weekday availability is no longer
+required in v2 and must not be migrated from Django into the current app. Other-agent
+review confirmed the capability existed in v1; frozen Django revision/workflow and
+row/hash artefacts remain pending Plan 24 Package 1. This acceptance records a v2
+retirement, not a claim that the v1 capability was accidental.
 
-Acceptance gate: if accepted, update PAR-007 and its implementation gates before
-retirement work starts. Decision 003 remains the governing disposition framework.
+Acceptance gate: PAR-007 and implementation gates now record the accepted v2 retirement;
+runtime/schema removal still requires Plan 24 handoffs and independent QA. Decision 003
+remains the governing disposition framework.
 
 ## Decision Requested
 
@@ -18,15 +23,14 @@ filter, rotation criterion, tour criterion, report field or fixture requirement.
 
 ## Reason
 
-Availability UI and data path were created unintentionally by an agent while
-backfilling data from the old Django app. Previous developer confirms this is not a
-required v2 capability. Existing UI therefore presents an unsupported workflow and
-creates false product scope.
+Weekday availability was a genuine v1 Django capability, including historical source
+data. User confirmation establishes that it is not required in v2. The v2 backfill and
+operational path must therefore not be migrated or retained as current product scope.
 
 ## Alternatives and Consequences
 
-- Keep weekday availability: rejected. This preserves an unintended workflow, keeps
-  false v2 scope and makes old backfill data look authoritative.
+- Keep weekday availability in v2: rejected. This preserves a capability explicitly
+  confirmed as out of v2 scope, while v1 rows remain historical migration evidence.
 - Remove rows immediately: rejected. This can destroy migration evidence, prevent
   reconciliation and make privacy/accountability review impossible.
 - Replace availability with willingness or scheduling: deferred. This needs a
@@ -102,8 +106,9 @@ acknowledgement evidence with final approval evidence.
 
 ## Acceptance Evidence
 
-- Product, Centre Operations, Architecture, Privacy and QA approvals confirm no
-  availability workflow is required; approval references are recorded.
+- User confirmation on 2026-08-02 is authoritative acceptance that no availability
+  workflow is required in v2. Product, Centre Operations, Architecture, Privacy and QA
+  remain implementation and independent-QA owners for the retirement evidence.
 
 ## Post-Acceptance Implementation Evidence
 
