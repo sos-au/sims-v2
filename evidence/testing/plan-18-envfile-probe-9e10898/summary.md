@@ -1,6 +1,6 @@
 # Plan 18 Environment File Probe Evidence
 
-Target SHA: `9e108983f83dcb930364938dfb074a62a5d906f8`
+Target SHA: `1989d622f1e9c3c1b702543f675bc91b6901c3eb`
 Recorded: 2026-08-02
 Disposition: `.env.test` import-order probe PASS; Plan 18 remains active.
 
@@ -12,7 +12,7 @@ the resolved engine path, without opening a database connection.
 
 ## Verification
 
-- `uv run pytest app/tests/test_test_isolation.py -q`: PASS, 25 tests.
+- `uv run --locked --env-file .env.test pytest app/tests/test_test_isolation.py -q`: PASS, 25 tests.
 - `uv run --locked ruff check .`: PASS.
 - `uv run --locked ruff format --check .`: PASS.
 - `uv run --locked mypy app`: PASS.
