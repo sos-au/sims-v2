@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from alembic.util.exc import CommandError
 from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
+from app.cli import CliError, assert_disposable_sqlite
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
-from app.tests.conftest import _run_migrations
+from app.tests.conftest import _run_migrations, pytest_sessionfinish
 
 pytestmark = pytest.mark.integration
 
@@ -37,6 +43,74 @@ def test_migrated_sqlite_uses_local_runtime_pragmas(migrated_session):
     for pragma, value in expected.items():
         row = migrated_session.exec(text(f"pragma {pragma}")).one()
         assert row[0] == value
+
+
+@pytest.mark.parametrize("db_name", ["db.sqlite3", "legacy_db.sqlite3", "sims.db"])
+def test_disposable_guard_rejects_unsafe_database_names(db_name: str):
+    with pytest.raises(CliError, match="unsafe database name"):
+        assert_disposable_sqlite(f"sqlite:///./{db_name}")
+
+
+@pytest.mark.parametrize(
+    "db_url",
+    ["sqlite://", "sqlite:///:memory:", "mysql+pymysql://user:pass@localhost/sims"],
+)
+def test_disposable_guard_requires_file_backed_sqlite(db_url: str):
+    with pytest.raises(CliError, match="file-backed SQLite"):
+        assert_disposable_sqlite(db_url)
+
+
+def test_disposable_guard_rejects_directory_path(tmp_path: Path):
+    database_dir = tmp_path / "database"
+    database_dir.mkdir()
+
+    with pytest.raises(CliError, match="database path is a directory"):
+        assert_disposable_sqlite(f"sqlite:///{database_dir}")
+
+
+def test_missing_migration_revision_fails_closed(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'missing-revision.db'}"
+
+    with pytest.raises(CommandError, match="Can't locate revision"):
+        _run_migrations(db_url, "missing-revision")
+
+
+def test_database_configuration_reads_environment_before_import(tmp_path: Path):
+    database_path = tmp_path / "pre-import.db"
+    environment = os.environ.copy()
+    environment["DB_URL"] = f"sqlite:///{database_path}"
+    environment["APP_ENV"] = "test"
+
+    result = subprocess.run(
+        [sys.executable, "-c", "from app.core.database import engine; print(engine.url.database)"],
+        cwd=Path(__file__).resolve().parents[2],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert str(database_path) in result.stdout
+
+
+def test_pytest_runs_xfail_tests_instead_of_accepting_them(pytestconfig):
+    assert pytestconfig.getoption("runxfail") is True
+
+
+def test_skip_hook_fails_session_when_skips_are_forbidden(monkeypatch):
+    class Reporter:
+        stats = {"skipped": [object()]}
+
+    session = SimpleNamespace(
+        config=SimpleNamespace(pluginmanager=SimpleNamespace(getplugin=lambda _: Reporter()))
+    )
+    session.exitstatus = pytest.ExitCode.OK
+    monkeypatch.setenv("PYTEST_FAIL_ON_SKIP", "1")
+
+    pytest_sessionfinish(session, pytest.ExitCode.OK)
+
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
 
 
 def test_identifier_migration_preserves_populated_centre_references(tmp_path: Path):
