@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from sqlmodel import Session, select
 
@@ -188,6 +190,45 @@ def test_operational_fixture_validation_rejects_duplicate_and_orphan_keys():
 
     with pytest.raises(ValueError, match="unknown fixture reference"):
         fixtures.validate_operational_fixture_payload(payload)
+
+
+def test_operational_fixture_validation_rejects_wrong_expected_counts():
+    payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
+    payload["expected_counts"]["member"] += 1
+
+    with pytest.raises(ValueError, match="expected_counts"):
+        fixtures.validate_operational_fixture_payload(payload)
+
+
+def test_demo_expected_counts_rejects_missing_source_file(tmp_path, monkeypatch):
+    reference = tmp_path / "reference"
+    demo = tmp_path / "demo"
+    reference.mkdir()
+    demo.mkdir()
+    (reference / "centres.json").write_text(json.dumps({"centres": []}))
+    (demo / "users.json").write_text(json.dumps({"users": []}))
+    monkeypatch.setattr(fixtures, "FIXTURE_ROOT", tmp_path)
+
+    with pytest.raises(FileNotFoundError):
+        fixtures.demo_expected_counts()
+
+
+def test_demo_seed_restores_existing_rows_with_stable_ids(session: Session):
+    seed_demo_data(session)
+    member = session.exec(select(Member).where(Member.email == "mira.bedi@example.invalid")).one()
+    member_id = member.id
+    member.first_name = "Changed"
+    member.mobile = "+61000000000"
+    session.add(member)
+    session.commit()
+
+    seed_demo_data(session)
+
+    restored = session.get(Member, member_id)
+    assert restored is not None
+    assert restored.id == fixture_id("member", "mel-bedi-mira")
+    assert restored.first_name == "Mira"
+    assert restored.mobile == "+61491570006"
 
 
 def test_production_startup_rejects_demo_marker(session: Session, engine, monkeypatch):
