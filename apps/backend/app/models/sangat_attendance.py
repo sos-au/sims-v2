@@ -7,8 +7,13 @@ attendance, only totals per zone.
 """
 
 from datetime import date
-from typing import Optional
+from typing import Annotated, Optional
 
+from annotated_types import Ge
+from pydantic import Field as PydanticField
+from pydantic import field_validator
+from pydantic.json_schema import SkipJsonSchema
+from sqlalchemy import CheckConstraint, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.models.base import AuditBase
@@ -16,6 +21,15 @@ from app.models.base import AuditBase
 
 class SangatAttendance(AuditBase, table=True):
     __tablename__ = "sangat_attendance"
+    __table_args__ = (
+        UniqueConstraint("event_id", "attendance_date", name="uq_sangat_attendance_event_date"),
+        CheckConstraint(
+            "cars >= 0 AND adults_main_hall >= 0 AND adults_family_area >= 0 "
+            "AND children_family_area >= 0 AND children_story_time >= 0 "
+            "AND children_life_talk >= 0 AND sangat_in_buses >= 0",
+            name="ck_sangat_attendance_counts_non_negative",
+        ),
+    )
 
     event_id: str = Field(foreign_key="event.id", max_length=36, nullable=False, index=True)
     attendance_date: date = Field(nullable=False, index=True)
@@ -37,26 +51,50 @@ class SangatAttendance(AuditBase, table=True):
 class SangatAttendanceCreate(SQLModel):
     event_id: str
     attendance_date: date
-    cars: int = 0
-    adults_main_hall: int = 0
-    adults_family_area: int = 0
-    children_family_area: int = 0
-    children_story_time: int = 0
-    children_life_talk: int = 0
-    sangat_in_buses: int = 0
+    cars: int = PydanticField(default=0, ge=0)
+    adults_main_hall: int = PydanticField(default=0, ge=0)
+    adults_family_area: int = PydanticField(default=0, ge=0)
+    children_family_area: int = PydanticField(default=0, ge=0)
+    children_story_time: int = PydanticField(default=0, ge=0)
+    children_life_talk: int = PydanticField(default=0, ge=0)
+    sangat_in_buses: int = PydanticField(default=0, ge=0)
     comments: Optional[str] = None
 
 
 class SangatAttendanceUpdate(SQLModel):
     attendance_date: Optional[date] = None
-    cars: Optional[int] = None
-    adults_main_hall: Optional[int] = None
-    adults_family_area: Optional[int] = None
-    children_family_area: Optional[int] = None
-    children_story_time: Optional[int] = None
-    children_life_talk: Optional[int] = None
-    sangat_in_buses: Optional[int] = None
+    cars: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(default=None)
+    adults_main_hall: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(default=None)
+    adults_family_area: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(
+        default=None
+    )
+    children_family_area: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(
+        default=None
+    )
+    children_story_time: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(
+        default=None
+    )
+    children_life_talk: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(
+        default=None
+    )
+    sangat_in_buses: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(default=None)
     comments: Optional[str] = None
+
+    @field_validator(
+        "cars",
+        "adults_main_hall",
+        "adults_family_area",
+        "children_family_area",
+        "children_story_time",
+        "children_life_talk",
+        "sangat_in_buses",
+        mode="before",
+    )
+    @classmethod
+    def reject_null_counts(cls, value: Optional[int]) -> Optional[int]:
+        if value is None:
+            raise ValueError("Headcount values must be omitted, not null")
+        return value
 
 
 class SangatAttendanceRecord(SQLModel):
@@ -65,18 +103,18 @@ class SangatAttendanceRecord(SQLModel):
     event_name: str
     centre_id: str
     attendance_date: date
-    cars: int
-    adults_main_hall: int
-    adults_family_area: int
-    children_family_area: int
-    children_story_time: int
-    children_life_talk: int
-    sangat_in_buses: int
+    cars: int = PydanticField(ge=0)
+    adults_main_hall: int = PydanticField(ge=0)
+    adults_family_area: int = PydanticField(ge=0)
+    children_family_area: int = PydanticField(ge=0)
+    children_story_time: int = PydanticField(ge=0)
+    children_life_talk: int = PydanticField(ge=0)
+    sangat_in_buses: int = PydanticField(ge=0)
     # Kept as separate fields rather than derived client-side: preserves the
     # legacy quirk (carried over verbatim from Sangat_Attendance.total_adults())
     # where life-talk children are counted in the adult total, not the child one.
-    total_adults: int
-    total_children: int
+    total_adults: int = PydanticField(ge=0)
+    total_children: int = PydanticField(ge=0)
     comments: Optional[str] = None
 
 

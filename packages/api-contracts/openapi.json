@@ -2094,6 +2094,19 @@
         "title": "IdentifierAliasRead",
         "type": "object"
       },
+      "IdentifierErrorResponse": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "IdentifierErrorResponse",
+        "type": "object"
+      },
       "IdentifierResolveRequest": {
         "properties": {
           "centre_id": {
@@ -2143,6 +2156,169 @@
           "centre_id"
         ],
         "title": "IdentifierResolveRequest",
+        "type": "object"
+      },
+      "IdentifierSearchRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "member",
+                  "family",
+                  "sevadar"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Type"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "term": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "centre_id"
+        ],
+        "title": "IdentifierSearchRequest",
+        "type": "object"
+      },
+      "IdentifierSearchResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IdentifierSearchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "IdentifierSearchResponse",
+        "type": "object"
+      },
+      "IdentifierSearchResult": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "collision": {
+            "default": false,
+            "title": "Collision",
+            "type": "boolean"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Uuid"
+          },
+          "identifier_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentifierType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_kind": {
+            "title": "Match Kind",
+            "type": "string"
+          },
+          "matched_identifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Identifier"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "source_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source System"
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_uuid",
+          "centre_id",
+          "display_name",
+          "matched_identifier",
+          "identifier_type",
+          "match_kind"
+        ],
+        "title": "IdentifierSearchResult",
         "type": "object"
       },
       "IdentifierType": {
@@ -4105,11 +4281,13 @@
         "properties": {
           "adults_family_area": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Adults Family Area",
             "type": "integer"
           },
           "adults_main_hall": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Adults Main Hall",
             "type": "integer"
           },
@@ -4120,21 +4298,25 @@
           },
           "cars": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Cars",
             "type": "integer"
           },
           "children_family_area": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Family Area",
             "type": "integer"
           },
           "children_life_talk": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Life Talk",
             "type": "integer"
           },
           "children_story_time": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Story Time",
             "type": "integer"
           },
@@ -4155,6 +4337,7 @@
           },
           "sangat_in_buses": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Sangat In Buses",
             "type": "integer"
           }
@@ -4190,10 +4373,12 @@
       "SangatAttendanceRecord": {
         "properties": {
           "adults_family_area": {
+            "minimum": 0.0,
             "title": "Adults Family Area",
             "type": "integer"
           },
           "adults_main_hall": {
+            "minimum": 0.0,
             "title": "Adults Main Hall",
             "type": "integer"
           },
@@ -4203,6 +4388,7 @@
             "type": "string"
           },
           "cars": {
+            "minimum": 0.0,
             "title": "Cars",
             "type": "integer"
           },
@@ -4211,14 +4397,17 @@
             "type": "string"
           },
           "children_family_area": {
+            "minimum": 0.0,
             "title": "Children Family Area",
             "type": "integer"
           },
           "children_life_talk": {
+            "minimum": 0.0,
             "title": "Children Life Talk",
             "type": "integer"
           },
           "children_story_time": {
+            "minimum": 0.0,
             "title": "Children Story Time",
             "type": "integer"
           },
@@ -4246,14 +4435,17 @@
             "type": "string"
           },
           "sangat_in_buses": {
+            "minimum": 0.0,
             "title": "Sangat In Buses",
             "type": "integer"
           },
           "total_adults": {
+            "minimum": 0.0,
             "title": "Total Adults",
             "type": "integer"
           },
           "total_children": {
+            "minimum": 0.0,
             "title": "Total Children",
             "type": "integer"
           }
@@ -4280,26 +4472,14 @@
       "SangatAttendanceUpdate": {
         "properties": {
           "adults_family_area": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adults Family Area"
+            "minimum": 0.0,
+            "title": "Adults Family Area",
+            "type": "integer"
           },
           "adults_main_hall": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adults Main Hall"
+            "minimum": 0.0,
+            "title": "Adults Main Hall",
+            "type": "integer"
           },
           "attendance_date": {
             "anyOf": [
@@ -4314,48 +4494,24 @@
             "title": "Attendance Date"
           },
           "cars": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cars"
+            "minimum": 0.0,
+            "title": "Cars",
+            "type": "integer"
           },
           "children_family_area": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Family Area"
+            "minimum": 0.0,
+            "title": "Children Family Area",
+            "type": "integer"
           },
           "children_life_talk": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Life Talk"
+            "minimum": 0.0,
+            "title": "Children Life Talk",
+            "type": "integer"
           },
           "children_story_time": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Story Time"
+            "minimum": 0.0,
+            "title": "Children Story Time",
+            "type": "integer"
           },
           "comments": {
             "anyOf": [
@@ -4369,15 +4525,9 @@
             "title": "Comments"
           },
           "sangat_in_buses": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sangat In Buses"
+            "minimum": 0.0,
+            "title": "Sangat In Buses",
+            "type": "integer"
           }
         },
         "title": "SangatAttendanceUpdate",
@@ -9336,6 +9486,68 @@
         ]
       }
     },
+    "/api/v1/identifiers/search": {
+      "post": {
+        "description": "Search names and identifiers without placing terms in URLs or caches.",
+        "operationId": "search_aliases_api_v1_identifiers_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifierSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierErrorResponse"
+                }
+              }
+            },
+            "description": "Centre or entity permission denied"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierErrorResponse"
+                }
+              }
+            },
+            "description": "Search rate limit exceeded"
+          }
+        },
+        "summary": "Search Aliases",
+        "tags": [
+          "identifiers"
+        ]
+      }
+    },
     "/api/v1/members": {
       "get": {
         "description": "List all members enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by member\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb and waitlist presence. Uses raw SQL to project member fields\nand avoid the legacy mixed-case 'title' enum issue.",
@@ -10892,6 +11104,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "Attendance already exists for event and date"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11025,6 +11240,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "Attendance already exists for event and date"
           },
           "422": {
             "content": {

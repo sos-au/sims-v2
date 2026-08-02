@@ -346,6 +346,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identifiers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Aliases
+         * @description Search names and identifiers without placing terms in URLs or caches.
+         */
+        post: operations["search_aliases_api_v1_identifiers_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -2263,6 +2283,11 @@ export interface components {
             /** Valid To */
             valid_to: string | null;
         };
+        /** IdentifierErrorResponse */
+        IdentifierErrorResponse: {
+            /** Detail */
+            detail: string;
+        };
         /** IdentifierResolveRequest */
         IdentifierResolveRequest: {
             /** Centre Id */
@@ -2274,6 +2299,55 @@ export interface components {
             identifier_type?: components["schemas"]["IdentifierType"] | null;
             /** Namespace */
             namespace?: string | null;
+        };
+        /** IdentifierSearchRequest */
+        IdentifierSearchRequest: {
+            /** Centre Id */
+            centre_id: string;
+            /** Entity Type */
+            entity_type?: ("member" | "family" | "sevadar") | null;
+            /**
+             * Limit
+             * @default 25
+             */
+            limit: number;
+            /** Term */
+            term: string;
+        };
+        /** IdentifierSearchResponse */
+        IdentifierSearchResponse: {
+            /** Items */
+            items: components["schemas"]["IdentifierSearchResult"][];
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /** IdentifierSearchResult */
+        IdentifierSearchResult: {
+            /** Centre Id */
+            centre_id: string;
+            /**
+             * Collision
+             * @default false
+             */
+            collision: boolean;
+            /** Display Name */
+            display_name: string | null;
+            /** Entity Type */
+            entity_type: string;
+            /** Entity Uuid */
+            entity_uuid: string | null;
+            identifier_type: components["schemas"]["IdentifierType"] | null;
+            /** Match Kind */
+            match_kind: string;
+            /** Matched Identifier */
+            matched_identifier: string | null;
+            /** Namespace */
+            namespace?: string | null;
+            /** Source System */
+            source_system?: string | null;
         };
         /**
          * IdentifierType
@@ -2855,23 +2929,23 @@ export interface components {
         /** SangatAttendanceUpdate */
         SangatAttendanceUpdate: {
             /** Adults Family Area */
-            adults_family_area?: number | null;
+            adults_family_area?: number;
             /** Adults Main Hall */
-            adults_main_hall?: number | null;
+            adults_main_hall?: number;
             /** Attendance Date */
             attendance_date?: string | null;
             /** Cars */
-            cars?: number | null;
+            cars?: number;
             /** Children Family Area */
-            children_family_area?: number | null;
+            children_family_area?: number;
             /** Children Life Talk */
-            children_life_talk?: number | null;
+            children_life_talk?: number;
             /** Children Story Time */
-            children_story_time?: number | null;
+            children_story_time?: number;
             /** Comments */
             comments?: string | null;
             /** Sangat In Buses */
-            sangat_in_buses?: number | null;
+            sangat_in_buses?: number;
         };
         /**
          * SevaAreaCreate
@@ -4617,6 +4691,57 @@ export interface operations {
             };
         };
     };
+    search_aliases_api_v1_identifiers_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentifierSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentifierSearchResponse"];
+                };
+            };
+            /** @description Centre or entity permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentifierErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Search rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentifierErrorResponse"];
+                };
+            };
+        };
+    };
     list_members_api_v1_members_get: {
         parameters: {
             query?: {
@@ -5563,6 +5688,13 @@ export interface operations {
                     "application/json": components["schemas"]["SangatAttendanceRecord"];
                 };
             };
+            /** @description Attendance already exists for event and date */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -5630,6 +5762,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SangatAttendanceRecord"];
                 };
+            };
+            /** @description Attendance already exists for event and date */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
