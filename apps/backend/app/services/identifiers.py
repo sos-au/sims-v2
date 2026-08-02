@@ -5,6 +5,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -17,9 +18,15 @@ from app.models.identifier_alias import (
     IdentifierNamespace,
     IdentifierType,
 )
+from app.services.people_search import _digits, _normalise_phone_sql
 
 ENTITY_PREFIXES = {"member": "SGT", "family": "FAM", "sevadar": "SVD"}
 HUMAN_REF_SOURCE = "sims"
+SEARCH_ENTITY_TYPES = tuple(ENTITY_PREFIXES)
+SEARCH_WINDOW_SECONDS = 60
+SEARCH_MAX_REQUESTS = 60
+_search_attempts: dict[str, list[datetime]] = {}
+_search_attempts_lock = Lock()
 
 
 class IdentifierError(ValueError):
@@ -32,6 +39,10 @@ class IdentifierLeaseConflict(IdentifierError):
 
 class IdentifierAliasConflict(IdentifierError):
     """An alias collides with an existing active or overlapping alias."""
+
+
+class IdentifierSearchRateLimit(IdentifierError):
+    """Search request limit exceeded for one user and centre."""
 
 
 @dataclass(frozen=True)
@@ -57,6 +68,355 @@ def _aware(value: datetime) -> datetime:
 def _validate_entity_type(entity_type: str) -> None:
     if entity_type not in ENTITY_PREFIXES:
         raise IdentifierError(f"Unsupported identifier entity type: {entity_type}")
+
+
+def check_search_rate_limit(key: str, *, now: datetime | None = None) -> None:
+    current = _aware(now or utc_now())
+    window_start = current - timedelta(seconds=SEARCH_WINDOW_SECONDS)
+    with _search_attempts_lock:
+        attempts = [
+            timestamp for timestamp in _search_attempts.get(key, []) if timestamp > window_start
+        ]
+        if len(attempts) >= SEARCH_MAX_REQUESTS:
+            _search_attempts[key] = attempts
+            raise IdentifierSearchRateLimit("Too many identifier searches")
+        attempts.append(current)
+        _search_attempts[key] = attempts
+        if len(_search_attempts) > 10_000:
+            oldest_key = min(_search_attempts, key=lambda item: _search_attempts[item][-1])
+            _search_attempts.pop(oldest_key, None)
+
+
+def _escaped_like(term: str, *, prefix: bool = False, contains: bool = True) -> str:
+    if not prefix and not contains:
+        return term
+    escaped = term.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    if prefix:
+        return f"{escaped}%"
+    return f"%{escaped}%" if contains else escaped
+
+
+def _escaped_glob(term: str, *, prefix: bool) -> str:
+    escaped = term.replace("[", "[[]").replace("*", "[*]").replace("?", "[?]")
+    return f"{escaped}*" if prefix else escaped
+
+
+def _person_name_sql(dialect: str, alias: str = "m") -> str:
+    if dialect == "mysql":
+        full_name = (
+            f"CONCAT(COALESCE({alias}.preferred_name, ''), ' ', "
+            f"COALESCE({alias}.first_name, ''), ' ', COALESCE({alias}.last_name, ''))"
+        )
+    else:
+        full_name = (
+            f"COALESCE({alias}.preferred_name, '') || ' ' || "
+            f"COALESCE({alias}.first_name, '') || ' ' || COALESCE({alias}.last_name, '')"
+        )
+    return f"COALESCE(NULLIF(TRIM({full_name}), ''), {alias}.id)"
+
+
+def _family_name_sql(dialect: str) -> str:
+    if dialect == "mysql":
+        return "CONCAT('Family ', SUBSTR(f.id, 1, 8))"
+    return "'Family ' || SUBSTR(f.id, 1, 8)"
+
+
+def _search_aliases(
+    db: Session,
+    *,
+    centre_id: str,
+    term: str,
+    entity_types: tuple[str, ...],
+    prefix: bool,
+    limit: int,
+    now: datetime,
+) -> list[dict[str, Any]]:
+    type_placeholders = ", ".join(f":entity_type_{index}" for index, _ in enumerate(entity_types))
+    dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
+    params: dict[str, Any] = {
+        "centre_id": centre_id,
+        "term": (
+            _escaped_like(term, prefix=prefix, contains=prefix)
+            if dialect == "mysql"
+            else _escaped_glob(term, prefix=True)
+            if prefix
+            else term
+        ),
+        "now": now,
+        "limit": limit,
+    }
+    params.update({f"entity_type_{index}": value for index, value in enumerate(entity_types)})
+    name_sql = _person_name_sql(dialect)
+    family_sql = _family_name_sql(dialect)
+    if dialect == "mysql":
+        match_sql = "LIKE BINARY :term ESCAPE '!'" if prefix else "= BINARY :term"
+    elif prefix:
+        match_sql = "GLOB :term"
+    else:
+        match_sql = "= :term COLLATE BINARY"
+    rows = db.execute(
+        text(
+            "SELECT DISTINCT a.entity_type, a.entity_uuid, a.external_id, a.identifier_type, "
+            "a.source_system, a.namespace, "
+            f"CASE WHEN a.entity_type = 'family' THEN {family_sql} "
+            f"ELSE {name_sql} END "
+            "AS display_name "
+            "FROM external_identifier_alias a "
+            "LEFT JOIN sevadar s ON a.entity_type = 'sevadar' AND s.id = a.entity_uuid "
+            "LEFT JOIN member m ON (a.entity_type = 'member' AND m.id = a.entity_uuid) "
+            "OR (a.entity_type = 'sevadar' AND m.id = s.member_id) "
+            "LEFT JOIN family f ON a.entity_type = 'family' AND f.id = a.entity_uuid "
+            "WHERE (a.site_scope = :centre_id OR a.site_scope IS NULL) "
+            "AND a.entity_type IN (" + type_placeholders + ") "
+            "AND a.valid_from <= :now AND (a.valid_to IS NULL OR a.valid_to > :now) "
+            f"AND a.external_id {match_sql} "
+            "AND ((a.entity_type = 'member' AND m.centre_id = :centre_id "
+            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL) "
+            "OR (a.entity_type = 'family' AND f.centre_id = :centre_id) "
+            "OR (a.entity_type = 'sevadar' AND m.centre_id = :centre_id "
+            "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL AND m.deleted_at IS NULL)) "
+            "ORDER BY a.entity_type, a.entity_uuid LIMIT :limit"
+        ),
+        params,
+    ).all()
+    return [
+        {
+            "entity_type": row.entity_type,
+            "entity_uuid": row.entity_uuid,
+            "centre_id": centre_id,
+            "display_name": row.display_name,
+            "matched_identifier": row.external_id,
+            "identifier_type": str(row.identifier_type).lower(),
+            "source_system": row.source_system,
+            "namespace": row.namespace,
+            "match_kind": "prefix" if prefix else "exact",
+            "collision": False,
+        }
+        for row in rows
+    ]
+
+
+def _has_alias_collision(
+    db: Session,
+    *,
+    centre_id: str,
+    term: str,
+    entity_types: tuple[str, ...],
+    now: datetime,
+) -> bool:
+    type_placeholders = ", ".join(f":entity_type_{index}" for index, _ in enumerate(entity_types))
+    params: dict[str, Any] = {
+        "centre_id": centre_id,
+        "term": term,
+        "now": now,
+    }
+    params.update({f"entity_type_{index}": value for index, value in enumerate(entity_types)})
+    owners = db.execute(
+        text(
+            "SELECT DISTINCT a.entity_type, a.entity_uuid "
+            "FROM external_identifier_alias a "
+            "WHERE (a.site_scope = :centre_id OR a.site_scope IS NULL) "
+            "AND a.entity_type IN (" + type_placeholders + ") "
+            "AND a.valid_from <= :now AND (a.valid_to IS NULL OR a.valid_to > :now) "
+            + (
+                "AND BINARY a.external_id = BINARY :term "
+                if (db.bind is not None and db.bind.dialect.name == "mysql")
+                else "AND a.external_id = :term COLLATE BINARY "
+            )
+            + "AND ((a.entity_type = 'member' AND EXISTS (SELECT 1 FROM member m "
+            "WHERE m.id = a.entity_uuid AND m.centre_id = :centre_id "
+            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL)) "
+            "OR (a.entity_type = 'family' AND EXISTS (SELECT 1 FROM family f "
+            "WHERE f.id = a.entity_uuid AND f.centre_id = :centre_id)) "
+            "OR (a.entity_type = 'sevadar' AND EXISTS (SELECT 1 FROM sevadar s "
+            "JOIN member m ON m.id = s.member_id WHERE s.id = a.entity_uuid "
+            "AND m.centre_id = :centre_id AND s.status = 'ACTIVE' "
+            "AND s.deleted_at IS NULL AND m.deleted_at IS NULL))) "
+            "LIMIT 2"
+        ),
+        params,
+    ).all()
+    return len(owners) > 1
+
+
+def _search_people(
+    db: Session,
+    *,
+    centre_id: str,
+    entity_type: str,
+    condition: str,
+    pattern: str,
+    limit: int,
+    match_kind: str,
+) -> list[dict[str, Any]]:
+    dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
+    name_sql = _person_name_sql(dialect)
+    if entity_type == "member":
+        source = (
+            "FROM member m WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
+            "AND m.deleted_at IS NULL"
+        )
+        entity_id = "m.id"
+    else:
+        source = (
+            "FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "WHERE m.centre_id = :centre_id AND s.status = 'ACTIVE' "
+            "AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
+        )
+        entity_id = "s.id"
+    rows = db.execute(
+        text(
+            f"SELECT '{entity_type}' AS entity_type, {entity_id} AS entity_uuid, "
+            f"{name_sql} AS display_name {source} AND {condition} "
+            "ORDER BY display_name LIMIT :limit"
+        ),
+        {"centre_id": centre_id, "pattern": pattern, "limit": limit},
+    ).all()
+    return [
+        {
+            "entity_type": row.entity_type,
+            "entity_uuid": row.entity_uuid,
+            "centre_id": centre_id,
+            "display_name": row.display_name,
+            "matched_identifier": None,
+            "identifier_type": None,
+            "source_system": None,
+            "namespace": None,
+            "match_kind": match_kind,
+            "collision": False,
+        }
+        for row in rows
+    ]
+
+
+def _search_names(
+    db: Session,
+    *,
+    centre_id: str,
+    term: str,
+    entity_types: tuple[str, ...],
+    include_phone: bool,
+    limit: int,
+) -> list[dict[str, Any]]:
+    pattern = _escaped_like(term)
+    dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
+    name_sql = _person_name_sql(dialect)
+    name_condition = f"LOWER({name_sql}) LIKE LOWER(:pattern) ESCAPE '!'"
+    phone_digits = _digits(term)
+    phone_pattern = _escaped_like(phone_digits)
+    phone_condition = (
+        f"({_normalise_phone_sql('m.mobile')} LIKE :pattern ESCAPE '!' OR "
+        f"{_normalise_phone_sql('m.alt_phone')} LIKE :pattern ESCAPE '!')"
+    )
+    rows: list[dict[str, Any]] = []
+    for entity_type in ("member", "sevadar"):
+        if entity_type not in entity_types:
+            continue
+        rows.extend(
+            _search_people(
+                db,
+                centre_id=centre_id,
+                entity_type=entity_type,
+                condition=name_condition,
+                pattern=pattern,
+                limit=limit,
+                match_kind="name",
+            )
+        )
+    if include_phone and phone_digits:
+        for entity_type in ("member", "sevadar"):
+            if entity_type not in entity_types:
+                continue
+            rows.extend(
+                _search_people(
+                    db,
+                    centre_id=centre_id,
+                    entity_type=entity_type,
+                    condition=phone_condition,
+                    pattern=phone_pattern,
+                    limit=limit,
+                    match_kind="phone",
+                )
+            )
+    return rows
+
+
+def search_identifiers(
+    db: Session,
+    *,
+    centre_id: str,
+    term: str,
+    entity_types: tuple[str, ...],
+    include_phone: bool,
+    limit: int,
+    now: datetime | None = None,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Search identifiers and names within one authorised centre boundary."""
+    if not entity_types:
+        return [], False
+    for entity_type in entity_types:
+        _validate_entity_type(entity_type)
+    cleaned = term.strip()
+    current = _aware(now or utc_now())
+    stage_limit = limit + 1
+    if _has_alias_collision(
+        db,
+        centre_id=centre_id,
+        term=cleaned,
+        entity_types=entity_types,
+        now=current,
+    ):
+        return [
+            {
+                "entity_type": "ambiguous",
+                "entity_uuid": None,
+                "centre_id": centre_id,
+                "display_name": None,
+                "matched_identifier": cleaned,
+                "identifier_type": None,
+                "source_system": None,
+                "namespace": None,
+                "match_kind": "collision",
+                "collision": True,
+            }
+        ], False
+
+    exact = _search_aliases(
+        db,
+        centre_id=centre_id,
+        term=cleaned,
+        entity_types=entity_types,
+        prefix=False,
+        limit=stage_limit,
+        now=current,
+    )
+    prefix = _search_aliases(
+        db,
+        centre_id=centre_id,
+        term=cleaned,
+        entity_types=entity_types,
+        prefix=True,
+        limit=stage_limit,
+        now=current,
+    )
+    names = _search_names(
+        db,
+        centre_id=centre_id,
+        term=cleaned,
+        entity_types=entity_types,
+        include_phone=include_phone,
+        limit=stage_limit,
+    )
+    combined = exact + prefix + names
+    results: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in combined:
+        key = (item["entity_type"], item["entity_uuid"])
+        if key in seen:
+            continue
+        seen.add(key)
+        results.append(item)
+    return results[:limit], len(results) > limit or len(exact) > limit or len(prefix) > limit
 
 
 def _active_key(

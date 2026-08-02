@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
+from pydantic import field_validator
 from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -74,6 +75,45 @@ class IdentifierResolveRequest(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
     namespace: Optional[str] = Field(default=None, max_length=100)
     identifier_type: Optional[IdentifierType] = None
+
+
+class IdentifierSearchRequest(SQLModel):
+    term: str = Field(min_length=2, max_length=100)
+    centre_id: str = Field(min_length=1, max_length=36)
+    entity_type: Optional[Literal["member", "family", "sevadar"]] = None
+    limit: int = Field(default=25, ge=1, le=100)
+
+    @field_validator("term", mode="before")
+    @classmethod
+    def normalise_term(cls, value: str) -> str:
+        if not isinstance(value, str):
+            raise ValueError("Search term must be text")
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Search term must contain at least two characters")
+        return cleaned
+
+
+class IdentifierSearchResult(SQLModel):
+    entity_type: str
+    entity_uuid: Optional[str]
+    centre_id: str
+    display_name: Optional[str]
+    matched_identifier: Optional[str]
+    identifier_type: Optional[IdentifierType]
+    source_system: Optional[str] = None
+    namespace: Optional[str] = None
+    match_kind: str
+    collision: bool = False
+
+
+class IdentifierSearchResponse(SQLModel):
+    items: list[IdentifierSearchResult]
+    truncated: bool = False
+
+
+class IdentifierErrorResponse(SQLModel):
+    detail: str
 
 
 class IdentifierAliasRead(SQLModel):

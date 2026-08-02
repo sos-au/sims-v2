@@ -279,3 +279,165 @@ def test_member_creation_allocates_human_reference(authz_client, session):
         )
     ).one()
     assert alias.external_id == "SGT-CNS-000001"
+
+
+def test_identifier_search_orders_aliases_and_name_matches(authz_client, session):
+    centre = _make_centre(session, "MEL")
+    exact_member = _make_member(session, centre.id, "Exact")
+    name_member = _make_member(session, centre.id, "Alice")
+    create_external_alias(
+        session,
+        source_system="sims",
+        namespace="SGT-MEL",
+        identifier_type=IdentifierType.HUMAN_REF,
+        entity_type="member",
+        external_id="SGT-MEL-000001",
+        site_scope=centre.id,
+        entity_uuid=exact_member.id,
+    )
+    user = _make_user(session, "identifier-search")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    exact = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "SGT-MEL-000001", "centre_id": centre.id},
+    )
+    prefix = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "SGT-MEL", "centre_id": centre.id},
+    )
+    name = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "Alice", "centre_id": centre.id},
+    )
+
+    assert exact.status_code == 200, exact.text
+    assert exact.headers["cache-control"] == "no-store"
+    assert exact.json()["items"][0]["match_kind"] == "exact"
+    assert exact.json()["items"][0]["entity_uuid"] == exact_member.id
+    assert prefix.json()["items"][0]["match_kind"] == "prefix"
+    assert name.json()["items"][0]["match_kind"] == "name"
+    assert name.json()["items"][0]["entity_uuid"] == name_member.id
+
+
+def test_identifier_search_rejects_query_terms(authz_client, session):
+    centre = _make_centre(session, "SYD")
+    user = _make_user(session, "identifier-query")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/identifiers/search?term=secret",
+        json={"term": "safe", "centre_id": centre.id},
+    )
+
+    assert response.status_code == 422
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["detail"][0]["type"] == "extra_forbidden"
+
+
+def test_identifier_search_reports_ambiguous_aliases(authz_client, session):
+    centre = _make_centre(session, "BNE")
+    first_member = _make_member(session, centre.id, "First")
+    second_member = _make_member(session, centre.id, "Second")
+    for source_system, member in (("legacy_a", first_member), ("legacy_b", second_member)):
+        create_external_alias(
+            session,
+            source_system=source_system,
+            namespace="member",
+            identifier_type=IdentifierType.LEGACY,
+            entity_type="member",
+            external_id="DUPLICATE-7",
+            site_scope=centre.id,
+            entity_uuid=member.id,
+        )
+    user = _make_user(session, "identifier-collision")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "DUPLICATE-7", "centre_id": centre.id},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["items"] == [
+        {
+            "entity_type": "ambiguous",
+            "entity_uuid": None,
+            "centre_id": centre.id,
+            "display_name": None,
+            "matched_identifier": "DUPLICATE-7",
+            "identifier_type": None,
+            "source_system": None,
+            "namespace": None,
+            "match_kind": "collision",
+            "collision": True,
+        }
+    ]
+
+
+def test_identifier_search_matches_literal_wildcards(authz_client, session):
+    centre = _make_centre(session, "ADL")
+    member = _make_member(session, centre.id, "Wildcard")
+    create_external_alias(
+        session,
+        source_system="legacy",
+        namespace="member",
+        identifier_type=IdentifierType.LEGACY,
+        entity_type="member",
+        external_id="AB*CD",
+        site_scope=centre.id,
+        entity_uuid=member.id,
+    )
+    user = _make_user(session, "identifier-wildcard")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    exact = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "AB*CD", "centre_id": centre.id},
+    )
+    prefix = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "AB*", "centre_id": centre.id},
+    )
+
+    assert exact.status_code == 200, exact.text
+    assert exact.json()["items"][0]["matched_identifier"] == "AB*CD"
+    assert prefix.status_code == 200, prefix.text
+    assert prefix.json()["items"][0]["matched_identifier"] == "AB*CD"
+
+
+def test_identifier_search_enforces_centre_scope(authz_client, session):
+    centre_x = _make_centre(session, "CNS")
+    centre_y = _make_centre(session, "PER")
+    user = _make_user(session, "identifier-centre-scope")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_x.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "AB", "centre_id": centre_y.id},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_identifier_search_rate_limit_is_no_store(authz_client, session, monkeypatch):
+    centre = _make_centre(session, "HOB")
+    user = _make_user(session, "identifier-rate-limit")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+    monkeypatch.setattr("app.services.identifiers.SEARCH_MAX_REQUESTS", 1)
+    body = {"term": "AB", "centre_id": centre.id}
+
+    first = authz_client.post(f"{API}/identifiers/search", json=body)
+    limited = authz_client.post(f"{API}/identifiers/search", json=body)
+
+    assert first.status_code == 200
+    assert limited.status_code == 429
+    assert limited.headers["cache-control"] == "no-store"
