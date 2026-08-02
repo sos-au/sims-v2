@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -142,9 +143,11 @@ def test_database_configuration_reads_environment_before_import(tmp_path: Path):
 @pytest.mark.runtime
 def test_env_test_loads_before_database_import():
     backend_root = Path(__file__).resolve().parents[2]
+    uv_path = shutil.which("uv")
+    assert uv_path is not None, "uv executable required for .env.test loading probe"
     result = subprocess.run(
         [
-            "uv",
+            uv_path,
             "run",
             "--locked",
             "--env-file",
