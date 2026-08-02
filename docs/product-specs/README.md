@@ -57,7 +57,7 @@ parity acceptance.
 | 22 | Card request eligibility, media recommendation, paper printer profiles and pure layout/render transforms | 09 attendance criteria, 07 temporary-card and 08 permanent-card/output orchestration/persistence handoffs |
 | 23 | In-app task rules, evaluator, occurrence lifecycle and inbox | 03/04 person, 05 document/certificate, 06 assignment, 10 report, 10 audit and 20 logging handoffs |
 | 24 | Availability retirement guard, migration/recovery evidence, archive controls and cross-module verification; no downstream feature ownership | Consumes Decision 028/Spec 11 source contract; provides `BLOCKED -> READY -> ACCEPTED -> RETIREMENT_ACTIVE` handoffs for Plans 02/03/04/07/08/12/13/17 |
-| 25 | Seva demand adapter and allocation-gap report | Consumes accepted Decision 025/029, Plans 01/02/08/10/12 and Spec 06/10 handoffs; owns report child paths and PAR-020 slice evidence |
+| 25 | Seva demand adapter and allocation-gap report | Consumes accepted Decision 029, Plans 01/02/08/10/12 and Spec 06/10 handoffs; Decision 025 gates canonical staffing writes; owns report child paths and PAR-020 slice evidence |
 | 06 | Repository preflight/dry-run only | 00 Package 1 validator handoff |
 | 11 | Immutable candidate promotion/provider authority/archive only | 06 signed handoff |
 

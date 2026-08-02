@@ -1,17 +1,19 @@
 # Decision 029: Seva Demand and Allocation Report
 
-Status: Review
+Status: Accepted
 Date: 2026-08-02
 Owner: Lead developer
 Approvers: Product, Seva Operations, Security, QA
 Related: Decisions 003, 012, 013, 017, 018, 019, 024, 025 and 028; PAR-020
-Approval evidence: Pending named approver review.
+Approval evidence: Other developer approval in source requirement branch `840296f`; user
+confirmed approval is authoritative on 2026-08-02. Decision 025 canonical changes remain
+gated on its own acceptance.
 
-Acceptance gate: Decision 025 remains `Review`. This record proposes a bounded
-demand/report slice and authorises no implementation until Decision 025, this
-decision and the relevant Spec 06/10 slice are accepted. Decision 028 is a separate
-availability-retirement decision; it does not change this record's ordinary seva
-allocation authority.
+Acceptance gate: This decision authorises its bounded demand/report adapter and report
+slice against a frozen read-only requirement contract. Canonical staffing-requirement
+changes that amend Decision 025 remain gated on Decision 025 acceptance. Decision 028
+is a separate availability-retirement decision; it does not change this record's
+ordinary seva allocation authority.
 
 ## Decision Requested
 
@@ -95,9 +97,11 @@ mutate demand or seva.
 
 ## Migration Impact
 
-- Map legacy `SevaDemand` through Event, leaf-team and role aliases into Decision 025
-  requirement periods. Preserve required counts and notes; report collisions and
-  unresolved aliases without inventing occupancy or a second demand authority.
+- Map legacy `SevaDemand` through Event, leaf-team and role aliases for read-only
+  analysis against Decision 025 requirement periods. Preserve required counts and
+  notes; report collisions and unresolved aliases without creating or changing
+  canonical periods, inventing occupancy or adding a second demand authority. Defer
+  write/import handoff until Decision 025 is accepted.
 - Map v1 `ACTV` semantics to `ACTIVE` only where assignment dates and deletion state
   support the dated occupancy contract. Never migrate an allocated history snapshot.
 - Plan 02 owns the shared migration runner. Plan 25 owns mapping rules, collision
@@ -121,8 +125,9 @@ mutate demand or seva.
 
 ## Acceptance Evidence
 
-- Named approval evidence for Decision 025, Decision 029 and Spec 06/10 demand/report
-  scope is recorded.
+- Authoritative approval evidence for Decision 029 and the Spec 06/10 demand/report
+  scope is recorded. Decision 025 approval remains required for canonical staffing-write
+  changes and importer handoff.
 - Positive effective requirements reject duplicate current revisions and superseded
   ambiguity; zero and negative counts are rejected.
 - `MASTR`, Attendance Register and `ATTE` exclusions are tested.

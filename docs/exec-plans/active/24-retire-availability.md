@@ -1,6 +1,6 @@
 # Retire Sevadar Availability
 
-Status: Draft
+Status: Approved
 Owner: Lead developer
 Approvers: Product, Centre Operations, Architecture, Privacy, QA
 Date: 2026-08-02
@@ -23,8 +23,10 @@ Authority/spec: [Decision 028](../../decisions/028-retire-availability.md),
 [Plan 13](13-tour-eoi-and-event-allocation.md),
 [Plan 17](17-operational-demo-fixtures.md)
 Scope label: retired/migration
-Approval evidence:
-Feature branch: docs/retire-availability
+Approval evidence: User confirmation is authoritative for v2 retirement on 2026-08-02,
+after review of genuine v1 Django availability capability. Other developer's retirement
+contract is corroborating input; frozen Django revision/workflow and row/hash artefacts
+remain pending Package 1. Runtime removal still requires package evidence and QA.
 
 ## Purpose
 
@@ -33,7 +35,8 @@ without losing migration evidence or changing unrelated profile data.
 
 ## Progress
 
-- [ ] Decision 028 accepted and retirement communication approved.
+- [x] Decision 028 accepted and v2 retirement decision recorded; retirement
+  communication remains pending.
 - [ ] Availability source/target inventory, counts and hashes captured.
 - [ ] Red API/frontend/schema reference sweep captured.
 - [ ] Forward cleanup migration and route/UI removal complete.
@@ -49,8 +52,9 @@ without losing migration evidence or changing unrelated profile data.
 
 ## Context and Contracts
 
-- Old Django availability data is migration evidence only. Current v2 availability
-  rows were unintended backfill and are not operational authority.
+- Old Django availability data is genuine v1 migration evidence only. User confirmed it
+  must not move into v2. Current v2 availability rows/backfill are not operational
+  authority and must be reconciled before disposal.
 - Package 2 deploys runtime retirement guard before schema/data cleanup. Old app
   instances must stop before migration. Package 3 validates retirement requirements
   in Specs 06, 08, 09, 10, 11 and 21, then produces owner-plan handoffs for Plans
@@ -118,8 +122,8 @@ gates; consumer plans remove paths only then, followed by independent QA final s
 
 ## Concrete Steps
 
-1. Approve Decision 028; stop old app instances, freeze availability writes, verify
-   zero active writers and a rejected write probe.
+1. Record accepted Decision 028; stop old app instances, freeze availability writes,
+   verify zero active writers and a rejected write probe.
 2. Inventory source/target rows and all references before migration.
 3. Capture red tests, backup/hash evidence, reconcile rows, quarantine ambiguity and
    create package branch.
