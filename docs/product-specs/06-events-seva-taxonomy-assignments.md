@@ -12,7 +12,12 @@ Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/012-centre-topology-and-gated-check-in.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
 `decisions/019-schema-foundation-before-production.md`,
-`decisions/025-team-wise-seva-allocation.md`
+`decisions/025-team-wise-seva-allocation.md`,
+`decisions/028-retire-availability.md`
+
+Retirement amendment: Decision 028 remains `Review`; current approved assignment
+contract stays in force until acceptance. After Decision 028 acceptance and AV-02-02
+`RETIREMENT_ACTIVE`, availability is not an assignment filter.
 
 ## Outcome
 
@@ -257,7 +262,10 @@ and do not encode vacancy/status by colour alone.
   sevadar or assignment status changes.
 - [ ] Permission migration preserves intended assignment operators and proves
   `seva.read/write` allow/deny behaviour without widening centre scope.
-- [ ] Search supports team, event, role, availability and certificate criteria.
+- [ ] Until Decision 028 acceptance, current approved search supports team, event,
+  role, availability and certificate criteria.
+- [ ] After Decision 028 acceptance and AV-02-02 `RETIREMENT_ACTIVE`, availability is retired and cannot become an
+  assignment filter.
 - [ ] Bulk actions are bounded, idempotent and report partial failures by row/chunk.
 - [ ] Team board and transition journey pass keyboard, screen-reader, mobile and
   status-not-colour-only checks.

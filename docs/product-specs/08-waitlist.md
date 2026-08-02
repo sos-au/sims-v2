@@ -1,13 +1,15 @@
 # Waitlist Workflow
 
 Status: Draft
+Retirement dependency: Decision 028 and AV-03-03 `RETIREMENT_ACTIVE` remove
+availability criterion; planned leave remains separate waitlist data and is not retired.
 Primary scope label: parity/enhancement
 Target phase: v1 parity plus v2 improvement
 
 ## Outcome
 
 Coordinators can manage typed waitlists, queue position, eligibility,
-availability, caller ownership and contact history from one centre-scoped
+caller ownership and contact history from one centre-scoped
 workflow, then safely promote eligible people into seva or rotation.
 
 ## Retained v2 Improvements
@@ -31,7 +33,9 @@ workflow, then safely promote eligible people into seva or rotation.
 
 ## UX
 
-- Filter by type, status, availability, planned leave, age, area, caller and contact state.
+- Filter by type, status, planned leave, age, area, caller and contact state. After
+  Decision 028 and AV-03-03 `RETIREMENT_ACTIVE`, availability is retired and must not
+  be recreated as waitlist criterion.
 - Show queue position and next action clearly.
 - Contact log supports quick entry with required method/outcome.
 - Bulk actions preview affected records and return per-row results.

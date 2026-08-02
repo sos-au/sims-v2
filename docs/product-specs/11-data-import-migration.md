@@ -4,6 +4,10 @@ Status: Approved
 Approval evidence: User approved Spec 11 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
 Primary scope label: migration
 Target phase: Before legacy retirement
+Retirement dependency: Decision 028 and Plan 24 govern availability inventory,
+quarantine, archive controls and cleanup. Availability cleanup requires AV-01-02 and
+AV-01-12 `RETIREMENT_ACTIVE`; existing approved migration contract stays in force
+until then.
 
 ## Outcome
 

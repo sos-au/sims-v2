@@ -18,7 +18,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-004 | Skills | Backend catalogue exists; UI/query coverage incomplete | Enhance | `04-sevadar-lifecycle.md` |
 | PAR-005 | Languages | Catalogue and many-to-many exists | Keep | `04-sevadar-lifecycle.md` |
 | PAR-006 | Certificates/licences and scans | Metadata exists; secure document flow incomplete | Enhance | `05-documents-certificates-id-cards.md` |
-| PAR-007 | Weekday availability | Implemented | Keep | `04-sevadar-lifecycle.md` |
+| PAR-007 | Weekday availability | Implemented; current approved contract remains until Decision 028 acceptance | Keep until Decision 028 acceptance, then Retire after AV-02-07 `RETIREMENT_ACTIVE`; no new development | `04-sevadar-lifecycle.md`, `../decisions/028-retire-availability.md` |
 | PAR-008 | Event/seva taxonomy | Hierarchical Seva Areas implemented | Enhance | `06-events-seva-taxonomy-assignments.md` |
 | PAR-009 | Seva assignments | Person-first create/edit/finish exists; atomic move/replace, date/status enforcement and vacancy impact are missing | Enhance with team-wise transition | `06-events-seva-taxonomy-assignments.md` |
 | PAR-010 | Events administration | Data exists; full CRUD/UI incomplete | Keep | `06-events-seva-taxonomy-assignments.md` |

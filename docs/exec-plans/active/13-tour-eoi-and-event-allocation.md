@@ -5,7 +5,8 @@ Owner: Lead developer
 Authority: `product-specs/21-tour-eoi-and-event-allocation.md`,
 `decisions/024-tour-eoi-and-event-allocation.md`,
 `product-specs/07-attendance-qr.md`, `11-data-import-migration.md`,
-`09-rotation-roster.md`, `10-reports-exports.md`
+`09-rotation-roster.md`, `10-reports-exports.md`,
+`decisions/028-retire-availability.md`
 Approval evidence: User approved Plan 13 defaults with Spec 21, Decision 024 and
 Spec 09 on 2026-08-02. Package 1 implementation starts with cycle-lifecycle
 foundation; later capture, reconciliation, eligibility and allocation packages
@@ -30,7 +31,7 @@ remain gated by their own evidence.
 
 - Version attendance criteria: dates, weekdays, sessions, hours, sources, confidence, provisional/unknown treatment.
 - Explainable eligibility runs from frozen snapshot hashes.
-- Define requirements: headcount, seva/role, skills, experience, qualifications, certificates/WWCC, prior tour seva, availability.
+- Define requirements: headcount, seva/role, skills, experience, qualifications, certificates/WWCC and prior tour seva. Retired availability is excluded.
 - Show unmet capacity, conflicts, expiry, manual overrides before publication.
 
 ## Package 4: Allocation, Prashad and Artefacts
@@ -49,7 +50,11 @@ remain gated by their own evidence.
 
 - Nightly manual bundle workflow default first. Relay optional.
 - Test open-form updates, final freeze, duplicate/late bundles, source corrections, fuzzy matches, bulk assignment, attendance cut-offs, rollback.
-- Test two-centre scope, interstate/cardless responses, random card values, certificate/availability rules, plus approved cross-centre scope matrix.
+- Test two-centre scope, interstate/cardless responses, random card values, certificate rules and retired-availability absence, plus approved cross-centre scope matrix.
+- The Tour retirement cleanup path waits for Decision 028 `Accepted`, Spec 21
+  `Approved` and AV-04-13 `RETIREMENT_ACTIVE`; it proves no availability input or report/export
+  field is required by eligibility/capacity selectors. Non-availability Tour work
+  may proceed under accepted Decision 024 and Spec 21 package gates.
 - Test Prashad stale/non-selected/cross-scope denial, quantity/unit validation,
   duplicate/concurrent distribution and preserved correction history.
 - Capture independent QA evidence for reproducibility and published versions.
