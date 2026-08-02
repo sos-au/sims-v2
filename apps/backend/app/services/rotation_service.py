@@ -343,10 +343,10 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
             sunday_params = {f"sun{i}": day for i, day in enumerate(sundays)}
             arow = db.execute(
                 text(
-                    "SELECT COUNT(DISTINCT attendance_day) FROM sevadar_attendance "
+                    "SELECT COUNT(DISTINCT business_day) FROM sevadar_attendance "
                     "WHERE sevadar_id = :sid AND deleted_at IS NULL "
                     "AND start_time >= :since AND start_time < :until "
-                    f"AND attendance_day IN ({placeholders})"
+                    f"AND business_day IN ({placeholders})"
                 ),
                 {
                     "sid": sevadar.id,

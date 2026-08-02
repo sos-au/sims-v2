@@ -15,6 +15,7 @@ from typing import Optional
 from sqlalchemy import Column, Computed, Date, Index
 from sqlmodel import Field, SQLModel
 
+from app.core.time import utc_now_naive
 from app.models.base import AuditBase
 
 
@@ -24,11 +25,24 @@ class AttendanceSource(str, Enum):
     LEGACY = "LEGACY"  # migrated from the legacy attendance register
 
 
+class AttendanceCaptureMethod(str, Enum):
+    CARD_SCAN = "CARD_SCAN"
+    MANUAL_ENTRY = "MANUAL_ENTRY"
+    IMPORT = "IMPORT"
+
+
+class AttendanceProvenanceConfidence(str, Enum):
+    CONFIRMED = "CONFIRMED"
+    LIKELY = "LIKELY"
+    UNKNOWN = "UNKNOWN"
+
+
 class SevadarAttendance(AuditBase, table=True):
     __tablename__ = "sevadar_attendance"
     __table_args__ = (
         Index("ix_sevadar_attendance_sevadar_day", "sevadar_id", "attendance_day"),
         Index("ix_sevadar_attendance_day_sevadar", "attendance_day", "sevadar_id"),
+        Index("ix_sevadar_attendance_business_day", "business_day"),
     )
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
@@ -50,8 +64,21 @@ class SevadarAttendance(AuditBase, table=True):
             nullable=True,
         ),
     )
+    business_day: Optional[date] = Field(default=None, nullable=True)
+    event_time: Optional[datetime] = Field(default=None, nullable=True, index=True)
+    event_end_time: Optional[datetime] = Field(default=None, nullable=True)
     end_time: Optional[datetime] = Field(default=None, nullable=True)
     source: AttendanceSource = Field(default=AttendanceSource.MANUAL, nullable=False)
+    capture_method: AttendanceCaptureMethod = Field(
+        default=AttendanceCaptureMethod.MANUAL_ENTRY, max_length=16, nullable=False
+    )
+    provenance_confidence: AttendanceProvenanceConfidence = Field(
+        default=AttendanceProvenanceConfidence.CONFIRMED, max_length=9, nullable=False
+    )
+    recorded_at: datetime = Field(default_factory=utc_now_naive, nullable=False, index=True)
+    card_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
+    import_batch_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
+    manual_reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
     deleted_at: Optional[datetime] = Field(default=None, nullable=True)
 
 
@@ -69,8 +96,17 @@ class AttendanceRecord(SQLModel):
     scheduled_time: Optional[datetime] = None
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
+    event_time: Optional[datetime] = None
+    event_end_time: Optional[datetime] = None
+    business_day: Optional[date] = None
     duration_minutes: Optional[int] = None
     source: AttendanceSource
+    capture_method: AttendanceCaptureMethod
+    provenance_confidence: AttendanceProvenanceConfidence
+    recorded_at: datetime
+    card_reference: Optional[str] = None
+    import_batch_id: Optional[str] = None
+    manual_reason: Optional[str] = None
 
 
 class AttendanceSummary(SQLModel):
@@ -97,6 +133,7 @@ class AttendanceCreate(SQLModel):
     scheduled_time: Optional[datetime] = None
     source: AttendanceSource = AttendanceSource.MANUAL
     seva_area_id: Optional[str] = None
+    manual_reason: Optional[str] = Field(default=None, max_length=500)
 
 
 class AttendanceTodayStatus(SQLModel):
