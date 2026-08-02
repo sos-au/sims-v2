@@ -69,6 +69,8 @@ PERMISSIONS: dict[str, str] = {
     "document_type.manage": "Add, edit and deactivate sevadar document types",
     "certificate_type.manage": "Add, edit and deactivate certificate & license types",
     "seva_area.manage": "Add, edit and deactivate seva area categories/areas/sub-areas",
+    "tour.read": "View Master Tour cycles and source status",
+    "tour.manage": "Manage Master Tour cycles and freeze requests",
 }
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
@@ -84,6 +86,7 @@ _CENTRE_ADMIN_MODULES = {
     "waitlist",
     "user",
     "sangat_attendance",
+    "tour",
 }
 
 
@@ -96,7 +99,13 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     p
     for p in PERMISSIONS
     if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
-) | {"role.assign", "audit.read", "document_type.manage", "certificate_type.manage"}
+) | {
+    "role.assign",
+    "audit.read",
+    "document_type.manage",
+    "certificate_type.manage",
+    "tour.manage",
+}
 
 _COORDINATOR_PERMS: frozenset[str] = frozenset(
     {

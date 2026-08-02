@@ -1,10 +1,12 @@
 # Decision 024: Tour EOI and Event Allocation
 
-Status: Review
+Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Tour Management, Attendance Operations, Product, Security, QA
 Related: Decisions 005, 016, 017, 018, 020 and 022
+Accepted: 2026-08-02 by user approval; defaults remain in force pending package
+implementation evidence.
 
 ## Decision Requested
 

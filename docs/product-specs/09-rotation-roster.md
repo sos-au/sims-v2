@@ -1,8 +1,10 @@
 # Rotation and Final Roster
 
-Status: Draft
+Status: Approved
 Primary scope label: parity/enhancement
 Target phase: v1 parity plus v2 improvement
+Approval evidence: User approved Spec 09 defaults on 2026-08-02; Tour EOI remains
+a separate cycle type with its own source and eligibility contracts.
 
 ## Outcome
 

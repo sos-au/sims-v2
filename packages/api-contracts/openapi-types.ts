@@ -1314,6 +1314,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cycles */
+        get: operations["list_cycles_api_v1_tour_cycles_get"];
+        put?: never;
+        /** Create Cycle */
+        post: operations["create_cycle_api_v1_tour_cycles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour/cycles/{cycle_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cycle */
+        get: operations["get_cycle_api_v1_tour_cycles__cycle_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour/cycles/{cycle_id}/transition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transition Cycle */
+        post: operations["transition_cycle_api_v1_tour_cycles__cycle_id__transition_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -3356,6 +3408,77 @@ export interface components {
          * @enum {string}
          */
         TitleEnum: "Mr" | "Mrs" | "Ms" | "Dr" | "Other";
+        /**
+         * TourCycleAction
+         * @enum {string}
+         */
+        TourCycleAction: "OPEN";
+        /** TourCycleCreate */
+        TourCycleCreate: {
+            /**
+             * Attendance Cutoff At
+             * Format: date-time
+             */
+            attendance_cutoff_at: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Cycle Year */
+            cycle_year: number;
+            /**
+             * Eoi Close At
+             * Format: date-time
+             */
+            eoi_close_at: string;
+            /**
+             * Eoi Open At
+             * Format: date-time
+             */
+            eoi_open_at: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** TourCycleRead */
+        TourCycleRead: {
+            /**
+             * Attendance Cutoff At
+             * Format: date-time
+             */
+            attendance_cutoff_at: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Cycle Year */
+            cycle_year: number;
+            /**
+             * Eoi Close At
+             * Format: date-time
+             */
+            eoi_close_at: string;
+            /**
+             * Eoi Open At
+             * Format: date-time
+             */
+            eoi_open_at: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            status: components["schemas"]["TourCycleStatus"];
+        };
+        /**
+         * TourCycleStatus
+         * @enum {string}
+         */
+        TourCycleStatus: "DRAFT" | "OPEN" | "FREEZE_REQUESTED" | "FROZEN" | "PUBLISHED" | "CANCELLED" | "ABANDONED";
+        /** TourCycleTransitionRequest */
+        TourCycleTransitionRequest: {
+            action: components["schemas"]["TourCycleAction"];
+            /** Reason */
+            reason?: string | null;
+        };
         /**
          * TransportMode
          * @enum {string}
@@ -6280,6 +6403,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuburbOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cycles_api_v1_tour_cycles_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourCycleRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_cycle_api_v1_tour_cycles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourCycleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourCycleRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cycle_api_v1_tour_cycles__cycle_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourCycleRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transition_cycle_api_v1_tour_cycles__cycle_id__transition_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourCycleTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourCycleRead"];
                 };
             };
             /** @description Validation Error */

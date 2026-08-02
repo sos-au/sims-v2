@@ -1,11 +1,12 @@
 # Tour EOI and Event Allocation
 
-Status: Draft
+Status: Approved
 Primary scope label: enhancement
 Target phase: Before Master Tour workflow retirement
 Authority: `decisions/024-tour-eoi-and-event-allocation.md`
 
-Decision 024 still `Review`. Govern scope only until `Accepted`. Implementation also need this spec go `Draft` → `Approved`.
+Approval evidence: User approved Spec 21 and Decision 024 defaults on 2026-08-02;
+implementation proceeds by bounded package with separate evidence gates.
 
 ## Outcome
 
