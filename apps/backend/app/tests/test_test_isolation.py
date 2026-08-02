@@ -63,6 +63,15 @@ def test_test_database_guard_rejects_unsafe_database_names(db_name: str, message
 
 
 @pytest.mark.runtime
+def test_test_database_guard_accepts_approved_paths(tmp_path: Path):
+    project_path = (Path.cwd() / ".local/test-sims.db").resolve()
+    temp_path = tmp_path / "temporary.db"
+
+    assert assert_test_database("sqlite:///./.local/test-sims.db") == project_path
+    assert assert_test_database(f"sqlite:///{temp_path}") == temp_path
+
+
+@pytest.mark.runtime
 def test_verify_test_database_rejects_development_database(monkeypatch, capsys):
     monkeypatch.setenv("DB_URL", "sqlite:///./sims-dev.db")
 
