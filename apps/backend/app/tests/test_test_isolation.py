@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -137,6 +138,37 @@ def test_database_configuration_reads_environment_before_import(tmp_path: Path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(database_path)
+
+
+@pytest.mark.runtime
+def test_env_test_loads_before_database_import():
+    backend_root = Path(__file__).resolve().parents[2]
+    uv_path = shutil.which("uv")
+    assert uv_path is not None, "uv executable required for .env.test loading probe"
+    result = subprocess.run(
+        [
+            uv_path,
+            "run",
+            "--locked",
+            "--env-file",
+            ".env.test",
+            "python",
+            "-c",
+            "import os; from app.core.database import engine; "
+            "print(os.environ['DB_URL']); print(engine.url.database)",
+        ],
+        cwd=backend_root,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "sqlite:///./.local/test-sims.db",
+        "./.local/test-sims.db",
+    ]
 
 
 @pytest.mark.integration
