@@ -25,6 +25,8 @@ screens without copying SQLite files or using production data.
 - [x] Security/Privacy approve synthetic contact rules and no-source-data checks.
 - [x] Backend fixture schema, seed code and idempotence tests complete.
 - [x] Generated SQLite QA artefact contains operational rows from reviewed JSON.
+- [x] Fail-closed source/count validation and deterministic reseed coverage recorded
+  in `evidence/testing/plan-17-fixture-validation-9874c38/`.
 - [ ] Release candidate QA uses the generated operational fixture.
 
 ## QA Review
@@ -44,6 +46,8 @@ and QA reruns against a new immutable target.
   command remains `uv run --locked python -m app.cli seed demo` after Alembic
   migration, and the QA manifest now enforces expected row counts for operational
   fixture tables.
+- Additional fail-closed fixture validation evidence is recorded under
+  `evidence/testing/plan-17-fixture-validation-9874c38/`.
 - Handoff to Plan 18: the generated fixture manifest includes satellite-centre,
   member, family, sevadar, seva, waitlist and rotation rows from reviewed JSON.
 
