@@ -6479,6 +6479,13 @@
         "title": "TitleEnum",
         "type": "string"
       },
+      "TourCanonicalisationVersion": {
+        "enum": [
+          "RFC8785-1"
+        ],
+        "title": "TourCanonicalisationVersion",
+        "type": "string"
+      },
       "TourCycleAction": {
         "enum": [
           "OPEN"
@@ -6640,6 +6647,402 @@
         ],
         "title": "TourCycleTransitionRequest",
         "type": "object"
+      },
+      "TourEoiBundleCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm"
+          },
+          "bundle_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Bundle Id",
+            "type": "string"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion"
+          },
+          "cycle_id": {
+            "maxLength": 36,
+            "title": "Cycle Id",
+            "type": "string"
+          },
+          "form_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Form Namespace",
+            "type": "string"
+          },
+          "issuer_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Issuer Namespace",
+            "type": "string"
+          },
+          "key_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Key Id",
+            "type": "string"
+          },
+          "payload_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Payload Sha256",
+            "type": "string"
+          },
+          "previous_sequence": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Sequence"
+          },
+          "responses": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiResponse"
+            },
+            "maxItems": 10000,
+            "title": "Responses",
+            "type": "array"
+          },
+          "signature": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Signature",
+            "type": "string"
+          },
+          "source_id": {
+            "maxLength": 36,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_sequence": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Source Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cycle_id",
+          "source_id",
+          "bundle_id",
+          "issuer_namespace",
+          "form_namespace",
+          "key_id",
+          "algorithm",
+          "canonicalisation_version",
+          "source_sequence",
+          "payload_sha256",
+          "signature",
+          "responses"
+        ],
+        "title": "TourEoiBundleCreate",
+        "type": "object"
+      },
+      "TourEoiBundleRead": {
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm"
+          },
+          "bundle_id": {
+            "title": "Bundle Id",
+            "type": "string"
+          },
+          "byte_count": {
+            "title": "Byte Count",
+            "type": "integer"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion"
+          },
+          "envelope_sha256": {
+            "title": "Envelope Sha256",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "payload_sha256": {
+            "title": "Payload Sha256",
+            "type": "string"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_sequence": {
+            "title": "Source Sequence",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourEoiBundleStatus"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "bundle_id",
+          "source_sequence",
+          "key_id",
+          "algorithm",
+          "canonicalisation_version",
+          "row_count",
+          "byte_count",
+          "payload_sha256",
+          "envelope_sha256",
+          "status"
+        ],
+        "title": "TourEoiBundleRead",
+        "type": "object"
+      },
+      "TourEoiBundleStatus": {
+        "enum": [
+          "STAGED",
+          "QUARANTINED",
+          "SEQUENCE_GAP",
+          "CONFLICT"
+        ],
+        "title": "TourEoiBundleStatus",
+        "type": "string"
+      },
+      "TourEoiResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "card_value": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Value"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "response_key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Response Key",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          }
+        },
+        "required": [
+          "response_key",
+          "revision"
+        ],
+        "title": "TourEoiResponse",
+        "type": "object"
+      },
+      "TourEoiSourceCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm",
+            "default": "Ed25519"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion",
+            "default": "RFC8785-1"
+          },
+          "form_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Form Namespace",
+            "type": "string"
+          },
+          "issuer_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Issuer Namespace",
+            "type": "string"
+          },
+          "key_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Key Id",
+            "type": "string"
+          },
+          "public_key": {
+            "maxLength": 44,
+            "minLength": 44,
+            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer_namespace",
+          "form_namespace",
+          "key_id",
+          "public_key"
+        ],
+        "title": "TourEoiSourceCreate",
+        "type": "object"
+      },
+      "TourEoiSourceRead": {
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion"
+          },
+          "cycle_id": {
+            "title": "Cycle Id",
+            "type": "string"
+          },
+          "form_namespace": {
+            "title": "Form Namespace",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "issuer_namespace": {
+            "title": "Issuer Namespace",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "last_staged_sequence": {
+            "title": "Last Staged Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "cycle_id",
+          "issuer_namespace",
+          "form_namespace",
+          "key_id",
+          "algorithm",
+          "canonicalisation_version",
+          "is_active",
+          "last_staged_sequence"
+        ],
+        "title": "TourEoiSourceRead",
+        "type": "object"
+      },
+      "TourError": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "TourError",
+        "type": "object"
+      },
+      "TourSignatureAlgorithm": {
+        "enum": [
+          "Ed25519"
+        ],
+        "title": "TourSignatureAlgorithm",
+        "type": "string"
       },
       "TransportMode": {
         "enum": [
@@ -12308,6 +12711,164 @@
           }
         },
         "summary": "Get Cycle",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}/bundles": {
+      "post": {
+        "operationId": "stage_bundle_api_v1_tour_cycles__cycle_id__bundles_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourEoiBundleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiBundleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TourError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation or domain error"
+          }
+        },
+        "summary": "Stage Bundle",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}/sources": {
+      "post": {
+        "operationId": "register_source_api_v1_tour_cycles__cycle_id__sources_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourEoiSourceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiSourceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TourError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation or domain error"
+          }
+        },
+        "summary": "Register Source",
         "tags": [
           "tour"
         ]

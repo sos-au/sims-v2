@@ -1349,6 +1349,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour/cycles/{cycle_id}/bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage Bundle */
+        post: operations["stage_bundle_api_v1_tour_cycles__cycle_id__bundles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour/cycles/{cycle_id}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Source */
+        post: operations["register_source_api_v1_tour_cycles__cycle_id__sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour/cycles/{cycle_id}/transition": {
         parameters: {
             query?: never;
@@ -3409,6 +3443,11 @@ export interface components {
          */
         TitleEnum: "Mr" | "Mrs" | "Ms" | "Dr" | "Other";
         /**
+         * TourCanonicalisationVersion
+         * @enum {string}
+         */
+        TourCanonicalisationVersion: "RFC8785-1";
+        /**
          * TourCycleAction
          * @enum {string}
          */
@@ -3479,6 +3518,127 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** TourEoiBundleCreate */
+        TourEoiBundleCreate: {
+            algorithm: components["schemas"]["TourSignatureAlgorithm"];
+            /** Bundle Id */
+            bundle_id: string;
+            canonicalisation_version: components["schemas"]["TourCanonicalisationVersion"];
+            /** Cycle Id */
+            cycle_id: string;
+            /** Form Namespace */
+            form_namespace: string;
+            /** Issuer Namespace */
+            issuer_namespace: string;
+            /** Key Id */
+            key_id: string;
+            /** Payload Sha256 */
+            payload_sha256: string;
+            /** Previous Sequence */
+            previous_sequence?: number | null;
+            /** Responses */
+            responses: components["schemas"]["TourEoiResponse"][];
+            /** Signature */
+            signature: string;
+            /** Source Id */
+            source_id: string;
+            /** Source Sequence */
+            source_sequence: number;
+        };
+        /** TourEoiBundleRead */
+        TourEoiBundleRead: {
+            algorithm: components["schemas"]["TourSignatureAlgorithm"];
+            /** Bundle Id */
+            bundle_id: string;
+            /** Byte Count */
+            byte_count: number;
+            canonicalisation_version: components["schemas"]["TourCanonicalisationVersion"];
+            /** Envelope Sha256 */
+            envelope_sha256: string;
+            /** Id */
+            id: string;
+            /** Key Id */
+            key_id: string;
+            /** Payload Sha256 */
+            payload_sha256: string;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Row Count */
+            row_count: number;
+            /** Source Id */
+            source_id: string;
+            /** Source Sequence */
+            source_sequence: number;
+            status: components["schemas"]["TourEoiBundleStatus"];
+        };
+        /**
+         * TourEoiBundleStatus
+         * @enum {string}
+         */
+        TourEoiBundleStatus: "STAGED" | "QUARANTINED" | "SEQUENCE_GAP" | "CONFLICT";
+        /** TourEoiResponse */
+        TourEoiResponse: {
+            /** Card Value */
+            card_value?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Response Key */
+            response_key: string;
+            /** Revision */
+            revision: number;
+            /** Submitted At */
+            submitted_at?: string | null;
+        };
+        /** TourEoiSourceCreate */
+        TourEoiSourceCreate: {
+            /** @default Ed25519 */
+            algorithm: components["schemas"]["TourSignatureAlgorithm"];
+            /** @default RFC8785-1 */
+            canonicalisation_version: components["schemas"]["TourCanonicalisationVersion"];
+            /** Form Namespace */
+            form_namespace: string;
+            /** Issuer Namespace */
+            issuer_namespace: string;
+            /** Key Id */
+            key_id: string;
+            /** Public Key */
+            public_key: string;
+        };
+        /** TourEoiSourceRead */
+        TourEoiSourceRead: {
+            algorithm: components["schemas"]["TourSignatureAlgorithm"];
+            canonicalisation_version: components["schemas"]["TourCanonicalisationVersion"];
+            /** Cycle Id */
+            cycle_id: string;
+            /** Form Namespace */
+            form_namespace: string;
+            /** Id */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Issuer Namespace */
+            issuer_namespace: string;
+            /** Key Id */
+            key_id: string;
+            /** Last Staged Sequence */
+            last_staged_sequence: number;
+        };
+        /** TourError */
+        TourError: {
+            /** Detail */
+            detail: string | {
+                [key: string]: string;
+            };
+        };
+        /**
+         * TourSignatureAlgorithm
+         * @enum {string}
+         */
+        TourSignatureAlgorithm: "Ed25519";
         /**
          * TransportMode
          * @enum {string}
@@ -6507,6 +6667,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_bundle_api_v1_tour_cycles__cycle_id__bundles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourEoiBundleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiBundleRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourError"];
+                };
+            };
+            /** @description Validation or domain error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourError"] | components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_source_api_v1_tour_cycles__cycle_id__sources_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourEoiSourceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiSourceRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourError"];
+                };
+            };
+            /** @description Validation or domain error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourError"] | components["schemas"]["HTTPValidationError"];
                 };
             };
         };
