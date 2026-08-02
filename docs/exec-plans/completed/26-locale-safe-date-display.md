@@ -132,5 +132,8 @@ unchanged throughout.
 - Passed in `apps/frontend`: `TZ=America/Los_Angeles npm run test:unit --
   src/lib/utils.test.ts`, `npm run test`, `npm run lint`, `npm run typecheck`,
   `npm run format`, and `npm run build`.
+- Hosted/frontend coverage correction passed locally: unit coverage owns shared
+  utility coverage; component coverage excludes that shared utility and passes
+  existing thresholds.
 - Residual risk: interactive browser visual evidence was not run. Server PDF
   canonicalisation and XLSX builder provenance remain owned by Plans 08 and 10.
