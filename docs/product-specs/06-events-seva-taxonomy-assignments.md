@@ -13,7 +13,8 @@ Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
 `decisions/019-schema-foundation-before-production.md`,
 `decisions/025-team-wise-seva-allocation.md`,
-`decisions/028-retire-availability.md`
+`decisions/028-retire-availability.md`,
+`decisions/029-seva-demand-and-allocation-report.md`
 
 Retirement amendment: Decision 028 remains `Review`; current approved assignment
 contract stays in force until acceptance. After Decision 028 acceptance and AV-02-02
@@ -30,11 +31,14 @@ centre/event/team relationships.
 - v1 parity keeps events, seva taxonomy, assignments and allocation/demand planning.
 - Current v2 has person-first assignment create/edit/finish and hierarchical seva
   areas, but no staffing requirement, vacancy or atomic move/replace workflow.
-- Decision 025 is `Review`; its team-wise model must be accepted before this spec can
-  advance to `Approved` or authorise implementation.
-- Owning plans: Plan 02 for workflow/domain migration and Plan 12 for owner-approved
-  final integrity constraints. Non-owning report/export consumers are Spec 10 through
-  Plans 04/08.
+- Decision 025 is `Review`; its team-wise model must be accepted before new team-wise
+  implementation may proceed. Existing approved Spec 06 scope remains unchanged.
+- Decision 029 is `Review`; its demand/report slice cannot authorise implementation
+  until Decision 025, Decision 029 and the named Spec 06/10 demand/report slices are
+  accepted.
+- Owning plans: Plan 02 for canonical workflow/domain migration, Plan 12 for
+  owner-approved final integrity constraints and Plan 25 for the compatibility adapter
+  and report slice. Non-owning report/export consumers are Spec 10 through Plans 04/08.
 - Open approval questions remain in Decision 025.
 
 ## Implementation Status
@@ -64,7 +68,9 @@ centre/event/team relationships.
 - Derived vacancy/over-allocation and owned unresolved allocation issues.
 - Member/sevadar eligibility, certificate requirements and assignment conflicts.
 - Assignment history, correction/reversal and bulk transition preview.
-- Allocation/demand read model consumed by reports and exports.
+- Allocation/demand read model consumed by reports and exports; Plan 25 owns its
+  compatibility/read-model adapter and allocation-gap report slice. Plan 02/Spec 06
+  retain canonical requirement schema and writes.
 - Tour selection/capacity remains Spec 21. Published Tour and rotation handoffs use
   this spec's ordinary-assignment transition boundary.
 

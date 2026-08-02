@@ -43,6 +43,7 @@ Filename prefixes = stable plan IDs, not order.
 | 7 | Waitlist/rotation hardening | [03](active/03-waitlist-rotation-hardening.md) |
 | 8 | Profile/centre/check-in quality | [07](active/07-profile-quality-centre-operations.md) |
 | 9 | Media/documents/reports | [08](active/08-media-documents-reporting-runtime.md) |
+| 9a | Seva demand and allocation report (PAR-020) | [25](active/25-seva-demand-and-allocation-report.md) |
 | 10 | Attendance provenance/LAN HTTPS/local recovery | [09](active/09-attendance-provenance-and-lan-https.md) |
 | 11 | Final cross-cutting integrity/freeze | [12 Packages 2-4](active/12-schema-foundation-and-reconciliation.md#package-2-time-and-integrity) |
 | 12 | Packaging/release foundation | [14](active/14-desktop-packaging-release.md) |
