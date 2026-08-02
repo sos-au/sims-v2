@@ -2094,6 +2094,19 @@
         "title": "IdentifierAliasRead",
         "type": "object"
       },
+      "IdentifierErrorResponse": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "IdentifierErrorResponse",
+        "type": "object"
+      },
       "IdentifierResolveRequest": {
         "properties": {
           "centre_id": {
@@ -2143,6 +2156,169 @@
           "centre_id"
         ],
         "title": "IdentifierResolveRequest",
+        "type": "object"
+      },
+      "IdentifierSearchRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "member",
+                  "family",
+                  "sevadar"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Type"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "term": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "centre_id"
+        ],
+        "title": "IdentifierSearchRequest",
+        "type": "object"
+      },
+      "IdentifierSearchResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IdentifierSearchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "IdentifierSearchResponse",
+        "type": "object"
+      },
+      "IdentifierSearchResult": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "collision": {
+            "default": false,
+            "title": "Collision",
+            "type": "boolean"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Uuid"
+          },
+          "identifier_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentifierType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_kind": {
+            "title": "Match Kind",
+            "type": "string"
+          },
+          "matched_identifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Identifier"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "source_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source System"
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_uuid",
+          "centre_id",
+          "display_name",
+          "matched_identifier",
+          "identifier_type",
+          "match_kind"
+        ],
+        "title": "IdentifierSearchResult",
         "type": "object"
       },
       "IdentifierType": {
@@ -9305,6 +9481,68 @@
           }
         },
         "summary": "Resolve Alias",
+        "tags": [
+          "identifiers"
+        ]
+      }
+    },
+    "/api/v1/identifiers/search": {
+      "post": {
+        "description": "Search names and identifiers without placing terms in URLs or caches.",
+        "operationId": "search_aliases_api_v1_identifiers_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifierSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierErrorResponse"
+                }
+              }
+            },
+            "description": "Centre or entity permission denied"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierErrorResponse"
+                }
+              }
+            },
+            "description": "Search rate limit exceeded"
+          }
+        },
+        "summary": "Search Aliases",
         "tags": [
           "identifiers"
         ]
