@@ -29,6 +29,7 @@ import { WaitlistIntakeModal } from "@/components/rotation/waitlist-intake-modal
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import type { RotationProposal } from "@/lib/api-types";
+import { formatDisplayDate } from "@/lib/utils";
 
 type Layout = "kanban" | "table" | "split";
 
@@ -336,8 +337,8 @@ export default function RotationBoardPage() {
           </div>
           <h1 className="title">{cycle.name}</h1>
           <p className="subtitle">
-            {cycle.status} · opened {fmtDate(cycle.opens_at)} · closes{" "}
-            {fmtDate(cycle.target_close_at)}.
+            {cycle.status} · opened {formatDisplayDate(cycle.opens_at) ?? "—"} ·
+            closes {formatDisplayDate(cycle.target_close_at) ?? "—"}.
           </p>
         </div>
         <div
@@ -570,12 +571,14 @@ export default function RotationBoardPage() {
         open={genOpen}
         onOpenChange={setGenOpen}
         cycleId={cycleId}
+        cycleYear={cycle?.cycle_year ?? null}
         areas={formAreas}
       />
       <FinalRotationsModal
         open={finalRotationsOpen}
         onOpenChange={setFinalRotationsOpen}
         cycleId={cycleId}
+        cycleYear={cycle?.cycle_year ?? null}
         cycleName={cycle?.name}
         areaNames={areaNames}
       />
@@ -587,13 +590,4 @@ export default function RotationBoardPage() {
       />
     </div>
   );
-}
-
-function fmtDate(d: string | null | undefined): string {
-  if (!d) return "—";
-  return new Date(d).toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }

@@ -29,6 +29,7 @@ import {
 import { useMember } from "@/lib/sangat-api";
 import type { MemberDetail } from "@/lib/api-types";
 import type { Gender, Title } from "@/lib/api-types";
+import { getTodayIsoDate } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -254,7 +255,9 @@ function AddSevadarForm({
 
   // Under-14 emphasis: a parent/guardian contact is expected.
   const age =
-    form.birth_year != null ? new Date().getFullYear() - form.birth_year : null;
+    form.birth_year != null
+      ? Number(getTodayIsoDate(centre?.timezone).slice(0, 4)) - form.birth_year
+      : null;
   const isUnder14 = age != null && age < 14;
 
   const set = (k: keyof SevadarRegister, v: string | number | boolean | null) =>

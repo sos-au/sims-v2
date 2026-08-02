@@ -22,6 +22,7 @@ import { FilterSelect } from "@/components/filter-select";
 import { useWaitlist } from "@/lib/people-api";
 import { useBulkAssignCaller, useCallers } from "@/lib/waitlist-api";
 import { fileUrl } from "@/lib/api";
+import { formatDisplayDate } from "@/lib/utils";
 import { AssignToRotationModal } from "@/components/waitlist/assign-to-rotation-modal";
 
 const PAGE_SIZE = 50;
@@ -435,13 +436,10 @@ export default function WaitlistPage() {
                         <div className="faint" style={{ fontSize: 11.5 }}>
                           {w.original_waitlisted_at
                             ? "Added " +
-                              new Date(
+                              (formatDisplayDate(
                                 w.original_waitlisted_at,
-                              ).toLocaleDateString("en-AU", {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                              })
+                                centre?.timezone,
+                              ) ?? "—")
                             : "—"}
                           {w.birth_year ? " · b. " + w.birth_year : ""}
                           {w.suburb ? " · " + w.suburb : ""}

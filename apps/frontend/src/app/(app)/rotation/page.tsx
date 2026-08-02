@@ -12,6 +12,7 @@ import { Icon } from "@/components/icon";
 import { Badge } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { useRotationCycles, useDeleteCycle } from "@/lib/rotation-api";
+import { formatDisplayDate } from "@/lib/utils";
 
 const statusKind: Record<string, "ok" | "warn" | "indigo" | "gray"> = {
   DRAFT: "gray",
@@ -25,15 +26,6 @@ function statusLabel(s: string) {
     .replace(/_/g, " ")
     .toLowerCase()
     .replace(/^\w/, (c) => c.toUpperCase());
-}
-
-function fmtDate(d: string | null | undefined): string {
-  if (!d) return "—";
-  return new Date(d).toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }
 
 export default function RotationIndexPage() {
@@ -112,7 +104,7 @@ export default function RotationIndexPage() {
                   <td>
                     <b style={{ color: "var(--ink)" }}>{c.name}</b>
                     <div className="faint" style={{ fontSize: 11.5 }}>
-                      Opened {fmtDate(c.opens_at)}
+                      Opened {formatDisplayDate(c.opens_at) ?? "—"}
                     </div>
                   </td>
                   <td className="tnum">{c.cycle_year}</td>

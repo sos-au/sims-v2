@@ -18,6 +18,8 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
 import { useCreateSeva, useUpdateSeva } from "@/lib/seva-api";
 import type { SevaAreaNode, SevaRecord } from "@/lib/api-types";
+import { useCentre } from "@/components/centre-context";
+import { getTodayIsoDate } from "@/lib/utils";
 
 /**
  * Admin-noise names — never offered in the picker, at either the category or
@@ -40,8 +42,8 @@ const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "CLOSED", label: "Closed" },
 ];
 
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+function todayISO(timeZone?: string): string {
+  return getTodayIsoDate(timeZone);
 }
 
 function Field({
@@ -74,12 +76,14 @@ export function SevaDialog({
   open,
   onOpenChange,
   sevadarId,
+  timeZone,
   /** Present => edit mode; absent => add mode. */
   seva,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   sevadarId: string;
+  timeZone?: string;
   seva?: SevaRecord | null;
 }) {
   const { data: tree = [] } = useSevaAreaFullTree();
@@ -94,6 +98,7 @@ export function SevaDialog({
           onOpenChange={onOpenChange}
           seva={seva}
           sevadarId={sevadarId}
+          timeZone={timeZone}
           tree={tree}
         />
       )}
@@ -104,6 +109,7 @@ export function SevaDialog({
 function initialSelection(
   seva: SevaRecord | null | undefined,
   tree: SevaAreaNode[],
+  today: string,
 ) {
   if (!seva) {
     return {
@@ -112,7 +118,7 @@ function initialSelection(
       endDate: "",
       leafId: "",
       role: "SEVADAR",
-      startDate: todayISO(),
+      startDate: today,
       statusVal: "ACTIVE",
     };
   }
@@ -145,18 +151,22 @@ function SevaDialogBody({
   onOpenChange,
   seva,
   sevadarId,
+  timeZone,
   tree,
 }: {
   onOpenChange: (v: boolean) => void;
   seva?: SevaRecord | null;
   sevadarId: string;
+  timeZone?: string;
   tree: SevaAreaNode[];
 }) {
   const isEdit = !!seva;
+  const { centre } = useCentre();
   const create = useCreateSeva(sevadarId);
   const update = useUpdateSeva(sevadarId);
   const saving = create.isPending || update.isPending;
-  const initial = initialSelection(seva, tree);
+  const today = todayISO(timeZone ?? centre?.timezone);
+  const initial = initialSelection(seva, tree, today);
 
   // Picker selections (by node id). The leaf id is the seva_area_id we submit.
   const [categoryId, setCategoryId] = React.useState(initial.categoryId);
@@ -164,8 +174,10 @@ function SevaDialogBody({
   const [leafId, setLeafId] = React.useState(initial.leafId);
   const [role, setRole] = React.useState(initial.role);
   const [startDate, setStartDate] = React.useState(initial.startDate);
+  const [startDateTouched, setStartDateTouched] = React.useState(false);
   const [endDate, setEndDate] = React.useState(initial.endDate);
   const [statusVal, setStatusVal] = React.useState(initial.statusVal);
+  const effectiveStartDate = !isEdit && !startDateTouched ? today : startDate;
 
   // Categories offered (admin noise excluded).
   const categories = React.useMemo(
@@ -199,6 +211,14 @@ function SevaDialogBody({
       toast.error("Pick a category, area and sub-area");
       return;
     }
+    if (effectiveStartDate && endDate && endDate < effectiveStartDate) {
+      toast.error("End date must be on or after start date");
+      return;
+    }
+    if (isEdit && statusVal === "CLOSED" && !endDate) {
+      toast.error("Closed seva needs an end date");
+      return;
+    }
     if (isEdit && seva) {
       update.mutate(
         {
@@ -206,7 +226,7 @@ function SevaDialogBody({
           body: {
             seva_area_id: leafId,
             role,
-            start_date: startDate || null,
+            start_date: effectiveStartDate || null,
             end_date: endDate || null,
             status: statusVal,
           },
@@ -222,7 +242,11 @@ function SevaDialogBody({
       );
     } else {
       create.mutate(
-        { seva_area_id: leafId, role, start_date: startDate || null },
+        {
+          seva_area_id: leafId,
+          role,
+          start_date: effectiveStartDate || null,
+        },
         {
           onSuccess: () => {
             toast.success("Seva added");
@@ -347,8 +371,11 @@ function SevaDialogBody({
               <input
                 style={inputStyle}
                 type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                value={effectiveStartDate}
+                onChange={(e) => {
+                  setStartDateTouched(true);
+                  setStartDate(e.target.value);
+                }}
               />
             </Field>
             {isEdit && (
@@ -357,6 +384,7 @@ function SevaDialogBody({
                   style={inputStyle}
                   type="date"
                   value={endDate}
+                  min={effectiveStartDate || undefined}
                   onChange={(e) => setEndDate(e.target.value)}
                 />
               </Field>
