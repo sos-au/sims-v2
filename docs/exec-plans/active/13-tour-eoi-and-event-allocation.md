@@ -1,11 +1,15 @@
 # Tour EOI and Event Allocation
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Authority: `product-specs/21-tour-eoi-and-event-allocation.md`,
 `decisions/024-tour-eoi-and-event-allocation.md`,
 `product-specs/07-attendance-qr.md`, `11-data-import-migration.md`,
 `09-rotation-roster.md`, `10-reports-exports.md`
+Approval evidence: User approved Plan 13 defaults with Spec 21, Decision 024 and
+Spec 09 on 2026-08-02. Package 1 implementation starts with cycle-lifecycle
+foundation; later capture, reconciliation, eligibility and allocation packages
+remain gated by their own evidence.
 
 ## Package 1: Cycle and Source Capture
 
