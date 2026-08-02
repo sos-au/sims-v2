@@ -31,7 +31,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-017 | Photos/documents/media | File metadata, photo path and sevadar upload exist; protected access and full lifecycle incomplete | Enhance | `05-documents-certificates-id-cards.md` |
 | PAR-018 | PDF profile summary | Client-side version exists; server provenance and immutable artefact absent | Enhance | `10-reports-exports.md` |
 | PAR-019 | Operational reports | Limited exports; placeholder/static dashboard values remain | Keep all v1 outputs before retirement; enhance later | `10-reports-exports.md` |
-| PAR-020 | Allocation/demand planning | Missing: no effective-dated staffing requirements, derived vacancies, team allocation board or owned vacancy follow-up | Keep; Spec 06 owns write/source model and Spec 10 consumes report read model | `06-events-seva-taxonomy-assignments.md`, `10-reports-exports.md` |
+| PAR-020 | Allocation/demand planning | Missing: no effective-dated staffing requirements, derived vacancies, team allocation board or owned vacancy follow-up | Keep; bounded Plan 25 slice requires accepted Decisions 025/029, Spec 06/10 gates and does not close team-board gaps | `06-events-seva-taxonomy-assignments.md`, `10-reports-exports.md` |
 | PAR-021 | Bulk data import | v1 capability absent in v2; attendance and likely EOI still need controlled import paths | Keep via reviewed staging and reconciliation | `11-data-import-migration.md` |
 | PAR-022 | Users, roles and permissions | RBAC and centre scope implemented | Enhance | `01-identity-access.md` |
 | PAR-023 | Change/audit history | Audit foundation partial; members, attendance, documents and read access incomplete | Keep | `12-audit-history.md` |

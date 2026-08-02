@@ -34,6 +34,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`026-recurring-contact-audience-exports.md`](026-recurring-contact-audience-exports.md)
 - [`027-card-eligibility-and-paper-printing.md`](027-card-eligibility-and-paper-printing.md)
 - [`028-retire-availability.md`](028-retire-availability.md)
+- [`029-seva-demand-and-allocation-report.md`](029-seva-demand-and-allocation-report.md)
 
 ## Decision States
 
@@ -70,6 +71,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Contact audience exports | 026 |
 | Physical card eligibility and paper printing | 021, 027 |
 | Retired v2 scope | 028 |
+| Seva demand and allocation report | 029 |
 
 Before `Accepted`, record alternatives, consequences, migration impact, open risks,
 owner/approvers and approval evidence. `Amends`/`Amended by` and `Supersedes`/
