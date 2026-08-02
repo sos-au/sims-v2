@@ -28,12 +28,14 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
-from app.core.time import centre_timezone
+from app.core.time import centre_timezone, utc_now_naive
 from app.models.attendance import (
     AreaCount,
+    AttendanceCaptureMethod,
     AttendanceCreate,
     AttendanceDashboard,
     AttendanceListResponse,
+    AttendanceProvenanceConfidence,
     AttendanceRecord,
     AttendanceSummary,
     AttendanceTodayStatus,
@@ -67,6 +69,12 @@ def _record(row) -> AttendanceRecord:
         end_time=row.end_time,
         duration_minutes=int(row.dur) if row.dur is not None else None,
         source=row.source,
+        capture_method=row.capture_method,
+        provenance_confidence=row.provenance_confidence,
+        recorded_at=row.recorded_at,
+        card_reference=row.card_reference,
+        import_batch_id=row.import_batch_id,
+        manual_reason=row.manual_reason,
     )
 
 
@@ -137,6 +145,8 @@ def list_attendance(
         text(
             f"""
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
+                   a.capture_method, a.provenance_confidence, a.recorded_at,
+                   a.card_reference, a.import_batch_id, a.manual_reason,
                    area.name AS area_name,
                    {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -207,6 +217,10 @@ def record_attendance(
         start_time=start_time,
         end_time=end_time,
         source=body.source,
+        capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
+        provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
+        recorded_at=utc_now_naive(),
+        manual_reason=body.manual_reason,
         created_by=current_user.id,
     )
     db.add(att)
@@ -217,6 +231,8 @@ def record_attendance(
         text(
             f"""
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
+                   a.capture_method, a.provenance_confidence, a.recorded_at,
+                   a.card_reference, a.import_batch_id, a.manual_reason,
                    area.name AS area_name,
                    {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -302,6 +318,8 @@ def checkout_attendance(
     out = db.execute(
         text(
             "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source, "
+            "a.capture_method, a.provenance_confidence, a.recorded_at, "
+            "a.card_reference, a.import_batch_id, a.manual_reason, "
             f"area.name AS area_name, {duration} AS dur "
             "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
             "WHERE a.id = :id"

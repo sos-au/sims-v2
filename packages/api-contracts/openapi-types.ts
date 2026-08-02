@@ -1490,12 +1490,19 @@ export interface components {
             seva_area_id?: string | null;
         };
         /**
+         * AttendanceCaptureMethod
+         * @enum {string}
+         */
+        AttendanceCaptureMethod: "CARD_SCAN" | "MANUAL_ENTRY" | "IMPORT";
+        /**
          * AttendanceCreate
          * @description Record attendance for a sevadar (manual or QR check-in).
          */
         AttendanceCreate: {
             /** End Time */
             end_time?: string | null;
+            /** Manual Reason */
+            manual_reason?: string | null;
             /** Scheduled Time */
             scheduled_time?: string | null;
             /** Seva Area Id */
@@ -1551,16 +1558,34 @@ export interface components {
             total: number;
         };
         /**
+         * AttendanceProvenanceConfidence
+         * @enum {string}
+         */
+        AttendanceProvenanceConfidence: "CONFIRMED" | "LIKELY" | "UNKNOWN";
+        /**
          * AttendanceRecord
          * @description One attendance row (read shape).
          */
         AttendanceRecord: {
+            capture_method: components["schemas"]["AttendanceCaptureMethod"];
+            /** Card Reference */
+            card_reference?: string | null;
             /** Duration Minutes */
             duration_minutes?: number | null;
             /** End Time */
             end_time?: string | null;
             /** Id */
             id: string;
+            /** Import Batch Id */
+            import_batch_id?: string | null;
+            /** Manual Reason */
+            manual_reason?: string | null;
+            provenance_confidence: components["schemas"]["AttendanceProvenanceConfidence"];
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
             /** Scheduled Time */
             scheduled_time?: string | null;
             /** Seva Area */

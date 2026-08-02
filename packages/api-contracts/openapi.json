@@ -30,6 +30,15 @@
         "title": "AreaCount",
         "type": "object"
       },
+      "AttendanceCaptureMethod": {
+        "enum": [
+          "CARD_SCAN",
+          "MANUAL_ENTRY",
+          "IMPORT"
+        ],
+        "title": "AttendanceCaptureMethod",
+        "type": "string"
+      },
       "AttendanceCreate": {
         "description": "Record attendance for a sevadar (manual or QR check-in).",
         "properties": {
@@ -44,6 +53,18 @@
               }
             ],
             "title": "End Time"
+          },
+          "manual_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Reason"
           },
           "scheduled_time": {
             "anyOf": [
@@ -185,9 +206,32 @@
         "title": "AttendanceListResponse",
         "type": "object"
       },
+      "AttendanceProvenanceConfidence": {
+        "enum": [
+          "CONFIRMED",
+          "LIKELY",
+          "UNKNOWN"
+        ],
+        "title": "AttendanceProvenanceConfidence",
+        "type": "string"
+      },
       "AttendanceRecord": {
         "description": "One attendance row (read shape).",
         "properties": {
+          "capture_method": {
+            "$ref": "#/components/schemas/AttendanceCaptureMethod"
+          },
+          "card_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Reference"
+          },
           "duration_minutes": {
             "anyOf": [
               {
@@ -213,6 +257,36 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "import_batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Batch Id"
+          },
+          "manual_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Reason"
+          },
+          "provenance_confidence": {
+            "$ref": "#/components/schemas/AttendanceProvenanceConfidence"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
             "type": "string"
           },
           "scheduled_time": {
@@ -261,7 +335,10 @@
         "required": [
           "id",
           "sevadar_id",
-          "source"
+          "source",
+          "capture_method",
+          "provenance_confidence",
+          "recorded_at"
         ],
         "title": "AttendanceRecord",
         "type": "object"
