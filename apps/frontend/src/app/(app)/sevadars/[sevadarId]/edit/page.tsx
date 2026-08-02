@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import {
   useSevadar,
   useUpdateSevadar,
@@ -31,6 +32,7 @@ import type {
   SevadarDetail,
   Title,
 } from "@/lib/api-types";
+import { getTodayIsoDate } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -271,6 +273,7 @@ function EditSevadarForm({
   sevadarId: string;
 }) {
   const router = useRouter();
+  const { centre, centres } = useCentre();
   const update = useUpdateSevadar(sevadarId);
 
   const [form, setForm] = React.useState<SevadarUpdate>(() => sevadarToForm(s));
@@ -288,8 +291,13 @@ function EditSevadarForm({
   );
 
   // Under-14 emphasis: a parent/guardian contact is expected.
+  const displayTimeZone =
+    centres.find((item) => item.id === s.centre_id)?.timezone ??
+    centre?.timezone;
   const age =
-    s?.birth_year != null ? new Date().getFullYear() - s.birth_year : null;
+    s?.birth_year != null
+      ? Number(getTodayIsoDate(displayTimeZone).slice(0, 4)) - s.birth_year
+      : null;
   const isUnder14 = age != null && age < 14;
 
   const set = (k: keyof SevadarUpdate, v: string | number | boolean | null) =>

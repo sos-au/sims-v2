@@ -18,6 +18,7 @@ import {
 import { useCentre } from "@/components/centre-context";
 import { useRotationCycles, useProposals } from "@/lib/rotation-api";
 import { useSevadars, useWaitlist } from "@/lib/people-api";
+import { formatDisplayDate } from "@/lib/utils";
 
 export default function DashboardPage() {
   const { centre, centreId } = useCentre();
@@ -197,14 +198,17 @@ export default function DashboardPage() {
                   <Icon name="rotation" style={{ color: "var(--indigo)" }} />
                   <h2 className="sec">Rotation in progress · Satsang</h2>
                 </div>
-                <Badge kind="indigo">Closes 30 Jun</Badge>
+                <Badge kind="indigo">
+                  Closes {formatDisplayDate(cycle.target_close_at) ?? "not set"}
+                </Badge>
               </div>
               <p
                 className="muted"
                 style={{ fontSize: 13.5, margin: "0 0 16px", lineHeight: 1.5 }}
               >
-                {cycle.name} opened 1 June. {finalised} of {total} proposals
-                finalised.
+                {cycle.name} opened{" "}
+                {formatDisplayDate(cycle.opens_at) ?? "not set"}. {finalised} of{" "}
+                {total} proposals finalised.
               </p>
               <ProgressBar value={finalised} max={total || 1} />
               <div

@@ -216,6 +216,7 @@ export async function downloadFeedbackForm(
   cycleId: string,
   sevaAreaId?: string,
   fallbackName?: string,
+  cycleYear?: number | null,
 ): Promise<void> {
   const res = await api.get(
     `/api/v1/rotation/cycles/${cycleId}/feedback-form`,
@@ -228,7 +229,7 @@ export async function downloadFeedbackForm(
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
   const filename =
     (match && decodeURIComponent(match[1])) ||
-    `feedback_${(fallbackName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${new Date().getFullYear()}.xlsx`;
+    `feedback_${(fallbackName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${cycleYear ?? "year"}.xlsx`;
 
   const url = window.URL.createObjectURL(res.data as Blob);
   const a = document.createElement("a");
@@ -250,6 +251,7 @@ export async function downloadFinalRotations(
   cycleId: string,
   area?: string,
   fallbackName?: string,
+  cycleYear?: number | null,
 ): Promise<void> {
   const res = await api.get(
     `/api/v1/rotation/cycles/${cycleId}/final-rotations`,
@@ -263,7 +265,7 @@ export async function downloadFinalRotations(
   const prefix = area ? "final_rotation" : "final_rotations";
   const filename =
     (match && decodeURIComponent(match[1])) ||
-    `${prefix}_${(fallbackName ?? area ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${new Date().getFullYear()}.xlsx`;
+    `${prefix}_${(fallbackName ?? area ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${cycleYear ?? "year"}.xlsx`;
 
   const url = window.URL.createObjectURL(res.data as Blob);
   const a = document.createElement("a");
@@ -283,6 +285,7 @@ export async function downloadFinalRotationsZip(
   cycleId: string,
   areaNames: string[],
   cycleName?: string,
+  cycleYear?: number | null,
 ): Promise<void> {
   const res = await api.get(
     `/api/v1/rotation/cycles/${cycleId}/final-rotations/zip`,
@@ -295,7 +298,7 @@ export async function downloadFinalRotationsZip(
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
   const filename =
     (match && decodeURIComponent(match[1])) ||
-    `final_rotations_${(cycleName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}.zip`;
+    `final_rotations_${(cycleName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${cycleYear ?? "year"}.zip`;
 
   const url = window.URL.createObjectURL(res.data as Blob);
   const a = document.createElement("a");

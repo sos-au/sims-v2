@@ -55,7 +55,7 @@ function sevaParts(p: RotationProposal): { dur: string; since: string } | null {
   if (p.seva_continuous_months == null || !p.seva_since) return null;
   const y = Math.floor(p.seva_continuous_months / 12);
   const dur = y >= 1 ? `${y}y` : "<1y";
-  const since = String(new Date(p.seva_since + "T00:00:00").getFullYear());
+  const since = p.seva_since.slice(0, 4);
   return { dur, since };
 }
 

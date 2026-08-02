@@ -18,8 +18,7 @@ import {
   useUpdateSangatAttendance,
   type SangatAttendanceRecord,
 } from "@/lib/sangat-attendance-api";
-
-const todayStr = () => new Date().toISOString().slice(0, 10);
+import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
 
 interface FormState {
   event_id: string;
@@ -44,10 +43,10 @@ const NUMBER_FIELDS: { key: keyof FormState; label: string }[] = [
   { key: "sangat_in_buses", label: "Sangat in buses" },
 ];
 
-function emptyForm(eventId: string): FormState {
+function emptyForm(eventId: string, timeZone?: string): FormState {
   return {
     event_id: eventId,
-    attendance_date: todayStr(),
+    attendance_date: getTodayIsoDate(timeZone),
     cars: "0",
     adults_main_hall: "0",
     adults_family_area: "0",
@@ -76,6 +75,7 @@ function recordToForm(r: SangatAttendanceRecord): FormState {
 
 export default function SangatAttendancePage() {
   const { centre, centreId } = useCentre();
+  const today = getTodayIsoDate(centre?.timezone);
   const { data: events = [] } = useSangatEvents(centreId);
   const { data, isLoading } = useSangatAttendance(centreId);
   const create = useCreateSangatAttendance();
@@ -91,7 +91,11 @@ export default function SangatAttendancePage() {
     return (match ?? events[0]).id;
   }, [events, centre?.name]);
 
-  const [form, setForm] = React.useState<FormState>(() => emptyForm(""));
+  const [form, setForm] = React.useState<FormState>(() =>
+    emptyForm("", centre?.timezone),
+  );
+  const [dateTouched, setDateTouched] = React.useState(false);
+  const attendanceDate = dateTouched ? form.attendance_date : today;
   const [prevDefaultEventId, setPrevDefaultEventId] =
     React.useState(defaultEventId);
   if (defaultEventId !== prevDefaultEventId) {
@@ -108,10 +112,14 @@ export default function SangatAttendancePage() {
       toast.error("No event selected");
       return;
     }
+    if (attendanceDate > today) {
+      toast.error("Attendance date cannot be in the future");
+      return;
+    }
     create.mutate(
       {
         event_id: form.event_id,
-        attendance_date: form.attendance_date,
+        attendance_date: attendanceDate,
         cars: Number(form.cars) || 0,
         adults_main_hall: Number(form.adults_main_hall) || 0,
         adults_family_area: Number(form.adults_family_area) || 0,
@@ -124,7 +132,8 @@ export default function SangatAttendancePage() {
       {
         onSuccess: () => {
           toast.success("Attendance recorded");
-          setForm(emptyForm(defaultEventId));
+          setForm(emptyForm(defaultEventId, centre?.timezone));
+          setDateTouched(false);
         },
         onError: (err: unknown) => {
           const detail = (err as { response?: { data?: { detail?: string } } })
@@ -181,8 +190,12 @@ export default function SangatAttendancePage() {
             <input
               type="date"
               style={inputStyle}
-              value={form.attendance_date}
-              onChange={(e) => set("attendance_date", e.target.value)}
+              value={attendanceDate}
+              onChange={(e) => {
+                setDateTouched(true);
+                set("attendance_date", e.target.value);
+              }}
+              max={today}
               required
             />
           </Field>
@@ -268,11 +281,12 @@ export default function SangatAttendancePage() {
                 <EditRow
                   key={r.id}
                   record={r}
+                  maxDate={today}
                   onDone={() => setEditingId(null)}
                 />
               ) : (
                 <tr key={r.id}>
-                  <td>{r.attendance_date}</td>
+                  <td>{formatDisplayDate(r.attendance_date) ?? "—"}</td>
                   <td>{r.cars}</td>
                   <td>{r.adults_main_hall}</td>
                   <td>{r.adults_family_area}</td>
@@ -303,9 +317,11 @@ export default function SangatAttendancePage() {
 
 function EditRow({
   record,
+  maxDate,
   onDone,
 }: {
   record: SangatAttendanceRecord;
+  maxDate: string;
   onDone: () => void;
 }) {
   const [form, setForm] = React.useState<FormState>(() => recordToForm(record));
@@ -314,6 +330,14 @@ function EditRow({
     setForm((f) => ({ ...f, [key]: value }));
 
   const save = () => {
+    if (!form.attendance_date) {
+      toast.error("Attendance date is required");
+      return;
+    }
+    if (form.attendance_date > maxDate) {
+      toast.error("Attendance date cannot be in the future");
+      return;
+    }
     update.mutate(
       {
         attendance_date: form.attendance_date,
@@ -344,6 +368,7 @@ function EditRow({
           style={{ ...inputStyle, width: 130 }}
           value={form.attendance_date}
           onChange={(e) => set("attendance_date", e.target.value)}
+          max={maxDate}
         />
       </td>
       {NUMBER_FIELDS.map((f) => (

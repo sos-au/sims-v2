@@ -1,6 +1,191 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
+const DISPLAY_LOCALE = "en-AU";
+const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATETIME_WITHOUT_ZONE =
+  /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+
+type DateValue = string | null | undefined;
+
+function hasValidCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return false;
+
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function parseDateValue(
+  value: string,
+): { date: Date; dateOnly: boolean } | null {
+  if (ISO_DATE_ONLY.test(value)) {
+    if (!hasValidCalendarDate(value)) return null;
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return { date, dateOnly: true };
+  }
+
+  if (!hasValidCalendarDate(value)) return null;
+  const isoValue = value.replace(" ", "T");
+  const normalised = ISO_DATETIME_WITHOUT_ZONE.test(value)
+    ? `${isoValue}Z`
+    : isoValue;
+  const date = new Date(normalised);
+  return Number.isNaN(date.getTime()) ? null : { date, dateOnly: false };
+}
+
+function dateTimeParts(value: Date, timeZone?: string): Record<string, number> {
+  const options: Intl.DateTimeFormatOptions = {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  };
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-AU", {
+      ...options,
+      ...(timeZone ? { timeZone } : {}),
+    }).formatToParts(value);
+  } catch {
+    parts = new Intl.DateTimeFormat("en-AU", options).formatToParts(value);
+  }
+  return Object.fromEntries(
+    parts
+      .filter(({ type }) => type !== "literal")
+      .map(({ type, value: part }) => [type, Number(part)]),
+  );
+}
+
+export function getTodayIsoDate(timeZone?: string): string {
+  const parts = dateTimeParts(new Date(), timeZone);
+  return [parts.year, parts.month, parts.day]
+    .map((part, index) =>
+      index === 0 ? String(part) : String(part).padStart(2, "0"),
+    )
+    .join("-");
+}
+
+export function toUtcNaiveDateTime(
+  localDate: string,
+  timeZone?: string,
+): string | null {
+  const parsed = parseDateValue(localDate);
+  if (!parsed?.dateOnly) return null;
+
+  const target = Date.UTC(
+    parsed.date.getUTCFullYear(),
+    parsed.date.getUTCMonth(),
+    parsed.date.getUTCDate(),
+    23,
+    59,
+    59,
+  );
+  let candidate = new Date(target);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = dateTimeParts(candidate, timeZone);
+    const localAsUtc = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+    );
+    const next = new Date(target - (localAsUtc - candidate.getTime()));
+    if (next.getTime() === candidate.getTime()) break;
+    candidate = next;
+  }
+  return candidate.toISOString().slice(0, 19);
+}
+
+function formatDateValue(
+  value: DateValue,
+  formatOptions: Intl.DateTimeFormatOptions,
+  timeZone?: string,
+): string | null {
+  if (!value) return null;
+
+  const parsed = parseDateValue(value);
+  if (!parsed) return null;
+
+  const options = {
+    ...formatOptions,
+    ...(parsed.dateOnly ? { timeZone: "UTC" } : timeZone ? { timeZone } : {}),
+  };
+  try {
+    return new Intl.DateTimeFormat(DISPLAY_LOCALE, options).format(parsed.date);
+  } catch {
+    return new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+      ...options,
+      timeZone: undefined,
+    }).format(parsed.date);
+  }
+}
+
+export function formatDisplayDate(
+  value: DateValue,
+  timeZone?: string,
+): string | null {
+  return formatDateValue(
+    value,
+    { day: "2-digit", month: "short", year: "numeric" },
+    timeZone,
+  );
+}
+
+export function formatDisplayDateLong(
+  value: DateValue,
+  timeZone?: string,
+): string | null {
+  return formatDateValue(
+    value,
+    { day: "numeric", month: "long", year: "numeric" },
+    timeZone,
+  );
+}
+
+export function formatDisplayDateTime(
+  value: DateValue,
+  timeZone?: string,
+): string | null {
+  return formatDateValue(
+    value,
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    },
+    timeZone,
+  );
+}
+
+export function formatDisplayTime(
+  value: DateValue,
+  timeZone?: string,
+): string | null {
+  return formatDateValue(
+    value,
+    { hour: "2-digit", minute: "2-digit", hour12: true },
+    timeZone,
+  );
+}
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }

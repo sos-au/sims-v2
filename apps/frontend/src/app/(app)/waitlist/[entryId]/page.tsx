@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import {
   Avatar,
   Badge,
@@ -30,6 +31,7 @@ import type {
   ContactMethod,
   WaitlistDetail,
 } from "@/lib/api-types";
+import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
 
 const statusKind: Record<string, "ok" | "warn" | "indigo" | "gray"> = {
   WAITING: "indigo",
@@ -68,26 +70,9 @@ const TRANSPORT_LABEL: Record<string, string> = {
   OTHER: "Other",
 };
 
-function fmtFullDate(iso: string | null): string | null {
-  if (!iso) return null;
-  return new Date(iso).toLocaleDateString("en-AU", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function fmtShortDate(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 export default function WaitlistDetailPage() {
   const params = useParams<{ entryId: string }>();
+  const { centre } = useCentre();
   const { data: w, isLoading, isError } = useWaitlistEntry(params.entryId);
   const update = useUpdateWaitlistEntry(params.entryId);
 
@@ -114,7 +99,9 @@ export default function WaitlistDetailPage() {
 
   const name = fullName(w.first_name, w.last_name);
   const closed = w.status === "REMOVED";
-  const age = w.birth_year ? new Date().getFullYear() - w.birth_year : null;
+  const age = w.birth_year
+    ? Number(getTodayIsoDate(centre?.timezone).slice(0, 4)) - w.birth_year
+    : null;
 
   return (
     <div className="page page-wide fade-in wl-detail">
@@ -222,13 +209,22 @@ export default function WaitlistDetailPage() {
                 {w.original_waitlisted_at && (
                   <>
                     <span>·</span>
-                    <span>Added {fmtFullDate(w.original_waitlisted_at)}</span>
+                    <span>
+                      Added{" "}
+                      {formatDisplayDate(
+                        w.original_waitlisted_at,
+                        centre?.timezone,
+                      ) ?? "—"}
+                    </span>
                   </>
                 )}
                 {closed && w.removed_at && (
                   <>
                     <span>·</span>
-                    <span>Removed {fmtFullDate(w.removed_at)}</span>
+                    <span>
+                      Removed{" "}
+                      {formatDisplayDate(w.removed_at, centre?.timezone) ?? "—"}
+                    </span>
                   </>
                 )}
               </div>
@@ -317,7 +313,7 @@ export default function WaitlistDetailPage() {
       </div>
 
       {/* summary grid — editable inline */}
-      <EditableSummary w={w} />
+      <EditableSummary w={w} timeZone={centre?.timezone} />
 
       {/* two-column body: caller + log form on the left, timeline on the right */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
@@ -326,7 +322,10 @@ export default function WaitlistDetailPage() {
           <LogAttempt entryId={w.id} />
         </div>
         <div>
-          <ContactLog attempts={w.contact_attempts} />
+          <ContactLog
+            attempts={w.contact_attempts}
+            timeZone={centre?.timezone}
+          />
         </div>
       </div>
     </div>
@@ -437,7 +436,13 @@ function YesNo({
 }
 
 /** Summary fields, editable inline — each control PATCHes the entry directly. */
-function EditableSummary({ w }: { w: WaitlistDetail }) {
+function EditableSummary({
+  w,
+  timeZone,
+}: {
+  w: WaitlistDetail;
+  timeZone?: string;
+}) {
   const update = useUpdateWaitlistEntry(w.id);
   const patch = (body: WaitlistPatch) => update.mutate(body);
 
@@ -495,7 +500,7 @@ function EditableSummary({ w }: { w: WaitlistDetail }) {
       </EditCell>
       <KV
         label="Added date"
-        value={fmtFullDate(w.original_waitlisted_at) ?? "—"}
+        value={formatDisplayDate(w.original_waitlisted_at, timeZone) ?? "—"}
       />
     </div>
   );
@@ -629,7 +634,13 @@ function LogAttempt({ entryId }: { entryId: string }) {
   );
 }
 
-function ContactLog({ attempts }: { attempts: ContactAttempt[] }) {
+function ContactLog({
+  attempts,
+  timeZone,
+}: {
+  attempts: ContactAttempt[];
+  timeZone?: string;
+}) {
   return (
     <div>
       <SectionTitle>
@@ -683,7 +694,7 @@ function ContactLog({ attempts }: { attempts: ContactAttempt[] }) {
                     {a.by_name ?? "Unknown"}
                   </span>
                   <span className="faint" style={{ fontSize: 12 }}>
-                    {fmtShortDate(a.attempted_at)}
+                    {formatDisplayDate(a.attempted_at, timeZone) ?? "—"}
                   </span>
                 </div>
                 {a.notes ? (
