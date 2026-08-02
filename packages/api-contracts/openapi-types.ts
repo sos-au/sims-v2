@@ -2855,23 +2855,23 @@ export interface components {
         /** SangatAttendanceUpdate */
         SangatAttendanceUpdate: {
             /** Adults Family Area */
-            adults_family_area?: number | null;
+            adults_family_area?: number;
             /** Adults Main Hall */
-            adults_main_hall?: number | null;
+            adults_main_hall?: number;
             /** Attendance Date */
             attendance_date?: string | null;
             /** Cars */
-            cars?: number | null;
+            cars?: number;
             /** Children Family Area */
-            children_family_area?: number | null;
+            children_family_area?: number;
             /** Children Life Talk */
-            children_life_talk?: number | null;
+            children_life_talk?: number;
             /** Children Story Time */
-            children_story_time?: number | null;
+            children_story_time?: number;
             /** Comments */
             comments?: string | null;
             /** Sangat In Buses */
-            sangat_in_buses?: number | null;
+            sangat_in_buses?: number;
         };
         /**
          * SevaAreaCreate
@@ -5563,6 +5563,13 @@ export interface operations {
                     "application/json": components["schemas"]["SangatAttendanceRecord"];
                 };
             };
+            /** @description Attendance already exists for event and date */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -5630,6 +5637,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SangatAttendanceRecord"];
                 };
+            };
+            /** @description Attendance already exists for event and date */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
