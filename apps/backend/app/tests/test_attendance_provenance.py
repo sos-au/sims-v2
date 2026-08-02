@@ -80,15 +80,30 @@ def test_attendance_provenance_migration_classifies_legacy_rows(tmp_path: Path) 
     with Session(engine) as session:
         rows = session.execute(
             text(
-                "SELECT id, capture_method, provenance_confidence, recorded_at "
+                "SELECT id, capture_method, provenance_confidence, recorded_at, "
+                "event_time, business_day "
                 "FROM sevadar_attendance ORDER BY id"
             )
         ).all()
     engine.dispose()
 
     assert rows == [
-        ("attendance-legacy", "IMPORT", "UNKNOWN", str(created_at)),
-        ("attendance-qr", "CARD_SCAN", "UNKNOWN", str(created_at)),
+        (
+            "attendance-legacy",
+            "IMPORT",
+            "UNKNOWN",
+            str(created_at),
+            "2026-01-01 01:00:00",
+            "2026-01-01",
+        ),
+        (
+            "attendance-qr",
+            "IMPORT",
+            "UNKNOWN",
+            str(created_at),
+            "2026-01-01 01:00:00",
+            "2026-01-01",
+        ),
     ]
 
     previous_db_url = os.environ.get("DB_URL")
@@ -96,6 +111,21 @@ def test_attendance_provenance_migration_classifies_legacy_rows(tmp_path: Path) 
     try:
         config = Config("alembic.ini")
         config.set_main_option("sqlalchemy.url", db_url)
+        with pytest.raises(RuntimeError, match="without losing event metadata"):
+            command.downgrade(config, "0039_site_scope_recovery")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    empty_db_url = f"sqlite:///{tmp_path / 'attendance-provenance-empty.db'}"
+    _run_migrations(empty_db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = empty_db_url
+    try:
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", empty_db_url)
         command.downgrade(config, "0039_site_scope_recovery")
     finally:
         if previous_db_url is None:
@@ -103,7 +133,7 @@ def test_attendance_provenance_migration_classifies_legacy_rows(tmp_path: Path) 
         else:
             os.environ["DB_URL"] = previous_db_url
 
-    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    engine = create_engine(empty_db_url, connect_args=engine_connect_args(empty_db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         columns = session.execute(text("PRAGMA table_info('sevadar_attendance')")).all()
@@ -146,11 +176,13 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
         ),
     )
 
-    assert result.source == AttendanceSource.QR
+    assert result.source == AttendanceSource.MANUAL
     assert result.capture_method == AttendanceCaptureMethod.MANUAL_ENTRY
     assert result.provenance_confidence == AttendanceProvenanceConfidence.CONFIRMED
     assert result.recorded_at is not None
-    assert result.recorded_at.tzinfo is None
+    assert result.recorded_at.tzinfo == UTC
+    assert result.event_time == result.start_time
+    assert result.business_day == datetime(2026, 1, 1).date()
 
 
 def test_attendance_manual_reason_is_bounded() -> None:

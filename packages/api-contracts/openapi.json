@@ -218,6 +218,18 @@
       "AttendanceRecord": {
         "description": "One attendance row (read shape).",
         "properties": {
+          "business_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Day"
+          },
           "capture_method": {
             "$ref": "#/components/schemas/AttendanceCaptureMethod"
           },
@@ -254,6 +266,30 @@
               }
             ],
             "title": "End Time"
+          },
+          "event_end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event End Time"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
           },
           "id": {
             "title": "Id",

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -37,6 +37,7 @@ from app.models.attendance import (
     AttendanceListResponse,
     AttendanceProvenanceConfidence,
     AttendanceRecord,
+    AttendanceSource,
     AttendanceSummary,
     AttendanceTodayStatus,
     MonthCount,
@@ -60,18 +61,23 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
 
 
 def _record(row) -> AttendanceRecord:
+    event_time = _api_utc(row.event_time or row.start_time)
+    event_end_time = _api_utc(row.event_end_time or row.end_time)
     return AttendanceRecord(
         id=row.id,
         sevadar_id=row.sevadar_id,
         seva_area=row.area_name,
         scheduled_time=row.scheduled_time,
-        start_time=row.start_time,
-        end_time=row.end_time,
+        start_time=event_time,
+        end_time=event_end_time,
+        event_time=event_time,
+        event_end_time=event_end_time,
+        business_day=row.business_day,
         duration_minutes=int(row.dur) if row.dur is not None else None,
         source=row.source,
         capture_method=row.capture_method,
         provenance_confidence=row.provenance_confidence,
-        recorded_at=row.recorded_at,
+        recorded_at=_api_utc(row.recorded_at),
         card_reference=row.card_reference,
         import_batch_id=row.import_batch_id,
         manual_reason=row.manual_reason,
@@ -84,6 +90,29 @@ def _centre_local_time(value: datetime | None, tz: ZoneInfo) -> datetime:
     if value.tzinfo is None:
         return value
     return value.astimezone(tz).replace(tzinfo=None)
+
+
+def _api_utc(value: datetime | str | None) -> datetime | None:
+    if value is None:
+        return None
+    parsed = datetime.fromisoformat(value) if isinstance(value, str) else value
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _event_values(value: datetime | None, tz: ZoneInfo) -> tuple[datetime, datetime, date]:
+    if value is None:
+        local = datetime.now(tz)
+    elif value.tzinfo is None:
+        local = value.replace(tzinfo=tz)
+    else:
+        local = value.astimezone(tz)
+    return (
+        local.replace(tzinfo=None),
+        local.astimezone(UTC).replace(tzinfo=None),
+        local.date(),
+    )
 
 
 def _day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -110,7 +139,7 @@ def list_attendance(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
 
-    summary_duration = duration_minutes_expr("start_time", "end_time", db)
+    summary_duration = duration_minutes_expr("event_time", "event_end_time", db)
     today = datetime.now(centre_timezone(db, centre)).date()
     year_start = date(today.year, 1, 1)
     next_year = date(today.year + 1, 1, 1)
@@ -118,13 +147,13 @@ def list_attendance(
     srow = db.execute(
         text(
             f"""
-            SELECT COUNT(DISTINCT attendance_day) AS n,
+            SELECT COUNT(DISTINCT business_day) AS n,
                    COALESCE(SUM({summary_duration}), 0) AS mins,
-                   MAX(start_time) AS last_at,
-                   MIN(start_time) AS first_at,
+                   MAX(event_time) AS last_at,
+                   MIN(event_time) AS first_at,
                    COUNT(DISTINCT CASE
-                       WHEN start_time >= :year_start AND start_time < :next_year
-                       THEN attendance_day
+                       WHEN business_day >= :year_start AND business_day < :next_year
+                       THEN business_day
                    END) AS this_year
             FROM sevadar_attendance
             WHERE sevadar_id = :sid AND deleted_at IS NULL
@@ -136,23 +165,24 @@ def list_attendance(
     summary = AttendanceSummary(
         total_sessions=total,
         total_hours=round(float(srow.mins or 0) / 60, 1),
-        last_attended=srow.last_at,
-        first_attended=srow.first_at,
+        last_attended=_api_utc(srow.last_at),
+        first_attended=_api_utc(srow.first_at),
         sessions_this_year=int(srow.this_year or 0),
     )
 
     rows = db.execute(
         text(
             f"""
-            SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
+            SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time,
+                   a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
                    a.card_reference, a.import_batch_id, a.manual_reason,
                    area.name AS area_name,
-                   {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
+                   {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
             LEFT JOIN seva_area area ON area.id = a.seva_area_id
             WHERE a.sevadar_id = :sid AND a.deleted_at IS NULL
-            ORDER BY a.start_time DESC
+            ORDER BY a.event_time DESC
             LIMIT :lim OFFSET :off
             """
         ),
@@ -188,14 +218,23 @@ def record_attendance(
     # Record the wall-clock time at the sevadar's centre (naive, centre-local),
     # not UTC — attendance times are shown as-is and must match the local clock.
     centre_tz = centre_timezone(db, centre)
-    start_time = _centre_local_time(body.start_time, centre_tz)
-    end_time = _centre_local_time(body.end_time, centre_tz) if body.end_time is not None else None
+    start_time, event_time, business_day = _event_values(body.start_time, centre_tz)
+    end_time, event_end_time, _ = (
+        _event_values(body.end_time, centre_tz)
+        if body.end_time
+        else (
+            None,
+            None,
+            business_day,
+        )
+    )
     scheduled_time = (
         _centre_local_time(body.scheduled_time, centre_tz)
         if body.scheduled_time is not None
         else None
     )
-    day_start, day_end = _day_bounds(start_time.date())
+    if event_end_time is not None and event_end_time < event_time:
+        raise HTTPException(status_code=422, detail="End time must not precede start time")
 
     # Block a new check-in only while a session is still OPEN — you must check
     # out before checking in again. Multiple check-in/out cycles a day are fine.
@@ -203,9 +242,9 @@ def record_attendance(
         text(
             "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid "
             "AND deleted_at IS NULL AND end_time IS NULL "
-            "AND start_time >= :day_start AND start_time < :day_end LIMIT 1"
+            "AND business_day = :business_day LIMIT 1"
         ),
-        {"sid": sevadar_id, "day_start": day_start, "day_end": day_end},
+        {"sid": sevadar_id, "business_day": business_day},
     ).first()
     if open_row:
         raise HTTPException(status_code=409, detail="Already checked in — check out first")
@@ -216,10 +255,13 @@ def record_attendance(
         scheduled_time=scheduled_time,
         start_time=start_time,
         end_time=end_time,
-        source=body.source,
+        source=AttendanceSource.MANUAL,
         capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
         provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
         recorded_at=utc_now_naive(),
+        event_time=event_time,
+        event_end_time=event_end_time,
+        business_day=business_day,
         manual_reason=body.manual_reason,
         created_by=current_user.id,
     )
@@ -230,11 +272,12 @@ def record_attendance(
     row = db.execute(
         text(
             f"""
-            SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source,
+            SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time,
+                   a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
                    a.card_reference, a.import_batch_id, a.manual_reason,
                    area.name AS area_name,
-                   {duration_minutes_expr("a.start_time", "a.end_time", db)} AS dur
+                   {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
             LEFT JOIN seva_area area ON area.id = a.seva_area_id
             WHERE a.id = :id
@@ -262,22 +305,21 @@ def attendance_today(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
     today = datetime.now(centre_timezone(db, centre)).date()
-    day_start, day_end = _day_bounds(today)
     row = db.execute(
         text(
-            "SELECT id, start_time FROM sevadar_attendance "
+            "SELECT id, event_time FROM sevadar_attendance "
             "WHERE sevadar_id = :sid AND deleted_at IS NULL AND end_time IS NULL "
-            "AND start_time >= :day_start AND start_time < :day_end "
-            "ORDER BY start_time DESC LIMIT 1"
+            "AND business_day = :business_day "
+            "ORDER BY event_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "day_start": day_start, "day_end": day_end},
+        {"sid": sevadar_id, "business_day": today},
     ).first()
     if row is None:
         return AttendanceTodayStatus(status="NONE")
     return AttendanceTodayStatus(
         status="CHECKED_IN",
         attendance_id=row.id,
-        start_time=row.start_time,
+        start_time=_api_utc(row.event_time),
     )
 
 
@@ -293,31 +335,33 @@ def checkout_attendance(
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
-    now = datetime.now(centre_timezone(db, centre)).replace(tzinfo=None)
-    day_start, day_end = _day_bounds(now.date())
+    centre_tz = centre_timezone(db, centre)
+    now_local, now_utc, today = _event_values(datetime.now(centre_tz), centre_tz)
     row = db.execute(
         text(
             "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid AND deleted_at IS NULL "
-            "AND start_time >= :day_start AND start_time < :day_end "
-            "AND end_time IS NULL ORDER BY start_time DESC LIMIT 1"
+            "AND business_day = :business_day "
+            "AND end_time IS NULL ORDER BY event_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "day_start": day_start, "day_end": day_end},
+        {"sid": sevadar_id, "business_day": today},
     ).first()
     if row is None:
         raise HTTPException(status_code=409, detail="No open check-in for today")
     db.execute(
         text(
-            "UPDATE sevadar_attendance SET end_time = :now, updated_at = CURRENT_TIMESTAMP, "
+            "UPDATE sevadar_attendance SET end_time = :now, event_end_time = :event_end_time, "
+            "updated_at = CURRENT_TIMESTAMP, "
             "updated_by = :uid "
             "WHERE id = :id"
         ),
-        {"now": now, "uid": current_user.id, "id": row.id},
+        {"now": now_local, "event_end_time": now_utc, "uid": current_user.id, "id": row.id},
     )
     db.commit()
-    duration = duration_minutes_expr("a.start_time", "a.end_time", db)
+    duration = duration_minutes_expr("a.event_time", "a.event_end_time", db)
     out = db.execute(
         text(
-            "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, a.source, "
+            "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, "
+            "a.event_time, a.event_end_time, a.business_day, a.source, "
             "a.capture_method, a.provenance_confidence, a.recorded_at, "
             "a.card_reference, a.import_batch_id, a.manual_reason, "
             f"area.name AS area_name, {duration} AS dur "
@@ -359,10 +403,10 @@ def _attendance_where(
         for i, cid in enumerate(scoped):
             params[f"c{i}"] = cid
     if date_from is not None:
-        where.append("att.attendance_day >= :dfrom")
+        where.append("att.business_day >= :dfrom")
         params["dfrom"] = date_from
     if date_to is not None:
-        where.append("att.attendance_day < :dto")
+        where.append("att.business_day < :dto")
         params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
     if seva_area_id:
         where.append("att.seva_area_id = :area")
@@ -413,7 +457,7 @@ def attendance_dashboard(
         return AttendanceDashboard(period_from=date_from, period_to=date_to)
     where, params = filters
     w = " AND ".join(where)
-    month_bucket = month_bucket_expr("att.start_time", db)
+    month_bucket = month_bucket_expr("att.event_time", db)
     sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
     base = (
         "FROM sevadar_attendance att "
@@ -426,8 +470,8 @@ def attendance_dashboard(
     total_days = db.execute(
         text(
             "SELECT COUNT(*) n "
-            "FROM (SELECT DISTINCT att.sevadar_id, att.attendance_day "
-            f"{base} AND att.attendance_day IS NOT NULL) AS day_rows"
+            "FROM (SELECT DISTINCT att.sevadar_id, att.business_day "
+            f"{base} AND att.business_day IS NOT NULL) AS day_rows"
         ),
         params,
     ).first()
@@ -437,9 +481,9 @@ def attendance_dashboard(
     months = db.execute(
         text(
             "SELECT day_rows.mo, COUNT(*) n "
-            "FROM (SELECT DISTINCT att.sevadar_id, att.attendance_day, "
+            "FROM (SELECT DISTINCT att.sevadar_id, att.business_day, "
             f"{month_bucket} mo {base} "
-            "AND att.attendance_day IS NOT NULL AND att.start_time IS NOT NULL) AS day_rows "
+            "AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL) AS day_rows "
             "GROUP BY day_rows.mo ORDER BY day_rows.mo"
         ),
         params,
@@ -447,9 +491,9 @@ def attendance_dashboard(
     areas = db.execute(
         text(
             "SELECT day_rows.aid, day_rows.nm, COUNT(*) n "
-            "FROM (SELECT DISTINCT att.sevadar_id, att.attendance_day, "
+            "FROM (SELECT DISTINCT att.sevadar_id, att.business_day, "
             "att.seva_area_id aid, COALESCE(a.name, 'General') nm "
-            f"{base} AND att.attendance_day IS NOT NULL) AS day_rows "
+            f"{base} AND att.business_day IS NOT NULL) AS day_rows "
             "GROUP BY day_rows.aid, day_rows.nm ORDER BY n DESC"
         ),
         params,
@@ -457,9 +501,9 @@ def attendance_dashboard(
     sevadars = db.execute(
         text(
             "SELECT day_rows.sid, day_rows.nm, COUNT(*) n "
-            "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+            "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
             f"{sevadar_name} nm {base} "
-            "AND att.attendance_day IS NOT NULL) AS day_rows "
+            "AND att.business_day IS NOT NULL) AS day_rows "
             "GROUP BY day_rows.sid, day_rows.nm ORDER BY n DESC LIMIT :top"
         ),
         {**params, "top": top},
@@ -474,9 +518,9 @@ def attendance_dashboard(
         for r in db.execute(
             text(
                 "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
-                "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+                "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
                 f"{month_bucket} mo {base} "
-                f"AND att.attendance_day IS NOT NULL AND att.start_time IS NOT NULL "
+                f"AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL "
                 f"AND att.sevadar_id IN ({ph})) AS day_rows "
                 "GROUP BY day_rows.sid, day_rows.mo"
             ),
@@ -543,7 +587,7 @@ def export_attendance_csv(
     else:
         where, params = filters
         w = " AND ".join(where)
-        month_bucket = month_bucket_expr("att.start_time", db)
+        month_bucket = month_bucket_expr("att.event_time", db)
         sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
         base = (
             "FROM sevadar_attendance att "
@@ -555,9 +599,9 @@ def export_attendance_csv(
         sevadars = db.execute(
             text(
                 "SELECT day_rows.sid, day_rows.nm, COUNT(*) n "
-                "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+                "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
                 f"{sevadar_name} nm {base} "
-                "AND att.attendance_day IS NOT NULL) AS day_rows "
+                "AND att.business_day IS NOT NULL) AS day_rows "
                 "GROUP BY day_rows.sid, day_rows.nm ORDER BY day_rows.nm"
             ),
             params,
@@ -572,9 +616,9 @@ def export_attendance_csv(
             for r in db.execute(
                 text(
                     "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
-                    "FROM (SELECT DISTINCT att.sevadar_id sid, att.attendance_day, "
+                    "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
                     f"{month_bucket} mo {base} "
-                    f"AND att.attendance_day IS NOT NULL AND att.start_time IS NOT NULL "
+                    f"AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL "
                     f"AND att.sevadar_id IN ({ph})) AS day_rows "
                     "GROUP BY day_rows.sid, day_rows.mo"
                 ),

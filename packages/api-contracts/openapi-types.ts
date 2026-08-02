@@ -1567,6 +1567,8 @@ export interface components {
          * @description One attendance row (read shape).
          */
         AttendanceRecord: {
+            /** Business Day */
+            business_day?: string | null;
             capture_method: components["schemas"]["AttendanceCaptureMethod"];
             /** Card Reference */
             card_reference?: string | null;
@@ -1574,6 +1576,10 @@ export interface components {
             duration_minutes?: number | null;
             /** End Time */
             end_time?: string | null;
+            /** Event End Time */
+            event_end_time?: string | null;
+            /** Event Time */
+            event_time?: string | null;
             /** Id */
             id: string;
             /** Import Batch Id */

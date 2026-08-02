@@ -42,6 +42,7 @@ class SevadarAttendance(AuditBase, table=True):
     __table_args__ = (
         Index("ix_sevadar_attendance_sevadar_day", "sevadar_id", "attendance_day"),
         Index("ix_sevadar_attendance_day_sevadar", "attendance_day", "sevadar_id"),
+        Index("ix_sevadar_attendance_business_day", "business_day"),
     )
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
@@ -63,6 +64,9 @@ class SevadarAttendance(AuditBase, table=True):
             nullable=True,
         ),
     )
+    business_day: Optional[date] = Field(default=None, nullable=True)
+    event_time: Optional[datetime] = Field(default=None, nullable=True, index=True)
+    event_end_time: Optional[datetime] = Field(default=None, nullable=True)
     end_time: Optional[datetime] = Field(default=None, nullable=True)
     source: AttendanceSource = Field(default=AttendanceSource.MANUAL, nullable=False)
     capture_method: AttendanceCaptureMethod = Field(
@@ -92,6 +96,9 @@ class AttendanceRecord(SQLModel):
     scheduled_time: Optional[datetime] = None
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
+    event_time: Optional[datetime] = None
+    event_end_time: Optional[datetime] = None
+    business_day: Optional[date] = None
     duration_minutes: Optional[int] = None
     source: AttendanceSource
     capture_method: AttendanceCaptureMethod

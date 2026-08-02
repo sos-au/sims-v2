@@ -112,7 +112,7 @@ def test_attendance_day_upgrade_preserves_existing_rows(tmp_path: Path) -> None:
         session.commit()
     engine.dispose()
 
-    _run_migrations(db_url)
+    _run_migrations(db_url, "0039_site_scope_recovery")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
