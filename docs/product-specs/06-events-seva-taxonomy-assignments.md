@@ -12,7 +12,8 @@ Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/012-centre-topology-and-gated-check-in.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
 `decisions/019-schema-foundation-before-production.md`,
-`decisions/025-team-wise-seva-allocation.md`
+`decisions/025-team-wise-seva-allocation.md`,
+`decisions/028-seva-demand-and-allocation-report.md`
 
 ## Outcome
 
@@ -28,7 +29,8 @@ centre/event/team relationships.
 - Decision 025 is `Review`; its team-wise model must be accepted before this spec can
   advance to `Approved` or authorise implementation.
 - Owning plans: Plan 02 for workflow/domain migration and Plan 12 for owner-approved
-  final integrity constraints. Non-owning report/export consumers are Spec 10 through
+  final integrity constraints. Plan 24 owns `seva_demand` and the allocation-gap
+  report under Decision 028. Non-owning report/export consumers are Spec 10 through
   Plans 04/08.
 - Open approval questions remain in Decision 025.
 

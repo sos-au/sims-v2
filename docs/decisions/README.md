@@ -33,6 +33,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`025-team-wise-seva-allocation.md`](025-team-wise-seva-allocation.md)
 - [`026-recurring-contact-audience-exports.md`](026-recurring-contact-audience-exports.md)
 - [`027-card-eligibility-and-paper-printing.md`](027-card-eligibility-and-paper-printing.md)
+- [`028-seva-demand-and-allocation-report.md`](028-seva-demand-and-allocation-report.md)
 
 ## Decision States
 
@@ -68,6 +69,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Ordinary seva staffing and allocation | 025 |
 | Contact audience exports | 026 |
 | Physical card eligibility and paper printing | 021, 027 |
+| Seva demand and allocation report | 028 |
 
 Before `Accepted`, record alternatives, consequences, migration impact, open risks,
 owner/approvers and approval evidence. `Amends`/`Amended by` and `Supersedes`/
