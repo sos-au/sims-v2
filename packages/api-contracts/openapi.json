@@ -4105,11 +4105,13 @@
         "properties": {
           "adults_family_area": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Adults Family Area",
             "type": "integer"
           },
           "adults_main_hall": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Adults Main Hall",
             "type": "integer"
           },
@@ -4120,21 +4122,25 @@
           },
           "cars": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Cars",
             "type": "integer"
           },
           "children_family_area": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Family Area",
             "type": "integer"
           },
           "children_life_talk": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Life Talk",
             "type": "integer"
           },
           "children_story_time": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Story Time",
             "type": "integer"
           },
@@ -4155,6 +4161,7 @@
           },
           "sangat_in_buses": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Sangat In Buses",
             "type": "integer"
           }
@@ -4190,10 +4197,12 @@
       "SangatAttendanceRecord": {
         "properties": {
           "adults_family_area": {
+            "minimum": 0.0,
             "title": "Adults Family Area",
             "type": "integer"
           },
           "adults_main_hall": {
+            "minimum": 0.0,
             "title": "Adults Main Hall",
             "type": "integer"
           },
@@ -4203,6 +4212,7 @@
             "type": "string"
           },
           "cars": {
+            "minimum": 0.0,
             "title": "Cars",
             "type": "integer"
           },
@@ -4211,14 +4221,17 @@
             "type": "string"
           },
           "children_family_area": {
+            "minimum": 0.0,
             "title": "Children Family Area",
             "type": "integer"
           },
           "children_life_talk": {
+            "minimum": 0.0,
             "title": "Children Life Talk",
             "type": "integer"
           },
           "children_story_time": {
+            "minimum": 0.0,
             "title": "Children Story Time",
             "type": "integer"
           },
@@ -4246,14 +4259,17 @@
             "type": "string"
           },
           "sangat_in_buses": {
+            "minimum": 0.0,
             "title": "Sangat In Buses",
             "type": "integer"
           },
           "total_adults": {
+            "minimum": 0.0,
             "title": "Total Adults",
             "type": "integer"
           },
           "total_children": {
+            "minimum": 0.0,
             "title": "Total Children",
             "type": "integer"
           }
@@ -4280,26 +4296,14 @@
       "SangatAttendanceUpdate": {
         "properties": {
           "adults_family_area": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adults Family Area"
+            "minimum": 0.0,
+            "title": "Adults Family Area",
+            "type": "integer"
           },
           "adults_main_hall": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adults Main Hall"
+            "minimum": 0.0,
+            "title": "Adults Main Hall",
+            "type": "integer"
           },
           "attendance_date": {
             "anyOf": [
@@ -4314,48 +4318,24 @@
             "title": "Attendance Date"
           },
           "cars": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cars"
+            "minimum": 0.0,
+            "title": "Cars",
+            "type": "integer"
           },
           "children_family_area": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Family Area"
+            "minimum": 0.0,
+            "title": "Children Family Area",
+            "type": "integer"
           },
           "children_life_talk": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Life Talk"
+            "minimum": 0.0,
+            "title": "Children Life Talk",
+            "type": "integer"
           },
           "children_story_time": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Story Time"
+            "minimum": 0.0,
+            "title": "Children Story Time",
+            "type": "integer"
           },
           "comments": {
             "anyOf": [
@@ -4369,15 +4349,9 @@
             "title": "Comments"
           },
           "sangat_in_buses": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sangat In Buses"
+            "minimum": 0.0,
+            "title": "Sangat In Buses",
+            "type": "integer"
           }
         },
         "title": "SangatAttendanceUpdate",
@@ -10892,6 +10866,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "Attendance already exists for event and date"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11025,6 +11002,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "Attendance already exists for event and date"
           },
           "422": {
             "content": {

@@ -24,6 +24,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from app.api.deps import (
@@ -92,6 +93,13 @@ def _record(row) -> SangatAttendanceRecord:
         total_adults=total_adults,
         total_children=total_children,
         comments=row.comments,
+    )
+
+
+def _is_duplicate_date_conflict(exc: IntegrityError) -> bool:
+    detail = str(exc.orig).lower()
+    return "uq_sangat_attendance_event_date" in detail or (
+        "sangat_attendance.event_id" in detail and "sangat_attendance.attendance_date" in detail
     )
 
 
@@ -230,6 +238,7 @@ def export_sangat_attendance_csv(
     "/sangat-attendance",
     response_model=SangatAttendanceRecord,
     status_code=201,
+    responses={409: {"description": "Attendance already exists for event and date"}},
     dependencies=[Depends(require_permission("sangat_attendance.write"))],
 )
 def create_sangat_attendance(
@@ -267,7 +276,16 @@ def create_sangat_attendance(
         created_by=current_user.id,
     )
     db.add(entry)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if not _is_duplicate_date_conflict(exc):
+            raise
+        raise HTTPException(
+            status_code=409,
+            detail="Attendance for this event and date conflicts with an existing record",
+        ) from exc
     row = db.execute(text(f"{_SELECT} WHERE sa.id = :id"), {"id": entry.id}).first()
     return _record(row)
 
@@ -275,6 +293,7 @@ def create_sangat_attendance(
 @router.patch(
     "/sangat-attendance/{entry_id}",
     response_model=SangatAttendanceRecord,
+    responses={409: {"description": "Attendance already exists for event and date"}},
     dependencies=[Depends(require_permission("sangat_attendance.write"))],
 )
 def update_sangat_attendance(
@@ -295,6 +314,15 @@ def update_sangat_attendance(
         setattr(entry, field, value)
     entry.updated_by = current_user.id
     db.add(entry)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if not _is_duplicate_date_conflict(exc):
+            raise
+        raise HTTPException(
+            status_code=409,
+            detail="Attendance update conflicts with an existing record",
+        ) from exc
     row = db.execute(text(f"{_SELECT} WHERE sa.id = :id"), {"id": entry_id}).first()
     return _record(row)
