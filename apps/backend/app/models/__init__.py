@@ -31,6 +31,7 @@ from app.models.sevadar import (  # noqa: F401
     Skill,
 )
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
+from app.models.tour import TourCycle, TourCycleAction  # noqa: F401
 from app.models.user import (  # noqa: F401
     AuthSession,
     IdentityAccount,

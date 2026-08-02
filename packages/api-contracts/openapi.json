@@ -6479,6 +6479,168 @@
         "title": "TitleEnum",
         "type": "string"
       },
+      "TourCycleAction": {
+        "enum": [
+          "OPEN"
+        ],
+        "title": "TourCycleAction",
+        "type": "string"
+      },
+      "TourCycleCreate": {
+        "properties": {
+          "attendance_cutoff_at": {
+            "format": "date-time",
+            "title": "Attendance Cutoff At",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "cycle_year": {
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Cycle Year",
+            "type": "integer"
+          },
+          "eoi_close_at": {
+            "format": "date-time",
+            "title": "Eoi Close At",
+            "type": "string"
+          },
+          "eoi_open_at": {
+            "format": "date-time",
+            "title": "Eoi Open At",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "required": [
+          "centre_id",
+          "name",
+          "cycle_year",
+          "eoi_open_at",
+          "eoi_close_at",
+          "attendance_cutoff_at"
+        ],
+        "title": "TourCycleCreate",
+        "type": "object"
+      },
+      "TourCycleRead": {
+        "properties": {
+          "attendance_cutoff_at": {
+            "format": "date-time",
+            "title": "Attendance Cutoff At",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "cycle_year": {
+            "title": "Cycle Year",
+            "type": "integer"
+          },
+          "eoi_close_at": {
+            "format": "date-time",
+            "title": "Eoi Close At",
+            "type": "string"
+          },
+          "eoi_open_at": {
+            "format": "date-time",
+            "title": "Eoi Open At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourCycleStatus"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "name",
+          "cycle_year",
+          "eoi_open_at",
+          "eoi_close_at",
+          "attendance_cutoff_at",
+          "status"
+        ],
+        "title": "TourCycleRead",
+        "type": "object"
+      },
+      "TourCycleStatus": {
+        "enum": [
+          "DRAFT",
+          "OPEN",
+          "FREEZE_REQUESTED",
+          "FROZEN",
+          "PUBLISHED",
+          "CANCELLED",
+          "ABANDONED"
+        ],
+        "title": "TourCycleStatus",
+        "type": "string"
+      },
+      "TourCycleTransitionRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/TourCycleAction"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "TourCycleTransitionRequest",
+        "type": "object"
+      },
       "TransportMode": {
         "enum": [
           "OWN_CAR",
@@ -12014,6 +12176,192 @@
         "summary": "List Suburbs",
         "tags": [
           "suburbs"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles": {
+      "get": {
+        "operationId": "list_cycles_api_v1_tour_cycles_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourCycleRead"
+                  },
+                  "title": "Response List Cycles Api V1 Tour Cycles Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Cycles",
+        "tags": [
+          "tour"
+        ]
+      },
+      "post": {
+        "operationId": "create_cycle_api_v1_tour_cycles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourCycleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourCycleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Cycle",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}": {
+      "get": {
+        "operationId": "get_cycle_api_v1_tour_cycles__cycle_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourCycleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Cycle",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}/transition": {
+      "post": {
+        "operationId": "transition_cycle_api_v1_tour_cycles__cycle_id__transition_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourCycleTransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourCycleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transition Cycle",
+        "tags": [
+          "tour"
         ]
       }
     },
