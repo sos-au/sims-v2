@@ -14,6 +14,8 @@ Authority/spec: [Spec 05](../../product-specs/05-documents-certificates-id-cards
 Scope label: parity/security
 Approval evidence: User approved Plan 08 on 2026-07-29; protected file access remains a Package 1 entry gate.
 Feature branch: feature/plan08-headshot-contract
+Retirement gate: Plan 08 cannot remove availability report/runtime paths until
+Decision 028 is Accepted and AV-04-08 is `RETIREMENT_ACTIVE`.
 
 ## Purpose
 

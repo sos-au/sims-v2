@@ -3,10 +3,14 @@
 Status: Approved
 Primary scope label: enhancement
 Target phase: Before Master Tour workflow retirement
-Authority: `decisions/024-tour-eoi-and-event-allocation.md`
+Authority: `decisions/024-tour-eoi-and-event-allocation.md`,
+`decisions/028-retire-availability.md`
 
 Approval evidence: User approved Spec 21 and Decision 024 defaults on 2026-08-02;
 implementation proceeds by bounded package with separate evidence gates.
+Retirement gate: Decision 028 and AV-04-13 govern legacy availability cleanup only;
+accepted Tour eligibility/allocation contract remains in force. Cleanup needs
+Decision 028 `Accepted` and AV-04-13 `RETIREMENT_ACTIVE`.
 
 ## Outcome
 
@@ -31,7 +35,7 @@ parallel error files. No Excel as source of truth.
 - Card-ID, external-ID, name, email, mobile, cardless/interstate reconciliation.
 - Bulk-reviewed matching, per-row decisions, reversals.
 - Attendance eligibility criteria by dates, days, sessions, hours, source, confidence.
-- Skills, experience, qualifications, WWCC/other certificates, prior tour seva, availability, event capacity requirements.
+- Skills, experience, qualifications, WWCC/other certificates, prior tour seva and event capacity requirements. Retired availability is not a criterion.
 - Versioned final candidate list, requirements, allocations, Excel artefacts.
 - Prashad quantity/unit allocation and distribution status for selected sevadars.
 
@@ -44,7 +48,7 @@ parallel error files. No Excel as source of truth.
 - First name + mobile not identity key.
 - Ambiguous matches stay reviewable. Bulk matching need explicit selection + explainable evidence.
 - Eligibility runs reproducible from snapshot hashes, criteria version, immutable evaluator version/hash, attendance subject-link state.
-- Allocation conflicts, capacity gaps, certificate/availability failures visible before publication.
+- Allocation conflicts, capacity gaps and certificate failures visible before publication.
 - Excel = import/export artefact, not independent authority.
 - Late source corrections supersede snapshot, need explicit rerun.
 - Prashad distribution references current published tour version/allocation and a
@@ -66,7 +70,7 @@ parallel error files. No Excel as source of truth.
 - Reconciliation queue: raw values, normalised values, candidate reasons, conflicts, random-card warnings, bulk-safe actions.
 - Freeze dialog: EOI/attendance counts, timestamps, hashes, criteria before approval.
 - Eligibility view explain every included/excluded event and threshold result.
-- Allocation view: required vs available headcount, skills/certificates, prior seva, availability, override reasons.
+- Allocation view: required vs available headcount, skills/certificates, prior seva and override reasons.
 - Finalise/publish create new version, keep prior versions.
 - Published-cycle Prashad view records allocation, pending/distributed/cancelled state,
   actor/time and correction history.
@@ -142,10 +146,11 @@ parallel error files. No Excel as source of truth.
 - [ ] Eligibility records EOI, attendance, subject-link snapshot hashes. Later
   identity promotion cannot silently change existing result.
 - [ ] Eligibility records capability snapshot and independent hashes for skills,
-  experience, qualifications, certificate/WWCC status and expiry, availability,
-  prior-seva evidence, each source revision. Later edits force new run.
+  experience, qualifications, certificate/WWCC status and expiry, prior-seva
+  evidence, each source revision. Later edits force new run. Availability is retired
+  and cannot appear in capability snapshot.
 - [ ] Capacity and allocation checks cover skills, experience, qualifications,
-  certificates/WWCC, prior seva, availability, headcount.
+  certificates/WWCC, prior seva and headcount. Availability is not an input.
 - [ ] Allocation override tests prove `allocation.override`, independent approval,
   no self-approval, bounded reasons, scope checks, immutable before/after
   evidence.

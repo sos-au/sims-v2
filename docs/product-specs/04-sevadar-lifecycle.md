@@ -2,21 +2,32 @@
 
 Status: Approved
 Approval evidence: User approved Spec 04 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
+Retirement amendment: Decision 028 (`Review`) retires unintended availability scope;
+current approved contract is unchanged until decision acceptance. No further
+availability development is authorised.
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 
 ## Outcome
 
 Operators can register, verify, update, search and retire sevadars with complete
-skills, languages, certificates, availability, emergency contacts and seva
-history while preserving member identity and centre boundaries.
+skills, languages, certificates, weekday availability, emergency contacts and seva
+history while preserving member identity and centre boundaries until Decision 028 is
+accepted. After Decision 028 acceptance and AV-02-07 `RETIREMENT_ACTIVE`, the
+retirement target removes weekday availability.
 
 ## Scope
 
 - Register from existing member or create new member after duplicate review.
-- Status, initiation, induction, verification and availability.
+- Status, initiation, induction and verification.
 - Skills, languages, certificate metadata and expiry queries.
 - Emergency contacts and person-level attributes.
+- Until Decision 028 acceptance, weekday availability remains in current approved
+  scope; no new availability development is authorised.
+- Retirement target, effective only after Decision 028 acceptance and AV-02-07
+  `RETIREMENT_ACTIVE`: availability is
+  removed from v2 target scope. After acceptance, existing backfill rows are migration
+  evidence only and must not be shown, edited, imported or used operationally.
 - Active seva history, explicit operational-centre placement and centre-aware search.
 - Derived current, scheduled, ending, past and cancelled seva presentation from
   authoritative assignment dates/status; routine allocation hands off to team-wise
@@ -52,10 +63,14 @@ history while preserving member identity and centre boundaries.
 ## UX
 
 - Guided registration with duplicate candidates.
-- Sections for identity, contacts, skills, languages, certificates, availability
-  and emergency contacts.
+- Until Decision 028 acceptance, sections include identity, contacts, skills,
+  languages, certificates, weekday availability and emergency contacts. After
+  Decision 028 acceptance and AV-02-07 `RETIREMENT_ACTIVE`, the retirement target has
+  no availability section.
 - Clear required/expired/missing document indicators.
-- Search by area, skill, certificate, availability and status.
+- Until Decision 028 acceptance, search includes area, skill, certificate,
+  availability and status. After Decision 028 acceptance and AV-02-07
+  `RETIREMENT_ACTIVE`, availability is removed.
 - Read-only roles never receive misleading write controls.
 - Profile shows each assignment's team, post, inclusive dates and derived display
   state. Routine allocation opens `Seva allocation` with sevadar preselected;
@@ -82,6 +97,9 @@ history while preserving member identity and centre boundaries.
   changes. Above bound, separate Ends must complete before retirement.
 - [ ] Profile routine move/replace cannot save independent role, end date or status
   changes outside Spec 06 transition command.
+- [ ] After Decision 028 acceptance and `RETIREMENT_ACTIVE` handoff, availability tab,
+  section, input, API field, filter and operational read are removed; old backfill
+  rows remain only in reconciled migration evidence.
 
 ## Plan
 
@@ -93,3 +111,5 @@ history while preserving member identity and centre boundaries.
 6. Add state, expiry, centre and audit tests.
 7. Replace profile-first routine allocation with team-workflow handoff and retain
    explicit correction/history view.
+8. Apply Decision 028 availability retirement and remove unintended backfill paths;
+   do not add replacement scheduling capability.

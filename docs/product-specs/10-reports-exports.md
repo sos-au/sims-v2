@@ -4,6 +4,9 @@ Status: Approved
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 Approval evidence: User approved Spec 10 to proceed on 2026-07-31.
+Retirement dependency: Decision 028 removes availability report fields only after
+acceptance and AV-04-04 `RETIREMENT_ACTIVE`; current approved report contract remains
+unchanged until both gates.
 
 ## Outcome
 

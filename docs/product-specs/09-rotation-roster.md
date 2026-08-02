@@ -5,6 +5,8 @@ Primary scope label: parity/enhancement
 Target phase: v1 parity plus v2 improvement
 Approval evidence: User approved Spec 09 defaults on 2026-08-02; Tour EOI remains
 a separate cycle type with its own source and eligibility contracts.
+Retirement gate: current approved rotation contract remains until Decision 028 is
+Accepted and AV-03-03 is `RETIREMENT_ACTIVE`; planned leave remains separate waitlist data.
 
 ## Outcome
 

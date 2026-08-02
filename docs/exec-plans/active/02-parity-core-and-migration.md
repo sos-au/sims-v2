@@ -4,7 +4,8 @@ Status: Draft
 Owner: Lead developer
 Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-families.md`,
 `04-sevadar-lifecycle.md`, `06-events-seva-taxonomy-assignments.md`,
-`11-data-import-migration.md`, `decisions/025-team-wise-seva-allocation.md`
+`11-data-import-migration.md`, `decisions/025-team-wise-seva-allocation.md`,
+`decisions/028-retire-availability.md`, `24-retire-availability.md`
 
 ## Sequence
 
@@ -20,6 +21,11 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
 - Existing v2 schemas may be changed before production, but migrations remain
   reviewable and data mapping is explicit.
 - No package introduces hidden feature retirement.
+- Plan 24 owns availability retirement guard, evidence and cleanup. Plan 02 may
+  proceed with non-availability packages under existing authorities. Its availability
+  migration steps remain blocked until Decision 028 is Accepted, Plan 24 provides
+  `AV-01-02` and `AV-02-02` in `READY` state, Plan 02 owner accepts both, and both
+  reach `RETIREMENT_ACTIVE`.
 - Every package tests two-centre scope, inactive records and invalid related IDs.
 - This plan owns Member/Sevadar canonical-field reconciliation, legacy address fanout,
   family period schema/workflow and migration. Plan 07 consumes profile/address

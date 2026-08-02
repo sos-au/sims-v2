@@ -56,6 +56,9 @@ Implementation starts only when all apply:
 
 - governing decisions `Accepted`, with approval evidence or ratification when legacy
   record predates this gate;
+- A retirement-only Review decision may scope-block only its explicitly named
+  retirement amendment;
+  unrelated work under accepted decisions remains available.
 - spec `Approved` via docs-only pull request naming Product, Technical and QA approvers, plus Security/Privacy where relevant;
 - ExecPlan `Approved`, then `Active` only after branch creation + red evidence capture;
 - required template headings present, traceability links resolve;
