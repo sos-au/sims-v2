@@ -19,19 +19,20 @@ from app.cli import CliError, assert_disposable_sqlite, assert_test_database, ma
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.tests.conftest import _run_migrations, pytest_sessionfinish
 
-pytestmark = pytest.mark.integration
 
-
+@pytest.mark.integration
 def test_migrated_session_has_alembic_version(migrated_session):
     version = migrated_session.exec(text("select version_num from alembic_version")).one()
     assert version
 
 
+@pytest.mark.integration
 def test_migrated_sqlite_enables_foreign_keys(migrated_session):
     enabled = migrated_session.exec(text("pragma foreign_keys")).one()
     assert enabled[0] == 1
 
 
+@pytest.mark.integration
 def test_migrated_sqlite_uses_local_runtime_pragmas(migrated_session):
     expected = {
         "busy_timeout": 10000,
@@ -45,6 +46,7 @@ def test_migrated_sqlite_uses_local_runtime_pragmas(migrated_session):
         assert row[0] == value
 
 
+@pytest.mark.runtime
 @pytest.mark.parametrize(
     ("db_name", "message"),
     [
@@ -52,6 +54,7 @@ def test_migrated_sqlite_uses_local_runtime_pragmas(migrated_session):
         ("legacy_db.sqlite3", "unsafe database name"),
         ("sims.db", "unsafe database name"),
         ("sims-dev.db", "development database"),
+        ("production.db", "not approved"),
     ],
 )
 def test_test_database_guard_rejects_unsafe_database_names(db_name: str, message: str):
@@ -59,6 +62,7 @@ def test_test_database_guard_rejects_unsafe_database_names(db_name: str, message
         assert_test_database(f"sqlite:///./{db_name}")
 
 
+@pytest.mark.runtime
 def test_verify_test_database_rejects_development_database(monkeypatch, capsys):
     monkeypatch.setenv("DB_URL", "sqlite:///./sims-dev.db")
 
@@ -66,6 +70,7 @@ def test_verify_test_database_rejects_development_database(monkeypatch, capsys):
     assert "refusing development database" in capsys.readouterr().out
 
 
+@pytest.mark.runtime
 @pytest.mark.parametrize(
     "db_url",
     ["sqlite://", "sqlite:///:memory:", "mysql+pymysql://user:pass@localhost/sims"],
@@ -75,6 +80,7 @@ def test_disposable_guard_requires_file_backed_sqlite(db_url: str):
         assert_disposable_sqlite(db_url)
 
 
+@pytest.mark.runtime
 def test_disposable_guard_rejects_directory_path(tmp_path: Path):
     database_dir = tmp_path / "database"
     database_dir.mkdir()
@@ -83,16 +89,27 @@ def test_disposable_guard_rejects_directory_path(tmp_path: Path):
         assert_disposable_sqlite(f"sqlite:///{database_dir}")
 
 
-def test_missing_migration_revision_fails_closed(tmp_path: Path, monkeypatch):
+@pytest.mark.runtime
+@pytest.mark.parametrize("previous_db_url", [None, "sqlite:///./previous.db"])
+def test_missing_migration_revision_fails_closed(
+    tmp_path: Path, monkeypatch, previous_db_url: str | None
+):
     db_url = f"sqlite:///{tmp_path / 'missing-revision.db'}"
-    monkeypatch.setenv("DB_URL", "sqlite:///./previous.db")
+    if previous_db_url is None:
+        monkeypatch.delenv("DB_URL", raising=False)
+    else:
+        monkeypatch.setenv("DB_URL", previous_db_url)
 
     with pytest.raises(CommandError, match="Can't locate revision"):
         _run_migrations(db_url, "missing-revision")
 
-    assert os.environ["DB_URL"] == "sqlite:///./previous.db"
+    if previous_db_url is None:
+        assert "DB_URL" not in os.environ
+    else:
+        assert os.environ["DB_URL"] == previous_db_url
 
 
+@pytest.mark.runtime
 def test_database_configuration_reads_environment_before_import(tmp_path: Path):
     database_path = tmp_path / "pre-import.db"
     environment = os.environ.copy()
@@ -113,6 +130,7 @@ def test_database_configuration_reads_environment_before_import(tmp_path: Path):
     assert result.stdout.strip() == str(database_path)
 
 
+@pytest.mark.integration
 def test_migrated_fixture_removes_database_sidecars(tmp_path: Path):
     backend_root = Path(__file__).resolve().parents[2]
     probe = tmp_path / "test_migrated_fixture_cleanup.py"
@@ -128,6 +146,7 @@ def test_probe(migrated_engine):
     database_path = Path(migrated_engine.url.database)
     for suffix in ("", "-wal", "-shm", "-journal"):
         Path(f"{database_path}{suffix}").touch()
+    assert False
 """
     )
     base_temp = tmp_path / "pytest-tmp"
@@ -155,10 +174,11 @@ def test_probe(migrated_engine):
         timeout=30,
     )
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stdout + result.stderr
     assert not list(base_temp.rglob("sims-integration.db*"))
 
 
+@pytest.mark.runtime
 def test_pytest_runs_xfail_tests_instead_of_accepting_them(tmp_path: Path):
     backend_root = Path(__file__).resolve().parents[2]
     probe = tmp_path / "test_forced_xfail.py"
@@ -199,6 +219,7 @@ def test_forced_failure():
     assert result.returncode == 1, result.stdout + result.stderr
 
 
+@pytest.mark.runtime
 def test_skip_hook_fails_session_when_skips_are_forbidden(monkeypatch):
     class Reporter:
         stats = {"skipped": [object()]}
@@ -214,6 +235,7 @@ def test_skip_hook_fails_session_when_skips_are_forbidden(monkeypatch):
     assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
 
 
+@pytest.mark.runtime
 def test_skip_hook_preserves_success_without_skips(monkeypatch):
     class Reporter:
         stats = {}
@@ -229,6 +251,7 @@ def test_skip_hook_preserves_success_without_skips(monkeypatch):
     assert session.exitstatus == pytest.ExitCode.OK
 
 
+@pytest.mark.runtime
 def test_pytest_skip_is_nonzero_when_skips_are_forbidden(tmp_path: Path):
     backend_root = Path(__file__).resolve().parents[2]
     probe = tmp_path / "test_unexpected_skip.py"
@@ -271,6 +294,7 @@ def test_unexpected_skip():
     assert result.returncode == 1, result.stdout + result.stderr
 
 
+@pytest.mark.integration
 def test_identifier_migration_preserves_populated_centre_references(tmp_path: Path):
     db_url = f"sqlite:///{tmp_path / 'identifier-migration.db'}"
     _run_migrations(db_url, "0033_username_login_identity")
@@ -328,6 +352,7 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
     engine.dispose()
 
 
+@pytest.mark.integration
 def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
     db_url = f"sqlite:///{tmp_path / 'partial-site-scope.db'}"
     _run_migrations(db_url, "0035_attendance_day_index")
