@@ -15,7 +15,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
-from app.cli import CliError, assert_disposable_sqlite
+from app.cli import CliError, assert_disposable_sqlite, assert_test_database, main
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.tests.conftest import _run_migrations, pytest_sessionfinish
 
@@ -45,10 +45,25 @@ def test_migrated_sqlite_uses_local_runtime_pragmas(migrated_session):
         assert row[0] == value
 
 
-@pytest.mark.parametrize("db_name", ["db.sqlite3", "legacy_db.sqlite3", "sims.db"])
-def test_disposable_guard_rejects_unsafe_database_names(db_name: str):
-    with pytest.raises(CliError, match="unsafe database name"):
-        assert_disposable_sqlite(f"sqlite:///./{db_name}")
+@pytest.mark.parametrize(
+    ("db_name", "message"),
+    [
+        ("db.sqlite3", "unsafe database name"),
+        ("legacy_db.sqlite3", "unsafe database name"),
+        ("sims.db", "unsafe database name"),
+        ("sims-dev.db", "development database"),
+    ],
+)
+def test_test_database_guard_rejects_unsafe_database_names(db_name: str, message: str):
+    with pytest.raises(CliError, match=message):
+        assert_test_database(f"sqlite:///./{db_name}")
+
+
+def test_verify_test_database_rejects_development_database(monkeypatch, capsys):
+    monkeypatch.setenv("DB_URL", "sqlite:///./sims-dev.db")
+
+    assert main(["verify-test-database"]) == 1
+    assert "refusing development database" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -68,11 +83,14 @@ def test_disposable_guard_rejects_directory_path(tmp_path: Path):
         assert_disposable_sqlite(f"sqlite:///{database_dir}")
 
 
-def test_missing_migration_revision_fails_closed(tmp_path: Path):
+def test_missing_migration_revision_fails_closed(tmp_path: Path, monkeypatch):
     db_url = f"sqlite:///{tmp_path / 'missing-revision.db'}"
+    monkeypatch.setenv("DB_URL", "sqlite:///./previous.db")
 
     with pytest.raises(CommandError, match="Can't locate revision"):
         _run_migrations(db_url, "missing-revision")
+
+    assert os.environ["DB_URL"] == "sqlite:///./previous.db"
 
 
 def test_database_configuration_reads_environment_before_import(tmp_path: Path):
@@ -88,14 +106,97 @@ def test_database_configuration_reads_environment_before_import(tmp_path: Path):
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
 
     assert result.returncode == 0, result.stderr
-    assert str(database_path) in result.stdout
+    assert result.stdout.strip() == str(database_path)
 
 
-def test_pytest_runs_xfail_tests_instead_of_accepting_them(pytestconfig):
-    assert pytestconfig.getoption("runxfail") is True
+def test_migrated_fixture_removes_database_sidecars(tmp_path: Path):
+    backend_root = Path(__file__).resolve().parents[2]
+    probe = tmp_path / "test_migrated_fixture_cleanup.py"
+    probe.write_text(
+        """
+import pytest
+from pathlib import Path
+
+pytestmark = pytest.mark.integration
+
+
+def test_probe(migrated_engine):
+    database_path = Path(migrated_engine.url.database)
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        Path(f"{database_path}{suffix}").touch()
+"""
+    )
+    base_temp = tmp_path / "pytest-tmp"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-c",
+            str(backend_root / "pyproject.toml"),
+            "-p",
+            "app.tests.conftest",
+            "--rootdir",
+            str(backend_root),
+            "--basetemp",
+            str(base_temp),
+            str(probe),
+        ],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert not list(base_temp.rglob("sims-integration.db*"))
+
+
+def test_pytest_runs_xfail_tests_instead_of_accepting_them(tmp_path: Path):
+    backend_root = Path(__file__).resolve().parents[2]
+    probe = tmp_path / "test_forced_xfail.py"
+    probe.write_text(
+        """
+import pytest
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.mark.xfail
+def test_forced_failure():
+    assert False
+"""
+    )
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-c",
+            str(backend_root / "pyproject.toml"),
+            "-p",
+            "app.tests.conftest",
+            "--rootdir",
+            str(backend_root),
+            str(probe),
+        ],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
 
 
 def test_skip_hook_fails_session_when_skips_are_forbidden(monkeypatch):
@@ -111,6 +212,63 @@ def test_skip_hook_fails_session_when_skips_are_forbidden(monkeypatch):
     pytest_sessionfinish(session, pytest.ExitCode.OK)
 
     assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
+
+
+def test_skip_hook_preserves_success_without_skips(monkeypatch):
+    class Reporter:
+        stats = {}
+
+    session = SimpleNamespace(
+        config=SimpleNamespace(pluginmanager=SimpleNamespace(getplugin=lambda _: Reporter()))
+    )
+    session.exitstatus = pytest.ExitCode.OK
+    monkeypatch.setenv("PYTEST_FAIL_ON_SKIP", "1")
+
+    pytest_sessionfinish(session, pytest.ExitCode.OK)
+
+    assert session.exitstatus == pytest.ExitCode.OK
+
+
+def test_pytest_skip_is_nonzero_when_skips_are_forbidden(tmp_path: Path):
+    backend_root = Path(__file__).resolve().parents[2]
+    probe = tmp_path / "test_unexpected_skip.py"
+    probe.write_text(
+        """
+import pytest
+
+pytestmark = pytest.mark.unit
+
+
+def test_unexpected_skip():
+    pytest.skip("probe")
+"""
+    )
+    environment = os.environ.copy()
+    environment["PYTEST_FAIL_ON_SKIP"] = "1"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-c",
+            str(backend_root / "pyproject.toml"),
+            "-p",
+            "app.tests.conftest",
+            "--rootdir",
+            str(backend_root),
+            str(probe),
+        ],
+        cwd=Path(__file__).resolve().parents[2],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
 
 
 def test_identifier_migration_preserves_populated_centre_references(tmp_path: Path):
