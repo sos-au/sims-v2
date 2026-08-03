@@ -11,9 +11,9 @@
     "event": 4,
     "event_type": 1,
     "family": 2,
-    "family_member": 4,
-    "member": 9,
-    "member_address": 9,
+    "family_sangat": 4,
+    "sangat": 9,
+    "sangat_address": 9,
     "rotation_cycle": 1,
     "rotation_proposal": 3,
     "seva": 4,
@@ -24,7 +24,7 @@
     "waitlist_entry": 3,
     "waitlist_type": 1
   },
-  "members": [
+  "sangats": [
     {
       "key": "mel-bedi-mira",
       "centre_code": "MEL",
@@ -201,9 +201,9 @@
       "state": "VIC",
       "postcode": "3072",
       "comments": "Synthetic Melbourne family and phone-tree sample.",
-      "members": [
-        {"member_key": "mel-bedi-mira", "relationship": "SELF"},
-        {"member_key": "mel-bedi-nikhil", "relationship": "CHILD"}
+      "sangats": [
+        {"sangat_key": "mel-bedi-mira", "relationship": "SELF"},
+        {"sangat_key": "mel-bedi-nikhil", "relationship": "CHILD"}
       ]
     },
     {
@@ -213,9 +213,9 @@
       "state": "TAS",
       "postcode": "7000",
       "comments": "Synthetic satellite family and phone-tree sample under Melbourne.",
-      "members": [
-        {"member_key": "hba-shah-leela", "relationship": "SELF"},
-        {"member_key": "hba-shah-dev", "relationship": "CHILD"}
+      "sangats": [
+        {"sangat_key": "hba-shah-leela", "relationship": "SELF"},
+        {"sangat_key": "hba-shah-dev", "relationship": "CHILD"}
       ]
     }
   ],
@@ -288,7 +288,7 @@
   "sevadars": [
     {
       "key": "mel-bedi-mira",
-      "member_key": "mel-bedi-mira",
+      "sangat_key": "mel-bedi-mira",
       "legacy_sevadar_id": 9001,
       "status": "ACTIVE",
       "year_initiated": 2008,
@@ -304,7 +304,7 @@
     },
     {
       "key": "syd-mehta-arun",
-      "member_key": "syd-mehta-arun",
+      "sangat_key": "syd-mehta-arun",
       "legacy_sevadar_id": 9002,
       "status": "ACTIVE",
       "year_initiated": 2002,
@@ -320,7 +320,7 @@
     },
     {
       "key": "hba-shah-leela",
-      "member_key": "hba-shah-leela",
+      "sangat_key": "hba-shah-leela",
       "legacy_sevadar_id": 9003,
       "status": "ACTIVE",
       "year_initiated": 1998,
@@ -336,7 +336,7 @@
     },
     {
       "key": "mel-iyer-asha",
-      "member_key": "mel-iyer-asha",
+      "sangat_key": "mel-iyer-asha",
       "legacy_sevadar_id": 9004,
       "status": "ACTIVE",
       "year_initiated": 2014,
@@ -395,7 +395,7 @@
   "waitlist_entries": [
     {
       "key": "mel-nikhil-general",
-      "member_key": "mel-bedi-nikhil",
+      "sangat_key": "mel-bedi-nikhil",
       "waitlist_type_key": "general-seva",
       "centre_code": "MEL",
       "position": 1,
@@ -412,7 +412,7 @@
     },
     {
       "key": "lst-kiran-general",
-      "member_key": "lst-rao-kiran",
+      "sangat_key": "lst-rao-kiran",
       "waitlist_type_key": "general-seva",
       "centre_code": "LST",
       "position": 2,
@@ -429,7 +429,7 @@
     },
     {
       "key": "syd-priya-general",
-      "member_key": "syd-nair-priya",
+      "sangat_key": "syd-nair-priya",
       "waitlist_type_key": "general-seva",
       "centre_code": "SYD",
       "position": 1,
@@ -482,7 +482,7 @@
     {
       "key": "mel-mira-keep",
       "rotation_cycle_key": "mel-community-2026",
-      "member_key": "mel-bedi-mira",
+      "sangat_key": "mel-bedi-mira",
       "current_seva_area_key": "kitchen",
       "current_seva_start_date": "2026-02-01",
       "proposed_seva_area_key": "kitchen",
@@ -495,7 +495,7 @@
     {
       "key": "mel-asha-rotate",
       "rotation_cycle_key": "mel-community-2026",
-      "member_key": "mel-iyer-asha",
+      "sangat_key": "mel-iyer-asha",
       "current_seva_area_key": "parking",
       "current_seva_start_date": "2025-04-01",
       "proposed_seva_area_key": "audio",
@@ -508,7 +508,7 @@
     {
       "key": "mel-nikhil-new",
       "rotation_cycle_key": "mel-community-2026",
-      "member_key": "mel-bedi-nikhil",
+      "sangat_key": "mel-bedi-nikhil",
       "proposed_seva_area_key": "parking",
       "proposed_role": "SEVADAR",
       "action": "NEW",

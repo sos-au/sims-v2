@@ -56,7 +56,7 @@ Update each checkpoint. Unchecked till evidence exist.
   `app/tests/test_seva_demand.py` absent; `app/models/seva_demand.py` absent.
   Expected red before Package 1 (collection/file-not-found). Agent host had no
   `uv` on PATH; re-run locally to attach exact pytest stderr if desired.
-- 2026-08-03 Package 1 implemented: `seva_demand` model + Alembic `0045_seva_demand`,
+- 2026-08-03 Package 1 implemented: `seva_demand` model + Alembic `0046_seva_demand`,
   permissions `seva_demand.read/write` and `reports.allocation.read/export` seeded,
   service/routes under `/api/v1/seva-demand`, interim `audit_service.record_audit`
   (Plan 10 journal not required for Package 1). Green:
@@ -85,7 +85,7 @@ Update each checkpoint. Unchecked till evidence exist.
   `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
   → 6 passed. OpenAPI contracts regenerated.
 - 2026-08-03 Decision 030 Accepted: creating a depth-1 area auto-creates a
-  same-named depth-2 assignable leaf; Alembic `0046_default_seva_area_leaves`
+  same-named depth-2 assignable leaf; Alembic `0047_default_seva_area_leaves`
   backfills terminal areas and remaps FKs; demo fixtures remapped to leaves.
 - 2026-08-03 UI split (v1 parity): demand planning at `/allocation` with inline
   edit (PATCH) + soft-delete; allocation-gap report at `/reports/allocation`

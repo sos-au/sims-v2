@@ -79,7 +79,7 @@ export default function RotationIndexPage() {
           </h2>
           <p className="subtitle" style={{ margin: "0 auto 18px" }}>
             {centre?.name ?? "This centre"} has no rotation cycles. Start one to
-            roster sevadars and bring waitlist members into seva.
+            roster sevadars and bring waitlist sangat people into seva.
           </p>
           <Link className="btn btn-primary" href="/rotation/new">
             <Icon name="plus" /> New rotation

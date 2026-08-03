@@ -70,7 +70,7 @@ export function Sidebar({
           href: "/sangat",
           label: "Sangat",
           icon: "sangat",
-          perm: "member.read",
+          perm: "sangat.read",
         },
         {
           href: "/sangat-attendance",

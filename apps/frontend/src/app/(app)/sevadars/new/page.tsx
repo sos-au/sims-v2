@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Add sevadar — FULL PAGE form. Creates a new member + sevadar in one step,
+ * Add sevadar — FULL PAGE form. Creates a new sangat person + sevadar in one step,
  * scoped to the current centre, then opens the new profile.
  *
  * At full parity with the Edit form — every editable part of the profile is
@@ -26,8 +26,8 @@ import {
   useCertTypeCatalog,
   type SevadarRegister,
 } from "@/lib/people-api";
-import { useMember } from "@/lib/sangat-api";
-import type { MemberDetail } from "@/lib/api-types";
+import { useSangat } from "@/lib/sangat-api";
+import type { SangatDetail } from "@/lib/api-types";
 import type { Gender, Title } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
 
@@ -179,12 +179,12 @@ function Toggle({
 
 export default function AddSevadarPage() {
   const searchParams = useSearchParams();
-  const memberId = searchParams.get("member_id");
-  const { data: prefill, isLoading: prefillLoading } = useMember(
-    memberId ?? undefined,
+  const sangatId = searchParams.get("sangat_id");
+  const { data: prefill, isLoading: prefillLoading } = useSangat(
+    sangatId ?? undefined,
   );
 
-  if (memberId && (prefillLoading || !prefill)) {
+  if (sangatId && (prefillLoading || !prefill)) {
     return (
       <div className="page fade-in">
         <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
@@ -196,14 +196,14 @@ export default function AddSevadarPage() {
 
   return (
     <AddSevadarForm
-      key={memberId ?? "new"}
-      memberId={memberId}
+      key={sangatId ?? "new"}
+      sangatId={sangatId}
       prefill={prefill ?? null}
     />
   );
 }
 
-function initialRegisterForm(prefill: MemberDetail | null): SevadarRegister {
+function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
   return {
     centre_id: "",
     first_name: prefill?.first_name ?? "",
@@ -227,11 +227,11 @@ function initialRegisterForm(prefill: MemberDetail | null): SevadarRegister {
 }
 
 function AddSevadarForm({
-  memberId,
+  sangatId,
   prefill,
 }: {
-  memberId: string | null;
-  prefill: MemberDetail | null;
+  sangatId: string | null;
+  prefill: SangatDetail | null;
 }) {
   const router = useRouter();
   const { centre, centreId } = useCentre();
@@ -239,8 +239,8 @@ function AddSevadarForm({
   const { data: languageCatalog = [] } = useLanguageCatalog();
   const { data: certCatalog = [] } = useCertTypeCatalog(centreId);
 
-  // "Create sevadar" launched from a member profile pre-fills from that member
-  // and links the new sevadar to them (no duplicate member).
+  // "Create sevadar" launched from a sangat profile pre-fills from that person
+  // and links new sevadar to them (no duplicate sangat row).
   const prefillName = prefill
     ? [prefill.first_name, prefill.last_name].filter(Boolean).join(" ")
     : "";
@@ -302,7 +302,7 @@ function AddSevadarForm({
     const payload: SevadarRegister = {
       ...form,
       title: form.title || null,
-      member_id: memberId ?? undefined,
+      sangat_id: sangatId ?? undefined,
       centre_id: centreId,
       availability: days,
       language_ids: langIds,
@@ -336,10 +336,10 @@ function AddSevadarForm({
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link
           className="btn btn-ghost btn-sm"
-          href={memberId ? `/sangat/${memberId}` : "/sevadars"}
+          href={sangatId ? `/sangat/${sangatId}` : "/sevadars"}
         >
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} />{" "}
-          {memberId ? "Back to member" : "All sevadars"}
+          {sangatId ? "Back to sangat" : "All sevadars"}
         </Link>
       </div>
 
@@ -347,14 +347,14 @@ function AddSevadarForm({
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} Centre</div>
           <h1 className="title">
-            {memberId && prefillName
+            {sangatId && prefillName
               ? `Register ${prefillName} as a sevadar`
               : "Add sevadar"}
           </h1>
           <p className="subtitle">
-            {memberId
-              ? "This existing member’s details are pre-filled — complete the sevadar details below."
-              : "Creates a new sangat member and registers them as a sevadar."}
+            {sangatId
+              ? "This existing sangat person's details are pre-filled — complete sevadar details below."
+              : "Creates a new sangat person and registers them as a sevadar."}
           </p>
         </div>
       </div>

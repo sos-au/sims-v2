@@ -14,11 +14,11 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
-from app.models.family import Family, FamilyMember
+from app.models.family import Family, FamilySangat
 from app.models.file import File
-from app.models.member import Member, MemberStatus
 from app.models.role_enum import Role
 from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
+from app.models.sangat import Sangat, SangatStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -30,7 +30,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 # Representative protected GET per router group → all require *some* permission.
 GROUP_ENDPOINTS = [
     f"{API}/centres",
-    f"{API}/members",
+    f"{API}/sangat",
     f"{API}/families",
     f"{API}/sevadars",
     f"{API}/seva-areas",
@@ -62,12 +62,12 @@ def _make_centre(session: Session, code: str, name: str) -> Centre:
     return centre
 
 
-def _make_member(session: Session, centre_id: str, first_name: str = "Test") -> Member:
-    member = Member(centre_id=centre_id, first_name=first_name)
-    session.add(member)
+def _make_sangat(session: Session, centre_id: str, first_name: str = "Test") -> Sangat:
+    sangat = Sangat(centre_id=centre_id, first_name=first_name)
+    session.add(sangat)
     session.commit()
-    session.refresh(member)
-    return member
+    session.refresh(sangat)
+    return sangat
 
 
 def _make_rotation_cycle(session: Session, centre_id: str, suffix: str) -> RotationCycle:
@@ -190,12 +190,12 @@ def test_user_picker_allows_coordinator(authz_client, session):
 
 def test_file_access_requires_authentication(client, session):
     centre = _make_centre(session, "FC", "File Centre")
-    member = _make_member(session, centre.id)
+    sangat = _make_sangat(session, centre.id)
     file_row = File(
-        entity_type="member",
-        entity_id=member.id,
+        entity_type="sangat",
+        entity_id=sangat.id,
         document_type="profile_photo",
-        storage_key="member/photo.jpg",
+        storage_key="sangat/photo.jpg",
         content_type="image/jpeg",
     )
     session.add(file_row)
@@ -207,18 +207,18 @@ def test_file_access_requires_authentication(client, session):
 def test_centre_admin_cannot_read_file_from_other_centre(authz_client, session):
     centre_x = _make_centre(session, "FX", "File Centre X")
     centre_y = _make_centre(session, "FY", "File Centre Y")
-    member_y = _make_member(session, centre_y.id)
+    sangat_y = _make_sangat(session, centre_y.id)
     file_row = File(
-        entity_type="member",
-        entity_id=member_y.id,
+        entity_type="sangat",
+        entity_id=sangat_y.id,
         document_type="profile_photo",
-        storage_key="member/photo.jpg",
+        storage_key="sangat/photo.jpg",
         content_type="image/jpeg",
     )
     session.add(file_row)
     session.commit()
-    member_y.photo_file_id = file_row.id
-    session.add(member_y)
+    sangat_y.photo_file_id = file_row.id
+    session.add(sangat_y)
     user = _make_user(session, "file-admin@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
     session.commit()
@@ -229,18 +229,18 @@ def test_centre_admin_cannot_read_file_from_other_centre(authz_client, session):
 
 def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monkeypatch):
     centre = _make_centre(session, "FO", "File Centre Own")
-    member = _make_member(session, centre.id)
+    sangat = _make_sangat(session, centre.id)
     file_row = File(
-        entity_type="member",
-        entity_id=member.id,
+        entity_type="sangat",
+        entity_id=sangat.id,
         document_type="profile_photo",
-        storage_key="member/photo.jpg",
+        storage_key="sangat/photo.jpg",
         content_type="image/jpeg",
     )
     session.add(file_row)
     session.commit()
-    member.photo_file_id = file_row.id
-    session.add(member)
+    sangat.photo_file_id = file_row.id
+    session.add(sangat)
     user = _make_user(session, "file-owner@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
     session.commit()
@@ -259,22 +259,22 @@ def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monke
 
 def test_centre_admin_can_read_current_photo_derivative(authz_client, session, monkeypatch):
     centre = _make_centre(session, "FD", "File Derivative Centre")
-    member = _make_member(session, centre.id)
+    sangat = _make_sangat(session, centre.id)
     master = File(
-        entity_type="member",
-        entity_id=member.id,
+        entity_type="sangat",
+        entity_id=sangat.id,
         document_type="profile_photo",
-        storage_key="member/master.jpg",
+        storage_key="sangat/master.jpg",
         content_type="image/jpeg",
         variant="master",
     )
     session.add(master)
     session.commit()
     derivative = File(
-        entity_type="member",
-        entity_id=member.id,
+        entity_type="sangat",
+        entity_id=sangat.id,
         document_type="profile_photo_thumbnail",
-        storage_key="member/thumbnail.jpg",
+        storage_key="sangat/thumbnail.jpg",
         content_type="image/jpeg",
         variant="thumbnail",
         source_file_id=master.id,
@@ -282,8 +282,8 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
         image_height=200,
     )
     session.add(derivative)
-    member.photo_file_id = master.id
-    session.add(member)
+    sangat.photo_file_id = master.id
+    session.add(sangat)
     user = _make_user(session, "file-derivative@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
     session.commit()
@@ -299,16 +299,16 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
     assert response.content == b"thumbnail"
 
     replacement = File(
-        entity_type="member",
-        entity_id=member.id,
+        entity_type="sangat",
+        entity_id=sangat.id,
         document_type="profile_photo",
-        storage_key="member/replacement.jpg",
+        storage_key="sangat/replacement.jpg",
         content_type="image/jpeg",
         variant="master",
     )
     session.add(replacement)
-    member.photo_file_id = replacement.id
-    session.add(member)
+    sangat.photo_file_id = replacement.id
+    session.add(sangat)
     session.commit()
     assert authz_client.get(f"{API}/files/{derivative.id}").status_code == 404
 
@@ -319,12 +319,12 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
 def test_centre_admin_cannot_assign_family_across_centres(authz_client, session):
     centre_x = _make_centre(session, "AX", "Assignment Centre X")
     centre_y = _make_centre(session, "AY", "Assignment Centre Y")
-    member_y = _make_member(session, centre_y.id)
+    sangat_y = _make_sangat(session, centre_y.id)
     user = _make_user(session, "family-admin@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
     authz_client.set_user(user)
 
-    response = authz_client.post(f"{API}/members/{member_y.id}/family", json={})
+    response = authz_client.post(f"{API}/sangat/{sangat_y.id}/family", json={})
 
     assert response.status_code == 403
 
@@ -332,7 +332,7 @@ def test_centre_admin_cannot_assign_family_across_centres(authz_client, session)
 def test_centre_admin_cannot_assign_foreign_family(authz_client, session):
     centre_x = _make_centre(session, "BX", "Branch Family Centre X")
     centre_y = _make_centre(session, "BY", "Branch Family Centre Y")
-    member_x = _make_member(session, centre_x.id)
+    sangat_x = _make_sangat(session, centre_x.id)
     family_y = Family(centre_id=centre_y.id)
     session.add(family_y)
     session.commit()
@@ -341,7 +341,7 @@ def test_centre_admin_cannot_assign_foreign_family(authz_client, session):
     authz_client.set_user(user)
 
     response = authz_client.post(
-        f"{API}/members/{member_x.id}/family", json={"family_id": family_y.id}
+        f"{API}/sangat/{sangat_x.id}/family", json={"family_id": family_y.id}
     )
 
     assert response.status_code == 403
@@ -350,7 +350,7 @@ def test_centre_admin_cannot_assign_foreign_family(authz_client, session):
 def test_national_admin_cannot_link_family_across_centres(authz_client, session):
     centre_x = _make_centre(session, "NX", "National Family Centre X")
     centre_y = _make_centre(session, "NY", "National Family Centre Y")
-    member_x = _make_member(session, centre_x.id)
+    sangat_x = _make_sangat(session, centre_x.id)
     family_y = Family(centre_id=centre_y.id)
     session.add(family_y)
     session.commit()
@@ -359,20 +359,20 @@ def test_national_admin_cannot_link_family_across_centres(authz_client, session)
     authz_client.set_user(user)
 
     response = authz_client.post(
-        f"{API}/members/{member_x.id}/family", json={"family_id": family_y.id}
+        f"{API}/sangat/{sangat_x.id}/family", json={"family_id": family_y.id}
     )
 
     assert response.status_code == 409
     assert (
-        session.exec(select(FamilyMember).where(FamilyMember.member_id == member_x.id)).first()
+        session.exec(select(FamilySangat).where(FamilySangat.sangat_id == sangat_x.id)).first()
         is None
     )
 
 
-def test_rotation_proposal_rejects_member_from_other_centre(authz_client, session):
+def test_rotation_proposal_rejects_sangat_from_other_centre(authz_client, session):
     centre_x = _make_centre(session, "RX", "Rotation Centre X")
     centre_y = _make_centre(session, "RY", "Rotation Centre Y")
-    member_y = _make_member(session, centre_y.id)
+    sangat_y = _make_sangat(session, centre_y.id)
     cycle = _make_rotation_cycle(session, centre_x.id, "AUTH")
     user = _make_user(session, "rotation-admin@sims.org.au")
     _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)
@@ -380,7 +380,7 @@ def test_rotation_proposal_rejects_member_from_other_centre(authz_client, sessio
 
     response = authz_client.post(
         f"{API}/rotation/cycles/{cycle.id}/proposals",
-        json={"member_id": member_y.id},
+        json={"sangat_id": sangat_y.id},
     )
 
     assert response.status_code == 409
@@ -389,11 +389,11 @@ def test_rotation_proposal_rejects_member_from_other_centre(authz_client, sessio
 def test_rotation_proposal_board_returns_typed_response(authz_client, session):
     centre = _make_centre(session, "BOARD", "Board Centre")
     cycle = _make_rotation_cycle(session, centre.id, "BOARD")
-    member = _make_member(session, centre.id, "Board Member")
+    sangat = _make_sangat(session, centre.id, "Board Sangat")
     session.add(
         RotationProposal(
             rotation_cycle_id=cycle.id,
-            member_id=member.id,
+            sangat_id=sangat.id,
             action=ProposalAction.KEEP,
         )
     )
@@ -413,9 +413,9 @@ def test_rotation_proposal_board_returns_typed_response(authz_client, session):
     assert payload[0]["feedback"] is None
 
 
-def test_rotation_proposal_accepts_active_member_in_same_centre(authz_client, session):
+def test_rotation_proposal_accepts_active_sangat_in_same_centre(authz_client, session):
     centre = _make_centre(session, "RC", "Rotation Centre")
-    member = _make_member(session, centre.id)
+    sangat = _make_sangat(session, centre.id)
     cycle = _make_rotation_cycle(session, centre.id, "VALID")
     user = _make_user(session, "valid-rotation-admin@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
@@ -423,17 +423,17 @@ def test_rotation_proposal_accepts_active_member_in_same_centre(authz_client, se
 
     response = authz_client.post(
         f"{API}/rotation/cycles/{cycle.id}/proposals",
-        json={"member_id": member.id},
+        json={"sangat_id": sangat.id},
     )
 
     assert response.status_code == 201
-    assert response.json()["member_id"] == member.id
+    assert response.json()["sangat_id"] == sangat.id
 
 
-def test_centre_admin_cannot_add_other_centre_rotation_member(authz_client, session):
+def test_centre_admin_cannot_add_other_centre_rotation_sangat(authz_client, session):
     centre_x = _make_centre(session, "SX", "Scoped Rotation Centre X")
     centre_y = _make_centre(session, "SY", "Scoped Rotation Centre Y")
-    member_y = _make_member(session, centre_y.id)
+    sangat_y = _make_sangat(session, centre_y.id)
     cycle = _make_rotation_cycle(session, centre_x.id, "SCOPED")
     user = _make_user(session, "scoped-rotation-admin@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
@@ -441,17 +441,17 @@ def test_centre_admin_cannot_add_other_centre_rotation_member(authz_client, sess
 
     response = authz_client.post(
         f"{API}/rotation/cycles/{cycle.id}/proposals",
-        json={"member_id": member_y.id},
+        json={"sangat_id": sangat_y.id},
     )
 
     assert response.status_code == 403
 
 
-def test_rotation_proposal_rejects_inactive_member(authz_client, session):
+def test_rotation_proposal_rejects_inactive_sangat(authz_client, session):
     centre = _make_centre(session, "IA", "Inactive Rotation Centre")
-    member = _make_member(session, centre.id)
-    member.status = MemberStatus.INACTIVE
-    session.add(member)
+    sangat = _make_sangat(session, centre.id)
+    sangat.status = SangatStatus.INACTIVE
+    session.add(sangat)
     cycle = _make_rotation_cycle(session, centre.id, "INACTIVE")
     session.commit()
     user = _make_user(session, "inactive-rotation-admin@sims.org.au")
@@ -460,7 +460,7 @@ def test_rotation_proposal_rejects_inactive_member(authz_client, session):
 
     response = authz_client.post(
         f"{API}/rotation/cycles/{cycle.id}/proposals",
-        json={"member_id": member.id},
+        json={"sangat_id": sangat.id},
     )
 
     assert response.status_code == 404

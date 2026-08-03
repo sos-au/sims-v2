@@ -16,7 +16,6 @@ from sqlmodel import Session, select
 
 import app.models  # noqa: F401 — ensures all table classes are registered with SQLAlchemy
 from app.core.time import centre_today
-from app.models.member import Member, MemberStatus
 from app.models.rotation import (
     ProposalAction,
     ProposalStatus,
@@ -24,6 +23,7 @@ from app.models.rotation import (
     RotationLeadFeedback,
     RotationProposal,
 )
+from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
 from app.models.sevadar import Sevadar, SevdarStatus
@@ -84,10 +84,10 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
 
     Returns the number of newly created proposals.
     """
-    # Collect member_ids already in this cycle
-    existing_member_ids = set(
+    # Collect sangat_ids already in this cycle
+    existing_sangat_ids = set(
         db.exec(
-            select(RotationProposal.member_id).where(RotationProposal.rotation_cycle_id == cycle.id)
+            select(RotationProposal.sangat_id).where(RotationProposal.rotation_cycle_id == cycle.id)
         ).all()
     )
 
@@ -122,7 +122,7 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
         return 0
 
     # Find active sevas in this centre for those leaf areas
-    # We need sevadar -> member -> centre join
+    # We need sevadar -> sangat -> centre join
     # centre comes from the event's centre
     from app.models.seva_area import Event  # noqa: F401
 
@@ -131,18 +131,18 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
             Seva.sevadar_id,
             Seva.seva_area_id,
             Seva.start_date,
-            Member.id.label("member_id"),
+            Sangat.id.label("sangat_id"),
         )
         .join(Sevadar, Sevadar.id == Seva.sevadar_id)
-        .join(Member, Member.id == Sevadar.member_id)
+        .join(Sangat, Sangat.id == Sevadar.sangat_id)
         .join(Event, Event.id == Seva.event_id)
         .where(
             Seva.status == SevaStatus.ACTIVE,
             Seva.seva_area_id.in_(list(all_leaf_ids)),
             Event.centre_id == cycle.centre_id,
-            Member.centre_id == cycle.centre_id,
-            Member.deleted_at.is_(None),
-            Member.status == MemberStatus.ACTIVE,
+            Sangat.centre_id == cycle.centre_id,
+            Sangat.deleted_at.is_(None),
+            Sangat.status == SangatStatus.ACTIVE,
             Sevadar.deleted_at.is_(None),
             Sevadar.status == SevdarStatus.ACTIVE,
         )
@@ -150,26 +150,26 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
 
     rows = db.exec(stmt).all()
 
-    # Deduplicate: one proposal per member; pick most recent seva
-    member_seva: dict[str, tuple[str, date | None]] = {}
+    # Deduplicate: one proposal per sangat person; pick most recent seva
+    sangat_seva: dict[str, tuple[str, date | None]] = {}
     for row in rows:
-        member_id = row.member_id
-        if member_id not in member_seva:
-            member_seva[member_id] = (row.seva_area_id, row.start_date)
+        sangat_id = row.sangat_id
+        if sangat_id not in sangat_seva:
+            sangat_seva[sangat_id] = (row.seva_area_id, row.start_date)
         else:
-            existing_date = member_seva[member_id][1]
+            existing_date = sangat_seva[sangat_id][1]
             new_date = row.start_date
             # prefer the later start_date
             if new_date is not None and (existing_date is None or new_date > existing_date):
-                member_seva[member_id] = (row.seva_area_id, new_date)
+                sangat_seva[sangat_id] = (row.seva_area_id, new_date)
 
     created_count = 0
-    for member_id, (area_id, start_date) in member_seva.items():
-        if member_id in existing_member_ids:
+    for sangat_id, (area_id, start_date) in sangat_seva.items():
+        if sangat_id in existing_sangat_ids:
             continue
         proposal = RotationProposal(
             rotation_cycle_id=cycle.id,
-            member_id=member_id,
+            sangat_id=sangat_id,
             current_seva_area_id=area_id,
             current_seva_start_date=start_date,
             proposed_seva_area_id=area_id,
@@ -225,13 +225,13 @@ def resolve_area_names(db: Session, area_id: str | None) -> dict[str, str | None
 # ---------------------------------------------------------------------------
 
 
-def _fetch_member_basic(
-    db: Session, member_id: str
+def _fetch_sangat_basic(
+    db: Session, sangat_id: str
 ) -> tuple[str | None, str | None, str | None, str | None]:
-    """Return basic member display fields without loading legacy title enums."""
+    """Return basic sangat display fields without loading legacy title enums."""
     row = db.execute(
-        text("SELECT first_name, last_name, gender, photo_file_id FROM member WHERE id = :mid"),
-        {"mid": member_id},
+        text("SELECT first_name, last_name, gender, photo_file_id FROM sangat WHERE id = :sid"),
+        {"sid": sangat_id},
     ).first()
     if row is None:
         return None, None, None, None
@@ -258,12 +258,12 @@ def _mobile9(s: str | None) -> str:
     return d[-9:] if len(d) >= 9 else ""
 
 
-def _register_since(db: Session, member_id: str) -> date | None:
+def _register_since(db: Session, sangat_id: str) -> date | None:
     """Register-derived continuous-since (Jan 1 of the year their current stint began)
-    for this member's mobile, if present in the historical-register data."""
+    for this sangat person's mobile, if present in the historical-register data."""
     if not _REGISTER_TENURE:
         return None
-    row = db.execute(text("SELECT mobile FROM member WHERE id = :mid"), {"mid": member_id}).first()
+    row = db.execute(text("SELECT mobile FROM sangat WHERE id = :sid"), {"sid": sangat_id}).first()
     year = _REGISTER_TENURE.get(_mobile9(row[0] if row else None))
     return date(int(year), 1, 1) if year else None
 
@@ -290,10 +290,10 @@ def compute_continuous_seva(stated_since: date | None = None) -> dict[str, Any]:
 
 def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[str, Any]:
     """Build the enriched dict for a single proposal (used in the board view)."""
-    first_name, last_name, gender_raw, photo_url = _fetch_member_basic(db, proposal.member_id)
+    first_name, last_name, gender_raw, photo_url = _fetch_sangat_basic(db, proposal.sangat_id)
 
     # Sevadar for continuous start date
-    sevadar = db.exec(select(Sevadar).where(Sevadar.member_id == proposal.member_id)).first()
+    sevadar = db.exec(select(Sevadar).where(Sevadar.sangat_id == proposal.sangat_id)).first()
 
     since_date = (
         sevadar.seva_continuous_start_date
@@ -306,7 +306,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     # registers: the DB column if set, else the historical-register data. No attendance.
     stated_since = None
     if sevadar is not None:
-        stated_since = sevadar.seva_continuous_start_date or _register_since(db, proposal.member_id)
+        stated_since = sevadar.seva_continuous_start_date or _register_since(db, proposal.sangat_id)
     continuous = compute_continuous_seva(stated_since)
 
     current_area_names = resolve_area_names(db, proposal.current_seva_area_id)
@@ -363,27 +363,27 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     caller_comments: list[str] = []
     if proposal.from_waitlist:
         mrow = db.execute(
-            text("SELECT birth_year FROM member WHERE id = :mid"), {"mid": proposal.member_id}
+            text("SELECT birth_year FROM sangat WHERE id = :sid"), {"sid": proposal.sangat_id}
         ).first()
         if mrow and mrow[0]:
             age = date.today().year - int(mrow[0])
         srow = db.execute(
             text(
-                "SELECT suburb FROM member_address "
-                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+                "SELECT suburb FROM sangat_address "
+                "WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"
             ),
-            {"mid": proposal.member_id},
+            {"sid": proposal.sangat_id},
         ).first()
         suburb = srow[0] if srow and srow[0] else None
         crows = db.execute(
             text(
                 "SELECT wca.notes FROM waitlist_contact_attempt wca "
                 "JOIN waitlist_entry we ON we.id = wca.waitlist_entry_id "
-                "WHERE we.member_id = :mid AND we.deleted_at IS NULL "
+                "WHERE we.sangat_id = :sid AND we.deleted_at IS NULL "
                 "AND wca.notes IS NOT NULL "
                 "ORDER BY wca.attempted_at DESC"
             ),
-            {"mid": proposal.member_id},
+            {"sid": proposal.sangat_id},
         ).all()
         caller_comments = [r[0] for r in crows if r[0]]
 
@@ -440,7 +440,7 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
     return {
         "id": proposal.id,
         "rotation_cycle_id": proposal.rotation_cycle_id,
-        "member_id": proposal.member_id,
+        "sangat_id": proposal.sangat_id,
         "first_name": first_name,
         "last_name": last_name,
         "gender": gender_raw,

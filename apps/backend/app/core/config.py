@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     # promotion during controlled local provisioning.
     BOOTSTRAP_ADMIN_USERNAMES: str = ""
 
-    # File storage — backend-agnostic blob store (member photos, documents).
+    # File storage — backend-agnostic blob store (sangat photos, documents).
     # STORAGE_BACKEND: local (disk, for laptop deployments) | azure | s3.
     STORAGE_BACKEND: str = "local"
     STORAGE_LOCAL_ROOT: str = "./uploads"  # used when STORAGE_BACKEND=local

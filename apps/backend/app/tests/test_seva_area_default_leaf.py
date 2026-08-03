@@ -80,7 +80,7 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
 
     # Minimal seva row pointing at terminal depth-1 (pre-Decision 030 shape).
     from app.models.centre import Centre
-    from app.models.member import Member
+    from app.models.sangat import Sangat
     from app.models.seva_area import Event
     from app.models.sevadar import Sevadar
 
@@ -89,12 +89,12 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
     session.commit()
     session.refresh(centre)
     event = Event(centre_id=centre.id, event_type_id=et.id, name="BF Event", is_active=True)
-    member = Member(centre_id=centre.id, first_name="BF")
+    sangat = Sangat(centre_id=centre.id, first_name="BF")
     session.add(event)
-    session.add(member)
+    session.add(sangat)
     session.commit()
-    session.refresh(member)
-    sevadar = Sevadar(member_id=member.id)
+    session.refresh(sangat)
+    sevadar = Sevadar(sangat_id=sangat.id)
     session.add(sevadar)
     session.commit()
     session.refresh(sevadar)

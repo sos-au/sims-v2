@@ -1,4 +1,4 @@
-"""Suburb reference data — powers the state-scoped suburb dropdown on member forms.
+"""Suburb reference data — powers the state-scoped suburb dropdown on sangat forms.
 
 Seeded from the legacy ``configmgmt_address`` list (see scripts/seed_suburbs.py).
 """

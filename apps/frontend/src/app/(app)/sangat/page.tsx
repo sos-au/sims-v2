@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Sangat — the wider community: all members (sevadars are a subset), with a
- * Members table and a Households (families) view. Wired to the live backend,
+ * Sangat — wider community: all sangat people (sevadars are a subset), with a
+ * Sangat table and Households (families) view. Wired to live backend,
  * centre-scoped via the centre switcher.
  */
 import * as React from "react";
@@ -16,7 +16,7 @@ import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { SuburbInput } from "@/components/suburb-input";
-import { useFamilies, useMembers, type MemberFilter } from "@/lib/sangat-api";
+import { useFamilies, useSangats, type SangatFilter } from "@/lib/sangat-api";
 
 function fmtPhone(p?: string | null) {
   if (!p) return "—";
@@ -26,7 +26,7 @@ function fmtPhone(p?: string | null) {
   return p;
 }
 
-type View = "members" | "households";
+type View = "sangats" | "households";
 const PAGE_SIZE = 50;
 
 const GENDER_OPTS = [
@@ -49,10 +49,10 @@ const WAITLIST_OPTS = [
 export default function SangatPage() {
   const { centreId, centre } = useCentre();
   const router = useRouter();
-  const [view, setView] = React.useState<View>("members");
+  const [view, setView] = React.useState<View>("sangats");
   const [search, setSearch] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
-  const [filter, setFilter] = React.useState<MemberFilter>("all");
+  const [filter, setFilter] = React.useState<SangatFilter>("all");
   const [gender, setGender] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [suburb, setSuburb] = React.useState("");
@@ -65,10 +65,10 @@ export default function SangatPage() {
   }, [search]);
 
   const {
-    data: members,
-    isLoading: membersLoading,
-    isFetching: membersFetching,
-  } = useMembers({
+    data: sangats,
+    isLoading: sangatsLoading,
+    isFetching: sangatsFetching,
+  } = useSangats({
     centreId,
     search: debounced,
     filter,
@@ -81,7 +81,7 @@ export default function SangatPage() {
   });
   const { data: families } = useFamilies({ centreId });
 
-  const total = members?.total ?? 0;
+  const total = sangats?.total ?? 0;
 
   return (
     <div className="page page-wide fade-in">
@@ -90,14 +90,14 @@ export default function SangatPage() {
           <div className="eyebrow">{centre?.name} Centre</div>
           <h1 className="title">Sangat</h1>
           <p className="subtitle">
-            The wider community. Sevadars are a subset; members belong to
+            The wider community. Sevadars are a subset; sangat people belong to
             households.
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
-          <Can permission="member.write">
+          <Can permission="sangat.write">
             <Link className="btn btn-primary" href="/sangat/new">
-              <Icon name="plus" /> Add member
+              <Icon name="plus" /> Add sangat person
             </Link>
           </Can>
         </div>
@@ -108,7 +108,10 @@ export default function SangatPage() {
         className="row"
         style={{ gap: 14, marginBottom: 20, flexWrap: "wrap" }}
       >
-        <Stat label="Members" value={total ? total.toLocaleString() : "—"} />
+        <Stat
+          label="Sangat people"
+          value={total ? total.toLocaleString() : "—"}
+        />
         <Stat label="Households" value={families?.length ?? "—"} />
       </div>
 
@@ -120,10 +123,10 @@ export default function SangatPage() {
         >
           <div className="seg">
             <button
-              className={view === "members" ? "on" : ""}
-              onClick={() => setView("members")}
+              className={view === "sangats" ? "on" : ""}
+              onClick={() => setView("sangats")}
             >
-              Members
+              Sangat
             </button>
             <button
               className={view === "households" ? "on" : ""}
@@ -144,7 +147,7 @@ export default function SangatPage() {
             />
           </div>
         </div>
-        {view === "members" && (
+        {view === "sangats" && (
           <div
             className="row"
             style={{
@@ -158,8 +161,8 @@ export default function SangatPage() {
               [
                 ["all", "All"],
                 ["sevadars", "Sevadars"],
-                ["non_sevadars", "Members"],
-              ] as [MemberFilter, string][]
+                ["non_sevadars", "Sangat"],
+              ] as [SangatFilter, string][]
             ).map(([k, label]) => (
               <button
                 key={k}
@@ -238,19 +241,19 @@ export default function SangatPage() {
                 alignSelf: "center",
               }}
             >
-              {members?.total ?? 0} members
+              {sangats?.total ?? 0} sangat people
             </span>
           </div>
         )}
       </div>
 
-      {view === "members" ? (
+      {view === "sangats" ? (
         <>
           <Pagination
             page={page}
             pageSize={PAGE_SIZE}
             total={total}
-            isFetching={membersFetching}
+            isFetching={sangatsFetching}
             onPage={setPage}
             style={{ marginBottom: 12 }}
           />
@@ -258,7 +261,7 @@ export default function SangatPage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>Member</th>
+                  <th>Sangat person</th>
                   <th>Household</th>
                   <th>Seva status</th>
                   <th>Suburb</th>
@@ -266,7 +269,7 @@ export default function SangatPage() {
                 </tr>
               </thead>
               <tbody>
-                {membersLoading && (
+                {sangatsLoading && (
                   <tr>
                     <td
                       colSpan={5}
@@ -276,11 +279,11 @@ export default function SangatPage() {
                         cursor: "default",
                       }}
                     >
-                      <span className="faint">Loading members…</span>
+                      <span className="faint">Loading sangat people…</span>
                     </td>
                   </tr>
                 )}
-                {!membersLoading && (members?.items.length ?? 0) === 0 && (
+                {!sangatsLoading && (sangats?.items.length ?? 0) === 0 && (
                   <tr>
                     <td
                       colSpan={5}
@@ -291,12 +294,12 @@ export default function SangatPage() {
                       }}
                     >
                       <span className="faint">
-                        No members match these filters.
+                        No sangat people match these filters.
                       </span>
                     </td>
                   </tr>
                 )}
-                {members?.items.map((m) => {
+                {sangats?.items.map((m) => {
                   const name = fullName(m.first_name, m.last_name);
                   return (
                     <tr
@@ -343,7 +346,7 @@ export default function SangatPage() {
                               : ""}
                           </Badge>
                         ) : (
-                          <Badge kind="gray">Member</Badge>
+                          <Badge kind="gray">Sangat</Badge>
                         )}
                       </td>
                       <td>{m.suburb ?? <span className="faint">—</span>}</td>
@@ -377,7 +380,7 @@ export default function SangatPage() {
             page={page}
             pageSize={PAGE_SIZE}
             total={total}
-            isFetching={membersFetching}
+            isFetching={sangatsFetching}
             onPage={setPage}
             style={{ marginTop: 16 }}
           />
@@ -411,7 +414,7 @@ function Households({
     >
       {families.map((f) => {
         const surname =
-          f.members.find((m) => m.last_name)?.last_name ?? "Family";
+          f.sangats.find((m) => m.last_name)?.last_name ?? "Family";
         return (
           <div key={f.id} className="card card-pad">
             <div className="row" style={{ gap: 12, marginBottom: 12 }}>
@@ -427,7 +430,8 @@ function Households({
                   {surname} family
                 </div>
                 <div className="faint" style={{ fontSize: 12 }}>
-                  {f.member_count} member{f.member_count === 1 ? "" : "s"}
+                  {f.sangat_count} sangat person
+                  {f.sangat_count === 1 ? "" : "s"}
                   {f.suburb ? ` · ${f.suburb}` : ""}
                 </div>
               </div>
@@ -438,7 +442,7 @@ function Households({
               )}
             </div>
             <div className="col" style={{ gap: 6 }}>
-              {f.members.map((m) => (
+              {f.sangats.map((m) => (
                 <div
                   key={m.id}
                   className="row"

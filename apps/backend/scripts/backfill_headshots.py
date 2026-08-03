@@ -23,7 +23,7 @@ from app.services.headshot_backfill import backfill_headshots  # noqa: E402
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Backfill legacy member headshots.")
+    parser = argparse.ArgumentParser(description="Backfill legacy sangat headshots.")
     parser.add_argument("--apply", action="store_true", help="Write changes; dry-run is default")
     parser.add_argument(
         "--limit", type=int, default=100, help="Process at most N rows (maximum 500)"

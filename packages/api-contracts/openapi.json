@@ -824,7 +824,7 @@
         "title": "Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post",
         "type": "object"
       },
-      "Body_upload_member_photo_api_v1_members__member_id__photo_post": {
+      "Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post": {
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
@@ -863,7 +863,7 @@
         "required": [
           "file"
         ],
-        "title": "Body_upload_member_photo_api_v1_members__member_id__photo_post",
+        "title": "Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post",
         "type": "object"
       },
       "Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post": {
@@ -1888,7 +1888,7 @@
         "type": "object"
       },
       "FamilyAssign": {
-        "description": "Assign a member to a family. ``family_id`` omitted/null mints a new\n(UUID) family scoped to the member's centre and adds them to it.",
+        "description": "Assign a sangat person to a family. ``family_id`` omitted/null mints a new\n(UUID) family scoped to the person's centre and adds them to it.",
         "properties": {
           "family_id": {
             "anyOf": [
@@ -1922,18 +1922,6 @@
             "title": "Id",
             "type": "string"
           },
-          "member_count": {
-            "title": "Member Count",
-            "type": "integer"
-          },
-          "members": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/FamilyMemberItem"
-            },
-            "title": "Members",
-            "type": "array"
-          },
           "postcode": {
             "anyOf": [
               {
@@ -1944,6 +1932,18 @@
               }
             ],
             "title": "Postcode"
+          },
+          "sangat_count": {
+            "title": "Sangat Count",
+            "type": "integer"
+          },
+          "sangats": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FamilySangatItem"
+            },
+            "title": "Sangats",
+            "type": "array"
           },
           "sevadar_count": {
             "title": "Sevadar Count",
@@ -1973,13 +1973,13 @@
         },
         "required": [
           "id",
-          "member_count",
+          "sangat_count",
           "sevadar_count"
         ],
         "title": "FamilyItem",
         "type": "object"
       },
-      "FamilyMemberItem": {
+      "FamilySangatItem": {
         "properties": {
           "first_name": {
             "anyOf": [
@@ -2027,7 +2027,7 @@
           "id",
           "is_sevadar"
         ],
-        "title": "FamilyMemberItem",
+        "title": "FamilySangatItem",
         "type": "object"
       },
       "FeedbackUploadResult": {
@@ -2125,7 +2125,7 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
-      "HouseholdMember": {
+      "HouseholdSangat": {
         "properties": {
           "first_name": {
             "anyOf": [
@@ -2162,7 +2162,7 @@
           "id",
           "is_sevadar"
         ],
-        "title": "HouseholdMember",
+        "title": "HouseholdSangat",
         "type": "object"
       },
       "IdentifierAliasRead": {
@@ -2320,7 +2320,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "member",
+                  "sangat",
                   "family",
                   "sevadar"
                 ],
@@ -2533,10 +2533,6 @@
             ],
             "title": "Leave Planned"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "rating_attendance": {
             "anyOf": [
               {
@@ -2613,6 +2609,10 @@
               }
             ]
           },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
           "seva_area_id": {
             "title": "Seva Area Id",
             "type": "string"
@@ -2635,7 +2635,7 @@
           }
         },
         "required": [
-          "member_id",
+          "sangat_id",
           "seva_area_id",
           "submitted_at"
         ],
@@ -2799,750 +2799,6 @@
           "is_active"
         ],
         "title": "MeResponse",
-        "type": "object"
-      },
-      "MemberCreate2": {
-        "description": "Create a brand-new sangat member (Add member form).\n\nNamed ``MemberCreate2`` to avoid clashing with ``MemberCreate`` in\napp.models.member. Mirrors SevadarRegister in sevadars.py but without the\nsevadar half \u2014 a plain member, optionally with a primary suburb.",
-        "properties": {
-          "alt_phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Alt Phone"
-          },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
-          },
-          "centre_id": {
-            "title": "Centre Id",
-            "type": "string"
-          },
-          "comments": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comments"
-          },
-          "contact_preference": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ContactPreference"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
-          "first_name": {
-            "title": "First Name",
-            "type": "string"
-          },
-          "gender": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GenderEnum"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "last_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
-          },
-          "middle_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Middle Name"
-          },
-          "mobile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mobile"
-          },
-          "on_waitlist": {
-            "default": false,
-            "title": "On Waitlist",
-            "type": "boolean"
-          },
-          "suburb": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suburb"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TitleEnum"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "centre_id",
-          "first_name"
-        ],
-        "title": "MemberCreate2",
-        "type": "object"
-      },
-      "MemberDetail": {
-        "properties": {
-          "age": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Age"
-          },
-          "alt_phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Alt Phone"
-          },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
-          },
-          "comments": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comments"
-          },
-          "contact_preference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contact Preference"
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
-          "family_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Family Id"
-          },
-          "family_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Family Label"
-          },
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
-          "gender": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gender"
-          },
-          "household": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/HouseholdMember"
-            },
-            "title": "Household",
-            "type": "array"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "is_sevadar": {
-            "title": "Is Sevadar",
-            "type": "boolean"
-          },
-          "last_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
-          },
-          "middle_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Middle Name"
-          },
-          "mobile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mobile"
-          },
-          "on_waitlist": {
-            "default": false,
-            "title": "On Waitlist",
-            "type": "boolean"
-          },
-          "photo_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Photo Url"
-          },
-          "seva_area": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seva Area"
-          },
-          "sevadar_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sevadar Id"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "suburb": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suburb"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "waitlist_entry_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Waitlist Entry Id"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "is_sevadar"
-        ],
-        "title": "MemberDetail",
-        "type": "object"
-      },
-      "MemberListItem": {
-        "properties": {
-          "age": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Age"
-          },
-          "family_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Family Id"
-          },
-          "family_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Family Label"
-          },
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
-          "gender": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gender"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "is_sevadar": {
-            "title": "Is Sevadar",
-            "type": "boolean"
-          },
-          "last_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
-          },
-          "mobile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mobile"
-          },
-          "photo_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Photo Url"
-          },
-          "seva_area": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seva Area"
-          },
-          "sevadar_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sevadar Id"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "suburb": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suburb"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "is_sevadar"
-        ],
-        "title": "MemberListItem",
-        "type": "object"
-      },
-      "MemberListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/MemberListItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "total",
-          "items"
-        ],
-        "title": "MemberListResponse",
-        "type": "object"
-      },
-      "MemberUpdate": {
-        "description": "Editable fields on a sangat member (contact + status + suburb).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Member columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Member loads); ``suburb`` maps\nonto the member's primary member_address row.",
-        "properties": {
-          "alt_phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Alt Phone"
-          },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
-          },
-          "comments": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comments"
-          },
-          "contact_preference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contact Preference"
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
-          "gender": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GenderEnum"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "last_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
-          },
-          "middle_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Middle Name"
-          },
-          "mobile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mobile"
-          },
-          "on_waitlist": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "On Waitlist"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
-          },
-          "suburb": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suburb"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TitleEnum"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "title": "MemberUpdate",
         "type": "object"
       },
       "MonthCount": {
@@ -3963,10 +3219,6 @@
             ],
             "title": "Last Name"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "photo_url": {
             "anyOf": [
               {
@@ -4022,6 +3274,10 @@
           },
           "rotation_cycle_id": {
             "title": "Rotation Cycle Id",
+            "type": "string"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
             "type": "string"
           },
           "seva_continuous_months": {
@@ -4101,7 +3357,7 @@
         "required": [
           "id",
           "rotation_cycle_id",
-          "member_id",
+          "sangat_id",
           "first_name",
           "last_name",
           "gender",
@@ -4190,10 +3446,6 @@
             "title": "From Waitlist",
             "type": "boolean"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "proposed_seva_area_id": {
             "anyOf": [
               {
@@ -4204,6 +3456,10 @@
               }
             ],
             "title": "Proposed Seva Area Id"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
           },
           "waitlist_entry_id": {
             "anyOf": [
@@ -4218,7 +3474,7 @@
           }
         },
         "required": [
-          "member_id"
+          "sangat_id"
         ],
         "title": "RotationProposalCreate",
         "type": "object"
@@ -4304,10 +3560,6 @@
             "title": "Id",
             "type": "string"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "proposed_role": {
             "anyOf": [
               {
@@ -4333,6 +3585,10 @@
             "title": "Rotation Cycle Id",
             "type": "string"
           },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/ProposalStatus"
           },
@@ -4351,7 +3607,7 @@
         "required": [
           "id",
           "rotation_cycle_id",
-          "member_id",
+          "sangat_id",
           "current_seva_area_id",
           "current_seva_start_date",
           "proposed_seva_area_id",
@@ -4681,6 +3937,750 @@
           }
         },
         "title": "SangatAttendanceUpdate",
+        "type": "object"
+      },
+      "SangatCreate2": {
+        "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Mirrors SevadarRegister in sevadars.py but without the\nsevadar half \u2014 a plain sangat person, optionally with a primary suburb.",
+        "properties": {
+          "alt_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt Phone"
+          },
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactPreference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_name": {
+            "title": "First Name",
+            "type": "string"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenderEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "on_waitlist": {
+            "default": false,
+            "title": "On Waitlist",
+            "type": "boolean"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "centre_id",
+          "first_name"
+        ],
+        "title": "SangatCreate2",
+        "type": "object"
+      },
+      "SangatDetail": {
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "alt_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt Phone"
+          },
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Preference"
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "family_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Id"
+          },
+          "family_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Label"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "household": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/HouseholdSangat"
+            },
+            "title": "Household",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_sevadar": {
+            "title": "Is Sevadar",
+            "type": "boolean"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "on_waitlist": {
+            "default": false,
+            "title": "On Waitlist",
+            "type": "boolean"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "seva_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "waitlist_entry_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waitlist Entry Id"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "is_sevadar"
+        ],
+        "title": "SangatDetail",
+        "type": "object"
+      },
+      "SangatListItem": {
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "family_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Id"
+          },
+          "family_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Label"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_sevadar": {
+            "title": "Is Sevadar",
+            "type": "boolean"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "seva_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "is_sevadar"
+        ],
+        "title": "SangatListItem",
+        "type": "object"
+      },
+      "SangatListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SangatListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "SangatListResponse",
+        "type": "object"
+      },
+      "SangatUpdate": {
+        "description": "Editable fields on a sangat person (contact + status + suburb).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Sangat loads); ``suburb`` maps\nonto the sangat person's primary sangat_address row.",
+        "properties": {
+          "alt_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt Phone"
+          },
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Preference"
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenderEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "on_waitlist": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Waitlist"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "SangatUpdate",
         "type": "object"
       },
       "SevaAreaCreate": {
@@ -5495,10 +5495,6 @@
             ],
             "title": "Legacy Sevadar Id"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "middle_name": {
             "anyOf": [
               {
@@ -5572,6 +5568,10 @@
               }
             ],
             "title": "Role"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
           },
           "seva_continuous_start_date": {
             "anyOf": [
@@ -5656,7 +5656,7 @@
         },
         "required": [
           "id",
-          "member_id",
+          "sangat_id",
           "status"
         ],
         "title": "SevadarDetail",
@@ -5886,10 +5886,6 @@
             ],
             "title": "Legacy Sevadar Id"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "mobile": {
             "anyOf": [
               {
@@ -5923,6 +5919,10 @@
             ],
             "title": "Role"
           },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
           "seva_continuous_start_date": {
             "anyOf": [
               {
@@ -5941,7 +5941,7 @@
         },
         "required": [
           "id",
-          "member_id",
+          "sangat_id",
           "first_name",
           "last_name",
           "gender",
@@ -5973,7 +5973,7 @@
         "type": "object"
       },
       "SevadarRegister": {
-        "description": "Create a brand-new member + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``member_id`` is supplied the sevadar is created for that EXISTING\nmember (no new member row) \u2014 used by the \"Create sevadar\" action on a member\nprofile; the member's personal fields are updated from the (pre-filled) form.",
+        "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -6146,17 +6146,6 @@
             ],
             "title": "Last Name"
           },
-          "member_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member Id"
-          },
           "middle_name": {
             "anyOf": [
               {
@@ -6189,6 +6178,17 @@
               }
             ],
             "title": "Previous Occupation"
+          },
+          "sangat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sangat Id"
           },
           "skill_ids": {
             "anyOf": [
@@ -6605,10 +6605,6 @@
             "title": "Is Initiated",
             "type": "boolean"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "previous_occupation": {
             "anyOf": [
               {
@@ -6634,6 +6630,10 @@
               }
             ],
             "title": "Relevant Experience Yrs"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
           },
           "seva_continuous_start_date": {
             "anyOf": [
@@ -6664,7 +6664,7 @@
           }
         },
         "required": [
-          "member_id"
+          "sangat_id"
         ],
         "title": "SevdarCreate",
         "type": "object"
@@ -6751,10 +6751,6 @@
             ],
             "title": "Legacy Sevadar Id"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "previous_occupation": {
             "anyOf": [
               {
@@ -6789,6 +6785,10 @@
             ],
             "title": "Relevant Experience Yrs"
           },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
           "seva_continuous_start_date": {
             "anyOf": [
               {
@@ -6822,7 +6822,7 @@
         },
         "required": [
           "id",
-          "member_id",
+          "sangat_id",
           "status",
           "birth_year",
           "year_initiated",
@@ -7877,10 +7877,6 @@
             ],
             "title": "Last Name"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "mobile": {
             "anyOf": [
               {
@@ -7944,6 +7940,10 @@
             ],
             "title": "Removed At"
           },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
           "sevadar_id": {
             "anyOf": [
               {
@@ -7993,7 +7993,7 @@
         },
         "required": [
           "id",
-          "member_id",
+          "sangat_id",
           "position",
           "status",
           "wednesday_available",
@@ -8025,10 +8025,6 @@
             "title": "Centre Id",
             "type": "string"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "notes": {
             "anyOf": [
               {
@@ -8049,6 +8045,10 @@
             "default": 0,
             "title": "Position",
             "type": "integer"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
           },
           "transport_mode": {
             "anyOf": [
@@ -8077,7 +8077,7 @@
           }
         },
         "required": [
-          "member_id",
+          "sangat_id",
           "waitlist_type_id",
           "centre_id",
           "original_waitlisted_at"
@@ -8128,10 +8128,6 @@
             ],
             "title": "Is Available"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "notes": {
             "anyOf": [
               {
@@ -8164,6 +8160,10 @@
             ],
             "title": "Revised Waitlisted At"
           },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/WaitlistStatus"
           },
@@ -8195,7 +8195,7 @@
         },
         "required": [
           "id",
-          "member_id",
+          "sangat_id",
           "waitlist_type_id",
           "centre_id",
           "position",
@@ -8307,7 +8307,7 @@
         "type": "object"
       },
       "WaitlistIntakeRequest": {
-        "description": "Bring waitlist members into a cycle as NEW proposals. Provide explicit\n``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue\nposition. If both are given, the explicit ids win. ``proposed_seva_area_id``\nand ``proposed_role`` optionally stamp every created proposal up front, so the\nplanner doesn't have to set them one-by-one on the board afterwards.",
+        "description": "Bring waitlist sangat people into a cycle as NEW proposals. Provide explicit\n``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue\nposition. If both are given, the explicit ids win. ``proposed_seva_area_id``\nand ``proposed_role`` optionally stamp every created proposal up front, so the\nplanner doesn't have to set them one-by-one on the board afterwards.",
         "properties": {
           "count": {
             "anyOf": [
@@ -8460,10 +8460,6 @@
             ],
             "title": "Last Name"
           },
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
           "notes": {
             "anyOf": [
               {
@@ -8493,6 +8489,10 @@
           "position": {
             "title": "Position",
             "type": "integer"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
           },
           "status": {
             "$ref": "#/components/schemas/WaitlistStatus"
@@ -8536,7 +8536,7 @@
         },
         "required": [
           "id",
-          "member_id",
+          "sangat_id",
           "first_name",
           "last_name",
           "gender",
@@ -9595,7 +9595,7 @@
     },
     "/api/v1/families": {
       "get": {
-        "description": "List families with their member roster. Ordered by suburb then member count.",
+        "description": "List families with their sangat roster. Ordered by suburb then sangat count.",
         "operationId": "list_families_api_v1_families_get",
         "parameters": [
           {
@@ -9806,463 +9806,6 @@
         "summary": "Search Aliases",
         "tags": [
           "identifiers"
-        ]
-      }
-    },
-    "/api/v1/members": {
-      "get": {
-        "description": "List all members enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by member\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb and waitlist presence. Uses raw SQL to project member fields\nand avoid the legacy mixed-case 'title' enum issue.",
-        "operationId": "list_members_api_v1_members_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "centre_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Centre Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Search"
-            }
-          },
-          {
-            "description": "all | sevadars | non_sevadars",
-            "in": "query",
-            "name": "filter",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": "all",
-              "description": "all | sevadars | non_sevadars",
-              "title": "Filter"
-            }
-          },
-          {
-            "description": "M | F | O | U",
-            "in": "query",
-            "name": "gender",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "M | F | O | U",
-              "title": "Gender"
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "description": "Exact suburb (primary address)",
-            "in": "query",
-            "name": "suburb",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Exact suburb (primary address)",
-              "title": "Suburb"
-            }
-          },
-          {
-            "description": "Has an active waitlist entry",
-            "in": "query",
-            "name": "on_waitlist",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Has an active waitlist entry",
-              "title": "On Waitlist"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Members",
-        "tags": [
-          "members"
-        ]
-      },
-      "post": {
-        "description": "Create a new sangat member, optionally with a primary address suburb.\n\nThe Member row is created via ORM (a brand-new row is ORM-safe \u2014 only loads\nof legacy rows with mixed-case ``title`` values break). If ``suburb`` is\ngiven, a primary member_address is created alongside it.",
-        "operationId": "create_member_api_v1_members_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MemberCreate2"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Member",
-        "tags": [
-          "members"
-        ]
-      }
-    },
-    "/api/v1/members/{member_id}": {
-      "get": {
-        "description": "Get one member with full contact info and household.",
-        "operationId": "get_member_api_v1_members__member_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Member",
-        "tags": [
-          "members"
-        ]
-      },
-      "patch": {
-        "description": "Update an existing member's contact / status fields (and suburb).\n\nMember columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Member loads). ``suburb`` updates the\nmember's primary member_address, inserting one if none exists.",
-        "operationId": "update_member_api_v1_members__member_id__patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MemberUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Member",
-        "tags": [
-          "members"
-        ]
-      }
-    },
-    "/api/v1/members/{member_id}/family": {
-      "post": {
-        "description": "Put the member in a family \u2014 an existing one (``family_id``) or a fresh\nUUID family (no ``family_id``). A member belongs to at most one family\n(UNIQUE on family_member.member_id), so this replaces any current membership.",
-        "operationId": "assign_family_api_v1_members__member_id__family_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FamilyAssign"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Assign Family",
-        "tags": [
-          "members"
-        ]
-      }
-    },
-    "/api/v1/members/{member_id}/photo": {
-      "delete": {
-        "description": "Remove a member's profile photo (soft-deletes the file; reverts to initials).",
-        "operationId": "delete_member_photo_api_v1_members__member_id__photo_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Member Photo",
-        "tags": [
-          "members"
-        ]
-      },
-      "post": {
-        "description": "Set/replace a member's profile photo (validated + normalized server-side).",
-        "operationId": "upload_member_photo_api_v1_members__member_id__photo_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "member_id",
-            "required": true,
-            "schema": {
-              "title": "Member Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_member_photo_api_v1_members__member_id__photo_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Upload Member Photo",
-        "tags": [
-          "members"
         ]
       }
     },
@@ -11063,7 +10606,7 @@
     },
     "/api/v1/rotation/cycles/{cycle_id}/intake-waitlist": {
       "post": {
-        "description": "Bring waitlist members into the cycle as NEW proposals \u2014 hand-picked\n(waitlist_entry_ids) or the top N by queue position (count).",
+        "description": "Bring waitlist sangat people into cycle as NEW proposals \u2014 hand-picked\n(waitlist_entry_ids) or the top N by queue position (count).",
         "operationId": "intake_waitlist_api_v1_rotation_cycles__cycle_id__intake_waitlist_post",
         "parameters": [
           {
@@ -11464,6 +11007,222 @@
         ]
       }
     },
+    "/api/v1/sangat": {
+      "get": {
+        "description": "List all sangat people enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by sangat\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb and waitlist presence. Uses raw SQL to project sangat fields\nand avoid the legacy mixed-case 'title' enum issue.",
+        "operationId": "list_sangats_api_v1_sangat_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "description": "all | sevadars | non_sevadars",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "all",
+              "description": "all | sevadars | non_sevadars",
+              "title": "Filter"
+            }
+          },
+          {
+            "description": "M | F | O | U",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "M | F | O | U",
+              "title": "Gender"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Exact suburb (primary address)",
+            "in": "query",
+            "name": "suburb",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact suburb (primary address)",
+              "title": "Suburb"
+            }
+          },
+          {
+            "description": "Has an active waitlist entry",
+            "in": "query",
+            "name": "on_waitlist",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Has an active waitlist entry",
+              "title": "On Waitlist"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SangatListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sangats",
+        "tags": [
+          "sangat"
+        ]
+      },
+      "post": {
+        "description": "Create a new sangat person, optionally with a primary address suburb.\n\nThe Sangat row is created via ORM (a brand-new row is ORM-safe \u2014 only loads\nof legacy rows with mixed-case ``title`` values break). If ``suburb`` is\ngiven, a primary sangat_address is created alongside it.",
+        "operationId": "create_sangat_api_v1_sangat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SangatCreate2"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SangatDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Sangat",
+        "tags": [
+          "sangat"
+        ]
+      }
+    },
     "/api/v1/sangat-attendance": {
       "get": {
         "operationId": "list_sangat_attendance_api_v1_sangat_attendance_get",
@@ -11744,6 +11503,247 @@
         "summary": "Update Sangat Attendance",
         "tags": [
           "sangat-attendance"
+        ]
+      }
+    },
+    "/api/v1/sangat/{sangat_id}": {
+      "get": {
+        "description": "Get one sangat person with full contact info and household.",
+        "operationId": "get_sangat_api_v1_sangat__sangat_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SangatDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Sangat",
+        "tags": [
+          "sangat"
+        ]
+      },
+      "patch": {
+        "description": "Update an existing sangat person's contact / status fields (and suburb).\n\nSangat columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Sangat loads). ``suburb`` updates the\nsangat person's primary sangat_address, inserting one if none exists.",
+        "operationId": "update_sangat_api_v1_sangat__sangat_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SangatUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SangatDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Sangat",
+        "tags": [
+          "sangat"
+        ]
+      }
+    },
+    "/api/v1/sangat/{sangat_id}/family": {
+      "post": {
+        "description": "Put the sangat person in a family \u2014 an existing one (``family_id``) or a fresh\nUUID family (no ``family_id``). A person belongs to at most one family\n(UNIQUE on family_sangat.sangat_id), so this replaces current membership.",
+        "operationId": "assign_family_api_v1_sangat__sangat_id__family_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyAssign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SangatDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assign Family",
+        "tags": [
+          "sangat"
+        ]
+      }
+    },
+    "/api/v1/sangat/{sangat_id}/photo": {
+      "delete": {
+        "description": "Remove a sangat person's profile photo (soft-deletes the file; reverts to initials).",
+        "operationId": "delete_sangat_photo_api_v1_sangat__sangat_id__photo_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SangatDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sangat Photo",
+        "tags": [
+          "sangat"
+        ]
+      },
+      "post": {
+        "description": "Set/replace a sangat person's profile photo (validated + normalized server-side).",
+        "operationId": "upload_sangat_photo_api_v1_sangat__sangat_id__photo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sangat_id",
+            "required": true,
+            "schema": {
+              "title": "Sangat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SangatDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Sangat Photo",
+        "tags": [
+          "sangat"
         ]
       }
     },
@@ -12463,7 +12463,7 @@
     },
     "/api/v1/sevadars": {
       "get": {
-        "description": "List sevadars, enriched with member name/gender and current active seva area.\n\nSupports filtering by centre_id, category (root seva area name), sevadar\nstatus, gender, initiated/verified flags, and a search on member name or\nphone number.",
+        "description": "List sevadars, enriched with sangat name/gender and current active seva area.\n\nSupports filtering by centre_id, category (root seva area name), sevadar\nstatus, gender, initiated/verified flags, and a search on sangat name or\nphone number.",
         "operationId": "list_sevadars_api_v1_sevadars_get",
         "parameters": [
           {
@@ -12770,7 +12770,7 @@
     },
     "/api/v1/sevadars/register": {
       "post": {
-        "description": "Create a sevadar \u2014 for a brand-new member, or (when body.member_id is set)\nfor an existing member, in one step.",
+        "description": "Create a sevadar \u2014 for a brand-new sangat person, or (when body.sangat_id\nis set) for an existing person, in one step.",
         "operationId": "register_sevadar_api_v1_sevadars_register_post",
         "requestBody": {
           "content": {
@@ -12838,7 +12838,7 @@
     },
     "/api/v1/sevadars/{sevadar_id}": {
       "get": {
-        "description": "Get one sevadar, enriched with member contact, centre, and current area.\n\nLoaded by ID, then access-checked against the sevadar's member centre so a\ncentre-scoped user can't pull a profile from another centre.",
+        "description": "Get one sevadar, enriched with sangat contact, centre, and current area.\n\nLoaded by ID, then access-checked against the sevadar's sangat centre so a\ncentre-scoped user can't pull a profile from another centre.",
         "operationId": "get_sevadar_api_v1_sevadars__sevadar_id__get",
         "parameters": [
           {
@@ -12879,7 +12879,7 @@
         ]
       },
       "patch": {
-        "description": "Update a sevadar's editable member-contact and sevadar fields.",
+        "description": "Update a sevadar's editable sangat-contact and sevadar fields.",
         "operationId": "update_sevadar_api_v1_sevadars__sevadar_id__patch",
         "parameters": [
           {
@@ -14223,7 +14223,7 @@
             }
           },
           {
-            "description": "Search by member name or phone (digits)",
+            "description": "Search by sangat name or phone (digits)",
             "in": "query",
             "name": "search",
             "required": false,
@@ -14236,7 +14236,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search by member name or phone (digits)",
+              "description": "Search by sangat name or phone (digits)",
               "title": "Search"
             }
           },
@@ -14259,7 +14259,7 @@
             }
           },
           {
-            "description": "Filter by member year of birth",
+            "description": "Filter by sangat year of birth",
             "in": "query",
             "name": "birth_year",
             "required": false,
@@ -14272,7 +14272,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by member year of birth",
+              "description": "Filter by sangat year of birth",
               "title": "Birth Year"
             }
           },

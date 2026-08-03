@@ -1,7 +1,7 @@
 """Decision 030: backfill default assignable leaves under terminal depth-1 areas.
 
-Revision ID: 0046_default_seva_area_leaves
-Revises: 0045_seva_demand
+Revision ID: 0047_default_seva_area_leaves
+Revises: 0046_seva_demand
 """
 
 from alembic import op
@@ -9,8 +9,8 @@ from sqlmodel import Session
 
 from app.services.seva_area_taxonomy import backfill_default_leaves
 
-revision = "0046_default_seva_area_leaves"
-down_revision = "0045_seva_demand"
+revision = "0047_default_seva_area_leaves"
+down_revision = "0046_seva_demand"
 branch_labels = None
 depends_on = None
 

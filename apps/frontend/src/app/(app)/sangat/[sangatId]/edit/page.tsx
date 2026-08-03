@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Edit member — FULL PAGE form (per the design rule: edit forms are pages,
+ * Edit sangat person — FULL PAGE form (per design rule: edit forms are pages,
  * not drawers). Mirrors the sevadar edit page. Loads current values, PATCHes
- * the changed fields, returns to the member profile on save.
+ * changed fields, returns to sangat profile on save.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -13,16 +13,16 @@ import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import {
-  useMember,
-  useUpdateMember,
+  useSangat,
+  useUpdateSangat,
   useFamilies,
   useAssignFamily,
-  type MemberUpdate,
+  type SangatUpdate,
 } from "@/lib/sangat-api";
 import type {
   ContactPreference,
   Gender,
-  MemberDetail,
+  SangatDetail,
   Title,
 } from "@/lib/api-types";
 
@@ -56,11 +56,11 @@ function Field({
   );
 }
 
-export default function EditMemberPage() {
-  const params = useParams<{ memberId: string }>();
-  const { data: member, isLoading } = useMember(params.memberId);
+export default function EditSangatPage() {
+  const params = useParams<{ sangatId: string }>();
+  const { data: sangat, isLoading } = useSangat(params.sangatId);
 
-  if (isLoading || !member) {
+  if (isLoading || !sangat) {
     return (
       <div className="page fade-in">
         <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
@@ -71,60 +71,60 @@ export default function EditMemberPage() {
   }
 
   return (
-    <EditMemberForm
-      key={member.id}
-      member={member}
-      memberId={params.memberId}
+    <EditSangatForm
+      key={sangat.id}
+      sangat={sangat}
+      sangatId={params.sangatId}
     />
   );
 }
 
-function memberToForm(member: MemberDetail): MemberUpdate {
+function sangatToForm(sangat: SangatDetail): SangatUpdate {
   return {
-    first_name: member.first_name ?? "",
-    last_name: member.last_name ?? "",
-    title: member.title ? (member.title as Title) : null,
-    middle_name: member.middle_name ?? "",
-    gender: (member.gender ?? "U") as Gender,
-    mobile: member.mobile ?? "",
-    alt_phone: member.alt_phone ?? "",
-    email: member.email ?? "",
-    suburb: member.suburb ?? "",
-    status: member.status,
-    contact_preference: (member.contact_preference ??
+    first_name: sangat.first_name ?? "",
+    last_name: sangat.last_name ?? "",
+    title: sangat.title ? (sangat.title as Title) : null,
+    middle_name: sangat.middle_name ?? "",
+    gender: (sangat.gender ?? "U") as Gender,
+    mobile: sangat.mobile ?? "",
+    alt_phone: sangat.alt_phone ?? "",
+    email: sangat.email ?? "",
+    suburb: sangat.suburb ?? "",
+    status: sangat.status,
+    contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
-    comments: member.comments ?? "",
-    birth_year: member.birth_year ?? null,
-    current_occupation: member.current_occupation ?? "",
-    on_waitlist: member.on_waitlist,
+    comments: sangat.comments ?? "",
+    birth_year: sangat.birth_year ?? null,
+    current_occupation: sangat.current_occupation ?? "",
+    on_waitlist: sangat.on_waitlist,
   };
 }
 
-function EditMemberForm({
-  member,
-  memberId,
+function EditSangatForm({
+  sangat,
+  sangatId,
 }: {
-  member: MemberDetail;
-  memberId: string;
+  sangat: SangatDetail;
+  sangatId: string;
 }) {
   const router = useRouter();
-  const update = useUpdateMember(memberId);
+  const update = useUpdateSangat(sangatId);
   const { centre, centreId } = useCentre();
   const { data: families } = useFamilies({ centreId });
-  const assignFamily = useAssignFamily(memberId);
+  const assignFamily = useAssignFamily(sangatId);
   const [famChoice, setFamChoice] = React.useState("");
-  const [form, setForm] = React.useState<MemberUpdate>(() =>
-    memberToForm(member),
+  const [form, setForm] = React.useState<SangatUpdate>(() =>
+    sangatToForm(sangat),
   );
 
-  const set = <K extends keyof MemberUpdate>(k: K, v: MemberUpdate[K]) =>
+  const set = <K extends keyof SangatUpdate>(k: K, v: SangatUpdate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
   const onSave = () => {
     update.mutate(form, {
       onSuccess: () => {
-        toast.success("Member updated");
-        router.push(`/sangat/${memberId}`);
+        toast.success("Sangat person updated");
+        router.push(`/sangat/${sangatId}`);
       },
       onError: () => toast.error("Could not save changes"),
     });
@@ -133,7 +133,7 @@ function EditMemberForm({
   return (
     <div className="page fade-in">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
-        <Link className="btn btn-ghost btn-sm" href={`/sangat/${memberId}`}>
+        <Link className="btn btn-ghost btn-sm" href={`/sangat/${sangatId}`}>
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to
           profile
         </Link>
@@ -141,10 +141,10 @@ function EditMemberForm({
 
       <div className="page-head">
         <div>
-          <div className="eyebrow">Edit member</div>
+          <div className="eyebrow">Edit sangat person</div>
           <h1 className="title">
             {[form.first_name, form.last_name].filter(Boolean).join(" ") ||
-              "Member"}
+              "Sangat"}
           </h1>
         </div>
       </div>
@@ -239,7 +239,7 @@ function EditMemberForm({
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
-          Membership
+          Sangat status
         </h2>
         <div
           style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
@@ -284,8 +284,8 @@ function EditMemberForm({
           Seva waitlist
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Place this member on the Satsang seva waitlist. Capture their year of
-          birth and current occupation so callers can prioritise during
+          Place this sangat person on the Satsang seva waitlist. Capture their
+          year of birth and current occupation so callers can prioritise during
           rotation.
         </p>
         <label
@@ -342,14 +342,14 @@ function EditMemberForm({
           Family
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Families are identified by their UUID. Assign this member to an
+          Families are identified by their UUID. Assign this sangat person to an
           existing family, or create a new one.
         </p>
         <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
           Current family:{" "}
-          {member.family_id ? (
+          {sangat.family_id ? (
             <code style={{ fontSize: 12, color: "var(--ink)" }}>
-              {member.family_id}
+              {sangat.family_id}
             </code>
           ) : (
             <span>None</span>
@@ -368,7 +368,7 @@ function EditMemberForm({
             {families?.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.id.slice(0, 8)}… ·{" "}
-                {f.members
+                {f.sangats
                   .map((mm) => mm.first_name)
                   .filter(Boolean)
                   .join(", ") ||
@@ -420,7 +420,7 @@ function EditMemberForm({
           borderTop: "1px solid var(--line)",
         }}
       >
-        <Link className="btn btn-ghost" href={`/sangat/${memberId}`}>
+        <Link className="btn btn-ghost" href={`/sangat/${sangatId}`}>
           Cancel
         </Link>
         <button

@@ -49,10 +49,10 @@ router = APIRouter(prefix="/sevadars", tags=["attendance"])
 
 
 def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
-    """Owning centre of a sevadar (via their member), for access scoping."""
+    """Owning centre of a sevadar (via their sangat person), for access scoping."""
     row = db.execute(
         text(
-            "SELECT m.centre_id FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "SELECT m.centre_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
             "WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},
@@ -462,7 +462,7 @@ def attendance_dashboard(
     base = (
         "FROM sevadar_attendance att "
         "JOIN sevadar sv ON sv.id = att.sevadar_id "
-        "JOIN member m ON m.id = sv.member_id "
+        "JOIN sangat m ON m.id = sv.sangat_id "
         "LEFT JOIN seva_area a ON a.id = att.seva_area_id "
         f"WHERE {w}"
     )
@@ -592,7 +592,7 @@ def export_attendance_csv(
         base = (
             "FROM sevadar_attendance att "
             "JOIN sevadar sv ON sv.id = att.sevadar_id "
-            "JOIN member m ON m.id = sv.member_id "
+            "JOIN sangat m ON m.id = sv.sangat_id "
             "LEFT JOIN seva_area a ON a.id = att.seva_area_id "
             f"WHERE {w}"
         )

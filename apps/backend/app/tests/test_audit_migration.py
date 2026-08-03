@@ -31,15 +31,15 @@ def test_audit_contract_downgrade_refuses_metadata_loss(tmp_path: Path) -> None:
                 "created_at, updated_at) VALUES "
                 "('audit-legacy', 'sevadar', 'sevadar-1', 'update', 'qr-code', "
                 "'old-secret', 'new-secret', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
-                "('audit-fieldless', 'member', 'member-1', 'update', NULL, "
+                "('audit-fieldless', 'sangat', 'sangat-1', 'update', NULL, "
                 "'raw-secret', 'raw-secret-2', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
-                "('audit-null', 'member', 'member-1', 'update', 'token', NULL, "
+                "('audit-null', 'sangat', 'sangat-1', 'update', 'token', NULL, "
                 "'token-secret', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
-                "('audit-tab', 'member', 'member-1', 'update', CHAR(9), "
+                "('audit-tab', 'sangat', 'sangat-1', 'update', CHAR(9), "
                 "'tab-secret', 'tab-secret-2', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
-                "('audit-raw', 'member', 'member-1', 'update', 'raw-secret', "
+                "('audit-raw', 'sangat', 'sangat-1', 'update', 'raw-secret', "
                 "'raw-secret', 'raw-secret-2', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
-                "('audit-safe', 'member', 'member-1', 'update', 'displayName', "
+                "('audit-safe', 'sangat', 'sangat-1', 'update', 'displayName', "
                 "'Safe', 'Safer', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             )
         )
@@ -48,7 +48,7 @@ def test_audit_contract_downgrade_refuses_metadata_loss(tmp_path: Path) -> None:
                 "INSERT INTO audit_log "
                 "(id, entity_type, entity_id, action, field, old_value, new_value, "
                 "created_at, updated_at) VALUES "
-                "('audit-long', 'member', 'member-1', 'update', 'displayName', "
+                "('audit-long', 'sangat', 'sangat-1', 'update', 'displayName', "
                 ":old_value, :new_value, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {"old_value": "x" * 600, "new_value": "y" * 600},
@@ -109,8 +109,8 @@ def test_audit_contract_downgrade_refuses_metadata_loss(tmp_path: Path) -> None:
         assert long_value[2] == "legacy-bounded-v1"
         session.add(
             AuditLog(
-                entity_type="member",
-                entity_id="member-1",
+                entity_type="sangat",
+                entity_id="sangat-1",
                 action="update",
                 correlation_id="request-1",
                 reason="test rollback",

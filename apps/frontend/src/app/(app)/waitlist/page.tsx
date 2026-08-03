@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Waitlist — sangat members waiting to be brought into active seva, ordered by
+ * Waitlist — sangat people waiting to be brought into active seva, ordered by
  * queue position. Clicking a row opens that entry's dedicated waitlist detail
- * page (member/waitlist summary, assigned caller, contact log).
+ * page (sangat/waitlist summary, assigned caller, contact log).
  */
 import * as React from "react";
 import { useRouter } from "next/navigation";
@@ -151,8 +151,8 @@ export default function WaitlistPage() {
           <div className="eyebrow">{centre?.name ?? "…"} · Waitlist</div>
           <h1 className="title">Seva waitlist</h1>
           <p className="subtitle">
-            Sangat members waiting to be brought into active seva — ordered by
-            queue position. Members need not be sevadars yet.
+            Sangat people waiting to be brought into active seva — ordered by
+            queue position. People need not be sevadars yet.
           </p>
         </div>
       </div>
@@ -332,7 +332,7 @@ export default function WaitlistPage() {
                 />
               </th>
               <th style={{ width: 56 }}>#</th>
-              <th>Member</th>
+              <th>Sangat person</th>
               <th>Wednesday</th>
               <th>Available now</th>
               <th>Transport</th>

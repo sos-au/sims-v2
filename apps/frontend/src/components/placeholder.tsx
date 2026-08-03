@@ -8,7 +8,7 @@ const META: Record<string, { icon: string; title: string; desc: string }> = {
   sangat: {
     icon: "sangat",
     title: "Sangat",
-    desc: "The broader community membership list — members can exist without being sevadars, grouped into families.",
+    desc: "The broader sangat list — people can exist without being sevadars, grouped into families.",
   },
   attendance: {
     icon: "attendance",

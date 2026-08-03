@@ -43,13 +43,13 @@ describe("HeadshotEditor", () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:headshot");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     render(
-      <HeadshotEditor name="Test Member" onUpload={onUpload}>
+      <HeadshotEditor name="Test Sangat" onUpload={onUpload}>
         <span>Open photo</span>
       </HeadshotEditor>,
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Change photo for Test Member" }),
+      screen.getByRole("button", { name: "Change photo for Test Sangat" }),
     );
     const input = screen.getByLabelText("Choose headshot");
     await user.upload(

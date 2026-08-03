@@ -1,4 +1,4 @@
-"""Family and FamilyMember models — a household grouping of Members."""
+"""Family and FamilySangat models — a household grouping of Sangat people."""
 
 from typing import Optional
 
@@ -24,8 +24,8 @@ class Family(AuditBase, table=True):
     comments: Optional[str] = Field(default=None, nullable=True)
 
 
-class FamilyMember(AuditBase, table=True):
-    __tablename__ = "family_member"
+class FamilySangat(AuditBase, table=True):
+    __tablename__ = "family_sangat"
 
     family_id: str = Field(
         foreign_key="family.id",
@@ -33,13 +33,13 @@ class FamilyMember(AuditBase, table=True):
         nullable=False,
         index=True,
     )
-    member_id: str = Field(
-        foreign_key="member.id",
+    sangat_id: str = Field(
+        foreign_key="sangat.id",
         max_length=36,
         nullable=False,
         index=True,
-        unique=True,  # one family per member (UNIQUE constraint)
-        sa_column_kwargs={"name": "member_id"},
+        unique=True,  # one family per sangat person (UNIQUE constraint)
+        sa_column_kwargs={"name": "sangat_id"},
     )
     relationship: Optional[str] = Field(default=None, max_length=30, nullable=True)
 
@@ -49,7 +49,7 @@ class FamilyMember(AuditBase, table=True):
 # ---------------------------------------------------------------------------
 
 
-class FamilyMemberItem(SQLModel):
+class FamilySangatItem(SQLModel):
     id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -63,6 +63,6 @@ class FamilyItem(SQLModel):
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
     centre_id: Optional[str] = None
-    member_count: int
+    sangat_count: int
     sevadar_count: int
-    members: list[FamilyMemberItem] = []
+    sangats: list[FamilySangatItem] = []
