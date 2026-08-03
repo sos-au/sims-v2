@@ -38,11 +38,11 @@ allocated variance report and authorised CSV without mutating demand or assignme
 ## Implementation Status
 
 - Implemented today: limited attendance/Sangat exports and partial dashboard
-  reads. Frontend `/reports` is a placeholder; Allocation and Reports sidebar
-  labels both land there.
-- Specified but not implemented: complete v1 report/export catalogue,
-  Decision 028 allocation-gap report and CSV, server-generated PDF records and
-  criteria-driven alerts.
+  reads; Decision 028 allocation-gap report at frontend `/reports/allocation`
+  (API `/api/v1/reports/allocation` + CSV export). Sidebar **Allocation** lands on
+  that path; **Reports** lands on the `/reports` hub.
+- Specified but not implemented: complete v1 report/export catalogue beyond
+  allocation, server-generated PDF records and criteria-driven alerts.
 - Known gap: placeholder/static dashboard values must not be treated as
   authoritative operational data.
 
@@ -133,9 +133,10 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Clear distinction between dashboard snapshot and report output.
 - Download expiry and failure recovery.
 - Accessible tables with keyboard sorting/filtering.
-- Decision 028: Allocation report replaces the `/reports` placeholder for this
-  outcome; demand entry stays on Spec 06 planning surfaces. Export control hidden
-  without `reports.allocation.export`.
+- Decision 028: Allocation-gap report lives at `/reports/allocation`. `/reports`
+  remains the reports hub/catalogue for Spec 10 outputs. Demand entry stays on
+  Spec 06 planning surfaces (and may appear as a separate panel on the allocation
+  page). Export control hidden without `reports.allocation.export`.
 
 ## Acceptance
 
@@ -183,8 +184,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
 2. Build policy-filtered report selectors/read models.
 3. Add CSV/XLSX service with bounds and formula safety.
 4. Decision 028 / Plan 24: allocation-gap read model, CSV provenance and frontend
-   report surface consuming Spec 06 `seva_demand`; first reds in
-   `test_allocation_report.py` and `test_allocation_report_export.py`.
+   surface at `/reports/allocation` (hub at `/reports`) consuming Spec 06
+   `seva_demand`; first reds in `test_allocation_report.py` and
+   `test_allocation_report_export.py`.
 5. Add server PDF/template service, policy classification and immutable generation
    metadata.
 6. Add explicit parent/satellite and certificate/document status selectors.

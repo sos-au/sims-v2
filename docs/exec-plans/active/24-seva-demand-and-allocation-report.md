@@ -41,8 +41,8 @@ Update each checkpoint. Unchecked till evidence exist.
 - Backend has `Seva` (`ACTIVE`/`INACTIVE`/`CLOSED`, `deleted_at`) and
   Attendance Register exclusion helpers; no `seva_demand` table, routes or
   permissions.
-- Frontend `/reports` is a placeholder; sidebar labels Allocation and Reports both
-  land there.
+- Frontend `/reports` is the reports hub; Allocation sidebar lands on
+  `/reports/allocation`. Admin **Reports** lands on the hub.
 - Plan 13 owns Tour EOI/capacity allocation (Decision 024). Plan 08 owns generic
   report provenance/export pipeline. This plan owns demand schema and the
   allocation-gap report only.
@@ -69,6 +69,21 @@ Update each checkpoint. Unchecked till evidence exist.
   `sevadar_id`. Green:
   `uv run --env-file .env.test pytest app/tests/test_allocation_report.py -q` →
   7 passed. OpenAPI contracts regenerated.
+- 2026-08-03 Package 3 first-red: `test_allocation_report_export.py` absent
+  (collection failure) before implementation. Plan 08 `reporting.py` provenance
+  helper still absent — Package 3 implements Decision 013-aligned provenance
+  locally on the allocation export.
+- 2026-08-03 Package 3 implemented: `allocation_report_export` +
+  `GET /api/v1/reports/allocation/export` (`reports.allocation.export`; denial
+  audited with no artefact); formula-neutralised CSV; SHA-256 over streamed
+  bytes; frozen filter scope; TRANSIENT stream TTL headers. Frontend
+  `/reports/allocation` for the allocation report + separated demand entry;
+  `/reports` hub lists it. Sidebar Allocation → `/reports/allocation`; Reports →
+  `/reports`. Export hidden without export perm. Legacy
+  `migrate_legacy.py` maps SevaDemand → `seva_demand` via event/leaf aliases
+  (counts/collisions/skips; never invents allocated). Green:
+  `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
+  → 6 passed. OpenAPI contracts regenerated.
 
 ## Decision Log
 
@@ -158,7 +173,8 @@ equivalent provenance fields implemented here with Decision 013 alignment; Plan
 10 export audit events. Allowed:
 `app/services/allocation_report_export.py` (or reporting helper owned here),
 export route under reports, frontend
-`apps/frontend/src/app/(app)/reports/` allocation report + demand entry surfaces,
+`apps/frontend/src/app/(app)/reports/allocation/` allocation report + demand
+entry surfaces, hub link from `apps/frontend/src/app/(app)/reports/`,
 `scripts/migrate_legacy.py` demand mapping slice (or dedicated importer owned
 here), fixtures, browser evidence,
 `app/tests/test_allocation_report_export.py`. No-touch: Plan 13 Tour workbook,
@@ -166,11 +182,11 @@ rotation final sheet. First red:
 `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
 fails missing `reports.allocation.export`, formula injection, checksum/filter
 freeze, TOTAL consistency, denial-without-artefact, audit correlation. Browser:
-placeholder `/reports` replaced; demand write and report read separated; export
-hidden without permission. Legacy: map `SevaDemand` → `seva_demand` via event and
-leaf area aliases; preserve `required_count`/notes; never invent allocated
-history. Handoff: export digests, browser evidence, migration counts/collisions,
-PAR-020 evidence pack.
+`/reports/allocation` ships the report; `/reports` is the hub; demand write and
+report read separated; export hidden without permission. Legacy: map `SevaDemand`
+→ `seva_demand` via event and leaf area aliases; preserve `required_count`/notes;
+never invent allocated history. Handoff: export digests, browser evidence,
+migration counts/collisions, PAR-020 evidence pack.
 
 ## Concrete Steps
 
@@ -218,7 +234,8 @@ Feature flag or route unmount rolls back UI without dropping migrated demand row
 `reports.allocation.export` + role matrix.
 - Demand CRUD OpenAPI/client; allocation report read model; CSV export with
 checksum and frozen filter snapshot.
-- Frontend demand entry + allocation report (replaces placeholder).
+- Frontend demand entry + allocation report at `/reports/allocation`; `/reports`
+  hub catalogues Spec 10 reports.
 - Legacy demand mapping report (counts, collisions, unresolved leaf areas).
 - Golden Met/Over/Short fixtures; QA report; PAR-020 register update.
 

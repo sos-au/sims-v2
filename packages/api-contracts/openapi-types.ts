@@ -26,6 +26,7 @@ export type ApiPath =
   | "/api/v1/members/{member_id}/family"
   | "/api/v1/members/{member_id}/photo"
   | "/api/v1/reports/allocation"
+  | "/api/v1/reports/allocation/export"
   | "/api/v1/rotation/categories"
   | "/api/v1/rotation/cycles"
   | "/api/v1/rotation/cycles/{cycle_id}"
@@ -230,6 +231,7 @@ export const apiContract = {
     "/api/v1/members/{member_id}/family",
     "/api/v1/members/{member_id}/photo",
     "/api/v1/reports/allocation",
+    "/api/v1/reports/allocation/export",
     "/api/v1/rotation/categories",
     "/api/v1/rotation/cycles",
     "/api/v1/rotation/cycles/{cycle_id}",

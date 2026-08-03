@@ -13,7 +13,7 @@ events, seva assignments, and the waitlist — across every centre.
 
 Deferred (no target tables yet; later modules): emergency contacts, skills,
 certificates, documents, languages, availability, ID cards, families,
-attendance, tours, demand/allocation.
+attendance, tours.
 """
 
 import os
@@ -39,6 +39,7 @@ from app.models.member import (
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
+from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
 
@@ -169,6 +170,7 @@ WIPE_ORDER = [
     "waitlist_seva_restriction",
     "waitlist_entry",
     "waitlist_type",
+    "seva_demand",
     "seva",
     "event",
     "seva_area",
@@ -487,6 +489,118 @@ def main():
         counts["seva"] = seva_n
         counts["seva_skipped"] = skipped
 
+        # --- Seva demand (legacy SevaDemand → seva_demand) ---
+        # Preserve required_count / notes only. Never invent allocated history.
+        demand_table = None
+        for candidate in (
+            "sevamgmt_seva_demand",
+            "sevamgmt_sevademand",
+            "sevamgmt_demand",
+        ):
+            row = lite.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                (candidate,),
+            ).fetchone()
+            if row:
+                demand_table = candidate
+                break
+        demand_n = 0
+        demand_skipped = 0
+        demand_collisions = 0
+        seen_demand_keys: set[tuple[str, str]] = set()
+        if demand_table is None:
+            counts["seva_demand"] = 0
+            counts["seva_demand_skipped"] = 0
+            counts["seva_demand_collisions"] = 0
+            counts["seva_demand_source"] = "missing"
+        else:
+            cols = {
+                r[1]
+                for r in lite.execute(f"PRAGMA table_info({demand_table})").fetchall()
+            }
+            # Legacy column aliases observed / expected across Django models.
+            event_col = next(
+                (c for c in ("event_id", "event_id_id", "event") if c in cols), None
+            )
+            leaf_col = next(
+                (
+                    c
+                    for c in (
+                        "seva_area_detail_id",
+                        "assigned_team_id",
+                        "seva_area_id",
+                        "team_id",
+                    )
+                    if c in cols
+                ),
+                None,
+            )
+            count_col = next(
+                (
+                    c
+                    for c in ("required_count", "demand", "quantity", "count", "required")
+                    if c in cols
+                ),
+                None,
+            )
+            notes_col = next(
+                (c for c in ("notes", "comments", "remark", "description") if c in cols),
+                None,
+            )
+            if not event_col or not leaf_col or not count_col:
+                counts["seva_demand"] = 0
+                counts["seva_demand_skipped"] = 0
+                counts["seva_demand_collisions"] = 0
+                counts["seva_demand_source"] = f"{demand_table}:unmapped_columns"
+            else:
+                select_cols = [event_col, leaf_col, count_col]
+                if notes_col:
+                    select_cols.append(notes_col)
+                for r in lite.execute(
+                    f"SELECT {', '.join(select_cols)} FROM {demand_table}"
+                ).fetchall():
+                    legacy_event = r[event_col]
+                    legacy_leaf = r[leaf_col]
+                    if legacy_event not in event_map or legacy_leaf not in leaf_map:
+                        demand_skipped += 1
+                        continue
+                    new_event_id = event_map[legacy_event]
+                    new_leaf_id = leaf_map[legacy_leaf]
+                    key = (new_event_id, new_leaf_id)
+                    if key in seen_demand_keys:
+                        demand_collisions += 1
+                        continue
+                    raw_count = r[count_col]
+                    try:
+                        required = int(raw_count if raw_count is not None else 0)
+                    except (TypeError, ValueError):
+                        demand_skipped += 1
+                        continue
+                    if required < 0:
+                        demand_skipped += 1
+                        continue
+                    notes = None
+                    if notes_col:
+                        notes_val = r[notes_col]
+                        if notes_val is not None:
+                            notes = str(notes_val)[:255]
+                    seen_demand_keys.add(key)
+                    db.add(
+                        SevaDemand(
+                            id=new_id(),
+                            event_id=new_event_id,
+                            seva_area_id=new_leaf_id,
+                            required_count=required,
+                            notes=notes,
+                        )
+                    )
+                    demand_n += 1
+                db.commit()
+                counts["seva_demand"] = demand_n
+                counts["seva_demand_skipped"] = demand_skipped
+                counts["seva_demand_collisions"] = demand_collisions
+                counts["seva_demand_source"] = demand_table
+
         # --- Waitlist ---
         wl_type_id = new_id()
         db.add(WaitlistType(id=wl_type_id, code="SATSANG", name="Satsang Seva", centre_id=None))
@@ -559,9 +673,13 @@ def main():
         "sevadar",
         "seva",
         "seva_skipped",
+        "seva_demand",
+        "seva_demand_skipped",
+        "seva_demand_collisions",
+        "seva_demand_source",
         "waitlist_entry",
     ]:
-        print(f"  {k:18s} {counts.get(k, 0):>6}")
+        print(f"  {k:24s} {counts.get(k, 0)}")
 
 
 if __name__ == "__main__":
