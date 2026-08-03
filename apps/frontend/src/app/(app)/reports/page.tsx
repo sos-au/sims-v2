@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Reports hub — catalogue of report surfaces. Decision 028 allocation-gap lives
- * at /reports/allocation; other catalogue items land here as Spec 10 grows.
+ * Reports hub — catalogue of Spec 10 report surfaces.
+ * Allocation demand planning is /allocation; this hub lists reports only.
  */
 import Link from "next/link";
 import { Can } from "@/components/can";
@@ -47,10 +47,15 @@ export default function ReportsHubPage() {
                 color: "inherit",
               }}
             >
-              <Icon name="demand" style={{ width: 18, height: 18, marginTop: 2 }} />
+              <Icon
+                name="reports"
+                style={{ width: 18, height: 18, marginTop: 2 }}
+              />
               <span>
-                <span style={{ display: "block", fontWeight: 600, fontSize: 14 }}>
-                  Allocation
+                <span
+                  style={{ display: "block", fontWeight: 600, fontSize: 14 }}
+                >
+                  Allocation report
                 </span>
                 <span
                   style={{
@@ -60,8 +65,8 @@ export default function ReportsHubPage() {
                     fontSize: 13,
                   }}
                 >
-                  Planned seva demand versus distinct active assignments, with CSV
-                  export.
+                  Planned demand versus distinct active assignments, with CSV
+                  export and TOTAL summary.
                 </span>
               </span>
             </Link>

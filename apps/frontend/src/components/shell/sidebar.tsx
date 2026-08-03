@@ -97,10 +97,10 @@ export function Sidebar({
           perm: "sevadar.read",
         },
         {
-          href: "/reports/allocation",
+          href: "/allocation",
           label: "Allocation",
           icon: "demand",
-          perm: "reports.allocation.read",
+          perm: "seva_demand.read",
         },
       ],
     },
@@ -138,7 +138,7 @@ export function Sidebar({
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
-    // Hub path: exact only so /reports/allocation activates Allocation, not Reports.
+    // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
     if (href === "/reports") return pathname === "/reports";
     return pathname === href || pathname.startsWith(href + "/");
   };

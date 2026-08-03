@@ -7,8 +7,10 @@ Last reviewed: 2026-08-03
 Approval evidence: User approved Spec 06 on 2026-08-01 under Decision 019; current
 defaults remain in force pending implementation evidence. User approved Decision 028
 demand slice (Authority split, Terms, Contracts, demand UX) on 2026-08-03 for v1
-parity / Plan 24; Decision 025 team-wise content remains Review and out of this
-approval. Acceptance checkboxes stay unchecked until implementation evidence.
+parity / Plan 24; user approved `/allocation` demand surface (create/edit/soft-delete,
+separate from report) on 2026-08-03. Decision 025 team-wise content remains Review
+and out of this approval. Acceptance checkboxes stay unchecked until implementation
+evidence.
 Primary scope label: parity/enhancement
 Domain labels: events, seva taxonomy, team staffing, assignments, vacancies,
 seva demand
@@ -304,10 +306,11 @@ Forms preserve entered values after validation errors. Errors use plain labels a
 state corrective action. Team board and preview are keyboard-complete, responsive
 and do not encode vacancy/status by colour alone.
 
-Demand entry (Decision 028) is a seva/planning surface separate from the team
-allocation board: select Event and leaf area, set `required_count`/notes, soft-delete
-when retiring a demand row. It does not offer assignment mutation controls. The
-allocation-gap report UX lives in Spec 10.
+Demand entry (Decision 028) lives at `/allocation` (sidebar **Allocation**,
+`seva_demand.read`/`write`): select Event and leaf area, create or edit
+`required_count`/notes, soft-delete when retiring a demand row. It is separate from
+the team allocation board and does not offer assignment mutation controls. The
+allocation-gap report UX lives in Spec 10 at `/reports/allocation`.
 
 ## Acceptance
 

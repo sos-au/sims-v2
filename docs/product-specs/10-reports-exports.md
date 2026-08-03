@@ -7,8 +7,10 @@ Primary scope label: parity/enhancement
 Target phase: v1 parity
 Approval evidence: User approved Spec 10 to proceed on 2026-07-31. User approved
 Decision 028 allocation-gap slice (Authority, Scope, Contracts, UX) on 2026-08-03
-for v1 parity / Plan 24; Decision 025 team-wise reports remain out of this approval.
-Acceptance checkboxes stay unchecked until implementation evidence.
+for v1 parity / Plan 24; user approved report-only `/reports/allocation` with
+footer TOTAL and hub label **Allocation report** on 2026-08-03. Decision 025
+team-wise reports remain out of this approval. Acceptance checkboxes stay unchecked
+until implementation evidence.
 Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/013-utc-time-and-server-pdf-provenance.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
@@ -39,8 +41,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
 
 - Implemented today: limited attendance/Sangat exports and partial dashboard
   reads; Decision 028 allocation-gap report at frontend `/reports/allocation`
-  (API `/api/v1/reports/allocation` + CSV export). Sidebar **Allocation** lands on
-  that path; **Reports** lands on the `/reports` hub.
+  (API `/api/v1/reports/allocation` + CSV export with footer TOTAL). Demand
+  planning lives at `/allocation` (Spec 06). Sidebar **Reports** lands on the
+  `/reports` hub (catalogue includes **Allocation report**).
 - Specified but not implemented: complete v1 report/export catalogue beyond
   allocation, server-generated PDF records and criteria-driven alerts.
 - Known gap: placeholder/static dashboard values must not be treated as
@@ -133,10 +136,11 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Clear distinction between dashboard snapshot and report output.
 - Download expiry and failure recovery.
 - Accessible tables with keyboard sorting/filtering.
-- Decision 028: Allocation-gap report lives at `/reports/allocation`. `/reports`
-  remains the reports hub/catalogue for Spec 10 outputs. Demand entry stays on
-  Spec 06 planning surfaces (and may appear as a separate panel on the allocation
-  page). Export control hidden without `reports.allocation.export`.
+- Decision 028: Allocation-gap report lives at `/reports/allocation` with filters,
+  row table, and a footer TOTAL row (required, allocated, variance, Met/Over/Short)
+  matching the filtered summary. `/reports` remains the reports hub/catalogue.
+  Demand entry is Spec 06 at `/allocation` only (not a panel on the report page).
+  Export control hidden without `reports.allocation.export`.
 
 ## Acceptance
 

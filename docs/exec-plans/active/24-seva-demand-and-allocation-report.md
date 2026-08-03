@@ -41,8 +41,9 @@ Update each checkpoint. Unchecked till evidence exist.
 - Backend has `Seva` (`ACTIVE`/`INACTIVE`/`CLOSED`, `deleted_at`) and
   Attendance Register exclusion helpers; no `seva_demand` table, routes or
   permissions.
-- Frontend `/reports` is the reports hub; Allocation sidebar lands on
-  `/reports/allocation`. Admin **Reports** lands on the hub.
+- Frontend `/reports` is the reports hub; **Allocation** sidebar lands on
+  `/allocation` (`seva_demand.*`); **Allocation report** is `/reports/allocation`
+  (`reports.allocation.*`). Admin **Reports** lands on the hub.
 - Plan 13 owns Tour EOI/capacity allocation (Decision 024). Plan 08 owns generic
   report provenance/export pipeline. This plan owns demand schema and the
   allocation-gap report only.
@@ -77,9 +78,8 @@ Update each checkpoint. Unchecked till evidence exist.
   `GET /api/v1/reports/allocation/export` (`reports.allocation.export`; denial
   audited with no artefact); formula-neutralised CSV; SHA-256 over streamed
   bytes; frozen filter scope; TRANSIENT stream TTL headers. Frontend
-  `/reports/allocation` for the allocation report + separated demand entry;
-  `/reports` hub lists it. Sidebar Allocation → `/reports/allocation`; Reports →
-  `/reports`. Export hidden without export perm. Legacy
+  `/reports/allocation` for the allocation report; `/reports` hub lists
+  **Allocation report**. Export hidden without export perm. Legacy
   `migrate_legacy.py` maps SevaDemand → `seva_demand` via event/leaf aliases
   (counts/collisions/skips; never invents allocated). Green:
   `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
@@ -87,6 +87,11 @@ Update each checkpoint. Unchecked till evidence exist.
 - 2026-08-03 Decision 029 Accepted: creating a depth-1 area auto-creates a
   same-named depth-2 assignable leaf; Alembic `0041_default_seva_area_leaves`
   backfills terminal areas and remaps FKs; demo fixtures remapped to leaves.
+- 2026-08-03 UI split (v1 parity): demand planning at `/allocation` with inline
+  edit (PATCH) + soft-delete; allocation-gap report at `/reports/allocation`
+  with footer TOTAL (required/allocated/variance/status) matching v1 Summary
+  under the result list; Specs 06/10 and Decision 028 wording updated and
+  approved for this slice.
 
 ## Decision Log
 
@@ -185,11 +190,12 @@ rotation final sheet. First red:
 `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
 fails missing `reports.allocation.export`, formula injection, checksum/filter
 freeze, TOTAL consistency, denial-without-artefact, audit correlation. Browser:
-`/reports/allocation` ships the report; `/reports` is the hub; demand write and
-report read separated; export hidden without permission. Legacy: map `SevaDemand`
-→ `seva_demand` via event and leaf area aliases; preserve `required_count`/notes;
-never invent allocated history. Handoff: export digests, browser evidence,
-migration counts/collisions, PAR-020 evidence pack.
+`/reports/allocation` ships the report (footer TOTAL); `/allocation` ships demand
+CRUD (create/edit/soft-delete); `/reports` is the hub; export hidden without
+permission. Legacy: map `SevaDemand` → `seva_demand` via event and leaf area
+aliases; preserve `required_count`/notes; never invent allocated history. Handoff:
+export digests, browser evidence, migration counts/collisions, PAR-020 evidence
+pack.
 
 ## Concrete Steps
 
@@ -237,8 +243,8 @@ Feature flag or route unmount rolls back UI without dropping migrated demand row
 `reports.allocation.export` + role matrix.
 - Demand CRUD OpenAPI/client; allocation report read model; CSV export with
 checksum and frozen filter snapshot.
-- Frontend demand entry + allocation report at `/reports/allocation`; `/reports`
-  hub catalogues Spec 10 reports.
+- Frontend demand entry at `/allocation`; allocation report at
+  `/reports/allocation` (footer TOTAL); `/reports` hub catalogues Spec 10 reports.
 - Legacy demand mapping report (counts, collisions, unresolved leaf areas).
 - Golden Met/Over/Short fixtures; QA report; PAR-020 register update.
 

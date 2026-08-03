@@ -51,8 +51,11 @@ never follows from report read alone.
 `reports.allocation.export`. Demand mutations and material exports use the
 canonical audit writer in the same transaction (Decision 018). Denied export
 leaves denial evidence, not a partial artefact.
-- Demand CRUD lives in seva/planning. Report read/export lives in reports. Tour
-allocations stay under Decision 024.
+- Demand CRUD lives in seva/planning at `/allocation` (create, edit
+`required_count`/notes, soft-delete). Report read/export lives in reports at
+`/reports/allocation` with a footer TOTAL row under the result list (v1
+changelist Summary parity; Decision 028 status strings). Tour allocations stay
+under Decision 024.
 
 
 

@@ -59,6 +59,11 @@ export interface SevaDemandCreate {
   notes?: string | null;
 }
 
+export interface SevaDemandUpdate {
+  required_count?: number;
+  notes?: string | null;
+}
+
 export interface ReportEvent {
   id: string;
   centre_id: string;
@@ -149,6 +154,29 @@ export function useCreateSevaDemand(centreId: string | null) {
   return useMutation({
     mutationFn: async (body: SevaDemandCreate) => {
       const { data } = await api.post<SevaDemandRow>("/api/v1/seva-demand", body);
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["seva-demand", centreId] });
+      qc.invalidateQueries({ queryKey: ["allocation-report"] });
+    },
+  });
+}
+
+export function useUpdateSevaDemand(centreId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      demandId,
+      body,
+    }: {
+      demandId: string;
+      body: SevaDemandUpdate;
+    }) => {
+      const { data } = await api.patch<SevaDemandRow>(
+        `/api/v1/seva-demand/${demandId}`,
+        body,
+      );
       return data;
     },
     onSuccess: () => {
