@@ -319,13 +319,13 @@ def test_updated_at_integrity_migration_rolls_back_and_reapplies(tmp_path: Path)
 
 def test_updated_at_authority_downgrade_restores_conditional_trigger(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'updated-at-downgrade.db'}"
-    _run_migrations(db_url, "0047_default_seva_area_leaves")
+    _run_migrations(db_url, "0048_seva_demand_integrity")
     previous_db_url = os.environ.get("DB_URL")
     os.environ["DB_URL"] = db_url
     try:
         config = Config("alembic.ini")
         config.set_main_option("sqlalchemy.url", db_url)
-        command.upgrade(config, "0048_updated_at_authority")
+        command.upgrade(config, "0049_updated_at_authority")
 
         engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
         event.listen(engine, "connect", configure_sqlite_connection)
@@ -339,7 +339,7 @@ def test_updated_at_authority_downgrade_restores_conditional_trigger(tmp_path: P
         engine.dispose()
         assert "trg_centre_updated_at_not_null" in strict_triggers
 
-        command.downgrade(config, "0047_default_seva_area_leaves")
+        command.downgrade(config, "0048_seva_demand_integrity")
     finally:
         if previous_db_url is None:
             os.environ.pop("DB_URL", None)

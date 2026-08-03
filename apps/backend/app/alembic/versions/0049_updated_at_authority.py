@@ -6,8 +6,8 @@ changing column types in this bounded integrity revision.
 Strict triggers use whole-second precision to match existing ``DATETIME``
 columns; downgrade restores the fractional precision from revision 0041.
 
-Revision ID: 0048_updated_at_authority
-Revises: 0047_default_seva_area_leaves
+Revision ID: 0049_updated_at_authority
+Revises: 0048_seva_demand_integrity
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0048_updated_at_authority"
-down_revision = "0047_default_seva_area_leaves"
+revision = "0049_updated_at_authority"
+down_revision = "0048_seva_demand_integrity"
 branch_labels = None
 depends_on = None
 
