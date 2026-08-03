@@ -126,7 +126,7 @@ export default function SevadarsPage() {
           <h1 className="title">Sevadars</h1>
           <p className="subtitle">
             {data?.total ?? 0} sevadars on active records. Every sevadar is a
-            member of the sangat first.
+            sangat person first.
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>

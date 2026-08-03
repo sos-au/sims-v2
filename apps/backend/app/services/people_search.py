@@ -1,6 +1,6 @@
 """Shared name + phone search semantics for the people list endpoints.
 
-Used identically by the sevadars, members (sangat) and waitlist list endpoints
+Used identically by the sevadars, sangat and waitlist list endpoints
 so a search box behaves the same everywhere. The semantics are:
 
 * The query is split on whitespace into tokens; **every** token must match (AND).
@@ -13,9 +13,9 @@ so a search box behaves the same everywhere. The semantics are:
 Both list-query styles in this codebase are supported:
 
 * :func:`build_search_clauses` returns ``(sql_fragments, params)`` for the
-  raw-SQL endpoints (e.g. ``members.py``), referencing a member alias.
+   raw-SQL endpoints (e.g. ``sangat.py``), referencing a sangat alias.
 * :func:`apply_search` appends the equivalent predicates to a SQLModel/SQLAlchemy
-  ``select`` statement that has ``member`` joined, via ``text()`` so the two paths
+   ``select`` statement that has ``sangat`` joined, via ``text()`` so paths
   stay byte-for-byte consistent.
 """
 
@@ -59,7 +59,7 @@ def build_search_clauses(
     search:
         The raw search box value (may be ``None`` / blank → no predicates).
     alias:
-        The member table alias used in the surrounding query (e.g. ``"m"``).
+        The sangat table alias used in the surrounding query (e.g. ``"m"``).
     phone_cols:
         Phone columns (already qualified-able by ``alias``) to match a phone
         token against, e.g. ``["mobile", "alt_phone"]``. Defaults to
@@ -70,7 +70,7 @@ def build_search_clauses(
         An extra fully-qualified numeric column (e.g.
         ``"sevadar.legacy_sevadar_id"``) to OR into a digit token's match —
         lets a search box double as an id lookup. Omit for callers with no
-        such column (members, waitlist).
+         such column (sangat, waitlist).
 
     Returns ``(fragments, params)`` — each fragment is a parenthesised boolean
     expression to be joined with ``AND``; ``params`` holds the bound values.
@@ -109,13 +109,13 @@ def apply_search(
 ):
     """Append the name+phone search predicates to a SQLModel ``select`` stmt.
 
-    The statement must already join the ``member`` table (SQLAlchemy emits its
-    ``__tablename__`` — ``member`` — into the SQL, which the ``text()`` fragments
-    reference). Phone columns are matched on ``member`` unless qualified. See
+    The statement must already join the ``sangat`` table (SQLAlchemy emits its
+    ``__tablename__`` — ``sangat`` — into the SQL, which ``text()`` fragments
+    reference). Phone columns are matched on ``sangat`` unless qualified. See
     :func:`build_search_clauses` for ``numeric_id_col``.
     """
     fragments, params = build_search_clauses(
-        search, alias="member", phone_cols=phone_cols, numeric_id_col=numeric_id_col
+        search, alias="sangat", phone_cols=phone_cols, numeric_id_col=numeric_id_col
     )
     for frag in fragments:
         stmt = stmt.where(text(frag))

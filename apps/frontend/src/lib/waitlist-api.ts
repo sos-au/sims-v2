@@ -2,7 +2,7 @@
 
 /**
  * Waitlist detail data layer — hooks for the dedicated waitlist detail page.
- *  - GET   /waitlist/{id}                  -> WaitlistDetail (member, caller, contact log)
+ *  - GET   /waitlist/{id}                  -> WaitlistDetail (sangat person, caller, contact log)
  *  - POST  /waitlist/{id}/contact-attempts -> log a contact attempt
  *  - PATCH /waitlist/{id}                  -> assign caller / change status
  *  - GET   /users                          -> [{id, name}] for the caller picker
@@ -19,7 +19,7 @@ import type {
 
 export type { WaitlistPatch } from "@/lib/api-types";
 
-/** Fetch one waitlist entry by ID — enriched detail (member + caller + contact log). */
+/** Fetch one waitlist entry by ID — enriched detail (sangat person + caller + contact log). */
 export function useWaitlistEntry(entryId: string | undefined) {
   return useQuery({
     queryKey: ["waitlist-entry", entryId],

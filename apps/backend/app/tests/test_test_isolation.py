@@ -383,12 +383,12 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
             == "MEL"
         )
         assert (
-            session.execute(text("SELECT centre_id FROM member WHERE id = 'member-1'")).scalar_one()
+            session.execute(text("SELECT centre_id FROM sangat WHERE id = 'member-1'")).scalar_one()
             == "centre-1"
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0044_sangat_attendance_integrity"
+            == "0045_sangat_domain_rename"
         )
     engine.dispose()
 
@@ -442,7 +442,7 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0044_sangat_attendance_integrity"
+        assert version == "0045_sangat_domain_rename"
         assert (
             session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
             == "Pacific/Auckland"

@@ -28,12 +28,12 @@ router = APIRouter(prefix="/seva", tags=["seva"])
 
 
 def _seva_centre_id(db, seva_id: str) -> str | None:
-    """Resolve the owning centre of a seva (seva → sevadar → member)."""
+    """Resolve owning centre of seva (seva -> sevadar -> sangat person)."""
     row = db.execute(
         text(
             "SELECT m.centre_id FROM seva sv "
             "JOIN sevadar s ON s.id = sv.sevadar_id "
-            "JOIN member m ON m.id = s.member_id WHERE sv.id = :sid"
+            "JOIN sangat m ON m.id = s.sangat_id WHERE sv.id = :sid"
         ),
         {"sid": seva_id},
     ).first()

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Bring waitlist members into an OPEN rotation cycle — filter the waitlist (status,
+ * Bring waitlist sangat people into an OPEN rotation cycle — filter the waitlist (status,
  * availability, transport, caller, year, birth year, search), then either take the
  * top N of the filtered/queue-ordered result or hand-pick specific people. Always
  * submits an explicit `waitlist_entry_ids` list (never the backend's bare `count`
@@ -128,7 +128,7 @@ export function WaitlistIntakeModal({
           reset();
         },
         onError: (e) =>
-          toast.error(errMsg(e, "Could not bring in waitlist members")),
+          toast.error(errMsg(e, "Could not bring in waitlist sangat people")),
       },
     );
   };

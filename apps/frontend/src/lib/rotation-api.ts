@@ -397,7 +397,7 @@ export function useGenerateProposals(cycleId: string) {
 }
 
 /**
- * Bring waitlist members into a cycle — top N by position (count) or hand-picked
+ * Bring waitlist sangat people into a cycle — top N by position (count) or hand-picked
  * (waitlist_entry_ids). `cycleId` is supplied per-call (not fixed at hook-creation
  * time) so this works both from an already-open rotation board (fixed cycle) and
  * from the waitlist page (the target cycle is chosen in a picker at call time).

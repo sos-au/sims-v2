@@ -118,7 +118,7 @@ def test_national_viewer_is_read_only_everywhere(session: Session):
     perms = get_user_roles_and_permissions(session, user.id, CENTRE_X)
     assert perms == set(ROLE_PERMISSIONS[Role.NATIONAL_VIEWER])
     assert all(p.endswith(".read") for p in perms)
-    assert "member.write" not in perms
+    assert "sangat.write" not in perms
 
 
 def test_multiple_centre_assignments_are_isolated(session: Session):

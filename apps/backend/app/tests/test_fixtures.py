@@ -12,10 +12,10 @@ from app.cli import main
 from app.fixtures import FIXTURE_MARKER, fixture_id, seed_demo_data, seed_reference_data
 from app.models.centre import Centre
 from app.models.dev_fixture import DevFixtureMarker
-from app.models.family import Family, FamilyMember
-from app.models.member import Member, MemberAddress
+from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
 from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
+from app.models.sangat import Sangat, SangatAddress
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarAvailability
@@ -101,15 +101,15 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
 def test_demo_seed_includes_operational_fixture_shape(session: Session):
     seed_demo_data(session)
 
-    assert session.exec(select(Member)).all()
+    assert session.exec(select(Sangat)).all()
     expected = fixtures.demo_expected_counts()
     model_counts = {
         "event": len(session.exec(select(Event)).all()),
         "event_type": len(session.exec(select(EventType)).all()),
         "family": len(session.exec(select(Family)).all()),
-        "family_member": len(session.exec(select(FamilyMember)).all()),
-        "member": len(session.exec(select(Member)).all()),
-        "member_address": len(session.exec(select(MemberAddress)).all()),
+        "family_sangat": len(session.exec(select(FamilySangat)).all()),
+        "sangat": len(session.exec(select(Sangat)).all()),
+        "sangat_address": len(session.exec(select(SangatAddress)).all()),
         "rotation_cycle": len(session.exec(select(RotationCycle)).all()),
         "rotation_proposal": len(session.exec(select(RotationProposal)).all()),
         "seva": len(session.exec(select(Seva)).all()),
@@ -127,12 +127,12 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     centre_codes = {centre.code for centre in session.exec(select(Centre)).all()}
     assert {"MEL", "SYD", "HBA", "LST", "DRW"}.issubset(centre_codes)
 
-    member_by_email = {member.email: member for member in session.exec(select(Member)).all()}
-    assert member_by_email["mira.bedi@example.invalid"].current_occupation == "Operations analyst"
-    assert member_by_email["leela.shah@example.invalid"].centre_id == fixture_id(
+    sangat_by_email = {sangat.email: sangat for sangat in session.exec(select(Sangat)).all()}
+    assert sangat_by_email["mira.bedi@example.invalid"].current_occupation == "Operations analyst"
+    assert sangat_by_email["leela.shah@example.invalid"].centre_id == fixture_id(
         "centre", "hobart-satellite"
     )
-    assert member_by_email["sohan.gill@example.invalid"].centre_id == fixture_id(
+    assert sangat_by_email["sohan.gill@example.invalid"].centre_id == fixture_id(
         "centre", "darwin-satellite"
     )
 
@@ -143,30 +143,30 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
         ProposalAction.NEW,
     }
     assert any(proposal.from_waitlist for proposal in proposals)
-    proposal_member_ids = {proposal.member_id for proposal in proposals}
-    proposal_members = session.exec(select(Member).where(Member.id.in_(proposal_member_ids))).all()
-    assert {member.centre_id for member in proposal_members} == {fixture_id("centre", "melbourne")}
+    proposal_sangat_ids = {proposal.sangat_id for proposal in proposals}
+    proposal_sangats = session.exec(select(Sangat).where(Sangat.id.in_(proposal_sangat_ids))).all()
+    assert {sangat.centre_id for sangat in proposal_sangats} == {fixture_id("centre", "melbourne")}
 
-    members = session.exec(select(Member)).all()
-    assert all(member.email and member.email.endswith(".invalid") for member in members)
-    assert all(member.mobile and member.mobile.startswith("+61491570") for member in members)
+    sangats = session.exec(select(Sangat)).all()
+    assert all(sangat.email and sangat.email.endswith(".invalid") for sangat in sangats)
+    assert all(sangat.mobile and sangat.mobile.startswith("+61491570") for sangat in sangats)
 
 
 def test_operational_fixture_contact_policy_rejects_source_like_values():
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
-    payload["members"][0]["email"] = "person@example.com"
+    payload["sangats"][0]["email"] = "person@example.com"
 
     with pytest.raises(ValueError, match=".invalid"):
         fixtures.validate_operational_fixture_payload(payload)
 
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
-    payload["members"][0]["mobile"] = "+61412345678"
+    payload["sangats"][0]["mobile"] = "+61412345678"
 
     with pytest.raises(ValueError, match="reserved"):
         fixtures.validate_operational_fixture_payload(payload)
 
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
-    payload["members"][0]["mobile"] = "+61491570001"
+    payload["sangats"][0]["mobile"] = "+61491570001"
 
     with pytest.raises(ValueError, match="reserved"):
         fixtures.validate_operational_fixture_payload(payload)
@@ -174,13 +174,13 @@ def test_operational_fixture_contact_policy_rejects_source_like_values():
 
 def test_operational_fixture_validation_rejects_duplicate_and_orphan_keys():
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
-    payload["members"].append(dict(payload["members"][0]))
+    payload["sangats"].append(dict(payload["sangats"][0]))
 
     with pytest.raises(ValueError, match="duplicate fixture key"):
         fixtures.validate_operational_fixture_payload(payload)
 
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
-    payload["families"][0]["members"][0]["member_key"] = "missing-member"
+    payload["families"][0]["sangats"][0]["sangat_key"] = "missing-sangat"
 
     with pytest.raises(ValueError, match="unknown fixture reference"):
         fixtures.validate_operational_fixture_payload(payload)
@@ -194,7 +194,7 @@ def test_operational_fixture_validation_rejects_duplicate_and_orphan_keys():
 
 def test_operational_fixture_validation_rejects_wrong_expected_counts():
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
-    payload["expected_counts"]["member"] += 1
+    payload["expected_counts"]["sangat"] += 1
 
     with pytest.raises(ValueError, match="expected_counts"):
         fixtures.validate_operational_fixture_payload(payload)
@@ -215,18 +215,18 @@ def test_demo_expected_counts_rejects_missing_source_file(tmp_path, monkeypatch)
 
 def test_demo_seed_restores_existing_rows_with_stable_ids(session: Session):
     seed_demo_data(session)
-    member = session.exec(select(Member).where(Member.email == "mira.bedi@example.invalid")).one()
-    member_id = member.id
-    member.first_name = "Changed"
-    member.mobile = "+61000000000"
-    session.add(member)
+    sangat = session.exec(select(Sangat).where(Sangat.email == "mira.bedi@example.invalid")).one()
+    sangat_id = sangat.id
+    sangat.first_name = "Changed"
+    sangat.mobile = "+61000000000"
+    session.add(sangat)
     session.commit()
 
     seed_demo_data(session)
 
-    restored = session.get(Member, member_id)
+    restored = session.get(Sangat, sangat_id)
     assert restored is not None
-    assert restored.id == fixture_id("member", "mel-bedi-mira")
+    assert restored.id == fixtures.sangat_fixture_id("mel-bedi-mira")
     assert restored.first_name == "Mira"
     assert restored.mobile == "+61491570006"
 

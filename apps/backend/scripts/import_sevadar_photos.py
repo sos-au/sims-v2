@@ -3,7 +3,7 @@
 Source files are named ``{number}_{Centre}_{First}_{Last}.jpg`` (Django re-upload
 suffixes like ``_8jCYk9O`` are tolerated). The number maps to a sevadar via the
 qr_code, which base64-encodes ``{number}:{timestamp}`` — so decode(qr_code) gives
-the number, and we attach the photo to that sevadar's MEMBER (member.photo_file_id).
+the number, and we attach the photo to that sevadar's SANGAT (sangat.photo_file_id).
 
 Each photo goes through the normal ingest path (validate + EXIF-strip + downscale
 + re-encode + checksum + store + File row), so imported photos are identical to
@@ -12,8 +12,8 @@ ones uploaded through the UI.
 Safety:
   * duplicate filenames for one number  -> newest by mtime wins
   * tiny files (< --min-bytes)          -> skipped as placeholders
-  * filename name vs member name disagree (no token overlap) -> skipped + flagged
-  * member already has a photo           -> skipped unless --no-skip-existing
+  * filename name vs sangat name disagree (no token overlap) -> skipped + flagged
+  * sangat person already has a photo     -> skipped unless --no-skip-existing
   * --dry-run reports what *would* happen, touching nothing
 
 Run inside the app container (has deps + DB), with the photos mounted:
@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app.models  # noqa: E402, F401 — register metadata / resolve FKs
 from app.core.database import engine
-from app.services.files import set_member_photo
+from app.services.files import set_sangat_photo
 
 FILENAME_RE = re.compile(
     r"^(?P<num>\d+)_(?P<centre>[A-Za-z]+)_(?P<name>.+?)(?:_[A-Za-z0-9]{7})?\.(?:jpg|jpeg|png)$",
@@ -91,8 +91,8 @@ def _names_agree(a: str, b: str) -> bool:
     return len(shorter) >= 5 and (ca in cb or cb in ca)
 
 
-def build_number_to_member(db: Session) -> tuple[dict[int, tuple[str, str]], set[int]]:
-    """qr-number -> (member_id, "first last"), plus the set of COLLIDING numbers.
+def build_number_to_sangat(db: Session) -> tuple[dict[int, tuple[str, str]], set[int]]:
+    """qr-number -> (sangat_id, "first last"), plus the set of COLLIDING numbers.
 
     The DB UNIQUE is on the qr_code string, not the decoded number — two sevadars
     can decode to the same number. Such numbers are ambiguous, so we EXCLUDE them
@@ -101,14 +101,14 @@ def build_number_to_member(db: Session) -> tuple[dict[int, tuple[str, str]], set
     """
     rows = db.execute(
         text(
-            "SELECT s.qr_code, s.member_id, m.first_name, m.last_name "
-            "FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "SELECT s.qr_code, s.sangat_id, m.first_name, m.last_name "
+            "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
             "WHERE s.qr_code IS NOT NULL AND s.deleted_at IS NULL"
         )
     ).all()
     out: dict[int, tuple[str, str]] = {}
     collisions: set[int] = set()
-    for qr, member_id, fn, ln in rows:
+    for qr, sangat_id, fn, ln in rows:
         n = _decode_qr_number(qr)
         if n is None:
             continue
@@ -116,7 +116,7 @@ def build_number_to_member(db: Session) -> tuple[dict[int, tuple[str, str]], set
             collisions.add(n)
             out.pop(n, None)
             continue
-        out[n] = (member_id, f"{fn or ''} {ln or ''}".strip())
+        out[n] = (sangat_id, f"{fn or ''} {ln or ''}".strip())
     return out, collisions
 
 
@@ -141,9 +141,9 @@ def choose_best_files(photo_dir: str, min_bytes: int) -> dict[int, tuple[str, st
     return {num: (path, name) for num, (_mt, path, name) in best.items()}
 
 
-def member_has_photo(db: Session, member_id: str) -> bool:
+def sangat_has_photo(db: Session, sangat_id: str) -> bool:
     row = db.execute(
-        text("SELECT photo_file_id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT photo_file_id FROM sangat WHERE id = :sid"), {"sid": sangat_id}
     ).first()
     return bool(row and row[0])
 
@@ -168,19 +168,19 @@ def main() -> int:
         return 2
 
     with Session(engine) as db:
-        num_to_member, collisions = build_number_to_member(db)
+        num_to_sangat, collisions = build_number_to_sangat(db)
         chosen = choose_best_files(args.photo_dir, args.min_bytes)
 
         print(
             f"photos (best per number): {len(chosen)} | "
-            f"sevadars with qr-number: {len(num_to_member)} "
+            f"sevadars with qr-number: {len(num_to_sangat)} "
             f"| ambiguous (colliding) numbers excluded: {len(collisions)}",
             flush=True,
         )
 
-        stats = defaultdict(int)
+        stats: defaultdict[str, int] = defaultdict(int)
         mismatches: list[str] = []
-        no_member: list[int] = []
+        no_sangat: list[int] = []
         done = 0
 
         for num in sorted(chosen):
@@ -188,20 +188,20 @@ def main() -> int:
             if num in collisions:
                 stats["skipped_collision"] += 1  # number maps to >1 sevadar — ambiguous
                 continue
-            match = num_to_member.get(num)
+            match = num_to_sangat.get(num)
             if match is None:
-                stats["unmatched_no_member"] += 1
-                no_member.append(num)
+                stats["unmatched_no_sangat"] += 1
+                no_sangat.append(num)
                 continue
-            member_id, member_name = match
+            sangat_id, sangat_name = match
 
             # Name sanity check — guard against number drift attaching the wrong face.
-            if not _names_agree(fname_name, member_name):
+            if not _names_agree(fname_name, sangat_name):
                 stats["skipped_name_mismatch"] += 1
-                mismatches.append(f"{num}: file='{fname_name}' db='{member_name}'")
+                mismatches.append(f"{num}: file='{fname_name}' db='{sangat_name}'")
                 continue
 
-            if not args.no_skip_existing and member_has_photo(db, member_id):
+            if not args.no_skip_existing and sangat_has_photo(db, sangat_id):
                 stats["skipped_existing"] += 1
                 continue
 
@@ -212,12 +212,12 @@ def main() -> int:
                 try:
                     with open(path, "rb") as fh:
                         raw = fh.read()
-                    set_member_photo(db, member_id, raw, os.path.basename(path), "photo-import")
+                    set_sangat_photo(db, sangat_id, raw, os.path.basename(path), "photo-import")
                     stats["imported"] += 1
                     done += 1
                 except Exception as exc:  # noqa: BLE001
                     stats["errors"] += 1
-                    print(f"  ERROR num={num} {member_id}: {exc}", flush=True)
+                    print(f"  ERROR num={num} {sangat_id}: {exc}", flush=True)
 
             if done and done % 200 == 0:
                 print(f"  ...{done} processed", flush=True)
@@ -231,8 +231,8 @@ def main() -> int:
             print(f"\nname mismatches (skipped) — first 15 of {len(mismatches)}:")
             for line in mismatches[:15]:
                 print(f"  {line}")
-        if no_member:
-            print(f"\nphoto numbers with no sevadar: {len(no_member)} (e.g. {no_member[:10]})")
+        if no_sangat:
+            print(f"\nphoto numbers with no sevadar: {len(no_sangat)} (e.g. {no_sangat[:10]})")
     return 0
 
 

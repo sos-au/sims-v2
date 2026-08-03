@@ -1,8 +1,8 @@
 """Waitlist endpoints.
 
-GET   /waitlist                       — list waitlist entries enriched with member name/gender
-POST  /waitlist                       — add a member to a waitlist
-GET   /waitlist/{id}                  — enriched waitlist detail (member, caller, contact log)
+GET   /waitlist                       — list waitlist entries enriched with sangat name/gender
+POST  /waitlist                       — add a sangat person to a waitlist
+GET   /waitlist/{id}                  — enriched detail (sangat person, caller, contact log)
 PATCH /waitlist/{id}                  — update assigned caller / status
 POST  /waitlist/{id}/contact-attempts — log a contact attempt (Call/SMS/Email/In person)
 """
@@ -24,8 +24,8 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.time import utc_now_naive
-from app.models.member import GenderEnum, Member
 from app.models.rotation import RotationCycle, RotationProposal
+from app.models.sangat import GenderEnum, Sangat
 from app.models.waitlist import (
     ContactMethod,
     ContactOutcome,
@@ -59,13 +59,13 @@ class WaitlistAllocation(SQLModel):
 
 class WaitlistListItem(SQLModel):
     id: str
-    member_id: str
+    sangat_id: str
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
     birth_year: Optional[int] = None
     suburb: Optional[str] = None
-    photo_url: Optional[str] = None  # /api/v1/files/{id} from the member's photo, else null
+    photo_url: Optional[str] = None  # /api/v1/files/{id} from the sangat person's photo, else null
     centre_id: str
     waitlist_type_id: str
     position: int
@@ -98,7 +98,7 @@ class ContactAttemptRead(SQLModel):
 class WaitlistDetail(SQLModel):
     # waitlist fields
     id: str
-    member_id: str
+    sangat_id: str
     position: int
     status: WaitlistStatus
     wednesday_available: Optional[bool]
@@ -110,7 +110,7 @@ class WaitlistDetail(SQLModel):
     is_available: Optional[bool]
     notes: Optional[str]
     removed_at: Optional[str] = None  # ISO; set when status -> REMOVED
-    # member projection
+    # sangat projection
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[GenderEnum]
@@ -118,7 +118,7 @@ class WaitlistDetail(SQLModel):
     email: Optional[str]
     suburb: Optional[str]
     birth_year: Optional[int]
-    photo_url: Optional[str] = None  # /api/v1/files/{id} from the member's photo, else null
+    photo_url: Optional[str] = None  # /api/v1/files/{id} from the sangat person's photo, else null
     is_sevadar: bool
     sevadar_id: Optional[str]
     # assigned caller
@@ -193,13 +193,13 @@ def _user_name(db, user_id: Optional[str]) -> Optional[str]:
 
 def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     """Assemble the enriched WaitlistDetail for a single entry."""
-    # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
+    # Sangat projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     mrow = db.execute(
         text(
             "SELECT first_name, last_name, gender, mobile, email, birth_year, photo_file_id "
-            "FROM member WHERE id = :mid"
+            "FROM sangat WHERE id = :sid"
         ),
-        {"mid": entry.member_id},
+        {"sid": entry.sangat_id},
     ).first()
     first_name = last_name = gender_raw = mobile = email = birth_year = photo_file_id = None
     if mrow is not None:
@@ -211,14 +211,14 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         gender = None
 
     sub_row = db.execute(
-        text("SELECT suburb FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
-        {"mid": entry.member_id},
+        text("SELECT suburb FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
+        {"sid": entry.sangat_id},
     ).first()
     suburb = sub_row[0] if sub_row else None
 
     sev_row = db.execute(
-        text("SELECT id FROM sevadar WHERE member_id = :mid LIMIT 1"),
-        {"mid": entry.member_id},
+        text("SELECT id FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
+        {"sid": entry.sangat_id},
     ).first()
     sevadar_id = sev_row[0] if sev_row else None
 
@@ -268,7 +268,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
 
     return WaitlistDetail(
         id=entry.id,
-        member_id=entry.member_id,
+        sangat_id=entry.sangat_id,
         position=queue_position,
         status=entry.status,
         wednesday_available=entry.wednesday_available,
@@ -304,7 +304,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
 class WaitlistListResponse(SQLModel):
     total: int
     years: list[int] = []  # distinct years added, for the year filter
-    birth_years: list[int] = []  # distinct member years-of-birth, for the YOB filter
+    birth_years: list[int] = []  # distinct sangat years-of-birth, for YOB filter
     items: list[WaitlistListItem]
 
 
@@ -325,9 +325,9 @@ def list_waitlist(
     is_available: bool | None = Query(default=None, description="Available now"),
     transport_mode: str | None = Query(default=None),
     assigned_caller_id: str | None = Query(default=None, description="Filter by assigned caller"),
-    search: str | None = Query(default=None, description="Search by member name or phone (digits)"),
+    search: str | None = Query(default=None, description="Search by sangat name or phone (digits)"),
     year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
-    birth_year: int | None = Query(default=None, description="Filter by member year of birth"),
+    birth_year: int | None = Query(default=None, description="Filter by sangat year of birth"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> WaitlistListResponse:
@@ -362,13 +362,13 @@ def list_waitlist(
         stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
     if birth_year is not None:
         stmt = stmt.where(
-            WaitlistEntry.member_id.in_(select(Member.id).where(Member.birth_year == birth_year))
+            WaitlistEntry.sangat_id.in_(select(Sangat.id).where(Sangat.birth_year == birth_year))
         )
 
-    # Name + phone search — join member (1:1 via member_id, no fan-out) and apply
+    # Name + phone search — join sangat (1:1 via sangat_id, no fan-out) and apply
     # the shared search semantics (see app.services.people_search).
     if search:
-        stmt = stmt.join(Member, Member.id == WaitlistEntry.member_id)
+        stmt = stmt.join(Sangat, Sangat.id == WaitlistEntry.sangat_id)
         stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])
 
     total = db.exec(select(func.count()).select_from(stmt.subquery())).one()
@@ -384,12 +384,12 @@ def list_waitlist(
         year_stmt = year_stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
     years = sorted({int(y) for y in db.exec(year_stmt).all() if y is not None}, reverse=True)
 
-    # Distinct member years-of-birth (centre-scoped) for the birth-year picker.
+    # Distinct sangat years-of-birth (centre-scoped) for birth-year picker.
     by_stmt = (
-        select(Member.birth_year)
-        .join(WaitlistEntry, WaitlistEntry.member_id == Member.id)
+        select(Sangat.birth_year)
+        .join(WaitlistEntry, WaitlistEntry.sangat_id == Sangat.id)
         .where(WaitlistEntry.deleted_at.is_(None))
-        .where(Member.birth_year.is_not(None))
+        .where(Sangat.birth_year.is_not(None))
         .distinct()
     )
     if scoped_ids is not None:
@@ -399,24 +399,24 @@ def list_waitlist(
     stmt = stmt.order_by(WaitlistEntry.position).offset(offset).limit(limit)
     entries = db.exec(stmt).all()
 
-    # Build member lookup using raw SQL to avoid legacy title enum issues
-    entry_member_ids = [e.member_id for e in entries]
-    member_lookup: dict[str, tuple] = {}
+    # Build sangat lookup using raw SQL to avoid legacy title enum issues
+    entry_sangat_ids = [e.sangat_id for e in entries]
+    sangat_lookup: dict[str, tuple] = {}
     suburb_lookup: dict[str, str | None] = {}
-    if entry_member_ids:
-        placeholders = ",".join(f"'{mid}'" for mid in entry_member_ids)
+    if entry_sangat_ids:
+        placeholders = ",".join(f"'{sid}'" for sid in entry_sangat_ids)
         mrows = db.execute(
             text(
                 f"SELECT id, first_name, last_name, gender, birth_year, photo_file_id "
-                f"FROM member WHERE id IN ({placeholders})"
+                f"FROM sangat WHERE id IN ({placeholders})"
             )
         ).all()
         for mrow in mrows:
-            member_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4], mrow[5])
+            sangat_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4], mrow[5])
         srows = db.execute(
             text(
-                f"SELECT member_id, suburb FROM member_address "
-                f"WHERE member_id IN ({placeholders}) AND is_primary = 1"
+                f"SELECT sangat_id, suburb FROM sangat_address "
+                f"WHERE sangat_id IN ({placeholders}) AND is_primary = 1"
             )
         ).all()
         for srow in srows:
@@ -473,7 +473,7 @@ def list_waitlist(
 
     items: list[WaitlistListItem] = []
     for entry in entries:
-        minfo = member_lookup.get(entry.member_id, (None, None, None, None, None))
+        minfo = sangat_lookup.get(entry.sangat_id, (None, None, None, None, None))
         first_name, last_name, gender_raw, birth_year, photo_file_id = minfo
         try:
             gender = GenderEnum(gender_raw) if gender_raw else None
@@ -483,12 +483,12 @@ def list_waitlist(
         items.append(
             WaitlistListItem(
                 id=entry.id,
-                member_id=entry.member_id,
+                sangat_id=entry.sangat_id,
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,
                 birth_year=birth_year,
-                suburb=suburb_lookup.get(entry.member_id),
+                suburb=suburb_lookup.get(entry.sangat_id),
                 photo_url=_photo_url(photo_file_id),
                 centre_id=entry.centre_id,
                 waitlist_type_id=entry.waitlist_type_id,
@@ -640,7 +640,7 @@ def update_waitlist_entry(
                 detail=f"Invalid status: {data['status']}",
             )
         # Stamp the removal time when crossing into REMOVED; clear it on restore so
-        # an accidentally-removed member reads as active again.
+        # an accidentally-removed sangat person reads as active again.
         if new_status == WaitlistStatus.REMOVED and entry.status != WaitlistStatus.REMOVED:
             entry.removed_at = utc_now_naive()
         elif new_status != WaitlistStatus.REMOVED:

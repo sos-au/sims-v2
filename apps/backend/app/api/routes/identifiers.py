@@ -24,8 +24,8 @@ from app.services.identifiers import (
 router = APIRouter(prefix="/identifiers", tags=["identifiers"])
 
 ENTITY_PERMISSIONS = {
-    "member": "member.read",
-    "family": "member.read",
+    "sangat": "sangat.read",
+    "family": "sangat.read",
     "sevadar": "sevadar.read",
 }
 
@@ -39,8 +39,8 @@ def resolve_alias(
 ) -> IdentifierAliasRead:
     """Resolve an exact alias without widening the caller's centre scope."""
     required_permission = {
-        "member": "member.read",
-        "family": "member.read",
+        "sangat": "sangat.read",
+        "family": "sangat.read",
         "sevadar": "sevadar.read",
     }.get(body.entity_type)
     if required_permission is None:
@@ -139,7 +139,7 @@ def search_aliases(
         term=body.term,
         entity_types=requested_types,
         include_phone=(
-            ("member" in requested_types and "member.read" in scoped_permissions)
+            ("sangat" in requested_types and "sangat.read" in scoped_permissions)
             or ("sevadar" in requested_types and "sevadar.read" in scoped_permissions)
         ),
         limit=body.limit,

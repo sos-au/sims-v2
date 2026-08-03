@@ -9,9 +9,9 @@ Domain notes:
 - ``seva_area`` is a 3-level tree: depth0=category, depth1=area,
   depth2=sub-area (LEAF).  ``seva.seva_area_id`` points at a depth-2 leaf.
   Each node carries an ``event_type_id``.
-- A sevadar's centre is resolved via sevadar -> member -> centre.  Member is
+- A sevadar's centre is resolved via sevadar -> sangat -> centre. Sangat is
   read via raw SQL because the legacy mixed-case ``title`` enum breaks ORM
-  ``Member`` loads.
+  ``Sangat`` loads.
 - "Attendance Register" rows are admin noise and are excluded from the list,
   mirroring the seva-history behaviour.
 """
@@ -120,14 +120,14 @@ def _to_record(db, seva: Seva) -> SevaRecord:
 
 
 def _sevadar_centre_id(db, sevadar_id: str) -> str:
-    """Resolve a sevadar's centre via sevadar -> member -> centre.
+    """Resolve a sevadar's centre via sevadar -> sangat -> centre.
 
-    Member is read with raw SQL to dodge the legacy ``title`` enum ORM issue.
+    Sangat is read with raw SQL to dodge legacy ``title`` enum ORM issue.
     """
     row = db.execute(
         text(
             "SELECT m.centre_id FROM sevadar s "
-            "JOIN member m ON m.id = s.member_id "
+            "JOIN sangat m ON m.id = s.sangat_id "
             "WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},
@@ -135,7 +135,7 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str:
     if row is None or row[0] is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Sevadar (or its member's centre) not found.",
+            detail="Sevadar (or its sangat person's centre) not found.",
         )
     return row[0]
 

@@ -2,7 +2,7 @@
 
 /**
  * Waitlist entry detail — FULL PAGE. Replaces the old behaviour of jumping
- * straight to the member profile. Shows the waitlist/member summary, an
+ * straight to sangat profile. Shows waitlist/sangat summary, an
  * assigned-caller picker, a contact-attempt logger, and a contact-log timeline.
  */
 import * as React from "react";
@@ -238,7 +238,7 @@ export default function WaitlistDetailPage() {
                   </Badge>
                 ) : (
                   <Badge kind="gray" dot="var(--ink-faint)">
-                    Community member
+                    Community sangat
                   </Badge>
                 )}
               </div>
@@ -246,11 +246,11 @@ export default function WaitlistDetailPage() {
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <Link
                 className="btn btn-sm"
-                href={`/sangat/${w.member_id}`}
+                href={`/sangat/${w.sangat_id}`}
                 style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
               >
                 <Icon name="user" style={{ width: 15, height: 15 }} /> View
-                member profile
+                sangat profile
               </Link>
               {w.is_sevadar && w.sevadar_id && (
                 <Link
@@ -567,7 +567,7 @@ function AssignedCaller({ w }: { w: WaitlistDetail }) {
         </div>
       )}
       <p className="faint" style={{ fontSize: 12, marginTop: 9 }}>
-        Multiple callers may be assigned across the member&apos;s time on the
+        Multiple callers may be assigned across sangat person&apos;s time on the
         waitlist.
       </p>
     </div>

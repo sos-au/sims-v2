@@ -83,9 +83,8 @@ export function useRevertQrCode(sevadarId: string) {
   });
 }
 
-/** Upload/replace a member's profile photo (multipart). Photos live on the
- *  member, so both the sevadar and member views refresh. Pass the MEMBER id. */
-export function useUploadMemberPhoto(memberId: string) {
+/** Upload/replace a sangat person's profile photo. Pass SANGAT id. */
+export function useUploadSangatPhoto(sangatId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -107,31 +106,31 @@ export function useUploadMemberPhoto(memberId: string) {
       fd.append("y", String(y));
       fd.append("width", String(width));
       fd.append("height", String(height));
-      const { data } = await api.post(`/api/v1/members/${memberId}/photo`, fd, {
+      const { data } = await api.post(`/api/v1/sangat/${sangatId}/photo`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["member", memberId] });
-      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
+      qc.invalidateQueries({ queryKey: ["sangats"] });
       qc.invalidateQueries({ queryKey: ["sevadar"] });
       qc.invalidateQueries({ queryKey: ["sevadars"] });
     },
   });
 }
 
-/** Remove a member's profile photo (reverts to initials). Pass the MEMBER id. */
-export function useDeleteMemberPhoto(memberId: string) {
+/** Remove a sangat person's profile photo. Pass SANGAT id. */
+export function useDeleteSangatPhoto(sangatId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { data } = await api.delete(`/api/v1/members/${memberId}/photo`);
+      const { data } = await api.delete(`/api/v1/sangat/${sangatId}/photo`);
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["member", memberId] });
-      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
+      qc.invalidateQueries({ queryKey: ["sangats"] });
       qc.invalidateQueries({ queryKey: ["sevadar"] });
       qc.invalidateQueries({ queryKey: ["sevadars"] });
     },

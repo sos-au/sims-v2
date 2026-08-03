@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Add member — FULL PAGE form. Mirrors the Add sevadar page. Creates a new
- * sangat member scoped to the current centre, then opens the new profile.
+ * Add sangat person — FULL PAGE form. Mirrors Add sevadar page. Creates a new
+ * sangat person scoped to current centre, then opens new profile.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
-import { useCreateMember, type MemberCreate } from "@/lib/sangat-api";
+import { useCreateSangat, type SangatCreate } from "@/lib/sangat-api";
 import type { ContactPreference, Gender, Title } from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
@@ -47,12 +47,12 @@ function Field({
   );
 }
 
-export default function AddMemberPage() {
+export default function AddSangatPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
-  const create = useCreateMember();
+  const create = useCreateSangat();
 
-  const [form, setForm] = React.useState<MemberCreate>({
+  const [form, setForm] = React.useState<SangatCreate>({
     centre_id: "",
     first_name: "",
     last_name: "",
@@ -64,7 +64,7 @@ export default function AddMemberPage() {
     on_waitlist: false,
   });
 
-  const set = <K extends keyof MemberCreate>(k: K, v: MemberCreate[K]) =>
+  const set = <K extends keyof SangatCreate>(k: K, v: SangatCreate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
   const canSave = !!centreId && !!(form.first_name ?? "").trim();
@@ -77,10 +77,10 @@ export default function AddMemberPage() {
       { ...form, centre_id: centreId },
       {
         onSuccess: (data) => {
-          toast.success("Member created");
+          toast.success("Sangat person created");
           router.push(`/sangat/${data.id}`);
         },
-        onError: () => toast.error("Could not create member"),
+        onError: () => toast.error("Could not create sangat person"),
       },
     );
   };
@@ -96,9 +96,9 @@ export default function AddMemberPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} Centre</div>
-          <h1 className="title">Add member</h1>
+          <h1 className="title">Add sangat person</h1>
           <p className="subtitle">
-            Creates a new member of the sangat for this centre.
+            Creates a new sangat person for this centre.
           </p>
         </div>
       </div>
@@ -218,8 +218,8 @@ export default function AddMemberPage() {
           Seva waitlist
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Place this member on the Satsang seva waitlist. Capture their year of
-          birth and current occupation so callers can prioritise during
+          Place this sangat person on the Satsang seva waitlist. Capture their
+          year of birth and current occupation so callers can prioritise during
           rotation.
         </p>
         <label
@@ -292,7 +292,7 @@ export default function AddMemberPage() {
           onClick={onSave}
         >
           <Icon name="plus" />{" "}
-          {create.isPending ? "Creating…" : "Create member"}
+          {create.isPending ? "Creating…" : "Create sangat person"}
         </button>
       </div>
     </div>

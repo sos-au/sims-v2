@@ -1,10 +1,10 @@
-"""Member endpoints — sangat read + write views.
+"""Sangat endpoints — sangat read + write views.
 
-GET   /members            — paginated member list with sevadar and family enrichment
-POST  /members            — create a new sangat member (optionally with a primary address)
-GET   /members/{id}       — member detail including household
-PATCH /members/{id}       — update an existing member's contact / status fields
-GET   /families           — family list with member roster
+GET   /sangat             — paginated sangat list with sevadar and family enrichment
+POST  /sangat             — create a new sangat person (optionally with a primary address)
+GET   /sangat/{id}        — sangat detail including household
+PATCH /sangat/{id}        — update an existing sangat person's contact / status fields
+GET   /families           — family list with sangat roster
 """
 
 from __future__ import annotations
@@ -29,55 +29,55 @@ from app.core.config import settings
 from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import AustralianState
-from app.models.member import (
+from app.models.sangat import (
     ContactPreference,
     GenderEnum,
-    Member,
-    MemberStatus,
+    Sangat,
+    SangatStatus,
     TitleEnum,
 )
-from app.services.files import clear_member_photo, set_member_photo
+from app.services.files import clear_sangat_photo, set_sangat_photo
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import allocate_human_reference_for_request
 from app.services.people_search import build_search_clauses
 
-router = APIRouter(prefix="/members", tags=["members"])
+router = APIRouter(prefix="/sangat", tags=["sangat"])
 
 # ---------------------------------------------------------------------------
 # Response schemas
 # ---------------------------------------------------------------------------
 
 
-class MemberListItem(SQLModel):
+class SangatListItem(SQLModel):
     id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     gender: Optional[str] = None  # "M" | "F" | "O" | "U" | null
     mobile: Optional[str] = None
     status: str
-    suburb: Optional[str] = None  # from primary member_address
+    suburb: Optional[str] = None  # from primary sangat_address
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
     family_label: Optional[str] = None  # the family's UUID (its identity)
-    age: Optional[int] = None  # current year - member.birth_year
+    age: Optional[int] = None  # current year - sangat.birth_year
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
 
 
-class MemberListResponse(SQLModel):
+class SangatListResponse(SQLModel):
     total: int
-    items: list[MemberListItem]
+    items: list[SangatListItem]
 
 
-class HouseholdMember(SQLModel):
+class HouseholdSangat(SQLModel):
     id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     is_sevadar: bool
 
 
-class MemberDetail(SQLModel):
+class SangatDetail(SQLModel):
     id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -102,7 +102,7 @@ class MemberDetail(SQLModel):
     on_waitlist: bool = False
     waitlist_entry_id: Optional[str] = None
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
-    household: list[HouseholdMember] = []
+    household: list[HouseholdSangat] = []
 
 
 class HeadshotCrop(SQLModel):
@@ -129,13 +129,13 @@ def _headshot_crop_from_form(
     return HeadshotCrop(x=x, y=y, width=width, height=height)
 
 
-class MemberUpdate(SQLModel):
-    """Editable fields on a sangat member (contact + status + suburb).
+class SangatUpdate(SQLModel):
+    """Editable fields on a sangat person (contact + status + suburb).
 
     All optional — only fields present in the request are updated. Mirrors
-    SevadarUpdate in sevadars.py. Member columns are written via raw SQL (the
-    legacy mixed-case ``title`` enum breaks ORM Member loads); ``suburb`` maps
-    onto the member's primary member_address row.
+    SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
+    legacy mixed-case ``title`` enum breaks ORM Sangat loads); ``suburb`` maps
+    onto the sangat person's primary sangat_address row.
     """
 
     first_name: Optional[str] = None
@@ -152,17 +152,17 @@ class MemberUpdate(SQLModel):
     suburb: Optional[str] = None
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
-    # Tick the seva waitlist on/off for this member (SATSANG, the centre's
+    # Tick the seva waitlist on/off for this sangat person (SATSANG, centre's
     # default waitlist). True ensures an entry exists; False soft-removes it.
     on_waitlist: Optional[bool] = None
 
 
-class MemberCreate2(SQLModel):
-    """Create a brand-new sangat member (Add member form).
+class SangatCreate2(SQLModel):
+    """Create a brand-new sangat person (Add sangat form).
 
-    Named ``MemberCreate2`` to avoid clashing with ``MemberCreate`` in
-    app.models.member. Mirrors SevadarRegister in sevadars.py but without the
-    sevadar half — a plain member, optionally with a primary suburb.
+    Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
+    app.models.sangat. Mirrors SevadarRegister in sevadars.py but without the
+    sevadar half — a plain sangat person, optionally with a primary suburb.
     """
 
     centre_id: str
@@ -189,7 +189,7 @@ class MemberCreate2(SQLModel):
 families_router = APIRouter(prefix="/families", tags=["families"])
 
 
-class FamilyMemberItem(SQLModel):
+class FamilySangatItem(SQLModel):
     id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -203,9 +203,9 @@ class FamilyItem(SQLModel):
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
     centre_id: Optional[str] = None
-    member_count: int
+    sangat_count: int
     sevadar_count: int
-    members: list[FamilyMemberItem] = []
+    sangats: list[FamilySangatItem] = []
 
 
 # ---------------------------------------------------------------------------
@@ -283,9 +283,9 @@ def _get_exclude_et_ids(db) -> set[str]:
 
 
 # --- Waitlist tick-box helpers --------------------------------------------
-# The member form carries a single "on the seva waitlist" tick-box. It maps to
+# The sangat form carries a single "on the seva waitlist" tick-box. It maps to
 # the centre's default (SATSANG) waitlist; ticking ensures an active entry,
-# unticking soft-removes it. Keyed to member (every sevadar is a member).
+# unticking soft-removes it. Keyed to sangat person (every sevadar is one).
 
 
 def _satsang_type_id(db) -> Optional[str]:
@@ -306,8 +306,8 @@ def _next_waitlist_position(db, centre_id: str, type_id: str) -> int:
     return int(row[0]) if row else 1
 
 
-def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> None:
-    """Ensure the member has an active entry on the default waitlist (idempotent).
+def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> None:
+    """Ensure the sangat person has an active default waitlist entry (idempotent).
 
     Revives a soft-deleted entry at the back of the queue, no-ops if already
     active, else appends a fresh entry. Commit is the caller's responsibility.
@@ -318,9 +318,9 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
     existing = db.execute(
         text(
             "SELECT id, deleted_at FROM waitlist_entry "
-            "WHERE member_id = :mid AND waitlist_type_id = :tid LIMIT 1"
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid LIMIT 1"
         ),
-        {"mid": member_id, "tid": type_id},
+        {"sid": sangat_id, "tid": type_id},
     ).first()
     if existing is not None:
         if existing[1] is not None:  # soft-deleted -> revive at the back
@@ -338,14 +338,14 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
     db.execute(
         text(
             "INSERT INTO waitlist_entry "
-            "(id, member_id, waitlist_type_id, centre_id, position, status, "
+            "(id, sangat_id, waitlist_type_id, centre_id, position, status, "
             " original_waitlisted_at, created_by, created_at, updated_by, updated_at) "
-            "VALUES (:id, :mid, :tid, :cid, :pos, 'WAITING', :today, "
+            "VALUES (:id, :sid, :tid, :cid, :pos, 'WAITING', :today, "
             " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
         ),
         {
             "id": new_uuid(),
-            "mid": member_id,
+            "sid": sangat_id,
             "tid": type_id,
             "cid": centre_id,
             "pos": _next_waitlist_position(db, centre_id, type_id),
@@ -355,28 +355,28 @@ def _ensure_waitlist_entry(db, member_id: str, centre_id: str, user_id: str) -> 
     )
 
 
-def _remove_waitlist_entry(db, member_id: str, user_id: str) -> None:
-    """Soft-remove any active waitlist entries for this member (untick)."""
+def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
+    """Soft-remove any active waitlist entries for this sangat person (untick)."""
     db.execute(
         text(
             "UPDATE waitlist_entry SET deleted_at = CURRENT_TIMESTAMP, updated_by = :uid, "
-            "updated_at = CURRENT_TIMESTAMP WHERE member_id = :mid AND deleted_at IS NULL"
+            "updated_at = CURRENT_TIMESTAMP WHERE sangat_id = :sid AND deleted_at IS NULL"
         ),
-        {"mid": member_id, "uid": user_id},
+        {"sid": sangat_id, "uid": user_id},
     )
 
 
 # ---------------------------------------------------------------------------
-# GET /members
+# GET /sangat
 # ---------------------------------------------------------------------------
 
 
 @router.get(
     "",
-    response_model=MemberListResponse,
-    dependencies=[Depends(require_permission("member.read"))],
+    response_model=SangatListResponse,
+    dependencies=[Depends(require_permission("sangat.read"))],
 )
-def list_members(
+def list_sangats(
     *,
     db: SessionDep,
     current_user: CurrentUser,
@@ -390,12 +390,12 @@ def list_members(
     on_waitlist: Optional[bool] = Query(default=None, description="Has an active waitlist entry"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
-) -> MemberListResponse:
-    """List all members enriched with sevadar and family data.
+) -> SangatListResponse:
+    """List all sangat people enriched with sevadar and family data.
 
-    Scoped to the user's centres (national users see all). Searchable by member
+    Scoped to the user's centres (national users see all). Searchable by sangat
     name or phone number. Filterable by sevadar membership (filter), gender,
-    status, suburb and waitlist presence. Uses raw SQL to project member fields
+    status, suburb and waitlist presence. Uses raw SQL to project sangat fields
     and avoid the legacy mixed-case 'title' enum issue.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
@@ -409,13 +409,13 @@ def list_members(
     scoped_ids = allowed_centre_ids(access, centre_id)
     if scoped_ids is not None:
         if not scoped_ids:
-            return MemberListResponse(total=0, items=[])
+            return SangatListResponse(total=0, items=[])
         keys = [f"cid{i}" for i in range(len(scoped_ids))]
         where_parts.append("m.centre_id IN (" + ",".join(f":{k}" for k in keys) + ")")
         params.update(dict(zip(keys, scoped_ids)))
 
     # Name + phone search — identical semantics across all three list endpoints
-    # (see app.services.people_search). Member carries both mobile and alt_phone.
+    # (see app.services.people_search). Sangat carries both mobile and alt_phone.
     if search:
         frags, sparams = build_search_clauses(search, alias="m", phone_cols=["mobile", "alt_phone"])
         where_parts.extend(frags)
@@ -430,11 +430,11 @@ def list_members(
         params["status"] = status_filter
 
     if suburb is not None:
-        # Correlated EXISTS (not a JOIN) — a member can have multiple addresses;
+        # Correlated EXISTS (not a JOIN) — a sangat person can have multiple addresses;
         # joining would fan out the row and inflate total.
         where_parts.append(
-            "EXISTS (SELECT 1 FROM member_address ma "
-            "WHERE ma.member_id = m.id AND ma.is_primary = 1 AND ma.suburb = :suburb)"
+            "EXISTS (SELECT 1 FROM sangat_address ma "
+            "WHERE ma.sangat_id = m.id AND ma.is_primary = 1 AND ma.suburb = :suburb)"
         )
         params["suburb"] = suburb
 
@@ -442,26 +442,26 @@ def list_members(
         # EXISTS against active waitlist entries (deleted_at IS NULL).
         exists_sql = (
             "EXISTS (SELECT 1 FROM waitlist_entry we "
-            "WHERE we.member_id = m.id AND we.deleted_at IS NULL)"
+            "WHERE we.sangat_id = m.id AND we.deleted_at IS NULL)"
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
     # Sevadar filter join clause
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.member_id = m.id"
+        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.member_id = m.id"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
         where_parts.append("sv.id IS NULL")
     else:
-        join_clause = "LEFT JOIN sevadar sv ON sv.member_id = m.id"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
     # Count query
     count_sql = f"""
         SELECT COUNT(DISTINCT m.id)
-        FROM member m
+        FROM sangat m
         {join_clause}
         {where_sql}
     """
@@ -479,7 +479,7 @@ def list_members(
             m.status,
             sv.id     AS sevadar_id,
             m.birth_year
-        FROM member m
+        FROM sangat m
         {join_clause}
         {where_sql}
         ORDER BY m.first_name, m.last_name
@@ -487,45 +487,45 @@ def list_members(
     """
     params["limit"] = limit
     params["offset"] = offset
-    member_rows = db.execute(text(main_sql), params).all()
+    sangat_rows = db.execute(text(main_sql), params).all()
 
-    if not member_rows:
-        return MemberListResponse(total=total, items=[])
+    if not sangat_rows:
+        return SangatListResponse(total=total, items=[])
 
-    member_ids = [r[0] for r in member_rows]
+    sangat_ids = [r[0] for r in sangat_rows]
 
-    # Batch-load primary address suburb for all returned members
-    placeholders = ",".join(f"'{mid}'" for mid in member_ids)
+    # Batch-load primary address suburb for all returned sangat people
+    placeholders = ",".join(f"'{sid}'" for sid in sangat_ids)
     addr_rows = db.execute(
         text(
-            f"SELECT member_id, suburb FROM member_address "
-            f"WHERE member_id IN ({placeholders}) AND is_primary = 1"
+            f"SELECT sangat_id, suburb FROM sangat_address "
+            f"WHERE sangat_id IN ({placeholders}) AND is_primary = 1"
         )
     ).all()
-    member_suburb: dict[str, str] = {r[0]: r[1] for r in addr_rows if r[1]}
+    sangat_suburb: dict[str, str] = {r[0]: r[1] for r in addr_rows if r[1]}
 
-    # Batch-load family membership for all returned members
+    # Batch-load family membership for all returned sangat people
     fam_rows = db.execute(
         text(
-            f"SELECT fm.member_id, fm.family_id, f.suburb AS f_suburb "
-            f"FROM family_member fm "
+            f"SELECT fm.sangat_id, fm.family_id, f.suburb AS f_suburb "
+            f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
-            f"WHERE fm.member_id IN ({placeholders})"
+            f"WHERE fm.sangat_id IN ({placeholders})"
         )
     ).all()
-    member_family: dict[str, tuple] = {}  # member_id -> (family_id, family_suburb)
+    sangat_family: dict[str, tuple] = {}  # sangat_id -> (family_id, family_suburb)
     for r in fam_rows:
-        member_family[r[0]] = (r[1], r[2])
+        sangat_family[r[0]] = (r[1], r[2])
 
-    # Batch-load current photo file id for all returned members
+    # Batch-load current photo file id for all returned sangat people
     photo_rows = db.execute(
-        text(f"SELECT id, photo_file_id FROM member WHERE id IN ({placeholders})")
+        text(f"SELECT id, photo_file_id FROM sangat WHERE id IN ({placeholders})")
     ).all()
-    member_photo: dict[str, str] = {r[0]: r[1] for r in photo_rows if r[1]}
+    sangat_photo: dict[str, str] = {r[0]: r[1] for r in photo_rows if r[1]}
 
-    items: list[MemberListItem] = []
-    for row in member_rows:
-        mid, first_name, last_name, gender_raw, mobile, member_status, sevadar_id, birth_year = row
+    items: list[SangatListItem] = []
+    for row in sangat_rows:
+        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id, birth_year = row
 
         is_sevadar = sevadar_id is not None
         age: Optional[int] = (current_year - birth_year) if birth_year else None
@@ -535,19 +535,19 @@ def list_members(
         if is_sevadar:
             seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
-        suburb = member_suburb.get(mid)
-        fam_data = member_family.get(mid)
+        suburb = sangat_suburb.get(sid)
+        fam_data = sangat_family.get(sid)
         family_id = fam_data[0] if fam_data else None
         family_label = family_id  # family identity is its UUID, not a surname
 
         items.append(
-            MemberListItem(
-                id=mid,
+            SangatListItem(
+                id=sid,
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender_raw,
                 mobile=mobile,
-                status=member_status,
+                status=sangat_status,
                 suburb=suburb,
                 is_sevadar=is_sevadar,
                 sevadar_id=sevadar_id,
@@ -555,22 +555,22 @@ def list_members(
                 family_id=family_id,
                 family_label=family_label,
                 age=age,
-                photo_url=_photo_url(member_photo.get(mid)),
+                photo_url=_photo_url(sangat_photo.get(sid)),
             )
         )
 
-    return MemberListResponse(total=total, items=items)
+    return SangatListResponse(total=total, items=items)
 
 
 # ---------------------------------------------------------------------------
-# GET /members/{id}
+# GET /sangat/{id}
 # ---------------------------------------------------------------------------
 
 
-def _build_member_detail(db, member_id: str) -> MemberDetail:
-    """Assemble the full MemberDetail (contact + sevadar + family + household).
+def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
+    """Assemble the full SangatDetail (contact + sevadar + family + household).
 
-    Shared by GET /members/{id}, and reused by PATCH/POST so a write returns the
+    Shared by GET /sangat/{id}, and reused by PATCH/POST so a write returns the
     same enriched shape the read endpoint produces. Raises 404 if not found.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
@@ -581,13 +581,13 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
             "SELECT m.id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
             "m.birth_year, m.current_occupation, m.title, m.middle_name, m.photo_file_id "
-            "FROM member m WHERE m.id = :mid"
+            "FROM sangat m WHERE m.id = :sid"
         ),
-        {"mid": member_id},
+        {"sid": sangat_id},
     ).first()
 
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
 
     (
         mid,
@@ -607,28 +607,28 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
         photo_file_id,
     ) = row
 
-    # Age now derives from the member's own birth_year (no longer sevadar-only).
+    # Age now derives from the sangat person's own birth_year (no longer sevadar-only).
     age: Optional[int] = (current_year - birth_year) if birth_year else None
 
     # Waitlist tick-box state — active entry on any (currently only SATSANG) waitlist.
     wl_row = db.execute(
-        text("SELECT id FROM waitlist_entry WHERE member_id = :mid AND deleted_at IS NULL LIMIT 1"),
-        {"mid": mid},
+        text("SELECT id FROM waitlist_entry WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
+        {"sid": mid},
     ).first()
     on_waitlist = wl_row is not None
     waitlist_entry_id = wl_row[0] if wl_row else None
 
     # Primary address suburb
     addr_row = db.execute(
-        text("SELECT suburb FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
-        {"mid": mid},
+        text("SELECT suburb FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
+        {"sid": mid},
     ).first()
     suburb = addr_row[0] if addr_row else None
 
-    # Sevadar enrichment (sevadar_id + active seva area; age/occupation are member-level now)
+    # Sevadar enrichment (sevadar_id + active seva area; age/occupation are sangat-level now)
     sv_row = db.execute(
-        text("SELECT id FROM sevadar WHERE member_id = :mid LIMIT 1"),
-        {"mid": mid},
+        text("SELECT id FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
+        {"sid": mid},
     ).first()
     is_sevadar = sv_row is not None
     sevadar_id: Optional[str] = None
@@ -641,33 +641,33 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
     fam_row = db.execute(
         text(
             "SELECT fm.family_id, f.suburb AS f_suburb "
-            "FROM family_member fm JOIN family f ON f.id = fm.family_id "
-            "WHERE fm.member_id = :mid LIMIT 1"
+            "FROM family_sangat fm JOIN family f ON f.id = fm.family_id "
+            "WHERE fm.sangat_id = :sid LIMIT 1"
         ),
-        {"mid": mid},
+        {"sid": mid},
     ).first()
     family_id: Optional[str] = None
     family_label: Optional[str] = None
-    household: list[HouseholdMember] = []
+    household: list[HouseholdSangat] = []
 
     if fam_row:
         family_id = fam_row[0]
         family_label = family_id  # family identity is its UUID, not a surname
 
-        # Household = other members in the same family
+        # Household = other sangat people in same family
         hh_rows = db.execute(
             text(
-                "SELECT fm2.member_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
-                "FROM family_member fm2 "
-                "JOIN member m2 ON m2.id = fm2.member_id "
-                "LEFT JOIN sevadar sv2 ON sv2.member_id = fm2.member_id "
-                "WHERE fm2.family_id = :fid AND fm2.member_id != :mid"
+                "SELECT fm2.sangat_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
+                "FROM family_sangat fm2 "
+                "JOIN sangat m2 ON m2.id = fm2.sangat_id "
+                "LEFT JOIN sevadar sv2 ON sv2.sangat_id = fm2.sangat_id "
+                "WHERE fm2.family_id = :fid AND fm2.sangat_id != :sid"
             ),
-            {"fid": family_id, "mid": mid},
+            {"fid": family_id, "sid": mid},
         ).all()
         for hr in hh_rows:
             household.append(
-                HouseholdMember(
+                HouseholdSangat(
                     id=hr[0],
                     first_name=hr[1],
                     last_name=hr[2],
@@ -675,7 +675,7 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
                 )
             )
 
-    return MemberDetail(
+    return SangatDetail(
         id=mid,
         first_name=first_name,
         last_name=last_name,
@@ -705,49 +705,49 @@ def _build_member_detail(db, member_id: str) -> MemberDetail:
 
 
 @router.get(
-    "/{member_id}",
-    response_model=MemberDetail,
-    dependencies=[Depends(require_permission("member.read"))],
+    "/{sangat_id}",
+    response_model=SangatDetail,
+    dependencies=[Depends(require_permission("sangat.read"))],
 )
-def get_member(
+def get_sangat(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
-    member_id: str,
-) -> MemberDetail:
-    """Get one member with full contact info and household."""
+    sangat_id: str,
+) -> SangatDetail:
+    """Get one sangat person with full contact info and household."""
     row = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
-        {"mid": member_id},
+        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        {"sid": sangat_id},
     ).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     assert_centre_access(access, row[0])
-    return _build_member_detail(db, member_id)
+    return _build_sangat_detail(db, sangat_id)
 
 
 @router.post(
-    "/{member_id}/photo",
-    response_model=MemberDetail,
-    dependencies=[Depends(require_permission("member.write"))],
+    "/{sangat_id}/photo",
+    response_model=SangatDetail,
+    dependencies=[Depends(require_permission("sangat.write"))],
 )
-def upload_member_photo(
+def upload_sangat_photo(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
-    member_id: str,
+    sangat_id: str,
     file: UploadFile = File(...),
     crop: Annotated[HeadshotCrop, Depends(_headshot_crop_from_form)],
-) -> MemberDetail:
-    """Set/replace a member's profile photo (validated + normalized server-side)."""
+) -> SangatDetail:
+    """Set/replace a sangat person's profile photo (validated + normalized server-side)."""
     row = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
-        {"mid": member_id},
+        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        {"sid": sangat_id},
     ).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     assert_centre_access(access, row[0])
     # Bound the read so an oversized body can't be slurped fully into RAM (the
     # cap is also re-checked in the service). Reverse-proxy body limits are the
@@ -759,9 +759,9 @@ def upload_member_photo(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
         )
-    set_member_photo(
+    set_sangat_photo(
         db,
-        member_id,
+        sangat_id,
         raw,
         file.filename,
         current_user.id,
@@ -770,59 +770,59 @@ def upload_member_photo(
         width=crop.width,
         height=crop.height,
     )
-    return _build_member_detail(db, member_id)
+    return _build_sangat_detail(db, sangat_id)
 
 
 @router.delete(
-    "/{member_id}/photo",
-    response_model=MemberDetail,
-    dependencies=[Depends(require_permission("member.write"))],
+    "/{sangat_id}/photo",
+    response_model=SangatDetail,
+    dependencies=[Depends(require_permission("sangat.write"))],
 )
-def delete_member_photo(
+def delete_sangat_photo(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
-    member_id: str,
-) -> MemberDetail:
-    """Remove a member's profile photo (soft-deletes the file; reverts to initials)."""
+    sangat_id: str,
+) -> SangatDetail:
+    """Remove a sangat person's profile photo (soft-deletes the file; reverts to initials)."""
     row = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
-        {"mid": member_id},
+        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        {"sid": sangat_id},
     ).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     assert_centre_access(access, row[0])
-    clear_member_photo(db, member_id, current_user.id)
-    return _build_member_detail(db, member_id)
+    clear_sangat_photo(db, sangat_id, current_user.id)
+    return _build_sangat_detail(db, sangat_id)
 
 
 # ---------------------------------------------------------------------------
-# POST /members
+# POST /sangat
 # ---------------------------------------------------------------------------
 
 
 @router.post(
     "",
-    response_model=MemberDetail,
+    response_model=SangatDetail,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("member.write"))],
+    dependencies=[Depends(require_permission("sangat.write"))],
 )
-def create_member(
+def create_sangat(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
-    body: MemberCreate2,
-) -> MemberDetail:
-    """Create a new sangat member, optionally with a primary address suburb.
+    body: SangatCreate2,
+) -> SangatDetail:
+    """Create a new sangat person, optionally with a primary address suburb.
 
-    The Member row is created via ORM (a brand-new row is ORM-safe — only loads
+    The Sangat row is created via ORM (a brand-new row is ORM-safe — only loads
     of legacy rows with mixed-case ``title`` values break). If ``suburb`` is
-    given, a primary member_address is created alongside it.
+    given, a primary sangat_address is created alongside it.
     """
     assert_centre_access(access, body.centre_id)
-    member = Member(
+    sangat = Sangat(
         centre_id=body.centre_id,
         first_name=body.first_name,
         last_name=body.last_name,
@@ -835,32 +835,32 @@ def create_member(
         comments=body.comments,
         birth_year=body.birth_year,
         current_occupation=body.current_occupation,
-        status=MemberStatus.ACTIVE,
+        status=SangatStatus.ACTIVE,
         created_by=current_user.id,
         updated_by=current_user.id,
     )
-    db.add(member)
+    db.add(sangat)
     db.flush()
     allocate_human_reference_for_request(
         db,
-        entity_type="member",
-        entity_uuid=member.id,
+        entity_type="sangat",
+        entity_uuid=sangat.id,
         centre_id=body.centre_id,
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
     db.commit()
-    db.refresh(member)
+    db.refresh(sangat)
     # Capture the id as a plain string now: writing title below expires the ORM
     # object, and any later attribute access would lazy-reload it — which fails on
     # the title column (MySQL stores the value 'Mr' but SQLModel maps by name 'MR').
-    new_member_id = member.id
+    new_sangat_id = sangat.id
 
     # title is written via raw SQL for the same reason — no ORM round-trip on title.
     if body.title is not None:
         db.execute(
-            text("UPDATE member SET title = :t WHERE id = :mid"),
-            {"t": body.title.value, "mid": new_member_id},
+            text("UPDATE sangat SET title = :t WHERE id = :sid"),
+            {"t": body.title.value, "sid": new_sangat_id},
         )
         db.commit()
 
@@ -868,15 +868,15 @@ def create_member(
     if suburb:
         db.execute(
             text(
-                "INSERT INTO member_address "
-                "(id, member_id, address_type, suburb, country, is_primary, "
+                "INSERT INTO sangat_address "
+                "(id, sangat_id, address_type, suburb, country, is_primary, "
                 " created_by, created_at, updated_by, updated_at) "
-                "VALUES (:id, :mid, 'HOME', :suburb, 'Australia', 1, "
+                "VALUES (:id, :sid, 'HOME', :suburb, 'Australia', 1, "
                 " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": new_uuid(),
-                "mid": new_member_id,
+                "sid": new_sangat_id,
                 "suburb": suburb,
                 "uid": current_user.id,
             },
@@ -884,60 +884,60 @@ def create_member(
         db.commit()
 
     if body.on_waitlist:
-        _ensure_waitlist_entry(db, new_member_id, body.centre_id, current_user.id)
+        _ensure_waitlist_entry(db, new_sangat_id, body.centre_id, current_user.id)
         db.commit()
 
-    return _build_member_detail(db, new_member_id)
+    return _build_sangat_detail(db, new_sangat_id)
 
 
 # ---------------------------------------------------------------------------
-# PATCH /members/{id}
+# PATCH /sangat/{id}
 # ---------------------------------------------------------------------------
 
 
 @router.patch(
-    "/{member_id}",
-    response_model=MemberDetail,
-    dependencies=[Depends(require_permission("member.write"))],
+    "/{sangat_id}",
+    response_model=SangatDetail,
+    dependencies=[Depends(require_permission("sangat.write"))],
 )
-def update_member(
+def update_sangat(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
-    member_id: str,
-    body: MemberUpdate,
-) -> MemberDetail:
-    """Update an existing member's contact / status fields (and suburb).
+    sangat_id: str,
+    body: SangatUpdate,
+) -> SangatDetail:
+    """Update an existing sangat person's contact / status fields (and suburb).
 
-    Member columns are written via raw SQL (mirrors sevadars.py — the legacy
-    mixed-case ``title`` enum breaks ORM Member loads). ``suburb`` updates the
-    member's primary member_address, inserting one if none exists.
+    Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
+    mixed-case ``title`` enum breaks ORM Sangat loads). ``suburb`` updates the
+    sangat person's primary sangat_address, inserting one if none exists.
     """
-    # Ensure the member exists (raw SQL — avoid the title enum ORM issue)
+    # Ensure the sangat person exists (raw SQL — avoid the title enum ORM issue)
     exists = db.execute(
-        text("SELECT id, centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
-        {"mid": member_id},
+        text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        {"sid": sangat_id},
     ).first()
     if exists is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
-    member_centre_id = exists[1]
-    assert_centre_access(access, member_centre_id)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    sangat_centre_id = exists[1]
+    assert_centre_access(access, sangat_centre_id)
 
     data = body.model_dump(exclude_unset=True)
 
-    # Validate status against MemberStatus before writing
+    # Validate status against SangatStatus before writing
     if "status" in data and data["status"] is not None:
         try:
-            data["status"] = MemberStatus(data["status"]).value
+            data["status"] = SangatStatus(data["status"]).value
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Invalid status: {data['status']}",
             )
 
-    # Member columns — everything except suburb (which lives on member_address)
-    member_cols: dict[str, object] = {}
+    # Sangat columns — everything except suburb (which lives on sangat_address)
+    sangat_cols: dict[str, object] = {}
     for k in (
         "first_name",
         "last_name",
@@ -955,29 +955,29 @@ def update_member(
     ):
         if k in data:
             v = data[k]
-            member_cols[k] = v.value if hasattr(v, "value") else v
+            sangat_cols[k] = v.value if hasattr(v, "value") else v
 
-    if member_cols:
-        member_cols["updated_by"] = current_user.id
-        sets = ", ".join(f"{c} = :{c}" for c in member_cols)
-        params = dict(member_cols)
-        params["mid"] = member_id
+    if sangat_cols:
+        sangat_cols["updated_by"] = current_user.id
+        sets = ", ".join(f"{c} = :{c}" for c in sangat_cols)
+        params = dict(sangat_cols)
+        params["sid"] = sangat_id
         db.execute(
-            text(f"UPDATE member SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :mid"),
+            text(f"UPDATE sangat SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :sid"),
             params,
         )
 
-    # Suburb -> primary member_address (update if present, else insert)
+    # Suburb -> primary sangat_address (update if present, else insert)
     if "suburb" in data:
         suburb_val = data["suburb"]
         addr_row = db.execute(
-            text("SELECT id FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
-            {"mid": member_id},
+            text("SELECT id FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
+            {"sid": sangat_id},
         ).first()
         if addr_row is not None:
             db.execute(
                 text(
-                    "UPDATE member_address SET suburb = :suburb, "
+                    "UPDATE sangat_address SET suburb = :suburb, "
                     "updated_by = :uid, updated_at = CURRENT_TIMESTAMP WHERE id = :aid"
                 ),
                 {"suburb": suburb_val, "uid": current_user.id, "aid": addr_row[0]},
@@ -985,68 +985,68 @@ def update_member(
         else:
             db.execute(
                 text(
-                    "INSERT INTO member_address "
-                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    "INSERT INTO sangat_address "
+                    "(id, sangat_id, address_type, suburb, country, is_primary, "
                     " created_by, created_at, updated_by, updated_at) "
-                    "VALUES (:id, :mid, 'HOME', :suburb, 'Australia', 1, "
+                    "VALUES (:id, :sid, 'HOME', :suburb, 'Australia', 1, "
                     " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
                 ),
                 {
                     "id": new_uuid(),
-                    "mid": member_id,
+                    "sid": sangat_id,
                     "suburb": suburb_val,
                     "uid": current_user.id,
                 },
             )
 
-    # Waitlist tick-box — ensure / soft-remove the member's entry.
+    # Waitlist tick-box — ensure / soft-remove the sangat person's entry.
     if "on_waitlist" in data and data["on_waitlist"] is not None:
         if data["on_waitlist"]:
-            _ensure_waitlist_entry(db, member_id, member_centre_id, current_user.id)
+            _ensure_waitlist_entry(db, sangat_id, sangat_centre_id, current_user.id)
         else:
-            _remove_waitlist_entry(db, member_id, current_user.id)
+            _remove_waitlist_entry(db, sangat_id, current_user.id)
 
     db.commit()
 
-    return _build_member_detail(db, member_id)
+    return _build_sangat_detail(db, sangat_id)
 
 
 # ---------------------------------------------------------------------------
-# POST /members/{id}/family  — assign to an existing family or mint a new one
+# POST /sangat/{id}/family  — assign to an existing family or mint a new one
 # ---------------------------------------------------------------------------
 
 
 class FamilyAssign(SQLModel):
-    """Assign a member to a family. ``family_id`` omitted/null mints a new
-    (UUID) family scoped to the member's centre and adds them to it."""
+    """Assign a sangat person to a family. ``family_id`` omitted/null mints a new
+    (UUID) family scoped to the person's centre and adds them to it."""
 
     family_id: Optional[str] = None
 
 
 @router.post(
-    "/{member_id}/family",
-    response_model=MemberDetail,
-    dependencies=[Depends(require_permission("member.write"))],
+    "/{sangat_id}/family",
+    response_model=SangatDetail,
+    dependencies=[Depends(require_permission("sangat.write"))],
 )
 def assign_family(
     *,
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
-    member_id: str,
+    sangat_id: str,
     body: FamilyAssign,
-) -> MemberDetail:
-    """Put the member in a family — an existing one (``family_id``) or a fresh
-    UUID family (no ``family_id``). A member belongs to at most one family
-    (UNIQUE on family_member.member_id), so this replaces any current membership.
+) -> SangatDetail:
+    """Put the sangat person in a family — an existing one (``family_id``) or a fresh
+    UUID family (no ``family_id``). A person belongs to at most one family
+    (UNIQUE on family_sangat.sangat_id), so this replaces current membership.
     """
     row = db.execute(
-        text("SELECT id, centre_id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT id, centre_id FROM sangat WHERE id = :sid"), {"sid": sangat_id}
     ).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
-    member_centre_id = row[1]
-    assert_centre_access(access, member_centre_id)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    sangat_centre_id = row[1]
+    assert_centre_access(access, sangat_centre_id)
 
     family_id = body.family_id
     if family_id:
@@ -1056,19 +1056,19 @@ def assign_family(
         if fam is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
         assert_centre_access(access, fam[1])
-        if fam[1] != member_centre_id:
+        if fam[1] != sangat_centre_id:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Family and member must belong to the same centre.",
+                detail="Family and sangat person must belong to the same centre.",
             )
     else:
-        # Mint a fresh UUID family, scoped to the member's centre + suburb.
+        # Mint a fresh UUID family, scoped to the sangat person's centre + suburb.
         sub = db.execute(
             text(
-                "SELECT suburb FROM member_address "
-                "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+                "SELECT suburb FROM sangat_address "
+                "WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"
             ),
-            {"mid": member_id},
+            {"sid": sangat_id},
         ).first()
         family_id = new_uuid()
         db.execute(
@@ -1080,7 +1080,7 @@ def assign_family(
             ),
             {
                 "id": family_id,
-                "cid": member_centre_id,
+                "cid": sangat_centre_id,
                 "suburb": sub[0] if sub else None,
                 "uid": current_user.id,
             },
@@ -1090,29 +1090,29 @@ def assign_family(
         db,
         entity_type="family",
         entity_uuid=family_id,
-        centre_id=member_centre_id,
+        centre_id=sangat_centre_id,
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
 
-    # Replace any existing membership (UNIQUE on member_id).
-    db.execute(text("DELETE FROM family_member WHERE member_id = :mid"), {"mid": member_id})
+    # Replace any existing membership (UNIQUE on sangat_id).
+    db.execute(text("DELETE FROM family_sangat WHERE sangat_id = :sid"), {"sid": sangat_id})
     db.execute(
         text(
-            "INSERT INTO family_member "
-            "(id, family_id, member_id, created_by, created_at, updated_by, updated_at) "
-            "VALUES (:id, :fid, :mid, :uid, CURRENT_TIMESTAMP, "
+            "INSERT INTO family_sangat "
+            "(id, family_id, sangat_id, created_by, created_at, updated_by, updated_at) "
+            "VALUES (:id, :fid, :sid, :uid, CURRENT_TIMESTAMP, "
             ":uid, CURRENT_TIMESTAMP)"
         ),
         {
             "id": new_uuid(),
             "fid": family_id,
-            "mid": member_id,
+            "sid": sangat_id,
             "uid": current_user.id,
         },
     )
     db.commit()
-    return _build_member_detail(db, member_id)
+    return _build_sangat_detail(db, sangat_id)
 
 
 # ---------------------------------------------------------------------------
@@ -1123,7 +1123,7 @@ def assign_family(
 @families_router.get(
     "",
     response_model=list[FamilyItem],
-    dependencies=[Depends(require_permission("member.read"))],
+    dependencies=[Depends(require_permission("sangat.read"))],
 )
 def list_families(
     *,
@@ -1133,7 +1133,7 @@ def list_families(
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, description="Search by suburb"),
 ) -> list[FamilyItem]:
-    """List families with their member roster. Ordered by suburb then member count."""
+    """List families with their sangat roster. Ordered by suburb then sangat count."""
     where_parts: list[str] = []
     params: dict = {}
 
@@ -1168,47 +1168,47 @@ def list_families(
     family_ids = [r[0] for r in family_rows]
     placeholders = ",".join(f"'{fid}'" for fid in family_ids)
 
-    # Batch-load all family_member rows with member name + sevadar flag
-    member_rows = db.execute(
+    # Batch-load all family_sangat rows with sangat name + sevadar flag
+    sangat_rows = db.execute(
         text(
-            f"SELECT fm.family_id, fm.member_id, fm.relationship, "
+            f"SELECT fm.family_id, fm.sangat_id, fm.relationship, "
             f"m.first_name, m.last_name, "
             f"(sv.id IS NOT NULL) AS is_sv "
-            f"FROM family_member fm "
-            f"JOIN member m ON m.id = fm.member_id "
-            f"LEFT JOIN sevadar sv ON sv.member_id = fm.member_id "
+            f"FROM family_sangat fm "
+            f"JOIN sangat m ON m.id = fm.sangat_id "
+            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
         )
     ).all()
 
     # Group by family_id
-    family_members_map: dict[str, list] = {fid: [] for fid in family_ids}
-    for mr in member_rows:
+    family_sangats_map: dict[str, list] = {fid: [] for fid in family_ids}
+    for mr in sangat_rows:
         fid = mr[0]
-        if fid in family_members_map:
-            family_members_map[fid].append(mr)
+        if fid in family_sangats_map:
+            family_sangats_map[fid].append(mr)
 
     result: list[FamilyItem] = []
     for frow in family_rows:
         fid, suburb, state_raw, postcode, f_centre_id = frow
-        members_data = family_members_map.get(fid, [])
+        sangats_data = family_sangats_map.get(fid, [])
 
         try:
             state = AustralianState(state_raw) if state_raw else None
         except ValueError:
             state = None
 
-        member_list: list[FamilyMemberItem] = []
+        sangat_list: list[FamilySangatItem] = []
         sevadar_count = 0
-        for mr in members_data:
-            _, member_id, relationship, first_name, last_name, is_sv = mr
+        for mr in sangats_data:
+            _, sangat_id, relationship, first_name, last_name, is_sv = mr
             is_sv_bool = bool(is_sv)
             if is_sv_bool:
                 sevadar_count += 1
-            member_list.append(
-                FamilyMemberItem(
-                    id=member_id,
+            sangat_list.append(
+                FamilySangatItem(
+                    id=sangat_id,
                     first_name=first_name,
                     last_name=last_name,
                     is_sevadar=is_sv_bool,
@@ -1223,9 +1223,9 @@ def list_families(
                 state=state,
                 postcode=postcode,
                 centre_id=f_centre_id,
-                member_count=len(member_list),
+                sangat_count=len(sangat_list),
                 sevadar_count=sevadar_count,
-                members=member_list,
+                sangats=sangat_list,
             )
         )
 

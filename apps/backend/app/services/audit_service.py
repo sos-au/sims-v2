@@ -19,7 +19,7 @@ from app.services.audit_contract import AuditEvent, redact_reason, redact_value
 def _stringify(value: Any) -> str | None:
     if value is None:
         return None
-    # str(SomeStrEnum.MEMBER) renders as "SomeStrEnum.MEMBER", not the value —
+    # str(SomeStrEnum.SANGAT) renders as "SomeStrEnum.SANGAT", not the value —
     # unwrap explicitly so history reads as "WAITING", not "WaitlistStatus.WAITING".
     if isinstance(value, Enum):
         return str(value.value)

@@ -6,8 +6,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
-from app.models.member import Member
 from app.models.role_enum import Role
+from app.models.sangat import Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -39,7 +39,7 @@ def _assign(session: Session, user: User, centre_id: str) -> None:
     session.commit()
 
 
-def test_sevadar_creation_issues_qr_and_returns_member_fields(authz_client, session):
+def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, session):
     centre = _make_centre(session)
     user = _make_user(session)
     _assign(session, user, centre.id)
@@ -79,14 +79,14 @@ def test_sevadar_creation_issues_qr_and_returns_member_fields(authz_client, sess
     assert data["comments"] == "Call after 6 pm"
     assert data["qr_code"] == created["qr_code"]
 
-    member = Member(centre_id=centre.id, first_name="Direct")
-    session.add(member)
+    sangat = Sangat(centre_id=centre.id, first_name="Direct")
+    session.add(sangat)
     session.commit()
-    session.refresh(member)
+    session.refresh(sangat)
 
     direct_response = authz_client.post(
         f"{API}/sevadars",
-        json={"member_id": member.id, "status": "ACTIVE"},
+        json={"sangat_id": sangat.id, "status": "ACTIVE"},
     )
 
     assert direct_response.status_code == 201, direct_response.text

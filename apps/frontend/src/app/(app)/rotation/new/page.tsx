@@ -4,7 +4,7 @@
  * New rotation wizard — FULL PAGE (no drawers). Four steps:
  *   1. Setup    — pick a category (Property / Satsang / …) + year → create the cycle (DRAFT)
  *   2. Sevadars — add every active sevadar in the category as a KEEP proposal
- *   3. Waitlist — bring members in as NEW proposals (top N by position, or hand-pick)
+ *   3. Waitlist — bring sangat people in as NEW proposals (top N by position, or hand-pick)
  *   4. Start    — open the cycle for review (IN_REVIEW) and land on the board
  */
 import * as React from "react";
@@ -136,7 +136,7 @@ export default function NewRotationPage() {
           setStep(3);
         },
         onError: (e) =>
-          toast.error(errMsg(e, "Could not bring in waitlist members")),
+          toast.error(errMsg(e, "Could not bring in waitlist sangat people")),
       },
     );
   };
@@ -172,8 +172,8 @@ export default function NewRotationPage() {
           <div className="eyebrow">{centre?.name ?? "…"} · New rotation</div>
           <h1 className="title">Create a rotation</h1>
           <p className="subtitle">
-            Pick a category, add the sevadars, bring in waitlist members, then
-            start.
+            Pick a category, add the sevadars, bring in waitlist sangat people,
+            then start.
           </p>
         </div>
       </div>
@@ -332,11 +332,11 @@ export default function NewRotationPage() {
       {step === 2 && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 6 }}>
-            Bring in waitlist members
+            Bring in waitlist sangat people
           </h2>
           <p className="faint" style={{ fontSize: 12.5, marginBottom: 16 }}>
-            Add waiting members as NEW proposals — the top N by queue position,
-            or hand-pick.
+            Add waiting sangat people as NEW proposals — the top N by queue
+            position, or hand-pick.
           </p>
           <div className="row" style={{ gap: 8, marginBottom: 16 }}>
             <button

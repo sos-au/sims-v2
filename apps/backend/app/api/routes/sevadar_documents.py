@@ -47,7 +47,7 @@ router = APIRouter(tags=["sevadar-documents"])
 def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
     row = db.execute(
         text(
-            "SELECT m.centre_id FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "SELECT m.centre_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
             "WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},

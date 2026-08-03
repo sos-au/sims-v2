@@ -1,7 +1,7 @@
 """Sevadar endpoints.
 
 GET   /sevadars                  — paginated sevadar list
-POST  /sevadars                  — register a member as a sevadar (issues QR)
+POST  /sevadars                  — register a sangat person as a sevadar (issues QR)
 GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
 GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
 POST  /sevadars/{id}/seva        — add a new ACTIVE seva
@@ -28,7 +28,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.base import new_uuid
-from app.models.member import ContactPreference, GenderEnum, Member, MemberStatus, TitleEnum
+from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
@@ -100,7 +100,7 @@ class SevaHistoryItem(SQLModel):
 
 class SevadarListItem(SQLModel):
     id: str
-    member_id: str
+    sangat_id: str
     legacy_sevadar_id: Optional[int] = None
     first_name: Optional[str]
     last_name: Optional[str]
@@ -111,7 +111,7 @@ class SevadarListItem(SQLModel):
     centre_id: str
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
-    photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
+    photo_url: Optional[str] = None  # URL from sangat person's photo, else null
 
 
 class SevadarListResponse(SQLModel):
@@ -121,7 +121,7 @@ class SevadarListResponse(SQLModel):
 
 class SevadarDetail(SQLModel):
     id: str
-    member_id: str
+    sangat_id: str
     legacy_sevadar_id: Optional[int] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -156,7 +156,7 @@ class SevadarDetail(SQLModel):
     certificates: list[CertItem] = []
     emergency_contacts: list[EmergencyContactItem] = []
     seva_history: list[SevaHistoryItem] = []
-    photo_url: Optional[str] = None  # /api/v1/files/{id} (from the member's photo), else null
+    photo_url: Optional[str] = None  # URL from sangat person's photo, else null
     qr_code: Optional[str] = None
     has_previous_qr_code: bool = False
     missing_required_documents: list[str] = []
@@ -184,7 +184,7 @@ class SevadarUpdate(SQLModel):
     sevadar's existing rows.
     """
 
-    # member contact
+    # sangat contact
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[TitleEnum] = None
@@ -216,18 +216,18 @@ class SevadarUpdate(SQLModel):
 
 
 class SevadarRegister(SQLModel):
-    """Create a brand-new member + sevadar in one step (Add sevadar form).
+    """Create a brand-new sangat person + sevadar in one step (Add sevadar form).
 
     Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
     full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
     required; everything else (including the list sub-resources) is optional.
 
-    When ``member_id`` is supplied the sevadar is created for that EXISTING
-    member (no new member row) — used by the "Create sevadar" action on a member
-    profile; the member's personal fields are updated from the (pre-filled) form.
+    When ``sangat_id`` is supplied the sevadar is created for that EXISTING
+    sangat person (no new sangat row) — used by the "Create sevadar" action on a
+    sangat profile; personal fields are updated from the pre-filled form.
     """
 
-    member_id: Optional[str] = None
+    sangat_id: Optional[str] = None
     centre_id: str
     first_name: str
     last_name: Optional[str] = None
@@ -263,11 +263,11 @@ class SevadarRegister(SQLModel):
 
 
 def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
-    """Resolve the owning centre of a sevadar (via their member) for scoping."""
+    """Resolve owning centre of sevadar via their sangat person for scoping."""
     row = db.execute(
         text(
             "SELECT m.centre_id FROM sevadar s "
-            "JOIN member m ON m.id = s.member_id WHERE s.id = :sid"
+            "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},
     ).first()
@@ -507,10 +507,10 @@ def list_sevadars(
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> SevadarListResponse:
-    """List sevadars, enriched with member name/gender and current active seva area.
+    """List sevadars, enriched with sangat name/gender and current active seva area.
 
     Supports filtering by centre_id, category (root seva area name), sevadar
-    status, gender, initiated/verified flags, and a search on member name or
+    status, gender, initiated/verified flags, and a search on sangat name or
     phone number.
     """
     # Event types to exclude from "current area" resolution (Master Tour)
@@ -546,20 +546,20 @@ def list_sevadars(
         category_leaf_ids = set(leaf_ids_list) | set(area_ids)
 
     # Build base sevadar query
-    stmt = select(Sevadar).join(Member, Member.id == Sevadar.member_id)
+    stmt = select(Sevadar).join(Sangat, Sangat.id == Sevadar.sangat_id)
 
-    # Centre scoping (via the sevadar's member): national users see all.
+    # Centre scoping (via the sevadar's sangat person): national users see all.
     scoped_ids = allowed_centre_ids(access, centre_id)
     if scoped_ids is not None:
         if not scoped_ids:
             return SevadarListResponse(total=0, items=[])
-        stmt = stmt.where(Member.centre_id.in_(scoped_ids))
+        stmt = stmt.where(Sangat.centre_id.in_(scoped_ids))
 
     if status_filter is not None:
         stmt = stmt.where(Sevadar.status == status_filter)
 
     if gender is not None:
-        stmt = stmt.where(Member.gender == gender)
+        stmt = stmt.where(Sangat.gender == gender)
 
     if initiated is not None:
         stmt = stmt.where(Sevadar.is_initiated == initiated)
@@ -568,7 +568,7 @@ def list_sevadars(
         stmt = stmt.where(Sevadar.verified == verified)
 
     # Name + phone search — identical semantics across all three list endpoints
-    # (see app.services.people_search). Member is already joined above. A
+    # (see app.services.people_search). Sangat is already joined above. A
     # numeric token also matches the old (legacy Django) sevadar id.
     stmt = apply_search(stmt, search, numeric_id_col="sevadar.legacy_sevadar_id")
 
@@ -602,27 +602,27 @@ def list_sevadars(
     total = db.exec(count_stmt).one()
 
     # Paginate (order by the displayed name — first then last)
-    stmt = stmt.order_by(Member.first_name, Member.last_name).offset(offset).limit(limit)
+    stmt = stmt.order_by(Sangat.first_name, Sangat.last_name).offset(offset).limit(limit)
     sevadars = db.exec(stmt).all()
 
-    # Build lookup of member_id -> (first_name, last_name, gender, centre_id)
+    # Build lookup of sangat_id -> (first_name, last_name, gender, centre_id)
     # Use raw SQL to avoid enum deserialization issues with legacy 'title' values.
-    member_ids = [sd.member_id for sd in sevadars]
-    member_info: dict[str, tuple] = {}
-    if member_ids:
-        placeholders = ",".join(f"'{mid}'" for mid in member_ids)
+    sangat_ids = [sd.sangat_id for sd in sevadars]
+    sangat_info: dict[str, tuple] = {}
+    if sangat_ids:
+        placeholders = ",".join(f"'{sid}'" for sid in sangat_ids)
         rows = db.execute(
             text(
                 f"SELECT id, first_name, last_name, gender, centre_id, mobile, photo_file_id "
-                f"FROM member WHERE id IN ({placeholders})"
+                f"FROM sangat WHERE id IN ({placeholders})"
             )
         ).all()
         for row in rows:
-            member_info[row[0]] = (row[1], row[2], row[3], row[4], row[5], row[6])
+            sangat_info[row[0]] = (row[1], row[2], row[3], row[4], row[5], row[6])
 
     items: list[SevadarListItem] = []
     for sd in sevadars:
-        minfo = member_info.get(sd.member_id)
+        minfo = sangat_info.get(sd.sangat_id)
         if minfo is None:
             continue
         first_name, last_name, gender_raw, centre_id, mobile, photo_file_id = minfo
@@ -641,7 +641,7 @@ def list_sevadars(
         items.append(
             SevadarListItem(
                 id=sd.id,
-                member_id=sd.member_id,
+                sangat_id=sd.sangat_id,
                 legacy_sevadar_id=sd.legacy_sevadar_id,
                 first_name=first_name,
                 last_name=last_name,
@@ -672,19 +672,19 @@ def list_sevadars(
 def create_sevadar(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: SevdarCreate
 ) -> SevdarRead:
-    # Scope to the member's centre — can't enrol a sevadar in another centre.
+    # Scope to the sangat person's centre — cannot enrol a sevadar in another centre.
     mrow = db.execute(
-        text("SELECT centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
-        {"mid": body.member_id},
+        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        {"sid": body.sangat_id},
     ).first()
     if mrow is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     assert_centre_access(access, mrow[0])
-    existing = db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first()
+    existing = db.exec(select(Sevadar).where(Sevadar.sangat_id == body.sangat_id)).first()
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A sevadar record already exists for this member.",
+            detail="A sevadar record already exists for this sangat person.",
         )
     sd = Sevadar(
         **body.model_dump(),
@@ -774,9 +774,9 @@ def _missing_required_documents(db, sevadar_id: str, centre_id: str) -> list[str
 def get_sevadar(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
 ) -> SevadarDetail:
-    """Get one sevadar, enriched with member contact, centre, and current area.
+    """Get one sevadar, enriched with sangat contact, centre, and current area.
 
-    Loaded by ID, then access-checked against the sevadar's member centre so a
+    Loaded by ID, then access-checked against the sevadar's sangat centre so a
     centre-scoped user can't pull a profile from another centre.
     """
     sd = db.get(Sevadar, sevadar_id)
@@ -784,15 +784,15 @@ def get_sevadar(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
 
-    # Member projection via raw SQL (legacy mixed-case title enum breaks ORM load)
+    # Sangat projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
         text(
             "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, email, "
             "centre_id, birth_year, current_occupation, contact_preference, comments, "
             "photo_file_id "
-            "FROM member WHERE id = :mid"
+            "FROM sangat WHERE id = :sid"
         ),
-        {"mid": sd.member_id},
+        {"sid": sd.sangat_id},
     ).first()
     first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = email = None
     centre_id = contact_preference = comments = None
@@ -829,10 +829,10 @@ def get_sevadar(
 
     sub_row = db.execute(
         text(
-            "SELECT suburb, state FROM member_address "
-            "WHERE member_id = :mid AND is_primary = 1 LIMIT 1"
+            "SELECT suburb, state FROM sangat_address "
+            "WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"
         ),
-        {"mid": sd.member_id},
+        {"sid": sd.sangat_id},
     ).first()
     suburb = sub_row[0] if sub_row else None
     state = sub_row[1] if sub_row else None
@@ -858,7 +858,7 @@ def get_sevadar(
 
     return SevadarDetail(
         id=sd.id,
-        member_id=sd.member_id,
+        sangat_id=sd.sangat_id,
         legacy_sevadar_id=sd.legacy_sevadar_id,
         first_name=first_name,
         last_name=last_name,
@@ -919,7 +919,7 @@ def update_sevadar(
     sevadar_id: str,
     body: SevadarUpdate,
 ) -> SevadarDetail:
-    """Update a sevadar's editable member-contact and sevadar fields."""
+    """Update a sevadar's editable sangat-contact and sevadar fields."""
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
@@ -931,7 +931,7 @@ def update_sevadar(
     # Snapshot the "before" value of every scalar field this request touches,
     # so we can log a clean before/after audit row per changed field once the
     # mutations below have applied.
-    _MEMBER_AUDIT_FIELDS = (
+    _SANGAT_AUDIT_FIELDS = (
         "first_name",
         "last_name",
         "title",
@@ -957,13 +957,13 @@ def update_sevadar(
     )
     audit_before: dict[str, object] = {}
     audit_after: dict[str, object] = {}
-    member_audit_keys = [k for k in _MEMBER_AUDIT_FIELDS if k in data]
-    if member_audit_keys:
-        cols = ", ".join(member_audit_keys)
+    sangat_audit_keys = [k for k in _SANGAT_AUDIT_FIELDS if k in data]
+    if sangat_audit_keys:
+        cols = ", ".join(sangat_audit_keys)
         mrow = db.execute(
-            text(f"SELECT {cols} FROM member WHERE id = :mid"), {"mid": sd.member_id}
+            text(f"SELECT {cols} FROM sangat WHERE id = :sid"), {"sid": sd.sangat_id}
         ).first()
-        for k in member_audit_keys:
+        for k in sangat_audit_keys:
             audit_before[k] = getattr(mrow, k)
             v = data[k]
             audit_after[k] = v.value if hasattr(v, "value") else v
@@ -978,9 +978,9 @@ def update_sevadar(
     if induction_at_implicit:
         audit_before["induction_completed_at"] = sd.induction_completed_at
 
-    # Member fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
-    # birth_year + current_occupation are person-level and live on member now.
-    member_cols: dict[str, object] = {}
+    # Sangat fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
+    # birth_year + current_occupation are person-level and live on sangat now.
+    sangat_cols: dict[str, object] = {}
     for k in (
         "first_name",
         "last_name",
@@ -997,34 +997,34 @@ def update_sevadar(
     ):
         if k in data:
             v = data[k]
-            member_cols[k] = v.value if hasattr(v, "value") else v
-    if member_cols:
-        sets = ", ".join(f"{c} = :{c}" for c in member_cols)
-        params = dict(member_cols)
-        params["mid"] = sd.member_id
-        db.execute(text(f"UPDATE member SET {sets} WHERE id = :mid"), params)
+            sangat_cols[k] = v.value if hasattr(v, "value") else v
+    if sangat_cols:
+        sets = ", ".join(f"{c} = :{c}" for c in sangat_cols)
+        params = dict(sangat_cols)
+        params["sid"] = sd.sangat_id
+        db.execute(text(f"UPDATE sangat SET {sets} WHERE id = :sid"), params)
 
-    # Suburb -> the member's primary member_address (upsert)
+    # Suburb -> the sangat person's primary sangat_address (upsert)
     if "suburb" in data:
         existing = db.execute(
-            text("SELECT id FROM member_address WHERE member_id = :mid AND is_primary = 1 LIMIT 1"),
-            {"mid": sd.member_id},
+            text("SELECT id FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
+            {"sid": sd.sangat_id},
         ).first()
         if existing:
             db.execute(
-                text("UPDATE member_address SET suburb = :s WHERE id = :aid"),
+                text("UPDATE sangat_address SET suburb = :s WHERE id = :aid"),
                 {"s": data["suburb"], "aid": existing[0]},
             )
         elif data["suburb"]:
             db.execute(
                 text(
-                    "INSERT INTO member_address "
-                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    "INSERT INTO sangat_address "
+                    "(id, sangat_id, address_type, suburb, country, is_primary, "
                     " created_at, updated_at) "
-                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, "
+                    "VALUES (:id, :sid, 'HOME', :s, 'Australia', 1, "
                     "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
-                {"id": new_uuid(), "mid": sd.member_id, "s": data["suburb"]},
+                {"id": new_uuid(), "sid": sd.sangat_id, "s": data["suburb"]},
             )
 
     # Sevadar scalar fields
@@ -1239,26 +1239,28 @@ def revert_qr_code(
 def register_sevadar(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: SevadarRegister
 ) -> SevadarDetail:
-    """Create a sevadar — for a brand-new member, or (when body.member_id is set)
-    for an existing member, in one step."""
-    if body.member_id:
-        # Link to an existing member rather than creating a duplicate.
+    """Create a sevadar — for a brand-new sangat person, or (when body.sangat_id
+    is set) for an existing person, in one step."""
+    if body.sangat_id:
+        # Link to existing sangat person rather than creating duplicate.
         mrow = db.execute(
-            text("SELECT id, centre_id FROM member WHERE id = :mid AND deleted_at IS NULL"),
-            {"mid": body.member_id},
+            text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+            {"sid": body.sangat_id},
         ).first()
         if mrow is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found"
+            )
         assert_centre_access(access, mrow[1])
-        member_centre_id = mrow[1]
-        if db.exec(select(Sevadar).where(Sevadar.member_id == body.member_id)).first() is not None:
+        sangat_centre_id = mrow[1]
+        if db.exec(select(Sevadar).where(Sevadar.sangat_id == body.sangat_id)).first() is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="A sevadar record already exists for this member.",
+                detail="A sevadar record already exists for this sangat person.",
             )
-        member_id = body.member_id
-        # Persist edits from the pre-filled wizard back onto the member record.
-        member_cols: dict[str, object] = {}
+        sangat_id = body.sangat_id
+        # Persist edits from pre-filled wizard back onto sangat record.
+        sangat_cols: dict[str, object] = {}
         for k in (
             "first_name",
             "last_name",
@@ -1275,40 +1277,40 @@ def register_sevadar(
         ):
             if k in body.model_fields_set:
                 v = getattr(body, k)
-                member_cols[k] = v.value if hasattr(v, "value") else v
-        if member_cols:
-            member_cols["updated_by"] = current_user.id
-            sets = ", ".join(f"{c}=:{c}" for c in member_cols)
-            params = dict(member_cols)
-            params["mid"] = member_id
+                sangat_cols[k] = v.value if hasattr(v, "value") else v
+        if sangat_cols:
+            sangat_cols["updated_by"] = current_user.id
+            sets = ", ".join(f"{c}=:{c}" for c in sangat_cols)
+            params = dict(sangat_cols)
+            params["sid"] = sangat_id
             db.execute(
-                text(f"UPDATE member SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:mid"),
+                text(f"UPDATE sangat SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:sid"),
                 params,
             )
         if body.suburb is not None:
             addr = db.execute(
-                text("SELECT id FROM member_address WHERE member_id=:mid AND is_primary=1 LIMIT 1"),
-                {"mid": member_id},
+                text("SELECT id FROM sangat_address WHERE sangat_id=:sid AND is_primary=1 LIMIT 1"),
+                {"sid": sangat_id},
             ).first()
             if addr:
                 db.execute(
-                    text("UPDATE member_address SET suburb=:s WHERE id=:aid"),
+                    text("UPDATE sangat_address SET suburb=:s WHERE id=:aid"),
                     {"s": body.suburb, "aid": addr[0]},
                 )
             elif body.suburb:
                 db.execute(
                     text(
-                        "INSERT INTO member_address (id, member_id, address_type, suburb, "
+                        "INSERT INTO sangat_address (id, sangat_id, address_type, suburb, "
                         "country, is_primary, created_at, updated_at) "
-                        "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, "
+                        "VALUES (:id, :sid, 'HOME', :s, 'Australia', 1, "
                         "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                     ),
-                    {"id": new_uuid(), "mid": member_id, "s": body.suburb},
+                    {"id": new_uuid(), "sid": sangat_id, "s": body.suburb},
                 )
     else:
         assert_centre_access(access, body.centre_id)
-        member_centre_id = body.centre_id
-        member = Member(
+        sangat_centre_id = body.centre_id
+        sangat = Sangat(
             centre_id=body.centre_id,
             first_name=body.first_name,
             last_name=body.last_name,
@@ -1321,36 +1323,36 @@ def register_sevadar(
             comments=body.comments,
             birth_year=body.birth_year,
             current_occupation=body.current_occupation,
-            status=MemberStatus.ACTIVE,
+            status=SangatStatus.ACTIVE,
             created_by=current_user.id,
             updated_by=current_user.id,
         )
-        db.add(member)
+        db.add(sangat)
         db.flush()
-        member_id = member.id
+        sangat_id = sangat.id
         if body.title is not None:
             db.execute(
-                text("UPDATE member SET title = :title WHERE id = :mid"),
-                {"title": body.title.value, "mid": member_id},
+                text("UPDATE sangat SET title = :title WHERE id = :sid"),
+                {"title": body.title.value, "sid": sangat_id},
             )
         allocate_human_reference_for_request(
             db,
-            entity_type="member",
-            entity_uuid=member_id,
-            centre_id=member_centre_id,
+            entity_type="sangat",
+            entity_uuid=sangat_id,
+            centre_id=sangat_centre_id,
             writer_id=f"api:{current_user.id}",
             created_by=current_user.id,
         )
         if body.suburb:
             db.execute(
                 text(
-                    "INSERT INTO member_address "
-                    "(id, member_id, address_type, suburb, country, is_primary, "
+                    "INSERT INTO sangat_address "
+                    "(id, sangat_id, address_type, suburb, country, is_primary, "
                     " created_at, updated_at) "
-                    "VALUES (:id, :mid, 'HOME', :s, 'Australia', 1, "
+                    "VALUES (:id, :sid, 'HOME', :s, 'Australia', 1, "
                     "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
-                {"id": new_uuid(), "mid": member_id, "s": body.suburb},
+                {"id": new_uuid(), "sid": sangat_id, "s": body.suburb},
             )
 
     try:
@@ -1358,7 +1360,7 @@ def register_sevadar(
     except ValueError:
         sd_status = SevdarStatus.ACTIVE
     sd = Sevadar(
-        member_id=member_id,
+        sangat_id=sangat_id,
         status=sd_status,
         qr_code=_new_qr_code(),
         year_initiated=body.year_initiated,
@@ -1376,7 +1378,7 @@ def register_sevadar(
         db,
         entity_type="sevadar",
         entity_uuid=sd.id,
-        centre_id=member_centre_id,
+        centre_id=sangat_centre_id,
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )

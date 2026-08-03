@@ -36,7 +36,6 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.time import utc_now_naive
-from app.models.member import Member, MemberStatus
 from app.models.rotation import (
     CycleStatus,
     LeadFeedbackCreate,
@@ -50,6 +49,7 @@ from app.models.rotation import (
     RotationProposalRead,
     RotationProposalUpdate,
 )
+from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import SevaRole
 from app.models.seva_area import SevaArea
 from app.services import audit_service
@@ -118,7 +118,7 @@ class CategoryOption(SQLModel):
 
 
 class WaitlistIntakeRequest(SQLModel):
-    """Bring waitlist members into a cycle as NEW proposals. Provide explicit
+    """Bring waitlist sangat people into a cycle as NEW proposals. Provide explicit
     ``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue
     position. If both are given, the explicit ids win. ``proposed_seva_area_id``
     and ``proposed_role`` optionally stamp every created proposal up front, so the
@@ -376,20 +376,20 @@ def add_proposal(
     cycle = get_cycle_or_404(db, cycle_id)
     assert_centre_access(access, cycle.centre_id)
 
-    member = db.execute(
+    sangat = db.execute(
         text(
-            "SELECT centre_id FROM member "
-            "WHERE id = :member_id AND deleted_at IS NULL AND status = 'ACTIVE'"
+            "SELECT centre_id FROM sangat "
+            "WHERE id = :sangat_id AND deleted_at IS NULL AND status = 'ACTIVE'"
         ),
-        {"member_id": body.member_id},
+        {"sangat_id": body.sangat_id},
     ).first()
-    if member is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
-    assert_centre_access(access, member[0])
-    if member[0] != cycle.centre_id:
+    if sangat is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    assert_centre_access(access, sangat[0])
+    if sangat[0] != cycle.centre_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Rotation cycle and member must belong to the same centre.",
+            detail="Rotation cycle and sangat person must belong to the same centre.",
         )
 
     from app.models.waitlist import WaitlistEntry
@@ -406,10 +406,12 @@ def add_proposal(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found"
             )
         assert_centre_access(access, entry.centre_id)
-        if entry.centre_id != cycle.centre_id or entry.member_id != body.member_id:
+        if entry.centre_id != cycle.centre_id or entry.sangat_id != body.sangat_id:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Waitlist entry and proposal must belong to the same centre and member.",
+                detail=(
+                    "Waitlist entry and proposal must belong to the same centre and sangat person."
+                ),
             )
     elif body.waitlist_entry_id is not None:
         raise HTTPException(
@@ -420,13 +422,13 @@ def add_proposal(
     existing = db.exec(
         select(RotationProposal).where(
             RotationProposal.rotation_cycle_id == cycle_id,
-            RotationProposal.member_id == body.member_id,
+            RotationProposal.sangat_id == body.sangat_id,
         )
     ).first()
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A proposal already exists for this member in this cycle.",
+            detail="A proposal already exists for this sangat person in this cycle.",
         )
 
     proposal = RotationProposal(
@@ -454,7 +456,7 @@ def intake_waitlist(
     cycle_id: str,
     body: WaitlistIntakeRequest,
 ) -> GenerateProposalsResponse:
-    """Bring waitlist members into the cycle as NEW proposals — hand-picked
+    """Bring waitlist sangat people into cycle as NEW proposals — hand-picked
     (waitlist_entry_ids) or the top N by queue position (count)."""
     cycle = get_cycle_or_404(db, cycle_id)
     assert_centre_access(access, cycle.centre_id)
@@ -463,13 +465,13 @@ def intake_waitlist(
 
     stmt = (
         select(WaitlistEntry)
-        .join(Member, Member.id == WaitlistEntry.member_id)
+        .join(Sangat, Sangat.id == WaitlistEntry.sangat_id)
         .where(
             WaitlistEntry.deleted_at.is_(None),
             WaitlistEntry.centre_id == cycle.centre_id,
-            Member.centre_id == cycle.centre_id,
-            Member.deleted_at.is_(None),
-            Member.status == MemberStatus.ACTIVE,
+            Sangat.centre_id == cycle.centre_id,
+            Sangat.deleted_at.is_(None),
+            Sangat.status == SangatStatus.ACTIVE,
         )
     )
     if body.waitlist_entry_ids:
@@ -483,20 +485,20 @@ def intake_waitlist(
         if body.count is not None:
             entries = entries[: max(0, body.count)]
 
-    existing_members = {
-        p.member_id
+    existing_sangats = {
+        p.sangat_id
         for p in db.exec(
             select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
         ).all()
     }
     created = 0
     for e in entries:
-        if e.member_id in existing_members:
+        if e.sangat_id in existing_sangats:
             continue
         db.add(
             RotationProposal(
                 rotation_cycle_id=cycle_id,
-                member_id=e.member_id,
+                sangat_id=e.sangat_id,
                 from_waitlist=True,
                 waitlist_entry_id=e.id,
                 action=ProposalAction.NEW,
@@ -507,12 +509,12 @@ def intake_waitlist(
                 updated_by=current_user.id,
             )
         )
-        existing_members.add(e.member_id)
+        existing_sangats.add(e.sangat_id)
         created += 1
     db.commit()
     return GenerateProposalsResponse(
         created=created,
-        message=f"Brought {created} waitlist member(s) into the rotation.",
+        message=f"Brought {created} waitlist sangat person(s) into the rotation.",
     )
 
 
@@ -763,8 +765,8 @@ def download_feedback_form(
             area_name = a[0]
 
     q = (
-        "SELECT p.member_id mid, m.title title, m.first_name fn, m.last_name ln "
-        "FROM rotation_proposal p JOIN member m ON m.id = p.member_id "
+        "SELECT p.sangat_id mid, m.title title, m.first_name fn, m.last_name ln "
+        "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
         "WHERE p.rotation_cycle_id = :cid"
     )
     params: dict = {"cid": cycle_id}
@@ -794,22 +796,22 @@ def _final_rotation_items(db: SessionDep, cycle_id: str) -> list[dict]:
         select(RotationProposal).where(RotationProposal.rotation_cycle_id == cycle_id)
     ).all()
 
-    member_ids = [p.member_id for p in proposals]
-    member_rows: dict[str, dict] = {}
-    if member_ids:
-        placeholders = ", ".join(f":m{i}" for i in range(len(member_ids)))
+    sangat_ids = [p.sangat_id for p in proposals]
+    sangat_rows: dict[str, dict] = {}
+    if sangat_ids:
+        placeholders = ", ".join(f":s{i}" for i in range(len(sangat_ids)))
         rows = db.execute(
-            text(f"SELECT id, title, mobile, email FROM member WHERE id IN ({placeholders})"),
-            {f"m{i}": mid for i, mid in enumerate(member_ids)},
+            text(f"SELECT id, title, mobile, email FROM sangat WHERE id IN ({placeholders})"),
+            {f"s{i}": sid for i, sid in enumerate(sangat_ids)},
         ).all()
-        member_rows = {str(r[0]): {"title": r[1], "mobile": r[2], "email": r[3]} for r in rows}
+        sangat_rows = {str(r[0]): {"title": r[1], "mobile": r[2], "email": r[3]} for r in rows}
 
     items = []
     for p in proposals:
         if p.action.value not in ("KEEP", "ROTATE", "NEW", "DISCONTINUE"):
             continue
         item = build_proposal_board_item(db, p)
-        item.update(member_rows.get(p.member_id, {}))
+        item.update(sangat_rows.get(p.sangat_id, {}))
         items.append(item)
     return items
 
@@ -923,9 +925,9 @@ def upload_feedback(
 
     roster = db.execute(
         text(
-            "SELECT p.id pid, p.member_id mid, p.current_seva_area_id area, "
+            "SELECT p.id pid, p.sangat_id mid, p.current_seva_area_id area, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
-            "FROM rotation_proposal p JOIN member m ON m.id = p.member_id "
+            "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
             "WHERE p.rotation_cycle_id = :cid"
         ),
         {"cid": cycle_id},
@@ -969,7 +971,7 @@ def upload_feedback(
             db.add(
                 RotationLeadFeedback(
                     rotation_proposal_id=prop.pid,
-                    member_id=prop.mid,
+                    sangat_id=prop.mid,
                     lead_id=current_user.id,
                     seva_area_id=prop.area or cycle.category_area_id,
                     submitted_at=now,
@@ -1045,7 +1047,10 @@ def start_cycle(
     if has_proposal is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Generate proposals (and optionally bring in waitlist members) before starting.",
+            detail=(
+                "Generate proposals (and optionally bring in waitlist sangat people) "
+                "before starting."
+            ),
         )
     cycle.status = CycleStatus.IN_REVIEW
     cycle.opens_at = cycle.opens_at or date.today()

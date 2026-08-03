@@ -67,8 +67,8 @@ def test_audit_redacts_qr_and_token_fields() -> None:
 def test_audit_event_rejects_unknown_redaction_policy() -> None:
     with pytest.raises(ValueError, match="Unsupported redaction policy"):
         AuditEvent(
-            entity_type="member",
-            entity_id="member-1",
+            entity_type="sangat",
+            entity_id="sangat-1",
             action="update",
             actor_id="admin-1",
             redaction_policy="unknown-v9",
