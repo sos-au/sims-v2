@@ -29,7 +29,7 @@ class File(AuditBase, table=True):
         UniqueConstraint("source_file_id", "variant", name="uq_file_source_variant"),
     )
 
-    # What this file is attached to (e.g. entity_type="member", document_type="profile_photo").
+    # What this file is attached to (e.g. entity_type="sangat", document_type="profile_photo").
     # Lookups are always by (entity_type, entity_id, document_type) together, so the
     # composite index in __table_args__ covers them — no per-column indexes needed.
     entity_type: str = Field(max_length=40, nullable=False)

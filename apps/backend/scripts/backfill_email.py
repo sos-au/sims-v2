@@ -1,8 +1,8 @@
-"""Backfill member.email from the legacy Sevadar.email field.
+"""Backfill sangat.email from the legacy Sevadar.email field.
 
 In the legacy schema email lived on sevamgmt_sevadar, not sangat_person, so the
-original migration (member <- sangat_person) left member.email empty. This
-matches each legacy sevadar's email to the new member by (first_name, mobile)
+original migration (sangat <- sangat_person) left sangat.email empty. This
+matches each legacy sevadar's email to the new sangat person by (first_name, mobile)
 and fills it in. Safe to re-run; only fills empty emails.
 
     docker compose exec -T -e PYTHONPATH=/app -w /app app python scripts/backfill_email.py
@@ -36,7 +36,7 @@ with engine.begin() as conn:
         if r["mobile"]:
             res = conn.execute(
                 text(
-                    "UPDATE member SET email = :e "
+                    "UPDATE sangat SET email = :e "
                     "WHERE first_name = :f AND mobile = :m "
                     "AND (email IS NULL OR email = '')"
                 ),
@@ -45,7 +45,7 @@ with engine.begin() as conn:
         else:
             res = conn.execute(
                 text(
-                    "UPDATE member SET email = :e "
+                    "UPDATE sangat SET email = :e "
                     "WHERE first_name = :f AND (mobile IS NULL OR mobile = '') "
                     "AND (email IS NULL OR email = '')"
                 ),
@@ -58,5 +58,5 @@ with engine.begin() as conn:
 
 lite.close()
 print(f"legacy sevadar emails: {len(rows)}")
-print(f"members updated:       {updated}")
+print(f"sangat people updated:  {updated}")
 print(f"unmatched/skipped:     {skipped}")

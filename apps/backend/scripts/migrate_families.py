@@ -1,12 +1,12 @@
-"""Migrate legacy sangat_family / sangat_family_member into family / family_member.
+"""Migrate legacy sangat_family / sangat_family_member into family / family_sangat.
 
-Matching pattern: legacy sangat_person (first_name, mobile) -> new member, identical to
+Matching pattern: legacy sangat_person (first_name, mobile) -> new sangat, identical to
 migrate_availability.py and migrate_skills_certs.py.
 
-Centre derivation: after inserting family_members, set each family.centre_id to the
-most common centre_id among its member rows.
+Centre derivation: after inserting family_sangats, set each family.centre_id to the
+most common centre_id among its sangat rows.
 
-Idempotent — deletes both tables (family_member first due to FK) before re-inserting.
+Idempotent — deletes both tables (family_sangat first due to FK) before re-inserting.
 
     docker compose exec -T -e PYTHONPATH=/app -w /app app python scripts/migrate_families.py
 """
@@ -29,19 +29,19 @@ lite.row_factory = sqlite3.Row
 engine = create_configured_engine(os.environ["DB_URL"])
 
 # ---------------------------------------------------------------------------
-# 1. Build (first_name, mobile) -> new member_id map from MySQL
+# 1. Build (first_name, mobile) -> new sangat_id map from MySQL
 # ---------------------------------------------------------------------------
 
-member_by_key: dict[tuple, str] = {}
-member_centre: dict[str, str] = {}  # member_id -> centre_id
+sangat_by_key: dict[tuple, str] = {}
+sangat_centre: dict[str, str] = {}  # sangat_id -> centre_id
 
 with engine.connect() as conn:
-    for r in conn.execute(text("SELECT id, first_name, mobile, centre_id FROM member")):
+    for r in conn.execute(text("SELECT id, first_name, mobile, centre_id FROM sangat")):
         key = (r.first_name, r.mobile)
-        member_by_key[key] = r.id
-        member_centre[r.id] = r.centre_id
+        sangat_by_key[key] = r.id
+        sangat_centre[r.id] = r.centre_id
 
-print(f"new members loaded:       {len(member_by_key)}")
+print(f"new sangat people loaded: {len(sangat_by_key)}")
 
 # ---------------------------------------------------------------------------
 # 2. Load legacy data from SQLite
@@ -66,7 +66,7 @@ family_member_rows = lite.execute(
 lite.close()
 
 print(f"legacy families:          {len(family_rows)}")
-print(f"legacy family_members:    {len(family_member_rows)}")
+print(f"legacy family_sangats:    {len(family_member_rows)}")
 
 # ---------------------------------------------------------------------------
 # 3. Wipe existing data (idempotent) and re-insert
@@ -75,19 +75,19 @@ print(f"legacy family_members:    {len(family_member_rows)}")
 # Map legacy family_id -> new UUID
 legacy_to_new_family: dict[str, str] = {}
 
-# Track which member_ids we've placed (UNIQUE constraint on member_id)
-placed_members: set[str] = set()
+# Track which sangat_ids we've placed (UNIQUE constraint on sangat_id)
+placed_sangats: set[str] = set()
 
-# Accumulate members per family to derive centre after insert
-family_members_map: dict[str, list[str]] = {}  # new_family_id -> [member_ids]
+# Accumulate sangats per family to derive centre after insert
+family_sangats_map: dict[str, list[str]] = {}  # new_family_id -> [sangat_ids]
 
 families_inserted = 0
-family_members_inserted = 0
-unmatched_members = 0
+family_sangats_inserted = 0
+unmatched_sangats = 0
 
 with engine.begin() as conn:
     # Delete in FK-safe order
-    conn.execute(text("DELETE FROM family_member"))
+    conn.execute(text("DELETE FROM family_sangat"))
     conn.execute(text("DELETE FROM family"))
 
     # Insert families
@@ -117,51 +117,51 @@ with engine.begin() as conn:
             },
         )
         families_inserted += 1
-        family_members_map[new_id] = []
+        family_sangats_map[new_id] = []
 
-    # Insert family_members
+    # Insert family_sangats
     for row in family_member_rows:
         new_family_id = legacy_to_new_family.get(row["family_id"])
         if new_family_id is None:
             # Family wasn't in our list — shouldn't happen, but skip safely
-            unmatched_members += 1
+            unmatched_sangats += 1
             continue
 
-        member_id = member_by_key.get((row["first_name"], row["mobile"]))
-        if member_id is None:
-            unmatched_members += 1
+        sangat_id = sangat_by_key.get((row["first_name"], row["mobile"]))
+        if sangat_id is None:
+            unmatched_sangats += 1
             continue
 
-        if member_id in placed_members:
-            # UNIQUE constraint: one family per member — skip the duplicate
+        if sangat_id in placed_sangats:
+            # UNIQUE constraint: one family per sangat person, skip duplicate
             continue
 
-        placed_members.add(member_id)
+        placed_sangats.add(sangat_id)
 
         conn.execute(
             text(
-                "INSERT INTO family_member "
-                "(id, family_id, member_id, relationship, created_at, updated_at) "
-                "VALUES (:id, :fid, :mid, NULL, NOW(), NOW())"
+                "INSERT INTO family_sangat "
+                "(id, family_id, sangat_id, relationship, created_at, updated_at) "
+                "VALUES (:id, :fid, :sid, NULL, NOW(), NOW())"
             ),
             {
                 "id": new_uuid(),
                 "fid": new_family_id,
-                "mid": member_id,
+                "sid": sangat_id,
             },
         )
-        family_members_inserted += 1
-        family_members_map[new_family_id].append(member_id)
+        family_sangats_inserted += 1
+        family_sangats_map[new_family_id].append(sangat_id)
 
-    # Update each family's centre_id to the most common member centre
+    # Update each family's centre_id to the most common sangat centre
     updated_centres = 0
-    for new_family_id, member_ids in family_members_map.items():
-        if not member_ids:
+    for new_family_id, sangat_ids in family_sangats_map.items():
+        if not sangat_ids:
             continue
 
         centre_counts: Counter = Counter()
-        for mid in member_ids:
-            cid = member_centre.get(mid)
+        for sid in sangat_ids:
+            cid = sangat_centre.get(sid)
             if cid:
                 centre_counts[cid] += 1
 
@@ -177,6 +177,6 @@ with engine.begin() as conn:
 
 print()
 print(f"families inserted:        {families_inserted}")
-print(f"family_members inserted:  {family_members_inserted}")
-print(f"unmatched/skipped:        {unmatched_members}")
+print(f"family_sangats inserted:  {family_sangats_inserted}")
+print(f"unmatched/skipped:        {unmatched_sangats}")
 print(f"families with centre set: {updated_centres}")

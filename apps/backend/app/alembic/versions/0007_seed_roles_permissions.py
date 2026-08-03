@@ -32,7 +32,12 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     seeded_role_ids = [role_id(role) for role in ROLE_META]
-    seeded_permission_ids = [permission_id(code) for code in PERMISSIONS]
+    legacy_permission_codes = [
+        code.replace("sangat.", "member.") for code in PERMISSIONS if code.startswith("sangat.")
+    ]
+    seeded_permission_ids = [
+        permission_id(code) for code in (*PERMISSIONS.keys(), *legacy_permission_codes)
+    ]
 
     bind.execute(
         RolePermission.__table__.delete().where(

@@ -66,10 +66,10 @@ class WaitlistType(AuditBase, table=True):
 class WaitlistEntry(AuditBase, table=True):
     __tablename__ = "waitlist_entry"
     __table_args__ = (
-        UniqueConstraint("member_id", "waitlist_type_id", "centre_id", name="uq_waitlist_entry"),
+        UniqueConstraint("sangat_id", "waitlist_type_id", "centre_id", name="uq_waitlist_entry"),
     )
 
-    member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
+    sangat_id: str = Field(foreign_key="sangat.id", max_length=36, nullable=False, index=True)
     waitlist_type_id: str = Field(
         foreign_key="waitlist_type.id", max_length=36, nullable=False, index=True
     )
@@ -150,7 +150,7 @@ class WaitlistContactAttempt(AuditBase, table=True):
 
 
 class WaitlistEntryCreate(SQLModel):
-    member_id: str
+    sangat_id: str
     waitlist_type_id: str
     centre_id: str
     position: int = 0
@@ -162,7 +162,7 @@ class WaitlistEntryCreate(SQLModel):
 
 class WaitlistEntryRead(SQLModel):
     id: str
-    member_id: str
+    sangat_id: str
     waitlist_type_id: str
     centre_id: str
     position: int

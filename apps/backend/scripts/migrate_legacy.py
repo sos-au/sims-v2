@@ -8,7 +8,7 @@ Reads ./legacy_db.sqlite3 (mounted at /app/legacy_db.sqlite3), writes to DB_URL.
 Idempotent: wipes target tables first, so it can be re-run safely.
 
 Scope: this migrates the full breadth the CURRENT schema supports —
-centres, members (+ primary address), sevadars, the seva-area hierarchy,
+ centres, sangat people (+ primary address), sevadars, the seva-area hierarchy,
 events, seva assignments, and the waitlist — across every centre.
 
 Deferred (no target tables yet; later modules): emergency contacts, skills,
@@ -28,13 +28,13 @@ import app.models.user  # noqa: F401  (register user/role tables referenced by F
 from app.core.database import create_configured_engine
 from app.models.base import new_uuid
 from app.models.centre import AustralianState, Centre
-from app.models.member import (
+from app.models.sangat import (
     AddressType,
     ContactPreference,
     GenderEnum,
-    Member,
-    MemberAddress,
-    MemberStatus,
+    Sangat,
+    SangatAddress,
+    SangatStatus,
     TitleEnum,
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
@@ -92,14 +92,14 @@ def map_title(sd):
     )
 
 
-def map_member_status(fv):
+def map_sangat_status(fv):
     return {
-        "SACTIVE": MemberStatus.ACTIVE,
-        "SINACTI": MemberStatus.INACTIVE,
-        "OPTOUT": MemberStatus.INACTIVE,
-        "LEFTCO": MemberStatus.MOVED,
-        "MOVEINT": MemberStatus.MOVED,
-    }.get(fv, MemberStatus.ACTIVE)
+        "SACTIVE": SangatStatus.ACTIVE,
+        "SINACTI": SangatStatus.INACTIVE,
+        "OPTOUT": SangatStatus.INACTIVE,
+        "LEFTCO": SangatStatus.MOVED,
+        "MOVEINT": SangatStatus.MOVED,
+    }.get(fv, SangatStatus.ACTIVE)
 
 
 def map_sevadar_status(fv):
@@ -173,9 +173,9 @@ WIPE_ORDER = [
     "event",
     "seva_area",
     "event_type",
-    "member_address",
+    "sangat_address",
     "sevadar",
-    "member",
+    "sangat",
     "centre",
 ]
 
@@ -349,8 +349,8 @@ def main():
         db.commit()
         counts["event"] = len(event_map)
 
-        # --- Members (+ primary address) ---
-        member_map = {}
+        # --- Sangat people (+ primary address) ---
+        sangat_map = {}
         addr_count = 0
         persons = lite.execute("""
             SELECT p.id, p.first_name, p.middle_name, p.last_name, p.nick_name,
@@ -364,9 +364,9 @@ def main():
             if r["centre_id"] not in centre_map:
                 continue
             mid = new_id()
-            member_map[r["id"]] = mid
+            sangat_map[r["id"]] = mid
             db.add(
-                Member(
+                Sangat(
                     id=mid,
                     centre_id=centre_map[r["centre_id"]],
                     first_name=(r["first_name"] or None),
@@ -377,7 +377,7 @@ def main():
                     title=map_title(code_desc.get(r["title_id"])),
                     mobile=r["mobile"],
                     alt_phone=r["home_phone"],
-                    status=map_member_status(r["status_id"]),
+                    status=map_sangat_status(r["status_id"]),
                     contact_preference=map_contact_pref(r["contact_preference"]),
                     comments=r["comments"],
                 )
@@ -386,9 +386,9 @@ def main():
                 addr_count += 1
                 st = r["state_id"] if r["state_id"] in AustralianState.__members__ else None
                 db.add(
-                    MemberAddress(
+                    SangatAddress(
                         id=new_id(),
-                        member_id=mid,
+                        sangat_id=mid,
                         address_type=AddressType.HOME,
                         street_address=r["street_address"],
                         suburb=r["suburb"],
@@ -400,8 +400,8 @@ def main():
             if i % 1000 == 0:
                 db.commit()
         db.commit()
-        counts["member"] = len(member_map)
-        counts["member_address"] = addr_count
+        counts["sangat"] = len(sangat_map)
+        counts["sangat_address"] = addr_count
 
         # --- Sevadars ---
         sevadar_map = {}
@@ -416,7 +416,7 @@ def main():
         """).fetchall(),
             1,
         ):
-            if r["person_id"] not in member_map:
+            if r["person_id"] not in sangat_map:
                 continue
             sid = new_id()
             sevadar_map[r["id"]] = sid
@@ -429,7 +429,7 @@ def main():
             db.add(
                 Sevadar(
                     id=sid,
-                    member_id=member_map[r["person_id"]],
+                    sangat_id=sangat_map[r["person_id"]],
                     status=map_sevadar_status(r["status_id"]),
                     birth_year=r["birth_year"],
                     year_initiated=r["year_initiated"],
@@ -493,7 +493,7 @@ def main():
         db.commit()
 
         wl_n = 0
-        seen_member = set()
+        seen_sangat = set()
         for pos, r in enumerate(
             lite.execute("""
             SELECT w.sevadar_id, w.can_reach_on_time, w.transport_id, w.family_dependent,
@@ -506,11 +506,11 @@ def main():
             if r["sevadar_id"] not in sevadar_map:
                 continue
             person_id = sevadar_person.get(r["sevadar_id"])
-            member_id = member_map.get(person_id)
-            if not member_id or member_id in seen_member:
+            sangat_id = sangat_map.get(person_id)
+            if not sangat_id or sangat_id in seen_sangat:
                 continue
-            seen_member.add(member_id)
-            # centre = the member's centre (look up the person row)
+            seen_sangat.add(sangat_id)
+            # Centre = the sangat person's centre (look up person row)
             prow = lite.execute(
                 "SELECT centre_id FROM sangat_person WHERE id=?", (person_id,)
             ).fetchone()
@@ -524,7 +524,7 @@ def main():
             db.add(
                 WaitlistEntry(
                     id=new_id(),
-                    member_id=member_id,
+                    sangat_id=sangat_id,
                     waitlist_type_id=wl_type_id,
                     centre_id=centre_id,
                     position=pos,
@@ -554,8 +554,8 @@ def main():
         "centre",
         "seva_area",
         "event",
-        "member",
-        "member_address",
+        "sangat",
+        "sangat_address",
         "sevadar",
         "seva",
         "seva_skipped",

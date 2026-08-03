@@ -17,7 +17,7 @@ from app.api.routes.attendance import _centre_local_time
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
-from app.models.member import Member
+from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
 from app.services.rotation_service import _sunday_days
 from app.tests.conftest import _run_migrations
@@ -29,10 +29,10 @@ def test_attendance_day_is_generated_and_indexed(migrated_session: Session) -> N
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     migrated_session.add(centre)
     migrated_session.flush()
-    member = Member(centre_id=centre.id, first_name="Attendance")
-    migrated_session.add(member)
+    sangat = Sangat(centre_id=centre.id, first_name="Attendance")
+    migrated_session.add(sangat)
     migrated_session.flush()
-    sevadar = Sevadar(member_id=member.id)
+    sevadar = Sevadar(sangat_id=sangat.id)
     migrated_session.add(sevadar)
     migrated_session.flush()
     attendance = SevadarAttendance(

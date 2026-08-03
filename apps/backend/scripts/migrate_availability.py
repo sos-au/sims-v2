@@ -2,7 +2,7 @@
 
 Legacy sevamgmt_sevadar_availability is (sevadar, weekday, seva_type); we collapse
 to distinct (sevadar, weekday). Legacy sevadar -> new sevadar is matched via
-person (first_name, mobile) -> member -> sevadar. Safe to re-run (wipes first).
+person (first_name, mobile) -> sangat -> sevadar. Safe to re-run (wipes first).
 
     docker compose exec -T -e PYTHONPATH=/app -w /app app python scripts/migrate_availability.py
 """
@@ -27,7 +27,7 @@ with engine.connect() as conn:
     for r in conn.execute(
         text(
             "SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob "
-            "FROM sevadar sv JOIN member m ON m.id = sv.member_id"
+            "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id"
         )
     ):
         sevadar_by_key[(r.fn, r.mob)] = r.sid

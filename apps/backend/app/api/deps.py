@@ -72,8 +72,8 @@ def require_permission(*permissions: str):
     **at least one** of *permissions* somewhere in their scope.  Attach it via
     the route's ``dependencies=[...]`` list::
 
-        @router.get("", dependencies=[Depends(require_permission("member.read"))])
-        def list_members(...): ...
+        @router.get("", dependencies=[Depends(require_permission("sangat.read"))])
+        def list_sangats(...): ...
 
     Centre-level isolation is *not* done here — handlers that touch a specific
     centre's rows call :func:`assert_centre_access` / :func:`allowed_centre_ids`.

@@ -20,7 +20,7 @@ from app.models.identifier_alias import (
 )
 from app.services.people_search import _digits, _normalise_phone_sql
 
-ENTITY_PREFIXES = {"member": "SGT", "family": "FAM", "sevadar": "SVD"}
+ENTITY_PREFIXES = {"sangat": "SGT", "family": "FAM", "sevadar": "SVD"}
 HUMAN_REF_SOURCE = "sims"
 SEARCH_ENTITY_TYPES = tuple(ENTITY_PREFIXES)
 SEARCH_WINDOW_SECONDS = 60
@@ -163,14 +163,14 @@ def _search_aliases(
             "AS display_name "
             "FROM external_identifier_alias a "
             "LEFT JOIN sevadar s ON a.entity_type = 'sevadar' AND s.id = a.entity_uuid "
-            "LEFT JOIN member m ON (a.entity_type = 'member' AND m.id = a.entity_uuid) "
-            "OR (a.entity_type = 'sevadar' AND m.id = s.member_id) "
+            "LEFT JOIN sangat m ON (a.entity_type = 'sangat' AND m.id = a.entity_uuid) "
+            "OR (a.entity_type = 'sevadar' AND m.id = s.sangat_id) "
             "LEFT JOIN family f ON a.entity_type = 'family' AND f.id = a.entity_uuid "
             "WHERE (a.site_scope = :centre_id OR a.site_scope IS NULL) "
             "AND a.entity_type IN (" + type_placeholders + ") "
             "AND a.valid_from <= :now AND (a.valid_to IS NULL OR a.valid_to > :now) "
             f"AND a.external_id {match_sql} "
-            "AND ((a.entity_type = 'member' AND m.centre_id = :centre_id "
+            "AND ((a.entity_type = 'sangat' AND m.centre_id = :centre_id "
             "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL) "
             "OR (a.entity_type = 'family' AND f.centre_id = :centre_id) "
             "OR (a.entity_type = 'sevadar' AND m.centre_id = :centre_id "
@@ -223,13 +223,13 @@ def _has_alias_collision(
                 if (db.bind is not None and db.bind.dialect.name == "mysql")
                 else "AND a.external_id = :term COLLATE BINARY "
             )
-            + "AND ((a.entity_type = 'member' AND EXISTS (SELECT 1 FROM member m "
+            + "AND ((a.entity_type = 'sangat' AND EXISTS (SELECT 1 FROM sangat m "
             "WHERE m.id = a.entity_uuid AND m.centre_id = :centre_id "
             "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL)) "
             "OR (a.entity_type = 'family' AND EXISTS (SELECT 1 FROM family f "
             "WHERE f.id = a.entity_uuid AND f.centre_id = :centre_id)) "
             "OR (a.entity_type = 'sevadar' AND EXISTS (SELECT 1 FROM sevadar s "
-            "JOIN member m ON m.id = s.member_id WHERE s.id = a.entity_uuid "
+            "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = a.entity_uuid "
             "AND m.centre_id = :centre_id AND s.status = 'ACTIVE' "
             "AND s.deleted_at IS NULL AND m.deleted_at IS NULL))) "
             "LIMIT 2"
@@ -251,15 +251,15 @@ def _search_people(
 ) -> list[dict[str, Any]]:
     dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
     name_sql = _person_name_sql(dialect)
-    if entity_type == "member":
+    if entity_type == "sangat":
         source = (
-            "FROM member m WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
+            "FROM sangat m WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
             "AND m.deleted_at IS NULL"
         )
         entity_id = "m.id"
     else:
         source = (
-            "FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
             "WHERE m.centre_id = :centre_id AND s.status = 'ACTIVE' "
             "AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
         )
@@ -309,7 +309,7 @@ def _search_names(
         f"{_normalise_phone_sql('m.alt_phone')} LIKE :pattern ESCAPE '!')"
     )
     rows: list[dict[str, Any]] = []
-    for entity_type in ("member", "sevadar"):
+    for entity_type in ("sangat", "sevadar"):
         if entity_type not in entity_types:
             continue
         rows.extend(
@@ -324,7 +324,7 @@ def _search_names(
             )
         )
     if include_phone and phone_digits:
-        for entity_type in ("member", "sevadar"):
+        for entity_type in ("sangat", "sevadar"):
             if entity_type not in entity_types:
                 continue
             rows.extend(
@@ -436,10 +436,10 @@ def _active_key(
 
 def _entity_centre_id(db: Session, entity_type: str, entity_uuid: str) -> str | None:
     statements = {
-        "member": "SELECT centre_id FROM member WHERE id = :entity_uuid AND deleted_at IS NULL",
+        "sangat": "SELECT centre_id FROM sangat WHERE id = :entity_uuid AND deleted_at IS NULL",
         "family": "SELECT centre_id FROM family WHERE id = :entity_uuid",
         "sevadar": (
-            "SELECT m.centre_id FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "SELECT m.centre_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
             "WHERE s.id = :entity_uuid AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
         ),
     }
@@ -452,8 +452,8 @@ def _entity_centre_id(db: Session, entity_type: str, entity_uuid: str) -> str | 
 
 def _entity_is_resolvable(db: Session, entity_type: str, entity_uuid: str) -> bool:
     statements = {
-        "member": (
-            "SELECT 1 FROM member WHERE id = :entity_uuid AND status = 'ACTIVE' "
+        "sangat": (
+            "SELECT 1 FROM sangat WHERE id = :entity_uuid AND status = 'ACTIVE' "
             "AND deleted_at IS NULL"
         ),
         "family": "SELECT 1 FROM family WHERE id = :entity_uuid",
@@ -621,12 +621,12 @@ def ensure_human_references(db: Session, *, writer_id: str, created_by: str | No
     """Backfill missing human refs for current centre-owned domain records."""
     created = 0
     entity_queries = {
-        "member": (
-            "SELECT id FROM member WHERE centre_id = :centre_id AND deleted_at IS NULL ORDER BY id"
+        "sangat": (
+            "SELECT id FROM sangat WHERE centre_id = :centre_id AND deleted_at IS NULL ORDER BY id"
         ),
         "family": "SELECT id FROM family WHERE centre_id = :centre_id ORDER BY id",
         "sevadar": (
-            "SELECT s.id FROM sevadar s JOIN member m ON m.id = s.member_id "
+            "SELECT s.id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
             "WHERE m.centre_id = :centre_id AND s.deleted_at IS NULL "
             "AND m.deleted_at IS NULL ORDER BY s.id"
         ),

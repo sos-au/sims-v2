@@ -1,6 +1,6 @@
 """Migrate legacy skills and certificates into skill and certificate tables.
 
-Legacy sevadar -> new sevadar matched via person (first_name, mobile) -> member -> sevadar,
+Legacy sevadar -> new sevadar matched via person (first_name, mobile) -> sangat -> sevadar,
 exactly as in migrate_availability.py. Safe to re-run (wipes target tables first).
 
     docker compose exec -T -e PYTHONPATH=/app -w /app app python scripts/migrate_skills_certs.py
@@ -98,7 +98,7 @@ with engine.connect() as conn:
     for r in conn.execute(
         text(
             "SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob "
-            "FROM sevadar sv JOIN member m ON m.id = sv.member_id"
+            "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id"
         )
     ):
         sevadar_by_key[(r.fn, r.mob)] = r.sid

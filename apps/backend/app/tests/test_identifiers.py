@@ -9,8 +9,8 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.family import Family
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
-from app.models.member import Member
 from app.models.role_enum import Role
+from app.models.sangat import Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.identifiers import (
@@ -34,12 +34,12 @@ def _make_centre(session: Session, code: str) -> Centre:
     return centre
 
 
-def _make_member(session: Session, centre_id: str, first_name: str = "Test") -> Member:
-    member = Member(centre_id=centre_id, first_name=first_name)
-    session.add(member)
+def _make_sangat(session: Session, centre_id: str, first_name: str = "Test") -> Sangat:
+    sangat = Sangat(centre_id=centre_id, first_name=first_name)
+    session.add(sangat)
     session.commit()
-    session.refresh(member)
-    return member
+    session.refresh(sangat)
+    return sangat
 
 
 def _make_user(session: Session, username: str) -> User:
@@ -58,7 +58,7 @@ def _assign(session: Session, user: User, role: Role, centre_id: str | None) -> 
 
 def test_allocator_uses_centre_entity_sequence_and_uuid7(session):
     centre = _make_centre(session, "MEL")
-    member = _make_member(session, centre.id)
+    sangat = _make_sangat(session, centre.id)
     family = Family(centre_id=centre.id)
     session.add(family)
     session.commit()
@@ -66,13 +66,13 @@ def test_allocator_uses_centre_entity_sequence_and_uuid7(session):
     lease = acquire_writer_lease(
         session,
         centre_id=centre.id,
-        entity_type="member",
+        entity_type="sangat",
         writer_id="writer-a",
     )
-    member_alias = allocate_human_reference(
+    sangat_alias = allocate_human_reference(
         session,
-        entity_type="member",
-        entity_uuid=member.id,
+        entity_type="sangat",
+        entity_uuid=sangat.id,
         centre_id=centre.id,
         lease=lease,
     )
@@ -90,9 +90,9 @@ def test_allocator_uses_centre_entity_sequence_and_uuid7(session):
         lease=family_lease,
     )
 
-    assert member_alias.external_id == "SGT-MEL-000001"
+    assert sangat_alias.external_id == "SGT-MEL-000001"
     assert family_alias.external_id == "FAM-MEL-000001"
-    assert UUID(member_alias.id).version == 7
+    assert UUID(sangat_alias.id).version == 7
     assert UUID(family_alias.id).version == 7
 
 
@@ -102,7 +102,7 @@ def test_active_writer_lease_fences_other_and_expired_writer(session):
     first = acquire_writer_lease(
         session,
         centre_id=centre.id,
-        entity_type="member",
+        entity_type="sangat",
         writer_id="writer-a",
         now=start,
     )
@@ -111,7 +111,7 @@ def test_active_writer_lease_fences_other_and_expired_writer(session):
         acquire_writer_lease(
             session,
             centre_id=centre.id,
-            entity_type="member",
+            entity_type="sangat",
             writer_id="writer-b",
             now=start + timedelta(seconds=1),
         )
@@ -119,7 +119,7 @@ def test_active_writer_lease_fences_other_and_expired_writer(session):
     second = acquire_writer_lease(
         session,
         centre_id=centre.id,
-        entity_type="member",
+        entity_type="sangat",
         writer_id="writer-b",
         now=start + timedelta(seconds=31),
     )
@@ -130,56 +130,56 @@ def test_active_writer_lease_fences_other_and_expired_writer(session):
 def test_external_alias_preserves_leading_zero_and_is_centre_scoped(session):
     centre_x = _make_centre(session, "MEL")
     centre_y = _make_centre(session, "SYD")
-    member_x = _make_member(session, centre_x.id)
-    member_y = _make_member(session, centre_y.id)
+    sangat_x = _make_sangat(session, centre_x.id)
+    sangat_y = _make_sangat(session, centre_y.id)
     create_external_alias(
         session,
         source_system="legacy_django",
-        namespace="member",
+        namespace="sangat",
         identifier_type=IdentifierType.LEGACY,
-        entity_type="member",
+        entity_type="sangat",
         external_id="000042",
         site_scope=centre_x.id,
-        entity_uuid=member_x.id,
+        entity_uuid=sangat_x.id,
         provenance={"source_column": "person_id"},
     )
     create_external_alias(
         session,
         source_system="legacy_django",
-        namespace="member",
+        namespace="sangat",
         identifier_type=IdentifierType.LEGACY,
-        entity_type="member",
+        entity_type="sangat",
         external_id="000042",
         site_scope=centre_y.id,
-        entity_uuid=member_y.id,
+        entity_uuid=sangat_y.id,
     )
 
     resolved = resolve_identifier(
         session,
         external_id="000042",
-        entity_type="member",
+        entity_type="sangat",
         centre_id=centre_x.id,
     )
 
     assert resolved is not None
     assert resolved.external_id == "000042"
-    assert resolved.entity_uuid == member_x.id
+    assert resolved.entity_uuid == sangat_x.id
 
 
 def test_overlapping_aliases_are_rejected(session):
     centre = _make_centre(session, "BNE")
-    first_member = _make_member(session, centre.id, "First")
-    second_member = _make_member(session, centre.id, "Second")
+    first_sangat = _make_sangat(session, centre.id, "First")
+    second_sangat = _make_sangat(session, centre.id, "Second")
     start = datetime.now(UTC)
     create_external_alias(
         session,
         source_system="legacy",
-        namespace="member",
+        namespace="sangat",
         identifier_type=IdentifierType.LEGACY,
-        entity_type="member",
+        entity_type="sangat",
         external_id="7",
         site_scope=centre.id,
-        entity_uuid=first_member.id,
+        entity_uuid=first_sangat.id,
         valid_from=start,
         valid_to=start + timedelta(days=1),
     )
@@ -188,12 +188,12 @@ def test_overlapping_aliases_are_rejected(session):
         create_external_alias(
             session,
             source_system="legacy",
-            namespace="member",
+            namespace="sangat",
             identifier_type=IdentifierType.LEGACY,
-            entity_type="member",
+            entity_type="sangat",
             external_id="7",
             site_scope=centre.id,
-            entity_uuid=second_member.id,
+            entity_uuid=second_sangat.id,
             valid_from=start + timedelta(hours=12),
         )
 
@@ -201,16 +201,16 @@ def test_overlapping_aliases_are_rejected(session):
 def test_identifier_resolver_route_enforces_centre_scope(authz_client, session):
     centre_x = _make_centre(session, "PER")
     centre_y = _make_centre(session, "ADL")
-    member = _make_member(session, centre_x.id)
+    sangat = _make_sangat(session, centre_x.id)
     create_external_alias(
         session,
         source_system="legacy",
-        namespace="member",
+        namespace="sangat",
         identifier_type=IdentifierType.LEGACY,
-        entity_type="member",
+        entity_type="sangat",
         external_id="0012",
         site_scope=centre_x.id,
-        entity_uuid=member.id,
+        entity_uuid=sangat.id,
     )
     user = _make_user(session, "identifier-reader")
     _assign(session, user, Role.CENTRE_ADMIN, centre_x.id)
@@ -220,7 +220,7 @@ def test_identifier_resolver_route_enforces_centre_scope(authz_client, session):
         f"{API}/identifiers/resolve",
         json={
             "external_id": "0012",
-            "entity_type": "member",
+            "entity_type": "sangat",
             "centre_id": centre_x.id,
         },
     )
@@ -228,28 +228,28 @@ def test_identifier_resolver_route_enforces_centre_scope(authz_client, session):
         f"{API}/identifiers/resolve",
         json={
             "external_id": "0012",
-            "entity_type": "member",
+            "entity_type": "sangat",
             "centre_id": centre_y.id,
         },
     )
 
     assert response.status_code == 200
-    assert response.json()["entity_uuid"] == member.id
+    assert response.json()["entity_uuid"] == sangat.id
     assert denied.status_code == 403
 
 
 def test_alias_table_stores_one_active_alias_per_key(session):
     centre = _make_centre(session, "HOB")
-    member = _make_member(session, centre.id)
+    sangat = _make_sangat(session, centre.id)
     alias = create_external_alias(
         session,
         source_system="legacy",
-        namespace="member",
+        namespace="sangat",
         identifier_type=IdentifierType.LEGACY,
-        entity_type="member",
+        entity_type="sangat",
         external_id="9",
         site_scope=centre.id,
-        entity_uuid=member.id,
+        entity_uuid=sangat.id,
     )
     session.commit()
 
@@ -258,23 +258,23 @@ def test_alias_table_stores_one_active_alias_per_key(session):
     assert stored.active_key is not None
 
 
-def test_member_creation_allocates_human_reference(authz_client, session):
+def test_sangat_creation_allocates_human_reference(authz_client, session):
     centre = _make_centre(session, "CNS")
-    user = _make_user(session, "member-creator")
+    user = _make_user(session, "sangat-creator")
     _assign(session, user, Role.CENTRE_ADMIN, centre.id)
     authz_client.set_user(user)
 
     response = authz_client.post(
-        f"{API}/members",
+        f"{API}/sangat",
         json={"centre_id": centre.id, "first_name": "Created"},
     )
 
     assert response.status_code == 201, response.text
-    member_id = response.json()["id"]
+    sangat_id = response.json()["id"]
     alias = session.exec(
         select(ExternalIdentifierAlias).where(
-            ExternalIdentifierAlias.entity_type == "member",
-            ExternalIdentifierAlias.entity_uuid == member_id,
+            ExternalIdentifierAlias.entity_type == "sangat",
+            ExternalIdentifierAlias.entity_uuid == sangat_id,
             ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
         )
     ).one()
@@ -283,17 +283,17 @@ def test_member_creation_allocates_human_reference(authz_client, session):
 
 def test_identifier_search_orders_aliases_and_name_matches(authz_client, session):
     centre = _make_centre(session, "MEL")
-    exact_member = _make_member(session, centre.id, "Exact")
-    name_member = _make_member(session, centre.id, "Alice")
+    exact_sangat = _make_sangat(session, centre.id, "Exact")
+    name_sangat = _make_sangat(session, centre.id, "Alice")
     create_external_alias(
         session,
         source_system="sims",
         namespace="SGT-MEL",
         identifier_type=IdentifierType.HUMAN_REF,
-        entity_type="member",
+        entity_type="sangat",
         external_id="SGT-MEL-000001",
         site_scope=centre.id,
-        entity_uuid=exact_member.id,
+        entity_uuid=exact_sangat.id,
     )
     user = _make_user(session, "identifier-search")
     _assign(session, user, Role.CENTRE_ADMIN, centre.id)
@@ -315,10 +315,10 @@ def test_identifier_search_orders_aliases_and_name_matches(authz_client, session
     assert exact.status_code == 200, exact.text
     assert exact.headers["cache-control"] == "no-store"
     assert exact.json()["items"][0]["match_kind"] == "exact"
-    assert exact.json()["items"][0]["entity_uuid"] == exact_member.id
+    assert exact.json()["items"][0]["entity_uuid"] == exact_sangat.id
     assert prefix.json()["items"][0]["match_kind"] == "prefix"
     assert name.json()["items"][0]["match_kind"] == "name"
-    assert name.json()["items"][0]["entity_uuid"] == name_member.id
+    assert name.json()["items"][0]["entity_uuid"] == name_sangat.id
 
 
 def test_identifier_search_rejects_query_terms(authz_client, session):
@@ -339,18 +339,18 @@ def test_identifier_search_rejects_query_terms(authz_client, session):
 
 def test_identifier_search_reports_ambiguous_aliases(authz_client, session):
     centre = _make_centre(session, "BNE")
-    first_member = _make_member(session, centre.id, "First")
-    second_member = _make_member(session, centre.id, "Second")
-    for source_system, member in (("legacy_a", first_member), ("legacy_b", second_member)):
+    first_sangat = _make_sangat(session, centre.id, "First")
+    second_sangat = _make_sangat(session, centre.id, "Second")
+    for source_system, sangat in (("legacy_a", first_sangat), ("legacy_b", second_sangat)):
         create_external_alias(
             session,
             source_system=source_system,
-            namespace="member",
+            namespace="sangat",
             identifier_type=IdentifierType.LEGACY,
-            entity_type="member",
+            entity_type="sangat",
             external_id="DUPLICATE-7",
             site_scope=centre.id,
-            entity_uuid=member.id,
+            entity_uuid=sangat.id,
         )
     user = _make_user(session, "identifier-collision")
     _assign(session, user, Role.CENTRE_ADMIN, centre.id)
@@ -380,16 +380,16 @@ def test_identifier_search_reports_ambiguous_aliases(authz_client, session):
 
 def test_identifier_search_matches_literal_wildcards(authz_client, session):
     centre = _make_centre(session, "ADL")
-    member = _make_member(session, centre.id, "Wildcard")
+    sangat = _make_sangat(session, centre.id, "Wildcard")
     create_external_alias(
         session,
         source_system="legacy",
-        namespace="member",
+        namespace="sangat",
         identifier_type=IdentifierType.LEGACY,
-        entity_type="member",
+        entity_type="sangat",
         external_id="AB*CD",
         site_scope=centre.id,
-        entity_uuid=member.id,
+        entity_uuid=sangat.id,
     )
     user = _make_user(session, "identifier-wildcard")
     _assign(session, user, Role.CENTRE_ADMIN, centre.id)

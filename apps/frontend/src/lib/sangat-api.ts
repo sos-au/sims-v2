@@ -1,72 +1,72 @@
 "use client";
 
 /**
- * Sangat data layer — community members + households against the live backend.
- *  - GET /members?centre_id=&search=&filter=  -> { total, items: MemberListItem[] }
+ * Sangat data layer — sangat people + households against live backend.
+ *  - GET /sangat?centre_id=&search=&filter=  -> { total, items: SangatListItem[] }
  *  - GET /families?centre_id=&search=         -> FamilyItem[]
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
   FamilyItem,
-  MemberCreate,
-  MemberDetail,
-  MemberUpdate,
-  MembersResponse,
+  SangatCreate,
+  SangatDetail,
+  SangatUpdate,
+  SangatListResponse,
 } from "@/lib/api-types";
 
-export type { MemberCreate, MemberUpdate } from "@/lib/api-types";
+export type { SangatCreate, SangatUpdate } from "@/lib/api-types";
 
-export type MemberFilter = "all" | "sevadars" | "non_sevadars";
+export type SangatFilter = "all" | "sevadars" | "non_sevadars";
 
-/** Create a new sangat member (POST /members). Mirrors useRegisterSevadar. */
-export function useCreateMember() {
+/** Create a new sangat person (POST /sangat). Mirrors useRegisterSevadar. */
+export function useCreateSangat() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: MemberCreate) => {
-      const { data } = await api.post<MemberDetail>("/api/v1/members", body);
+    mutationFn: async (body: SangatCreate) => {
+      const { data } = await api.post<SangatDetail>("/api/v1/sangat", body);
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["members"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sangats"] }),
   });
 }
 
-/** Update one member (PATCH /members/{id}). Mirrors useUpdateSevadar. */
-export function useUpdateMember(memberId: string) {
+/** Update one sangat person (PATCH /sangat/{id}). Mirrors useUpdateSevadar. */
+export function useUpdateSangat(sangatId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: MemberUpdate) => {
-      const { data } = await api.patch<MemberDetail>(
-        `/api/v1/members/${memberId}`,
+    mutationFn: async (body: SangatUpdate) => {
+      const { data } = await api.patch<SangatDetail>(
+        `/api/v1/sangat/${sangatId}`,
         body,
       );
       return data;
     },
     onSuccess: (data) => {
-      qc.setQueryData(["member", memberId], data);
-      qc.invalidateQueries({ queryKey: ["member", memberId] });
-      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.setQueryData(["sangat", sangatId], data);
+      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
+      qc.invalidateQueries({ queryKey: ["sangats"] });
     },
   });
 }
 
-export function useMember(memberId: string | undefined) {
+export function useSangat(sangatId: string | undefined) {
   return useQuery({
-    queryKey: ["member", memberId],
-    enabled: !!memberId,
+    queryKey: ["sangat", sangatId],
+    enabled: !!sangatId,
     queryFn: async () => {
-      const { data } = await api.get<MemberDetail>(
-        `/api/v1/members/${memberId}`,
+      const { data } = await api.get<SangatDetail>(
+        `/api/v1/sangat/${sangatId}`,
       );
       return data;
     },
   });
 }
 
-export function useMembers(params: {
+export function useSangats(params: {
   centreId: string | null;
   search?: string;
-  filter?: MemberFilter;
+  filter?: SangatFilter;
   gender?: string;
   status?: string;
   suburb?: string;
@@ -87,7 +87,7 @@ export function useMembers(params: {
   } = params;
   return useQuery({
     queryKey: [
-      "members",
+      "sangats",
       centreId,
       search ?? "",
       filter,
@@ -101,7 +101,7 @@ export function useMembers(params: {
     enabled: !!centreId,
     placeholderData: (prev) => prev,
     queryFn: async () => {
-      const { data } = await api.get<MembersResponse>("/api/v1/members", {
+      const { data } = await api.get<SangatListResponse>("/api/v1/sangat", {
         params: {
           centre_id: centreId,
           ...(search ? { search } : {}),
@@ -119,21 +119,21 @@ export function useMembers(params: {
   });
 }
 
-/** Assign the member to a family — pass a family id to join one, or null to mint a new UUID family. */
-export function useAssignFamily(memberId: string) {
+/** Assign sangat person to family. Pass family id to join one, or null to mint UUID family. */
+export function useAssignFamily(sangatId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (family_id: string | null) => {
-      const { data } = await api.post<MemberDetail>(
-        `/api/v1/members/${memberId}/family`,
+      const { data } = await api.post<SangatDetail>(
+        `/api/v1/sangat/${sangatId}/family`,
         { family_id },
       );
       return data;
     },
     onSuccess: (data) => {
-      qc.setQueryData(["member", memberId], data);
-      qc.invalidateQueries({ queryKey: ["member", memberId] });
-      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.setQueryData(["sangat", sangatId], data);
+      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
+      qc.invalidateQueries({ queryKey: ["sangats"] });
       qc.invalidateQueries({ queryKey: ["families"] });
     },
   });

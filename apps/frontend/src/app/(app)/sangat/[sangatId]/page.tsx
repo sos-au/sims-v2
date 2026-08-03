@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Sangat member profile — FULL PAGE. Works for every member (sevadar or not).
+ * Sangat profile — FULL PAGE. Works for every sangat person (sevadar or not).
  * For sevadars it links through to the richer sevadar profile.
  */
 import * as React from "react";
@@ -12,8 +12,8 @@ import { Icon } from "@/components/icon";
 import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { fileUrl } from "@/lib/api";
-import { useMember, useFamilies, useAssignFamily } from "@/lib/sangat-api";
-import { useUploadMemberPhoto } from "@/lib/people-api";
+import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
+import { useUploadSangatPhoto } from "@/lib/people-api";
 import {
   HeadshotEditor,
   type HeadshotSelection,
@@ -66,16 +66,16 @@ function Row({
   );
 }
 
-export default function MemberProfilePage() {
-  const params = useParams<{ memberId: string }>();
+export default function SangatProfilePage() {
+  const params = useParams<{ sangatId: string }>();
   const router = useRouter();
-  const { data: m, isLoading, isError } = useMember(params.memberId);
+  const { data: m, isLoading, isError } = useSangat(params.sangatId);
   const { centreId } = useCentre();
   const { data: families } = useFamilies({ centreId });
-  const assignFamily = useAssignFamily(params.memberId);
+  const assignFamily = useAssignFamily(params.sangatId);
   const [showFam, setShowFam] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
-  const uploadPhoto = useUploadMemberPhoto(params.memberId);
+  const uploadPhoto = useUploadSangatPhoto(params.sangatId);
   const onPhotoUpload = (selection: HeadshotSelection) => {
     uploadPhoto.mutate(selection, {
       onSuccess: () => toast.success("Photo updated"),
@@ -94,10 +94,10 @@ export default function MemberProfilePage() {
         <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
           <span className="faint">
             {isError
-              ? "Member not found."
+              ? "Sangat person not found."
               : isLoading
-                ? "Loading member…"
-                : "Member not found."}
+                ? "Loading sangat person…"
+                : "Sangat person not found."}
           </span>
         </div>
       </div>
@@ -209,7 +209,7 @@ export default function MemberProfilePage() {
                   </Badge>
                 ) : (
                   <Badge kind="gray" dot="var(--ink-faint)">
-                    Community member
+                    Community sangat
                   </Badge>
                 )}
                 <Badge kind="gray">{STATUS_LABEL[m.status] ?? m.status}</Badge>
@@ -226,7 +226,7 @@ export default function MemberProfilePage() {
               {!m.is_sevadar && (
                 <Link
                   className="btn btn-sm"
-                  href={`/sevadars/new?member_id=${m.id}`}
+                  href={`/sevadars/new?sangat_id=${m.id}`}
                   style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
@@ -319,7 +319,7 @@ export default function MemberProfilePage() {
                   {families?.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.id.slice(0, 8)}… ·{" "}
-                      {f.members
+                      {f.sangats
                         .map((mm) => mm.first_name)
                         .filter(Boolean)
                         .join(", ") ||
@@ -365,7 +365,7 @@ export default function MemberProfilePage() {
           {m.household.length === 0 ? (
             <div className="card card-pad">
               <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-                Not linked to a household, or the only recorded member.
+                Not linked to a household, or the only recorded sangat person.
               </p>
             </div>
           ) : (

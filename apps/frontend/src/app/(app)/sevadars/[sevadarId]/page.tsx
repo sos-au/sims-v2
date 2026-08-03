@@ -28,7 +28,7 @@ import {
   useRegenerateQrCode,
   useRevertQrCode,
   useSevadar,
-  useUploadMemberPhoto,
+  useUploadSangatPhoto,
 } from "@/lib/people-api";
 import {
   useDeleteSevadarDocument,
@@ -363,9 +363,9 @@ export default function SevadarProfilePage() {
     ? search.get("fromLabel") || "Back"
     : "All sevadars";
 
-  // Profile photo upload (lives on the member; '' until the sevadar loads — the
+  // Profile photo upload (lives on the sangat person; '' until sevadar loads — the
   // upload control only renders once `s` exists, so it never fires with an empty id).
-  const uploadPhoto = useUploadMemberPhoto(s?.member_id ?? "");
+  const uploadPhoto = useUploadSangatPhoto(s?.sangat_id ?? "");
   const onPhotoUpload = (selection: HeadshotSelection) => {
     uploadPhoto.mutate(selection, {
       onSuccess: () => toast.success("Photo updated"),
@@ -698,7 +698,7 @@ function Overview({
           <Row label="Alt. phone" value={s.alt_phone ?? "—"} icon="phone" />
           <Row label="Email" value={s.email ?? "—"} icon="mail" />
           <Row label="Contact preference" value={s.contact_preference ?? "—"} />
-          <Row label="Member comments" value={s.comments ?? "—"} />
+          <Row label="Sangat comments" value={s.comments ?? "—"} />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
         </Section>
@@ -740,7 +740,7 @@ function Overview({
         </Section>
 
         <div style={{ marginTop: 22 }}>
-          <Section title="Sangat membership">
+          <Section title="Sangat link">
             <div
               className="card card-pad"
               style={{
@@ -761,10 +761,10 @@ function Overview({
                 />
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                    Member of the sangat
+                    Sangat person
                   </div>
                   <div className="faint" style={{ fontSize: 12 }}>
-                    Member ID {s.member_id.slice(0, 8)}
+                    Sangat ID {s.sangat_id.slice(0, 8)}
                   </div>
                 </div>
               </div>

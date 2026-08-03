@@ -71,13 +71,13 @@ class RotationCycle(AuditBase, table=True):
 class RotationProposal(AuditBase, table=True):
     __tablename__ = "rotation_proposal"
     __table_args__ = (
-        UniqueConstraint("rotation_cycle_id", "member_id", name="uq_rotation_proposal"),
+        UniqueConstraint("rotation_cycle_id", "sangat_id", name="uq_rotation_proposal"),
     )
 
     rotation_cycle_id: str = Field(
         foreign_key="rotation_cycle.id", max_length=36, nullable=False, index=True
     )
-    member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
+    sangat_id: str = Field(foreign_key="sangat.id", max_length=36, nullable=False, index=True)
     current_seva_area_id: Optional[str] = Field(
         default=None, foreign_key="seva_area.id", max_length=36, nullable=True
     )
@@ -118,7 +118,7 @@ class RotationLeadFeedback(AuditBase, table=True):
     rotation_proposal_id: str = Field(
         foreign_key="rotation_proposal.id", max_length=36, nullable=False, index=True
     )
-    member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
+    sangat_id: str = Field(foreign_key="sangat.id", max_length=36, nullable=False, index=True)
     lead_id: str = Field(foreign_key="user.id", max_length=36, nullable=False)
     seva_area_id: str = Field(foreign_key="seva_area.id", max_length=36, nullable=False, index=True)
     rating_attendance: Optional[int] = Field(default=None, nullable=True)
@@ -162,7 +162,7 @@ class ProposalFeedbackRead(SQLModel):
 class RotationProposalBoardRead(SQLModel):
     id: str
     rotation_cycle_id: str
-    member_id: str
+    sangat_id: str
     first_name: Optional[str]
     last_name: Optional[str]
     gender: Optional[str]
@@ -217,7 +217,7 @@ class RotationCycleRead(SQLModel):
 
 
 class RotationProposalCreate(SQLModel):
-    member_id: str
+    sangat_id: str
     current_seva_area_id: Optional[str] = None
     current_seva_start_date: Optional[date] = None
     proposed_seva_area_id: Optional[str] = None
@@ -239,7 +239,7 @@ class RotationProposalUpdate(SQLModel):
 class RotationProposalRead(SQLModel):
     id: str
     rotation_cycle_id: str
-    member_id: str
+    sangat_id: str
     current_seva_area_id: Optional[str]
     current_seva_start_date: Optional[date]
     proposed_seva_area_id: Optional[str]
@@ -255,7 +255,7 @@ class RotationProposalRead(SQLModel):
 
 
 class LeadFeedbackCreate(SQLModel):
-    member_id: str
+    sangat_id: str
     seva_area_id: str
     rating_attendance: Optional[int] = None
     rating_punctuality: Optional[int] = None

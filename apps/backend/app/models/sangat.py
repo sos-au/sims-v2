@@ -1,4 +1,4 @@
-"""Member and MemberAddress models."""
+"""Sangat and SangatAddress models."""
 
 from datetime import datetime
 from enum import Enum
@@ -28,7 +28,7 @@ class TitleEnum(str, Enum):
     OTHER = "Other"
 
 
-class MemberStatus(str, Enum):
+class SangatStatus(str, Enum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
     DECEASED = "DECEASED"
@@ -48,12 +48,12 @@ class AddressType(str, Enum):
 
 
 # ---------------------------------------------------------------------------
-# Member
+# Sangat
 # ---------------------------------------------------------------------------
 
 
-class Member(AuditBase, table=True):
-    __tablename__ = "member"
+class Sangat(AuditBase, table=True):
+    __tablename__ = "sangat"
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     first_name: Optional[str] = Field(default=None, max_length=100)
@@ -72,7 +72,7 @@ class Member(AuditBase, table=True):
     photo_file_id: Optional[str] = Field(
         default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
     )
-    status: MemberStatus = Field(default=MemberStatus.ACTIVE, nullable=False)
+    status: SangatStatus = Field(default=SangatStatus.ACTIVE, nullable=False)
     contact_preference: ContactPreference = Field(
         default=ContactPreference.UNSPECIFIED, nullable=False
     )
@@ -80,19 +80,19 @@ class Member(AuditBase, table=True):
     deleted_at: Optional[datetime] = Field(default=None, nullable=True)
 
     # Relationships
-    addresses: list["MemberAddress"] = Relationship(back_populates="member")
-    sevadar: Optional["Sevadar"] = Relationship(back_populates="member")
+    addresses: list["SangatAddress"] = Relationship(back_populates="sangat")
+    sevadar: Optional["Sevadar"] = Relationship(back_populates="sangat")
 
 
 # ---------------------------------------------------------------------------
-# MemberAddress
+# SangatAddress
 # ---------------------------------------------------------------------------
 
 
-class MemberAddress(AuditBase, table=True):
-    __tablename__ = "member_address"
+class SangatAddress(AuditBase, table=True):
+    __tablename__ = "sangat_address"
 
-    member_id: str = Field(foreign_key="member.id", max_length=36, nullable=False, index=True)
+    sangat_id: str = Field(foreign_key="sangat.id", max_length=36, nullable=False, index=True)
     address_type: AddressType = Field(default=AddressType.HOME, nullable=False)
     street_address: Optional[str] = Field(default=None, max_length=255)
     suburb: Optional[str] = Field(default=None, max_length=100)
@@ -102,7 +102,7 @@ class MemberAddress(AuditBase, table=True):
     is_primary: bool = Field(default=True, nullable=False)
 
     # Relationships
-    member: Optional[Member] = Relationship(back_populates="addresses")
+    sangat: Optional[Sangat] = Relationship(back_populates="addresses")
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +110,7 @@ class MemberAddress(AuditBase, table=True):
 # ---------------------------------------------------------------------------
 
 
-class MemberAddressRead(SQLModel):
+class SangatAddressRead(SQLModel):
     id: str
     address_type: AddressType
     street_address: Optional[str]
@@ -121,7 +121,7 @@ class MemberAddressRead(SQLModel):
     is_primary: bool
 
 
-class MemberCreate(SQLModel):
+class SangatCreate(SQLModel):
     centre_id: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -132,12 +132,12 @@ class MemberCreate(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
-    status: MemberStatus = MemberStatus.ACTIVE
+    status: SangatStatus = SangatStatus.ACTIVE
     contact_preference: ContactPreference = ContactPreference.UNSPECIFIED
     comments: Optional[str] = None
 
 
-class MemberRead(SQLModel):
+class SangatRead(SQLModel):
     id: str
     centre_id: str
     first_name: Optional[str]
@@ -149,7 +149,7 @@ class MemberRead(SQLModel):
     mobile: Optional[str]
     alt_phone: Optional[str]
     email: Optional[str]
-    status: MemberStatus
+    status: SangatStatus
     contact_preference: ContactPreference
     comments: Optional[str]
-    addresses: list[MemberAddressRead] = []
+    addresses: list[SangatAddressRead] = []

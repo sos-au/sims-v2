@@ -18,15 +18,7 @@ from app.core.database import engine
 from app.models.base import AuditBase
 from app.models.centre import AustralianState, Centre
 from app.models.dev_fixture import DevFixtureMarker
-from app.models.family import Family, FamilyMember
-from app.models.member import (
-    AddressType,
-    ContactPreference,
-    GenderEnum,
-    Member,
-    MemberAddress,
-    MemberStatus,
-)
+from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role as RoleEnum
 from app.models.role_enum import role_id
 from app.models.rotation import (
@@ -35,6 +27,14 @@ from app.models.rotation import (
     ProposalStatus,
     RotationCycle,
     RotationProposal,
+)
+from app.models.sangat import (
+    AddressType,
+    ContactPreference,
+    GenderEnum,
+    Sangat,
+    SangatAddress,
+    SangatStatus,
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
@@ -63,6 +63,10 @@ FIXTURE_MARKER = "SIMS_DEMO_FIXTURE"
 FIXTURE_SEED_VERSION = "2026.07.29"
 FIXTURE_CREATED_AT = datetime(2026, 7, 28, 0, 0, 0)
 FIXTURE_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "sims:fixture")
+# Keep persisted fixture UUIDs stable across the domain rename.
+SANGAT_FIXTURE_KIND = "member"
+SANGAT_ADDRESS_FIXTURE_KIND = "member-address"
+FAMILY_SANGAT_FIXTURE_KIND = "family-member"
 FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures"
 RESERVED_PHONE_E164_PREFIX = "61491570"
 RESERVED_PHONE_LOCAL_PREFIX = "0491570"
@@ -72,6 +76,18 @@ RESERVED_PHONE_MAX_SUFFIX = 99
 
 def fixture_id(kind: str, key: str) -> str:
     return str(uuid.uuid5(FIXTURE_NAMESPACE, f"{kind}:{key}"))
+
+
+def sangat_fixture_id(key: str) -> str:
+    return fixture_id(SANGAT_FIXTURE_KIND, key)
+
+
+def sangat_address_fixture_id(key: str) -> str:
+    return fixture_id(SANGAT_ADDRESS_FIXTURE_KIND, key)
+
+
+def family_sangat_fixture_id(key: str) -> str:
+    return fixture_id(FAMILY_SANGAT_FIXTURE_KIND, key)
 
 
 def _read_fixture(path: Path) -> dict[str, Any]:
@@ -142,9 +158,9 @@ def _expected_operational_counts(payload: dict[str, Any]) -> dict[str, int]:
         "event": len(payload.get("events", [])),
         "event_type": len(payload.get("event_types", [])),
         "family": len(payload.get("families", [])),
-        "family_member": sum(len(row.get("members", [])) for row in payload.get("families", [])),
-        "member": len(payload.get("members", [])),
-        "member_address": len(payload.get("members", [])),
+        "family_sangat": sum(len(row.get("sangats", [])) for row in payload.get("families", [])),
+        "sangat": len(payload.get("sangats", [])),
+        "sangat_address": len(payload.get("sangats", [])),
         "rotation_cycle": len(payload.get("rotation_cycles", [])),
         "rotation_proposal": len(payload.get("rotation_proposals", [])),
         "seva": len(payload.get("seva_assignments", [])),
@@ -173,7 +189,7 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
     for row in users["users"]:
         for centre_code in _demo_user_centre_codes(row):
             _require_key(centre_codes, centre_code, f"user {row['key']}")
-    member_keys = _section_keys(payload, "members")
+    sangat_keys = _section_keys(payload, "sangats")
     _section_keys(payload, "families")
     event_type_keys = _section_keys(payload, "event_types")
     seva_area_keys = _section_keys(payload, "seva_areas")
@@ -186,16 +202,16 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
     _section_keys(payload, "waitlist_contact_attempts")
     _section_keys(payload, "rotation_proposals")
 
-    for row in payload.get("members", []):
-        label = f"member {row['key']}"
+    for row in payload.get("sangats", []):
+        label = f"sangat {row['key']}"
         _require_key(centre_codes, row.get("centre_code"), label)
         _assert_demo_email(row.get("email"), label)
         _assert_demo_phone(row.get("mobile"), label)
         _assert_demo_phone(row.get("alt_phone"), label)
     for row in payload.get("families", []):
         _require_key(centre_codes, row.get("centre_code"), f"family {row['key']}")
-        for member in row.get("members", []):
-            _require_key(member_keys, member.get("member_key"), f"family {row['key']}")
+        for sangat in row.get("sangats", []):
+            _require_key(sangat_keys, sangat.get("sangat_key"), f"family {row['key']}")
     for row in payload.get("seva_areas", []):
         _require_key(event_type_keys, row.get("event_type_key"), f"seva area {row['key']}")
         _require_key(seva_area_keys, row.get("parent_key"), f"seva area {row['key']}")
@@ -203,14 +219,14 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
         _require_key(centre_codes, row.get("centre_code"), f"event {row['key']}")
         _require_key(event_type_keys, row.get("event_type_key"), f"event {row['key']}")
     for row in payload.get("sevadars", []):
-        _require_key(member_keys, row.get("member_key"), f"sevadar {row['key']}")
+        _require_key(sangat_keys, row.get("sangat_key"), f"sevadar {row['key']}")
     for row in payload.get("seva_assignments", []):
         _require_key(sevadar_keys, row.get("sevadar_key"), f"seva {row['key']}")
         _require_key(event_keys, row.get("event_key"), f"seva {row['key']}")
         _require_key(seva_area_keys, row.get("seva_area_key"), f"seva {row['key']}")
     for row in payload.get("waitlist_entries", []):
         _require_key(centre_codes, row.get("centre_code"), f"waitlist entry {row['key']}")
-        _require_key(member_keys, row.get("member_key"), f"waitlist entry {row['key']}")
+        _require_key(sangat_keys, row.get("sangat_key"), f"waitlist entry {row['key']}")
         _require_key(
             waitlist_type_keys, row.get("waitlist_type_key"), f"waitlist entry {row['key']}"
         )
@@ -233,7 +249,7 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
         _require_key(
             rotation_cycle_keys, row.get("rotation_cycle_key"), f"rotation proposal {row['key']}"
         )
-        _require_key(member_keys, row.get("member_key"), f"rotation proposal {row['key']}")
+        _require_key(sangat_keys, row.get("sangat_key"), f"rotation proposal {row['key']}")
         _require_key(seva_area_keys, row.get("current_seva_area_key"), f"rotation {row['key']}")
         _require_key(seva_area_keys, row.get("proposed_seva_area_key"), f"rotation {row['key']}")
         _require_key(waitlist_entry_keys, row.get("waitlist_entry_key"), f"rotation {row['key']}")
@@ -389,60 +405,60 @@ def _ensure_demo_local_identity(session: Session, user: User, password: str, key
     session.add(identity)
 
 
-def _seed_members(
+def _seed_sangats(
     session: Session, payload: dict[str, Any], centre_ids: dict[str, str]
 ) -> dict[str, str]:
-    member_ids: dict[str, str] = {}
-    for row in payload["members"]:
-        member_id = fixture_id("member", row["key"])
-        member = session.get(Member, member_id) or Member(
-            id=member_id,
+    sangat_ids: dict[str, str] = {}
+    for row in payload["sangats"]:
+        sangat_id = sangat_fixture_id(row["key"])
+        sangat = session.get(Sangat, sangat_id) or Sangat(
+            id=sangat_id,
             centre_id=centre_ids[row["centre_code"]],
         )
-        member.centre_id = centre_ids[row["centre_code"]]
-        member.first_name = row["first_name"]
-        member.last_name = row["last_name"]
-        member.middle_name = row.get("middle_name")
-        member.preferred_name = row.get("preferred_name")
-        member.gender = GenderEnum(row["gender"])
-        member.title = row.get("title")
-        member.birth_year = row.get("birth_year")
-        member.current_occupation = row.get("current_occupation")
-        member.mobile = row.get("mobile")
-        member.alt_phone = row.get("alt_phone")
-        member.email = row.get("email")
-        member.status = MemberStatus(row.get("status", MemberStatus.ACTIVE.value))
-        member.contact_preference = ContactPreference(row["contact_preference"])
-        member.comments = row.get("comments")
-        _set_audit(member)
-        session.add(member)
+        sangat.centre_id = centre_ids[row["centre_code"]]
+        sangat.first_name = row["first_name"]
+        sangat.last_name = row["last_name"]
+        sangat.middle_name = row.get("middle_name")
+        sangat.preferred_name = row.get("preferred_name")
+        sangat.gender = GenderEnum(row["gender"])
+        sangat.title = row.get("title")
+        sangat.birth_year = row.get("birth_year")
+        sangat.current_occupation = row.get("current_occupation")
+        sangat.mobile = row.get("mobile")
+        sangat.alt_phone = row.get("alt_phone")
+        sangat.email = row.get("email")
+        sangat.status = SangatStatus(row.get("status", SangatStatus.ACTIVE.value))
+        sangat.contact_preference = ContactPreference(row["contact_preference"])
+        sangat.comments = row.get("comments")
+        _set_audit(sangat)
+        session.add(sangat)
 
         address = row["address"]
-        address_id = fixture_id("member-address", row["key"])
-        member_address = session.get(MemberAddress, address_id) or MemberAddress(
+        address_id = sangat_address_fixture_id(row["key"])
+        sangat_address = session.get(SangatAddress, address_id) or SangatAddress(
             id=address_id,
-            member_id=member.id,
+            sangat_id=sangat.id,
         )
-        member_address.member_id = member.id
-        member_address.address_type = AddressType.HOME
-        member_address.street_address = address.get("street_address")
-        member_address.suburb = address.get("suburb")
-        member_address.state = AustralianState(address["state"])
-        member_address.postcode = address.get("postcode")
-        member_address.country = address.get("country", "Australia")
-        member_address.is_primary = True
-        _set_audit(member_address)
-        session.add(member_address)
-        member_ids[row["key"]] = member_id
+        sangat_address.sangat_id = sangat.id
+        sangat_address.address_type = AddressType.HOME
+        sangat_address.street_address = address.get("street_address")
+        sangat_address.suburb = address.get("suburb")
+        sangat_address.state = AustralianState(address["state"])
+        sangat_address.postcode = address.get("postcode")
+        sangat_address.country = address.get("country", "Australia")
+        sangat_address.is_primary = True
+        _set_audit(sangat_address)
+        session.add(sangat_address)
+        sangat_ids[row["key"]] = sangat_id
     session.flush()
-    return member_ids
+    return sangat_ids
 
 
 def _seed_families(
     session: Session,
     payload: dict[str, Any],
     centre_ids: dict[str, str],
-    member_ids: dict[str, str],
+    sangat_ids: dict[str, str],
 ) -> dict[str, str]:
     family_ids: dict[str, str] = {}
     for row in payload["families"]:
@@ -457,19 +473,19 @@ def _seed_families(
         session.add(family)
         family_ids[row["key"]] = family_id
 
-        for member in row["members"]:
-            link_key = f"{row['key']}:{member['member_key']}"
-            link_id = fixture_id("family-member", link_key)
-            family_member = session.get(FamilyMember, link_id) or FamilyMember(
+        for sangat in row["sangats"]:
+            link_key = f"{row['key']}:{sangat['sangat_key']}"
+            link_id = family_sangat_fixture_id(link_key)
+            family_sangat = session.get(FamilySangat, link_id) or FamilySangat(
                 id=link_id,
                 family_id=family.id,
-                member_id=member_ids[member["member_key"]],
+                sangat_id=sangat_ids[sangat["sangat_key"]],
             )
-            family_member.family_id = family.id
-            family_member.member_id = member_ids[member["member_key"]]
-            family_member.relationship = member.get("relationship")
-            _set_audit(family_member)
-            session.add(family_member)
+            family_sangat.family_id = family.id
+            family_sangat.sangat_id = sangat_ids[sangat["sangat_key"]]
+            family_sangat.relationship = sangat.get("relationship")
+            _set_audit(family_sangat)
+            session.add(family_sangat)
     session.flush()
     return family_ids
 
@@ -541,16 +557,16 @@ def _seed_events(
 
 
 def _seed_sevadars(
-    session: Session, payload: dict[str, Any], member_ids: dict[str, str]
+    session: Session, payload: dict[str, Any], sangat_ids: dict[str, str]
 ) -> dict[str, str]:
     sevadar_ids: dict[str, str] = {}
     for row in payload["sevadars"]:
         sevadar_id = fixture_id("sevadar", row["key"])
         sevadar = session.get(Sevadar, sevadar_id) or Sevadar(
             id=sevadar_id,
-            member_id=member_ids[row["member_key"]],
+            sangat_id=sangat_ids[row["sangat_key"]],
         )
-        sevadar.member_id = member_ids[row["member_key"]]
+        sevadar.sangat_id = sangat_ids[row["sangat_key"]]
         sevadar.legacy_sevadar_id = row.get("legacy_sevadar_id")
         sevadar.status = SevdarStatus(row["status"])
         sevadar.birth_year = row.get("birth_year")
@@ -617,7 +633,7 @@ def _seed_waitlist(
     session: Session,
     payload: dict[str, Any],
     centre_ids: dict[str, str],
-    member_ids: dict[str, str],
+    sangat_ids: dict[str, str],
 ) -> dict[str, str]:
     waitlist_type_ids: dict[str, str] = {}
     for row in payload["waitlist_types"]:
@@ -637,12 +653,12 @@ def _seed_waitlist(
         entry_id = fixture_id("waitlist-entry", row["key"])
         entry = session.get(WaitlistEntry, entry_id) or WaitlistEntry(
             id=entry_id,
-            member_id=member_ids[row["member_key"]],
+            sangat_id=sangat_ids[row["sangat_key"]],
             waitlist_type_id=waitlist_type_ids[row["waitlist_type_key"]],
             centre_id=centre_ids[row["centre_code"]],
             original_waitlisted_at=_parse_date(row["original_waitlisted_at"]),
         )
-        entry.member_id = member_ids[row["member_key"]]
+        entry.sangat_id = sangat_ids[row["sangat_key"]]
         entry.waitlist_type_id = waitlist_type_ids[row["waitlist_type_key"]]
         entry.centre_id = centre_ids[row["centre_code"]]
         entry.position = row["position"]
@@ -685,7 +701,7 @@ def _seed_rotation(
     session: Session,
     payload: dict[str, Any],
     centre_ids: dict[str, str],
-    member_ids: dict[str, str],
+    sangat_ids: dict[str, str],
     area_ids: dict[str, str],
     waitlist_entry_ids: dict[str, str],
 ) -> dict[str, str]:
@@ -717,10 +733,10 @@ def _seed_rotation(
         proposal = session.get(RotationProposal, proposal_id) or RotationProposal(
             id=proposal_id,
             rotation_cycle_id=cycle_ids[row["rotation_cycle_key"]],
-            member_id=member_ids[row["member_key"]],
+            sangat_id=sangat_ids[row["sangat_key"]],
         )
         proposal.rotation_cycle_id = cycle_ids[row["rotation_cycle_key"]]
-        proposal.member_id = member_ids[row["member_key"]]
+        proposal.sangat_id = sangat_ids[row["sangat_key"]]
         proposal.current_seva_area_id = area_ids.get(row.get("current_seva_area_key"))
         proposal.current_seva_start_date = _parse_date(row.get("current_seva_start_date"))
         proposal.proposed_seva_area_id = area_ids.get(row.get("proposed_seva_area_key"))
@@ -742,14 +758,14 @@ def _seed_rotation(
 def _seed_operational_data(session: Session, payload: dict[str, Any]) -> dict[str, int]:
     validate_operational_fixture_payload(payload)
     centre_ids = _centres_by_code(session)
-    member_ids = _seed_members(session, payload, centre_ids)
-    _seed_families(session, payload, centre_ids, member_ids)
+    sangat_ids = _seed_sangats(session, payload, centre_ids)
+    _seed_families(session, payload, centre_ids, sangat_ids)
     event_type_ids, area_ids = _seed_event_types_and_areas(session, payload)
     event_ids = _seed_events(session, payload, centre_ids, event_type_ids)
-    sevadar_ids = _seed_sevadars(session, payload, member_ids)
+    sevadar_ids = _seed_sevadars(session, payload, sangat_ids)
     _seed_seva_assignments(session, payload, sevadar_ids, event_ids, area_ids)
-    waitlist_entry_ids = _seed_waitlist(session, payload, centre_ids, member_ids)
-    _seed_rotation(session, payload, centre_ids, member_ids, area_ids, waitlist_entry_ids)
+    waitlist_entry_ids = _seed_waitlist(session, payload, centre_ids, sangat_ids)
+    _seed_rotation(session, payload, centre_ids, sangat_ids, area_ids, waitlist_entry_ids)
     return dict(payload["expected_counts"])
 
 

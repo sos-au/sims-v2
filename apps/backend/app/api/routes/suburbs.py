@@ -1,4 +1,4 @@
-"""Suburb reference data — for the state-scoped suburb dropdown on member forms.
+"""Suburb reference data — for the state-scoped suburb dropdown on sangat forms.
 
 GET /suburbs?state=VIC  -> [{name, postcode, state}] ordered by name.
 """
@@ -23,7 +23,7 @@ class SuburbOption(SQLModel):
 @router.get(
     "",
     response_model=list[SuburbOption],
-    dependencies=[Depends(require_permission("member.read"))],
+    dependencies=[Depends(require_permission("sangat.read"))],
 )
 def list_suburbs(
     *,

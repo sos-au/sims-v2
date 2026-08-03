@@ -317,16 +317,16 @@ def soft_delete_file(db: Session, file_id: str | None, by: str | None) -> None:
         db.commit()
 
 
-def _member_photo_file_id(db: Session, member_id: str) -> str | None:
+def _sangat_photo_file_id(db: Session, sangat_id: str) -> str | None:
     row = db.execute(
-        text("SELECT photo_file_id FROM member WHERE id = :mid"), {"mid": member_id}
+        text("SELECT photo_file_id FROM sangat WHERE id = :sid"), {"sid": sangat_id}
     ).first()
     return row[0] if row else None
 
 
-def set_member_photo(
+def set_sangat_photo(
     db: Session,
-    member_id: str,
+    sangat_id: str,
     raw: bytes,
     original_filename: str | None,
     by: str | None,
@@ -337,15 +337,15 @@ def set_member_photo(
     height: float = 1,
     expected_old_id: str | None = None,
 ) -> File:
-    """Replace a member's profile photo; soft-deletes the previous one.
+    """Replace a sangat person's profile photo; soft-deletes previous one.
 
-    Member is updated via raw SQL — loading the Member ORM object breaks on
+    Sangat is updated via raw SQL — loading the Sangat ORM object breaks on
     legacy mixed-case ``title`` enum values ('Mr' vs 'MR'), same as elsewhere.
     """
     f = ingest_image(
         db,
-        entity_type="member",
-        entity_id=member_id,
+        entity_type="sangat",
+        entity_id=sangat_id,
         document_type="profile_photo",
         raw=raw,
         original_filename=original_filename,
@@ -358,12 +358,12 @@ def set_member_photo(
     derivatives: list[File] = []
     try:
         derivatives = ensure_headshot_derivatives(db, f, commit=False)
-        old_id = _member_photo_file_id(db, member_id)
+        old_id = _sangat_photo_file_id(db, sangat_id)
         update_sql = (
-            "UPDATE member SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
-            "WHERE id = :mid AND deleted_at IS NULL"
+            "UPDATE sangat SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
+            "WHERE id = :sid AND deleted_at IS NULL"
         )
-        update_params = {"fid": f.id, "by": by, "now": utc_now_naive(), "mid": member_id}
+        update_params = {"fid": f.id, "by": by, "now": utc_now_naive(), "sid": sangat_id}
         if expected_old_id is not None:
             update_sql += " AND photo_file_id = :expected_old_id"
             update_params["expected_old_id"] = expected_old_id
@@ -372,7 +372,7 @@ def set_member_photo(
             update_params,
         )
         if updated.rowcount != 1:
-            raise RuntimeError("Member photo changed during backfill")
+            raise RuntimeError("Sangat photo changed during backfill")
         db.commit()
     except Exception:
         # The file row + blob already committed; mark the new file for GC so a
@@ -401,47 +401,47 @@ def set_member_photo(
                 db.rollback()
                 db.execute(
                     text(
-                        "UPDATE member SET photo_file_id = :old_id, updated_by = :by, "
-                        "updated_at = :now WHERE id = :mid"
+                        "UPDATE sangat SET photo_file_id = :old_id, updated_by = :by, "
+                        "updated_at = :now WHERE id = :sid"
                     ),
-                    {"old_id": old_id, "by": by, "now": utc_now_naive(), "mid": member_id},
+                    {"old_id": old_id, "by": by, "now": utc_now_naive(), "sid": sangat_id},
                 )
                 db.commit()
                 soft_delete_file(db, f.id, by)
             except Exception:
                 logger.exception(
-                    "Failed to restore previous headshot pointer", extra={"member_id": member_id}
+                    "Failed to restore previous headshot pointer", extra={"sangat_id": sangat_id}
                 )
             raise
     return f
 
 
-def clear_member_photo(db: Session, member_id: str, by: str | None) -> None:
-    old_id = _member_photo_file_id(db, member_id)
+def clear_sangat_photo(db: Session, sangat_id: str, by: str | None) -> None:
+    old_id = _sangat_photo_file_id(db, sangat_id)
     if old_id is None:
         return
     db.execute(
         text(
-            "UPDATE member SET photo_file_id = NULL, updated_by = :by, "
-            "updated_at = :now WHERE id = :mid"
+            "UPDATE sangat SET photo_file_id = NULL, updated_by = :by, "
+            "updated_at = :now WHERE id = :sid"
         ),
-        {"by": by, "now": utc_now_naive(), "mid": member_id},
+        {"by": by, "now": utc_now_naive(), "sid": sangat_id},
     )
     db.commit()
     soft_delete_file(db, old_id, by)
 
 
-def retire_file_if_not_current(db: Session, file_id: str, member_id: str, by: str) -> None:
-    """Retire master and variants only while member points elsewhere."""
+def retire_file_if_not_current(db: Session, file_id: str, sangat_id: str, by: str) -> None:
+    """Retire master and variants only while sangat person points elsewhere."""
     db.execute(
         text(
             "UPDATE file SET deleted_at = :now, updated_by = :by "
             "WHERE (id = :file_id OR source_file_id = :file_id) "
             "AND deleted_at IS NULL "
-            "AND NOT EXISTS (SELECT 1 FROM member WHERE id = :member_id "
+            "AND NOT EXISTS (SELECT 1 FROM sangat WHERE id = :sangat_id "
             "AND photo_file_id = :file_id AND deleted_at IS NULL)"
         ),
-        {"now": utc_now_naive(), "by": by, "file_id": file_id, "member_id": member_id},
+        {"now": utc_now_naive(), "by": by, "file_id": file_id, "sangat_id": sangat_id},
     )
     db.commit()
 

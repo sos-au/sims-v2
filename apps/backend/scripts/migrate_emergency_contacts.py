@@ -73,7 +73,7 @@ with Session(engine) as s:
     for r in s.execute(
         text(
             "SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob "
-            "FROM sevadar sv JOIN member m ON m.id = sv.member_id"
+            "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id"
         )
     ):
         sevadar_by_key[(r.fn, r.mob)] = r.sid

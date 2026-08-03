@@ -1,4 +1,4 @@
-"""Sevadar model — a Member who performs seva."""
+"""Sevadar model — a Sangat person who performs seva."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -30,8 +30,8 @@ class Weekday(str, Enum):
 class Sevadar(AuditBase, table=True):
     __tablename__ = "sevadar"
 
-    member_id: str = Field(
-        foreign_key="member.id", max_length=36, unique=True, nullable=False, index=True
+    sangat_id: str = Field(
+        foreign_key="sangat.id", max_length=36, unique=True, nullable=False, index=True
     )
     # The numeric sevadar id from the legacy Django system, backed out of the
     # migrated qr_code (which encoded "{legacy_id}:{timestamp}") — kept as its
@@ -57,7 +57,7 @@ class Sevadar(AuditBase, table=True):
     deleted_at: Optional[datetime] = Field(default=None, nullable=True)
 
     # Relationships
-    member: Optional["Member"] = Relationship(back_populates="sevadar")  # noqa: F821
+    sangat: Optional["Sangat"] = Relationship(back_populates="sevadar")  # noqa: F821
     seva_assignments: list["Seva"] = Relationship(back_populates="sevadar")  # noqa: F821
     availability: list["SevadarAvailability"] = Relationship(back_populates="sevadar")
 
@@ -205,7 +205,7 @@ class EmergencyContact(AuditBase, table=True):
 
 
 class SevdarCreate(SQLModel):
-    member_id: str
+    sangat_id: str
     status: SevdarStatus = SevdarStatus.PENDING
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
@@ -220,7 +220,7 @@ class SevdarCreate(SQLModel):
 
 class SevdarRead(SQLModel):
     id: str
-    member_id: str
+    sangat_id: str
     legacy_sevadar_id: Optional[int] = None
     status: SevdarStatus
     birth_year: Optional[int]

@@ -298,7 +298,7 @@ export interface paths {
         };
         /**
          * List Families
-         * @description List families with their member roster. Ordered by suburb then member count.
+         * @description List families with their sangat roster. Ordered by suburb then sangat count.
          */
         get: operations["list_families_api_v1_families_get"];
         put?: never;
@@ -361,113 +361,6 @@ export interface paths {
          */
         post: operations["search_aliases_api_v1_identifiers_search_post"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Members
-         * @description List all members enriched with sevadar and family data.
-         *
-         *     Scoped to the user's centres (national users see all). Searchable by member
-         *     name or phone number. Filterable by sevadar membership (filter), gender,
-         *     status, suburb and waitlist presence. Uses raw SQL to project member fields
-         *     and avoid the legacy mixed-case 'title' enum issue.
-         */
-        get: operations["list_members_api_v1_members_get"];
-        put?: never;
-        /**
-         * Create Member
-         * @description Create a new sangat member, optionally with a primary address suburb.
-         *
-         *     The Member row is created via ORM (a brand-new row is ORM-safe — only loads
-         *     of legacy rows with mixed-case ``title`` values break). If ``suburb`` is
-         *     given, a primary member_address is created alongside it.
-         */
-        post: operations["create_member_api_v1_members_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/members/{member_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Member
-         * @description Get one member with full contact info and household.
-         */
-        get: operations["get_member_api_v1_members__member_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Update Member
-         * @description Update an existing member's contact / status fields (and suburb).
-         *
-         *     Member columns are written via raw SQL (mirrors sevadars.py — the legacy
-         *     mixed-case ``title`` enum breaks ORM Member loads). ``suburb`` updates the
-         *     member's primary member_address, inserting one if none exists.
-         */
-        patch: operations["update_member_api_v1_members__member_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/members/{member_id}/family": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Assign Family
-         * @description Put the member in a family — an existing one (``family_id``) or a fresh
-         *     UUID family (no ``family_id``). A member belongs to at most one family
-         *     (UNIQUE on family_member.member_id), so this replaces any current membership.
-         */
-        post: operations["assign_family_api_v1_members__member_id__family_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/members/{member_id}/photo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload Member Photo
-         * @description Set/replace a member's profile photo (validated + normalized server-side).
-         */
-        post: operations["upload_member_photo_api_v1_members__member_id__photo_post"];
-        /**
-         * Delete Member Photo
-         * @description Remove a member's profile photo (soft-deletes the file; reverts to initials).
-         */
-        delete: operations["delete_member_photo_api_v1_members__member_id__photo_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -702,7 +595,7 @@ export interface paths {
         put?: never;
         /**
          * Intake Waitlist
-         * @description Bring waitlist members into the cycle as NEW proposals — hand-picked
+         * @description Bring waitlist sangat people into cycle as NEW proposals — hand-picked
          *     (waitlist_entry_ids) or the top N by queue position (count).
          */
         post: operations["intake_waitlist_api_v1_rotation_cycles__cycle_id__intake_waitlist_post"];
@@ -826,6 +719,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sangat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sangats
+         * @description List all sangat people enriched with sevadar and family data.
+         *
+         *     Scoped to the user's centres (national users see all). Searchable by sangat
+         *     name or phone number. Filterable by sevadar membership (filter), gender,
+         *     status, suburb and waitlist presence. Uses raw SQL to project sangat fields
+         *     and avoid the legacy mixed-case 'title' enum issue.
+         */
+        get: operations["list_sangats_api_v1_sangat_get"];
+        put?: never;
+        /**
+         * Create Sangat
+         * @description Create a new sangat person, optionally with a primary address suburb.
+         *
+         *     The Sangat row is created via ORM (a brand-new row is ORM-safe — only loads
+         *     of legacy rows with mixed-case ``title`` values break). If ``suburb`` is
+         *     given, a primary sangat_address is created alongside it.
+         */
+        post: operations["create_sangat_api_v1_sangat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sangat-attendance": {
         parameters: {
             query?: never;
@@ -879,6 +805,80 @@ export interface paths {
         head?: never;
         /** Update Sangat Attendance */
         patch: operations["update_sangat_attendance_api_v1_sangat_attendance__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/sangat/{sangat_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sangat
+         * @description Get one sangat person with full contact info and household.
+         */
+        get: operations["get_sangat_api_v1_sangat__sangat_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Sangat
+         * @description Update an existing sangat person's contact / status fields (and suburb).
+         *
+         *     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
+         *     mixed-case ``title`` enum breaks ORM Sangat loads). ``suburb`` updates the
+         *     sangat person's primary sangat_address, inserting one if none exists.
+         */
+        patch: operations["update_sangat_api_v1_sangat__sangat_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/sangat/{sangat_id}/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign Family
+         * @description Put the sangat person in a family — an existing one (``family_id``) or a fresh
+         *     UUID family (no ``family_id``). A person belongs to at most one family
+         *     (UNIQUE on family_sangat.sangat_id), so this replaces current membership.
+         */
+        post: operations["assign_family_api_v1_sangat__sangat_id__family_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sangat/{sangat_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Sangat Photo
+         * @description Set/replace a sangat person's profile photo (validated + normalized server-side).
+         */
+        post: operations["upload_sangat_photo_api_v1_sangat__sangat_id__photo_post"];
+        /**
+         * Delete Sangat Photo
+         * @description Remove a sangat person's profile photo (soft-deletes the file; reverts to initials).
+         */
+        delete: operations["delete_sangat_photo_api_v1_sangat__sangat_id__photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/seva-areas": {
@@ -1014,10 +1014,10 @@ export interface paths {
         };
         /**
          * List Sevadars
-         * @description List sevadars, enriched with member name/gender and current active seva area.
+         * @description List sevadars, enriched with sangat name/gender and current active seva area.
          *
          *     Supports filtering by centre_id, category (root seva area name), sevadar
-         *     status, gender, initiated/verified flags, and a search on member name or
+         *     status, gender, initiated/verified flags, and a search on sangat name or
          *     phone number.
          */
         get: operations["list_sevadars_api_v1_sevadars_get"];
@@ -1081,8 +1081,8 @@ export interface paths {
         put?: never;
         /**
          * Register Sevadar
-         * @description Create a sevadar — for a brand-new member, or (when body.member_id is set)
-         *     for an existing member, in one step.
+         * @description Create a sevadar — for a brand-new sangat person, or (when body.sangat_id
+         *     is set) for an existing person, in one step.
          */
         post: operations["register_sevadar_api_v1_sevadars_register_post"];
         delete?: never;
@@ -1120,9 +1120,9 @@ export interface paths {
         };
         /**
          * Get Sevadar
-         * @description Get one sevadar, enriched with member contact, centre, and current area.
+         * @description Get one sevadar, enriched with sangat contact, centre, and current area.
          *
-         *     Loaded by ID, then access-checked against the sevadar's member centre so a
+         *     Loaded by ID, then access-checked against the sevadar's sangat centre so a
          *     centre-scoped user can't pull a profile from another centre.
          */
         get: operations["get_sevadar_api_v1_sevadars__sevadar_id__get"];
@@ -1133,7 +1133,7 @@ export interface paths {
         head?: never;
         /**
          * Update Sevadar
-         * @description Update a sevadar's editable member-contact and sevadar fields.
+         * @description Update a sevadar's editable sangat-contact and sevadar fields.
          */
         patch: operations["update_sevadar_api_v1_sevadars__sevadar_id__patch"];
         trace?: never;
@@ -1812,8 +1812,8 @@ export interface components {
             /** File */
             file: string;
         };
-        /** Body_upload_member_photo_api_v1_members__member_id__photo_post */
-        Body_upload_member_photo_api_v1_members__member_id__photo_post: {
+        /** Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post */
+        Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post: {
             /** File */
             file: string;
             /**
@@ -2162,8 +2162,8 @@ export interface components {
         };
         /**
          * FamilyAssign
-         * @description Assign a member to a family. ``family_id`` omitted/null mints a new
-         *     (UUID) family scoped to the member's centre and adds them to it.
+         * @description Assign a sangat person to a family. ``family_id`` omitted/null mints a new
+         *     (UUID) family scoped to the person's centre and adds them to it.
          */
         FamilyAssign: {
             /** Family Id */
@@ -2175,23 +2175,23 @@ export interface components {
             centre_id?: string | null;
             /** Id */
             id: string;
-            /** Member Count */
-            member_count: number;
-            /**
-             * Members
-             * @default []
-             */
-            members: components["schemas"]["FamilyMemberItem"][];
             /** Postcode */
             postcode?: string | null;
+            /** Sangat Count */
+            sangat_count: number;
+            /**
+             * Sangats
+             * @default []
+             */
+            sangats: components["schemas"]["FamilySangatItem"][];
             /** Sevadar Count */
             sevadar_count: number;
             state?: components["schemas"]["AustralianState"] | null;
             /** Suburb */
             suburb?: string | null;
         };
-        /** FamilyMemberItem */
-        FamilyMemberItem: {
+        /** FamilySangatItem */
+        FamilySangatItem: {
             /** First Name */
             first_name?: string | null;
             /** Id */
@@ -2243,8 +2243,8 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** HouseholdMember */
-        HouseholdMember: {
+        /** HouseholdSangat */
+        HouseholdSangat: {
             /** First Name */
             first_name?: string | null;
             /** Id */
@@ -2305,7 +2305,7 @@ export interface components {
             /** Centre Id */
             centre_id: string;
             /** Entity Type */
-            entity_type?: ("member" | "family" | "sevadar") | null;
+            entity_type?: ("sangat" | "family" | "sevadar") | null;
             /**
              * Limit
              * @default 25
@@ -2369,8 +2369,6 @@ export interface components {
             comments?: string | null;
             /** Leave Planned */
             leave_planned?: boolean | null;
-            /** Member Id */
-            member_id: string;
             /** Rating Attendance */
             rating_attendance?: number | null;
             /** Rating Follows Instructions */
@@ -2384,6 +2382,8 @@ export interface components {
             /** Rating Team Player */
             rating_team_player?: number | null;
             recommends_action?: components["schemas"]["RecommendedAction"] | null;
+            /** Sangat Id */
+            sangat_id: string;
             /** Seva Area Id */
             seva_area_id: string;
             /**
@@ -2450,182 +2450,6 @@ export interface components {
             roles: string[];
             /** Username */
             username: string;
-        };
-        /**
-         * MemberCreate2
-         * @description Create a brand-new sangat member (Add member form).
-         *
-         *     Named ``MemberCreate2`` to avoid clashing with ``MemberCreate`` in
-         *     app.models.member. Mirrors SevadarRegister in sevadars.py but without the
-         *     sevadar half — a plain member, optionally with a primary suburb.
-         */
-        MemberCreate2: {
-            /** Alt Phone */
-            alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
-            /** Centre Id */
-            centre_id: string;
-            /** Comments */
-            comments?: string | null;
-            contact_preference?: components["schemas"]["ContactPreference"] | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
-            /** First Name */
-            first_name: string;
-            gender?: components["schemas"]["GenderEnum"] | null;
-            /** Last Name */
-            last_name?: string | null;
-            /** Middle Name */
-            middle_name?: string | null;
-            /** Mobile */
-            mobile?: string | null;
-            /**
-             * On Waitlist
-             * @default false
-             */
-            on_waitlist: boolean;
-            /** Suburb */
-            suburb?: string | null;
-            title?: components["schemas"]["TitleEnum"] | null;
-        };
-        /** MemberDetail */
-        MemberDetail: {
-            /** Age */
-            age?: number | null;
-            /** Alt Phone */
-            alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
-            /** Comments */
-            comments?: string | null;
-            /** Contact Preference */
-            contact_preference?: string | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
-            /** Family Id */
-            family_id?: string | null;
-            /** Family Label */
-            family_label?: string | null;
-            /** First Name */
-            first_name?: string | null;
-            /** Gender */
-            gender?: string | null;
-            /**
-             * Household
-             * @default []
-             */
-            household: components["schemas"]["HouseholdMember"][];
-            /** Id */
-            id: string;
-            /** Is Sevadar */
-            is_sevadar: boolean;
-            /** Last Name */
-            last_name?: string | null;
-            /** Middle Name */
-            middle_name?: string | null;
-            /** Mobile */
-            mobile?: string | null;
-            /**
-             * On Waitlist
-             * @default false
-             */
-            on_waitlist: boolean;
-            /** Photo Url */
-            photo_url?: string | null;
-            /** Seva Area */
-            seva_area?: string | null;
-            /** Sevadar Id */
-            sevadar_id?: string | null;
-            /** Status */
-            status: string;
-            /** Suburb */
-            suburb?: string | null;
-            /** Title */
-            title?: string | null;
-            /** Waitlist Entry Id */
-            waitlist_entry_id?: string | null;
-        };
-        /** MemberListItem */
-        MemberListItem: {
-            /** Age */
-            age?: number | null;
-            /** Family Id */
-            family_id?: string | null;
-            /** Family Label */
-            family_label?: string | null;
-            /** First Name */
-            first_name?: string | null;
-            /** Gender */
-            gender?: string | null;
-            /** Id */
-            id: string;
-            /** Is Sevadar */
-            is_sevadar: boolean;
-            /** Last Name */
-            last_name?: string | null;
-            /** Mobile */
-            mobile?: string | null;
-            /** Photo Url */
-            photo_url?: string | null;
-            /** Seva Area */
-            seva_area?: string | null;
-            /** Sevadar Id */
-            sevadar_id?: string | null;
-            /** Status */
-            status: string;
-            /** Suburb */
-            suburb?: string | null;
-        };
-        /** MemberListResponse */
-        MemberListResponse: {
-            /** Items */
-            items: components["schemas"]["MemberListItem"][];
-            /** Total */
-            total: number;
-        };
-        /**
-         * MemberUpdate
-         * @description Editable fields on a sangat member (contact + status + suburb).
-         *
-         *     All optional — only fields present in the request are updated. Mirrors
-         *     SevadarUpdate in sevadars.py. Member columns are written via raw SQL (the
-         *     legacy mixed-case ``title`` enum breaks ORM Member loads); ``suburb`` maps
-         *     onto the member's primary member_address row.
-         */
-        MemberUpdate: {
-            /** Alt Phone */
-            alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
-            /** Comments */
-            comments?: string | null;
-            /** Contact Preference */
-            contact_preference?: string | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
-            /** First Name */
-            first_name?: string | null;
-            gender?: components["schemas"]["GenderEnum"] | null;
-            /** Last Name */
-            last_name?: string | null;
-            /** Middle Name */
-            middle_name?: string | null;
-            /** Mobile */
-            mobile?: string | null;
-            /** On Waitlist */
-            on_waitlist?: boolean | null;
-            /** Status */
-            status?: string | null;
-            /** Suburb */
-            suburb?: string | null;
-            title?: components["schemas"]["TitleEnum"] | null;
         };
         /** MonthCount */
         MonthCount: {
@@ -2743,8 +2567,6 @@ export interface components {
             id: string;
             /** Last Name */
             last_name: string | null;
-            /** Member Id */
-            member_id: string;
             /** Photo Url */
             photo_url: string | null;
             proposed_area: components["schemas"]["RotationAreaRef"] | null;
@@ -2755,6 +2577,8 @@ export interface components {
             role: string | null;
             /** Rotation Cycle Id */
             rotation_cycle_id: string;
+            /** Sangat Id */
+            sangat_id: string;
             /** Seva Continuous Months */
             seva_continuous_months: number | null;
             /** Seva On Break */
@@ -2788,10 +2612,10 @@ export interface components {
              * @default false
              */
             from_waitlist: boolean;
-            /** Member Id */
-            member_id: string;
             /** Proposed Seva Area Id */
             proposed_seva_area_id?: string | null;
+            /** Sangat Id */
+            sangat_id: string;
             /** Waitlist Entry Id */
             waitlist_entry_id?: string | null;
         };
@@ -2814,13 +2638,13 @@ export interface components {
             from_waitlist: boolean;
             /** Id */
             id: string;
-            /** Member Id */
-            member_id: string;
             proposed_role: components["schemas"]["SevaRole"] | null;
             /** Proposed Seva Area Id */
             proposed_seva_area_id: string | null;
             /** Rotation Cycle Id */
             rotation_cycle_id: string;
+            /** Sangat Id */
+            sangat_id: string;
             status: components["schemas"]["ProposalStatus"];
             /** Waitlist Entry Id */
             waitlist_entry_id: string | null;
@@ -2946,6 +2770,182 @@ export interface components {
             comments?: string | null;
             /** Sangat In Buses */
             sangat_in_buses?: number;
+        };
+        /**
+         * SangatCreate2
+         * @description Create a brand-new sangat person (Add sangat form).
+         *
+         *     Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
+         *     app.models.sangat. Mirrors SevadarRegister in sevadars.py but without the
+         *     sevadar half — a plain sangat person, optionally with a primary suburb.
+         */
+        SangatCreate2: {
+            /** Alt Phone */
+            alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Centre Id */
+            centre_id: string;
+            /** Comments */
+            comments?: string | null;
+            contact_preference?: components["schemas"]["ContactPreference"] | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
+            /** First Name */
+            first_name: string;
+            gender?: components["schemas"]["GenderEnum"] | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Middle Name */
+            middle_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /**
+             * On Waitlist
+             * @default false
+             */
+            on_waitlist: boolean;
+            /** Suburb */
+            suburb?: string | null;
+            title?: components["schemas"]["TitleEnum"] | null;
+        };
+        /** SangatDetail */
+        SangatDetail: {
+            /** Age */
+            age?: number | null;
+            /** Alt Phone */
+            alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Comments */
+            comments?: string | null;
+            /** Contact Preference */
+            contact_preference?: string | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Family Id */
+            family_id?: string | null;
+            /** Family Label */
+            family_label?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Gender */
+            gender?: string | null;
+            /**
+             * Household
+             * @default []
+             */
+            household: components["schemas"]["HouseholdSangat"][];
+            /** Id */
+            id: string;
+            /** Is Sevadar */
+            is_sevadar: boolean;
+            /** Last Name */
+            last_name?: string | null;
+            /** Middle Name */
+            middle_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /**
+             * On Waitlist
+             * @default false
+             */
+            on_waitlist: boolean;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Seva Area */
+            seva_area?: string | null;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
+            /** Status */
+            status: string;
+            /** Suburb */
+            suburb?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Waitlist Entry Id */
+            waitlist_entry_id?: string | null;
+        };
+        /** SangatListItem */
+        SangatListItem: {
+            /** Age */
+            age?: number | null;
+            /** Family Id */
+            family_id?: string | null;
+            /** Family Label */
+            family_label?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Gender */
+            gender?: string | null;
+            /** Id */
+            id: string;
+            /** Is Sevadar */
+            is_sevadar: boolean;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Seva Area */
+            seva_area?: string | null;
+            /** Sevadar Id */
+            sevadar_id?: string | null;
+            /** Status */
+            status: string;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /** SangatListResponse */
+        SangatListResponse: {
+            /** Items */
+            items: components["schemas"]["SangatListItem"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * SangatUpdate
+         * @description Editable fields on a sangat person (contact + status + suburb).
+         *
+         *     All optional — only fields present in the request are updated. Mirrors
+         *     SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
+         *     legacy mixed-case ``title`` enum breaks ORM Sangat loads); ``suburb`` maps
+         *     onto the sangat person's primary sangat_address row.
+         */
+        SangatUpdate: {
+            /** Alt Phone */
+            alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Comments */
+            comments?: string | null;
+            /** Contact Preference */
+            contact_preference?: string | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            gender?: components["schemas"]["GenderEnum"] | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Middle Name */
+            middle_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** On Waitlist */
+            on_waitlist?: boolean | null;
+            /** Status */
+            status?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+            title?: components["schemas"]["TitleEnum"] | null;
         };
         /**
          * SevaAreaCreate
@@ -3158,8 +3158,6 @@ export interface components {
             last_name?: string | null;
             /** Legacy Sevadar Id */
             legacy_sevadar_id?: number | null;
-            /** Member Id */
-            member_id: string;
             /** Middle Name */
             middle_name?: string | null;
             /**
@@ -3177,6 +3175,8 @@ export interface components {
             qr_code?: string | null;
             /** Role */
             role?: string | null;
+            /** Sangat Id */
+            sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date?: string | null;
             /**
@@ -3274,14 +3274,14 @@ export interface components {
             last_name: string | null;
             /** Legacy Sevadar Id */
             legacy_sevadar_id?: number | null;
-            /** Member Id */
-            member_id: string;
             /** Mobile */
             mobile?: string | null;
             /** Photo Url */
             photo_url?: string | null;
             /** Role */
             role?: string | null;
+            /** Sangat Id */
+            sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date?: string | null;
             /** Status */
@@ -3296,15 +3296,15 @@ export interface components {
         };
         /**
          * SevadarRegister
-         * @description Create a brand-new member + sevadar in one step (Add sevadar form).
+         * @description Create a brand-new sangat person + sevadar in one step (Add sevadar form).
          *
          *     Mirrors the editable surface of ``SevadarUpdate`` so the Add form reaches
          *     full parity with the Edit form. Only ``centre_id`` + ``first_name`` are
          *     required; everything else (including the list sub-resources) is optional.
          *
-         *     When ``member_id`` is supplied the sevadar is created for that EXISTING
-         *     member (no new member row) — used by the "Create sevadar" action on a member
-         *     profile; the member's personal fields are updated from the (pre-filled) form.
+         *     When ``sangat_id`` is supplied the sevadar is created for that EXISTING
+         *     sangat person (no new sangat row) — used by the "Create sevadar" action on a
+         *     sangat profile; personal fields are updated from the pre-filled form.
          */
         SevadarRegister: {
             /** Alt Phone */
@@ -3345,14 +3345,14 @@ export interface components {
             language_ids?: string[] | null;
             /** Last Name */
             last_name?: string | null;
-            /** Member Id */
-            member_id?: string | null;
             /** Middle Name */
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
+            /** Sangat Id */
+            sangat_id?: string | null;
             /** Skill Ids */
             skill_ids?: string[] | null;
             /**
@@ -3448,12 +3448,12 @@ export interface components {
              * @default false
              */
             is_initiated: boolean;
-            /** Member Id */
-            member_id: string;
             /** Previous Occupation */
             previous_occupation?: string | null;
             /** Relevant Experience Yrs */
             relevant_experience_yrs?: number | string | null;
+            /** Sangat Id */
+            sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date?: string | null;
             /** @default PENDING */
@@ -3481,14 +3481,14 @@ export interface components {
             last_verified_at: string | null;
             /** Legacy Sevadar Id */
             legacy_sevadar_id?: number | null;
-            /** Member Id */
-            member_id: string;
             /** Previous Occupation */
             previous_occupation: string | null;
             /** Qr Code */
             qr_code: string | null;
             /** Relevant Experience Yrs */
             relevant_experience_yrs: string | null;
+            /** Sangat Id */
+            sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date: string | null;
             status: components["schemas"]["SevdarStatus"];
@@ -3838,8 +3838,6 @@ export interface components {
             is_sevadar: boolean;
             /** Last Name */
             last_name: string | null;
-            /** Member Id */
-            member_id: string;
             /** Mobile */
             mobile: string | null;
             /** Notes */
@@ -3854,6 +3852,8 @@ export interface components {
             position: number;
             /** Removed At */
             removed_at?: string | null;
+            /** Sangat Id */
+            sangat_id: string;
             /** Sevadar Id */
             sevadar_id: string | null;
             status: components["schemas"]["WaitlistStatus"];
@@ -3867,8 +3867,6 @@ export interface components {
         WaitlistEntryCreate: {
             /** Centre Id */
             centre_id: string;
-            /** Member Id */
-            member_id: string;
             /** Notes */
             notes?: string | null;
             /**
@@ -3881,6 +3879,8 @@ export interface components {
              * @default 0
              */
             position: number;
+            /** Sangat Id */
+            sangat_id: string;
             transport_mode?: components["schemas"]["TransportMode"] | null;
             /** Waitlist Type Id */
             waitlist_type_id: string;
@@ -3899,8 +3899,6 @@ export interface components {
             id: string;
             /** Is Available */
             is_available: boolean | null;
-            /** Member Id */
-            member_id: string;
             /** Notes */
             notes: string | null;
             /**
@@ -3912,6 +3910,8 @@ export interface components {
             position: number;
             /** Revised Waitlisted At */
             revised_waitlisted_at: string | null;
+            /** Sangat Id */
+            sangat_id: string;
             status: components["schemas"]["WaitlistStatus"];
             transport_mode: components["schemas"]["TransportMode"] | null;
             /** Waitlist Type Id */
@@ -3940,7 +3940,7 @@ export interface components {
         };
         /**
          * WaitlistIntakeRequest
-         * @description Bring waitlist members into a cycle as NEW proposals. Provide explicit
+         * @description Bring waitlist sangat people into a cycle as NEW proposals. Provide explicit
          *     ``waitlist_entry_ids`` to hand-pick, or ``count`` to take the top N by queue
          *     position. If both are given, the explicit ids win. ``proposed_seva_area_id``
          *     and ``proposed_role`` optionally stamp every created proposal up front, so the
@@ -3980,8 +3980,6 @@ export interface components {
             is_available: boolean | null;
             /** Last Name */
             last_name: string | null;
-            /** Member Id */
-            member_id: string;
             /** Notes */
             notes: string | null;
             /** Original Waitlisted At */
@@ -3990,6 +3988,8 @@ export interface components {
             photo_url?: string | null;
             /** Position */
             position: number;
+            /** Sangat Id */
+            sangat_id: string;
             status: components["schemas"]["WaitlistStatus"];
             /** Suburb */
             suburb?: string | null;
@@ -4742,249 +4742,6 @@ export interface operations {
             };
         };
     };
-    list_members_api_v1_members_get: {
-        parameters: {
-            query?: {
-                centre_id?: string | null;
-                search?: string | null;
-                /** @description all | sevadars | non_sevadars */
-                filter?: string | null;
-                /** @description M | F | O | U */
-                gender?: string | null;
-                status?: string | null;
-                /** @description Exact suburb (primary address) */
-                suburb?: string | null;
-                /** @description Has an active waitlist entry */
-                on_waitlist?: boolean | null;
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_member_api_v1_members_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MemberCreate2"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_member_api_v1_members__member_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_member_api_v1_members__member_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MemberUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    assign_family_api_v1_members__member_id__family_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FamilyAssign"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upload_member_photo_api_v1_members__member_id__photo_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_upload_member_photo_api_v1_members__member_id__photo_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_member_photo_api_v1_members__member_id__photo_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_categories_api_v1_rotation_categories_get: {
         parameters: {
             query?: never;
@@ -5631,6 +5388,82 @@ export interface operations {
             };
         };
     };
+    list_sangats_api_v1_sangat_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                search?: string | null;
+                /** @description all | sevadars | non_sevadars */
+                filter?: string | null;
+                /** @description M | F | O | U */
+                gender?: string | null;
+                status?: string | null;
+                /** @description Exact suburb (primary address) */
+                suburb?: string | null;
+                /** @description Has an active waitlist entry */
+                on_waitlist?: boolean | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SangatListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sangat_api_v1_sangat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SangatCreate2"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SangatDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sangat_attendance_api_v1_sangat_attendance_get: {
         parameters: {
             query?: {
@@ -5769,6 +5602,173 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sangat_api_v1_sangat__sangat_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sangat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SangatDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_sangat_api_v1_sangat__sangat_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sangat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SangatUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SangatDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_family_api_v1_sangat__sangat_id__family_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sangat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyAssign"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SangatDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_sangat_photo_api_v1_sangat__sangat_id__photo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sangat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SangatDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sangat_photo_api_v1_sangat__sangat_id__photo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sangat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SangatDetail"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -7136,11 +7136,11 @@ export interface operations {
                 transport_mode?: string | null;
                 /** @description Filter by assigned caller */
                 assigned_caller_id?: string | null;
-                /** @description Search by member name or phone (digits) */
+                /** @description Search by sangat name or phone (digits) */
                 search?: string | null;
                 /** @description Filter by year added to the waitlist */
                 year?: number | null;
-                /** @description Filter by member year of birth */
+                /** @description Filter by sangat year of birth */
                 birth_year?: number | null;
                 limit?: number;
                 offset?: number;

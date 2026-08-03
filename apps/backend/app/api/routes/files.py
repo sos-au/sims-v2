@@ -3,7 +3,7 @@
 GET /files/{id} streams a stored blob through the app (works identically for
 every storage backend). Profile photos require the authenticated user's centre
 scope; same-origin ``<img src>`` requests carry the local session cookie. Today
-member profile photos and sevadar documents are served.
+sangat profile photos and sevadar documents are served.
 """
 
 from __future__ import annotations
@@ -22,18 +22,18 @@ router = APIRouter(prefix="/files", tags=["files"])
 @router.get("/{file_id}")
 def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> StreamingResponse:
     f = db.get(File, file_id)
-    if f is None or f.deleted_at is not None or f.entity_type not in {"member", "sevadar"}:
+    if f is None or f.deleted_at is not None or f.entity_type not in {"sangat", "sevadar"}:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
-    if f.entity_type == "member":
+    if f.entity_type == "sangat":
         owner = db.execute(
             text(
-                "SELECT centre_id FROM member "
-                "WHERE id = :member_id AND deleted_at IS NULL "
+                "SELECT centre_id FROM sangat "
+                "WHERE id = :sangat_id AND deleted_at IS NULL "
                 "AND (photo_file_id = :file_id OR photo_file_id = :source_file_id)"
             ),
             {
-                "member_id": f.entity_id,
+                "sangat_id": f.entity_id,
                 "file_id": f.id,
                 "source_file_id": f.source_file_id,
             },
@@ -42,7 +42,7 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
         owner = db.execute(
             text(
                 "SELECT m.centre_id FROM sevadar s "
-                "JOIN member m ON m.id = s.member_id "
+                "JOIN sangat m ON m.id = s.sangat_id "
                 "JOIN sevadar_document sd ON sd.sevadar_id = s.id AND sd.file_id = :file_id "
                 "WHERE s.id = :sevadar_id AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
             ),
@@ -50,7 +50,7 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
         ).first()
     if owner is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
-    required_permission = "member.read" if f.entity_type == "member" else "sevadar.read"
+    required_permission = "sangat.read" if f.entity_type == "sangat" else "sevadar.read"
     if required_permission not in access.permissions_for(owner[0]):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

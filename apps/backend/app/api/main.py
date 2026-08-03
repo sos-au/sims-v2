@@ -10,8 +10,8 @@ from app.api.routes import (
     certificate_types,
     files,
     identifiers,
-    members,
     rotation,
+    sangat,
     sangat_attendance,
     seva,
     seva_areas,
@@ -27,8 +27,8 @@ api_router = APIRouter(prefix="/api/v1")
 
 api_router.include_router(auth.router)
 api_router.include_router(centres.router)
-api_router.include_router(members.router)
-api_router.include_router(members.families_router)
+api_router.include_router(sangat.router)
+api_router.include_router(sangat.families_router)
 api_router.include_router(sevadars.router)
 api_router.include_router(attendance.router)
 api_router.include_router(attendance.dashboard_router)

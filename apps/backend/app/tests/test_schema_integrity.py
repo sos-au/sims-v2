@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +37,167 @@ def test_direct_update_refreshes_updated_at(migrated_session: Session) -> None:
         text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre.id}
     ).scalar_one()
     assert datetime.fromisoformat(str(updated_at)) > old_timestamp
+
+
+def test_sangat_rename_updates_child_foreign_keys(migrated_session: Session) -> None:
+    for table in (
+        "sangat_address",
+        "family_sangat",
+        "sevadar",
+        "waitlist_entry",
+        "rotation_proposal",
+        "rotation_lead_feedback",
+    ):
+        foreign_keys = migrated_session.execute(text(f'PRAGMA foreign_key_list("{table}")')).all()
+        assert any(
+            row[2] == "sangat" and row[3] == "sangat_id" and row[4] == "id" for row in foreign_keys
+        )
+    trigger_names = {
+        row[0]
+        for row in migrated_session.execute(
+            text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+        )
+    }
+    assert {
+        "trg_sangat_updated_at",
+        "trg_sangat_address_updated_at",
+        "trg_family_sangat_updated_at",
+        "trg_sevadar_updated_at",
+    } <= trigger_names
+
+
+def test_sangat_rename_downgrades_and_reapplies(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-rename.db'}"
+    _run_migrations(db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", db_url)
+        command.downgrade(config, "0044_sangat_attendance_integrity")
+
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        with Session(engine) as session:
+            tables = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'table'")
+                )
+            }
+            assert "member" in tables
+            assert "member_address" in tables
+            assert "family_member" in tables
+            assert "sangat" not in tables
+            assert "sangat_address" not in tables
+            assert "family_sangat" not in tables
+            assert (
+                session.execute(
+                    text("SELECT code FROM permission WHERE code = 'member.read'")
+                ).scalar_one()
+                == "member.read"
+            )
+            for table in ("member_address", "family_member", "sevadar"):
+                columns = {row[1] for row in session.execute(text(f'PRAGMA table_info("{table}")'))}
+                assert "member_id" in columns
+                assert "sangat_id" not in columns
+        engine.dispose()
+
+        command.upgrade(config, "head")
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        with Session(engine) as session:
+            tables = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'table'")
+                )
+            }
+            assert "sangat" in tables
+            assert "sangat_address" in tables
+            assert "family_sangat" in tables
+            assert "member" not in tables
+            assert "member_address" not in tables
+            assert "family_member" not in tables
+            assert (
+                session.execute(
+                    text("SELECT code FROM permission WHERE code = 'sangat.read'")
+                ).scalar_one()
+                == "sangat.read"
+            )
+            for table in ("sangat_address", "family_sangat", "sevadar"):
+                columns = {row[1] for row in session.execute(text(f'PRAGMA table_info("{table}")'))}
+                assert "sangat_id" in columns
+                assert "member_id" not in columns
+        engine.dispose()
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+
+def test_sangat_rename_migrates_alias_entity_type_and_active_key(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-alias.db'}"
+    _run_migrations(db_url, "0044_sangat_attendance_integrity")
+    old_key = hashlib.sha256(
+        json.dumps(
+            ["test", "legacy", "member", "001", None],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", db_url)
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        with Session(engine) as session:
+            session.execute(
+                text("UPDATE permission SET code = 'member.read' WHERE code = 'sangat.read'")
+            )
+            session.execute(
+                text(
+                    "INSERT INTO external_identifier_alias "
+                    "(id, source_system, namespace, identifier_type, entity_type, external_id, "
+                    "site_scope, entity_uuid, valid_from, provenance, active_key, created_at, "
+                    "updated_at) VALUES "
+                    "('alias-1', 'test', 'legacy', 'LEGACY', 'member', '001', NULL, "
+                    "'sangat-1', :now, '{}', :active_key, :now, :now)"
+                ),
+                {"now": datetime(2026, 1, 1), "active_key": old_key},
+            )
+            session.commit()
+        engine.dispose()
+
+        command.upgrade(config, "head")
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        with Session(engine) as session:
+            alias = session.execute(
+                text(
+                    "SELECT entity_type, active_key FROM external_identifier_alias "
+                    "WHERE id = 'alias-1'"
+                )
+            ).one()
+            expected_key = hashlib.sha256(
+                json.dumps(
+                    ["test", "legacy", "sangat", "001", None],
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode()
+            ).hexdigest()
+            assert alias.entity_type == "sangat"
+            assert alias.active_key == expected_key
+            assert alias.active_key != old_key
+        engine.dispose()
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
 
 
 def test_updated_at_integrity_migration_rolls_back_and_reapplies(tmp_path: Path) -> None:

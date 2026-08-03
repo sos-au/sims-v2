@@ -12,10 +12,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
 def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) -> None:
     master = File(
-        entity_type="member",
-        entity_id="member-1",
+        entity_type="sangat",
+        entity_id="sangat-1",
         document_type="profile_photo",
-        storage_key="member/master.jpg",
+        storage_key="sangat/master.jpg",
         content_type="image/jpeg",
         variant="master",
     )
@@ -23,10 +23,10 @@ def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) 
     migrated_session.commit()
 
     first = File(
-        entity_type="member",
-        entity_id="member-1",
+        entity_type="sangat",
+        entity_id="sangat-1",
         document_type="profile_photo_thumbnail",
-        storage_key="member/thumbnail.jpg",
+        storage_key="sangat/thumbnail.jpg",
         content_type="image/jpeg",
         variant="thumbnail",
         source_file_id=master.id,
@@ -35,10 +35,10 @@ def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) 
     migrated_session.commit()
 
     duplicate = File(
-        entity_type="member",
-        entity_id="member-1",
+        entity_type="sangat",
+        entity_id="sangat-1",
         document_type="profile_photo_thumbnail",
-        storage_key="member/thumbnail-duplicate.jpg",
+        storage_key="sangat/thumbnail-duplicate.jpg",
         content_type="image/jpeg",
         variant="thumbnail",
         source_file_id=master.id,
@@ -49,10 +49,10 @@ def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) 
 
     migrated_session.rollback()
     invalid_source = File(
-        entity_type="member",
-        entity_id="member-1",
+        entity_type="sangat",
+        entity_id="sangat-1",
         document_type="profile_photo_profile",
-        storage_key="member/profile.jpg",
+        storage_key="sangat/profile.jpg",
         content_type="image/jpeg",
         variant="profile",
         source_file_id="missing-master",

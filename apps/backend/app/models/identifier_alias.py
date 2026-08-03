@@ -80,7 +80,7 @@ class IdentifierResolveRequest(SQLModel):
 class IdentifierSearchRequest(SQLModel):
     term: str = Field(min_length=2, max_length=100)
     centre_id: str = Field(min_length=1, max_length=36)
-    entity_type: Optional[Literal["member", "family", "sevadar"]] = None
+    entity_type: Optional[Literal["sangat", "family", "sevadar"]] = None
     limit: int = Field(default=25, ge=1, le=100)
 
     @field_validator("term", mode="before")

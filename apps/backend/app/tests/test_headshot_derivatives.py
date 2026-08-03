@@ -52,10 +52,10 @@ def test_derivatives_have_contract_sizes_and_stable_replay(session, monkeypatch)
     monkeypatch.setattr("app.services.headshots.get_storage", lambda: storage)
     master_data = _master_bytes()
     master = File(
-        entity_type="member",
-        entity_id="member-1",
+        entity_type="sangat",
+        entity_id="sangat-1",
         document_type="profile_photo",
-        storage_key="member-1/profile_photo/master.jpg",
+        storage_key="sangat-1/profile_photo/master.jpg",
         content_type="image/jpeg",
         size_bytes=len(master_data),
         variant="master",
@@ -85,10 +85,10 @@ def test_derivatives_have_contract_sizes_and_stable_replay(session, monkeypatch)
     assert {row.variant: row.id for row in replayed} == first_ids
 
     second_master = File(
-        entity_type="member",
-        entity_id="member-2",
+        entity_type="sangat",
+        entity_id="sangat-2",
         document_type="profile_photo",
-        storage_key="member-2/profile_photo/master.jpg",
+        storage_key="sangat-2/profile_photo/master.jpg",
         content_type="image/jpeg",
         size_bytes=len(master_data),
         variant="master",
@@ -122,10 +122,10 @@ def test_derivative_storage_failure_leaves_no_rows_or_blobs(session, monkeypatch
     monkeypatch.setattr("app.services.headshots.get_storage", lambda: storage)
     master_data = _master_bytes()
     master = File(
-        entity_type="member",
-        entity_id="member-failure",
+        entity_type="sangat",
+        entity_id="sangat-failure",
         document_type="profile_photo",
-        storage_key="member-failure/profile_photo/master.jpg",
+        storage_key="sangat-failure/profile_photo/master.jpg",
         content_type="image/jpeg",
         size_bytes=len(master_data),
         variant="master",

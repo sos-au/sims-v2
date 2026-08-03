@@ -10,7 +10,7 @@ from sqlmodel import Session
 from app.api.routes.attendance import attendance_dashboard, list_attendance
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
-from app.models.member import Member
+from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
 from app.services.auth import EffectiveAccess
 
@@ -31,16 +31,16 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.flush()
-    member = Member(centre_id=centre.id, first_name="Attendance")
-    session.add(member)
+    sangat = Sangat(centre_id=centre.id, first_name="Attendance")
+    session.add(sangat)
     session.flush()
-    sevadar = Sevadar(member_id=member.id)
+    sevadar = Sevadar(sangat_id=sangat.id)
     session.add(sevadar)
     session.flush()
-    empty_member = Member(centre_id=centre.id, first_name="No Start")
-    session.add(empty_member)
+    empty_sangat = Sangat(centre_id=centre.id, first_name="No Start")
+    session.add(empty_sangat)
     session.flush()
-    empty_sevadar = Sevadar(member_id=empty_member.id)
+    empty_sevadar = Sevadar(sangat_id=empty_sangat.id)
     session.add(empty_sevadar)
     session.flush()
 

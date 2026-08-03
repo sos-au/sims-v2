@@ -23,7 +23,7 @@ from app.models.attendance import (
     AttendanceSource,
 )
 from app.models.centre import Centre
-from app.models.member import Member
+from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
 from app.services.auth import EffectiveAccess
 from app.tests.conftest import _run_migrations
@@ -152,10 +152,10 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     migrated_session.add(centre)
     migrated_session.flush()
-    member = Member(centre_id=centre.id, first_name="Attendance")
-    migrated_session.add(member)
+    sangat = Sangat(centre_id=centre.id, first_name="Attendance")
+    migrated_session.add(sangat)
     migrated_session.flush()
-    sevadar = Sevadar(member_id=member.id)
+    sevadar = Sevadar(sangat_id=sangat.id)
     migrated_session.add(sevadar)
     migrated_session.commit()
 
