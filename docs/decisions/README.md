@@ -78,3 +78,4 @@ Before `Accepted`, record alternatives, consequences, migration impact, open ris
 owner/approvers and approval evidence. `Amends`/`Amended by` and `Supersedes`/
 `Superseded by` must be reciprocal backlink pairs. Older accepted records missing
 these fields require ratification.
+
