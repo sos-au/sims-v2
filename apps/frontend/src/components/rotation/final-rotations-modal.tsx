@@ -21,12 +21,14 @@ export function FinalRotationsModal({
   open,
   onOpenChange,
   cycleId,
+  cycleYear,
   cycleName,
   areaNames,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   cycleId: string;
+  cycleYear: number | null;
   cycleName?: string;
   areaNames: string[];
 }) {
@@ -37,7 +39,12 @@ export function FinalRotationsModal({
     async (key: string, label: string, area?: string) => {
       setState((s) => ({ ...s, [key]: "loading" }));
       try {
-        await downloadFinalRotations(cycleId, area, area ? area : cycleName);
+        await downloadFinalRotations(
+          cycleId,
+          area,
+          area ? area : cycleName,
+          cycleYear,
+        );
         setState((s) => ({ ...s, [key]: "done" }));
         toast.success(`Downloaded ${label}`);
       } catch {
@@ -45,7 +52,7 @@ export function FinalRotationsModal({
         toast.error(`Could not download ${label}`);
       }
     },
-    [cycleId, cycleName],
+    [cycleId, cycleName, cycleYear],
   );
 
   // The combined workbook plus every area's own file, bundled into one zip —
@@ -54,7 +61,7 @@ export function FinalRotationsModal({
   const runAll = React.useCallback(async () => {
     setState((s) => ({ ...s, __all__: "loading" }));
     try {
-      await downloadFinalRotationsZip(cycleId, areaNames, cycleName);
+      await downloadFinalRotationsZip(cycleId, areaNames, cycleName, cycleYear);
       setState((s) => ({ ...s, __all__: "done" }));
       toast.success(
         `Downloaded the combined workbook + all ${areaNames.length} area files`,
@@ -63,7 +70,7 @@ export function FinalRotationsModal({
       setState((s) => ({ ...s, __all__: "idle" }));
       toast.error("Could not download the zip");
     }
-  }, [cycleId, cycleName, areaNames]);
+  }, [cycleId, cycleName, cycleYear, areaNames]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -135,7 +142,7 @@ export function FinalRotationsModal({
                     </div>
                     <div className="faint" style={{ fontSize: 12 }}>
                       final_rotation_{name.replace(/[^a-z0-9]+/gi, "_")}_
-                      {new Date().getFullYear()}.xlsx
+                      {cycleYear ?? "year"}.xlsx
                     </div>
                   </div>
                   <button

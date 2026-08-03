@@ -1,10 +1,10 @@
-# Decision 028: Seva Demand and Allocation Report
+# Decision 029: Seva Demand and Allocation Report
 
 Status: Accepted
 Date: 2026-07-30
 Owner: Lead developer
 Approvers: Product, Seva Operations, Security, QA
-Related: Decisions 003, 012, 013, 017, 018, 019, 024 and 029; PAR-020
+Related: Decisions 003, 012, 013, 017, 018, 019, 024, 025, 028 and 030; PAR-020
 
 ## Decision Requested
 
@@ -57,7 +57,7 @@ leaves denial evidence, not a partial artefact.
 - Demand CRUD lives in seva/planning at `/allocation` (create, edit
 `required_count`/notes, soft-delete). Report read/export lives in reports at
 `/reports/allocation` with a footer TOTAL row under the result list (v1
-changelist Summary parity; Decision 028 status strings). Tour allocations stay
+changelist Summary parity; Decision 029 status strings). Tour allocations stay
 under Decision 024.
 
 

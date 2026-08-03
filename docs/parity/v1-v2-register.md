@@ -18,7 +18,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-004 | Skills | Backend catalogue exists; UI/query coverage incomplete | Enhance | `04-sevadar-lifecycle.md` |
 | PAR-005 | Languages | Catalogue and many-to-many exists | Keep | `04-sevadar-lifecycle.md` |
 | PAR-006 | Certificates/licences and scans | Metadata exists; secure document flow incomplete | Enhance | `05-documents-certificates-id-cards.md` |
-| PAR-007 | Weekday availability | Implemented | Keep | `04-sevadar-lifecycle.md` |
+| PAR-007 | Weekday availability | Genuine v1 capability confirmed in Decision 028; [`database-schema-draft-202606.md`](../archive/database-schema-draft-202606.md#sevadar_availability) records historical table shape, while frozen Django revision/workflow and row/hash verification remain pending Package 1 evidence | Retire from v2 after Plan 24 global cutover and all applicable consumer handoffs reach `RETIREMENT_ACTIVE`; no Django-to-v2 migration or new v2 development | `04-sevadar-lifecycle.md`, `../decisions/028-retire-availability.md` |
 | PAR-008 | Event/seva taxonomy | Hierarchical Seva Areas implemented | Enhance | `06-events-seva-taxonomy-assignments.md` |
 | PAR-009 | Seva assignments | Person-first create/edit/finish exists; atomic move/replace, date/status enforcement and vacancy impact are missing | Enhance with team-wise transition | `06-events-seva-taxonomy-assignments.md` |
 | PAR-010 | Events administration | Data exists; full CRUD/UI incomplete | Keep | `06-events-seva-taxonomy-assignments.md` |
@@ -31,7 +31,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-017 | Photos/documents/media | File metadata, photo path and sevadar upload exist; protected access and full lifecycle incomplete | Enhance | `05-documents-certificates-id-cards.md` |
 | PAR-018 | PDF profile summary | Client-side version exists; server provenance and immutable artefact absent | Enhance | `10-reports-exports.md` |
 | PAR-019 | Operational reports | Limited exports; placeholder/static dashboard values remain | Keep all v1 outputs before retirement; enhance later | `10-reports-exports.md` |
-| PAR-020 | Allocation/demand planning | Missing: no effective-dated staffing requirements, derived vacancies, team allocation board or owned vacancy follow-up | Keep; Spec 06 owns write/source model and Spec 10 consumes report read model | `06-events-seva-taxonomy-assignments.md`, `10-reports-exports.md` |
+| PAR-020 | Allocation/demand planning | Missing: no effective-dated staffing requirements, derived vacancies, team allocation board or owned vacancy follow-up | Keep; bounded Plan 25 adapter/report slice is accepted under Decision 029, while canonical staffing writes remain gated on Decision 025; team-board gaps remain open | `06-events-seva-taxonomy-assignments.md`, `10-reports-exports.md` |
 | PAR-021 | Bulk data import | v1 capability absent in v2; attendance and likely EOI still need controlled import paths | Keep via reviewed staging and reconciliation | `11-data-import-migration.md` |
 | PAR-022 | Users, roles and permissions | RBAC and centre scope implemented | Enhance | `01-identity-access.md` |
 | PAR-023 | Change/audit history | Audit foundation partial; members, attendance, documents and read access incomplete | Keep | `12-audit-history.md` |

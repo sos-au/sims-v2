@@ -1,4 +1,4 @@
-"""Seva demand CRUD — planned headcount per event + leaf area (Decision 028)."""
+"""Seva demand CRUD — planned headcount per event + leaf area (Decision 029)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Decision 029 — default assignable leaf under seva area."""
+"""Decision 030 — default assignable leaf under seva area."""
 
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
     session.commit()
     session.refresh(area)
 
-    # Minimal seva row pointing at terminal depth-1 (pre-Decision 029 shape).
+    # Minimal seva row pointing at terminal depth-1 (pre-Decision 030 shape).
     from app.models.centre import Centre
     from app.models.member import Member
     from app.models.seva_area import Event

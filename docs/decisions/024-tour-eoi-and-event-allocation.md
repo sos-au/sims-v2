@@ -1,10 +1,16 @@
 # Decision 024: Tour EOI and Event Allocation
 
-Status: Review
+Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Tour Management, Attendance Operations, Product, Security, QA
-Related: Decisions 005, 016, 017, 018, 020 and 022
+Related: Decisions 005, 016, 017, 018, 020, 022 and 028
+Accepted: 2026-08-02 by user approval; defaults remain in force pending package
+implementation evidence.
+
+Retirement gate: Decision 024 is accepted for non-availability scope. Its availability
+retirement preparation is gated on Decision 028 being `Accepted` and AV-04-13 being
+`ACCEPTED`; the exclusion becomes active only at `RETIREMENT_ACTIVE`.
 
 ## Decision Requested
 
@@ -37,7 +43,7 @@ Current failure points:
 - `tour_eoi_candidate` and `tour_eoi_decision`: ranked matches, explainable signals, algorithm version, selected target, actor, reason, conflict/version, reversal.
 - `tour_attendance_eligibility_run`: frozen EOI snapshot, frozen attendance snapshot, frozen subject-link/capability input revisions, criteria version, run timestamp, immutable evaluator version/hash, result hash, status. States: `QUEUED -> RUNNING -> SUCCEEDED -> APPROVED`; `RUNNING -> FAILED`; pre-approval states may `CANCELLED`; input supersession changes `SUCCEEDED`/`APPROVED -> SUPERSEDED`. Only `APPROVED` feeds allocation.
 - `tour_attendance_snapshot`: source revision, centre/site scope, exclusive event-time cutoff and timezone/DST rules, ordered event IDs, included/excluded event counts, manifest hash, freeze epoch, capture time. Manifest covers event content hashes and input status so replay and concurrent-write tests prove exact attendance slice.
-- `tour_requirement`: seva/role requirement, headcount, skills, experience, qualifications, certificate rules, prior-seva rules, availability constraints.
+- `tour_requirement`: seva/role requirement, headcount, skills, experience, qualifications, certificate rules and prior-seva rules. Retired availability is not a Tour input.
 - `tour_allocation`: selected EOI/sevadar, assigned seva/role, requirement link, allocation state, override reason, actor, published version. Allocation-set states: `DRAFT -> STAGING -> READY -> PUBLISHED`; pre-publication may `CANCELLED`; replaced `PUBLISHED -> SUPERSEDED`. Row chunks never authoritative until set publish CAS.
 - `tour_prashad`: published tour version/allocation-set, selected sevadar, positive
   allocated quantity, approved unit code, distribution state/time/actor, bounded non-
@@ -160,7 +166,7 @@ Near-real-time capture improves visibility while form open but does not replace 
    drain corrections, CAS accepted revision and make independently verified
    attendance `FROZEN`/`FREEZE_FAILED` snapshot.
 8. Pin frozen EOI, attendance, subject-link, experience, skills, qualifications,
-   certificates, availability, prior-seva hashes, criteria/evaluator version and
+   certificates, prior-seva hashes, criteria/evaluator version and
    operator approval in one eligibility-run transaction.
 9. Run eligibility/capacity only from all-`FROZEN` pinned inputs.
 10. Late correction makes superseding snapshot/run and cannot silently alter
@@ -212,10 +218,10 @@ Each result explains included events, excluded events, missing evidence, thresho
 ## Capacity and Allocation
 
 - Define required headcount by seva area, role, shift or event period before final selection.
-- Match eligible candidates against skills, experience, professional qualifications, WWCC/other certificates, prior Master Tour seva, availability. Certificate and qualification validity evaluated as-of each assigned event/shift start and end; expiry before service makes candidate ineligible and is covered by boundary tests.
+- Match eligible candidates against skills, experience, professional qualifications, WWCC/other certificates and prior Master Tour seva. Certificate and qualification validity evaluated as-of each assigned event/shift start and end; expiry before service makes candidate ineligible and is covered by boundary tests. Retired availability is not evaluated.
 - Show unmet requirements, over-allocation, certificate expiry, conflicts before publication.
 - Allow constrained manual override only to explicit `allocation.override` permission, with bounded reason codes, affected requirement/candidate scope, independent approval, no self-approval. Record immutable before/after evidence; do not hide why apparently eligible person not selected. Overrides cannot bypass non-waivable centre scope, revoked/expired WWCC or certificate blocks, duplicate identity, overlapping shift or legal exclusion; failed eligibility runs and unresolved/excluded EOI rows are also hard blocks. Those need `eligibility.override` and new approved run first; denial cases tested.
-- Recheck requirement, candidate, certificate, availability, centre scope, snapshot versions atomically at publish. Stale manager view rejected and must refresh before allocation can publish.
+- Recheck requirement, candidate, certificate, centre scope and snapshot versions atomically at publish. Stale manager view rejected and must refresh before allocation can publish.
 - Publish stages chunks of max 500 rows/60 seconds under allocation-set ID/fence;
   staged rows stay non-authoritative. Each chunk validates payload hash, row
   revisions and uniqueness into `STAGING` atomically. Complete manifest moves set to
@@ -321,7 +327,7 @@ Default view shows what needs attention, not raw rows:
 - Retention tests prove legal-hold precedence, normal terminal +12-month purge,
   absolute first-collection +24-month erasure despite missing source receipt and
   redacted published history.
-- Skills, experience, qualifications, certificates, WWCC, prior seva, availability affect explainable allocation checks.
+- Skills, experience, qualifications, certificates, WWCC and prior seva affect explainable allocation checks. Retired availability does not.
 - Negative bundle tests reject unsigned, wrong-issuer, revoked-key, downgraded inputs. Replayed or sequence-gap-overflow bundles quarantined as non-processable with zero row effects; key rotation and explicit gap closure tested. Same-revision hash conflicts quarantine; monotonic revisions, normal gap buffering, gap fill, signed gap closure tested.
 - Final allocation versioned in SIMS; Excel never the only authoritative copy.
 - Prashad tests reject non-published/non-selected sevadars, non-positive quantities,
@@ -334,4 +340,4 @@ Default view shows what needs attention, not raw rows:
 - Build direct Google integration into every LAN instance: rejected as unnecessary connectivity/credential burden for local deployments.
 - Recommended signed nightly bundle with optional central relay: supports offline centres, controlled near-real-time visibility, one staging contract.
 
-Migration impact: existing Google responses, attendance merges, Excel lists need source manifests, response keys, snapshot hashes, allocation-version mapping. Open risks: delayed bundles, stale form corrections, identity ambiguity, capacity changes, certificate/availability changes; every risk makes visible state and needs explicit rerun or override.
+Migration impact: existing Google responses, attendance merges, Excel lists need source manifests, response keys, snapshot hashes, allocation-version mapping. Open risks: delayed bundles, stale form corrections, identity ambiguity, capacity changes and certificate changes; every risk makes visible state and needs explicit rerun or override.

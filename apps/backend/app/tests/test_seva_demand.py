@@ -1,4 +1,4 @@
-"""Plan 24 Package 1 — seva_demand CRUD (Decision 028)."""
+"""Plan 25 Package 1 — seva_demand CRUD (Decision 029)."""
 
 from __future__ import annotations
 

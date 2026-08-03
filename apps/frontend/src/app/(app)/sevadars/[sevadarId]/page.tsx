@@ -13,6 +13,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import {
   Avatar,
   Badge,
@@ -42,6 +43,12 @@ import {
   useCheckoutAttendance,
   useRecordAttendance,
 } from "@/lib/attendance-api";
+import {
+  formatDisplayDate,
+  formatDisplayDateLong,
+  formatDisplayTime,
+  getTodayIsoDate,
+} from "@/lib/utils";
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
 import { FinishSevaDialog } from "@/components/sevadars/finish-seva-dialog";
 import {
@@ -97,7 +104,7 @@ function statusBadge(s: string) {
 }
 
 /** Build + download a Sevadar Profile PDF (client-side), matching the SIMS sheet. */
-async function exportSevadarPdf(s: SevadarDetail) {
+async function exportSevadarPdf(s: SevadarDetail, timeZone?: string) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
@@ -112,14 +119,8 @@ async function exportSevadarPdf(s: SevadarDetail) {
       y = 54;
     }
   };
-  const fmt = (iso: string | null) =>
-    iso
-      ? new Date(iso).toLocaleDateString("en-AU", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        })
-      : "";
+  const fmt = (iso: string | null | undefined) =>
+    formatDisplayDateLong(iso, timeZone) ?? "";
   const ROLE_LABEL: Record<string, string> = {
     SEVADAR: "Sevadar",
     LEAD: "Head Sevadar",
@@ -128,7 +129,7 @@ async function exportSevadarPdf(s: SevadarDetail) {
   };
   const team = (h: SevaHistoryItem) =>
     [h.category, h.area].filter(Boolean).join(" - ") || "—";
-  const phone = (p: string | null) => {
+  const phone = (p: string | null | undefined) => {
     const d = (p ?? "").replace(/\D/g, "");
     return d.length === 10
       ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`
@@ -180,7 +181,9 @@ async function exportSevadarPdf(s: SevadarDetail) {
     y += 15 * lines.length + 3;
   };
 
-  const age = s.birth_year ? new Date().getFullYear() - s.birth_year : null;
+  const age = s.birth_year
+    ? Number(getTodayIsoDate(timeZone).slice(0, 4)) - s.birth_year
+    : null;
   const ec =
     (s.emergency_contacts ?? []).find((c) => c.is_primary) ??
     (s.emergency_contacts ?? [])[0];
@@ -274,16 +277,8 @@ async function exportSevadarPdf(s: SevadarDetail) {
   );
 
   const now = new Date();
-  const fdate = now.toLocaleDateString("en-AU", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  const ftime = now.toLocaleTimeString("en-AU", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+  const fdate = formatDisplayDateLong(now.toISOString(), timeZone) ?? "";
+  const ftime = formatDisplayTime(now.toISOString(), timeZone) ?? "";
   doc.setFont("helvetica", "italic");
   doc.setFontSize(8.5);
   doc.setTextColor(150, 150, 150);
@@ -350,6 +345,7 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
 
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>();
+  const { centre, centres } = useCentre();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
   const [tab, setTab] = React.useState<Tab>("Overview");
 
@@ -400,9 +396,12 @@ export default function SevadarProfilePage() {
   }
 
   const centreName = s.centre_name ?? "";
+  const displayTimeZone =
+    centres.find((item) => item.id === s.centre_id)?.timezone ??
+    centre?.timezone;
   const name = fullName(s.first_name, s.last_name);
   const since = s.seva_continuous_start_date
-    ? new Date(s.seva_continuous_start_date).getFullYear()
+    ? s.seva_continuous_start_date.slice(0, 4)
     : null;
 
   return (
@@ -519,7 +518,7 @@ export default function SevadarProfilePage() {
             <div className="row" style={{ gap: 8 }}>
               <button
                 className="btn btn-sm"
-                onClick={() => exportSevadarPdf(s)}
+                onClick={() => exportSevadarPdf(s, displayTimeZone)}
                 style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
               >
                 <Icon name="download" style={{ width: 15, height: 15 }} /> PDF
@@ -569,7 +568,9 @@ export default function SevadarProfilePage() {
 
       {/* body */}
       <div className="fade-in" key={tab}>
-        {tab === "Overview" && <Overview s={s} centreName={centreName} />}
+        {tab === "Overview" && (
+          <Overview s={s} centreName={centreName} timeZone={displayTimeZone} />
+        )}
         {tab === "Certs & Languages" && (
           <CertsLangs
             languages={s.languages ?? []}
@@ -579,8 +580,12 @@ export default function SevadarProfilePage() {
         {tab === "Availability" && (
           <Availability availability={s.availability} />
         )}
-        {tab === "Seva history" && <SevaHistory sevadarId={s.id} />}
-        {tab === "Attendance" && <Attendance sevadarId={s.id} />}
+        {tab === "Seva history" && (
+          <SevaHistory sevadarId={s.id} timeZone={displayTimeZone} />
+        )}
+        {tab === "Attendance" && (
+          <Attendance sevadarId={s.id} timeZone={displayTimeZone} />
+        )}
         {tab === "Documents" && (
           <Documents
             sevadarId={s.id}
@@ -657,8 +662,18 @@ function yesNo(v: boolean) {
   return <Badge kind={v ? "ok" : "gray"}>{v ? "Yes" : "No"}</Badge>;
 }
 
-function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
-  const age = s.birth_year ? new Date().getFullYear() - s.birth_year : null;
+function Overview({
+  s,
+  centreName,
+  timeZone,
+}: {
+  s: SevadarDetail;
+  centreName: string;
+  timeZone?: string;
+}) {
+  const age = s.birth_year
+    ? Number(getTodayIsoDate(timeZone).slice(0, 4)) - s.birth_year
+    : null;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
       <div>
@@ -716,7 +731,7 @@ function Overview({ s, centreName }: { s: SevadarDetail; centreName: string }) {
             value={
               s.induction_completed
                 ? s.induction_completed_at
-                  ? `Yes · ${s.induction_completed_at}`
+                  ? `Yes · ${formatDisplayDate(s.induction_completed_at, timeZone) ?? "—"}`
                   : "Yes"
                 : "No"
             }
@@ -922,16 +937,6 @@ const CERT_BADGE: Record<
   NONE: { kind: "gray", label: "No expiry" },
 };
 
-function fmtDate(iso: string | null) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return d.toLocaleDateString("en-AU", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 function CertsLangs({
   languages,
   certificates,
@@ -970,7 +975,7 @@ function CertsLangs({
           <div className="col" style={{ gap: 10 }}>
             {certificates.map((c, i) => {
               const badge = CERT_BADGE[c.status];
-              const expiry = fmtDate(c.expiry_date);
+              const expiry = formatDisplayDate(c.expiry_date);
               return (
                 <div
                   key={c.name + i}
@@ -1088,27 +1093,18 @@ function Availability({ availability }: { availability: string[] }) {
   );
 }
 
-function fmtFullDate(iso: string | null): string | null {
-  if (!iso) return null;
-  return new Date(iso).toLocaleDateString("en-AU", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 function dateRange(h: SevaRecord): string {
-  const start = fmtFullDate(h.start_date) ?? "—";
+  const start = formatDisplayDate(h.start_date) ?? "—";
   const end =
-    fmtFullDate(h.end_date) ?? (h.status === "ACTIVE" ? "present" : "—");
+    formatDisplayDate(h.end_date) ?? (h.status === "ACTIVE" ? "present" : "—");
   return `${start} – ${end}`;
 }
 
 function durationLabel(from: Date, to: Date): string {
   let months =
-    (to.getFullYear() - from.getFullYear()) * 12 +
-    (to.getMonth() - from.getMonth());
-  if (to.getDate() < from.getDate()) months -= 1;
+    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 +
+    (to.getUTCMonth() - from.getUTCMonth());
+  if (to.getUTCDate() < from.getUTCDate()) months -= 1;
   months = Math.max(0, months);
   const y = Math.floor(months / 12);
   const m = months % 12;
@@ -1126,18 +1122,20 @@ const GAP_TOLERANCE_MS = 60 * 24 * 3600 * 1000; // ignore gaps under ~2 months (
  */
 function computeGaps(
   history: SevaRecord[],
+  timeZone?: string,
 ): Map<SevaRecord, { from: Date; to: Date }> {
   const dated = history.filter((h) => h.start_date);
   const asc = [...dated].sort(
     (a, b) =>
-      new Date(a.start_date!).getTime() - new Date(b.start_date!).getTime(),
+      new Date(`${a.start_date}T00:00:00Z`).getTime() -
+      new Date(`${b.start_date}T00:00:00Z`).getTime(),
   );
-  const now = new Date();
+  const now = new Date(`${getTodayIsoDate(timeZone)}T00:00:00Z`);
   const gaps = new Map<SevaRecord, { from: Date; to: Date }>();
   let coverageEnd: Date | null = null;
   for (const e of asc) {
-    const start = new Date(e.start_date!);
-    const end = e.end_date ? new Date(e.end_date) : now;
+    const start = new Date(`${e.start_date}T00:00:00Z`);
+    const end = e.end_date ? new Date(`${e.end_date}T00:00:00Z`) : now;
     if (
       coverageEnd &&
       start.getTime() - coverageEnd.getTime() > GAP_TOLERANCE_MS
@@ -1155,14 +1153,20 @@ function computeGaps(
  * Finish + Edit; closed/past entries get Edit. Add/Edit/Finish open dialogs
  * that mutate and invalidate, refreshing both this list and the profile.
  */
-function SevaHistory({ sevadarId }: { sevadarId: string }) {
+function SevaHistory({
+  sevadarId,
+  timeZone,
+}: {
+  sevadarId: string;
+  timeZone?: string;
+}) {
   const { data: list, isLoading } = useSevaList(sevadarId);
   const [addOpen, setAddOpen] = React.useState(false);
   const [editSeva, setEditSeva] = React.useState<SevaRecord | null>(null);
   const [finishSeva, setFinishSeva] = React.useState<SevaRecord | null>(null);
 
   const history = list ?? [];
-  const gaps = computeGaps(history);
+  const gaps = computeGaps(history, timeZone);
 
   const addButton = (
     <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
@@ -1313,32 +1317,27 @@ function SevaHistory({ sevadarId }: { sevadarId: string }) {
         open={addOpen}
         onOpenChange={setAddOpen}
         sevadarId={sevadarId}
+        timeZone={timeZone}
       />
       <SevaDialog
         open={!!editSeva}
         onOpenChange={(v) => !v && setEditSeva(null)}
         sevadarId={sevadarId}
         seva={editSeva}
+        timeZone={timeZone}
       />
       <FinishSevaDialog
         open={!!finishSeva}
         onOpenChange={(v) => !v && setFinishSeva(null)}
         sevadarId={sevadarId}
         seva={finishSeva}
+        timeZone={timeZone}
       />
     </Section>
   );
 }
 
-function fmtTimeOnly(iso: string | null): string {
-  if (!iso) return "";
-  return new Date(iso).toLocaleTimeString("en-AU", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function fmtDuration(min: number | null): string | null {
+function fmtDuration(min: number | null | undefined): string | null {
   if (min == null) return null;
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
@@ -1387,12 +1386,22 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /** Record attendance for a chosen past date (date picker + Add). */
-function AddByDate({ sevadarId }: { sevadarId: string }) {
+function AddByDate({
+  sevadarId,
+  timeZone,
+}: {
+  sevadarId: string;
+  timeZone?: string;
+}) {
   const record = useRecordAttendance(sevadarId);
   const [d, setD] = React.useState("");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayIsoDate(timeZone);
   const add = () => {
     if (!d) return;
+    if (d > today) {
+      toast.error("Attendance date cannot be in the future");
+      return;
+    }
     record.mutate(
       { source: "MANUAL", start_time: `${d}T12:00:00` },
       {
@@ -1442,7 +1451,13 @@ function AddByDate({ sevadarId }: { sevadarId: string }) {
  * now". The sevadar QR (ID & QR tab) deep-links here, so scanning lands on the
  * profile where this button records a session.
  */
-function Attendance({ sevadarId }: { sevadarId: string }) {
+function Attendance({
+  sevadarId,
+  timeZone,
+}: {
+  sevadarId: string;
+  timeZone?: string;
+}) {
   const { data, isLoading } = useAttendance(sevadarId, { limit: 100 });
   const summary = data?.summary;
   const items = data?.items ?? [];
@@ -1452,7 +1467,7 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
       title="Attendance"
       action={
         <div className="row" style={{ gap: 8 }}>
-          <AddByDate sevadarId={sevadarId} />
+          <AddByDate sevadarId={sevadarId} timeZone={timeZone} />
           <CheckInButton sevadarId={sevadarId} />
         </div>
       }
@@ -1469,7 +1484,9 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
         <AttStat
           label="Last attended"
           value={
-            summary?.last_attended ? fmtFullDate(summary.last_attended) : "—"
+            summary?.last_attended
+              ? (formatDisplayDate(summary.last_attended, timeZone) ?? "—")
+              : "—"
           }
         />
       </div>
@@ -1510,14 +1527,16 @@ function Attendance({ sevadarId }: { sevadarId: string }) {
                         color: "var(--ink)",
                       }}
                     >
-                      {fmtFullDate(a.start_time) ?? "—"}
+                      {formatDisplayDate(a.start_time, timeZone) ?? "—"}
                     </div>
                     <div
                       className="faint"
                       style={{ fontSize: 12, marginTop: 2 }}
                     >
-                      {fmtTimeOnly(a.start_time)}
-                      {a.end_time ? ` – ${fmtTimeOnly(a.end_time)}` : ""}
+                      {formatDisplayTime(a.start_time, timeZone) ?? ""}
+                      {a.end_time
+                        ? ` – ${formatDisplayTime(a.end_time, timeZone) ?? ""}`
+                        : ""}
                       {dur ? ` · ${dur}` : ""}
                       {a.seva_area ? ` · ${a.seva_area}` : ""}
                     </div>
@@ -1545,7 +1564,7 @@ function Documents({
   missingRequired,
 }: {
   sevadarId: string;
-  centreId: string;
+  centreId: string | null | undefined;
   missingRequired: string[];
 }) {
   const { data: types = [] } = useDocumentTypes(centreId);
@@ -1701,7 +1720,9 @@ function Documents({
             </div>
             <div className="faint" style={{ fontSize: 12 }}>
               {d.original_filename}
-              {d.document_date ? ` · ${d.document_date}` : ""}
+              {d.document_date
+                ? ` · ${formatDisplayDate(d.document_date) ?? "—"}`
+                : ""}
             </div>
           </div>
           <div className="row" style={{ gap: 8 }}>

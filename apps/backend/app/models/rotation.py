@@ -143,6 +143,56 @@ class RotationLeadFeedback(AuditBase, table=True):
 # ---------------------------------------------------------------------------
 
 
+class RotationAreaRef(SQLModel):
+    category: Optional[str] = None
+    area: Optional[str] = None
+    sub_area: Optional[str] = None
+    seva_area_id: Optional[str] = None
+
+
+class ProposalFeedbackRead(SQLModel):
+    count: int
+    avg_rating: Optional[float] = None
+    wants_to_continue: Optional[bool] = None
+    can_attend_wednesday: Optional[bool] = None
+    recommends_actions: list[RecommendedAction]
+    comments: list[str]
+
+
+class RotationProposalBoardRead(SQLModel):
+    id: str
+    rotation_cycle_id: str
+    member_id: str
+    first_name: Optional[str]
+    last_name: Optional[str]
+    gender: Optional[str]
+    photo_url: Optional[str]
+    since_year: Optional[int]
+    current_area: Optional[RotationAreaRef]
+    proposed_area: Optional[RotationAreaRef]
+    current_seva_area_id: Optional[str]
+    proposed_seva_area_id: Optional[str]
+    role: Optional[str]
+    proposed_role: Optional[SevaRole]
+    sevadar_id: Optional[str]
+    attendance_12m: int
+    seva_since: Optional[str]
+    seva_continuous_months: Optional[int]
+    seva_on_break: bool
+    age: Optional[int]
+    suburb: Optional[str]
+    caller_comments: list[str]
+    current_seva_start_date: Optional[str]
+    action: ProposalAction
+    from_waitlist: bool
+    waitlist_entry_id: Optional[str]
+    discontinuation_reason: Optional[str]
+    status: ProposalStatus
+    confirmed_at: Optional[str]
+    comments: Optional[str]
+    feedback: Optional[ProposalFeedbackRead]
+
+
 class RotationCycleCreate(SQLModel):
     centre_id: str
     category_area_id: str

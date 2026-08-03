@@ -12,6 +12,7 @@ import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import { useCreateMember, type MemberCreate } from "@/lib/sangat-api";
+import type { ContactPreference, Gender, Title } from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -113,7 +114,9 @@ export default function AddMemberPage() {
             <select
               style={inputStyle}
               value={form.title ?? ""}
-              onChange={(e) => set("title", e.target.value || null)}
+              onChange={(e) =>
+                set("title", e.target.value ? (e.target.value as Title) : null)
+              }
             >
               <option value="">—</option>
               <option value="Mr">Mr</option>
@@ -148,7 +151,7 @@ export default function AddMemberPage() {
             <select
               style={inputStyle}
               value={form.gender ?? "U"}
-              onChange={(e) => set("gender", e.target.value)}
+              onChange={(e) => set("gender", e.target.value as Gender)}
             >
               <option value="M">Male</option>
               <option value="F">Female</option>
@@ -189,7 +192,9 @@ export default function AddMemberPage() {
             <select
               style={inputStyle}
               value={form.contact_preference ?? "UNSPECIFIED"}
-              onChange={(e) => set("contact_preference", e.target.value)}
+              onChange={(e) =>
+                set("contact_preference", e.target.value as ContactPreference)
+              }
             >
               <option value="UNSPECIFIED">Not specified</option>
               <option value="YES">Yes</option>

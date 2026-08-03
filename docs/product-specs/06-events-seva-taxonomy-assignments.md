@@ -5,9 +5,9 @@ Owner: Lead developer
 Approvers: Seva Management, Centre Operations, Product, Architecture, QA
 Last reviewed: 2026-08-03
 Approval evidence: User approved Spec 06 on 2026-08-01 under Decision 019; current
-defaults remain in force pending implementation evidence. User approved Decision 028
+defaults remain in force pending implementation evidence. User approved Decision 029
 demand slice (Authority split, Terms, Contracts, demand UX) on 2026-08-03 for v1
-parity / Plan 24; user approved `/allocation` demand surface (create/edit/soft-delete,
+parity / Plan 25; user approved `/allocation` demand surface (create/edit/soft-delete,
 Category/Area/Sub-area columns, separate from report) on 2026-08-03. Decision 025
 team-wise content remains Review and out of this approval. Acceptance checkboxes
 stay unchecked until implementation evidence.
@@ -20,37 +20,41 @@ Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
 `decisions/019-schema-foundation-before-production.md`,
 `decisions/025-team-wise-seva-allocation.md`,
-`decisions/028-seva-demand-and-allocation-report.md`
+`decisions/028-retire-availability.md`,
+`decisions/029-seva-demand-and-allocation-report.md`,
+`decisions/030-default-assignable-seva-area-leaf.md`
+
+Retirement amendment: Decision 028 is `Accepted`; current approved assignment
+contract stays in force until AV-02-02 `RETIREMENT_ACTIVE`. After that handoff,
+availability is not an assignment filter.
 
 ## Outcome
 
 Operators maintain each team's expected posts and move, replace, start or end seva
 without leaving stale current records, hiding vacancies or creating inconsistent
 centre/event/team relationships. Separately, planners persist planned seva headcount
-(`seva_demand`) per event and leaf area under Decision 028; Spec 10 consumes that
+(`seva_demand`) per event and leaf area under Decision 029; Spec 10 consumes that
 source for the allocation-gap report.
 
 ## Authority
 
 - v1 parity keeps events, seva taxonomy, assignments and allocation/demand planning.
 - Current v2 has person-first assignment create/edit/finish and hierarchical seva
-areas, but no staffing requirement, vacancy or atomic move/replace workflow, and no
-`seva_demand` table or demand CRUD.
+areas, but no staffing requirement, vacancy or atomic move/replace workflow.
 - Two governing models coexist and must not be conflated:
   - **Decision 025 (Review):** team-wise staffing requirements by role, vacancies,
   allocation board and atomic transitions. Blocks Plan 02 team-wise packages until
   Accepted.
-  - **Decision 028 (Accepted):** `seva_demand` headcount per event + leaf area and
-  live ACTIVE assignment count. Authorises Plan 24 demand writes in this spec and
-  Spec 10 report/export consume.
+  - **Decision 029 (Accepted):** `seva_demand` headcount per event + leaf area and
+  live ACTIVE assignment count (v1 parity). Authorises Plan 25 demand writes in this
+  spec and Spec 10 report/export consume. Decision 030 governs default assignable
+  leaves under areas.
 - Owning plans: Plan 02 for team-wise workflow/domain migration and Plan 12 for
-owner-approved final integrity constraints; Plan 24 for `seva_demand` CRUD.
-Spec 10 / Plans 04/08/24 consume the Decision 028 allocation-gap read model
+owner-approved final integrity constraints; Plan 25 for `seva_demand` CRUD.
+Spec 10 / Plans 04/08/25 consume the Decision 029 allocation-gap read model
 without owning demand writes. Tour capacity stays Spec 21 / Plan 13.
-- Open approval questions remain in Decision 025 only. Decision 028 has no open
+- Open approval questions remain in Decision 025 only. Decision 029 has no open
 product questions for the demand slice below.
-
-
 
 ## Implementation Status
 
@@ -60,14 +64,14 @@ finish actions.
 - Specified but not implemented (Decision 025 / blocked on Accept): team staffing
 requirements, derived vacancies, allocation issues, team board, atomic transitions
 and correction revisions.
-- Specified but not implemented (Decision 028 / Plan 24): `seva_demand` schema and
-centre-scoped demand CRUD; Spec 10 allocation-gap report and CSV consume this
-source.
-- Known gaps: create always sets `ACTIVE`; update mutates area, role, dates and status
-independently; no overlap, leaf, date/status, requirement or vacancy enforcement;
-multiple active assignments can be hidden behind one "current seva" display;
-runtime routes use `sevadar.read/write` while target access contract uses
-`seva.read/write`; no `seva_demand` routes or permissions.
+- Implemented on Plan 25 branch (Decision 029 / 030): `seva_demand` schema and
+centre-scoped demand CRUD; Spec 10 allocation-gap report and CSV; default
+assignable leaves under areas. Acceptance checkboxes stay open until evidence pack.
+- Known gaps (Decision 025 team-wise still blocked): create always sets `ACTIVE`;
+update mutates area, role, dates and status independently; no overlap,
+requirement or vacancy enforcement; multiple active assignments can be hidden
+behind one "current seva" display; runtime routes use `sevadar.read/write` while
+target access contract uses `seva.read/write`.
 
 
 
@@ -88,10 +92,11 @@ and mandatory explicit Event context.
 - Member/sevadar eligibility, certificate requirements and assignment conflicts.
 - Assignment history, correction/reversal and bulk transition preview.
 - Planned seva headcount (`seva_demand`) per event and leaf seva area
-(Decision 028); write/source ownership in this spec; report/export in Spec 10.
+(Decision 029); write/source ownership in this spec; report/export in Spec 10 /
+Plan 25. Decision 025 staffing requirements remain a separate Review-gated model.
 - Tour selection/capacity remains Spec 21. Published Tour and rotation handoffs use
 this spec's ordinary-assignment transition boundary.
-- Out of Decision 028 slice: Supply entity, inventory, Tour EOI publish, rotation
+- Out of Decision 029 slice: Supply entity, inventory, Tour EOI publish, rotation
 final sheets, XLSX beyond Spec 10 CSV, and any demand path that creates or rewrites
 `seva` assignments.
 
@@ -117,9 +122,9 @@ for team/role (Decision 025). Not the same entity as `seva_demand`.
 - **Allocation issue:** owned follow-up for an explicitly unresolved vacancy; never
 replacement for requirement or vacancy (Decision 025).
 - **Seva demand (**`seva_demand`**):** planned headcount for one event and one assignable
-leaf `seva_area_id` (Decision 028 / 029). `required_count` ≥ 0 (zero allowed); optional
+leaf `seva_area_id` (Decision 029 / 030). `required_count` ≥ 0 (zero allowed); optional
 notes ≤ 255; soft-deleted via `deleted_at`. Role is not a demand dimension.
-- **Allocated (Decision 028):** count of distinct `sevadar_id` on non-deleted `seva`
+- **Allocated (Decision 029):** count of distinct `sevadar_id` on non-deleted `seva`
 for the same event and leaf area with `status=ACTIVE`. `INACTIVE`/`CLOSED` never
 count. Never stored on `seva_demand`.
 
@@ -255,7 +260,7 @@ reason where required, operation key and before/after revisions.
 
 
 
-### Seva demand (Decision 028)
+### Seva demand (Decision 029)
 
 - `seva_demand` is the write/source model for planned headcount. Spec 10 owns the
 read-only Met/Over/Short report and CSV; this section does not redefine export
@@ -306,7 +311,7 @@ Forms preserve entered values after validation errors. Errors use plain labels a
 state corrective action. Team board and preview are keyboard-complete, responsive
 and do not encode vacancy/status by colour alone.
 
-Demand entry (Decision 028) lives at `/allocation` (sidebar **Allocation**,
+Demand entry (Decision 029) lives at `/allocation` (sidebar **Allocation**,
 `seva_demand.read`/`write`): select Event and Sub-area (assignable leaf), create or
 edit `required_count`/notes, soft-delete when retiring a demand row. The demand
 list shows Category, Area and Sub-area as separate columns (v1 Seva Demand
@@ -353,16 +358,20 @@ UX lives in Spec 10 at `/reports/allocation`.
   sevadar or assignment status changes.
 - [ ] Permission migration preserves intended assignment operators and proves
   `seva.read/write` allow/deny behaviour without widening centre scope.
-- [ ] Search supports team, event, role, availability and certificate criteria.
+- [ ] Before AV-02-02 `RETIREMENT_ACTIVE`, current approved search and any existing
+  availability filter remain available only as a read-only migration-safety view; it
+  cannot affect assignment or eligibility, and no new availability scope may be added.
+- [ ] After AV-02-02 `RETIREMENT_ACTIVE`, availability is retired and cannot become an
+  assignment filter.
 - [ ] Bulk actions are bounded, idempotent and report partial failures by row/chunk.
 - [ ] Team board and transition journey pass keyboard, screen-reader, mobile and
   status-not-colour-only checks.
-- [ ] Decision 028: duplicate active `(event_id, seva_area_id)` rejected; zero
+- [ ] Decision 029: duplicate active `(event_id, seva_area_id)` rejected; zero
   `required_count` accepted; negative rejected; soft-delete excludes row and allows
   replacement unique key.
-- [ ] Decision 028: Attendance Register / event-type mismatches rejected on demand
+- [ ] Decision 029: Attendance Register / event-type mismatches rejected on demand
   write; two-centre isolation and parent/satellite scope hold.
-- [ ] Decision 028: demand mutate cannot create or rewrite `seva`; omitted-writer /
+- [ ] Decision 029: demand mutate cannot create or rewrite `seva`; omitted-writer /
   rollback rolls back the demand audit event; `seva_demand.read/write` allow/deny
   without widening centre scope.
 
@@ -373,7 +382,7 @@ UX lives in Spec 10 at `/reports/allocation`.
 - Capture current failures: new assignment can coexist with unclosed current row;
 profile-only update can vacate source post invisibly; invalid status/date pairs
 save; two writers can fill one singular post.
-- Decision 028 first reds live under Plan 24 Package 1
+- Decision 029 first reds live under Plan 25 Package 1
 (`app/tests/test_seva_demand.py`): unique key, zero vs negative count, Attendance
 Register reject, event-type mismatch, centre isolation, soft-delete replacement.
 - Add service/API table tests for requirement periods, vacancy calculation,
@@ -391,9 +400,9 @@ read-only role and profile-to-team handoff.
 
 ## Implementation Plan
 
-1. Decision 028 slice: Plan 24 Package 1 delivers `seva_demand` schema, permissions
-  and centre-scoped CRUD; Spec 10 / Plan 24 Packages 2-3 consume the allocation-gap
-   read model and CSV. Do not block Plan 24 on Decision 025 acceptance.
+1. Decision 029 slice: Plan 25 Package 1 delivers `seva_demand` schema, permissions
+  and centre-scoped CRUD; Spec 10 / Plan 25 Packages 2-3 consume the allocation-gap
+   read model and CSV. Do not block Plan 25 on Decision 025 acceptance.
 2. Approve Decision 025 for the team-wise slice; inventory team mappings, role labels,
   assignment conflicts and staffing requirement sources.
 3. Add owner-plan forward schema for effective-dated staffing requirements,
@@ -404,7 +413,7 @@ read-only role and profile-to-team handoff.
   service and Pydantic API commands; keep explicit correction boundary.
 6. Add team allocation board and redirect profile routine actions into it.
 7. Hand owner-approved team-wise constraints to Plan 12. Spec 10 continues to own
-  Decision 028 report/export separately from any future Decision 025 vacancy report.
+  Decision 029 report/export separately from any future Decision 025 vacancy report.
 8. Run migration, state, concurrency, permission, accessibility, browser and
   independent QA gates before enabling team-wise writes.
 

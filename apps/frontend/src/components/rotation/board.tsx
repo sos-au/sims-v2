@@ -25,7 +25,11 @@ import {
   useUpdateProposal,
 } from "@/lib/rotation-api";
 import { useSevaAreaOptions } from "@/lib/areas-api";
-import type { RotationAction, RotationProposal } from "@/lib/api-types";
+import type {
+  RotationAction,
+  RotationProposal,
+  SevaRole,
+} from "@/lib/api-types";
 
 const M = ACTION_META;
 
@@ -51,7 +55,7 @@ function sevaParts(p: RotationProposal): { dur: string; since: string } | null {
   if (p.seva_continuous_months == null || !p.seva_since) return null;
   const y = Math.floor(p.seva_continuous_months / 12);
   const dur = y >= 1 ? `${y}y` : "<1y";
-  const since = String(new Date(p.seva_since + "T00:00:00").getFullYear());
+  const since = p.seva_since.slice(0, 4);
   return { dur, since };
 }
 
@@ -200,7 +204,9 @@ export function RoleSelect({
         e.stopPropagation();
         update.mutate({
           id: p.id,
-          body: { proposed_role: e.target.value || null },
+          body: {
+            proposed_role: e.target.value ? (e.target.value as SevaRole) : null,
+          },
         });
       }}
       style={{

@@ -13,20 +13,11 @@ import type {
   Caller,
   ContactAttempt,
   ContactAttemptCreate,
+  WaitlistPatch,
   WaitlistDetail,
 } from "@/lib/api-types";
 
-/** Editable waitlist fields (kept local; superset of api-types' WaitlistEntryUpdate). */
-export interface WaitlistPatch {
-  assigned_caller_id?: string | null;
-  status?: string;
-  wednesday_available?: boolean | null;
-  is_available?: boolean | null;
-  transport_mode?: string | null;
-  has_family_dependent?: boolean | null;
-  family_arrangement?: string | null;
-  planned_leave_6m?: boolean | null;
-}
+export type { WaitlistPatch } from "@/lib/api-types";
 
 /** Fetch one waitlist entry by ID — enriched detail (member + caller + contact log). */
 export function useWaitlistEntry(entryId: string | undefined) {

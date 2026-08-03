@@ -180,6 +180,15 @@
         "title": "AreaCount",
         "type": "object"
       },
+      "AttendanceCaptureMethod": {
+        "enum": [
+          "CARD_SCAN",
+          "MANUAL_ENTRY",
+          "IMPORT"
+        ],
+        "title": "AttendanceCaptureMethod",
+        "type": "string"
+      },
       "AttendanceCreate": {
         "description": "Record attendance for a sevadar (manual or QR check-in).",
         "properties": {
@@ -194,6 +203,18 @@
               }
             ],
             "title": "End Time"
+          },
+          "manual_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Reason"
           },
           "scheduled_time": {
             "anyOf": [
@@ -335,9 +356,44 @@
         "title": "AttendanceListResponse",
         "type": "object"
       },
+      "AttendanceProvenanceConfidence": {
+        "enum": [
+          "CONFIRMED",
+          "LIKELY",
+          "UNKNOWN"
+        ],
+        "title": "AttendanceProvenanceConfidence",
+        "type": "string"
+      },
       "AttendanceRecord": {
         "description": "One attendance row (read shape).",
         "properties": {
+          "business_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Day"
+          },
+          "capture_method": {
+            "$ref": "#/components/schemas/AttendanceCaptureMethod"
+          },
+          "card_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Reference"
+          },
           "duration_minutes": {
             "anyOf": [
               {
@@ -361,8 +417,62 @@
             ],
             "title": "End Time"
           },
+          "event_end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event End Time"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "import_batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Batch Id"
+          },
+          "manual_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Reason"
+          },
+          "provenance_confidence": {
+            "$ref": "#/components/schemas/AttendanceProvenanceConfidence"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
             "type": "string"
           },
           "scheduled_time": {
@@ -411,7 +521,10 @@
         "required": [
           "id",
           "sevadar_id",
-          "source"
+          "source",
+          "capture_method",
+          "provenance_confidence",
+          "recorded_at"
         ],
         "title": "AttendanceRecord",
         "type": "object"
@@ -800,6 +913,24 @@
           "name"
         ],
         "title": "CallerRef",
+        "type": "object"
+      },
+      "CatalogItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CatalogItem",
         "type": "object"
       },
       "CategoryOption": {
@@ -1733,6 +1864,29 @@
         "title": "EventRead",
         "type": "object"
       },
+      "EventTypeOption": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "EventTypeOption",
+        "type": "object"
+      },
       "FamilyAssign": {
         "description": "Assign a member to a family. ``family_id`` omitted/null mints a new\n(UUID) family scoped to the member's centre and adds them to it.",
         "properties": {
@@ -2090,6 +2244,19 @@
         "title": "IdentifierAliasRead",
         "type": "object"
       },
+      "IdentifierErrorResponse": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "IdentifierErrorResponse",
+        "type": "object"
+      },
       "IdentifierResolveRequest": {
         "properties": {
           "centre_id": {
@@ -2139,6 +2306,169 @@
           "centre_id"
         ],
         "title": "IdentifierResolveRequest",
+        "type": "object"
+      },
+      "IdentifierSearchRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "member",
+                  "family",
+                  "sevadar"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Type"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "term": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "centre_id"
+        ],
+        "title": "IdentifierSearchRequest",
+        "type": "object"
+      },
+      "IdentifierSearchResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IdentifierSearchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "IdentifierSearchResponse",
+        "type": "object"
+      },
+      "IdentifierSearchResult": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "collision": {
+            "default": false,
+            "title": "Collision",
+            "type": "boolean"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Uuid"
+          },
+          "identifier_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentifierType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_kind": {
+            "title": "Match Kind",
+            "type": "string"
+          },
+          "matched_identifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Identifier"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "source_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source System"
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_uuid",
+          "centre_id",
+          "display_name",
+          "matched_identifier",
+          "identifier_type",
+          "match_kind"
+        ],
+        "title": "IdentifierSearchResult",
         "type": "object"
       },
       "IdentifierType": {
@@ -3262,6 +3592,68 @@
         "title": "ProposalAction",
         "type": "string"
       },
+      "ProposalFeedbackRead": {
+        "properties": {
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating"
+          },
+          "can_attend_wednesday": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Attend Wednesday"
+          },
+          "comments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "recommends_actions": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendedAction"
+            },
+            "title": "Recommends Actions",
+            "type": "array"
+          },
+          "wants_to_continue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wants To Continue"
+          }
+        },
+        "required": [
+          "count",
+          "recommends_actions",
+          "comments"
+        ],
+        "title": "ProposalFeedbackRead",
+        "type": "object"
+      },
       "ProposalStatus": {
         "enum": [
           "DRAFT",
@@ -3376,6 +3768,370 @@
           }
         },
         "title": "RoleAssignmentCreate",
+        "type": "object"
+      },
+      "RotationAreaRef": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area Id"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          }
+        },
+        "title": "RotationAreaRef",
+        "type": "object"
+      },
+      "RotationProposalBoardRead": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ProposalAction"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "attendance_12m": {
+            "title": "Attendance 12M",
+            "type": "integer"
+          },
+          "caller_comments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Caller Comments",
+            "type": "array"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "current_area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RotationAreaRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Seva Area Id"
+          },
+          "current_seva_start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Seva Start Date"
+          },
+          "discontinuation_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discontinuation Reason"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalFeedbackRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "from_waitlist": {
+            "title": "From Waitlist",
+            "type": "boolean"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "proposed_area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RotationAreaRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposed_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SevaRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposed_seva_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Seva Area Id"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "rotation_cycle_id": {
+            "title": "Rotation Cycle Id",
+            "type": "string"
+          },
+          "seva_continuous_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Continuous Months"
+          },
+          "seva_on_break": {
+            "title": "Seva On Break",
+            "type": "boolean"
+          },
+          "seva_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Since"
+          },
+          "sevadar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
+          },
+          "since_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since Year"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "waitlist_entry_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waitlist Entry Id"
+          }
+        },
+        "required": [
+          "id",
+          "rotation_cycle_id",
+          "member_id",
+          "first_name",
+          "last_name",
+          "gender",
+          "photo_url",
+          "since_year",
+          "current_area",
+          "proposed_area",
+          "current_seva_area_id",
+          "proposed_seva_area_id",
+          "role",
+          "proposed_role",
+          "sevadar_id",
+          "attendance_12m",
+          "seva_since",
+          "seva_continuous_months",
+          "seva_on_break",
+          "age",
+          "suburb",
+          "caller_comments",
+          "current_seva_start_date",
+          "action",
+          "from_waitlist",
+          "waitlist_entry_id",
+          "discontinuation_reason",
+          "status",
+          "confirmed_at",
+          "comments",
+          "feedback"
+        ],
+        "title": "RotationProposalBoardRead",
         "type": "object"
       },
       "RotationProposalCreate": {
@@ -3675,11 +4431,13 @@
         "properties": {
           "adults_family_area": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Adults Family Area",
             "type": "integer"
           },
           "adults_main_hall": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Adults Main Hall",
             "type": "integer"
           },
@@ -3690,21 +4448,25 @@
           },
           "cars": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Cars",
             "type": "integer"
           },
           "children_family_area": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Family Area",
             "type": "integer"
           },
           "children_life_talk": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Life Talk",
             "type": "integer"
           },
           "children_story_time": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Children Story Time",
             "type": "integer"
           },
@@ -3725,6 +4487,7 @@
           },
           "sangat_in_buses": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Sangat In Buses",
             "type": "integer"
           }
@@ -3760,10 +4523,12 @@
       "SangatAttendanceRecord": {
         "properties": {
           "adults_family_area": {
+            "minimum": 0.0,
             "title": "Adults Family Area",
             "type": "integer"
           },
           "adults_main_hall": {
+            "minimum": 0.0,
             "title": "Adults Main Hall",
             "type": "integer"
           },
@@ -3773,6 +4538,7 @@
             "type": "string"
           },
           "cars": {
+            "minimum": 0.0,
             "title": "Cars",
             "type": "integer"
           },
@@ -3781,14 +4547,17 @@
             "type": "string"
           },
           "children_family_area": {
+            "minimum": 0.0,
             "title": "Children Family Area",
             "type": "integer"
           },
           "children_life_talk": {
+            "minimum": 0.0,
             "title": "Children Life Talk",
             "type": "integer"
           },
           "children_story_time": {
+            "minimum": 0.0,
             "title": "Children Story Time",
             "type": "integer"
           },
@@ -3816,14 +4585,17 @@
             "type": "string"
           },
           "sangat_in_buses": {
+            "minimum": 0.0,
             "title": "Sangat In Buses",
             "type": "integer"
           },
           "total_adults": {
+            "minimum": 0.0,
             "title": "Total Adults",
             "type": "integer"
           },
           "total_children": {
+            "minimum": 0.0,
             "title": "Total Children",
             "type": "integer"
           }
@@ -3850,26 +4622,14 @@
       "SangatAttendanceUpdate": {
         "properties": {
           "adults_family_area": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adults Family Area"
+            "minimum": 0.0,
+            "title": "Adults Family Area",
+            "type": "integer"
           },
           "adults_main_hall": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adults Main Hall"
+            "minimum": 0.0,
+            "title": "Adults Main Hall",
+            "type": "integer"
           },
           "attendance_date": {
             "anyOf": [
@@ -3884,48 +4644,24 @@
             "title": "Attendance Date"
           },
           "cars": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cars"
+            "minimum": 0.0,
+            "title": "Cars",
+            "type": "integer"
           },
           "children_family_area": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Family Area"
+            "minimum": 0.0,
+            "title": "Children Family Area",
+            "type": "integer"
           },
           "children_life_talk": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Life Talk"
+            "minimum": 0.0,
+            "title": "Children Life Talk",
+            "type": "integer"
           },
           "children_story_time": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Children Story Time"
+            "minimum": 0.0,
+            "title": "Children Story Time",
+            "type": "integer"
           },
           "comments": {
             "anyOf": [
@@ -3939,15 +4675,9 @@
             "title": "Comments"
           },
           "sangat_in_buses": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sangat In Buses"
+            "minimum": 0.0,
+            "title": "Sangat In Buses",
+            "type": "integer"
           }
         },
         "title": "SangatAttendanceUpdate",
@@ -6120,6 +6850,35 @@
         "title": "SevdarStatus",
         "type": "string"
       },
+      "SuburbOption": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "SuburbOption",
+        "type": "object"
+      },
       "TitleEnum": {
         "enum": [
           "Mr",
@@ -6129,6 +6888,571 @@
           "Other"
         ],
         "title": "TitleEnum",
+        "type": "string"
+      },
+      "TourCanonicalisationVersion": {
+        "enum": [
+          "RFC8785-1"
+        ],
+        "title": "TourCanonicalisationVersion",
+        "type": "string"
+      },
+      "TourCycleAction": {
+        "enum": [
+          "OPEN"
+        ],
+        "title": "TourCycleAction",
+        "type": "string"
+      },
+      "TourCycleCreate": {
+        "properties": {
+          "attendance_cutoff_at": {
+            "format": "date-time",
+            "title": "Attendance Cutoff At",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "cycle_year": {
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Cycle Year",
+            "type": "integer"
+          },
+          "eoi_close_at": {
+            "format": "date-time",
+            "title": "Eoi Close At",
+            "type": "string"
+          },
+          "eoi_open_at": {
+            "format": "date-time",
+            "title": "Eoi Open At",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "required": [
+          "centre_id",
+          "name",
+          "cycle_year",
+          "eoi_open_at",
+          "eoi_close_at",
+          "attendance_cutoff_at"
+        ],
+        "title": "TourCycleCreate",
+        "type": "object"
+      },
+      "TourCycleRead": {
+        "properties": {
+          "attendance_cutoff_at": {
+            "format": "date-time",
+            "title": "Attendance Cutoff At",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "cycle_year": {
+            "title": "Cycle Year",
+            "type": "integer"
+          },
+          "eoi_close_at": {
+            "format": "date-time",
+            "title": "Eoi Close At",
+            "type": "string"
+          },
+          "eoi_open_at": {
+            "format": "date-time",
+            "title": "Eoi Open At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourCycleStatus"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "name",
+          "cycle_year",
+          "eoi_open_at",
+          "eoi_close_at",
+          "attendance_cutoff_at",
+          "status"
+        ],
+        "title": "TourCycleRead",
+        "type": "object"
+      },
+      "TourCycleStatus": {
+        "enum": [
+          "DRAFT",
+          "OPEN",
+          "FREEZE_REQUESTED",
+          "FROZEN",
+          "PUBLISHED",
+          "CANCELLED",
+          "ABANDONED"
+        ],
+        "title": "TourCycleStatus",
+        "type": "string"
+      },
+      "TourCycleTransitionRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/TourCycleAction"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "TourCycleTransitionRequest",
+        "type": "object"
+      },
+      "TourEoiBundleCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm"
+          },
+          "bundle_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Bundle Id",
+            "type": "string"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion"
+          },
+          "cycle_id": {
+            "maxLength": 36,
+            "title": "Cycle Id",
+            "type": "string"
+          },
+          "form_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Form Namespace",
+            "type": "string"
+          },
+          "issuer_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Issuer Namespace",
+            "type": "string"
+          },
+          "key_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Key Id",
+            "type": "string"
+          },
+          "payload_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Payload Sha256",
+            "type": "string"
+          },
+          "previous_sequence": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Sequence"
+          },
+          "responses": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiResponse"
+            },
+            "maxItems": 10000,
+            "title": "Responses",
+            "type": "array"
+          },
+          "signature": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Signature",
+            "type": "string"
+          },
+          "source_id": {
+            "maxLength": 36,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_sequence": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Source Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cycle_id",
+          "source_id",
+          "bundle_id",
+          "issuer_namespace",
+          "form_namespace",
+          "key_id",
+          "algorithm",
+          "canonicalisation_version",
+          "source_sequence",
+          "payload_sha256",
+          "signature",
+          "responses"
+        ],
+        "title": "TourEoiBundleCreate",
+        "type": "object"
+      },
+      "TourEoiBundleRead": {
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm"
+          },
+          "bundle_id": {
+            "title": "Bundle Id",
+            "type": "string"
+          },
+          "byte_count": {
+            "title": "Byte Count",
+            "type": "integer"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion"
+          },
+          "envelope_sha256": {
+            "title": "Envelope Sha256",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "payload_sha256": {
+            "title": "Payload Sha256",
+            "type": "string"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_sequence": {
+            "title": "Source Sequence",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TourEoiBundleStatus"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "bundle_id",
+          "source_sequence",
+          "key_id",
+          "algorithm",
+          "canonicalisation_version",
+          "row_count",
+          "byte_count",
+          "payload_sha256",
+          "envelope_sha256",
+          "status"
+        ],
+        "title": "TourEoiBundleRead",
+        "type": "object"
+      },
+      "TourEoiBundleStatus": {
+        "enum": [
+          "STAGED",
+          "QUARANTINED",
+          "SEQUENCE_GAP",
+          "CONFLICT"
+        ],
+        "title": "TourEoiBundleStatus",
+        "type": "string"
+      },
+      "TourEoiResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "card_value": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Value"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "response_key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Response Key",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          }
+        },
+        "required": [
+          "response_key",
+          "revision"
+        ],
+        "title": "TourEoiResponse",
+        "type": "object"
+      },
+      "TourEoiSourceCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm",
+            "default": "Ed25519"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion",
+            "default": "RFC8785-1"
+          },
+          "form_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Form Namespace",
+            "type": "string"
+          },
+          "issuer_namespace": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Issuer Namespace",
+            "type": "string"
+          },
+          "key_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Key Id",
+            "type": "string"
+          },
+          "public_key": {
+            "maxLength": 44,
+            "minLength": 44,
+            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer_namespace",
+          "form_namespace",
+          "key_id",
+          "public_key"
+        ],
+        "title": "TourEoiSourceCreate",
+        "type": "object"
+      },
+      "TourEoiSourceRead": {
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/TourSignatureAlgorithm"
+          },
+          "canonicalisation_version": {
+            "$ref": "#/components/schemas/TourCanonicalisationVersion"
+          },
+          "cycle_id": {
+            "title": "Cycle Id",
+            "type": "string"
+          },
+          "form_namespace": {
+            "title": "Form Namespace",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "issuer_namespace": {
+            "title": "Issuer Namespace",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "last_staged_sequence": {
+            "title": "Last Staged Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "cycle_id",
+          "issuer_namespace",
+          "form_namespace",
+          "key_id",
+          "algorithm",
+          "canonicalisation_version",
+          "is_active",
+          "last_staged_sequence"
+        ],
+        "title": "TourEoiSourceRead",
+        "type": "object"
+      },
+      "TourError": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "TourError",
+        "type": "object"
+      },
+      "TourSignatureAlgorithm": {
+        "enum": [
+          "Ed25519"
+        ],
+        "title": "TourSignatureAlgorithm",
         "type": "string"
       },
       "TransportMode": {
@@ -8423,6 +9747,68 @@
         ]
       }
     },
+    "/api/v1/identifiers/search": {
+      "post": {
+        "description": "Search names and identifiers without placing terms in URLs or caches.",
+        "operationId": "search_aliases_api_v1_identifiers_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifierSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierErrorResponse"
+                }
+              }
+            },
+            "description": "Centre or entity permission denied"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifierErrorResponse"
+                }
+              }
+            },
+            "description": "Search rate limit exceeded"
+          }
+        },
+        "summary": "Search Aliases",
+        "tags": [
+          "identifiers"
+        ]
+      }
+    },
     "/api/v1/members": {
       "get": {
         "description": "List all members enriched with sevadar and family data.\n\nScoped to the user's centres (national users see all). Searchable by member\nname or phone number. Filterable by sevadar membership (filter), gender,\nstatus, suburb and waitlist presence. Uses raw SQL to project member fields\nand avoid the legacy mixed-case 'title' enum issue.",
@@ -9765,8 +11151,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/RotationProposalBoardRead"
                   },
                   "title": "Response List Proposals Api V1 Rotation Cycles  Cycle Id  Proposals Get",
                   "type": "array"
@@ -10205,6 +11590,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "Attendance already exists for event and date"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10338,6 +11726,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "Attendance already exists for event and date"
           },
           "422": {
             "content": {
@@ -10521,8 +11912,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/EventTypeOption"
                   },
                   "title": "Response List Event Types Api V1 Seva Areas Event Types Get",
                   "type": "array"
@@ -11326,8 +12716,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CatalogItem"
                   },
                   "title": "Response Cert Type Catalog Api V1 Sevadars Cert Type Catalog Get",
                   "type": "array"
@@ -11363,8 +12752,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CatalogItem"
                   },
                   "title": "Response Language Catalog Api V1 Sevadars Language Catalog Get",
                   "type": "array"
@@ -11432,8 +12820,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CatalogItem"
                   },
                   "title": "Response Skill Catalog Api V1 Sevadars Skill Catalog Get",
                   "type": "array"
@@ -12106,8 +13493,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/SuburbOption"
                   },
                   "title": "Response List Suburbs Api V1 Suburbs Get",
                   "type": "array"
@@ -12130,6 +13516,350 @@
         "summary": "List Suburbs",
         "tags": [
           "suburbs"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles": {
+      "get": {
+        "operationId": "list_cycles_api_v1_tour_cycles_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourCycleRead"
+                  },
+                  "title": "Response List Cycles Api V1 Tour Cycles Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Cycles",
+        "tags": [
+          "tour"
+        ]
+      },
+      "post": {
+        "operationId": "create_cycle_api_v1_tour_cycles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourCycleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourCycleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Cycle",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}": {
+      "get": {
+        "operationId": "get_cycle_api_v1_tour_cycles__cycle_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourCycleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Cycle",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}/bundles": {
+      "post": {
+        "operationId": "stage_bundle_api_v1_tour_cycles__cycle_id__bundles_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourEoiBundleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiBundleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TourError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation or domain error"
+          }
+        },
+        "summary": "Stage Bundle",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}/sources": {
+      "post": {
+        "operationId": "register_source_api_v1_tour_cycles__cycle_id__sources_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourEoiSourceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiSourceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TourError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation or domain error"
+          }
+        },
+        "summary": "Register Source",
+        "tags": [
+          "tour"
+        ]
+      }
+    },
+    "/api/v1/tour/cycles/{cycle_id}/transition": {
+      "post": {
+        "operationId": "transition_cycle_api_v1_tour_cycles__cycle_id__transition_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cycle_id",
+            "required": true,
+            "schema": {
+              "title": "Cycle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourCycleTransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourCycleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transition Cycle",
+        "tags": [
+          "tour"
         ]
       }
     },

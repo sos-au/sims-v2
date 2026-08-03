@@ -84,6 +84,7 @@ export function useCheckoutAttendance(sevadarId: string) {
 
 export interface DashboardParams {
   centreId: string | null;
+  enabled?: boolean;
   from?: string | null;
   to?: string | null;
   sevaAreaId?: string | null;
@@ -102,8 +103,8 @@ export function useAttendanceDashboard(p: DashboardParams) {
       p.sevadarId ?? "",
       p.category ?? "",
     ],
-    enabled: !!p.centreId,
-    placeholderData: (prev) => prev, // keep prior view while refetching
+    enabled: !!p.centreId && p.enabled !== false,
+    placeholderData: p.enabled === false ? undefined : (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<AttendanceDashboard>(
         "/api/v1/attendance/dashboard",

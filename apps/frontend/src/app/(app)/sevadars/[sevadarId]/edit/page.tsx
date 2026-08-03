@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import {
   useSevadar,
   useUpdateSevadar,
@@ -25,7 +26,13 @@ import {
   type CatalogItem,
   type SevadarUpdate,
 } from "@/lib/people-api";
-import type { SevadarDetail } from "@/lib/api-types";
+import type {
+  ContactPreference,
+  Gender,
+  SevadarDetail,
+  Title,
+} from "@/lib/api-types";
+import { getTodayIsoDate } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -200,15 +207,16 @@ export default function EditSevadarPage() {
 function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
   return {
     first_name: sevadar.first_name ?? "",
-    title: sevadar.title ?? null,
+    title: sevadar.title ? (sevadar.title as Title) : null,
     middle_name: sevadar.middle_name ?? "",
     last_name: sevadar.last_name ?? "",
-    gender: sevadar.gender ?? "U",
+    gender: (sevadar.gender ?? "U") as Gender,
     mobile: sevadar.mobile ?? "",
     alt_phone: sevadar.alt_phone ?? "",
     email: sevadar.email ?? "",
     suburb: sevadar.suburb ?? "",
-    contact_preference: sevadar.contact_preference ?? "UNSPECIFIED",
+    contact_preference: (sevadar.contact_preference ??
+      "UNSPECIFIED") as ContactPreference,
     comments: sevadar.comments ?? "",
     status: sevadar.status,
     birth_year: sevadar.birth_year ?? null,
@@ -265,6 +273,7 @@ function EditSevadarForm({
   sevadarId: string;
 }) {
   const router = useRouter();
+  const { centre, centres } = useCentre();
   const update = useUpdateSevadar(sevadarId);
 
   const [form, setForm] = React.useState<SevadarUpdate>(() => sevadarToForm(s));
@@ -282,8 +291,13 @@ function EditSevadarForm({
   );
 
   // Under-14 emphasis: a parent/guardian contact is expected.
+  const displayTimeZone =
+    centres.find((item) => item.id === s.centre_id)?.timezone ??
+    centre?.timezone;
   const age =
-    s?.birth_year != null ? new Date().getFullYear() - s.birth_year : null;
+    s?.birth_year != null
+      ? Number(getTodayIsoDate(displayTimeZone).slice(0, 4)) - s.birth_year
+      : null;
   const isUnder14 = age != null && age < 14;
 
   const set = (k: keyof SevadarUpdate, v: string | number | boolean | null) =>
@@ -381,7 +395,9 @@ function EditSevadarForm({
             <select
               style={inputStyle}
               value={form.title ?? ""}
-              onChange={(e) => set("title", e.target.value || null)}
+              onChange={(e) =>
+                set("title", e.target.value ? (e.target.value as Title) : null)
+              }
             >
               <option value="">—</option>
               <option value="Mr">Mr</option>
@@ -416,7 +432,7 @@ function EditSevadarForm({
             <select
               style={inputStyle}
               value={form.gender ?? "U"}
-              onChange={(e) => set("gender", e.target.value)}
+              onChange={(e) => set("gender", e.target.value as Gender)}
             >
               <option value="M">Male</option>
               <option value="F">Female</option>
@@ -469,7 +485,9 @@ function EditSevadarForm({
             <select
               style={inputStyle}
               value={form.contact_preference ?? "UNSPECIFIED"}
-              onChange={(e) => set("contact_preference", e.target.value)}
+              onChange={(e) =>
+                set("contact_preference", e.target.value as ContactPreference)
+              }
             >
               <option value="UNSPECIFIED">Not specified</option>
               <option value="YES">Yes</option>

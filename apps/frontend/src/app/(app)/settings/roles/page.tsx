@@ -22,6 +22,11 @@ import {
   useUsers,
   type UserRef,
 } from "@/lib/roles-api";
+import {
+  formatDisplayDate,
+  getTodayIsoDate,
+  toUtcNaiveDateTime,
+} from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -145,17 +150,31 @@ function ManageRolesModal({
   const [expiresAt, setExpiresAt] = React.useState<string>("");
 
   const selectedRole = ASSIGNABLE_ROLES.find((r) => r.name === roleName);
+  const selectedCentre = centres.find((c) => c.id === centreId);
   const needsCentre = selectedRole ? !selectedRole.national : false;
   const canSubmit =
     !!roleName && (!needsCentre || !!centreId) && !assign.isPending;
+  const minimumExpiry = getTodayIsoDate(
+    needsCentre ? selectedCentre?.timezone : "UTC",
+  );
 
   const submit = () => {
     if (!canSubmit) return;
+    if (expiresAt && expiresAt < minimumExpiry) {
+      toast.error("Expiry date cannot be in the past");
+      return;
+    }
     assign.mutate(
       {
         role_name: roleName,
+        grant_source: "ADMIN",
         centre_id: needsCentre ? centreId : null,
-        expires_at: expiresAt ? `${expiresAt}T23:59:59` : null,
+        expires_at: expiresAt
+          ? toUtcNaiveDateTime(
+              expiresAt,
+              needsCentre ? selectedCentre?.timezone : "UTC",
+            )
+          : null,
       },
       {
         onSuccess: () => {
@@ -246,7 +265,13 @@ function ManageRolesModal({
                       ? "National (all centres)"
                       : (a.centre_name ?? a.centre_id ?? "No centre scope")}
                     {a.expires_at
-                      ? ` · expires ${a.expires_at.slice(0, 10)}`
+                      ? ` · expires ${
+                          formatDisplayDate(
+                            a.expires_at,
+                            centres.find((c) => c.id === a.centre_id)
+                              ?.timezone ?? (a.is_national ? "UTC" : undefined),
+                          ) ?? "—"
+                        }`
                       : ""}
                   </div>
                 </div>
@@ -329,6 +354,9 @@ function ManageRolesModal({
                 style={inputStyle}
                 type="date"
                 value={expiresAt}
+                min={getTodayIsoDate(
+                  needsCentre ? selectedCentre?.timezone : "UTC",
+                )}
                 onChange={(e) => setExpiresAt(e.target.value)}
               />
             </label>

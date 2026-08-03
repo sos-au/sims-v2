@@ -1,4 +1,4 @@
-"""Seva demand endpoints — planned headcount CRUD (Decision 028 / Plan 24 Package 1)."""
+"""Seva demand endpoints — planned headcount CRUD (Decision 029 / Plan 25 Package 1)."""
 
 from __future__ import annotations
 

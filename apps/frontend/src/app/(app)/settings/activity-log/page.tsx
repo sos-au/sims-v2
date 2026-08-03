@@ -12,6 +12,7 @@ import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useAuditLog } from "@/lib/audit-log-api";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
   height: 34,
@@ -39,20 +40,48 @@ const ACTION_LABEL: Record<string, string> = {
   "qr_code.revert": "QR reverted",
 };
 
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString(undefined, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const DATE_FIELDS = new Set([
+  "attendance_date",
+  "confirmed_at",
+  "document_date",
+  "end_date",
+  "expiry_date",
+  "induction_completed_at",
+  "opens_at",
+  "original_waitlisted_at",
+  "seva_continuous_start_date",
+  "start_date",
+  "target_close_at",
+]);
+const DATETIME_FIELDS = new Set([
+  "attempted_at",
+  "created_at",
+  "end_time",
+  "expires_at",
+  "last_attended",
+  "removed_at",
+  "start_time",
+  "updated_at",
+]);
+
+function formatAuditValue(
+  field: string | null | undefined,
+  value: string | null | undefined,
+  timeZone?: string,
+): string {
+  if (!value) return "—";
+  if (DATETIME_FIELDS.has(field ?? "")) {
+    return formatDisplayDateTime(value, timeZone) ?? value;
+  }
+  if (DATE_FIELDS.has(field ?? "")) {
+    return formatDisplayDate(value.slice(0, 10), timeZone) ?? value;
+  }
+  return value;
 }
 
 export default function ActivityLogPage() {
   const { can, isLoading: meLoading } = useCurrentUser();
-  const { centreId } = useCentre();
+  const { centre, centreId } = useCentre();
   const [entityType, setEntityType] = React.useState("");
   const [entityId, setEntityId] = React.useState("");
 
@@ -155,15 +184,22 @@ export default function ActivityLogPage() {
             )}
             {items.map((it) => (
               <tr key={it.id}>
-                <td className="faint">{formatDateTime(it.created_at)}</td>
+                <td className="faint">
+                  {formatDisplayDateTime(it.created_at, centre?.timezone) ??
+                    "—"}
+                </td>
                 <td>
                   {it.entity_type}{" "}
                   <span className="faint">{it.entity_id.slice(0, 8)}</span>
                 </td>
                 <td>{ACTION_LABEL[it.action] ?? it.action}</td>
                 <td>{it.field ?? "—"}</td>
-                <td className="faint">{it.old_value ?? "—"}</td>
-                <td>{it.new_value ?? "—"}</td>
+                <td className="faint">
+                  {formatAuditValue(it.field, it.old_value, centre?.timezone)}
+                </td>
+                <td>
+                  {formatAuditValue(it.field, it.new_value, centre?.timezone)}
+                </td>
                 <td>{it.actor_name || "—"}</td>
               </tr>
             ))}

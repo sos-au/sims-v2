@@ -1,4 +1,4 @@
-"""Allocation-gap report routes (Decision 028 / Plan 24 Packages 2–3).
+"""Allocation-gap report routes (Decision 029 / Plan 25 Packages 2–3).
 
 Read-only GET for the report. CSV export is a separate permission and never
 mutates demand or seva. Write methods are rejected by FastAPI method routing.

@@ -1,4 +1,4 @@
-"""Plan 24 Package 3 — allocation report CSV export provenance (Decision 028/013)."""
+"""Plan 25 Package 3 — allocation report CSV export provenance (Decision 029/013)."""
 
 from __future__ import annotations
 

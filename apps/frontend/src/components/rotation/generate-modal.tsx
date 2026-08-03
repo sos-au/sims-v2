@@ -19,11 +19,13 @@ export function GenerateModal({
   open,
   onOpenChange,
   cycleId,
+  cycleYear,
   areas,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   cycleId: string;
+  cycleYear: number | null;
   areas: AreaOption[];
 }) {
   // Keyed by area id; the whole-cycle button uses the '__all__' key.
@@ -33,7 +35,7 @@ export function GenerateModal({
     async (key: string, name: string, sevaAreaId?: string) => {
       setState((s) => ({ ...s, [key]: "loading" }));
       try {
-        await downloadFeedbackForm(cycleId, sevaAreaId, name);
+        await downloadFeedbackForm(cycleId, sevaAreaId, name, cycleYear);
         setState((s) => ({ ...s, [key]: "done" }));
         toast.success(`Downloaded ${name} form`);
       } catch {
@@ -41,7 +43,7 @@ export function GenerateModal({
         toast.error(`Could not download ${name} form`);
       }
     },
-    [cycleId],
+    [cycleId, cycleYear],
   );
 
   return (
@@ -113,7 +115,8 @@ export function GenerateModal({
                       {a.name}
                     </div>
                     <div className="faint" style={{ fontSize: 12 }}>
-                      feedback_{a.name.replace(/[^a-z0-9]+/gi, "_")}_2026.xlsx
+                      feedback_{a.name.replace(/[^a-z0-9]+/gi, "_")}_
+                      {cycleYear ?? "year"}.xlsx
                     </div>
                   </div>
                   <button

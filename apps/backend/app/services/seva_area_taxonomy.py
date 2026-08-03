@@ -1,4 +1,4 @@
-"""Seva-area taxonomy helpers (Decision 029).
+"""Seva-area taxonomy helpers (Decision 030).
 
 Assignable targets are depth-2 leaves. Creating a depth-1 area ensures a
 same-named default leaf when the area has no active children.

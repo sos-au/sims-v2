@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { fullName } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
+import { getTodayIsoDate } from "@/lib/utils";
 import {
   useRotationCategories,
   useCreateCycle,
@@ -71,7 +72,9 @@ export default function NewRotationPage() {
 
   const [step, setStep] = React.useState(0);
   const [categoryId, setCategoryId] = React.useState("");
-  const [year, setYear] = React.useState(2026);
+  const [year, setYear] = React.useState<number | null>(null);
+  const defaultYear = Number(getTodayIsoDate(centre?.timezone).slice(0, 4));
+  const selectedYear = year ?? defaultYear;
   const [cycle, setCycle] = React.useState<{ id: string; name: string } | null>(
     null,
   );
@@ -95,7 +98,11 @@ export default function NewRotationPage() {
     if (!centreId) return toast.error("Select a centre first");
     if (!categoryId) return toast.error("Pick a category");
     createCycle.mutate(
-      { centre_id: centreId, category_area_id: categoryId, cycle_year: year },
+      {
+        centre_id: centreId,
+        category_area_id: categoryId,
+        cycle_year: selectedYear,
+      },
       {
         onSuccess: (c) => {
           setCycle({ id: c.id, name: c.name });
@@ -253,8 +260,10 @@ export default function NewRotationPage() {
               <input
                 type="number"
                 style={inputStyle}
-                value={year}
-                onChange={(e) => setYear(Number(e.target.value) || year)}
+                value={selectedYear}
+                onChange={(e) =>
+                  setYear(Number(e.target.value) || selectedYear)
+                }
               />
             </label>
           </div>

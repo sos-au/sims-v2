@@ -6,41 +6,47 @@ Approvers: Product, Seva Operations, Security, QA
 Primary scope label: parity/enhancement
 Target phase: v1 parity
 Approval evidence: User approved Spec 10 to proceed on 2026-07-31. User approved
-Decision 028 allocation-gap slice (Authority, Scope, Contracts, UX) on 2026-08-03
-for v1 parity / Plan 24; user approved report-only `/reports/allocation` with
+Decision 029 allocation-gap slice (Authority, Scope, Contracts, UX) on 2026-08-03
+for v1 parity / Plan 25; user approved report-only `/reports/allocation` with
 Category/Area/Sub-area columns, footer TOTAL and hub label **Allocation report**
 on 2026-08-03. Decision 025 team-wise reports remain out of this approval.
 Acceptance checkboxes stay unchecked until implementation evidence.
+Retirement dependency: Decision 028 removes availability report fields only after
+AV-04-04 `RETIREMENT_ACTIVE`; current approved report contract remains unchanged
+until that handoff.
 Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/013-utc-time-and-server-pdf-provenance.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
 `decisions/018-audit-writer-and-database-enforcement.md`,
 `decisions/021-id-card-batch-and-distribution-lifecycle.md`,
-`decisions/028-seva-demand-and-allocation-report.md`
+`decisions/028-retire-availability.md`,
+`decisions/029-seva-demand-and-allocation-report.md`
 
 ## Outcome
 
 Operators can answer every v1 operational question required for legacy retirement
 and export exactly the authorised data they need without relying on raw SQL,
 hard-coded dashboard fixtures or unbounded memory loads. Enhancements continue after
-parity. Under Decision 028, operators read a centre-scoped seva demand versus
+parity. Under Decision 029, operators read a centre-scoped seva demand versus
 allocated variance report and authorised CSV without mutating demand or assignments.
 
 ## Authority
 
 - v1 parity requires the operational report/export catalogue before legacy
   retirement; Decision 013/018 govern provenance and audit for generated outputs.
-- Decision 028 (Accepted) governs the allocation-gap report: Spec 06 owns
-  `seva_demand` writes; this spec owns read model and CSV export. Plan 24 packages
+- Decision 029 (Accepted) governs the allocation-gap report: Spec 06 owns
+  `seva_demand` writes; this spec owns read model and CSV export. Plan 25 packages
   2-3 deliver that slice; Plan 08 Package 3 supplies generic provenance patterns;
   Plan 13 Tour reports stay separate.
-- Decision 025 team-wise vacancy/board reports are out of this Decision 028 slice
+- Decision 025 team-wise vacancy/board reports are out of this Decision 029 slice
   until Product promotes them; do not treat Met/Over/Short as the team board.
+- Decision 028 (Accepted) retires availability report fields only after
+  `RETIREMENT_ACTIVE`; it does not change the Decision 029 allocation-gap contract.
 
 ## Implementation Status
 
 - Implemented today: limited attendance/Sangat exports and partial dashboard
-  reads; Decision 028 allocation-gap report at frontend `/reports/allocation`
+  reads; Decision 029 allocation-gap report at frontend `/reports/allocation`
   (API `/api/v1/reports/allocation` + CSV export with footer TOTAL). Demand
   planning lives at `/allocation` (Spec 06). Sidebar **Reports** lands on the
   `/reports` hub (catalogue includes **Allocation report**).
@@ -56,7 +62,7 @@ allocated variance report and authorised CSV without mutating demand or assignme
   each required output.
 - Seva/assignment report with dynamic certificate columns.
 - Today's count and event/area summaries.
-- Decision 028 allocation-gap report and CSV: required vs allocated vs variance
+- Decision 029 allocation-gap report and CSV: required vs allocated vs variance
   over active `seva_demand` rows (Spec 06 source).
 - Member/sevadar/waitlist filtered CSV/XLSX exports.
 - Profile and ID-card print artefacts.
@@ -72,7 +78,7 @@ allocated variance report and authorised CSV without mutating demand or assignme
   gaps, requirement fulfilment, allocation versions and manual overrides.
 - Dashboard cards backed only by authoritative API data.
 - Saved report definitions only after base reports are stable.
-- Out of Decision 028 slice: demand CRUD (Spec 06), Supply/inventory, Tour publish
+- Out of Decision 029 slice: demand CRUD (Spec 06), Supply/inventory, Tour publish
   paths, rotation final sheets, XLSX beyond CSV for this report.
 
 ## Invariants
@@ -106,7 +112,7 @@ allocated variance report and authorised CSV without mutating demand or assignme
 
 ## Contracts
 
-### Allocation-gap report (Decision 028)
+### Allocation-gap report (Decision 029)
 
 - Read model over non-deleted `seva_demand` rows from Spec 06: `required_count`,
   allocated (distinct `ACTIVE` non-deleted `sevadar_id` for same event + leaf area),
@@ -139,7 +145,7 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Clear distinction between dashboard snapshot and report output.
 - Download expiry and failure recovery.
 - Accessible tables with keyboard sorting/filtering.
-- Decision 028: Allocation-gap report lives at `/reports/allocation` with filters,
+- Decision 029: Allocation-gap report lives at `/reports/allocation` with filters,
   row table columns Event / Category / Area / Sub-area / Required / Allocated /
   Variance / Status, and a footer TOTAL row (required, allocated, variance,
   Met/Over/Short) matching the filtered summary. `/reports` remains the reports
@@ -177,12 +183,12 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - [ ] Intake, temporary-subject, attendance-provenance, card-batch and manifest
   reports have role/redaction rules, bounded outputs and reconciled golden-fixture
   coverage.
-- [ ] Decision 028: Met / Over / Short golden cases match row, filtered summary and
+- [ ] Decision 029: Met / Over / Short golden cases match row, filtered summary and
   CSV TOTAL; inactive/closed/soft-deleted seva excluded; distinct sevadar once per
   event+area.
-- [ ] Decision 028: report rejects writes; filters apply before totals; two-centre
+- [ ] Decision 029: report rejects writes; filters apply before totals; two-centre
   and parent/satellite isolation hold.
-- [ ] Decision 028: export without `reports.allocation.export` denied with no
+- [ ] Decision 029: export without `reports.allocation.export` denied with no
   partial artefact; authorised export carries checksum, frozen filters and audit
   event; formulas neutralised.
 
@@ -191,7 +197,7 @@ allocated variance report and authorised CSV without mutating demand or assignme
 1. Catalogue v1 report queries, PDF outputs and expected golden artefacts.
 2. Build policy-filtered report selectors/read models.
 3. Add CSV/XLSX service with bounds and formula safety.
-4. Decision 028 / Plan 24: allocation-gap read model, CSV provenance and frontend
+4. Decision 029 / Plan 25: allocation-gap read model, CSV provenance and frontend
    surface at `/reports/allocation` (hub at `/reports`) consuming Spec 06
    `seva_demand`; first reds in `test_allocation_report.py` and
    `test_allocation_report_export.py`.

@@ -12,6 +12,10 @@ Scope label: reliability/security
 Approval evidence: User approved Plan 17 on 2026-07-29; satellite-centre fixture coverage required for main-centre-managed satellites.
 Feature branch: test/plan-17-operational-fixtures
 
+Retirement gate: the availability fixture change below applies only after Decision
+028 is Accepted and `AV-04-17` is `RETIREMENT_ACTIVE` by Plan 17 owner. Existing approved
+fixture scope remains unchanged until then.
+
 ## Purpose
 
 Extend the fixture foundation into a useful, safe operational demo dataset before
@@ -25,6 +29,8 @@ screens without copying SQLite files or using production data.
 - [x] Security/Privacy approve synthetic contact rules and no-source-data checks.
 - [x] Backend fixture schema, seed code and idempotence tests complete.
 - [x] Generated SQLite QA artefact contains operational rows from reviewed JSON.
+- [x] Fail-closed source/count validation and deterministic reseed coverage recorded
+  in `evidence/testing/plan-17-fixture-validation-9874c38/`.
 - [ ] Release candidate QA uses the generated operational fixture.
 
 ## QA Review
@@ -44,6 +50,8 @@ and QA reruns against a new immutable target.
   command remains `uv run --locked python -m app.cli seed demo` after Alembic
   migration, and the QA manifest now enforces expected row counts for operational
   fixture tables.
+- Additional fail-closed fixture validation evidence is recorded under
+  `evidence/testing/plan-17-fixture-validation-9874c38/`.
 - Handoff to Plan 18: the generated fixture manifest includes satellite-centre,
   member, family, sevadar, seva, waitlist and rotation rows from reviewed JSON.
 
@@ -87,7 +95,8 @@ Define reviewed fixture files and expected row counts. Minimum release dataset:
   DRW under SYD. Satellite records remain maintained in the parent centre database,
   not separate generated databases.
 - 2 families with linked members.
-- 3-4 sevadars with centre, role/status and availability coverage.
+- 3-4 sevadars with centre and role/status coverage. After Decision 028 acceptance
+  and AV-04-17 `RETIREMENT_ACTIVE`, no availability fixture rows.
 - At least 1 satellite sevadar and 1 satellite family/phone-tree sample where the
   current schema supports it.
 - Active seva assignments covering at least two seva areas.

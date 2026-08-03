@@ -1,6 +1,6 @@
 "use client";
 
-/** Shared seva-area leaf flattening for allocation + demand UIs (Decision 029). */
+/** Shared seva-area leaf flattening for allocation + demand UIs (Decision 030). */
 import type { CSSProperties } from "react";
 import type { SevaAreaNode } from "@/lib/api-types";
 
@@ -38,7 +38,7 @@ export function flattenLeaves(
         n.depth === 1 ? n.id : parent?.depth === 1 ? parent.id : null;
       const areaName =
         n.depth === 1 ? n.name : parent?.depth === 1 ? parent.name : null;
-      // Decision 029: collapse same-named area/leaf to one label in pickers.
+      // Decision 030: collapse same-named area/leaf to one label in pickers.
       const label = [grand?.name, parent?.name, n.name]
         .filter(Boolean)
         .filter((v, i, a) => a.indexOf(v) === i)

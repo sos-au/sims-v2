@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Allocation-gap report (Spec 10 / Decision 028) — read-only Met/Over/Short + CSV.
+ * Allocation-gap report (Spec 10 / Decision 029) — read-only Met/Over/Short + CSV.
  * Demand planning lives at /allocation (Spec 06).
  */
 import * as React from "react";

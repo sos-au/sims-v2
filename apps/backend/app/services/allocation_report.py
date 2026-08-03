@@ -1,4 +1,4 @@
-"""Allocation-gap report read model (Decision 028 / Plan 24 Package 2).
+"""Allocation-gap report read model (Decision 029 / Plan 25 Package 2).
 
 Compares active ``seva_demand`` required counts to distinct ACTIVE ``seva``
 assignments. Read-only — never mutates demand or seva.

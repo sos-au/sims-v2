@@ -12,13 +12,13 @@ Authority/spec: [Spec 06](../../product-specs/06-events-seva-taxonomy-assignment
 [Decision 017](../../decisions/017-site-scope-placement-and-external-ids.md),
 [Decision 018](../../decisions/018-audit-writer-and-database-enforcement.md),
 [Decision 019](../../decisions/019-schema-foundation-before-production.md),
-[Decision 028](../../decisions/028-seva-demand-and-allocation-report.md);
+[Decision 029](../../decisions/029-seva-demand-and-allocation-report.md);
 PAR-020 in [parity register](../../parity/v1-v2-register.md)
 Scope label: parity
-Approval evidence: User approved Plan 24 to proceed on 2026-08-01. User set Status
-Active on 2026-08-03 after Specs 06/10 Decision 028 slices approved and Package 1
+Approval evidence: User approved Plan 25 (formerly drafted as Plan 25) to proceed on 2026-08-01. User set Status
+Active on 2026-08-03 after Specs 06/10 Decision 029 slices approved and Package 1
 handoffs confirmed; Package 1 first-red baseline recorded below.
-Feature branch: feature/plan24-seva-demand-allocation
+Feature branch: feature/plan24-seva-demand-allocation (Plan 25)
 
 ## Purpose
 
@@ -28,7 +28,7 @@ read-only allocation report with CSV export. No Supply entity. No Tour EOI path.
 
 ## Progress
 
-- [x] Decision 028 Accepted; Specs 06/10 allocation/demand slice approved.
+- [x] Decision 029 Accepted; Specs 06/10 allocation/demand slice approved.
 - [x] Plans 01/10/08 Package 3 / 12 Package 1 handoffs + red baselines captured.
 - [ ] Packages 1-3 done with migration/browser evidence.
 - [ ] Independent QA, rerun, handoff done.
@@ -56,7 +56,7 @@ Update each checkpoint. Unchecked till evidence exist.
   `app/tests/test_seva_demand.py` absent; `app/models/seva_demand.py` absent.
   Expected red before Package 1 (collection/file-not-found). Agent host had no
   `uv` on PATH; re-run locally to attach exact pytest stderr if desired.
-- 2026-08-03 Package 1 implemented: `seva_demand` model + Alembic `0040_seva_demand`,
+- 2026-08-03 Package 1 implemented: `seva_demand` model + Alembic `0045_seva_demand`,
   permissions `seva_demand.read/write` and `reports.allocation.read/export` seeded,
   service/routes under `/api/v1/seva-demand`, interim `audit_service.record_audit`
   (Plan 10 journal not required for Package 1). Green:
@@ -84,18 +84,18 @@ Update each checkpoint. Unchecked till evidence exist.
   (counts/collisions/skips; never invents allocated). Green:
   `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
   → 6 passed. OpenAPI contracts regenerated.
-- 2026-08-03 Decision 029 Accepted: creating a depth-1 area auto-creates a
-  same-named depth-2 assignable leaf; Alembic `0041_default_seva_area_leaves`
+- 2026-08-03 Decision 030 Accepted: creating a depth-1 area auto-creates a
+  same-named depth-2 assignable leaf; Alembic `0046_default_seva_area_leaves`
   backfills terminal areas and remaps FKs; demo fixtures remapped to leaves.
 - 2026-08-03 UI split (v1 parity): demand planning at `/allocation` with inline
   edit (PATCH) + soft-delete; allocation-gap report at `/reports/allocation`
   with footer TOTAL (required/allocated/variance/status) matching v1 Summary
-  under the result list; Specs 06/10 and Decision 028 wording updated and
+  under the result list; Specs 06/10 and Decision 029 wording updated and
   approved for this slice.
 - 2026-08-03 Taxonomy columns (v1 parity): demand list, report table and CSV
   show Category, Area and Sub-area separately (API `category_name` /
   `area_name` / leaf `seva_area_name`); picker/filter label is Sub-area, not
-  “Leaf area”. Decision 028 and Specs 06/10 updated; Progress Packages 1–3
+  “Leaf area”. Decision 029/030 and Specs 06/10 updated; Progress Packages 1–3
   evidence / PAR-020 Implemented remain open until browser + QA pack.
 
 ## Decision Log
@@ -103,10 +103,10 @@ Update each checkpoint. Unchecked till evidence exist.
 
 | Date       | Decision                                                                                | Reason                                                                    | Consequence                                                                          |
 | ---------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 2026-07-31 | Separate Plan 24 from Plan 08/13.                                                       | PAR-020 demand≠Tour publish; report provenance shared, domain owned here. | Plan 08 keeps generic artefacts; Plan 13 untouched.                                  |
+| 2026-07-31 | Separate Plan 25 from Plan 08/13.                                                       | PAR-020 demand≠Tour publish; report provenance shared, domain owned here. | Plan 08 keeps generic artefacts; Plan 13 untouched.                                  |
 | 2026-07-31 | Soft-delete demand with `deleted_at`; unique among active rows.                         | Match `seva` soft-delete; allow replacement after delete.                 | Report excludes soft-deleted demand.                                                 |
-| 2026-07-31 | Freeze permission codes `seva_demand.read`/`write`, `reports.allocation.read`/`export`. | Decision 028 freezes catalogue names.                                     | Seed + matrix must use these codes.                                                  |
-| 2026-08-03 | Proceed Package 1 with confirmed handoffs.                                              | Specs 06/10 Decision 028 slices approved; v1 parity path.                 | Plan may move Active after Package 1 first-red capture; Plan 08 waits for Package 3. |
+| 2026-07-31 | Freeze permission codes `seva_demand.read`/`write`, `reports.allocation.read`/`export`. | Decision 029 freezes catalogue names.                                     | Seed + matrix must use these codes.                                                  |
+| 2026-08-03 | Proceed Package 1 with confirmed handoffs.                                              | Specs 06/10 Decision 029 slices approved; v1 parity path.                 | Plan may move Active after Package 1 first-red capture; Plan 08 waits for Package 3. |
 | 2026-08-03 | Expose Category / Area / Sub-area columns on demand, report and CSV.                    | v1 Seva Demand + Allocation Report list/CSV show all three.               | API adds ancestry names; write key stays leaf `seva_area_id`.                        |
 
 
@@ -123,8 +123,8 @@ consumes the writer interface for demand mutations and material exports.
 
 ## Context and Contracts
 
-- Authority is Decision 028. Draft plan authorises **no** implementation until
-Decision 028 is Accepted and this plan is Approved → Active.
+- Authority is Decision 029. Draft plan authorises **no** implementation until
+Decision 029 is Accepted and this plan is Approved → Active.
 - Consume Plan 01 authenticated principal/site context and Plan 12 Package 1
 centre/placement scope. Parent+satellite inheritance and satellite-only
 isolation apply to every demand and report selector.
@@ -133,7 +133,7 @@ successful/denied material exports. Same transaction as owning mutation or
 generation record. Do not redefine audit schema.
 - Consume Plan 08 Package 3 report provenance patterns (UTC `generated_at`,
 checksum, frozen filter scope, formula neutralisation, retention class) for CSV
-artefacts. Plan 24 owns allocation report routes/services and demand domain.
+artefacts. Plan 25 owns allocation report routes/services and demand domain.
 - Demand ownership: seva/planning. Report read models/exports: reports module.
 - Allocated supply = count distinct `sevadar_id` on `seva` where `event_id` and
 `seva_area_id` match, `status=ACTIVE`, `deleted_at IS NULL`. Never store
@@ -150,7 +150,7 @@ allocated on `seva_demand`. Never count `INACTIVE`/`CLOSED`/soft-deleted.
 
 ### Package 1: Schema, Permissions and Demand CRUD
 
-Prerequisite: Decision 028 Accepted; Plans 01 and 12 Package 1 site context;
+Prerequisite: Decision 029 Accepted; Plans 01 and 12 Package 1 site context;
 Plan 10 writer interface available or interim `record_audit` path documented with
 fail-closed gap until Package 1 of Plan 10 lands. Allowed new paths:
 `apps/backend/app/models/seva_demand.py`,
@@ -207,7 +207,7 @@ pack.
 
 ## Concrete Steps
 
-1. Accept Decision 028; approve Specs 06/10 allocation slice and this plan;
+1. Accept Decision 029; approve Specs 06/10 allocation slice and this plan;
   freeze permission codes in Decision Log.
 2. Create feature branch; capture each package first-red command; set plan
   `Active` only with approval evidence.
@@ -231,7 +231,7 @@ report filters + summary; CSV open with TOTAL; export denied without
 `reports.allocation.export`; soft-deleted seva absent from allocated.
 - Security: omitted-writer / rollback with demand mutation; no PII dump in export
 audit evidence; formula-neutralised CSV.
-- Independent QA: `docs/role-reviews/plan-24-<sha>.md` binds target SHA, migration
+- Independent QA: `docs/role-reviews/plan-25-<sha>.md` binds target SHA, migration
 head, fixture/export digests; full required rerun before PASS.
 
 ## Recovery
@@ -259,12 +259,12 @@ checksum and frozen filter snapshot.
 
 ## Final Evidence
 
-Accepted Decision 028, approved plan, exact paths/commands/results, migration
+Accepted Decision 029, approved plan, exact paths/commands/results, migration
 counts, centre-isolation and variance golden results, export digests, browser
 evidence, QA disposition, skipped checks, residual risk (leaf-area mapping
 ambiguity, interim audit writer if Plan 10 incomplete).
 
-Before `Approved`: all headings present, Decision 028 Accepted, Specs 06/10 slice
+Before `Approved`: all headings present, Decision 029 Accepted, Specs 06/10 slice
 approved, package file ownership does not overlap Plans 08/10/13, red/green
 commands include expected results, validation/recovery executable, named approval
 evidence linked. This draft authorises **no** implementation.

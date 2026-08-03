@@ -8,7 +8,7 @@ Mounts:
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
@@ -30,6 +30,15 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def no_store_identifier_search(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/api/v1/identifiers/search":
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 # ---------------------------------------------------------------------------
 # CORS

@@ -1,7 +1,7 @@
-"""Create seva_demand table + seed Decision 028 permission codes.
+"""Create seva_demand table + seed Decision 029 permission codes.
 
-Revision ID: 0040_seva_demand
-Revises: 0039_site_scope_recovery
+Revision ID: 0045_seva_demand
+Revises: 0044_sangat_attendance_integrity
 """
 
 import sqlalchemy as sa
@@ -11,8 +11,8 @@ from app.models.role_enum import PERMISSIONS, permission_id, permission_module
 from app.models.user import Permission, RolePermission
 from app.services.auth import seed_permissions
 
-revision = "0040_seva_demand"
-down_revision = "0039_site_scope_recovery"
+revision = "0045_seva_demand"
+down_revision = "0044_sangat_attendance_integrity"
 branch_labels = None
 depends_on = None
 

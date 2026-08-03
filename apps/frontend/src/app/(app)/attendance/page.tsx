@@ -16,6 +16,7 @@ import {
   useAttendanceDashboard,
 } from "@/lib/attendance-api";
 import type { MonthCount, SevadarCount } from "@/lib/api-types";
+import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
 
 type Preset = "month" | "12m" | "year" | "all" | "custom";
 
@@ -37,26 +38,32 @@ const PRESETS: { key: Preset; label: string }[] = [
   { key: "custom", label: "Custom" },
 ];
 
-const ymd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const ymdUtc = (d: Date) =>
+  `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 
 function presetRange(
   p: Preset,
   from: string,
   to: string,
+  timeZone?: string,
 ): { from: string | null; to: string | null } {
-  const now = new Date();
+  const today = getTodayIsoDate(timeZone);
+  const now = new Date(`${today}T00:00:00Z`);
   if (p === "custom") return { from: from || null, to: to || null };
   if (p === "all") return { from: null, to: null };
   if (p === "month")
     return {
-      from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)),
-      to: ymd(now),
+      from: ymdUtc(
+        new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
+      ),
+      to: today,
     };
-  if (p === "year") return { from: `${now.getFullYear()}-01-01`, to: ymd(now) };
+  if (p === "year") return { from: `${now.getUTCFullYear()}-01-01`, to: today };
   return {
-    from: ymd(new Date(now.getFullYear(), now.getMonth() - 11, 1)),
-    to: ymd(now),
+    from: ymdUtc(
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)),
+    ),
+    to: today,
   }; // 12m
 }
 
@@ -112,11 +119,19 @@ export default function AttendanceDashboardPage() {
     router.replace(qs ? `/attendance?${qs}` : "/attendance", { scroll: false });
   }, [preset, customFrom, customTo, category, router]);
 
-  const { from, to } = presetRange(preset, customFrom, customTo);
+  const { from, to } = presetRange(
+    preset,
+    customFrom,
+    customTo,
+    centre?.timezone,
+  );
+  const invalidRange =
+    preset === "custom" && !!from && !!to && from.localeCompare(to) > 0;
   const { data, isLoading } = useAttendanceDashboard({
     centreId,
-    from,
-    to,
+    enabled: !invalidRange,
+    from: invalidRange ? customFrom : from,
+    to: invalidRange ? customTo : to,
     category: category || null,
   });
 
@@ -126,6 +141,10 @@ export default function AttendanceDashboardPage() {
 
   const [downloading, setDownloading] = React.useState(false);
   async function handleDownloadCsv() {
+    if (invalidRange) {
+      toast.error("Start date must be on or before end date");
+      return;
+    }
     setDownloading(true);
     try {
       await downloadAttendanceCsv({
@@ -220,7 +239,13 @@ export default function AttendanceDashboardPage() {
         />
         <Stat
           label="Period"
-          value={from ? `${from} → ${to ?? "now"}` : "All time"}
+          value={
+            invalidRange
+              ? "Invalid range"
+              : from
+                ? `${formatDisplayDate(from) ?? "—"} → ${to ? (formatDisplayDate(to) ?? "—") : "now"}`
+                : "All time"
+          }
           small
         />
       </div>
@@ -306,7 +331,7 @@ function MonthBars({ data }: { data: MonthCount[] }) {
           key={m.month}
           className="col"
           style={{ alignItems: "center", gap: 5, minWidth: 34, flexShrink: 0 }}
-          title={`${m.month}: ${m.sessions.toLocaleString()}`}
+          title={`${monthLabel(m.month)}: ${m.sessions.toLocaleString()}`}
         >
           <div
             style={{ fontSize: 10, color: "var(--ink-faint)", fontWeight: 600 }}

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Allocation-gap report + seva demand entry (Decision 028 / Plan 24 Package 3).
+ * Allocation-gap report + seva demand entry (Decision 029 / Plan 25 Package 3).
  * Report read and demand write stay separate; CSV export is gated on
  * reports.allocation.export (never implied by read alone).
  */

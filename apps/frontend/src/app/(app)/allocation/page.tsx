@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Seva demand planning (Spec 06 / Decision 028) — create, edit, soft-delete.
+ * Seva demand planning (Spec 06 / Decision 029) — create, edit, soft-delete.
  * Allocation-gap report lives at /reports/allocation (Spec 10).
  */
 import * as React from "react";

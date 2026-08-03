@@ -1,4 +1,4 @@
-"""SevaDemand — planned headcount per event and leaf seva area (Decision 028)."""
+"""SevaDemand — planned headcount per event and leaf seva area (Decision 029)."""
 
 from datetime import datetime
 from typing import Optional

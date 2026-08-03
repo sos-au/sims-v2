@@ -15,9 +15,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
+  FeedbackBody,
   FeedbackUploadResult,
+  CreateCycleBody,
+  FinaliseAllResult,
   ProposalUpdate,
-  RotationAction,
+  RotationCategory,
   RotationCycle,
   RotationProposal,
 } from "@/lib/api-types";
@@ -137,11 +140,6 @@ export function useFinaliseProposal(cycleId: string) {
   });
 }
 
-export interface FinaliseAllResult {
-  finalised: number;
-  message: string;
-}
-
 /** Bulk-finalise every DRAFT proposal in the cycle to CONFIRMED in one call. */
 export function useFinaliseAllProposals(cycleId: string) {
   const qc = useQueryClient();
@@ -191,22 +189,6 @@ export function useRemoveProposal(cycleId: string) {
   });
 }
 
-export interface FeedbackBody {
-  member_id: string;
-  seva_area_id: string;
-  submitted_at: string;
-  attendance_rating?: number;
-  punctuality_rating?: number;
-  follows_instructions_rating?: number;
-  responsible_rating?: number;
-  team_player_rating?: number;
-  takes_initiative_rating?: number;
-  wants_to_continue?: boolean;
-  can_attend_wednesday?: boolean;
-  recommends_action?: RotationAction;
-  comment?: string;
-}
-
 export function useSubmitFeedback(cycleId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -234,6 +216,7 @@ export async function downloadFeedbackForm(
   cycleId: string,
   sevaAreaId?: string,
   fallbackName?: string,
+  cycleYear?: number | null,
 ): Promise<void> {
   const res = await api.get(
     `/api/v1/rotation/cycles/${cycleId}/feedback-form`,
@@ -246,7 +229,7 @@ export async function downloadFeedbackForm(
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
   const filename =
     (match && decodeURIComponent(match[1])) ||
-    `feedback_${(fallbackName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${new Date().getFullYear()}.xlsx`;
+    `feedback_${(fallbackName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${cycleYear ?? "year"}.xlsx`;
 
   const url = window.URL.createObjectURL(res.data as Blob);
   const a = document.createElement("a");
@@ -268,6 +251,7 @@ export async function downloadFinalRotations(
   cycleId: string,
   area?: string,
   fallbackName?: string,
+  cycleYear?: number | null,
 ): Promise<void> {
   const res = await api.get(
     `/api/v1/rotation/cycles/${cycleId}/final-rotations`,
@@ -281,7 +265,7 @@ export async function downloadFinalRotations(
   const prefix = area ? "final_rotation" : "final_rotations";
   const filename =
     (match && decodeURIComponent(match[1])) ||
-    `${prefix}_${(fallbackName ?? area ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${new Date().getFullYear()}.xlsx`;
+    `${prefix}_${(fallbackName ?? area ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${cycleYear ?? "year"}.xlsx`;
 
   const url = window.URL.createObjectURL(res.data as Blob);
   const a = document.createElement("a");
@@ -301,6 +285,7 @@ export async function downloadFinalRotationsZip(
   cycleId: string,
   areaNames: string[],
   cycleName?: string,
+  cycleYear?: number | null,
 ): Promise<void> {
   const res = await api.get(
     `/api/v1/rotation/cycles/${cycleId}/final-rotations/zip`,
@@ -313,7 +298,7 @@ export async function downloadFinalRotationsZip(
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
   const filename =
     (match && decodeURIComponent(match[1])) ||
-    `final_rotations_${(cycleName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}.zip`;
+    `final_rotations_${(cycleName ?? "cycle").replace(/[^a-z0-9]+/gi, "_")}_${cycleYear ?? "year"}.zip`;
 
   const url = window.URL.createObjectURL(res.data as Blob);
   const a = document.createElement("a");
@@ -367,19 +352,6 @@ export function useConfirmCycle(cycleId: string) {
 }
 
 // ---- Create-rotation flow -------------------------------------------------
-
-export interface RotationCategory {
-  id: string;
-  name: string;
-  code: string;
-}
-
-export interface CreateCycleBody {
-  centre_id: string;
-  category_area_id: string;
-  cycle_year: number;
-  name?: string | null;
-}
 
 /** Depth-0 categories a rotation can be created for (Property / Satsang / …). */
 export function useRotationCategories() {
@@ -483,7 +455,7 @@ function applyUpdate(
   body: ProposalUpdate,
 ): RotationProposal {
   const next = { ...p };
-  if (body.action !== undefined) next.action = body.action;
+  if (body.action != null) next.action = body.action;
   if (body.proposed_seva_area_id !== undefined)
     next.proposed_seva_area_id = body.proposed_seva_area_id;
   if (body.proposed_role !== undefined) next.proposed_role = body.proposed_role;

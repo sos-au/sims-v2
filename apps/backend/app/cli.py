@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import tempfile
 from pathlib import Path
 
 from sqlalchemy import event
@@ -19,6 +20,7 @@ from app.core.sqlite import (
 from app.fixtures import seed_demo_data, seed_reference_data
 
 UNSAFE_DB_NAMES = {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}
+DEVELOPMENT_DB_NAMES = {"sims-dev.db"}
 
 
 class CliError(RuntimeError):
@@ -45,6 +47,17 @@ def assert_disposable_sqlite(db_url: str) -> Path:
     return path
 
 
+def assert_test_database(db_url: str) -> Path:
+    path = assert_disposable_sqlite(db_url)
+    if path.name in DEVELOPMENT_DB_NAMES:
+        raise CliError(f"refusing development database: {path.name}")
+    project_test_path = (Path.cwd() / ".local/test-sims.db").resolve()
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if path != project_test_path and not path.is_relative_to(temp_root):
+        raise CliError(f"test database path is not approved: {path}")
+    return path
+
+
 def create_cli_engine(db_url: str):
     eng = create_engine(db_url, connect_args=engine_connect_args(db_url))
     if is_sqlite_url(db_url):
@@ -53,7 +66,7 @@ def create_cli_engine(db_url: str):
 
 
 def verify_test_database() -> int:
-    path = assert_disposable_sqlite(current_db_url())
+    path = assert_test_database(current_db_url())
     print(f"PASS: disposable SQLite database path verified: {path}")
     return 0
 

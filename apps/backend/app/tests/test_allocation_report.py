@@ -1,4 +1,4 @@
-"""Plan 24 Package 2 — allocation-gap report read model (Decision 028)."""
+"""Plan 25 Package 2 — allocation-gap report read model (Decision 029)."""
 
 from __future__ import annotations
 

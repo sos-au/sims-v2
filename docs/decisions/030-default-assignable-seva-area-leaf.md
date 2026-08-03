@@ -1,10 +1,10 @@
-# Decision 029: Default Assignable Leaf Under Seva Area
+# Decision 030: Default Assignable Leaf Under Seva Area
 
 Status: Accepted
 Date: 2026-08-03
 Owner: Lead developer
 Approvers: Product, Seva Operations, QA
-Related: Decisions 003, 019 and 028; Specs 02 and 06
+Related: Decisions 003, 019 and 029; Specs 02 and 06
 Approval evidence: User directed implementation of the recommended default-leaf
 approach on 2026-08-03 (auto-create same-named sub-area when creating an area).
 

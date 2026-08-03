@@ -1,4 +1,4 @@
-"""Allocation-gap CSV export with Decision 013 provenance (Plan 24 Package 3).
+"""Allocation-gap CSV export with Decision 013 provenance (Plan 25 Package 3).
 
 TRANSIENT streamed artefact: formula-neutralised CSV, frozen filter scope,
 SHA-256 over exact rendered bytes, generation audit. Never mutates demand or seva.

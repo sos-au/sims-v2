@@ -139,7 +139,7 @@ def _require_key(keys: set[str], key: str | None, label: str) -> None:
 
 def _expected_operational_counts(payload: dict[str, Any]) -> dict[str, int]:
     seva_area_rows = payload.get("seva_areas", [])
-    # Decision 029: each depth-1 area gains a same-named default leaf.
+    # Decision 030: each depth-1 area gains a same-named default leaf.
     default_leaves = sum(1 for row in seva_area_rows if row.get("parent_key"))
     return {
         "event": len(payload.get("events", [])),
@@ -511,7 +511,7 @@ def _seed_event_types_and_areas(
         session.add(area)
         area_ids[row["key"]] = area_id
     session.flush()
-    # Decision 029: depth-1 areas get a same-named assignable leaf; remap keys so
+    # Decision 030: depth-1 areas get a same-named assignable leaf; remap keys so
     # seva / rotation fixtures attach to the leaf while category keys stay depth 0.
     from app.services.seva_area_taxonomy import ensure_default_leaf_for_area
 

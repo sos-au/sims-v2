@@ -27,6 +27,12 @@ Authority: [Specs 01-07](../../product-specs/README.md),
 
 Close site, time, cross-cutting integrity/reconciliation gaps. Forward migrations, before production schema freeze.
 
+Execution gate: availability-related schema and cleanup steps within Packages 2-4
+remain blocked until Decision 028 is Accepted, Plan 24 provides `AV-01-12` and
+`AV-02-12` in `READY` state, Plan 12 owner accepts both with evidence-artefact
+digests, and both reach `RETIREMENT_ACTIVE`. Unrelated Plan 12 schema work keeps
+existing approved authority.
+
 ## Progress
 
 - [x] Schema gaps + affected domains documented.
@@ -121,11 +127,16 @@ approved forward integrity revision; no owner model/service workflow rewrite.
   index evidence for high-write attendance tables, especially
   `sevadar_attendance`, before production schema freeze.
 - Add status/date checks + uniqueness constraints for assignment, attendance,
-  certificates, availability, skills, languages, families, headcounts. Family
+  certificates, skills, languages, families, headcounts. Availability schema exclusion
+  requires AV-01-12 and AV-02-12 `RETIREMENT_ACTIVE`; until then it remains outside
+  final integrity work. Family
   membership specifically needs database/runtime no-overlap enforcement so one
   member has at most one active household at any instant; boundary/concurrency tests
   consume Plan 02's effective-period schema/migration handoff. Plan 12 adds only final
   guard/integrity revision, not family workflow or source migration.
+- Plan 24 retirement guard, source reconciliation and cleanup must complete before
+  Plan 12 freezes target schema. Plan 12 verifies no retired availability table,
+  constraint or active migration path remains; it does not own retirement workflow.
 - Test SQLite migrations + runtime behaviour. Add MySQL compatibility tests only if hosted MySQL stays advertised profile; PostgreSQL not retained.
 
 ### Package 3: Cross-Cutting Reference Integrity

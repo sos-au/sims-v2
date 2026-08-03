@@ -38,6 +38,25 @@ tools without treating percentages as proof of correctness.
 - [x] Mutation-engine compatibility attempt recorded in
   `evidence/testing/plan-18-mutation-pilot-233ce8d/`; mutmut was rejected after
   fail-closed Python 3.14 subprocess segfaults.
+- [x] Second mutation-engine compatibility attempt recorded in
+  `evidence/testing/plan-18-mutation-pilot-a0632a5/`; mutmut 3.7.0 was rejected
+  after all 224 single-worker mutant processes segfaulted during SQLite setup.
+- [x] Current-main core CI and residual-risk record captured in
+  `evidence/testing/plan-18-current-target-eff5d18/`; this is not final
+  independent QA approval.
+- [x] Backend/frontend dependency exports, pip-audit, npm audit and CycloneDX
+  baseline recorded in `evidence/testing/plan-18-supply-chain-b0d79d9/`; OSV,
+  Trivy, licence and exception gates remain open.
+- [x] Digest-pinned OSV `2.4.0` identity and lock/export scans recorded in
+  `evidence/testing/plan-18-scanner-baseline-33d671c/`; Trivy identity was
+  asserted, but source/image scanning remains open. Decision 023 still names
+  `2.2.4` as its candidate assertion and needs an authority update.
+- [x] OpenAPI JSON and full TypeScript contract generation now use separate
+  pinned checks; frontend API aliases consume generated component schemas and
+  the rotation board response has an explicit backend response model.
+- [ ] Mutation exception approval recorded in
+  `evidence/testing/plan-18-mutation-exception-172f373/`; mutmut remains
+  fail-closed and Package 5 remains open until Security and QA approve.
 - [ ] Coverage baselines and non-decreasing ratchets approved.
 - [ ] Targeted mutation pilot completed and surviving mutants dispositioned.
 - [ ] Pull-request, scheduled and release quality gates implemented.

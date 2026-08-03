@@ -34,6 +34,7 @@ Filename prefixes = stable plan IDs, not order.
 | 2c | Provider-neutral local auth runtime | [01 Packages 2-3](completed/01-identity-local-auth.md#package-2-local-auth) |
 | 2d | Identity MFA, durable throttling, username policy, recovery and auth browser QA | [16](active/16-identity-security-hardening.md) |
 | 2e | Application observability and logging | [20](active/20-observability-and-logging.md) |
+| 2f | Retire unintended sevadar availability before schema freeze | [24](active/24-retire-availability.md) |
 | 4 | Core migration/reconciliation | [02](active/02-parity-core-and-migration.md) |
 | 5 | Development fixtures | [05](completed/05-development-fixtures.md) |
 | 5a | User identifiers and QR credentials | [15](active/15-identifiers-and-qr.md) |
@@ -42,8 +43,7 @@ Filename prefixes = stable plan IDs, not order.
 | 7 | Waitlist/rotation hardening | [03](active/03-waitlist-rotation-hardening.md) |
 | 8 | Profile/centre/check-in quality | [07](active/07-profile-quality-centre-operations.md) |
 | 9 | Media/documents/reports | [08](active/08-media-documents-reporting-runtime.md) |
-| 9a | Seva demand and allocation report (PAR-020) | [24](active/24-seva-demand-and-allocation-report.md) |
-| 10 | Attendance provenance/LAN HTTPS/local recovery | [09](active/09-attendance-provenance-and-lan-https.md) |
+| 9a | Seva demand and allocation report (PAR-020) | [25](active/25-seva-demand-and-allocation-report.md) || 10 | Attendance provenance/LAN HTTPS/local recovery | [09](active/09-attendance-provenance-and-lan-https.md) |
 | 11 | Final cross-cutting integrity/freeze | [12 Packages 2-4](active/12-schema-foundation-and-reconciliation.md#package-2-time-and-integrity) |
 | 12 | Packaging/release foundation | [14](active/14-desktop-packaging-release.md) |
 | 13 | Tour EOI/allocation | [13](active/13-tour-eoi-and-event-allocation.md) |
@@ -59,7 +59,6 @@ them into the required sequence.
 | Monthly contact-audience snapshots/deltas and Google Contacts export | [21](active/21-recurring-contact-audience-exports.md) |
 | PVC request eligibility and calibrated paper printing | [22](active/22-card-eligibility-and-paper-printing.md) |
 | Offline in-app notification task inbox | [23](active/23-notification-task-inbox.md) |
-
 Plans 21-23 are Draft and non-blocking for v1 parity. ACS/SES delivery and digital
 forms are outside Plan 23; Product may promote approved in-app task work separately.
 

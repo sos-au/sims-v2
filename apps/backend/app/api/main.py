@@ -20,6 +20,7 @@ from app.api.routes import (
     sevadar_documents,
     sevadars,
     suburbs,
+    tour,
     users,
     waitlist,
 )
@@ -47,3 +48,4 @@ api_router.include_router(sangat_attendance.router)
 api_router.include_router(audit.router)
 api_router.include_router(sevadar_documents.router)
 api_router.include_router(certificate_types.router)
+api_router.include_router(tour.router)

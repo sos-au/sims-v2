@@ -2,7 +2,8 @@
 
 Status: Draft
 Owner: Lead developer
-Authority: `product-specs/08-waitlist.md`, `product-specs/09-rotation-roster.md`
+Authority: `product-specs/08-waitlist.md`, `product-specs/09-rotation-roster.md`,
+`decisions/028-retire-availability.md`
 
 ## Purpose
 
@@ -13,6 +14,8 @@ building adjacent parity modules.
 ## Package 1: Contract Capture
 
 - Capture current API/UI behaviour for waitlist and rotation.
+- Do not remove availability unless Decision 028 is `Accepted` and `AV-03-03` is
+  `RETIREMENT_ACTIVE`; then retain planned leave as separate waitlist data.
 - Add red tests for retained contact, caller, planned-leave, remove/restore,
   cycle, proposal, feedback and final-export outcomes.
 - Record intentional deviations from v1.
