@@ -22,17 +22,23 @@ def _is_excluded_area(area: SevaArea) -> bool:
     return any(marker in code for marker in _EXCLUDED_AREA_CODE_MARKERS)
 
 
+def _has_active_children(db: Session, area_id: str) -> bool:
+    child = db.exec(
+        select(SevaArea.id).where(
+            SevaArea.parent_id == area_id,
+            SevaArea.is_active == True,  # noqa: E712
+        )
+    ).first()
+    return child is not None
+
+
 def _require_assignable_leaf(db: Session, seva_area_id: str) -> SevaArea:
+    """Accept the same assignable nodes ``seva`` uses: depth-2, or terminal depth-1."""
     leaf = db.get(SevaArea, seva_area_id)
     if leaf is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="seva_area_id not found.",
-        )
-    if leaf.depth != 2:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="seva_area_id must be an assignable leaf (sub-area).",
         )
     if not leaf.is_active:
         raise HTTPException(
@@ -44,7 +50,15 @@ def _require_assignable_leaf(db: Session, seva_area_id: str) -> SevaArea:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Attendance Register / ATTE areas cannot have seva demand.",
         )
-    return leaf
+    # depth-2 sub-area, or depth-1 area with no children (two-level taxonomy).
+    if leaf.depth == 2:
+        return leaf
+    if leaf.depth == 1 and not _has_active_children(db, leaf.id):
+        return leaf
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail="seva_area_id must be an assignable leaf (sub-area or terminal area).",
+    )
 
 
 def require_event(db: Session, event_id: str) -> Event:

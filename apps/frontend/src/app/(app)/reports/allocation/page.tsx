@@ -33,12 +33,21 @@ function flattenLeaves(
   nodes: SevaAreaNode[],
   parent?: SevaAreaNode,
   grand?: SevaAreaNode,
-): { id: string; label: string; categoryId: string | null; areaId: string | null }[] {
+): {
+  id: string;
+  label: string;
+  categoryId: string | null;
+  areaId: string | null;
+  eventTypeId: string | null;
+  depth: number;
+}[] {
   const out: {
     id: string;
     label: string;
     categoryId: string | null;
     areaId: string | null;
+    eventTypeId: string | null;
+    depth: number;
   }[] = [];
   for (const n of nodes) {
     if (n.children?.length) {
@@ -52,7 +61,14 @@ function flattenLeaves(
         .filter(Boolean)
         .filter((v, i, a) => a.indexOf(v) === i)
         .join(" · ");
-      out.push({ id: n.id, label, categoryId, areaId });
+      out.push({
+        id: n.id,
+        label,
+        categoryId,
+        areaId,
+        eventTypeId: n.event_type_id,
+        depth: n.depth,
+      });
     }
   }
   return out;
@@ -101,6 +117,15 @@ export default function ReportsPage() {
   const [demandCount, setDemandCount] = React.useState("0");
   const [demandNotes, setDemandNotes] = React.useState("");
 
+  const demandEventTypeId = React.useMemo(
+    () => events.find((ev) => ev.id === demandEventId)?.event_type_id ?? null,
+    [events, demandEventId],
+  );
+  const demandLeaves = React.useMemo(() => {
+    if (!demandEventTypeId) return leaves;
+    return leaves.filter((l) => l.eventTypeId === demandEventTypeId);
+  }, [leaves, demandEventTypeId]);
+
   async function onExport() {
     setExporting(true);
     try {
@@ -134,8 +159,10 @@ export default function ReportsPage() {
       toast.success("Demand saved");
       setDemandCount("0");
       setDemandNotes("");
-    } catch {
-      toast.error("Could not save demand");
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })
+        ?.response?.data?.detail;
+      toast.error(detail || "Could not save demand");
     }
   }
 
@@ -389,7 +416,10 @@ export default function ReportsPage() {
               <select
                 style={inputStyle}
                 value={demandEventId}
-                onChange={(e) => setDemandEventId(e.target.value)}
+                onChange={(e) => {
+                  setDemandEventId(e.target.value);
+                  setDemandLeafId("");
+                }}
                 required
               >
                 <option value="">Select…</option>
@@ -408,7 +438,7 @@ export default function ReportsPage() {
                 required
               >
                 <option value="">Select…</option>
-                {leaves.map((l) => (
+                {demandLeaves.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.label}
                   </option>

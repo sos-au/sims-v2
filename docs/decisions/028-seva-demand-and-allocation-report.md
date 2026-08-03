@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-07-30
 Owner: Lead developer
 Approvers: Product, Seva Operations, Security, QA
-Related: Decisions 003, 012, 013, 017, 018, 019 and 024; PAR-020
+Related: Decisions 003, 012, 013, 017, 018, 019, 024 and 029; PAR-020
 
 ## Decision Requested
 

@@ -162,6 +162,41 @@ def test_duplicate_active_rejected(authz_client, session: Session) -> None:
     assert dup.status_code == 409
 
 
+def test_terminal_depth1_area_accepted(authz_client, session: Session) -> None:
+    """Two-level taxonomy: depth-1 with no children is an assignable leaf (matches seva)."""
+    centre = _make_centre(session, "TD1", "Terminal D1")
+    et = EventType(code="ET-TD1", name="Type TD1")
+    category = SevaArea(
+        event_type_id=et.id, name="Cat TD1", code="CAT.TD1", depth=0
+    )
+    area = SevaArea(
+        event_type_id=et.id,
+        parent_id=category.id,
+        name="Kitchen",
+        code="AREA.TD1.KITCHEN",
+        depth=1,
+    )
+    session.add(et)
+    session.add(category)
+    session.add(area)
+    session.commit()
+    session.refresh(et)
+    session.refresh(area)
+    event = _make_event(
+        session, centre_id=centre.id, event_type_id=et.id, name="Event TD1"
+    )
+    user = _make_user(session, email="td1@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    authz_client.set_user(user)
+    resp = authz_client.post(
+        API,
+        json={"event_id": event.id, "seva_area_id": area.id, "required_count": 4},
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["required_count"] == 4
+    assert resp.json()["seva_area_id"] == area.id
+
+
 def test_attendance_register_rejected(authz_client, session: Session) -> None:
     centre, event, _leaf, user = _fixture_pair(session, "AR")
     authz_client.set_user(user)

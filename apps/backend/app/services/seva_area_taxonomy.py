@@ -1,0 +1,105 @@
+"""Seva-area taxonomy helpers (Decision 029).
+
+Assignable targets are depth-2 leaves. Creating a depth-1 area ensures a
+same-named default leaf when the area has no active children.
+"""
+
+from __future__ import annotations
+
+import re
+
+from sqlalchemy import text
+from sqlmodel import Session, select
+
+from app.models.seva_area import SevaArea
+
+
+def generate_seva_area_code(db: Session, name: str, prefix: str | None) -> str:
+    """Stable unique internal code under optional parent/event-type prefix."""
+    base = re.sub(r"[^A-Z0-9]", "", name.upper())[:20] or "NODE"
+    candidate = f"{prefix}.{base}" if prefix else base
+    n = 1
+    while db.exec(select(SevaArea).where(SevaArea.code == candidate)).first():
+        n += 1
+        candidate = f"{prefix}.{base}{n}" if prefix else f"{base}{n}"
+    return candidate
+
+
+def active_child(db: Session, parent_id: str) -> SevaArea | None:
+    return db.exec(
+        select(SevaArea).where(
+            SevaArea.parent_id == parent_id,
+            SevaArea.is_active == True,  # noqa: E712
+        )
+    ).first()
+
+
+def ensure_default_leaf_for_area(
+    db: Session,
+    area: SevaArea,
+    *,
+    actor_id: str | None = None,
+) -> SevaArea | None:
+    """Ensure a depth-1 area has an active same-named depth-2 leaf.
+
+    Returns the leaf (existing or newly created), or None if *area* is not depth 1.
+    """
+    if area.depth != 1:
+        return None
+    existing = active_child(db, area.id)
+    if existing is not None:
+        return existing
+    leaf = SevaArea(
+        parent_id=area.id,
+        event_type_id=area.event_type_id,
+        name=area.name,
+        code=generate_seva_area_code(db, area.name, area.code),
+        depth=2,
+        is_active=True,
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    db.add(leaf)
+    db.flush()
+    return leaf
+
+
+def backfill_default_leaves(db: Session, *, actor_id: str | None = None) -> dict[str, int]:
+    """Create default leaves for terminal depth-1 areas and remap FKs to those leaves."""
+    areas = db.exec(
+        select(SevaArea).where(
+            SevaArea.depth == 1,
+            SevaArea.is_active == True,  # noqa: E712
+        )
+    ).all()
+    created = 0
+    remapped = 0
+    for area in areas:
+        if active_child(db, area.id) is not None:
+            continue
+        leaf = ensure_default_leaf_for_area(db, area, actor_id=actor_id)
+        if leaf is None:
+            continue
+        created += 1
+        remapped += _remap_area_fks(db, from_id=area.id, to_id=leaf.id)
+    db.commit()
+    return {"leaves_created": created, "fk_rows_remapped": remapped}
+
+
+def _remap_area_fks(db: Session, *, from_id: str, to_id: str) -> int:
+    total = 0
+    params = {"from_id": from_id, "to_id": to_id}
+    for sql in (
+        "UPDATE seva SET seva_area_id = :to_id WHERE seva_area_id = :from_id",
+        "UPDATE seva_demand SET seva_area_id = :to_id WHERE seva_area_id = :from_id",
+        "UPDATE waitlist_seva_restriction SET seva_area_id = :to_id WHERE seva_area_id = :from_id",
+        "UPDATE sevadar_attendance SET seva_area_id = :to_id WHERE seva_area_id = :from_id",
+        "UPDATE rotation_proposal SET current_seva_area_id = :to_id "
+        "WHERE current_seva_area_id = :from_id",
+        "UPDATE rotation_proposal SET proposed_seva_area_id = :to_id "
+        "WHERE proposed_seva_area_id = :from_id",
+        "UPDATE rotation_lead_feedback SET seva_area_id = :to_id WHERE seva_area_id = :from_id",
+    ):
+        result = db.execute(text(sql), params)
+        total += int(result.rowcount or 0)
+    return total

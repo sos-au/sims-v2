@@ -84,6 +84,9 @@ Update each checkpoint. Unchecked till evidence exist.
   (counts/collisions/skips; never invents allocated). Green:
   `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
   → 6 passed. OpenAPI contracts regenerated.
+- 2026-08-03 Decision 029 Accepted: creating a depth-1 area auto-creates a
+  same-named depth-2 assignable leaf; Alembic `0041_default_seva_area_leaves`
+  backfills terminal areas and remaps FKs; demo fixtures remapped to leaves.
 
 ## Decision Log
 

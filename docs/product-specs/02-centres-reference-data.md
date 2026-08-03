@@ -29,6 +29,9 @@ use it.
 - Deactivated centres retain history but reject new operational mutations.
 - A child area has one valid parent and cannot create cycles.
 - Area depth matches parent depth; leaf-only areas are selectable for seva.
+- Decision 029: creating a depth-1 area auto-creates a same-named depth-2
+  assignable leaf when none exists; `seva` / demand target that leaf. UI collapses
+  identical area/leaf names to a single label.
 - Centre-scoped catalogue records cannot be used by another centre.
 - Parent-centre assignments inherit active satellite operational scope by default;
   a narrower or explicit deny policy can override it. Report/export output still
@@ -39,6 +42,8 @@ use it.
 ## UX
 
 - Cascading category -> area -> sub-area controls.
+- Decision 029: when an area has only a same-named default leaf, pickers show the
+  area name once (no `Kitchen · Kitchen`).
 - Searchable and keyboard-accessible catalogues.
 - Clear inactive/deprecated labels.
 - Preview impact before deactivating a value.

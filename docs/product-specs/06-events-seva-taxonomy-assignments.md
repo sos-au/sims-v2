@@ -99,7 +99,9 @@ final sheets, XLSX beyond Spec 10 CSV, and any demand path that creates or rewri
 
 - **Allocation context:** explicit Event; its centre and event type constrain teams,
 requirements and assignments.
-- **Team:** assignable leaf seva taxonomy value matching allocation event type.
+- **Team:** assignable leaf seva taxonomy value matching allocation event type
+  (Decision 029: depth-2 leaf; default same-named leaf auto-created under a new
+  area).
 - **Post:** expected role in a team. `2IC` displays canonical Assistant Coordinator.
 `3IC` is an optional role enabled by team/event configuration and is not required
 by default.
@@ -113,7 +115,7 @@ for team/role (Decision 025). Not the same entity as `seva_demand`.
 - **Allocation issue:** owned follow-up for an explicitly unresolved vacancy; never
 replacement for requirement or vacancy (Decision 025).
 - **Seva demand (**`seva_demand`**):** planned headcount for one event and one assignable
-leaf `seva_area_id` (Decision 028). `required_count` ≥ 0 (zero allowed); optional
+leaf `seva_area_id` (Decision 028 / 029). `required_count` ≥ 0 (zero allowed); optional
 notes ≤ 255; soft-deleted via `deleted_at`. Role is not a demand dimension.
 - **Allocated (Decision 028):** count of distinct `sevadar_id` on non-deleted `seva`
 for the same event and leaf area with `status=ACTIVE`. `INACTIVE`/`CLOSED` never
@@ -137,6 +139,9 @@ checked against selected centre and permitted parent/
 satellite scope at API and service boundaries.
 - Only selectable leaf taxonomy values can become teams. Deactivated values remain
 readable in history but reject new requirements and assignments.
+- Decision 029: depth-2 is the assignable leaf. Creating a depth-1 area ensures a
+same-named depth-2 leaf in the same transaction when the area has no active
+children. Terminal depth-1 is transitional only until backfill remaps FKs.
 - Vacancy uses effective-dated requirement minus effective-dated occupancy. A null
 sevadar or placeholder person must not represent vacancy.
 - Occupancy without applicable requirement appears as `Unconfigured demand` on board
