@@ -42,6 +42,26 @@ existing approved authority.
 - [ ] Independent QA/rerun done.
 - [ ] Production-freeze handoff approved.
 
+### Current handoff
+
+As at 2026-08-04, merged work on `main` includes:
+
+- `0049_updated_at_authority`: database-authoritative update timestamps.
+- `0050_remove_attendance_day`: `business_day` is the only attendance day key.
+- `0051_sangat_attendance_centre`: selected Sangat attendance centre is persisted,
+  backfilled and constrained to its event centre.
+- `0052_seva_assignment_integrity`: seva assignment centre and event-type agreement
+  is enforced for writes and parent-row changes.
+
+Each slice has SQLite migration, runtime and regression coverage. PR checks passed
+for PRs 61-64, including backend, frontend, browser-runtime and repository jobs.
+This evidence does not close Plan 12.
+
+Open gates remain: complete UTC instant domain conversion, owner-plan handoffs,
+bounded reconciliation and signed data evidence, independent QA against current
+merged SHA, and MySQL migration/runtime/backup-restore evidence if hosted MySQL
+remains an advertised profile. Plan 12 stays in `active/` until these gates pass.
+
 ## Discoveries
 
 - Decision 020 accepted the external-alias identifier amendment; Plan 12 now
