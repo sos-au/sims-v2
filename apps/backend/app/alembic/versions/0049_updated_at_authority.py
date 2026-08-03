@@ -20,6 +20,8 @@ down_revision = "0048_seva_demand_integrity"
 branch_labels = None
 depends_on = None
 
+_TABLES_WITHOUT_PREVIOUS_UPDATED_AT_TRIGGER = frozenset({"seva_demand"})
+
 
 def _tables_with_updated_at(bind) -> list[str]:
     inspector = sa.inspect(bind)
@@ -122,9 +124,12 @@ def _apply(*, strict: bool) -> None:
             op.execute(f"DROP TRIGGER IF EXISTS {_quote(null_trigger, dialect)}")
             if strict:
                 op.execute(_sqlite_null_trigger(table))
-            op.execute(_sqlite_trigger(table, strict=strict))
+                op.execute(_sqlite_trigger(table, strict=True))
+            elif table not in _TABLES_WITHOUT_PREVIOUS_UPDATED_AT_TRIGGER:
+                op.execute(_sqlite_trigger(table, strict=False))
         else:
-            op.execute(_mysql_trigger(table, strict=strict))
+            if strict or table not in _TABLES_WITHOUT_PREVIOUS_UPDATED_AT_TRIGGER:
+                op.execute(_mysql_trigger(table, strict=strict))
 
 
 def upgrade() -> None:

@@ -372,6 +372,7 @@ def test_updated_at_authority_downgrade_restores_conditional_trigger(tmp_path: P
                 text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre.id}
             ).scalar_one()
         assert "trg_centre_updated_at_not_null" not in trigger_names
+        assert "trg_seva_demand_updated_at" not in trigger_names
         assert 'NEW."updated_at" = OLD."updated_at"' in trigger_sql
         assert datetime.fromisoformat(str(stored)) == future_timestamp
     finally:
