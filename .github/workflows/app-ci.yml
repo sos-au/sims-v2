@@ -200,6 +200,10 @@ jobs:
       - name: Validate docs
         run: python scripts/validate_docs.py docs
 
+      - name: Validate runtime schema references
+        working-directory: ${{ github.workspace }}
+        run: python scripts/validate_schema_refs.py
+
       - name: Validate Compose config
         run: docker compose config --quiet
 
