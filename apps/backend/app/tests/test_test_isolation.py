@@ -388,7 +388,7 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0047_default_seva_area_leaves"
+            == "0048_updated_at_authority"
         )
     engine.dispose()
 
@@ -442,7 +442,7 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0047_default_seva_area_leaves"
+        assert version == "0048_updated_at_authority"
         assert (
             session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
             == "Pacific/Auckland"
