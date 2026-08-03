@@ -256,7 +256,9 @@ export default function AllocationReportPage() {
                     {row.category_name ?? "—"}
                   </td>
                   <td style={{ padding: "8px 6px" }}>{row.area_name ?? "—"}</td>
-                  <td style={{ padding: "8px 6px" }}>{row.seva_area_name}</td>
+                  <td style={{ padding: "8px 6px" }}>
+                    {row.sub_area_name ?? row.seva_area_name}
+                  </td>
                   <td style={{ padding: "8px 6px" }}>{row.required_count}</td>
                   <td style={{ padding: "8px 6px" }}>{row.allocated}</td>
                   <td style={{ padding: "8px 6px" }}>{row.variance}</td>

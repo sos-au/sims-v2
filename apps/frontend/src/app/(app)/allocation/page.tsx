@@ -232,7 +232,19 @@ export default function AllocationDemandPage() {
       {demandList.isLoading && (
         <p style={{ color: "var(--muted)", fontSize: 13 }}>Loading demand…</p>
       )}
-      {!demandList.isLoading && rows.length === 0 && (
+      {demandList.isError && (
+        <p style={{ color: "var(--danger)", fontSize: 13 }}>
+          Could not load demand rows. Please retry.{" "}
+          <button
+            type="button"
+            onClick={() => demandList.refetch()}
+            style={inputStyle}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {!demandList.isLoading && !demandList.isError && rows.length === 0 && (
         <p style={{ color: "var(--muted)", fontSize: 13 }}>
           No active demand rows for this centre.
         </p>
@@ -276,13 +288,15 @@ export default function AllocationDemandPage() {
                     {ev?.name ?? d.event_id.slice(0, 8)}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
-                    {leaf?.categoryName ?? "—"}
+                    {d.category_name ?? leaf?.categoryName ?? "—"}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
-                    {leaf?.areaName ?? "—"}
+                    {d.area_name ?? leaf?.areaName ?? "—"}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
-                    {leaf?.leafName ?? d.seva_area_id.slice(0, 8)}
+                    {d.sub_area_name ??
+                      leaf?.leafName ??
+                      d.seva_area_id.slice(0, 8)}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
                     {editing ? (

@@ -152,3 +152,40 @@ def allowed_centre_ids(
             )
         return [requested_centre_id]
     return sorted(allowed)
+
+
+def allowed_centre_ids_for_permission(
+    access: EffectiveAccess,
+    permission: str,
+    requested_centre_id: str | None = None,
+) -> list[str] | None:
+    """Return centres where user has permission, or fail closed."""
+    scoped = allowed_centre_ids(access, requested_centre_id)
+    if scoped is None:
+        if permission not in access.permissions_for(None):
+            permitted = [
+                centre_id
+                for centre_id in access.centre_ids
+                if permission in access.permissions_for(centre_id)
+            ]
+            if permitted:
+                return sorted(permitted)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Requires permission: {permission}",
+            )
+        return None
+    permitted = [
+        centre_id for centre_id in scoped if permission in access.permissions_for(centre_id)
+    ]
+    if requested_centre_id is not None and not permitted:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Requires permission: {permission}",
+        )
+    if requested_centre_id is None and not permitted:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Requires permission: {permission}",
+        )
+    return permitted

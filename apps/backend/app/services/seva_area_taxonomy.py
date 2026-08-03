@@ -55,7 +55,7 @@ def ensure_default_leaf_for_area(
         name=area.name,
         code=generate_seva_area_code(db, area.name, area.code),
         depth=2,
-        is_active=True,
+        is_active=area.is_active,
         created_by=actor_id,
         updated_by=actor_id,
     )
@@ -66,16 +66,14 @@ def ensure_default_leaf_for_area(
 
 def backfill_default_leaves(db: Session, *, actor_id: str | None = None) -> dict[str, int]:
     """Create default leaves for terminal depth-1 areas and remap FKs to those leaves."""
-    areas = db.exec(
-        select(SevaArea).where(
-            SevaArea.depth == 1,
-            SevaArea.is_active == True,  # noqa: E712
-        )
-    ).all()
+    areas = db.exec(select(SevaArea).where(SevaArea.depth == 1)).all()
     created = 0
     remapped = 0
     for area in areas:
-        if active_child(db, area.id) is not None:
+        children = db.exec(select(SevaArea).where(SevaArea.parent_id == area.id)).all()
+        if area.is_active and active_child(db, area.id) is not None:
+            continue
+        if not area.is_active and children:
             continue
         leaf = ensure_default_leaf_for_area(db, area, actor_id=actor_id)
         if leaf is None:

@@ -568,7 +568,7 @@ def main():
                     raw_count = r[count_col]
                     try:
                         required = int(raw_count if raw_count is not None else 0)
-                    except TypeError, ValueError:
+                    except OverflowError, TypeError, ValueError:
                         demand_skipped += 1
                         continue
                     if required < 0:

@@ -6,7 +6,8 @@ assignments. Read-only — never mutates demand or seva.
 
 from __future__ import annotations
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import aliased
 from sqlmodel import Session, SQLModel, select
 
 from app.models.seva import Seva, SevaStatus
@@ -24,6 +25,8 @@ class AllocationReportRow(SQLModel):
     category_name: str | None = None
     area_id: str | None = None
     area_name: str | None = None
+    sub_area_id: str | None = None
+    sub_area_name: str | None = None
     required_count: int
     allocated: int
     variance: int
@@ -66,7 +69,9 @@ def _area_ancestors(
     area_name: str | None = None
     node: SevaArea | None = leaf
     seen: set[str] = set()
-    while node is not None and node.id not in seen:
+    while node is not None:
+        if node.id in seen:
+            raise ValueError(f"cycle in seva_area hierarchy at {node.id}")
         seen.add(node.id)
         if node.depth == 0:
             category_id = node.id
@@ -77,6 +82,8 @@ def _area_ancestors(
         if node.parent_id is None:
             break
         node = db.get(SevaArea, node.parent_id)
+        if node is None:
+            raise ValueError(f"missing parent for seva_area {leaf_id}")
     return category_id, category_name, area_id, area_name, leaf
 
 
@@ -103,11 +110,15 @@ def build_allocation_report(
     category_id: str | None = None,
     area_id: str | None = None,
     sub_area_id: str | None = None,
+    limit: int = 1000,
 ) -> AllocationReportResponse:
     """Build filtered rows then summary (filters apply before totals)."""
+    leaf = aliased(SevaArea)
+    parent = aliased(SevaArea)
     stmt = (
         select(SevaDemand, Event)
         .join(Event, Event.id == SevaDemand.event_id)
+        .join(leaf, leaf.id == SevaDemand.seva_area_id)
         .where(SevaDemand.deleted_at.is_(None))
     )
     if event_id is not None:
@@ -126,8 +137,26 @@ def build_allocation_report(
                 ),
             )
         stmt = stmt.where(Event.centre_id.in_(allowed_centres))
+    if sub_area_id is not None:
+        stmt = stmt.where(leaf.id == sub_area_id)
+    if area_id is not None:
+        stmt = stmt.where(
+            or_(
+                leaf.id == area_id,
+                and_(leaf.depth == 2, leaf.parent_id == area_id),
+            )
+        )
+    if category_id is not None:
+        stmt = stmt.outerjoin(parent, parent.id == leaf.parent_id).where(
+            or_(
+                and_(leaf.depth == 1, leaf.parent_id == category_id),
+                and_(leaf.depth == 2, parent.parent_id == category_id),
+            )
+        )
 
-    demand_rows = db.exec(stmt).all()
+    demand_rows = db.exec(stmt.limit(limit + 1)).all()
+    if len(demand_rows) > limit:
+        raise ValueError(f"Allocation report exceeds {limit} rows; narrow filters")
     event_ids = {event.id for _demand, event in demand_rows}
     allocated_map = _allocated_by_event_area(db, event_ids=event_ids)
 
@@ -136,7 +165,9 @@ def build_allocation_report(
         try:
             cat_id, cat_name, ar_id, ar_name, leaf = _area_ancestors(db, demand.seva_area_id)
         except ValueError:
-            continue
+            raise RuntimeError(
+                f"Allocation demand {demand.id} references missing seva area {demand.seva_area_id}"
+            )
         if category_id is not None and cat_id != category_id:
             continue
         if area_id is not None and ar_id != area_id:
@@ -156,6 +187,8 @@ def build_allocation_report(
                 category_name=cat_name,
                 area_id=ar_id,
                 area_name=ar_name,
+                sub_area_id=leaf.id,
+                sub_area_name=leaf.name,
                 required_count=demand.required_count,
                 allocated=allocated,
                 variance=variance,
