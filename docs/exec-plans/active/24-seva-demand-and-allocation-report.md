@@ -92,6 +92,11 @@ Update each checkpoint. Unchecked till evidence exist.
   with footer TOTAL (required/allocated/variance/status) matching v1 Summary
   under the result list; Specs 06/10 and Decision 028 wording updated and
   approved for this slice.
+- 2026-08-03 Taxonomy columns (v1 parity): demand list, report table and CSV
+  show Category, Area and Sub-area separately (API `category_name` /
+  `area_name` / leaf `seva_area_name`); picker/filter label is Sub-area, not
+  “Leaf area”. Decision 028 and Specs 06/10 updated; Progress Packages 1–3
+  evidence / PAR-020 Implemented remain open until browser + QA pack.
 
 ## Decision Log
 
@@ -102,6 +107,7 @@ Update each checkpoint. Unchecked till evidence exist.
 | 2026-07-31 | Soft-delete demand with `deleted_at`; unique among active rows.                         | Match `seva` soft-delete; allow replacement after delete.                 | Report excludes soft-deleted demand.                                                 |
 | 2026-07-31 | Freeze permission codes `seva_demand.read`/`write`, `reports.allocation.read`/`export`. | Decision 028 freezes catalogue names.                                     | Seed + matrix must use these codes.                                                  |
 | 2026-08-03 | Proceed Package 1 with confirmed handoffs.                                              | Specs 06/10 Decision 028 slices approved; v1 parity path.                 | Plan may move Active after Package 1 first-red capture; Plan 08 waits for Package 3. |
+| 2026-08-03 | Expose Category / Area / Sub-area columns on demand, report and CSV.                    | v1 Seva Demand + Allocation Report list/CSV show all three.               | API adds ancestry names; write key stays leaf `seva_area_id`.                        |
 
 
 ## Non-goals
@@ -181,8 +187,9 @@ equivalent provenance fields implemented here with Decision 013 alignment; Plan
 10 export audit events. Allowed:
 `app/services/allocation_report_export.py` (or reporting helper owned here),
 export route under reports, frontend
-`apps/frontend/src/app/(app)/reports/allocation/` allocation report + demand
-entry surfaces, hub link from `apps/frontend/src/app/(app)/reports/`,
+`apps/frontend/src/app/(app)/reports/allocation/` report surface and
+`apps/frontend/src/app/(app)/allocation/` demand surface, hub link from
+`apps/frontend/src/app/(app)/reports/`,
 `scripts/migrate_legacy.py` demand mapping slice (or dedicated importer owned
 here), fixtures, browser evidence,
 `app/tests/test_allocation_report_export.py`. No-touch: Plan 13 Tour workbook,
@@ -190,8 +197,9 @@ rotation final sheet. First red:
 `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
 fails missing `reports.allocation.export`, formula injection, checksum/filter
 freeze, TOTAL consistency, denial-without-artefact, audit correlation. Browser:
-`/reports/allocation` ships the report (footer TOTAL); `/allocation` ships demand
-CRUD (create/edit/soft-delete); `/reports` is the hub; export hidden without
+`/reports/allocation` ships the report (footer TOTAL; Category/Area/Sub-area
+columns); `/allocation` ships demand CRUD (create/edit/soft-delete; same
+taxonomy columns); `/reports` is the hub; export hidden without
 permission. Legacy: map `SevaDemand` → `seva_demand` via event and leaf area
 aliases; preserve `required_count`/notes; never invent allocated history. Handoff:
 export digests, browser evidence, migration counts/collisions, PAR-020 evidence
@@ -244,7 +252,8 @@ Feature flag or route unmount rolls back UI without dropping migrated demand row
 - Demand CRUD OpenAPI/client; allocation report read model; CSV export with
 checksum and frozen filter snapshot.
 - Frontend demand entry at `/allocation`; allocation report at
-  `/reports/allocation` (footer TOTAL); `/reports` hub catalogues Spec 10 reports.
+  `/reports/allocation` (Category/Area/Sub-area columns + footer TOTAL);
+  `/reports` hub catalogues Spec 10 reports.
 - Legacy demand mapping report (counts, collisions, unresolved leaf areas).
 - Golden Met/Over/Short fixtures; QA report; PAR-020 register update.
 

@@ -8,9 +8,9 @@ Target phase: v1 parity
 Approval evidence: User approved Spec 10 to proceed on 2026-07-31. User approved
 Decision 028 allocation-gap slice (Authority, Scope, Contracts, UX) on 2026-08-03
 for v1 parity / Plan 24; user approved report-only `/reports/allocation` with
-footer TOTAL and hub label **Allocation report** on 2026-08-03. Decision 025
-team-wise reports remain out of this approval. Acceptance checkboxes stay unchecked
-until implementation evidence.
+Category/Area/Sub-area columns, footer TOTAL and hub label **Allocation report**
+on 2026-08-03. Decision 025 team-wise reports remain out of this approval.
+Acceptance checkboxes stay unchecked until implementation evidence.
 Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/013-utc-time-and-server-pdf-provenance.md`,
 `decisions/017-site-scope-placement-and-external-ids.md`,
@@ -111,6 +111,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Read model over non-deleted `seva_demand` rows from Spec 06: `required_count`,
   allocated (distinct `ACTIVE` non-deleted `sevadar_id` for same event + leaf area),
   variance (`allocated − required_count`), status `Met` / `Over (+n)` / `Short (n)`.
+- Each row exposes Category, Area and Sub-area as separate fields (plus
+  `category_name` / `area_name` / leaf `seva_area_name` on the API and CSV) —
+  v1 Allocation Report list/CSV parity. Demand key remains the leaf.
 - Soft-deleted demand excluded. `INACTIVE`/`CLOSED`/soft-deleted `seva` never count.
   Role does not multiply headcount. Allocated is never stored on demand.
 - Filters (event, category, area, sub-area) apply before row list, summary totals and
@@ -137,10 +140,11 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Download expiry and failure recovery.
 - Accessible tables with keyboard sorting/filtering.
 - Decision 028: Allocation-gap report lives at `/reports/allocation` with filters,
-  row table, and a footer TOTAL row (required, allocated, variance, Met/Over/Short)
-  matching the filtered summary. `/reports` remains the reports hub/catalogue.
-  Demand entry is Spec 06 at `/allocation` only (not a panel on the report page).
-  Export control hidden without `reports.allocation.export`.
+  row table columns Event / Category / Area / Sub-area / Required / Allocated /
+  Variance / Status, and a footer TOTAL row (required, allocated, variance,
+  Met/Over/Short) matching the filtered summary. `/reports` remains the reports
+  hub/catalogue. Demand entry is Spec 06 at `/allocation` only (not a panel on the
+  report page). Export control hidden without `reports.allocation.export`.
 
 ## Acceptance
 

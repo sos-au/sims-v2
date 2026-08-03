@@ -42,11 +42,14 @@ hash at generation time (Decision 013 / Spec 10).
 
 - Read model over active demand rows: required, allocated, variance
 (`allocated − required_count`), status `Met` / `Over (+n)` / `Short (n)`.
+- Row, demand list and CSV expose Category, Area and Sub-area as separate
+display fields (v1 list/CSV parity). Demand still keys on the assignable leaf
+`seva_area_id`; category/area are ancestry labels, not alternate write keys.
 - Filters (event, category, area, sub-area) apply before summary totals and CSV
 TOTAL. Same Met/Over/Short rules for row, summary and TOTAL.
-- CSV: filter context, rows, TOTAL; formula-neutralised; bounded; frozen scope,
-checksum and generation audit per Decisions 013 and 018. Export permission
-never follows from report read alone.
+- CSV: filter context, rows (including category/area/sub-area names), TOTAL;
+formula-neutralised; bounded; frozen scope, checksum and generation audit per
+Decisions 013 and 018. Export permission never follows from report read alone.
 - Permissions: `seva_demand.read`, `seva_demand.write`, `reports.allocation.read`,
 `reports.allocation.export`. Demand mutations and material exports use the
 canonical audit writer in the same transaction (Decision 018). Denied export
