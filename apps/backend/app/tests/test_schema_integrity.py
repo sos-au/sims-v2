@@ -12,6 +12,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import event, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
@@ -64,11 +65,31 @@ def test_direct_timestamp_override_is_replaced_by_database_time(
     updated_at = datetime.fromisoformat(str(raw_updated_at)).replace(tzinfo=UTC)
     assert captured_before - timedelta(seconds=1) <= updated_at
     assert updated_at <= captured_after + timedelta(seconds=1)
+    assert updated_at.microsecond == 0
     assert updated_at != tampered_timestamp.replace(tzinfo=UTC)
     if is_future:
         assert updated_at < tampered_timestamp.replace(tzinfo=UTC)
     else:
         assert updated_at > tampered_timestamp.replace(tzinfo=UTC)
+
+
+def test_direct_null_updated_at_is_rejected(migrated_session: Session) -> None:
+    old_timestamp = datetime(2000, 1, 1)
+    centre = Centre(name="Melbourne", code="MEL", updated_at=old_timestamp)
+    migrated_session.add(centre)
+    migrated_session.commit()
+
+    with pytest.raises(IntegrityError, match="updated_at cannot be NULL"):
+        migrated_session.execute(
+            text("UPDATE centre SET updated_at = NULL WHERE id = :id"), {"id": centre.id}
+        )
+        migrated_session.commit()
+    migrated_session.rollback()
+
+    stored = migrated_session.execute(
+        text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre.id}
+    ).scalar_one()
+    assert datetime.fromisoformat(str(stored)) == old_timestamp
 
 
 def test_sangat_rename_updates_child_foreign_keys(migrated_session: Session) -> None:
@@ -260,3 +281,64 @@ def test_updated_at_integrity_migration_rolls_back_and_reapplies(tmp_path: Path)
             os.environ.pop("DB_URL", None)
         else:
             os.environ["DB_URL"] = previous_db_url
+
+
+def test_updated_at_authority_downgrade_restores_conditional_trigger(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'updated-at-downgrade.db'}"
+    _run_migrations(db_url, "0047_default_seva_area_leaves")
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", db_url)
+        command.upgrade(config, "0048_updated_at_authority")
+
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        with Session(engine) as session:
+            strict_triggers = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                )
+            }
+        engine.dispose()
+        assert "trg_centre_updated_at_not_null" in strict_triggers
+
+        command.downgrade(config, "0047_default_seva_area_leaves")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        future_timestamp = datetime(2099, 1, 1)
+        with Session(engine) as session:
+            trigger_sql = session.execute(
+                text("SELECT sql FROM sqlite_master WHERE name = 'trg_centre_updated_at'")
+            ).scalar_one()
+            trigger_names = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                )
+            }
+            centre = Centre(name="Melbourne", code="MEL")
+            session.add(centre)
+            session.commit()
+            session.execute(
+                text("UPDATE centre SET updated_at = :updated_at WHERE id = :id"),
+                {"updated_at": future_timestamp, "id": centre.id},
+            )
+            session.commit()
+            stored = session.execute(
+                text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre.id}
+            ).scalar_one()
+        assert "trg_centre_updated_at_not_null" not in trigger_names
+        assert 'NEW."updated_at" = OLD."updated_at"' in trigger_sql
+        assert datetime.fromisoformat(str(stored)) == future_timestamp
+    finally:
+        engine.dispose()
