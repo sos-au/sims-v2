@@ -105,7 +105,7 @@ def _is_duplicate_date_conflict(exc: IntegrityError) -> bool:
 
 _FROM = "FROM sangat_attendance sa JOIN event e ON e.id = sa.event_id"
 _SELECT = (
-    "SELECT sa.id, sa.event_id, e.name AS event_name, e.centre_id, sa.attendance_date, "
+    "SELECT sa.id, sa.event_id, e.name AS event_name, sa.centre_id, sa.attendance_date, "
     "sa.cars, sa.adults_main_hall, sa.adults_family_area, sa.children_family_area, "
     "sa.children_story_time, sa.children_life_talk, sa.sangat_in_buses, sa.comments "
     f"{_FROM}"
@@ -125,7 +125,7 @@ def _sangat_where(
     params: dict = {}
     if scoped is not None:
         ph = ",".join(f":c{i}" for i in range(len(scoped)))
-        where.append(f"e.centre_id IN ({ph})")
+        where.append(f"sa.centre_id IN ({ph})")
         for i, cid in enumerate(scoped):
             params[f"c{i}"] = cid
     if date_from is not None:
@@ -252,6 +252,8 @@ def create_sangat_attendance(
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
     assert_centre_access(access, event.centre_id)
+    if body.centre_id != event.centre_id:
+        raise HTTPException(status_code=422, detail="centre_id must match the event centre")
 
     existing = db.execute(
         text("SELECT id FROM sangat_attendance WHERE event_id = :eid AND attendance_date = :d"),
@@ -263,6 +265,7 @@ def create_sangat_attendance(
         )
 
     entry = SangatAttendance(
+        centre_id=body.centre_id,
         event_id=body.event_id,
         attendance_date=body.attendance_date,
         cars=body.cars,

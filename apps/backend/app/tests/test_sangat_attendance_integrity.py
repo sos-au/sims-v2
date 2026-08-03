@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 from datetime import date, datetime
 from pathlib import Path
 
@@ -69,7 +70,10 @@ def test_headcount_request_rejects_negative_values() -> None:
     for field in COUNT_FIELDS:
         with pytest.raises(ValidationError):
             SangatAttendanceCreate(
-                event_id="event", attendance_date=date(2026, 8, 2), **{field: -1}
+                centre_id="centre",
+                event_id="event",
+                attendance_date=date(2026, 8, 2),
+                **{field: -1},
             )
 
 
@@ -84,6 +88,7 @@ def test_database_rejects_negative_headcounts(migrated_session: Session, field: 
     event = _event(migrated_session)
     migrated_session.add(
         SangatAttendance(
+            centre_id=event.centre_id,
             event_id=event.id,
             attendance_date=date(2026, 8, 2),
             **{field: -1},
@@ -95,11 +100,17 @@ def test_database_rejects_negative_headcounts(migrated_session: Session, field: 
 
 def test_database_rejects_duplicate_days(migrated_session: Session) -> None:
     event = _event(migrated_session)
-    migrated_session.add(SangatAttendance(event_id=event.id, attendance_date=date(2026, 8, 2)))
+    migrated_session.add(
+        SangatAttendance(
+            centre_id=event.centre_id, event_id=event.id, attendance_date=date(2026, 8, 2)
+        )
+    )
     migrated_session.commit()
 
     migrated_session.add(
-        SangatAttendance(event_id=event.id, attendance_date=date(2026, 8, 2), cars=1)
+        SangatAttendance(
+            centre_id=event.centre_id, event_id=event.id, attendance_date=date(2026, 8, 2), cars=1
+        )
     )
     with pytest.raises(IntegrityError):
         migrated_session.commit()
@@ -108,8 +119,12 @@ def test_database_rejects_duplicate_days(migrated_session: Session) -> None:
 
 def test_update_duplicate_day_returns_conflict(migrated_session: Session) -> None:
     event = _event(migrated_session)
-    first = SangatAttendance(event_id=event.id, attendance_date=date(2026, 8, 2))
-    second = SangatAttendance(event_id=event.id, attendance_date=date(2026, 8, 3))
+    first = SangatAttendance(
+        centre_id=event.centre_id, event_id=event.id, attendance_date=date(2026, 8, 2)
+    )
+    second = SangatAttendance(
+        centre_id=event.centre_id, event_id=event.id, attendance_date=date(2026, 8, 3)
+    )
     migrated_session.add(first)
     migrated_session.add(second)
     migrated_session.commit()
@@ -127,7 +142,11 @@ def test_update_duplicate_day_returns_conflict(migrated_session: Session) -> Non
 
 def test_create_duplicate_day_returns_conflict(migrated_session: Session) -> None:
     event = _event(migrated_session)
-    migrated_session.add(SangatAttendance(event_id=event.id, attendance_date=date(2026, 8, 2)))
+    migrated_session.add(
+        SangatAttendance(
+            centre_id=event.centre_id, event_id=event.id, attendance_date=date(2026, 8, 2)
+        )
+    )
     migrated_session.commit()
 
     with pytest.raises(HTTPException) as error:
@@ -135,7 +154,11 @@ def test_create_duplicate_day_returns_conflict(migrated_session: Session) -> Non
             db=migrated_session,
             current_user=User(username="tester"),
             access=_access(event),
-            body=SangatAttendanceCreate(event_id=event.id, attendance_date=date(2026, 8, 2)),
+            body=SangatAttendanceCreate(
+                centre_id=event.centre_id,
+                event_id=event.id,
+                attendance_date=date(2026, 8, 2),
+            ),
         )
 
     assert error.value.status_code == 409
@@ -144,6 +167,7 @@ def test_create_duplicate_day_returns_conflict(migrated_session: Session) -> Non
 def test_integrity_migration_preserves_updated_at_trigger(migrated_session: Session) -> None:
     event_row = _event(migrated_session)
     attendance = SangatAttendance(
+        centre_id=event_row.centre_id,
         event_id=event_row.id,
         attendance_date=date(2026, 8, 2),
         updated_at=datetime(2000, 1, 1),
@@ -181,14 +205,29 @@ def test_integrity_migration_aborts_on_invalid_existing_rows(tmp_path: Path) -> 
     try:
         with Session(engine) as session:
             event_row = _event(session)
-            session.add(SangatAttendance(event_id=event_row.id, attendance_date=date(2026, 8, 2)))
-            session.add(
-                SangatAttendance(
-                    event_id=event_row.id,
-                    attendance_date=date(2026, 8, 3),
-                    cars=-1,
+            now = datetime(2026, 8, 1)
+            for attendance_id, attendance_date, cars in (
+                (str(uuid.uuid7()), date(2026, 8, 2), 0),
+                (str(uuid.uuid7()), date(2026, 8, 3), -1),
+            ):
+                session.execute(
+                    text(
+                        "INSERT INTO sangat_attendance "
+                        "(id, event_id, attendance_date, cars, adults_main_hall, "
+                        "adults_family_area, children_family_area, children_story_time, "
+                        "children_life_talk, sangat_in_buses, created_at, updated_at) "
+                        "VALUES (:id, :event_id, :attendance_date, :cars, 0, 0, 0, 0, 0, 0, "
+                        ":created_at, :updated_at)"
+                    ),
+                    {
+                        "id": attendance_id,
+                        "event_id": event_row.id,
+                        "attendance_date": attendance_date,
+                        "cars": cars,
+                        "created_at": now,
+                        "updated_at": now,
+                    },
                 )
-            )
             session.commit()
     finally:
         engine.dispose()
@@ -223,3 +262,126 @@ def test_integrity_migration_aborts_on_invalid_existing_rows(tmp_path: Path) -> 
         assert "uq_sangat_attendance_event_date" in table_sql
     finally:
         engine.dispose()
+
+
+def test_database_rejects_cross_centre_attendance(migrated_session: Session) -> None:
+    event = _event(migrated_session)
+    other_centre = Centre(name="Other", code="OTH")
+    migrated_session.add(other_centre)
+    migrated_session.commit()
+
+    migrated_session.add(
+        SangatAttendance(
+            centre_id=other_centre.id,
+            event_id=event.id,
+            attendance_date=date(2026, 8, 4),
+        )
+    )
+    with pytest.raises(IntegrityError, match="centre must match event centre"):
+        migrated_session.commit()
+    migrated_session.rollback()
+
+
+def test_centre_migration_backfills_existing_rows(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-centre-backfill.db'}"
+    _run_migrations(db_url, "0050_remove_attendance_day")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        event_row = _event(session)
+        event_centre_id = event_row.centre_id
+        now = datetime(2026, 8, 1)
+        session.execute(
+            text(
+                "INSERT INTO sangat_attendance "
+                "(id, event_id, attendance_date, created_at, updated_at) "
+                "VALUES (:id, :event_id, :attendance_date, :created_at, :updated_at)"
+            ),
+            {
+                "id": str(uuid.uuid7()),
+                "event_id": event_row.id,
+                "attendance_date": date(2026, 8, 7),
+                "created_at": now,
+                "updated_at": now,
+            },
+        )
+        session.commit()
+    engine.dispose()
+
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    try:
+        os.environ["DB_URL"] = db_url
+        command.upgrade(config, "head")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            stored_centre = session.execute(
+                text("SELECT centre_id FROM sangat_attendance")
+            ).scalar_one()
+            trigger_names = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                )
+            }
+        assert stored_centre == event_centre_id
+        assert {
+            "trg_sangat_attendance_centre_insert",
+            "trg_sangat_attendance_centre_update",
+            "trg_event_centre_attendance_update",
+        } <= trigger_names
+    finally:
+        engine.dispose()
+
+
+def test_event_centre_cannot_change_with_attendance(migrated_session: Session) -> None:
+    event = _event(migrated_session)
+    other_centre = Centre(name="Other", code="OTH-EVENT")
+    migrated_session.add(other_centre)
+    migrated_session.flush()
+    migrated_session.add(
+        SangatAttendance(
+            centre_id=event.centre_id,
+            event_id=event.id,
+            attendance_date=date(2026, 8, 5),
+        )
+    )
+    migrated_session.commit()
+
+    with pytest.raises(IntegrityError, match="attendance centre cannot change with event centre"):
+        migrated_session.execute(
+            text("UPDATE event SET centre_id = :centre_id WHERE id = :event_id"),
+            {"centre_id": other_centre.id, "event_id": event.id},
+        )
+        migrated_session.commit()
+    migrated_session.rollback()
+
+
+def test_create_rejects_selected_centre_mismatch(migrated_session: Session) -> None:
+    event = _event(migrated_session)
+    other_centre = Centre(name="Other", code="OTH-REQUEST")
+    migrated_session.add(other_centre)
+    migrated_session.commit()
+
+    with pytest.raises(HTTPException) as error:
+        create_sangat_attendance(
+            db=migrated_session,
+            current_user=User(username="tester"),
+            access=_access(event),
+            body=SangatAttendanceCreate(
+                centre_id=other_centre.id,
+                event_id=event.id,
+                attendance_date=date(2026, 8, 6),
+            ),
+        )
+
+    assert error.value.status_code == 422

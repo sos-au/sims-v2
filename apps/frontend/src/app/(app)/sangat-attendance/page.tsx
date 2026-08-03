@@ -112,12 +112,17 @@ export default function SangatAttendancePage() {
       toast.error("No event selected");
       return;
     }
+    if (!centreId) {
+      toast.error("No centre selected");
+      return;
+    }
     if (attendanceDate > today) {
       toast.error("Attendance date cannot be in the future");
       return;
     }
     create.mutate(
       {
+        centre_id: centreId,
         event_id: form.event_id,
         attendance_date: attendanceDate,
         cars: Number(form.cars) || 0,

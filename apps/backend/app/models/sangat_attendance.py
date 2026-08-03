@@ -31,6 +31,7 @@ class SangatAttendance(AuditBase, table=True):
         ),
     )
 
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     event_id: str = Field(foreign_key="event.id", max_length=36, nullable=False, index=True)
     attendance_date: date = Field(nullable=False, index=True)
     cars: int = Field(default=0, nullable=False)
@@ -49,6 +50,7 @@ class SangatAttendance(AuditBase, table=True):
 
 
 class SangatAttendanceCreate(SQLModel):
+    centre_id: str
     event_id: str
     attendance_date: date
     cars: int = PydanticField(default=0, ge=0)

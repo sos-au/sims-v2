@@ -2808,6 +2808,8 @@ export interface components {
              * @default 0
              */
             cars: number;
+            /** Centre Id */
+            centre_id: string;
             /**
              * Children Family Area
              * @default 0

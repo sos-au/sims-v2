@@ -3730,6 +3730,10 @@
             "title": "Cars",
             "type": "integer"
           },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
           "children_family_area": {
             "default": 0,
             "minimum": 0.0,
@@ -3771,6 +3775,7 @@
           }
         },
         "required": [
+          "centre_id",
           "event_id",
           "attendance_date"
         ],
