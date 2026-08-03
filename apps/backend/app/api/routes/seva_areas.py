@@ -18,8 +18,6 @@ this catalog is NOT centre-scoped, so write access is gated behind
 `seva_area.manage` (NATIONAL_ADMIN only, see role_enum.py).
 """
 
-import re
-
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import SQLModel, select
 
@@ -30,6 +28,10 @@ from app.models.seva_area import (
     SevaAreaCreate,
     SevaAreaRead,
     SevaAreaUpdate,
+)
+from app.services.seva_area_taxonomy import (
+    ensure_default_leaf_for_area,
+    generate_seva_area_code,
 )
 
 router = APIRouter(prefix="/seva-areas", tags=["seva-areas"])
@@ -133,17 +135,7 @@ def list_seva_areas(
 
 
 def _generate_code(db, name: str, prefix: str | None) -> str:
-    """A stable, unique internal key — derived from the name, namespaced under
-    the parent's code (or the event type's code for a new top-level category).
-    Not shown in the UI; existing rows use an older ad-hoc scheme, this just
-    needs to be unique going forward."""
-    base = re.sub(r"[^A-Z0-9]", "", name.upper())[:20] or "NODE"
-    candidate = f"{prefix}.{base}" if prefix else base
-    n = 1
-    while db.exec(select(SevaArea).where(SevaArea.code == candidate)).first():
-        n += 1
-        candidate = f"{prefix}.{base}{n}" if prefix else f"{base}{n}"
-    return candidate
+    return generate_seva_area_code(db, name, prefix)
 
 
 @router.post(
@@ -191,6 +183,10 @@ def create_seva_area(
         created_by=current_user.id,
     )
     db.add(node)
+    db.flush()
+    # Decision 030: depth-1 area gets a same-named assignable leaf when empty.
+    if depth == 1:
+        ensure_default_leaf_for_area(db, node, actor_id=current_user.id)
     db.commit()
     db.refresh(node)
     return SevaAreaRead.model_validate(node, from_attributes=True)

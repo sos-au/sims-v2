@@ -97,10 +97,10 @@ export function Sidebar({
           perm: "sevadar.read",
         },
         {
-          href: "/reports",
+          href: "/allocation",
           label: "Allocation",
           icon: "demand",
-          perm: "sevadar.read",
+          perm: "seva_demand.read",
         },
       ],
     },
@@ -123,7 +123,7 @@ export function Sidebar({
           href: "/reports",
           label: "Reports",
           icon: "reports",
-          perm: "sevadar.read",
+          perm: "reports.allocation.read",
         },
         { href: "/settings", label: "Settings", icon: "settings" },
       ],
@@ -136,10 +136,12 @@ export function Sidebar({
     items: grp.items.filter((it) => !it.perm || can(it.perm)),
   })).filter((grp) => grp.items.length > 0);
 
-  const isActive = (href: string) =>
-    href === "/"
-      ? pathname === "/"
-      : pathname === href || pathname.startsWith(href + "/");
+  const isActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
+    if (href === "/reports") return pathname === "/reports";
+    return pathname === href || pathname.startsWith(href + "/");
+  };
 
   return (
     <aside className="sidebar">

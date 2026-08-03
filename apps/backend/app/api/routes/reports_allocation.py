@@ -1,0 +1,117 @@
+"""Allocation-gap report routes (Decision 029 / Plan 25 Packages 2–3).
+
+Read-only GET for the report. CSV export is a separate permission and never
+mutates demand or seva. Write methods are rejected by FastAPI method routing.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids,
+    require_permission,
+)
+from app.services.allocation_report import AllocationReportResponse, build_allocation_report
+from app.services.allocation_report_export import (
+    build_allocation_export,
+    freeze_filter_scope,
+    record_export_denied,
+)
+
+router = APIRouter(prefix="/reports/allocation", tags=["reports-allocation"])
+
+
+@router.get(
+    "",
+    response_model=AllocationReportResponse,
+    dependencies=[Depends(require_permission("reports.allocation.read"))],
+)
+def get_allocation_report(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    event_id: str | None = Query(default=None),
+    category_id: str | None = Query(default=None),
+    area_id: str | None = Query(default=None),
+    sub_area_id: str | None = Query(default=None),
+) -> AllocationReportResponse:
+    scoped = allowed_centre_ids(access, centre_id)
+    allowed = None if scoped is None else set(scoped)
+    return build_allocation_report(
+        db,
+        allowed_centres=allowed,
+        event_id=event_id,
+        category_id=category_id,
+        area_id=area_id,
+        sub_area_id=sub_area_id,
+    )
+
+
+@router.get("/export")
+def export_allocation_report(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    centre_id: str | None = Query(default=None),
+    event_id: str | None = Query(default=None),
+    category_id: str | None = Query(default=None),
+    area_id: str | None = Query(default=None),
+    sub_area_id: str | None = Query(default=None),
+) -> Response:
+    """CSV export — requires ``reports.allocation.export`` (not implied by read)."""
+    scoped = allowed_centre_ids(access, centre_id)
+    allowed = None if scoped is None else set(scoped)
+    filter_scope = freeze_filter_scope(
+        allowed_centres=allowed,
+        event_id=event_id,
+        category_id=category_id,
+        area_id=area_id,
+        sub_area_id=sub_area_id,
+    )
+
+    if "reports.allocation.export" not in access.all_permissions:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=filter_scope,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission: reports.allocation.export",
+        )
+
+    result = build_allocation_export(
+        db,
+        actor_id=current_user.id,
+        allowed_centres=allowed,
+        event_id=event_id,
+        category_id=category_id,
+        area_id=area_id,
+        sub_area_id=sub_area_id,
+        centre_id_for_audit=centre_id,
+    )
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
+    )

@@ -366,6 +366,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Allocation Report */
+        get: operations["get_allocation_report_api_v1_reports_allocation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/allocation/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Allocation Report
+         * @description CSV export — requires ``reports.allocation.export`` (not implied by read).
+         */
+        get: operations["export_allocation_report_api_v1_reports_allocation_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rotation/categories": {
         parameters: {
             query?: never;
@@ -941,6 +978,43 @@ export interface paths {
         head?: never;
         /** Update Seva Area */
         patch: operations["update_seva_area_api_v1_seva_areas__area_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/seva-demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Seva Demand */
+        get: operations["list_seva_demand_api_v1_seva_demand_get"];
+        put?: never;
+        /** Create Seva Demand */
+        post: operations["create_seva_demand_api_v1_seva_demand_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seva-demand/{demand_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seva Demand */
+        get: operations["get_seva_demand_api_v1_seva_demand__demand_id__get"];
+        put?: never;
+        post?: never;
+        /** Soft Delete Seva Demand */
+        delete: operations["soft_delete_seva_demand_api_v1_seva_demand__demand_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Seva Demand */
+        patch: operations["update_seva_demand_api_v1_seva_demand__demand_id__patch"];
         trace?: never;
     };
     "/api/v1/seva/{seva_id}": {
@@ -1586,6 +1660,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AllocationReportResponse */
+        AllocationReportResponse: {
+            /** Rows */
+            rows: components["schemas"]["AllocationReportRow"][];
+            summary: components["schemas"]["AllocationReportSummary"];
+        };
+        /** AllocationReportRow */
+        AllocationReportRow: {
+            /** Allocated */
+            allocated: number;
+            /** Area Id */
+            area_id?: string | null;
+            /** Area Name */
+            area_name?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name?: string | null;
+            /** Centre Id */
+            centre_id: string;
+            /** Event Id */
+            event_id: string;
+            /** Event Name */
+            event_name: string;
+            /** Required Count */
+            required_count: number;
+            /** Seva Area Id */
+            seva_area_id: string;
+            /** Seva Area Name */
+            seva_area_name: string;
+            /** Status */
+            status: string;
+            /** Variance */
+            variance: number;
+        };
+        /** AllocationReportSummary */
+        AllocationReportSummary: {
+            /** Allocated */
+            allocated: number;
+            /** Required Count */
+            required_count: number;
+            /** Row Count */
+            row_count: number;
+            /** Status */
+            status: string;
+            /** Variance */
+            variance: number;
+        };
         /** AreaCount */
         AreaCount: {
             /** Name */
@@ -3011,6 +3133,39 @@ export interface components {
             seva_area_id: string;
             /** Start Date */
             start_date?: string | null;
+        };
+        /** SevaDemandCreate */
+        SevaDemandCreate: {
+            /** Event Id */
+            event_id: string;
+            /** Notes */
+            notes?: string | null;
+            /** Required Count */
+            required_count: number;
+            /** Seva Area Id */
+            seva_area_id: string;
+        };
+        /** SevaDemandRead */
+        SevaDemandRead: {
+            /** Centre Id */
+            centre_id: string;
+            /** Event Id */
+            event_id: string;
+            /** Id */
+            id: string;
+            /** Notes */
+            notes: string | null;
+            /** Required Count */
+            required_count: number;
+            /** Seva Area Id */
+            seva_area_id: string;
+        };
+        /** SevaDemandUpdate */
+        SevaDemandUpdate: {
+            /** Notes */
+            notes?: string | null;
+            /** Required Count */
+            required_count?: number | null;
         };
         /** SevaHistoryItem */
         SevaHistoryItem: {
@@ -4742,6 +4897,76 @@ export interface operations {
             };
         };
     };
+    get_allocation_report_api_v1_reports_allocation_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                event_id?: string | null;
+                category_id?: string | null;
+                area_id?: string | null;
+                sub_area_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_allocation_report_api_v1_reports_allocation_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                event_id?: string | null;
+                category_id?: string | null;
+                area_id?: string | null;
+                sub_area_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_categories_api_v1_rotation_categories_get: {
         parameters: {
             query?: never;
@@ -5896,6 +6121,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SevaAreaRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_seva_demand_api_v1_seva_demand_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                event_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaDemandRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_seva_demand_api_v1_seva_demand_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SevaDemandCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaDemandRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seva_demand_api_v1_seva_demand__demand_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaDemandRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    soft_delete_seva_demand_api_v1_seva_demand__demand_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_seva_demand_api_v1_seva_demand__demand_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SevaDemandUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaDemandRead"];
                 };
             };
             /** @description Validation Error */

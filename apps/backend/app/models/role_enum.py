@@ -69,6 +69,10 @@ PERMISSIONS: dict[str, str] = {
     "document_type.manage": "Add, edit and deactivate sevadar document types",
     "certificate_type.manage": "Add, edit and deactivate certificate & license types",
     "seva_area.manage": "Add, edit and deactivate seva area categories/areas/sub-areas",
+    "seva_demand.read": "View planned seva demand (headcount) per event and area",
+    "seva_demand.write": "Create, update and soft-delete planned seva demand",
+    "reports.allocation.read": "View the seva demand vs allocated variance report",
+    "reports.allocation.export": "Export the seva demand vs allocated variance CSV",
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
 }
@@ -86,6 +90,8 @@ _CENTRE_ADMIN_MODULES = {
     "waitlist",
     "user",
     "sangat_attendance",
+    "seva_demand",
+    "reports",
     "tour",
 }
 
@@ -104,6 +110,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "audit.read",
     "document_type.manage",
     "certificate_type.manage",
+    "reports.allocation.export",
     "tour.manage",
 }
 
@@ -120,6 +127,9 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "waitlist.write",
         "sangat_attendance.read",
         "sangat_attendance.write",
+        "seva_demand.read",
+        "seva_demand.write",
+        "reports.allocation.read",
     }
 )
 

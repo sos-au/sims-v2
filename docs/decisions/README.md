@@ -35,6 +35,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`027-card-eligibility-and-paper-printing.md`](027-card-eligibility-and-paper-printing.md)
 - [`028-retire-availability.md`](028-retire-availability.md)
 - [`029-seva-demand-and-allocation-report.md`](029-seva-demand-and-allocation-report.md)
+- [`030-default-assignable-seva-area-leaf.md`](030-default-assignable-seva-area-leaf.md)
 
 ## Decision States
 
@@ -67,13 +68,14 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Media, files and PDF provenance | 010, 011, 013, 020, 021 |
 | Attendance and temporary subjects | 012, 015, 016, 017, 022, 024 |
 | Tour EOI and allocation | 024 |
-| Ordinary seva staffing and allocation | 025 |
+| Ordinary seva staffing and allocation | 025, 029, 030 |
 | Contact audience exports | 026 |
 | Physical card eligibility and paper printing | 021, 027 |
 | Retired v2 scope | 028 |
-| Seva demand and allocation report | 029 |
+| Seva demand and allocation report | 029, 030 |
 
 Before `Accepted`, record alternatives, consequences, migration impact, open risks,
 owner/approvers and approval evidence. `Amends`/`Amended by` and `Supersedes`/
 `Superseded by` must be reciprocal backlink pairs. Older accepted records missing
 these fields require ratification.
+

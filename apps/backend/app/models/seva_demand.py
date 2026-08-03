@@ -1,0 +1,40 @@
+"""SevaDemand — planned headcount per event and leaf seva area (Decision 029)."""
+
+from datetime import datetime
+from typing import Optional
+
+from pydantic import Field as PydanticField
+from sqlmodel import Field, SQLModel
+
+from app.models.base import AuditBase
+
+
+class SevaDemand(AuditBase, table=True):
+    __tablename__ = "seva_demand"
+
+    event_id: str = Field(foreign_key="event.id", max_length=36, nullable=False, index=True)
+    seva_area_id: str = Field(foreign_key="seva_area.id", max_length=36, nullable=False, index=True)
+    required_count: int = Field(nullable=False)
+    notes: Optional[str] = Field(default=None, max_length=255, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+
+
+class SevaDemandCreate(SQLModel):
+    event_id: str
+    seva_area_id: str
+    required_count: int = PydanticField(ge=0)
+    notes: Optional[str] = PydanticField(default=None, max_length=255)
+
+
+class SevaDemandUpdate(SQLModel):
+    required_count: Optional[int] = PydanticField(default=None, ge=0)
+    notes: Optional[str] = PydanticField(default=None, max_length=255)
+
+
+class SevaDemandRead(SQLModel):
+    id: str
+    event_id: str
+    seva_area_id: str
+    required_count: int
+    notes: Optional[str]
+    centre_id: str
