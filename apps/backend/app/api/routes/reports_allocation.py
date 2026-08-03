@@ -40,9 +40,7 @@ def get_allocation_report(
     access: CurrentAccess,
     filters: Annotated[AllocationReportFilters, Depends()],
 ) -> AllocationReportResponse:
-    scoped = allowed_centre_ids_for_permission(
-        access, "reports.allocation.read", filters.centre_id
-    )
+    scoped = allowed_centre_ids_for_permission(access, "reports.allocation.read", filters.centre_id)
     allowed = None if scoped is None else set(scoped)
     try:
         return build_allocation_report(
@@ -93,8 +91,7 @@ def export_allocation_report(
             actor_id=current_user.id,
             centre_id=(
                 filters.centre_id
-                if filters.centre_id is not None
-                and db.get(Centre, filters.centre_id) is not None
+                if filters.centre_id is not None and db.get(Centre, filters.centre_id) is not None
                 else None
             ),
             filter_scope=freeze_filter_scope(

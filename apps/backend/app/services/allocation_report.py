@@ -166,8 +166,7 @@ def build_allocation_report(
             cat_id, cat_name, ar_id, ar_name, leaf = _area_ancestors(db, demand.seva_area_id)
         except ValueError:
             raise RuntimeError(
-                f"Allocation demand {demand.id} references missing seva area "
-                f"{demand.seva_area_id}"
+                f"Allocation demand {demand.id} references missing seva area {demand.seva_area_id}"
             )
         if category_id is not None and cat_id != category_id:
             continue

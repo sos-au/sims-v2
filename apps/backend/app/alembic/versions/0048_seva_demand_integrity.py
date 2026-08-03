@@ -51,9 +51,7 @@ def _duplicate_active_count(bind) -> int:
 def upgrade() -> None:
     bind = op.get_bind()
     invalid = int(
-        bind.execute(
-            text("SELECT COUNT(*) FROM seva_demand WHERE required_count < 0")
-        ).scalar_one()
+        bind.execute(text("SELECT COUNT(*) FROM seva_demand WHERE required_count < 0")).scalar_one()
     )
     if invalid:
         raise RuntimeError(f"Cannot add demand count check: {invalid} invalid row(s)")
@@ -67,8 +65,7 @@ def upgrade() -> None:
         duplicates = _duplicate_active_count(bind)
         if duplicates:
             raise RuntimeError(
-                "Cannot add active demand uniqueness: "
-                f"{duplicates} duplicate key group(s)"
+                f"Cannot add active demand uniqueness: {duplicates} duplicate key group(s)"
             )
         if not _has_check(bind):
             op.create_check_constraint(CHECK_NAME, "seva_demand", CHECK_SQL)

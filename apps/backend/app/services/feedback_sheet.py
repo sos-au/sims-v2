@@ -55,7 +55,7 @@ def _norm(v: Any) -> str:
 def _to_rating(v: Any) -> int | None:
     try:
         n = int(float(v))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return n if 1 <= n <= 5 else None
 
