@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import event, text
 from sqlmodel import Session, create_engine
 
+import scripts.migrate_attendance as migrate_attendance
 from app.api.routes.attendance import record_attendance
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.attendance import (
@@ -27,6 +28,7 @@ from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
 from app.services.auth import EffectiveAccess
 from app.tests.conftest import _run_migrations
+from scripts.migrate_attendance import centre_timezone, event_values
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
@@ -188,3 +190,103 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
 def test_attendance_manual_reason_is_bounded() -> None:
     with pytest.raises(ValidationError):
         AttendanceCreate(manual_reason="x" * 501)
+
+
+def test_legacy_event_values_use_state_timezone_fallback() -> None:
+    timezone = centre_timezone(None, "VIC")
+    event_time, business_day = event_values("2026-01-01 00:30:00", timezone)
+    event_end_time, event_end_day = event_values("2026-01-01 02:30:00", timezone)
+
+    assert event_time == datetime(2025, 12, 31, 13, 30)
+    assert business_day == datetime(2026, 1, 1).date()
+    assert event_end_time == datetime(2025, 12, 31, 15, 30)
+    assert event_end_day == datetime(2026, 1, 1).date()
+
+
+def test_legacy_event_values_reject_dst_gap_and_fold() -> None:
+    timezone = centre_timezone("Australia/Melbourne", None)
+
+    with pytest.raises(ValueError, match="Nonexistent centre-local timestamp"):
+        event_values("2026-10-04 02:30:00", timezone)
+    with pytest.raises(ValueError, match="Ambiguous centre-local timestamp"):
+        event_values("2026-04-05 02:30:00", timezone)
+
+
+def test_legacy_import_rolls_back_delete_when_conversion_fails(monkeypatch) -> None:
+    class LegacyConnection:
+        row_factory = None
+
+        def execute(self, statement):
+            if "SELECT id, sevadar_id" in statement:
+                return [{"id": "seva-1", "sevadar_id": "legacy-sevadar-1"}]
+            if "SELECT id, assigned_team_id" in statement:
+                return [{"id": "seva-1", "assigned_team_id": "team-1"}]
+            if "SELECT id, person_id" in statement:
+                return [{"id": "legacy-sevadar-1", "person_id": "person-1"}]
+            if "SELECT id, first_name" in statement:
+                return [
+                    {"id": "person-1", "first_name": "Ada", "last_name": "Lovelace", "mobile": "1"}
+                ]
+            if "SELECT scheduled_time" in statement:
+                return [
+                    {
+                        "scheduled_time": None,
+                        "start_time": "2026-10-04 02:30:00",
+                        "end_time": None,
+                        "seva_id": "seva-1",
+                    }
+                ]
+            raise AssertionError(statement)
+
+        def close(self) -> None:
+            pass
+
+    class DestinationSession:
+        def __init__(self) -> None:
+            self.delete_seen = False
+            self.commit_count = 0
+            self.rollback_count = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args) -> None:
+            pass
+
+        def execute(self, statement, _parameters=None):
+            query = str(statement)
+            if "FROM sevadar sv" in query:
+                return [
+                    SimpleNamespace(
+                        sid="new-sevadar-1",
+                        fn="Ada",
+                        ln="Lovelace",
+                        mob="1",
+                        timezone="Australia/Melbourne",
+                        state="VIC",
+                    )
+                ]
+            if "FROM seva_area" in query:
+                return []
+            if "DELETE FROM sevadar_attendance" in query:
+                self.delete_seen = True
+                return []
+            raise AssertionError(query)
+
+        def commit(self) -> None:
+            self.commit_count += 1
+
+        def rollback(self) -> None:
+            self.rollback_count += 1
+
+    legacy = LegacyConnection()
+    destination = DestinationSession()
+    monkeypatch.setattr(migrate_attendance.sqlite3, "connect", lambda _path: legacy)
+    monkeypatch.setattr(migrate_attendance, "Session", lambda _engine: destination)
+
+    with pytest.raises(ValueError, match="Nonexistent centre-local timestamp"):
+        migrate_attendance.main()
+
+    assert destination.delete_seen
+    assert destination.commit_count == 0
+    assert destination.rollback_count == 1

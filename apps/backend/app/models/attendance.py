@@ -12,7 +12,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import Column, Computed, Date, Index
+from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
 
 from app.core.time import utc_now_naive
@@ -39,11 +39,7 @@ class AttendanceProvenanceConfidence(str, Enum):
 
 class SevadarAttendance(AuditBase, table=True):
     __tablename__ = "sevadar_attendance"
-    __table_args__ = (
-        Index("ix_sevadar_attendance_sevadar_day", "sevadar_id", "attendance_day"),
-        Index("ix_sevadar_attendance_day_sevadar", "attendance_day", "sevadar_id"),
-        Index("ix_sevadar_attendance_business_day", "business_day"),
-    )
+    __table_args__ = (Index("ix_sevadar_attendance_business_day", "business_day"),)
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     # Optional context only — which seva area this attendance was for. Nullable;
@@ -53,17 +49,6 @@ class SevadarAttendance(AuditBase, table=True):
     )
     scheduled_time: Optional[datetime] = Field(default=None, nullable=True)
     start_time: Optional[datetime] = Field(default=None, nullable=True, index=True)
-    # Stored day key keeps distinct-day aggregates indexable without applying a
-    # function to start_time. It follows stored centre-local time until Plan 12's
-    # timezone-aware UTC migration is complete.
-    attendance_day: Optional[date] = Field(
-        default=None,
-        sa_column=Column(
-            Date,
-            Computed("DATE(start_time)", persisted=False),
-            nullable=True,
-        ),
-    )
     business_day: Optional[date] = Field(default=None, nullable=True)
     event_time: Optional[datetime] = Field(default=None, nullable=True, index=True)
     event_end_time: Optional[datetime] = Field(default=None, nullable=True)
