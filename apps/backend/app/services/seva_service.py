@@ -170,6 +170,15 @@ def _require_leaf_area(db, seva_area_id: str) -> SevaArea:
     return leaf
 
 
+def _assert_event_area_compatible(db, event_id: str, area: SevaArea) -> None:
+    event = db.get(Event, event_id)
+    if event is None or event.event_type_id != area.event_type_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Event and seva area must share a compatible event type.",
+        )
+
+
 # ---------------------------------------------------------------------------
 # Service operations
 # ---------------------------------------------------------------------------
@@ -245,7 +254,8 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
     data = body.model_dump(exclude_unset=True)
 
     if "seva_area_id" in data and data["seva_area_id"] is not None:
-        _require_leaf_area(db, data["seva_area_id"])
+        area = _require_leaf_area(db, data["seva_area_id"])
+        _assert_event_area_compatible(db, seva.event_id, area)
         seva.seva_area_id = data["seva_area_id"]
     if "role" in data and data["role"] is not None:
         seva.role = _parse_role(data["role"])
