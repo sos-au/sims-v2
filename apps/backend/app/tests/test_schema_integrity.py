@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -72,6 +72,38 @@ def test_seva_demand_integrity_survives_migration(migrated_session: Session) -> 
     with pytest.raises(IntegrityError):
         migrated_session.commit()
     migrated_session.rollback()
+
+
+@pytest.mark.parametrize(
+    ("tampered_timestamp", "is_future"),
+    ((datetime(2000, 1, 1), False), (datetime(2099, 1, 1), True)),
+)
+def test_direct_timestamp_override_is_replaced_by_database_time(
+    migrated_session: Session, tampered_timestamp: datetime, is_future: bool
+) -> None:
+    centre = Centre(name="Melbourne", code="MEL", updated_at=datetime(2000, 1, 1))
+    migrated_session.add(centre)
+    migrated_session.commit()
+
+    captured_before = datetime.now(UTC)
+    migrated_session.execute(
+        text("UPDATE centre SET name = :name, updated_at = :updated_at WHERE id = :id"),
+        {"name": "Tamper Attempt", "updated_at": tampered_timestamp, "id": centre.id},
+    )
+    migrated_session.commit()
+
+    raw_updated_at = migrated_session.execute(
+        text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre.id}
+    ).scalar_one()
+    captured_after = datetime.now(UTC)
+    updated_at = datetime.fromisoformat(str(raw_updated_at)).replace(tzinfo=UTC)
+    assert captured_before - timedelta(seconds=1) <= updated_at
+    assert updated_at <= captured_after + timedelta(seconds=1)
+    assert updated_at != tampered_timestamp.replace(tzinfo=UTC)
+    if is_future:
+        assert updated_at < tampered_timestamp.replace(tzinfo=UTC)
+    else:
+        assert updated_at > tampered_timestamp.replace(tzinfo=UTC)
 
 
 def test_sangat_rename_updates_child_foreign_keys(migrated_session: Session) -> None:
