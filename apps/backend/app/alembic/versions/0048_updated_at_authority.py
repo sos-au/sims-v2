@@ -3,6 +3,8 @@
 SQLite keeps existing UTC datetime text representation. Its ``STRFTIME``
 ``'now'`` value is UTC, so triggers replace caller-supplied timestamps without
 changing column types in this bounded integrity revision.
+Strict triggers use whole-second precision to match existing ``DATETIME``
+columns; downgrade restores the fractional precision from revision 0041.
 
 Revision ID: 0048_updated_at_authority
 Revises: 0047_default_seva_area_leaves
@@ -43,11 +45,28 @@ def _trigger_name(table: str) -> str:
     return f"trg_{table}_updated_at"
 
 
+def _null_trigger_name(table: str) -> str:
+    return f"trg_{table}_updated_at_not_null"
+
+
+def _sqlite_null_trigger(table: str) -> str:
+    quoted_table = _quote(table, "sqlite")
+    quoted_trigger = _quote(_null_trigger_name(table), "sqlite")
+    return (
+        f"CREATE TRIGGER IF NOT EXISTS {quoted_trigger} "
+        f'BEFORE UPDATE OF "updated_at" ON {quoted_table} '
+        'FOR EACH ROW WHEN NEW."updated_at" IS NULL BEGIN '
+        "SELECT RAISE(ABORT, 'updated_at cannot be NULL'); END"
+    )
+
+
 def _sqlite_trigger(table: str, *, strict: bool) -> str:
     quoted_table = _quote(table, "sqlite")
     quoted_trigger = _quote(_trigger_name(table), "sqlite")
+    precision = "%Y-%m-%d %H:%M:%S" if strict else "%Y-%m-%d %H:%M:%f"
+    now_expression = f"STRFTIME('{precision}', 'now')"
     when = (
-        "NEW.\"updated_at\" IS NOT STRFTIME('%Y-%m-%d %H:%M:%f', 'now')"
+        f'NEW."updated_at" IS NOT {now_expression}'
         if strict
         else 'NEW."updated_at" = OLD."updated_at"'
     )
@@ -57,7 +76,7 @@ def _sqlite_trigger(table: str, *, strict: bool) -> str:
     return (
         f"CREATE TRIGGER IF NOT EXISTS {quoted_trigger} AFTER UPDATE ON {quoted_table} "
         f"FOR EACH ROW WHEN {when} BEGIN "
-        f"UPDATE {quoted_table} SET \"updated_at\" = STRFTIME('%Y-%m-%d %H:%M:%f', 'now') "
+        f'UPDATE {quoted_table} SET "updated_at" = {now_expression} '
         'WHERE "id" = NEW."id"; END'
     )
 
@@ -65,8 +84,13 @@ def _sqlite_trigger(table: str, *, strict: bool) -> str:
 def _mysql_trigger(table: str, *, strict: bool) -> str:
     quoted_table = _quote(table, "mysql")
     quoted_trigger = _quote(_trigger_name(table), "mysql")
-    assignment = "SET NEW.`updated_at` = UTC_TIMESTAMP(6);"
-    if not strict:
+    if strict:
+        assignment = (
+            "IF NEW.`updated_at` IS NULL THEN "
+            "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'updated_at cannot be NULL'; "
+            "END IF; SET NEW.`updated_at` = UTC_TIMESTAMP();"
+        )
+    else:
         assignment = (
             "IF NEW.`updated_at` = OLD.`updated_at` THEN "
             "SET NEW.`updated_at` = UTC_TIMESTAMP(6); END IF;"
@@ -94,6 +118,10 @@ def _apply(*, strict: bool) -> None:
         trigger = _trigger_name(table)
         op.execute(f"DROP TRIGGER IF EXISTS {_quote(trigger, dialect)}")
         if dialect == "sqlite":
+            null_trigger = _null_trigger_name(table)
+            op.execute(f"DROP TRIGGER IF EXISTS {_quote(null_trigger, dialect)}")
+            if strict:
+                op.execute(_sqlite_null_trigger(table))
             op.execute(_sqlite_trigger(table, strict=strict))
         else:
             op.execute(_mysql_trigger(table, strict=strict))
