@@ -18,7 +18,6 @@ this catalog is NOT centre-scoped, so write access is gated behind
 `seva_area.manage` (NATIONAL_ADMIN only, see role_enum.py).
 """
 
-import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import SQLModel, select
 

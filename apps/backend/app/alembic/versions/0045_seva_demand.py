@@ -18,9 +18,7 @@ depends_on = None
 
 C36 = sa.String(36)
 
-SEVA_DEMAND_PERMS = [
-    c for c in PERMISSIONS if permission_module(c) in {"seva_demand", "reports"}
-]
+SEVA_DEMAND_PERMS = [c for c in PERMISSIONS if permission_module(c) in {"seva_demand", "reports"}]
 
 
 def upgrade() -> None:

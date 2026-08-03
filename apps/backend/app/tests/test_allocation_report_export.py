@@ -131,9 +131,7 @@ def test_export_checksum_and_frozen_filters(authz_client, session: Session) -> N
     assert scope["area_id"] == area.id
     assert scope["sub_area_id"] == leaf.id
     assert _centre.id in (scope["centre_ids"] or [])
-    assert f'"event_id": "{event.id}"' in body.decode("utf-8") or event.id in body.decode(
-        "utf-8"
-    )
+    assert f'"event_id": "{event.id}"' in body.decode("utf-8") or event.id in body.decode("utf-8")
 
 
 def test_export_total_matches_summary(authz_client, session: Session) -> None:
@@ -181,9 +179,7 @@ def test_export_total_matches_summary(authz_client, session: Session) -> None:
     assert total[10] == report["summary"]["status"]
 
 
-def test_export_success_audit_correlates_checksum(
-    authz_client, session: Session
-) -> None:
+def test_export_success_audit_correlates_checksum(authz_client, session: Session) -> None:
     _centre, _et, _cat, _area, leaf, event, user = _world(session, "AU")
     _add_demand(
         session, event_id=event.id, seva_area_id=leaf.id, required_count=1, actor_id=user.id

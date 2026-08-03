@@ -97,9 +97,7 @@ def render_allocation_csv(
     writer = csv.writer(buf)
     writer.writerow(["# SIMS allocation-gap report"])
     writer.writerow(["# generation_id", generation_id])
-    writer.writerow(
-        ["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")]
-    )
+    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
     writer.writerow([])

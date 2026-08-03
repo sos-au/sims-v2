@@ -117,9 +117,7 @@ def _make_event(
 def _fixture_pair(session: Session, suffix: str = "A") -> tuple[Centre, Event, SevaArea, User]:
     centre = _make_centre(session, f"C{suffix}", f"Centre {suffix}")
     et, leaf = _taxonomy(session, suffix=suffix)
-    event = _make_event(
-        session, centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}"
-    )
+    event = _make_event(session, centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}")
     user = _make_user(session, email=f"admin{suffix.lower()}@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
     return centre, event, leaf, user
@@ -166,9 +164,7 @@ def test_terminal_depth1_area_accepted(authz_client, session: Session) -> None:
     """Two-level taxonomy: depth-1 with no children is an assignable leaf (matches seva)."""
     centre = _make_centre(session, "TD1", "Terminal D1")
     et = EventType(code="ET-TD1", name="Type TD1")
-    category = SevaArea(
-        event_type_id=et.id, name="Cat TD1", code="CAT.TD1", depth=0
-    )
+    category = SevaArea(event_type_id=et.id, name="Cat TD1", code="CAT.TD1", depth=0)
     area = SevaArea(
         event_type_id=et.id,
         parent_id=category.id,
@@ -182,9 +178,7 @@ def test_terminal_depth1_area_accepted(authz_client, session: Session) -> None:
     session.commit()
     session.refresh(et)
     session.refresh(area)
-    event = _make_event(
-        session, centre_id=centre.id, event_type_id=et.id, name="Event TD1"
-    )
+    event = _make_event(session, centre_id=centre.id, event_type_id=et.id, name="Event TD1")
     user = _make_user(session, email="td1@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
     authz_client.set_user(user)

@@ -33,9 +33,7 @@ def _assign_national_admin(session: Session, user: User) -> None:
 
 def test_create_area_auto_creates_same_named_leaf(authz_client, session: Session) -> None:
     et = EventType(code="ET-D029", name="Type D029")
-    cat = SevaArea(
-        event_type_id=et.id, name="Category D029", code="CAT.D029", depth=0
-    )
+    cat = SevaArea(event_type_id=et.id, name="Category D029", code="CAT.D029", depth=0)
     session.add(et)
     session.add(cat)
     session.commit()
@@ -90,9 +88,7 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
     session.add(centre)
     session.commit()
     session.refresh(centre)
-    event = Event(
-        centre_id=centre.id, event_type_id=et.id, name="BF Event", is_active=True
-    )
+    event = Event(centre_id=centre.id, event_type_id=et.id, name="BF Event", is_active=True)
     member = Member(centre_id=centre.id, first_name="BF")
     session.add(event)
     session.add(member)
@@ -125,9 +121,7 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
 
 def test_ensure_idempotent(session: Session) -> None:
     et = EventType(code="ET-ID", name="Type ID")
-    area = SevaArea(
-        event_type_id=et.id, name="Audio", code="AREA.ID.AUD", depth=1
-    )
+    area = SevaArea(event_type_id=et.id, name="Audio", code="AREA.ID.AUD", depth=1)
     session.add(et)
     session.add(area)
     session.commit()

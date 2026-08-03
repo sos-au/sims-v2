@@ -27,7 +27,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`019-schema-foundation-before-production.md`](019-schema-foundation-before-production.md)
 - [`020-legacy-identifiers-and-compact-file-locators.md`](020-legacy-identifiers-and-compact-file-locators.md)
 - [`021-id-card-batch-and-distribution-lifecycle.md`](021-id-card-batch-and-distribution-lifecycle.md)
-- [`022-attendance-upsert-reconciliation-and-temporary-cards.md`](022-attendance-upsert-reconciliation-and-temporary-cards.md)
+- [`022-attendance-intake-reconciliation-and-temporary-cards.md`](022-attendance-intake-reconciliation-and-temporary-cards.md)
 - [`023-stable-dependency-baseline-and-upgrade-governance.md`](023-stable-dependency-baseline-and-upgrade-governance.md)
 - [`024-tour-eoi-and-event-allocation.md`](024-tour-eoi-and-event-allocation.md)
 - [`025-team-wise-seva-allocation.md`](025-team-wise-seva-allocation.md)

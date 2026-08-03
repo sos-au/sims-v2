@@ -86,9 +86,7 @@ def _taxonomy(session: Session, *, suffix: str) -> tuple[EventType, SevaArea, Se
 
 
 def _make_event(session: Session, *, centre_id: str, event_type_id: str, name: str) -> Event:
-    event = Event(
-        centre_id=centre_id, event_type_id=event_type_id, name=name, is_active=True
-    )
+    event = Event(centre_id=centre_id, event_type_id=event_type_id, name=name, is_active=True)
     session.add(event)
     session.commit()
     session.refresh(event)
@@ -154,9 +152,7 @@ def _add_demand(
 def _world(session: Session, suffix: str = "A"):
     centre = _make_centre(session, f"C{suffix}", f"Centre {suffix}")
     et, category, area, leaf = _taxonomy(session, suffix=suffix)
-    event = _make_event(
-        session, centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}"
-    )
+    event = _make_event(session, centre_id=centre.id, event_type_id=et.id, name=f"Event {suffix}")
     user = _make_user(session, email=f"admin{suffix.lower()}@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
     return centre, et, category, area, leaf, event, user
@@ -185,7 +181,9 @@ def test_met_over_short_golden_and_summary(authz_client, session: Session) -> No
     session.refresh(leaf2)
     session.refresh(leaf3)
 
-    _add_demand(session, event_id=event.id, seva_area_id=leaf.id, required_count=2, actor_id=user.id)
+    _add_demand(
+        session, event_id=event.id, seva_area_id=leaf.id, required_count=2, actor_id=user.id
+    )
     _add_demand(
         session, event_id=event.id, seva_area_id=leaf2.id, required_count=1, actor_id=user.id
     )
@@ -232,12 +230,16 @@ def test_distinct_sevadar_and_inactive_soft_deleted_excluded(
     authz_client, session: Session
 ) -> None:
     centre, _et, _cat, _area, leaf, event, user = _world(session, "D")
-    _add_demand(session, event_id=event.id, seva_area_id=leaf.id, required_count=10, actor_id=user.id)
+    _add_demand(
+        session, event_id=event.id, seva_area_id=leaf.id, required_count=10, actor_id=user.id
+    )
     s1 = _make_sevadar(session, centre.id, "Dup")
     s2 = _make_sevadar(session, centre.id, "Other")
     # Same sevadar twice would be unusual but count distinct — only one row per sevadar
     _add_seva(session, sevadar_id=s1.id, event_id=event.id, seva_area_id=leaf.id)
-    _add_seva(session, sevadar_id=s1.id, event_id=event.id, seva_area_id=leaf.id)  # duplicate ACTIVE
+    _add_seva(
+        session, sevadar_id=s1.id, event_id=event.id, seva_area_id=leaf.id
+    )  # duplicate ACTIVE
     _add_seva(
         session,
         sevadar_id=s2.id,
@@ -269,10 +271,10 @@ def test_distinct_sevadar_and_inactive_soft_deleted_excluded(
 def test_filters_apply_before_summary(authz_client, session: Session) -> None:
     centre, _et, category, area, leaf, event, user = _world(session, "F")
     et2, cat2, area2, leaf2 = _taxonomy(session, suffix="F2")
-    event2 = _make_event(
-        session, centre_id=centre.id, event_type_id=et2.id, name="Event F2"
+    event2 = _make_event(session, centre_id=centre.id, event_type_id=et2.id, name="Event F2")
+    _add_demand(
+        session, event_id=event.id, seva_area_id=leaf.id, required_count=2, actor_id=user.id
     )
-    _add_demand(session, event_id=event.id, seva_area_id=leaf.id, required_count=2, actor_id=user.id)
     _add_demand(
         session, event_id=event2.id, seva_area_id=leaf2.id, required_count=5, actor_id=user.id
     )

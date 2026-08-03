@@ -64,9 +64,7 @@ export default function AllocationReportPage() {
   }
 
   if (meLoading) {
-    return (
-      <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>
-    );
+    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
   }
 
   if (!canRead) {
@@ -257,9 +255,7 @@ export default function AllocationReportPage() {
                   <td style={{ padding: "8px 6px" }}>
                     {row.category_name ?? "—"}
                   </td>
-                  <td style={{ padding: "8px 6px" }}>
-                    {row.area_name ?? "—"}
-                  </td>
+                  <td style={{ padding: "8px 6px" }}>{row.area_name ?? "—"}</td>
                   <td style={{ padding: "8px 6px" }}>{row.seva_area_name}</td>
                   <td style={{ padding: "8px 6px" }}>{row.required_count}</td>
                   <td style={{ padding: "8px 6px" }}>{row.allocated}</td>

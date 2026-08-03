@@ -13,9 +13,7 @@ export default function ReportsHubPage() {
   const { isLoading } = useCurrentUser();
 
   if (isLoading) {
-    return (
-      <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>
-    );
+    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
   }
 
   return (

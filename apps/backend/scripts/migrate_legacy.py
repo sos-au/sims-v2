@@ -514,14 +514,9 @@ def main():
             counts["seva_demand_collisions"] = 0
             counts["seva_demand_source"] = "missing"
         else:
-            cols = {
-                r[1]
-                for r in lite.execute(f"PRAGMA table_info({demand_table})").fetchall()
-            }
+            cols = {r[1] for r in lite.execute(f"PRAGMA table_info({demand_table})").fetchall()}
             # Legacy column aliases observed / expected across Django models.
-            event_col = next(
-                (c for c in ("event_id", "event_id_id", "event") if c in cols), None
-            )
+            event_col = next((c for c in ("event_id", "event_id_id", "event") if c in cols), None)
             leaf_col = next(
                 (
                     c
@@ -573,7 +568,7 @@ def main():
                     raw_count = r[count_col]
                     try:
                         required = int(raw_count if raw_count is not None else 0)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         demand_skipped += 1
                         continue
                     if required < 0:

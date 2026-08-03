@@ -84,9 +84,7 @@ def update_seva_demand(
 ) -> SevaDemandRead:
     _demand, event = seva_demand_service.get_seva_demand(db, demand_id)
     assert_centre_access(access, event.centre_id)
-    return seva_demand_service.update_seva_demand(
-        db, demand_id, body, actor_id=current_user.id
-    )
+    return seva_demand_service.update_seva_demand(db, demand_id, body, actor_id=current_user.id)
 
 
 @router.delete(

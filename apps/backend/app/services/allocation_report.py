@@ -80,9 +80,7 @@ def _area_ancestors(
     return category_id, category_name, area_id, area_name, leaf
 
 
-def _allocated_by_event_area(
-    db: Session, *, event_ids: set[str]
-) -> dict[tuple[str, str], int]:
+def _allocated_by_event_area(db: Session, *, event_ids: set[str]) -> dict[tuple[str, str], int]:
     if not event_ids:
         return {}
     rows = db.exec(
@@ -136,9 +134,7 @@ def build_allocation_report(
     rows: list[AllocationReportRow] = []
     for demand, event in demand_rows:
         try:
-            cat_id, cat_name, ar_id, ar_name, leaf = _area_ancestors(
-                db, demand.seva_area_id
-            )
+            cat_id, cat_name, ar_id, ar_name, leaf = _area_ancestors(db, demand.seva_area_id)
         except ValueError:
             continue
         if category_id is not None and cat_id != category_id:

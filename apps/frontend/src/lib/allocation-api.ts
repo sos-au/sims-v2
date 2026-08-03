@@ -106,7 +106,9 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
   });
 }
 
-export async function downloadAllocationCsv(p: AllocationFilters): Promise<void> {
+export async function downloadAllocationCsv(
+  p: AllocationFilters,
+): Promise<void> {
   const res = await api.get("/api/v1/reports/allocation/export", {
     params: filterParams(p),
     responseType: "blob",
@@ -155,7 +157,10 @@ export function useCreateSevaDemand(centreId: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: SevaDemandCreate) => {
-      const { data } = await api.post<SevaDemandRow>("/api/v1/seva-demand", body);
+      const { data } = await api.post<SevaDemandRow>(
+        "/api/v1/seva-demand",
+        body,
+      );
       return data;
     },
     onSuccess: () => {

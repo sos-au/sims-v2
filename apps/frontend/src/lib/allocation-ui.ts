@@ -27,7 +27,11 @@ export function flattenLeaves(
       out.push(...flattenLeaves(n.children, n, parent));
     } else {
       const categoryId =
-        n.depth === 0 ? n.id : parent?.depth === 0 ? parent.id : grand?.id ?? null;
+        n.depth === 0
+          ? n.id
+          : parent?.depth === 0
+            ? parent.id
+            : (grand?.id ?? null);
       const categoryName =
         n.depth === 0
           ? n.name

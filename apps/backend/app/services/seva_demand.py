@@ -79,9 +79,7 @@ def _assert_event_area_compatible(event: Event, leaf: SevaArea) -> None:
         )
 
 
-def _find_active_demand(
-    db: Session, *, event_id: str, seva_area_id: str
-) -> SevaDemand | None:
+def _find_active_demand(db: Session, *, event_id: str, seva_area_id: str) -> SevaDemand | None:
     return db.exec(
         select(SevaDemand).where(
             SevaDemand.event_id == event_id,
