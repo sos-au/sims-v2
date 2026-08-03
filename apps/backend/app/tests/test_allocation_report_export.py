@@ -67,6 +67,9 @@ def test_export_denied_without_export_perm_audits_no_artefact(
     assert len(audits) == 1
     assert audits[0].new_value == "reports.allocation.export"
 
+    unknown_centre = authz_client.get(EXPORT, params={"centre_id": "missing-centre"})
+    assert unknown_centre.status_code == 403
+
 
 def test_export_formula_neutralised(authz_client, session: Session) -> None:
     centre, et, _cat, area, _leaf, event, user = _world(session, "FM")

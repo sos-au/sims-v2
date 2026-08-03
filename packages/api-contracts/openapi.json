@@ -99,6 +99,28 @@
             "title": "Status",
             "type": "string"
           },
+          "sub_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area Id"
+          },
+          "sub_area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area Name"
+          },
           "variance": {
             "title": "Variance",
             "type": "integer"
@@ -4923,6 +4945,50 @@
       },
       "SevaDemandRead": {
         "properties": {
+          "area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Id"
+          },
+          "area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Name"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -4953,6 +5019,28 @@
           "seva_area_id": {
             "title": "Seva Area Id",
             "type": "string"
+          },
+          "sub_area_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area Id"
+          },
+          "sub_area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area Name"
           }
         },
         "required": [
@@ -9820,6 +9908,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9836,6 +9925,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9852,6 +9942,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9868,6 +9959,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9884,6 +9976,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9891,6 +9984,18 @@
                 }
               ],
               "title": "Sub Area Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           }
         ],
@@ -9934,6 +10039,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9950,6 +10056,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9966,6 +10073,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9982,6 +10090,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -9998,6 +10107,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -10006,6 +10116,18 @@
               ],
               "title": "Sub Area Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -10013,9 +10135,15 @@
             "content": {
               "application/json": {
                 "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "CSV allocation report"
           },
           "422": {
             "content": {
@@ -11991,6 +12119,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -12007,6 +12136,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -12014,6 +12144,30 @@
                 }
               ],
               "title": "Event Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],

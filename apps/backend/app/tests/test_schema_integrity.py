@@ -11,11 +11,14 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import event, text
+from sqlalchemy import event, inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.centre import Centre
+from app.models.seva_area import Event, EventType, SevaArea
+from app.models.seva_demand import SevaDemand
 from app.tests.conftest import _run_migrations
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
@@ -37,6 +40,38 @@ def test_direct_update_refreshes_updated_at(migrated_session: Session) -> None:
         text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre.id}
     ).scalar_one()
     assert datetime.fromisoformat(str(updated_at)) > old_timestamp
+
+
+def test_seva_demand_integrity_survives_migration(migrated_session: Session) -> None:
+    checks = inspect(migrated_session.bind).get_check_constraints("seva_demand")
+    assert any(check.get("name") == "ck_seva_demand_required_count" for check in checks)
+
+    centre = Centre(name="Integrity Centre", code="INT-DEMAND")
+    event_type = EventType(code="ET-INT", name="Integrity type")
+    category = SevaArea(
+        event_type_id=event_type.id,
+        name="Integrity category",
+        code="CAT.INT-DEMAND",
+        depth=0,
+    )
+    event = Event(
+        centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Integrity event",
+    )
+    migrated_session.add_all([centre, event_type, category, event])
+    migrated_session.commit()
+
+    migrated_session.add(
+        SevaDemand(
+            event_id=event.id,
+            seva_area_id=category.id,
+            required_count=-1,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        migrated_session.commit()
+    migrated_session.rollback()
 
 
 def test_sangat_rename_updates_child_foreign_keys(migrated_session: Session) -> None:

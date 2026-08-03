@@ -139,7 +139,7 @@ def _decoded_legacy_qr_id(value: str | None) -> str | None:
         return None
     try:
         decoded = base64.b64decode(value, validate=True).decode()
-    except ValueError, UnicodeDecodeError:
+    except (ValueError, UnicodeDecodeError):
         return None
     match = re.match(r"^(\d+):(\d+)$", decoded)
     return match.group(1) if match else None

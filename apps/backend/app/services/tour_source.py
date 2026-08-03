@@ -147,7 +147,7 @@ def validate_bundle(bundle: TourEoiBundleCreate, source: TourEoiSource) -> Bundl
     try:
         public_key = Ed25519PublicKey.from_public_bytes(_decode(source.public_key, "public_key"))
         public_key.verify(_decode(bundle.signature, "signature"), signing_bytes(bundle))
-    except ValueError, binascii.Error, InvalidSignature:
+    except (ValueError, binascii.Error, InvalidSignature):
         return BundleCheck(
             TourEoiBundleStatus.QUARANTINED,
             "bundle signature is invalid",

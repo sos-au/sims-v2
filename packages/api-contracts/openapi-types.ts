@@ -1692,6 +1692,10 @@ export interface components {
             seva_area_name: string;
             /** Status */
             status: string;
+            /** Sub Area Id */
+            sub_area_id?: string | null;
+            /** Sub Area Name */
+            sub_area_name?: string | null;
             /** Variance */
             variance: number;
         };
@@ -3147,6 +3151,14 @@ export interface components {
         };
         /** SevaDemandRead */
         SevaDemandRead: {
+            /** Area Id */
+            area_id?: string | null;
+            /** Area Name */
+            area_name?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name?: string | null;
             /** Centre Id */
             centre_id: string;
             /** Event Id */
@@ -3159,6 +3171,10 @@ export interface components {
             required_count: number;
             /** Seva Area Id */
             seva_area_id: string;
+            /** Sub Area Id */
+            sub_area_id?: string | null;
+            /** Sub Area Name */
+            sub_area_name?: string | null;
         };
         /** SevaDemandUpdate */
         SevaDemandUpdate: {
@@ -4905,6 +4921,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -4940,6 +4957,7 @@ export interface operations {
                 category_id?: string | null;
                 area_id?: string | null;
                 sub_area_id?: string | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -4947,13 +4965,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description CSV allocation report */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */
@@ -6139,6 +6158,8 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 event_id?: string | null;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;

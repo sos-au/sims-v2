@@ -40,6 +40,8 @@ CSV_COLUMNS = (
     "allocated",
     "variance",
     "status",
+    "sub_area_id",
+    "sub_area_name",
 )
 
 
@@ -71,6 +73,7 @@ def freeze_filter_scope(
     category_id: str | None,
     area_id: str | None,
     sub_area_id: str | None,
+    limit: int = 1000,
 ) -> dict[str, Any]:
     if allowed_centres is None:
         centres: list[str] | None = None
@@ -82,6 +85,7 @@ def freeze_filter_scope(
         "area_id": area_id,
         "sub_area_id": sub_area_id,
         "centre_ids": centres,
+        "limit": limit,
     }
 
 
@@ -116,6 +120,8 @@ def render_allocation_csv(
                 row.allocated,
                 row.variance,
                 csv_neutralise(row.status),
+                row.sub_area_id,
+                csv_neutralise(row.sub_area_name),
             ]
         )
     summary = report.summary
@@ -132,6 +138,8 @@ def render_allocation_csv(
             summary.allocated,
             summary.variance,
             csv_neutralise(summary.status),
+            "",
+            "",
         ]
     )
     return buf.getvalue().encode("utf-8")
@@ -146,6 +154,7 @@ def build_allocation_export(
     category_id: str | None = None,
     area_id: str | None = None,
     sub_area_id: str | None = None,
+    limit: int = 1000,
     centre_id_for_audit: str | None = None,
 ) -> AllocationExportResult:
     """Build report, freeze filters, render CSV, checksum, audit success."""
@@ -158,6 +167,7 @@ def build_allocation_export(
         category_id=category_id,
         area_id=area_id,
         sub_area_id=sub_area_id,
+        limit=limit,
     )
     report = build_allocation_report(
         db,
@@ -166,6 +176,7 @@ def build_allocation_export(
         category_id=category_id,
         area_id=area_id,
         sub_area_id=sub_area_id,
+        limit=limit,
     )
     body = render_allocation_csv(
         report,

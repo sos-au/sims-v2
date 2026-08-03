@@ -8,16 +8,18 @@ from __future__ import annotations
 
 import json
 from datetime import UTC
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
-    allowed_centre_ids,
-    require_permission,
+    allowed_centre_ids_for_permission,
 )
+from app.models.allocation_report import AllocationReportFilters
+from app.models.centre import Centre
 from app.services.allocation_report import AllocationReportResponse, build_allocation_report
 from app.services.allocation_report_export import (
     build_allocation_export,
@@ -31,75 +33,99 @@ router = APIRouter(prefix="/reports/allocation", tags=["reports-allocation"])
 @router.get(
     "",
     response_model=AllocationReportResponse,
-    dependencies=[Depends(require_permission("reports.allocation.read"))],
 )
 def get_allocation_report(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    centre_id: str | None = Query(default=None),
-    event_id: str | None = Query(default=None),
-    category_id: str | None = Query(default=None),
-    area_id: str | None = Query(default=None),
-    sub_area_id: str | None = Query(default=None),
+    filters: Annotated[AllocationReportFilters, Depends()],
 ) -> AllocationReportResponse:
-    scoped = allowed_centre_ids(access, centre_id)
-    allowed = None if scoped is None else set(scoped)
-    return build_allocation_report(
-        db,
-        allowed_centres=allowed,
-        event_id=event_id,
-        category_id=category_id,
-        area_id=area_id,
-        sub_area_id=sub_area_id,
+    scoped = allowed_centre_ids_for_permission(
+        access, "reports.allocation.read", filters.centre_id
     )
+    allowed = None if scoped is None else set(scoped)
+    try:
+        return build_allocation_report(
+            db,
+            allowed_centres=allowed,
+            event_id=filters.event_id,
+            category_id=filters.category_id,
+            area_id=filters.area_id,
+            sub_area_id=filters.sub_area_id,
+            limit=filters.limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
 
-@router.get("/export")
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV allocation report",
+        }
+    },
+)
 def export_allocation_report(
     *,
     db: SessionDep,
     access: CurrentAccess,
     current_user: CurrentUser,
-    centre_id: str | None = Query(default=None),
-    event_id: str | None = Query(default=None),
-    category_id: str | None = Query(default=None),
-    area_id: str | None = Query(default=None),
-    sub_area_id: str | None = Query(default=None),
+    filters: Annotated[AllocationReportFilters, Depends()],
 ) -> Response:
     """CSV export — requires ``reports.allocation.export`` (not implied by read)."""
-    scoped = allowed_centre_ids(access, centre_id)
-    allowed = None if scoped is None else set(scoped)
-    filter_scope = freeze_filter_scope(
-        allowed_centres=allowed,
-        event_id=event_id,
-        category_id=category_id,
-        area_id=area_id,
-        sub_area_id=sub_area_id,
-    )
-
-    if "reports.allocation.export" not in access.all_permissions:
+    try:
+        scoped = allowed_centre_ids_for_permission(
+            access, "reports.allocation.export", filters.centre_id
+        )
+    except HTTPException:
+        audit_centres = (
+            {filters.centre_id}
+            if filters.centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
         record_export_denied(
             db,
             actor_id=current_user.id,
-            centre_id=centre_id,
-            filter_scope=filter_scope,
+            centre_id=(
+                filters.centre_id
+                if filters.centre_id is not None
+                and db.get(Centre, filters.centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_filter_scope(
+                allowed_centres=audit_centres,
+                event_id=filters.event_id,
+                category_id=filters.category_id,
+                area_id=filters.area_id,
+                sub_area_id=filters.sub_area_id,
+                limit=filters.limit,
+            ),
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission: reports.allocation.export",
-        )
+        raise
+    allowed = None if scoped is None else set(scoped)
 
-    result = build_allocation_export(
-        db,
-        actor_id=current_user.id,
-        allowed_centres=allowed,
-        event_id=event_id,
-        category_id=category_id,
-        area_id=area_id,
-        sub_area_id=sub_area_id,
-        centre_id_for_audit=centre_id,
-    )
+    try:
+        result = build_allocation_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            event_id=filters.event_id,
+            category_id=filters.category_id,
+            area_id=filters.area_id,
+            sub_area_id=filters.sub_area_id,
+            limit=filters.limit,
+            centre_id_for_audit=filters.centre_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
     generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return Response(

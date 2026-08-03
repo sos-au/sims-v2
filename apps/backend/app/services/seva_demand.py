@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.time import utc_now_naive
@@ -50,6 +51,27 @@ def _require_assignable_leaf(db: Session, seva_area_id: str) -> SevaArea:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Attendance Register / ATTE areas cannot have seva demand.",
         )
+    node = leaf
+    seen: set[str] = set()
+    while node.parent_id is not None:
+        if node.id in seen:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="seva area hierarchy contains a cycle.",
+            )
+        seen.add(node.id)
+        parent = db.get(SevaArea, node.parent_id)
+        if parent is None or not parent.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="all seva area ancestors must be active.",
+            )
+        if parent.event_type_id != leaf.event_type_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="seva area ancestors must share the event type.",
+            )
+        node = parent
     # depth-2 sub-area, or depth-1 area with no children (two-level taxonomy).
     if leaf.depth == 2:
         return leaf
@@ -89,7 +111,66 @@ def _find_active_demand(db: Session, *, event_id: str, seva_area_id: str) -> Sev
     ).first()
 
 
-def to_read(demand: SevaDemand, centre_id: str) -> SevaDemandRead:
+def _load_area_cache(db: Session, leaf_ids: set[str]) -> dict[str, SevaArea]:
+    cache: dict[str, SevaArea] = {}
+    pending = set(leaf_ids)
+    for _ in range(10):
+        pending -= cache.keys()
+        if not pending:
+            break
+        rows = db.exec(select(SevaArea).where(SevaArea.id.in_(pending))).all()
+        if not rows:
+            break
+        for area in rows:
+            cache[area.id] = area
+            if area.parent_id is not None:
+                pending.add(area.parent_id)
+    return cache
+
+
+def _area_labels(
+    db: Session,
+    leaf_id: str,
+    area_cache: dict[str, SevaArea] | None = None,
+) -> dict[str, str | None]:
+    cache = area_cache if area_cache is not None else {}
+    leaf = cache.get(leaf_id) or db.get(SevaArea, leaf_id)
+    if leaf is None:
+        raise RuntimeError(f"Seva demand references missing area: {leaf_id}")
+    category_id = category_name = area_id = area_name = None
+    node: SevaArea | None = leaf
+    seen: set[str] = set()
+    while node is not None:
+        if node.id in seen:
+            raise RuntimeError(f"Seva demand references cyclic area: {leaf_id}")
+        seen.add(node.id)
+        if node.depth == 0:
+            category_id, category_name = node.id, node.name
+        elif node.depth == 1:
+            area_id, area_name = node.id, node.name
+        if node.parent_id is None:
+            node = None
+        else:
+            node = cache.get(node.parent_id) or db.get(SevaArea, node.parent_id)
+            if node is None:
+                raise RuntimeError(f"Seva demand references missing area: {leaf_id}")
+    return {
+        "category_id": category_id,
+        "category_name": category_name,
+        "area_id": area_id,
+        "area_name": area_name,
+        "sub_area_id": leaf.id,
+        "sub_area_name": leaf.name,
+    }
+
+
+def to_read(
+    db: Session,
+    demand: SevaDemand,
+    centre_id: str,
+    area_cache: dict[str, SevaArea] | None = None,
+) -> SevaDemandRead:
+    labels = _area_labels(db, demand.seva_area_id, area_cache)
     return SevaDemandRead(
         id=demand.id,
         event_id=demand.event_id,
@@ -97,6 +178,7 @@ def to_read(demand: SevaDemand, centre_id: str) -> SevaDemandRead:
         required_count=demand.required_count,
         notes=demand.notes,
         centre_id=centre_id,
+        **labels,
     )
 
 
@@ -105,6 +187,8 @@ def list_seva_demand(
     *,
     allowed_centres: set[str] | None,
     event_id: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
 ) -> list[SevaDemandRead]:
     """List non-deleted demand rows visible under centre scope (via event.centre_id)."""
     stmt = (
@@ -118,8 +202,13 @@ def list_seva_demand(
         if not allowed_centres:
             return []
         stmt = stmt.where(Event.centre_id.in_(allowed_centres))
-    rows = db.exec(stmt.order_by(SevaDemand.created_at.desc())).all()
-    return [to_read(demand, centre_id) for demand, centre_id in rows]
+    rows = db.exec(
+        stmt.order_by(SevaDemand.created_at.desc()).offset(offset).limit(limit + 1)
+    ).all()
+    if len(rows) > limit:
+        raise ValueError(f"Seva demand list exceeds {limit} rows; narrow filters")
+    area_cache = _load_area_cache(db, {demand.seva_area_id for demand, _ in rows})
+    return [to_read(db, demand, centre_id, area_cache) for demand, centre_id in rows]
 
 
 def get_seva_demand(db: Session, demand_id: str) -> tuple[SevaDemand, Event]:
@@ -167,7 +256,14 @@ def create_seva_demand(
         updated_by=actor_id,
     )
     db.add(demand)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Active seva demand already exists for this event and area.",
+        ) from exc
     audit_service.record_audit(
         db,
         entity_type="seva_demand",
@@ -179,9 +275,21 @@ def create_seva_demand(
         old_value=None,
         new_value=demand.required_count,
     )
+    if notes is not None:
+        audit_service.record_audit(
+            db,
+            entity_type="seva_demand",
+            entity_id=demand.id,
+            action="seva_demand.create",
+            actor_id=actor_id,
+            centre_id=event.centre_id,
+            field="notes",
+            old_value=None,
+            new_value=notes,
+        )
     db.commit()
     db.refresh(demand)
-    return to_read(demand, event.centre_id)
+    return to_read(db, demand, event.centre_id)
 
 
 def update_seva_demand(
@@ -242,7 +350,7 @@ def update_seva_demand(
         )
     db.commit()
     db.refresh(demand)
-    return to_read(demand, event.centre_id)
+    return to_read(db, demand, event.centre_id)
 
 
 def soft_delete_seva_demand(

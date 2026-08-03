@@ -7,35 +7,23 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import type {
+  AllocationReportResponse,
+  ReportEvent,
+  SevaDemandCreate,
+  SevaDemandRow,
+  SevaDemandUpdate,
+} from "@/lib/api-types";
 
-export interface AllocationReportRow {
-  event_id: string;
-  event_name: string;
-  centre_id: string;
-  seva_area_id: string;
-  seva_area_name: string;
-  category_id: string | null;
-  category_name: string | null;
-  area_id: string | null;
-  area_name: string | null;
-  required_count: number;
-  allocated: number;
-  variance: number;
-  status: string;
-}
-
-export interface AllocationReportSummary {
-  required_count: number;
-  allocated: number;
-  variance: number;
-  status: string;
-  row_count: number;
-}
-
-export interface AllocationReportResponse {
-  rows: AllocationReportRow[];
-  summary: AllocationReportSummary;
-}
+export type {
+  AllocationReportResponse,
+  AllocationReportRow,
+} from "@/lib/api-types";
+export type {
+  SevaDemandCreate,
+  SevaDemandRow,
+  SevaDemandUpdate,
+} from "@/lib/api-types";
 
 export interface AllocationFilters {
   centreId: string | null;
@@ -43,35 +31,7 @@ export interface AllocationFilters {
   categoryId?: string | null;
   areaId?: string | null;
   subAreaId?: string | null;
-}
-
-export interface SevaDemandRow {
-  id: string;
-  event_id: string;
-  seva_area_id: string;
-  required_count: number;
-  notes: string | null;
-  centre_id: string;
-}
-
-export interface SevaDemandCreate {
-  event_id: string;
-  seva_area_id: string;
-  required_count: number;
-  notes?: string | null;
-}
-
-export interface SevaDemandUpdate {
-  required_count?: number;
-  notes?: string | null;
-}
-
-export interface ReportEvent {
-  id: string;
-  centre_id: string;
-  event_type_id: string;
-  name: string;
-  is_active: boolean;
+  limit?: number;
 }
 
 function filterParams(p: AllocationFilters) {
@@ -81,6 +41,7 @@ function filterParams(p: AllocationFilters) {
     ...(p.categoryId ? { category_id: p.categoryId } : {}),
     ...(p.areaId ? { area_id: p.areaId } : {}),
     ...(p.subAreaId ? { sub_area_id: p.subAreaId } : {}),
+    limit: p.limit ?? 1000,
   };
 }
 
@@ -93,9 +54,9 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
       p.categoryId ?? "",
       p.areaId ?? "",
       p.subAreaId ?? "",
+      p.limit ?? 1000,
     ],
     enabled: enabled && !!p.centreId,
-    placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<AllocationReportResponse>(
         "/api/v1/reports/allocation",
@@ -146,7 +107,7 @@ export function useSevaDemandList(centreId: string | null) {
     enabled: !!centreId,
     queryFn: async () => {
       const { data } = await api.get<SevaDemandRow[]>("/api/v1/seva-demand", {
-        params: { centre_id: centreId },
+        params: { centre_id: centreId, limit: 500 },
       });
       return data;
     },
