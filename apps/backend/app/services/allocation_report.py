@@ -21,7 +21,9 @@ class AllocationReportRow(SQLModel):
     seva_area_id: str
     seva_area_name: str
     category_id: str | None = None
+    category_name: str | None = None
     area_id: str | None = None
+    area_name: str | None = None
     required_count: int
     allocated: int
     variance: int
@@ -51,25 +53,31 @@ def variance_status(allocated: int, required_count: int) -> tuple[int, str]:
     return variance, f"Short ({abs(variance)})"
 
 
-def _area_ancestors(db: Session, leaf_id: str) -> tuple[str | None, str | None, SevaArea]:
-    """Return (category_id, area_id, leaf) walking parent_id."""
+def _area_ancestors(
+    db: Session, leaf_id: str
+) -> tuple[str | None, str | None, str | None, str | None, SevaArea]:
+    """Return (category_id, category_name, area_id, area_name, leaf) walking parent_id."""
     leaf = db.get(SevaArea, leaf_id)
     if leaf is None:
         raise ValueError(f"missing seva_area {leaf_id}")
     category_id: str | None = None
+    category_name: str | None = None
     area_id: str | None = None
+    area_name: str | None = None
     node: SevaArea | None = leaf
     seen: set[str] = set()
     while node is not None and node.id not in seen:
         seen.add(node.id)
         if node.depth == 0:
             category_id = node.id
+            category_name = node.name
         elif node.depth == 1:
             area_id = node.id
+            area_name = node.name
         if node.parent_id is None:
             break
         node = db.get(SevaArea, node.parent_id)
-    return category_id, area_id, leaf
+    return category_id, category_name, area_id, area_name, leaf
 
 
 def _allocated_by_event_area(
@@ -128,7 +136,9 @@ def build_allocation_report(
     rows: list[AllocationReportRow] = []
     for demand, event in demand_rows:
         try:
-            cat_id, ar_id, leaf = _area_ancestors(db, demand.seva_area_id)
+            cat_id, cat_name, ar_id, ar_name, leaf = _area_ancestors(
+                db, demand.seva_area_id
+            )
         except ValueError:
             continue
         if category_id is not None and cat_id != category_id:
@@ -147,7 +157,9 @@ def build_allocation_report(
                 seva_area_id=leaf.id,
                 seva_area_name=leaf.name,
                 category_id=cat_id,
+                category_name=cat_name,
                 area_id=ar_id,
+                area_name=ar_name,
                 required_count=demand.required_count,
                 allocated=allocated,
                 variance=variance,
@@ -155,7 +167,15 @@ def build_allocation_report(
             )
         )
 
-    rows.sort(key=lambda r: (r.event_name, r.seva_area_name, r.seva_area_id))
+    rows.sort(
+        key=lambda r: (
+            r.event_name,
+            r.category_name or "",
+            r.area_name or "",
+            r.seva_area_name,
+            r.seva_area_id,
+        )
+    )
     total_required = sum(r.required_count for r in rows)
     total_allocated = sum(r.allocated for r in rows)
     variance, status_label = variance_status(total_allocated, total_required)

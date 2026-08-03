@@ -97,10 +97,11 @@ def test_export_formula_neutralised(authz_client, session: Session) -> None:
     reader = csv.reader(io.StringIO(text))
     data_rows = [r for r in reader if r and not r[0].startswith("#") and r[0] != "event_id"]
     for row in data_rows:
-        if len(row) < 5:
+        if len(row) < 7:
             continue
         assert not row[1].startswith("=")
-        assert not row[4].startswith("@")
+        # seva_area_name is after category_name + area_name (v1 taxonomy columns)
+        assert not row[6].startswith("@")
 
 
 def test_export_checksum_and_frozen_filters(authz_client, session: Session) -> None:
@@ -172,10 +173,12 @@ def test_export_total_matches_summary(authz_client, session: Session) -> None:
     assert export.status_code == 200
     rows = list(csv.reader(io.StringIO(export.content.decode("utf-8"))))
     total = next(r for r in rows if len(r) > 1 and r[1] == "TOTAL")
-    assert int(total[5]) == report["summary"]["required_count"]
-    assert int(total[6]) == report["summary"]["allocated"]
-    assert int(total[7]) == report["summary"]["variance"]
-    assert total[8] == report["summary"]["status"]
+    # Columns: event_id, event_name, centre_id, category_name, area_name,
+    # seva_area_id, seva_area_name, required_count, allocated, variance, status
+    assert int(total[7]) == report["summary"]["required_count"]
+    assert int(total[8]) == report["summary"]["allocated"]
+    assert int(total[9]) == report["summary"]["variance"]
+    assert total[10] == report["summary"]["status"]
 
 
 def test_export_success_audit_correlates_checksum(

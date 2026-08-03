@@ -7,8 +7,11 @@ import type { SevaAreaNode } from "@/lib/api-types";
 export type LeafOption = {
   id: string;
   label: string;
+  leafName: string;
   categoryId: string | null;
+  categoryName: string | null;
   areaId: string | null;
+  areaName: string | null;
   eventTypeId: string | null;
   depth: number;
 };
@@ -25,9 +28,17 @@ export function flattenLeaves(
     } else {
       const categoryId =
         n.depth === 0 ? n.id : parent?.depth === 0 ? parent.id : grand?.id ?? null;
+      const categoryName =
+        n.depth === 0
+          ? n.name
+          : parent?.depth === 0
+            ? parent.name
+            : (grand?.name ?? null);
       const areaId =
         n.depth === 1 ? n.id : parent?.depth === 1 ? parent.id : null;
-      // Decision 029: collapse same-named area/leaf to one label.
+      const areaName =
+        n.depth === 1 ? n.name : parent?.depth === 1 ? parent.name : null;
+      // Decision 029: collapse same-named area/leaf to one label in pickers.
       const label = [grand?.name, parent?.name, n.name]
         .filter(Boolean)
         .filter((v, i, a) => a.indexOf(v) === i)
@@ -35,8 +46,11 @@ export function flattenLeaves(
       out.push({
         id: n.id,
         label,
+        leafName: n.name,
         categoryId,
+        categoryName,
         areaId,
+        areaName,
         eventTypeId: n.event_type_id,
         depth: n.depth,
       });

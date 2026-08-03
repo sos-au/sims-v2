@@ -238,7 +238,9 @@ export default function AllocationReportPage() {
                 }}
               >
                 <th style={{ padding: "8px 6px" }}>Event</th>
+                <th style={{ padding: "8px 6px" }}>Category</th>
                 <th style={{ padding: "8px 6px" }}>Area</th>
+                <th style={{ padding: "8px 6px" }}>Sub-area</th>
                 <th style={{ padding: "8px 6px" }}>Required</th>
                 <th style={{ padding: "8px 6px" }}>Allocated</th>
                 <th style={{ padding: "8px 6px" }}>Variance</th>
@@ -252,6 +254,12 @@ export default function AllocationReportPage() {
                   style={{ borderBottom: "1px solid var(--line)" }}
                 >
                   <td style={{ padding: "8px 6px" }}>{row.event_name}</td>
+                  <td style={{ padding: "8px 6px" }}>
+                    {row.category_name ?? "—"}
+                  </td>
+                  <td style={{ padding: "8px 6px" }}>
+                    {row.area_name ?? "—"}
+                  </td>
                   <td style={{ padding: "8px 6px" }}>{row.seva_area_name}</td>
                   <td style={{ padding: "8px 6px" }}>{row.required_count}</td>
                   <td style={{ padding: "8px 6px" }}>{row.allocated}</td>
@@ -271,7 +279,7 @@ export default function AllocationReportPage() {
                   background: "var(--surface-2, transparent)",
                 }}
               >
-                <td style={{ padding: "10px 6px" }} colSpan={2}>
+                <td style={{ padding: "10px 6px" }} colSpan={4}>
                   TOTAL
                 </td>
                 <td style={{ padding: "10px 6px" }}>

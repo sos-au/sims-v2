@@ -70,7 +70,7 @@ export default function AllocationDemandPage() {
   async function onCreateDemand(e: React.FormEvent) {
     e.preventDefault();
     if (!demandEventId || !demandLeafId) {
-      toast.error("Select event and leaf area");
+      toast.error("Select event and sub-area");
       return;
     }
     const count = Number(demandCount);
@@ -180,7 +180,7 @@ export default function AllocationDemandPage() {
               ))}
             </select>
           </Field>
-          <Field label="Leaf area">
+          <Field label="Sub-area">
             <select
               style={inputStyle}
               value={demandLeafId}
@@ -256,7 +256,9 @@ export default function AllocationDemandPage() {
               }}
             >
               <th style={{ padding: "8px 6px" }}>Event</th>
+              <th style={{ padding: "8px 6px" }}>Category</th>
               <th style={{ padding: "8px 6px" }}>Area</th>
+              <th style={{ padding: "8px 6px" }}>Sub-area</th>
               <th style={{ padding: "8px 6px" }}>Required</th>
               <th style={{ padding: "8px 6px" }}>Notes</th>
               {canWrite && <th style={{ padding: "8px 6px" }} />}
@@ -276,7 +278,13 @@ export default function AllocationDemandPage() {
                     {ev?.name ?? d.event_id.slice(0, 8)}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
-                    {leaf?.label ?? d.seva_area_id.slice(0, 8)}
+                    {leaf?.categoryName ?? "—"}
+                  </td>
+                  <td style={{ padding: "8px 6px" }}>
+                    {leaf?.areaName ?? "—"}
+                  </td>
+                  <td style={{ padding: "8px 6px" }}>
+                    {leaf?.leafName ?? d.seva_area_id.slice(0, 8)}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
                     {editing ? (

@@ -15,7 +15,9 @@ export interface AllocationReportRow {
   seva_area_id: string;
   seva_area_name: string;
   category_id: string | null;
+  category_name: string | null;
   area_id: string | null;
+  area_name: string | null;
   required_count: number;
   allocated: number;
   variance: number;
