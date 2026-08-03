@@ -1,0 +1,259 @@
+"""Seva demand CRUD — planned headcount per event + leaf area (Decision 028)."""
+
+from __future__ import annotations
+
+from fastapi import HTTPException, status
+from sqlmodel import Session, select
+
+from app.core.time import utc_now_naive
+from app.models.seva_area import Event, SevaArea
+from app.models.seva_demand import SevaDemand, SevaDemandCreate, SevaDemandRead, SevaDemandUpdate
+from app.services import audit_service
+from app.services.seva_service import EXCLUDED_AREA_NAMES
+
+# Legacy ATTE family codes (e.g. REGS.ADMTN.ATTE) excluded alongside name match.
+_EXCLUDED_AREA_CODE_MARKERS = ("ATTE",)
+
+
+def _is_excluded_area(area: SevaArea) -> bool:
+    if area.name in EXCLUDED_AREA_NAMES:
+        return True
+    code = (area.code or "").upper()
+    return any(marker in code for marker in _EXCLUDED_AREA_CODE_MARKERS)
+
+
+def _require_assignable_leaf(db: Session, seva_area_id: str) -> SevaArea:
+    leaf = db.get(SevaArea, seva_area_id)
+    if leaf is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id not found.",
+        )
+    if leaf.depth != 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id must be an assignable leaf (sub-area).",
+        )
+    if not leaf.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="seva_area_id is inactive.",
+        )
+    if _is_excluded_area(leaf):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Attendance Register / ATTE areas cannot have seva demand.",
+        )
+    return leaf
+
+
+def require_event(db: Session, event_id: str) -> Event:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="event_id not found.",
+        )
+    return event
+
+
+def _assert_event_area_compatible(event: Event, leaf: SevaArea) -> None:
+    if event.event_type_id != leaf.event_type_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Event and seva area must share a compatible event type.",
+        )
+
+
+def _find_active_demand(
+    db: Session, *, event_id: str, seva_area_id: str
+) -> SevaDemand | None:
+    return db.exec(
+        select(SevaDemand).where(
+            SevaDemand.event_id == event_id,
+            SevaDemand.seva_area_id == seva_area_id,
+            SevaDemand.deleted_at.is_(None),
+        )
+    ).first()
+
+
+def to_read(demand: SevaDemand, centre_id: str) -> SevaDemandRead:
+    return SevaDemandRead(
+        id=demand.id,
+        event_id=demand.event_id,
+        seva_area_id=demand.seva_area_id,
+        required_count=demand.required_count,
+        notes=demand.notes,
+        centre_id=centre_id,
+    )
+
+
+def list_seva_demand(
+    db: Session,
+    *,
+    allowed_centres: set[str] | None,
+    event_id: str | None = None,
+) -> list[SevaDemandRead]:
+    """List non-deleted demand rows visible under centre scope (via event.centre_id)."""
+    stmt = (
+        select(SevaDemand, Event.centre_id)
+        .join(Event, Event.id == SevaDemand.event_id)
+        .where(SevaDemand.deleted_at.is_(None))
+    )
+    if event_id is not None:
+        stmt = stmt.where(SevaDemand.event_id == event_id)
+    if allowed_centres is not None:
+        if not allowed_centres:
+            return []
+        stmt = stmt.where(Event.centre_id.in_(allowed_centres))
+    rows = db.exec(stmt.order_by(SevaDemand.created_at.desc())).all()
+    return [to_read(demand, centre_id) for demand, centre_id in rows]
+
+
+def get_seva_demand(db: Session, demand_id: str) -> tuple[SevaDemand, Event]:
+    demand = db.get(SevaDemand, demand_id)
+    if demand is None or demand.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva demand not found.")
+    event = require_event(db, demand.event_id)
+    return demand, event
+
+
+def create_seva_demand(
+    db: Session,
+    body: SevaDemandCreate,
+    *,
+    actor_id: str,
+) -> SevaDemandRead:
+    if body.required_count < 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="required_count must be >= 0.",
+        )
+    event = require_event(db, body.event_id)
+    leaf = _require_assignable_leaf(db, body.seva_area_id)
+    _assert_event_area_compatible(event, leaf)
+
+    if _find_active_demand(db, event_id=body.event_id, seva_area_id=body.seva_area_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Active seva demand already exists for this event and area.",
+        )
+
+    notes = body.notes
+    if notes is not None and len(notes) > 255:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="notes must be at most 255 characters.",
+        )
+
+    demand = SevaDemand(
+        event_id=body.event_id,
+        seva_area_id=body.seva_area_id,
+        required_count=body.required_count,
+        notes=notes,
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    db.add(demand)
+    db.flush()
+    audit_service.record_audit(
+        db,
+        entity_type="seva_demand",
+        entity_id=demand.id,
+        action="seva_demand.create",
+        actor_id=actor_id,
+        centre_id=event.centre_id,
+        field="required_count",
+        old_value=None,
+        new_value=demand.required_count,
+    )
+    db.commit()
+    db.refresh(demand)
+    return to_read(demand, event.centre_id)
+
+
+def update_seva_demand(
+    db: Session,
+    demand_id: str,
+    body: SevaDemandUpdate,
+    *,
+    actor_id: str,
+) -> SevaDemandRead:
+    demand, event = get_seva_demand(db, demand_id)
+    data = body.model_dump(exclude_unset=True)
+    if "required_count" in data:
+        if data["required_count"] is None or data["required_count"] < 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="required_count must be >= 0.",
+            )
+    if "notes" in data and data["notes"] is not None and len(data["notes"]) > 255:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="notes must be at most 255 characters.",
+        )
+
+    old_count = demand.required_count
+    old_notes = demand.notes
+    if "required_count" in data:
+        demand.required_count = data["required_count"]
+    if "notes" in data:
+        demand.notes = data["notes"]
+    demand.updated_by = actor_id
+    demand.updated_at = utc_now_naive()
+    db.add(demand)
+    db.flush()
+
+    if "required_count" in data and data["required_count"] != old_count:
+        audit_service.record_audit(
+            db,
+            entity_type="seva_demand",
+            entity_id=demand.id,
+            action="seva_demand.update",
+            actor_id=actor_id,
+            centre_id=event.centre_id,
+            field="required_count",
+            old_value=old_count,
+            new_value=demand.required_count,
+        )
+    if "notes" in data and data["notes"] != old_notes:
+        audit_service.record_audit(
+            db,
+            entity_type="seva_demand",
+            entity_id=demand.id,
+            action="seva_demand.update",
+            actor_id=actor_id,
+            centre_id=event.centre_id,
+            field="notes",
+            old_value=old_notes,
+            new_value=demand.notes,
+        )
+    db.commit()
+    db.refresh(demand)
+    return to_read(demand, event.centre_id)
+
+
+def soft_delete_seva_demand(
+    db: Session,
+    demand_id: str,
+    *,
+    actor_id: str,
+) -> None:
+    demand, event = get_seva_demand(db, demand_id)
+    demand.deleted_at = utc_now_naive()
+    demand.updated_by = actor_id
+    demand.updated_at = utc_now_naive()
+    db.add(demand)
+    db.flush()
+    audit_service.record_audit(
+        db,
+        entity_type="seva_demand",
+        entity_id=demand.id,
+        action="seva_demand.soft_delete",
+        actor_id=actor_id,
+        centre_id=event.centre_id,
+        field="deleted_at",
+        old_value=None,
+        new_value=demand.deleted_at,
+    )
+    db.commit()

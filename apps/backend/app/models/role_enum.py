@@ -69,6 +69,10 @@ PERMISSIONS: dict[str, str] = {
     "document_type.manage": "Add, edit and deactivate sevadar document types",
     "certificate_type.manage": "Add, edit and deactivate certificate & license types",
     "seva_area.manage": "Add, edit and deactivate seva area categories/areas/sub-areas",
+    "seva_demand.read": "View planned seva demand (headcount) per event and area",
+    "seva_demand.write": "Create, update and soft-delete planned seva demand",
+    "reports.allocation.read": "View the seva demand vs allocated variance report",
+    "reports.allocation.export": "Export the seva demand vs allocated variance CSV",
 }
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
@@ -84,6 +88,8 @@ _CENTRE_ADMIN_MODULES = {
     "waitlist",
     "user",
     "sangat_attendance",
+    "seva_demand",
+    "reports",
 }
 
 
@@ -96,7 +102,13 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     p
     for p in PERMISSIONS
     if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
-) | {"role.assign", "audit.read", "document_type.manage", "certificate_type.manage"}
+) | {
+    "role.assign",
+    "audit.read",
+    "document_type.manage",
+    "certificate_type.manage",
+    "reports.allocation.export",
+}
 
 _COORDINATOR_PERMS: frozenset[str] = frozenset(
     {
@@ -111,6 +123,9 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "waitlist.write",
         "sangat_attendance.read",
         "sangat_attendance.write",
+        "seva_demand.read",
+        "seva_demand.write",
+        "reports.allocation.read",
     }
 )
 

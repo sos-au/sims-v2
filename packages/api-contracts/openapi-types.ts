@@ -25,6 +25,7 @@ export type ApiPath =
   | "/api/v1/members/{member_id}"
   | "/api/v1/members/{member_id}/family"
   | "/api/v1/members/{member_id}/photo"
+  | "/api/v1/reports/allocation"
   | "/api/v1/rotation/categories"
   | "/api/v1/rotation/cycles"
   | "/api/v1/rotation/cycles/{cycle_id}"
@@ -47,6 +48,8 @@ export type ApiPath =
   | "/api/v1/seva-areas"
   | "/api/v1/seva-areas/event-types"
   | "/api/v1/seva-areas/{area_id}"
+  | "/api/v1/seva-demand"
+  | "/api/v1/seva-demand/{demand_id}"
   | "/api/v1/seva/{seva_id}"
   | "/api/v1/sevadar-document-types"
   | "/api/v1/sevadar-document-types/{type_id}"
@@ -82,6 +85,9 @@ export type ApiMethod =
   | "PUT"
 
 export type ApiSchemaName =
+  | "AllocationReportResponse"
+  | "AllocationReportRow"
+  | "AllocationReportSummary"
   | "AreaCount"
   | "AttendanceCreate"
   | "AttendanceDashboard"
@@ -159,6 +165,9 @@ export type ApiSchemaName =
   | "SevaAreaSummary"
   | "SevaAreaUpdate"
   | "SevaCreateBody"
+  | "SevaDemandCreate"
+  | "SevaDemandRead"
+  | "SevaDemandUpdate"
   | "SevaHistoryItem"
   | "SevaRecord"
   | "SevaRole"
@@ -220,6 +229,7 @@ export const apiContract = {
     "/api/v1/members/{member_id}",
     "/api/v1/members/{member_id}/family",
     "/api/v1/members/{member_id}/photo",
+    "/api/v1/reports/allocation",
     "/api/v1/rotation/categories",
     "/api/v1/rotation/cycles",
     "/api/v1/rotation/cycles/{cycle_id}",
@@ -242,6 +252,8 @@ export const apiContract = {
     "/api/v1/seva-areas",
     "/api/v1/seva-areas/event-types",
     "/api/v1/seva-areas/{area_id}",
+    "/api/v1/seva-demand",
+    "/api/v1/seva-demand/{demand_id}",
     "/api/v1/seva/{seva_id}",
     "/api/v1/sevadar-document-types",
     "/api/v1/sevadar-document-types/{type_id}",
@@ -270,6 +282,9 @@ export const apiContract = {
     "/health",
   ] as const,
   schemas: [
+    "AllocationReportResponse",
+    "AllocationReportRow",
+    "AllocationReportSummary",
     "AreaCount",
     "AttendanceCreate",
     "AttendanceDashboard",
@@ -347,6 +362,9 @@ export const apiContract = {
     "SevaAreaSummary",
     "SevaAreaUpdate",
     "SevaCreateBody",
+    "SevaDemandCreate",
+    "SevaDemandRead",
+    "SevaDemandUpdate",
     "SevaHistoryItem",
     "SevaRecord",
     "SevaRole",

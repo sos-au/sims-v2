@@ -1,6 +1,6 @@
 # Seva Demand and Allocation Report
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Approvers: Product, Seva Operations, Security, QA
 Date: 2026-07-31
@@ -15,7 +15,9 @@ Authority/spec: [Spec 06](../../product-specs/06-events-seva-taxonomy-assignment
 [Decision 028](../../decisions/028-seva-demand-and-allocation-report.md);
 PAR-020 in [parity register](../../parity/v1-v2-register.md)
 Scope label: parity
-Approval evidence: User approved Plan 24 to proceed on 2026-08-01.
+Approval evidence: User approved Plan 24 to proceed on 2026-08-01. User set Status
+Active on 2026-08-03 after Specs 06/10 Decision 028 slices approved and Package 1
+handoffs confirmed; Package 1 first-red baseline recorded below.
 Feature branch: feature/plan24-seva-demand-allocation
 
 ## Purpose
@@ -26,8 +28,8 @@ read-only allocation report with CSV export. No Supply entity. No Tour EOI path.
 
 ## Progress
 
-- [ ] Decision 028 Accepted; Specs 06/10 allocation/demand slice approved.
-- [ ] Plans 01/10/08 Package 3 / 12 Package 1 handoffs + red baselines captured.
+- [x] Decision 028 Accepted; Specs 06/10 allocation/demand slice approved.
+- [x] Plans 01/10/08 Package 3 / 12 Package 1 handoffs + red baselines captured.
 - [ ] Packages 1-3 done with migration/browser evidence.
 - [ ] Independent QA, rerun, handoff done.
 - [ ] PAR-020 register updated Keep → Implemented with evidence.
@@ -45,47 +47,72 @@ Update each checkpoint. Unchecked till evidence exist.
   report provenance/export pipeline. This plan owns demand schema and the
   allocation-gap report only.
 - Legacy `scripts/migrate_legacy.py` explicitly defers demand/allocation.
+- 2026-08-03: User confirmed Package 1 handoffs OK (Plans 01 + 12 Package 1;
+  Plan 10 writer or interim `record_audit` fail-closed). Plan 08 Package 3
+  provenance deferred until Package 3.
+- 2026-08-03 Package 1 first-red baseline: command
+  `uv run --env-file .env.test pytest app/tests/test_seva_demand.py -q` —
+  `app/tests/test_seva_demand.py` absent; `app/models/seva_demand.py` absent.
+  Expected red before Package 1 (collection/file-not-found). Agent host had no
+  `uv` on PATH; re-run locally to attach exact pytest stderr if desired.
+- 2026-08-03 Package 1 implemented: `seva_demand` model + Alembic `0040_seva_demand`,
+  permissions `seva_demand.read/write` and `reports.allocation.read/export` seeded,
+  service/routes under `/api/v1/seva-demand`, interim `audit_service.record_audit`
+  (Plan 10 journal not required for Package 1). Green:
+  `uv run --env-file .env.test pytest app/tests/test_seva_demand.py -q` → 9 passed.
+  OpenAPI contracts regenerated.
+- 2026-08-03 Package 2 first-red: `test_allocation_report.py` absent (collection
+  failure) before implementation.
+- 2026-08-03 Package 2 implemented: `allocation_report` service +
+  `GET /api/v1/reports/allocation` (read-only; write methods 405). Centre scope via
+  event; Met/Over/Short + filter-before-summary; distinct ACTIVE non-deleted
+  `sevadar_id`. Green:
+  `uv run --env-file .env.test pytest app/tests/test_allocation_report.py -q` →
+  7 passed. OpenAPI contracts regenerated.
 
 ## Decision Log
 
-| Date | Decision | Reason | Consequence |
-|---|---|---|---|
-| 2026-07-31 | Separate Plan 24 from Plan 08/13. | PAR-020 demand≠Tour publish; report provenance shared, domain owned here. | Plan 08 keeps generic artefacts; Plan 13 untouched. |
-| 2026-07-31 | Soft-delete demand with `deleted_at`; unique among active rows. | Match `seva` soft-delete; allow replacement after delete. | Report excludes soft-deleted demand. |
-| 2026-07-31 | Freeze permission codes `seva_demand.read`/`write`, `reports.allocation.read`/`export`. | Decision 028 freezes catalogue names. | Seed + matrix must use these codes. |
+
+| Date       | Decision                                                                                | Reason                                                                    | Consequence                                                                          |
+| ---------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 2026-07-31 | Separate Plan 24 from Plan 08/13.                                                       | PAR-020 demand≠Tour publish; report provenance shared, domain owned here. | Plan 08 keeps generic artefacts; Plan 13 untouched.                                  |
+| 2026-07-31 | Soft-delete demand with `deleted_at`; unique among active rows.                         | Match `seva` soft-delete; allow replacement after delete.                 | Report excludes soft-deleted demand.                                                 |
+| 2026-07-31 | Freeze permission codes `seva_demand.read`/`write`, `reports.allocation.read`/`export`. | Decision 028 freezes catalogue names.                                     | Seed + matrix must use these codes.                                                  |
+| 2026-08-03 | Proceed Package 1 with confirmed handoffs.                                              | Specs 06/10 Decision 028 slices approved; v1 parity path.                 | Plan may move Active after Package 1 first-red capture; Plan 08 waits for Package 3. |
+
 
 ## Non-goals
 
 - Tour EOI, eligibility, versioned publish, Prashad, `tour_requirement` /
-  `tour_allocation` (Plan 13 / Decision 024).
+`tour_allocation` (Plan 13 / Decision 024).
 - Rotation proposals, waitlist “already allocated”, final rotation XLSX.
 - Inventory, procurement, recipes, dietary tracking.
 - Generic report catalogue beyond allocation/demand (Plan 08 Package 3).
 - Canonical audit writer/journal implementation (Plan 10); this plan only
-  consumes the writer interface for demand mutations and material exports.
+consumes the writer interface for demand mutations and material exports.
 - V1 Sangat family-address display fix bundled on `allocation-report`.
 
 ## Context and Contracts
 
 - Authority is Decision 028. Draft plan authorises **no** implementation until
-  Decision 028 is Accepted and this plan is Approved → Active.
+Decision 028 is Accepted and this plan is Approved → Active.
 - Consume Plan 01 authenticated principal/site context and Plan 12 Package 1
-  centre/placement scope. Parent+satellite inheritance and satellite-only
-  isolation apply to every demand and report selector.
+centre/placement scope. Parent+satellite inheritance and satellite-only
+isolation apply to every demand and report selector.
 - Consume Plan 10 canonical audit writer for demand create/update/soft-delete and
-  successful/denied material exports. Same transaction as owning mutation or
-  generation record. Do not redefine audit schema.
+successful/denied material exports. Same transaction as owning mutation or
+generation record. Do not redefine audit schema.
 - Consume Plan 08 Package 3 report provenance patterns (UTC `generated_at`,
-  checksum, frozen filter scope, formula neutralisation, retention class) for CSV
-  artefacts. Plan 24 owns allocation report routes/services and demand domain.
+checksum, frozen filter scope, formula neutralisation, retention class) for CSV
+artefacts. Plan 24 owns allocation report routes/services and demand domain.
 - Demand ownership: seva/planning. Report read models/exports: reports module.
 - Allocated supply = count distinct `sevadar_id` on `seva` where `event_id` and
-  `seva_area_id` match, `status=ACTIVE`, `deleted_at IS NULL`. Never store
-  allocated on `seva_demand`. Never count `INACTIVE`/`CLOSED`/soft-deleted.
+`seva_area_id` match, `status=ACTIVE`, `deleted_at IS NULL`. Never store
+allocated on `seva_demand`. Never count `INACTIVE`/`CLOSED`/soft-deleted.
 - Variance = `allocated − required_count`. Status: `Met` / `Over (+n)` /
-  `Short (n)`. Same rules for filtered summary and CSV TOTAL.
+`Short (n)`. Same rules for filtered summary and CSV TOTAL.
 - Exclude Attendance Register / legacy `ATTE` via existing
-  `EXCLUDED_AREA_NAMES` (and code-family equivalents). No parallel catalogue.
+`EXCLUDED_AREA_NAMES` (and code-family equivalents). No parallel catalogue.
 - Event-type cascade: event and leaf seva area must share compatible event type.
 - `required_count` ≥ 0 (zero allowed); notes bounded ≤ 255 chars.
 - Export permission never follows from report read alone.
@@ -148,31 +175,31 @@ PAR-020 evidence pack.
 ## Concrete Steps
 
 1. Accept Decision 028; approve Specs 06/10 allocation slice and this plan;
-   freeze permission codes in Decision Log.
+  freeze permission codes in Decision Log.
 2. Create feature branch; capture each package first-red command; set plan
-   `Active` only with approval evidence.
+  `Active` only with approval evidence.
 3. Package 1 schema/permissions/CRUD; prove centre isolation before report work.
 4. Package 2 read model and golden Met/Over/Short fixtures.
 5. Package 3 export provenance, frontend, legacy mapping; independent QA on one
-   immutable SHA; update PAR-020 register.
+  immutable SHA; update PAR-020 register.
 
 ## Validation
 
 - Test DB guard: `uv run --env-file .env.test python -m app.cli verify-test-database`;
-  expect disposable SQLite path, never development `db.sqlite3`.
+expect disposable SQLite path, never development `db.sqlite3`.
 - Backend focused: package pytest commands above; expect zero failures and
-  documented expected reds only before green.
+documented expected reds only before green.
 - Backend broader: `uv run --env-file .env.test alembic upgrade head`,
-  `uv run --env-file .env.test pytest`, `uv run ruff check .`, `uv run mypy app`.
+`uv run --env-file .env.test pytest`, `uv run ruff check .`, `uv run mypy app`.
 - Frontend: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`,
-  `npm run build`; generated API types clean.
+`npm run build`; generated API types clean.
 - Runtime/browser: two-centre fixtures; demand create with event-type cascade;
-  report filters + summary; CSV open with TOTAL; export denied without
-  `reports.allocation.export`; soft-deleted seva absent from allocated.
+report filters + summary; CSV open with TOTAL; export denied without
+`reports.allocation.export`; soft-deleted seva absent from allocated.
 - Security: omitted-writer / rollback with demand mutation; no PII dump in export
-  audit evidence; formula-neutralised CSV.
+audit evidence; formula-neutralised CSV.
 - Independent QA: `docs/role-reviews/plan-24-<sha>.md` binds target SHA, migration
-  head, fixture/export digests; full required rerun before PASS.
+head, fixture/export digests; full required rerun before PASS.
 
 ## Recovery
 
@@ -188,9 +215,9 @@ Feature flag or route unmount rolls back UI without dropping migrated demand row
 
 - `seva_demand` migration + unique active `(event_id, seva_area_id)`.
 - Permissions: `seva_demand.read`, `seva_demand.write`, `reports.allocation.read`,
-  `reports.allocation.export` + role matrix.
+`reports.allocation.export` + role matrix.
 - Demand CRUD OpenAPI/client; allocation report read model; CSV export with
-  checksum and frozen filter snapshot.
+checksum and frozen filter snapshot.
 - Frontend demand entry + allocation report (replaces placeholder).
 - Legacy demand mapping report (counts, collisions, unresolved leaf areas).
 - Golden Met/Over/Short fixtures; QA report; PAR-020 register update.

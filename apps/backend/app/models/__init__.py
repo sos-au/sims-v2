@@ -23,6 +23,7 @@ from app.models.rotation import (  # noqa: F401
 from app.models.sangat_attendance import SangatAttendance  # noqa: F401
 from app.models.seva import Seva  # noqa: F401
 from app.models.seva_area import Event, EventType, SevaArea  # noqa: F401
+from app.models.seva_demand import SevaDemand  # noqa: F401
 from app.models.sevadar import (  # noqa: F401
     CertificateType,
     Sevadar,

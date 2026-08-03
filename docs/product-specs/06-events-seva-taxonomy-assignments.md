@@ -3,10 +3,15 @@
 Status: Approved
 Owner: Lead developer
 Approvers: Seva Management, Centre Operations, Product, Architecture, QA
-Last reviewed: 2026-08-01
-Approval evidence: User approved Spec 06 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
+Last reviewed: 2026-08-03
+Approval evidence: User approved Spec 06 on 2026-08-01 under Decision 019; current
+defaults remain in force pending implementation evidence. User approved Decision 028
+demand slice (Authority split, Terms, Contracts, demand UX) on 2026-08-03 for v1
+parity / Plan 24; Decision 025 team-wise content remains Review and out of this
+approval. Acceptance checkboxes stay unchecked until implementation evidence.
 Primary scope label: parity/enhancement
-Domain labels: events, seva taxonomy, team staffing, assignments, vacancies
+Domain labels: events, seva taxonomy, team staffing, assignments, vacancies,
+seva demand
 Target phase: v1 parity
 Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 `decisions/012-centre-topology-and-gated-check-in.md`,
@@ -19,196 +24,270 @@ Authority: `decisions/003-v1-parity-and-v2-enhancements.md`,
 
 Operators maintain each team's expected posts and move, replace, start or end seva
 without leaving stale current records, hiding vacancies or creating inconsistent
-centre/event/team relationships.
+centre/event/team relationships. Separately, planners persist planned seva headcount
+(`seva_demand`) per event and leaf area under Decision 028; Spec 10 consumes that
+source for the allocation-gap report.
 
 ## Authority
 
 - v1 parity keeps events, seva taxonomy, assignments and allocation/demand planning.
 - Current v2 has person-first assignment create/edit/finish and hierarchical seva
-  areas, but no staffing requirement, vacancy or atomic move/replace workflow.
-- Decision 025 is `Review`; its team-wise model must be accepted before this spec can
-  advance to `Approved` or authorise implementation.
-- Owning plans: Plan 02 for workflow/domain migration and Plan 12 for owner-approved
-  final integrity constraints. Plan 24 owns `seva_demand` and the allocation-gap
-  report under Decision 028. Non-owning report/export consumers are Spec 10 through
-  Plans 04/08.
-- Open approval questions remain in Decision 025.
+areas, but no staffing requirement, vacancy or atomic move/replace workflow, and no
+`seva_demand` table or demand CRUD.
+- Two governing models coexist and must not be conflated:
+  - **Decision 025 (Review):** team-wise staffing requirements by role, vacancies,
+  allocation board and atomic transitions. Blocks Plan 02 team-wise packages until
+  Accepted.
+  - **Decision 028 (Accepted):** `seva_demand` headcount per event + leaf area and
+  live ACTIVE assignment count. Authorises Plan 24 demand writes in this spec and
+  Spec 10 report/export consume.
+- Owning plans: Plan 02 for team-wise workflow/domain migration and Plan 12 for
+owner-approved final integrity constraints; Plan 24 for `seva_demand` CRUD.
+Spec 10 / Plans 04/08/24 consume the Decision 028 allocation-gap read model
+without owning demand writes. Tour capacity stays Spec 21 / Plan 13.
+- Open approval questions remain in Decision 025 only. Decision 028 has no open
+product questions for the demand slice below.
+
+
 
 ## Implementation Status
 
 - Implemented today: assignment role, optional start/end dates, `ACTIVE`, `INACTIVE`
-  and `CLOSED` status; staged taxonomy picker; profile history; separate edit and
-  finish actions.
-- Specified but not implemented: team staffing requirements, derived vacancies,
-  allocation issues, team board, atomic transitions, correction revisions and
-  demand-versus-actual reporting source.
+and `CLOSED` status; staged taxonomy picker; profile history; separate edit and
+finish actions.
+- Specified but not implemented (Decision 025 / blocked on Accept): team staffing
+requirements, derived vacancies, allocation issues, team board, atomic transitions
+and correction revisions.
+- Specified but not implemented (Decision 028 / Plan 24): `seva_demand` schema and
+centre-scoped demand CRUD; Spec 10 allocation-gap report and CSV consume this
+source.
 - Known gaps: create always sets `ACTIVE`; update mutates area, role, dates and status
-  independently; no overlap, leaf, date/status, requirement or vacancy enforcement;
-  multiple active assignments can be hidden behind one "current seva" display;
-  runtime routes use `sevadar.read/write` while target access contract uses
-  `seva.read/write`.
+independently; no overlap, leaf, date/status, requirement or vacancy enforcement;
+multiple active assignments can be hidden behind one "current seva" display;
+runtime routes use `sevadar.read/write` while target access contract uses
+`seva.read/write`; no `seva_demand` routes or permissions.
+
+
 
 ## Scope
 
 - Event type and event CRUD with centre/date/status.
 - Category -> area -> assignable team taxonomy.
-- Effective-dated team staffing requirements by role and required count.
+- Effective-dated team staffing requirements by role and required count
+(Decision 025).
 - Effective-dated team compliance tags, such as `CHILD_CONTACT`, assigned through
-  approved centre policy rather than inferred from editable team names.
-- Team-wise allocation board for `Fill vacancy`, `Replace`, `Move` and `End`.
+approved centre policy rather than inferred from editable team names.
+- Team-wise allocation board for `Fill vacancy`, `Replace`, `Move` and `End`
+(Decision 025).
 - Seva assignment with sevadar, team, role, inclusive dates, service-managed status
-  and mandatory explicit Event context.
-- Derived vacancy/over-allocation and owned unresolved allocation issues.
+and mandatory explicit Event context.
+- Derived vacancy/over-allocation and owned unresolved allocation issues
+(Decision 025).
 - Member/sevadar eligibility, certificate requirements and assignment conflicts.
 - Assignment history, correction/reversal and bulk transition preview.
-- Allocation/demand read model consumed by reports and exports.
+- Planned seva headcount (`seva_demand`) per event and leaf seva area
+(Decision 028); write/source ownership in this spec; report/export in Spec 10.
 - Tour selection/capacity remains Spec 21. Published Tour and rotation handoffs use
-  this spec's ordinary-assignment transition boundary.
+this spec's ordinary-assignment transition boundary.
+- Out of Decision 028 slice: Supply entity, inventory, Tour EOI publish, rotation
+final sheets, XLSX beyond Spec 10 CSV, and any demand path that creates or rewrites
+`seva` assignments.
+
+
 
 ## Terms
 
 - **Allocation context:** explicit Event; its centre and event type constrain teams,
-  requirements and assignments.
+requirements and assignments.
 - **Team:** assignable leaf seva taxonomy value matching allocation event type.
 - **Post:** expected role in a team. `2IC` displays canonical Assistant Coordinator.
-  `3IC` is an optional role enabled by team/event configuration and is not required
-  by default.
+`3IC` is an optional role enabled by team/event configuration and is not required
+by default.
 - **Staffing requirement:** effective-dated required count and over-allocation policy
-  for team/role.
+for team/role (Decision 025). Not the same entity as `seva_demand`.
 - **Occupancy:** current non-deleted/non-quarantined/non-superseded `ACTIVE` or
-  `CLOSED` assignment with non-null start, valid on selected as-of date.
-- **Vacancy:** positive difference between required count and occupancy.
+`CLOSED` assignment with non-null start, valid on selected as-of date
+(Decision 025 board).
+- **Vacancy:** positive difference between required count and occupancy
+(Decision 025).
 - **Allocation issue:** owned follow-up for an explicitly unresolved vacancy; never
-  replacement for requirement or vacancy.
+replacement for requirement or vacancy (Decision 025).
+- **Seva demand (**`seva_demand`**):** planned headcount for one event and one assignable
+leaf `seva_area_id` (Decision 028). `required_count` ≥ 0 (zero allowed); optional
+notes ≤ 255; soft-deleted via `deleted_at`. Role is not a demand dimension.
+- **Allocated (Decision 028):** count of distinct `sevadar_id` on non-deleted `seva`
+for the same event and leaf area with `status=ACTIVE`. `INACTIVE`/`CLOSED` never
+count. Never stored on `seva_demand`.
+
+
 
 ## Contracts
+
+
 
 ### Source of truth and centre scope
 
 - Staffing requirements define expected posts. Assignments define actual occupancy.
-  Frontend roster state and saved report rows are derived views.
+Frontend roster state and saved report rows are derived views.
 - Allocation context is explicit Event ID. Routine writes must not auto-select first
-  active Event by name. Event must be active and effective date must fall within its
-  optional inclusive start/end dates; null boundary is open-ended. Event, centre,
-  event type, team, requirement and assignment relationships agree. Related IDs are
-  checked against selected centre and permitted parent/
-  satellite scope at API and service boundaries.
+active Event by name. Event must be active and effective date must fall within its
+optional inclusive start/end dates; null boundary is open-ended. Event, centre,
+event type, team, requirement and assignment relationships agree. Related IDs are
+checked against selected centre and permitted parent/
+satellite scope at API and service boundaries.
 - Only selectable leaf taxonomy values can become teams. Deactivated values remain
-  readable in history but reject new requirements and assignments.
+readable in history but reject new requirements and assignments.
 - Vacancy uses effective-dated requirement minus effective-dated occupancy. A null
-  sevadar or placeholder person must not represent vacancy.
+sevadar or placeholder person must not represent vacancy.
 - Occupancy without applicable requirement appears as `Unconfigured demand` on board
-  and report. Routine fill/replace/move into unconfigured team/post is blocked; end
-  and correction remain available.
+and report. Routine fill/replace/move into unconfigured team/post is blocked; end
+and correction remain available.
 - Singular requirements, including normal 2IC count of one, reject duplicate
-  occupancy and concurrent races. Approved over-allocation policy is explicit;
-  operator free text cannot create capacity.
+occupancy and concurrent races. Approved over-allocation policy is explicit;
+operator free text cannot create capacity.
 - Requirement periods use inclusive centre-local dates and positive counts. Current
-  non-superseded periods for one event/team/role cannot overlap; at most one applies
-  on as-of date. Requirement change closes old period before new period starts.
+non-superseded periods for one event/team/role cannot overlap; at most one applies
+on as-of date. Requirement change closes old period before new period starts.
 - Compliance tags use stable codes, effective dates, owner/revision and audit history.
-  Certificate/alert rules consume tag as-of date; renaming team does not change rule.
+Certificate/alert rules consume tag as-of date; renaming team does not change rule.
 - Compliance-tag periods use `[effective_from, effective_until)` centre-local dates.
-  Current non-superseded periods for one team/tag cannot overlap; at most one revision
-  applies on selected as-of date. Atomic successor activation closes prior period.
+Current non-superseded periods for one team/tag cannot overlap; at most one revision
+applies on selected as-of date. Atomic successor activation closes prior period.
+
+
 
 ### Dates and lifecycle
 
 - Start/end are inclusive centre-local business dates. Instants and audit times use
-  timezone-aware UTC. End date cannot precede start date.
+timezone-aware UTC. End date cannot precede start date.
 - `ACTIVE` is confirmed open-ended assignment. `CLOSED` is confirmed assignment with
-  fixed end date. `CANCELLED` contributes no occupancy. `INACTIVE` is legacy-only and
-  not selectable in new workflows.
+fixed end date. `CANCELLED` contributes no occupancy. `INACTIVE` is legacy-only and
+not selectable in new workflows.
 - Display precedence is `Cancelled`, then `Scheduled` when start is future, then
-  `Past` when end is before as-of date, then `Ending` when end is present, else
-  `Current`. A `CLOSED` row with future end remains occupied through that date and is
-  labelled `Ends on <date>`, not misleadingly shown as past.
+`Past` when end is before as-of date, then `Ending` when end is present, else
+`Current`. A `CLOSED` row with future end remains occupied through that date and is
+labelled `Ends on <date>`, not misleadingly shown as past.
 - Effective transition date `D` defaults each conflicting old assignment to end on
-  `D - 1 day` with `CLOSED` status, and starts new assignment on `D`. Service writes
-  both sides; operator cannot save only new row.
+`D - 1 day` with `CLOSED` status, and starts new assignment on `D`. Service writes
+both sides; operator cannot save only new row.
 - Conflict scheduled on/after `D` is not closed on `D - 1`. It needs explicit
-  `CANCELLED` (never commenced), reschedule/correction or non-overlapping new end;
-  preview cannot generate end-before-start assignment.
+`CANCELLED` (never commenced), reschedule/correction or non-overlapping new end;
+preview cannot generate end-before-start assignment.
 - For `End`, `D` is first vacant day and selected assignment ends `D - 1 day`.
 - Deliberate gap needs bounded reason and impact preview. Conflicting overlap is
-  rejected unless accepted conflict policy classifies assignments as compatible.
+rejected unless accepted conflict policy classifies assignments as compatible.
 - Past or future as-of reads use dates, not current frontend state or most recently
-  created row.
+created row.
 - Finished/cancelled records are immutable outside correction/reversal. Correction
-  preserves original revision, actor, reason and before/after values.
+preserves original revision, actor, reason and before/after values.
+
+
 
 ### Transition command
 
 - Every API route uses a Pydantic request model. Routine allocation uses one typed
-  transition command, not independent patches to status, end date and new record.
+transition command, not independent patches to status, end date and new record.
 - Command includes Event context, effective date, target team/role, explicit outgoing
-  assignment ID/revision for `Replace` or `End`, incoming sevadar where applicable,
-  expected requirement/conflicting-assignment revisions, vacancy resolutions and
-  idempotency key.
+assignment ID/revision for `Replace` or `End`, incoming sevadar where applicable,
+expected requirement/conflicting-assignment revisions, vacancy resolutions and
+idempotency key.
 - Command includes one resolution per conflicting assignment: assignment ID/revision,
-  action `CLOSE_BEFORE_D`, `CANCEL_SCHEDULED`, `RESCHEDULE`, or
-  `KEEP_AND_END_NEW`, required proposed dates and bounded reason. Started conflict may
-  close before `D`; scheduled conflict cannot use that action. `KEEP_AND_END_NEW`
-  requires new assignment end before conflict start.
+action `CLOSE_BEFORE_D`, `CANCEL_SCHEDULED`, `RESCHEDULE`, or
+`KEEP_AND_END_NEW`, required proposed dates and bounded reason. Started conflict may
+close before `D`; scheduled conflict cannot use that action. `KEEP_AND_END_NEW`
+requires new assignment end before conflict start.
 - Service loads outgoing assignment by ID/revision and all assignments for incoming
-  person whose effective range overlaps proposed range on or after `D`, including
-  scheduled assignments. It validates eligibility/certificates and computes impact.
+person whose effective range overlaps proposed range on or after `D`, including
+scheduled assignments. It validates eligibility/certificates and computes impact.
 - Commit compares preview inputs/revisions again and atomically closes old records,
-  creates new record, writes allocation issues and appends audit/outbox evidence.
-  Stale input or any failed row rolls back interactive operation.
+creates new record, writes allocation issues and appends audit/outbox evidence.
+Stale input or any failed row rolls back interactive operation.
 - Exact replay returns prior result. Changed replay, stale preview or conflicting
-  writer rejects without partial effects.
+writer rejects without partial effects.
 - Bulk commands have reviewed row/chunk/time bounds. They use same rules and report
-  durable per-row outcomes; partial success occurs only between committed chunks.
+durable per-row outcomes; partial success occurs only between committed chunks.
 - Retirement uses separate bounded typed command containing retirement effective
-  date, exact IDs/revisions for every current or scheduled assignment and vacancy
-  resolutions. Started assignments overlapping retirement date become `CLOSED` on
-  `D - 1 day`; assignments starting on/after `D` become `CANCELLED`. Service locks
-  and rechecks complete affected set, then commits all assignment, issue, sevadar
-  status and audit changes together. Any stale/missing row or failed action rolls
-  back whole retirement. Above approved interactive bound, retirement rejects until
-  separate End actions complete; retirement never uses partial bulk chunks.
+date, exact IDs/revisions for every current or scheduled assignment and vacancy
+resolutions. Started assignments overlapping retirement date become `CLOSED` on
+`D - 1 day`; assignments starting on/after `D` become `CANCELLED`. Service locks
+and rechecks complete affected set, then commits all assignment, issue, sevadar
+status and audit changes together. Any stale/missing row or failed action rolls
+back whole retirement. Above approved interactive bound, retirement rejects until
+separate End actions complete; retirement never uses partial bulk chunks.
+
+
 
 ### Vacancy resolution
 
 - Preview lists every vacancy and over-allocation created in target and source teams,
-  including vacancy caused by moving incoming person out of current post.
+including vacancy caused by moving incoming person out of current post.
 - Each new vacancy must have replacement in same operation, or an explicit open
-  allocation issue with reason, responsible owner and review date. Operator may
-  cancel operation to request missing information.
+allocation issue with reason, responsible owner and review date. Operator may
+cancel operation to request missing information.
 - Known valid move may commit with explicit open issue. Old assignment must not stay
-  falsely current only to make board appear staffed.
+falsely current only to make board appear staffed.
 - Filling vacancy or changing requirement records `resolution_effective_date` on
-  linked issue. Future-dated resolution remains `Scheduled`; issue closes only when
-  that date arrives and fresh vacancy calculation for that date returns zero. An
-  acknowledgement never suppresses vacancy from board, report, count or export.
+linked issue. Future-dated resolution remains `Scheduled`; issue closes only when
+that date arrives and fresh vacancy calculation for that date returns zero. An
+acknowledgement never suppresses vacancy from board, report, count or export.
+
+
 
 ### Permissions and audit
 
 - Reads require centre-scoped `seva.read`; requirement and assignment writes require
-  centre-scoped `seva.write` pending accepted narrower permission split.
+centre-scoped `seva.write` pending accepted narrower permission split.
 - Cutover migrates existing role grants and routes from runtime `sevadar.read/write`
-  use to target `seva.read/write`; allow/deny and rollback tests prevent access loss or
-  accidental widening.
+use to target `seva.read/write`; allow/deny and rollback tests prevent access loss or
+accidental widening.
 - Read-only roles receive no misleading mutation controls. Role label alone never
-  bypasses permission and centre policy.
+bypasses permission and centre policy.
 - Requirement revisions, previews committed, transitions, vacancy acknowledgements,
-  corrections and bulk outcomes record actor, UTC time, centre-local effective date,
-  reason where required, operation key and before/after revisions.
+corrections and bulk outcomes record actor, UTC time, centre-local effective date,
+reason where required, operation key and before/after revisions.
+
+
+
+### Seva demand (Decision 028)
+
+- `seva_demand` is the write/source model for planned headcount. Spec 10 owns the
+read-only Met/Over/Short report and CSV; this section does not redefine export
+provenance.
+- Persist one active row per `(event_id, leaf seva_area_id)` among non-deleted rows.
+Soft-deleted rows are excluded from selectors and reports; a replacement unique key
+is allowed after soft-delete. Duplicate active keys reject at API and DB.
+- `required_count` ≥ 0 (zero allowed); negative rejected. Notes optional and ≤ 255.
+Do not store allocated counts on demand.
+- Event and leaf area must share compatible event type. Reject Attendance Register /
+legacy `ATTE` areas via the existing exclusion set; invent no parallel catalogue.
+- Centre scope follows the event under Decisions 012 and 017. Parent+satellite
+inheritance and satellite-only isolation apply to every demand selector and write.
+- Demand create/update/soft-delete never creates, ends, or rewrites `seva`
+assignments. Team-wise staffing requirements (Decision 025) remain a separate
+entity; neither table is a substitute for the other.
+- Permissions: centre-scoped `seva_demand.read` and `seva_demand.write`. Demand
+mutations use the canonical audit writer in the same transaction (Decision 018).
+Mutation rollback rolls back its audit event.
+- Legacy map `SevaDemand` via event and leaf seva-area aliases; preserve
+`required_count` and notes; never invent allocated history. Map v1 ACTV to
+`SevaStatus.ACTIVE` with `deleted_at IS NULL` for allocated counts consumed by
+Spec 10.
+
+
 
 ## Primary UX
 
 1. Open `Seva allocation`; select explicit Event context and effective date.
 2. Review teams grouped by required, filled, vacant and over-allocated posts. Default
-   focus is items needing action, not sevadar directory.
+  focus is items needing action, not sevadar directory.
 3. Choose `Fill vacancy`, `Replace`, `Move` or `End` from team/post. Replace/end
-   identifies exact outgoing assignment; `D` means first vacant day for end.
+  identifies exact outgoing assignment; `D` means first vacant day for end.
 4. Select sevadar where needed. Show eligibility and current conflicting seva before
-   confirmation.
+  confirmation.
 5. Show one impact preview containing outgoing target occupant, incoming person's old
-   post, computed `D - 1 day` closures, new start and all resulting vacancies.
+  post, computed `D - 1 day` closures, new start and all resulting vacancies.
 6. Resolve each vacancy with replacement or explicit owner/review follow-up. Confirm
-   once.
+  once.
 7. Show affected teams, saved records and unresolved issues after commit.
 
 Sevadar profile shows derived current assignments and full history. Its routine
@@ -219,6 +298,11 @@ date and role edits.
 Forms preserve entered values after validation errors. Errors use plain labels and
 state corrective action. Team board and preview are keyboard-complete, responsive
 and do not encode vacancy/status by colour alone.
+
+Demand entry (Decision 028) is a seva/planning surface separate from the team
+allocation board: select Event and leaf area, set `required_count`/notes, soft-delete
+when retiring a demand row. It does not offer assignment mutation controls. The
+allocation-gap report UX lives in Spec 10.
 
 ## Acceptance
 
@@ -263,38 +347,58 @@ and do not encode vacancy/status by colour alone.
 - [ ] Bulk actions are bounded, idempotent and report partial failures by row/chunk.
 - [ ] Team board and transition journey pass keyboard, screen-reader, mobile and
   status-not-colour-only checks.
+- [ ] Decision 028: duplicate active `(event_id, seva_area_id)` rejected; zero
+  `required_count` accepted; negative rejected; soft-delete excludes row and allows
+  replacement unique key.
+- [ ] Decision 028: Attendance Register / event-type mismatches rejected on demand
+  write; two-centre isolation and parent/satellite scope hold.
+- [ ] Decision 028: demand mutate cannot create or rewrite `seva`; omitted-writer /
+  rollback rolls back the demand audit event; `seva_demand.read/write` allow/deny
+  without widening centre scope.
+
+
 
 ## Test First
 
 - Capture current failures: new assignment can coexist with unclosed current row;
-  profile-only update can vacate source post invisibly; invalid status/date pairs
-  save; two writers can fill one singular post.
+profile-only update can vacate source post invisibly; invalid status/date pairs
+save; two writers can fill one singular post.
+- Decision 028 first reds live under Plan 24 Package 1
+(`app/tests/test_seva_demand.py`): unique key, zero vs negative count, Attendance
+Register reject, event-type mismatch, centre isolation, soft-delete replacement.
 - Add service/API table tests for requirement periods, vacancy calculation,
-  `D - 1 day`, future-effective transition, gaps, overlap, correction and replay.
+`D - 1 day`, future-effective transition, gaps, overlap, correction and replay.
 - Add transaction fault tests after each close/create/issue/audit write; expected
-  result is complete operation or no assignment effects.
+result is complete operation or no assignment effects.
 - Add migration fixtures for valid `INACTIVE` mapping, null starts across every
-  status, contradictory rows, deleted/superseded rows, duplicate singular posts,
-  ambiguous team/Event mapping and missing requirements.
+status, contradictory rows, deleted/superseded rows, duplicate singular posts,
+ambiguous team/Event mapping and missing requirements.
 - Add browser tests for 2IC replace/move, incomplete management request, stale preview,
-  read-only role and profile-to-team handoff.
+read-only role and profile-to-team handoff.
 - Reconcile board, profile and report output against one dated golden fixture.
+
+
 
 ## Implementation Plan
 
-1. Approve Decision 025 and this spec; inventory team mappings, role labels,
-   assignment conflicts and staffing requirement sources.
-2. Add owner-plan forward schema for effective-dated staffing requirements,
-   assignment lifecycle/correction revisions and allocation issues; preserve existing
-   history and quarantine ambiguity.
-3. Add requirement, occupancy, vacancy and impact selectors with centre/as-of bounds.
-4. Replace routine independent assignment mutation with preview/commit transition
-   service and Pydantic API commands; keep explicit correction boundary.
-5. Add team allocation board and redirect profile routine actions into it.
-6. Hand owner-approved constraints to Plan 12. Spec 10 and its Plans 04/08 consume
-   allocation/demand read model without owning assignment writes.
-7. Run migration, state, concurrency, permission, accessibility, browser and
-   independent QA gates before enabling writes.
+1. Decision 028 slice: Plan 24 Package 1 delivers `seva_demand` schema, permissions
+  and centre-scoped CRUD; Spec 10 / Plan 24 Packages 2-3 consume the allocation-gap
+   read model and CSV. Do not block Plan 24 on Decision 025 acceptance.
+2. Approve Decision 025 for the team-wise slice; inventory team mappings, role labels,
+  assignment conflicts and staffing requirement sources.
+3. Add owner-plan forward schema for effective-dated staffing requirements,
+  assignment lifecycle/correction revisions and allocation issues; preserve existing
+   history and quarantine ambiguity (Plan 02).
+4. Add requirement, occupancy, vacancy and impact selectors with centre/as-of bounds.
+5. Replace routine independent assignment mutation with preview/commit transition
+  service and Pydantic API commands; keep explicit correction boundary.
+6. Add team allocation board and redirect profile routine actions into it.
+7. Hand owner-approved team-wise constraints to Plan 12. Spec 10 continues to own
+  Decision 028 report/export separately from any future Decision 025 vacancy report.
+8. Run migration, state, concurrency, permission, accessibility, browser and
+  independent QA gates before enabling team-wise writes.
+
+
 
 ## Recovery
 

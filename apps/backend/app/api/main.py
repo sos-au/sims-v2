@@ -11,10 +11,12 @@ from app.api.routes import (
     files,
     identifiers,
     members,
+    reports_allocation,
     rotation,
     sangat_attendance,
     seva,
     seva_areas,
+    seva_demand,
     sevadar_documents,
     sevadars,
     suburbs,
@@ -33,6 +35,8 @@ api_router.include_router(attendance.router)
 api_router.include_router(attendance.dashboard_router)
 api_router.include_router(seva_areas.router)
 api_router.include_router(seva.router)
+api_router.include_router(seva_demand.router)
+api_router.include_router(reports_allocation.router)
 api_router.include_router(users.router)
 api_router.include_router(waitlist.router)
 api_router.include_router(rotation.router)

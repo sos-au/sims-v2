@@ -34,6 +34,7 @@ from app.models.rotation import RotationCycle, RotationLeadFeedback, RotationPro
 from app.models.sangat_attendance import SangatAttendance  # noqa: F401
 from app.models.seva import Seva  # noqa: F401
 from app.models.seva_area import Event, EventType, SevaArea  # noqa: F401
+from app.models.seva_demand import SevaDemand  # noqa: F401
 from app.models.sevadar import Sevadar  # noqa: F401
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole  # noqa: F401
