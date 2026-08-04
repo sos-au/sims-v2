@@ -383,6 +383,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qr-credentials/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Qr
+         * @description Resolve an opaque or legacy token without returning profile data.
+         */
+        post: operations["resolve_qr_api_v1_qr_credentials_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qr-credentials/{sevadar_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Qr */
+        post: operations["revoke_qr_api_v1_qr_credentials__sevadar_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/allocation": {
         parameters: {
             query?: never;
@@ -1346,8 +1383,7 @@ export interface paths {
         put?: never;
         /**
          * Regenerate Qr Code
-         * @description Issue a new QR check-in token, moving the current one to previous_qr_code
-         *     so a mistaken regenerate can be reverted (one level).
+         * @description Issue a new QR token and retain one digest-backed replacement for revert.
          */
         post: operations["regenerate_qr_code_api_v1_sevadars__sevadar_id__qr_code_regenerate_post"];
         delete?: never;
@@ -1367,7 +1403,7 @@ export interface paths {
         put?: never;
         /**
          * Revert Qr Code
-         * @description Swap qr_code back to the value it held before the last regenerate.
+         * @description Restore previous QR credential without returning its raw token.
          */
         post: operations["revert_qr_code_api_v1_sevadars__sevadar_id__qr_code_revert_post"];
         delete?: never;
@@ -2525,7 +2561,7 @@ export interface components {
          * IdentifierType
          * @enum {string}
          */
-        IdentifierType: "human_ref" | "legacy" | "card_code";
+        IdentifierType: "human_ref" | "legacy" | "card_code" | "card_number" | "card_code_digest";
         /** LeadFeedbackCreate */
         LeadFeedbackCreate: {
             /** Can Attend Wednesday */
@@ -2698,6 +2734,49 @@ export interface components {
          * @enum {string}
          */
         ProposalStatus: "DRAFT" | "CONFIRMED";
+        /** QrCredentialErrorResponse */
+        QrCredentialErrorResponse: {
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * QrCredentialKind
+         * @enum {string}
+         */
+        QrCredentialKind: "OPAQUE" | "LEGACY";
+        /** QrCredentialResolveRequest */
+        QrCredentialResolveRequest: {
+            /** Centre Id */
+            centre_id: string;
+            /** Token */
+            token: string;
+        };
+        /** QrCredentialResolveResponse */
+        QrCredentialResolveResponse: {
+            /** Centre Id */
+            centre_id: string;
+            /** Credential Id */
+            credential_id: string;
+            /** Expires At */
+            expires_at?: string | null;
+            kind: components["schemas"]["QrCredentialKind"];
+            /** Sevadar Id */
+            sevadar_id: string;
+        };
+        /**
+         * QrCredentialRevokeReason
+         * @enum {string}
+         */
+        QrCredentialRevokeReason: "card_retired" | "compromised" | "manual_revoke" | "migration";
+        /** QrCredentialRevokeRequest */
+        QrCredentialRevokeRequest: {
+            reason: components["schemas"]["QrCredentialRevokeReason"];
+        };
+        /** QrCredentialRevokeResponse */
+        QrCredentialRevokeResponse: {
+            /** Revoked Count */
+            revoked_count: number;
+        };
         /**
          * RecommendedAction
          * @enum {string}
@@ -3411,6 +3490,8 @@ export interface components {
             previous_occupation?: string | null;
             /** Qr Code */
             qr_code?: string | null;
+            /** Qr Credential Id */
+            qr_credential_id?: string | null;
             /** Role */
             role?: string | null;
             /** Sangat Id */
@@ -3719,7 +3800,9 @@ export interface components {
             /** Previous Occupation */
             previous_occupation: string | null;
             /** Qr Code */
-            qr_code: string | null;
+            qr_code?: string | null;
+            /** Qr Credential Id */
+            qr_credential_id?: string | null;
             /** Relevant Experience Yrs */
             relevant_experience_yrs: string | null;
             /** Sangat Id */
@@ -4987,6 +5070,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdentifierErrorResponse"];
+                };
+            };
+        };
+    };
+    resolve_qr_api_v1_qr_credentials_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrCredentialResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialResolveResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_qr_api_v1_qr_credentials__sevadar_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrCredentialRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialRevokeResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
                 };
             };
         };

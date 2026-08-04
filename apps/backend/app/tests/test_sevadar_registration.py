@@ -62,12 +62,14 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     )
 
     assert response.status_code == 201, response.text
+    assert response.headers["cache-control"] == "no-store"
     created = response.json()
     assert created["title"] == "Dr"
     assert created["middle_name"] == "Kaur"
     assert created["contact_preference"] == "NO"
     assert created["comments"] == "Call after 6 pm"
     assert len(created["qr_code"]) >= 32
+    assert created["qr_credential_id"]
 
     profile = authz_client.get(f"{API}/sevadars/{created['id']}")
 
@@ -77,7 +79,8 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert data["middle_name"] == "Kaur"
     assert data["contact_preference"] == "NO"
     assert data["comments"] == "Call after 6 pm"
-    assert data["qr_code"] == created["qr_code"]
+    assert data["qr_code"] is None
+    assert data["qr_credential_id"] == created["qr_credential_id"]
 
     sangat = Sangat(centre_id=centre.id, first_name="Direct")
     session.add(sangat)
@@ -90,4 +93,5 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     )
 
     assert direct_response.status_code == 201, direct_response.text
+    assert direct_response.headers["cache-control"] == "no-store"
     assert len(direct_response.json()["qr_code"]) >= 32

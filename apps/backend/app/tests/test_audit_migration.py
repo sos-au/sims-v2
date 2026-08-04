@@ -56,7 +56,7 @@ def test_audit_contract_downgrade_refuses_metadata_loss(tmp_path: Path) -> None:
         session.commit()
     engine.dispose()
 
-    _run_migrations(db_url)
+    _run_migrations(db_url, "0053_utc_datetime_authority")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
@@ -120,7 +120,7 @@ def test_audit_contract_downgrade_refuses_metadata_loss(tmp_path: Path) -> None:
     engine.dispose()
 
     clean_url = f"sqlite:///{tmp_path / 'audit-clean.db'}"
-    _run_migrations(clean_url)
+    _run_migrations(clean_url, "0053_utc_datetime_authority")
     previous_db_url = os.environ.get("DB_URL")
     os.environ["DB_URL"] = clean_url
     try:

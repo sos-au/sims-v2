@@ -2510,7 +2510,9 @@
         "enum": [
           "human_ref",
           "legacy",
-          "card_code"
+          "card_code",
+          "card_number",
+          "card_code_digest"
         ],
         "title": "IdentifierType",
         "type": "string"
@@ -3045,6 +3047,123 @@
         ],
         "title": "ProposalStatus",
         "type": "string"
+      },
+      "QrCredentialErrorResponse": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "QrCredentialErrorResponse",
+        "type": "object"
+      },
+      "QrCredentialKind": {
+        "enum": [
+          "OPAQUE",
+          "LEGACY"
+        ],
+        "title": "QrCredentialKind",
+        "type": "string"
+      },
+      "QrCredentialResolveRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "centre_id"
+        ],
+        "title": "QrCredentialResolveRequest",
+        "type": "object"
+      },
+      "QrCredentialResolveResponse": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "credential_id": {
+            "title": "Credential Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/QrCredentialKind"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "credential_id",
+          "sevadar_id",
+          "centre_id",
+          "kind"
+        ],
+        "title": "QrCredentialResolveResponse",
+        "type": "object"
+      },
+      "QrCredentialRevokeReason": {
+        "enum": [
+          "card_retired",
+          "compromised",
+          "manual_revoke",
+          "migration"
+        ],
+        "title": "QrCredentialRevokeReason",
+        "type": "string"
+      },
+      "QrCredentialRevokeRequest": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/QrCredentialRevokeReason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "QrCredentialRevokeRequest",
+        "type": "object"
+      },
+      "QrCredentialRevokeResponse": {
+        "properties": {
+          "revoked_count": {
+            "title": "Revoked Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked_count"
+        ],
+        "title": "QrCredentialRevokeResponse",
+        "type": "object"
       },
       "RecommendedAction": {
         "enum": [
@@ -5718,6 +5837,17 @@
             ],
             "title": "Qr Code"
           },
+          "qr_credential_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Credential Id"
+          },
           "role": {
             "anyOf": [
               {
@@ -6905,6 +7035,17 @@
             ],
             "title": "Qr Code"
           },
+          "qr_credential_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Credential Id"
+          },
           "relevant_experience_yrs": {
             "anyOf": [
               {
@@ -6963,7 +7104,6 @@
           "previous_occupation",
           "relevant_experience_yrs",
           "induction_completed",
-          "qr_code",
           "general_comments",
           "seva_continuous_start_date",
           "verified",
@@ -9960,6 +10100,160 @@
         "summary": "Search Aliases",
         "tags": [
           "identifiers"
+        ]
+      }
+    },
+    "/api/v1/qr-credentials/resolve": {
+      "post": {
+        "description": "Resolve an opaque or legacy token without returning profile data.",
+        "operationId": "resolve_qr_api_v1_qr_credentials_resolve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrCredentialResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialResolveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Resolve Qr",
+        "tags": [
+          "qr-credentials"
+        ]
+      }
+    },
+    "/api/v1/qr-credentials/{sevadar_id}/revoke": {
+      "post": {
+        "operationId": "revoke_qr_api_v1_qr_credentials__sevadar_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrCredentialRevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialRevokeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Revoke Qr",
+        "tags": [
+          "qr-credentials"
         ]
       }
     },
@@ -13502,7 +13796,7 @@
     },
     "/api/v1/sevadars/{sevadar_id}/qr-code/regenerate": {
       "post": {
-        "description": "Issue a new QR check-in token, moving the current one to previous_qr_code\nso a mistaken regenerate can be reverted (one level).",
+        "description": "Issue a new QR token and retain one digest-backed replacement for revert.",
         "operationId": "regenerate_qr_code_api_v1_sevadars__sevadar_id__qr_code_regenerate_post",
         "parameters": [
           {
@@ -13545,7 +13839,7 @@
     },
     "/api/v1/sevadars/{sevadar_id}/qr-code/revert": {
       "post": {
-        "description": "Swap qr_code back to the value it held before the last regenerate.",
+        "description": "Restore previous QR credential without returning its raw token.",
         "operationId": "revert_qr_code_api_v1_sevadars__sevadar_id__qr_code_revert_post",
         "parameters": [
           {

@@ -4,7 +4,7 @@
  * Settings → Activity log.
  *
  * Read-only history of changes across entities (sevadars, rotation proposals,
- * waitlist entries, user roles, QR code regenerate/revert) — filterable by
+ * waitlist entries, user roles, QR credential lifecycle) — filterable by
  * entity type and centre. Gated by the `audit.read` permission.
  */
 import * as React from "react";
@@ -29,6 +29,7 @@ const ENTITY_TYPES = [
   { value: "sevadar", label: "Sevadars" },
   { value: "rotation_proposal", label: "Rotation proposals" },
   { value: "waitlist_entry", label: "Waitlist entries" },
+  { value: "qr_credential", label: "QR credentials" },
   { value: "user", label: "Users & roles" },
 ];
 
@@ -38,6 +39,12 @@ const ACTION_LABEL: Record<string, string> = {
   revoke: "Role revoked",
   "qr_code.regenerate": "QR regenerated",
   "qr_code.revert": "QR reverted",
+  "qr_credential.issue": "QR issued",
+  "qr_credential.restore": "QR restored",
+  "qr_credential.revoke": "QR revoked",
+  "qr_credential.expire": "QR expired",
+  "qr_credential.resolve": "QR resolved",
+  "qr_credential.resolve_rejected": "QR rejected",
 };
 
 const DATE_FIELDS = new Set([
