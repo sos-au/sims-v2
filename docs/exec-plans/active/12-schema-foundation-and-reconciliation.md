@@ -31,7 +31,9 @@ Execution gate: availability-related schema and cleanup steps within Packages 2-
 remain blocked until Decision 028 is Accepted, Plan 24 provides `AV-01-12` and
 `AV-02-12` in `READY` state, Plan 12 owner accepts both with evidence-artefact
 digests, and both reach `RETIREMENT_ACTIVE`. Unrelated Plan 12 schema work keeps
-existing approved authority.
+existing approved authority. As of 2026-08-04 Package 3: `AV-02-12` is `READY`;
+`AV-01-12` remains `BLOCKED`
+(`evidence/retirement/plan-24-availability-handoffs.json`).
 
 ## Progress
 
