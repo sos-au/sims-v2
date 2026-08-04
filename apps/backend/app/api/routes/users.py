@@ -170,11 +170,11 @@ def admin_reset_password(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="user.password_reset",
         entity_type="user",
         entity_id=target.id,
-        action="password_reset",
         actor_id=current_user.id,
         field="local_credential",
         old_value=None,
@@ -367,11 +367,11 @@ def assign_role(
     )
     db.add(assignment)
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="user.role_grant",
         entity_type="user",
         entity_id=user_id,
-        action="grant",
         actor_id=current_user.id,
         centre_id=body.centre_id,
         field="role",
@@ -410,11 +410,11 @@ def revoke_role(
             )
         assert_centre_access(access, assignment.centre_id)
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="user.role_revoke",
         entity_type="user",
         entity_id=user_id,
-        action="revoke",
         actor_id=current_user.id,
         centre_id=assignment.centre_id,
         field="role",

@@ -1135,6 +1135,7 @@ def update_sevadar(
         centre_id=centre_id,
         before=audit_before,
         after=audit_after,
+        action="sevadar.update",
     )
 
     db.commit()
@@ -1163,11 +1164,11 @@ def regenerate_qr_code(
     sd.updated_by = current_user.id
     db.add(sd)
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="sevadar.qr_regenerate",
         entity_type="sevadar",
         entity_id=sd.id,
-        action="qr_code.regenerate",
         actor_id=current_user.id,
         centre_id=centre_id,
         field="qr_code",
@@ -1205,11 +1206,11 @@ def revert_qr_code(
     sd.updated_by = current_user.id
     db.add(sd)
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="sevadar.qr_revert",
         entity_type="sevadar",
         entity_id=sd.id,
-        action="qr_code.revert",
         actor_id=current_user.id,
         centre_id=centre_id,
         field="qr_code",

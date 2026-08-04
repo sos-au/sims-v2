@@ -72,6 +72,10 @@ class AuditEvent:
             raise ValueError("schema_version must be positive")
         if self.redaction_policy not in _REDACTION_POLICIES:
             raise ValueError("Unsupported redaction policy")
+        # Lazy import avoids circular dependency with audit_registry.
+        from app.services.audit_registry import require_action
+
+        require_action(self.action)
 
 
 def _normalise_name(value: str | None) -> str:

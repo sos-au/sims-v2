@@ -674,11 +674,11 @@ def update_waitlist_entry(
     db.add(entry)
 
     if entry.status != old_status:
-        audit_service.record_audit(
+        audit_service.record_registered(
             db,
+            action="waitlist.status_update",
             entity_type="waitlist_entry",
             entity_id=entry.id,
-            action="update",
             actor_id=current_user.id,
             centre_id=entry.centre_id,
             field="status",

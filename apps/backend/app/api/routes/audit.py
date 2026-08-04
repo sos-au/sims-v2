@@ -19,6 +19,7 @@ from app.api.deps import (
 from app.core.sql import full_name_expr
 from app.models.audit_log import AuditLogListResponse, AuditLogRead
 from app.services.audit_contract import redact_reason, redact_value
+from app.services.audit_registry import AUDIT_LIST_DEFAULT_LIMIT, AUDIT_LIST_MAX_LIMIT
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 
@@ -58,7 +59,7 @@ def list_audit_log(
     entity_type: str | None = Query(default=None),
     entity_id: str | None = Query(default=None),
     centre_id: str | None = Query(default=None),
-    limit: int = Query(default=100, le=500),
+    limit: int = Query(default=AUDIT_LIST_DEFAULT_LIMIT, le=AUDIT_LIST_MAX_LIMIT),
     offset: int = Query(default=0),
 ) -> AuditLogListResponse:
     scoped = allowed_centre_ids(access, centre_id)

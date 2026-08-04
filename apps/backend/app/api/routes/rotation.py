@@ -551,11 +551,11 @@ def update_proposal(
     db.add(proposal)
 
     if "action" in updates and proposal.action != old_action:
-        audit_service.record_audit(
+        audit_service.record_registered(
             db,
+            action="rotation.proposal_action",
             entity_type="rotation_proposal",
             entity_id=proposal.id,
-            action="update",
             actor_id=current_user.id,
             centre_id=proposal_centre_id,
             field="action",
@@ -637,11 +637,11 @@ def finalise_proposal(
     proposal.updated_by = current_user.id
     db.add(proposal)
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="rotation.proposal_status",
         entity_type="rotation_proposal",
         entity_id=proposal.id,
-        action="update",
         actor_id=current_user.id,
         centre_id=proposal_centre_id,
         field="status",
