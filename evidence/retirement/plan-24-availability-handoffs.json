@@ -1,0 +1,89 @@
+{
+  "captured_at_utc": "2026-08-04T10:28:34Z",
+  "handoffs": [
+    {
+      "accepting_owner": "Plan 02 owner",
+      "blocker": "Package 1 inventory started; cutover gates incomplete",
+      "consumer_plan": "02",
+      "id": "AV-01-02",
+      "required_digest_status": "partial \u2014 inventory + fixture digest captured; legacy freeze, backup/recovery, import-deny pending",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 12 owner",
+      "blocker": "Package 1 inventory started; cutover gates incomplete",
+      "consumer_plan": "12",
+      "id": "AV-01-12",
+      "required_digest_status": "partial \u2014 schema inventory captured; archive import-deny + recovery manifest pending",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 02 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "02",
+      "id": "AV-02-02",
+      "required_digest_status": "profile/API reference inventory captured in Package 1 inventory artefact",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 07 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "07",
+      "id": "AV-02-07",
+      "required_digest_status": "frontend profile paths inventoried",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 12 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "12",
+      "id": "AV-02-12",
+      "required_digest_status": "table/migration inventory captured",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 03 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "03",
+      "id": "AV-03-03",
+      "required_digest_status": "no sevadar_availability consumer found; planned-leave boundary remains Plan 03",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 04 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "04",
+      "id": "AV-04-04",
+      "required_digest_status": "no sevadar_availability report consumer found in Package 1 sweep",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 08 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "08",
+      "id": "AV-04-08",
+      "required_digest_status": "no sevadar_availability report/runtime consumer found",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 13 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "13",
+      "id": "AV-04-13",
+      "required_digest_status": "no sevadar_availability Tour consumer found",
+      "state": "BLOCKED"
+    },
+    {
+      "accepting_owner": "Plan 17 owner",
+      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "consumer_plan": "17",
+      "id": "AV-04-17",
+      "required_digest_status": "fixture writer paths inventoried (operational.json + fixtures.py)",
+      "state": "BLOCKED"
+    }
+  ],
+  "inventory_artefact": "evidence/retirement/plan-24-availability-inventory.json",
+  "plan": "24",
+  "repository_sha": "1cf52225b593fe2576e9806835be9a3e369346e5",
+  "schema_version": 1
+}

@@ -1,6 +1,6 @@
 # Retire Sevadar Availability
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Approvers: Product, Centre Operations, Architecture, Privacy, QA
 Date: 2026-08-02
@@ -27,6 +27,8 @@ Approval evidence: User confirmation is authoritative for v2 retirement on 2026-
 after review of genuine v1 Django availability capability. Other developer's retirement
 contract is corroborating input; frozen Django revision/workflow and row/hash artefacts
 remain pending Package 1. Runtime removal still requires package evidence and QA.
+User set Status Active on 2026-08-04 and directed Package 1 start after Plan 16
+implementation merge (PR #69). Feature branch: feature/plan24-retire-availability.
 
 ## Purpose
 
@@ -42,6 +44,40 @@ without losing migration evidence or changing unrelated profile data.
 - [ ] Forward cleanup migration and route/UI removal complete.
 - [ ] Affected owner specs/plans accept no-dependency handoffs.
 - [ ] Independent QA confirms no downstream dependency.
+
+## Discoveries
+
+- 2026-08-04 Package 1 started on `feature/plan24-retire-availability` from `main`
+  (`1cf5222`). Prerequisites checked: Decision 028 `Accepted`; plan was `Approved`;
+  Plan 16 Packages 1–3 + MFA UI merged to `main`. Plan 16 residual gates (password
+  blocklist review, browser/e2e evidence) do not block Plan 24 inventory.
+- Live weekday availability path: table `sevadar_availability` (Alembic
+  `0002_sevadar_availability`), model `SevadarAvailability`, API field
+  `availability` on sevadar register/update/detail, demo fixture seed (7 rows),
+  `scripts/migrate_availability.py`, frontend create/edit chips + profile
+  Availability tab. Waitlist `is_available` / `wednesday_available` are separate
+  and out of this retirement table scope.
+- No waitlist, rotation, Tour, allocation or report module currently reads
+  `sevadar_availability` (Package 1 sweep). Downstream handoffs still required
+  before consumer owners claim absence.
+- Package 1 red baseline green (paths still present by design):
+  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q`
+  → 4 passed. Artefacts:
+  `evidence/retirement/plan-24-availability-inventory.json`,
+  `evidence/retirement/plan-24-availability-handoffs.json` (all `BLOCKED`),
+  `evidence/retirement/plan-24-availability-manifest.json`.
+- Fixture target digest (operational.json weekday rows): 7 rows,
+  SHA-256 `eca7e0849b0cce3d189e8dde5825c37f8e6152272e177b5e3230cf84feb852c4`.
+  Legacy live source count/hash and frozen Django revision remain pending.
+  Rejected-write probe baseline: API still accepts availability writes (Package 2
+  guard not deployed). Production zero-writer stop remains Platform gate.
+
+## Decision Log
+
+| Date | Decision | Reason | Consequence |
+|---|---|---|---|
+| 2026-08-04 | Start Plan 24 Package 1 inventory/red baseline without waiting for Plan 16 production evidence gates. | Decision 028 accepted; Packages 1–3 identity work merged; Package 1 is documentation/inventory only. | Runtime/schema removal still blocked on Package 2/3 + handoffs. |
+| 2026-08-04 | Keep all AV-* handoffs at `BLOCKED` until freeze probes and digests are complete. | Plan contract forbids `READY` without immutable artefact path and accepting owner. | Consumers must not remove availability yet. |
 
 ## Non-goals
 

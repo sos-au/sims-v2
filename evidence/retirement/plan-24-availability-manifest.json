@@ -1,0 +1,40 @@
+{
+  "artefacts": [
+    {
+      "path": "evidence/retirement/plan-24-availability-inventory.json",
+      "role": "source/target inventory, counts, path digests, probe baselines",
+      "sha256": "a8e5800b6b3e916b30ce34a3b2fd69ba54eca821c8c06e47e2f4e539a7171f71"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-handoffs.json",
+      "role": "handoff state machine snapshot",
+      "sha256": "0fbbc35eace28e830e448fbf2dd0ad712a186a6521a5ef37bace5e68b43244a2"
+    }
+  ],
+  "captured_at_utc": "2026-08-04T10:28:34Z",
+  "commands": [
+    {
+      "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q",
+      "exit_code": 0,
+      "purpose": "Package 1 red baseline \u2014 prove unintended availability paths exist",
+      "recorded_result": "4 passed",
+      "repository_sha": "1cf52225b593fe2576e9806835be9a3e369346e5",
+      "utc_timestamp": "2026-08-04T10:29:30Z"
+    }
+  ],
+  "custodian": "Lead developer",
+  "gates": {
+    "RETIREMENT_ACTIVE": false,
+    "archive_import_deny": false,
+    "backup_recovery": false,
+    "decision_028": "Accepted",
+    "inventory_captured": true,
+    "rejected_write_guard": false,
+    "zero_writer_production": false
+  },
+  "package": 1,
+  "plan": "24",
+  "repository_sha": "1cf52225b593fe2576e9806835be9a3e369346e5",
+  "schema_version": 1,
+  "updated_at_utc": "2026-08-04T10:29:30Z"
+}
