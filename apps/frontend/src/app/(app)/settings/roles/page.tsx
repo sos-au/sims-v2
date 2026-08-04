@@ -183,7 +183,12 @@ function ManageRolesModal({
           setCentreId("");
           setExpiresAt("");
         },
-        onError: () => toast.error("Could not assign role"),
+        onError: (err) =>
+          toast.error(
+            err instanceof Error && err.name !== "AbortError"
+              ? err.message
+              : "Could not assign role",
+          ),
       },
     );
   };
@@ -281,7 +286,12 @@ function ManageRolesModal({
                   onClick={() =>
                     revoke.mutate(a.id, {
                       onSuccess: () => toast.success("Role revoked"),
-                      onError: () => toast.error("Could not revoke"),
+                      onError: (err) =>
+                        toast.error(
+                          err instanceof Error && err.name !== "AbortError"
+                            ? err.message
+                            : "Could not revoke",
+                        ),
                     })
                   }
                 >

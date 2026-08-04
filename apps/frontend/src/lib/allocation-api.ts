@@ -14,6 +14,7 @@ import type {
   SevaDemandRow,
   SevaDemandUpdate,
 } from "@/lib/api-types";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 export type {
   AllocationReportResponse,
@@ -70,22 +71,24 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
 export async function downloadAllocationCsv(
   p: AllocationFilters,
 ): Promise<void> {
-  const res = await api.get("/api/v1/reports/allocation/export", {
-    params: filterParams(p),
-    responseType: "blob",
+  await withTotpStepUp(async () => {
+    const res = await api.get("/api/v1/reports/allocation/export", {
+      params: filterParams(p),
+      responseType: "blob",
+    });
+    const cd: string = res.headers["content-disposition"] ?? "";
+    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    const filename =
+      (match && decodeURIComponent(match[1])) || "allocation_report.csv";
+    const url = window.URL.createObjectURL(res.data as Blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
   });
-  const cd: string = res.headers["content-disposition"] ?? "";
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-  const filename =
-    (match && decodeURIComponent(match[1])) || "allocation_report.csv";
-  const url = window.URL.createObjectURL(res.data as Blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.URL.revokeObjectURL(url);
 }
 
 export function useReportEvents(centreId: string | null) {

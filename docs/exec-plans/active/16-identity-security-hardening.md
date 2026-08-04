@@ -10,10 +10,14 @@ Authority/spec: [Spec 01](../../product-specs/01-identity-access.md),
 [Threat model](../../threat-models/identity-access.md)
 Scope label: security
 Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge
-readiness deferred from initial release. User set Status Active on 2026-08-04.
-Packages 1–2 merged to `main` via PR #68 on 2026-08-04. Package 3 started on a
-new branch after pull of latest `main`.
-Feature branch: feature/plan16-package3-recovery-provisioning
+readiness deferred from initial release. User set Status Active on 2026-08-04 and
+directed creation of the feature branch below. Package 1 implementation started
+2026-08-04 (TOTP + privileged assurance). Package 1 local CI evidence recorded
+2026-08-04; Package 2 (durable abuse throttling) started after docs catch-up.
+Packages 1–2 merged to `main` via PR #68 on 2026-08-04. MFA challenge UI merged
+via PR #70 on 2026-08-04. Package 3 branch:
+feature/plan16-package3-recovery-provisioning (PR #69).
+Feature branch: see package branches above.
 
 ## Purpose
 
@@ -76,6 +80,9 @@ real browser QA evidence.
   Progress item remains open (Security acceptance).
 - 2026-08-04 Packages 1–2 merged (`c8da96e` / PR #68). Package 3 branch
   `feature/plan16-package3-recovery-provisioning` created from latest `main`.
+- 2026-08-04 MFA challenge UI merged (`42a4d58` / PR #70): Settings → Security
+  enrolment; AppShell challenge dialog; `withTotpStepUp` on role assign/revoke
+  and allocation CSV export.
 - Recovery before Package 3: stub `POST /auth/password/reset-request|reset-confirm`
   and `POST /auth/invitations/accept` are non-contract; no admin-reset HTTP API;
   host CLI `scripts/set_local_password.py` can set credentials. Frontend already
@@ -90,6 +97,12 @@ real browser QA evidence.
   `uv run --locked --env-file .env.test pytest app/tests/test_admin_password_reset.py -q`
   → 4 passed. Spec 01 API list + threat-model reset/invite row updated.
   OpenAPI regenerated.
+- 2026-08-04 Browser/e2e evidence attempt on local macOS 12 host:
+  `npm run test:e2e:harness` cannot provision Playwright browsers (`Playwright
+  does not support chromium/firefox/webkit on mac12`). Harness setup can start
+  runtime containers, but browser launch fails because no executable is
+  installable on this host. Evidence capture must run in supported environment
+  (GitHub Actions Linux runner / newer macOS host).
 
 ## Decision Log
 
