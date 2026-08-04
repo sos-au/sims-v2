@@ -1012,7 +1012,6 @@ function CertsLangs({
   );
 }
 
-
 function dateRange(h: SevaRecord): string {
   const start = formatDisplayDate(h.start_date) ?? "—";
   const end =

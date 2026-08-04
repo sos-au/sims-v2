@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-AVAILABILITY_RETIRED_DETAIL = (
-    "Sevadar weekday availability is retired (Decision 028 / Plan 24)."
-)
+AVAILABILITY_RETIRED_DETAIL = "Sevadar weekday availability is retired (Decision 028 / Plan 24)."
 
 
 def reject_retired_availability_payload(data: Any) -> Any:

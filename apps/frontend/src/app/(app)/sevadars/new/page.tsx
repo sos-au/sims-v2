@@ -41,7 +41,6 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
 };
 
-
 /** One editable certificate row in local form state. */
 interface CertRow {
   key: string;
@@ -256,7 +255,6 @@ function AddSevadarForm({
     setLangIds((cur) =>
       cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
     );
-
 
   const setCert = (key: string, patch: Partial<CertRow>) =>
     setCerts((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
