@@ -11,8 +11,8 @@ Authority/spec: [Spec 01](../../product-specs/01-identity-access.md),
 Scope label: security
 Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge
 readiness deferred from initial release. User set Status Active on 2026-08-04 and
-directed creation of the feature branch below. Package 1 first-red baseline remains
-to be captured at Package 1 start.
+directed creation of the feature branch below. Package 1 implementation started
+2026-08-04 (TOTP + privileged assurance).
 Feature branch: feature/plan16-identity-security-hardening
 
 ## Purpose
@@ -25,15 +25,32 @@ real browser QA evidence.
 
 - [x] Product/Security confirm admin-mediated recovery and no invitation flow for
   first local release.
-- [ ] TOTP red tests and data model accepted.
+- [x] TOTP red tests and data model accepted.
 - [ ] Durable throttling red tests accepted.
 - [ ] Production password-storage and blocklist review accepted.
-- [ ] Privileged-role/session reauthorisation and audit tests accepted.
+- [x] Privileged-role/session reauthorisation and audit tests accepted.
 - [x] Common-hosted username namespace and centre-database merge readiness deferred
   from initial release.
 - [x] Generic browser runner ownership handed to Plan 18; auth scenarios and evidence
   remain in this plan.
 - [ ] Browser/e2e auth evidence captured before production release.
+
+## Discoveries
+
+- `AuthSession.assurance_level` already existed (default `password`) but was unused
+  until Package 1.
+- Privileged matrix for Package 1: `user.write`, `user.delete`, `role.assign`,
+  `reports.allocation.export`. Enforcement via `require_privileged_permission` on
+  user create / role assign / revoke; export checks TOTP after RBAC so denial audit
+  for missing export permission is preserved.
+- TOTP is stdlib RFC 6238 (SHA-1 / 30s / 6 digits); no pyotp dependency.
+- 2026-08-04 Package 1: Alembic `0054_mfa_factors` (`mfa_factor`,
+  `mfa_recovery_code`); services `mfa_totp` + `privileged_assurance`; routes
+  `GET/POST /auth/mfa/status|enrol/begin|enrol/confirm|challenge`. Green:
+  `uv run --locked --env-file .env.test pytest app/tests/test_mfa_totp.py
+  app/tests/test_privileged_assurance.py -q` → 7 passed. OpenAPI contracts
+  regenerated. Frontend MFA challenge UI deferred to a later package/slice
+  (API + session assurance gates ship first).
 
 ## Risks
 

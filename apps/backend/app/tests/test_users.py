@@ -56,9 +56,22 @@ def _make_centre(session: Session, code: str) -> Centre:
     return centre
 
 
-def _login(client, username: str, password: str = PASSWORD) -> str:
+def _login(client, session, username: str, password: str = PASSWORD) -> str:
+    """Log in and elevate session assurance for privileged integration paths."""
     resp = client.post(f"{API}/auth/login", json={"username": username, "password": password})
     assert resp.status_code == 200, resp.text
+    from app.models.user import AuthSession
+    from app.services.local_auth import SESSION_COOKIE_NAME, token_digest
+    from app.services.mfa_totp import ASSURANCE_TOTP
+
+    raw = client.cookies.get(SESSION_COOKIE_NAME)
+    assert raw
+    row = session.exec(
+        select(AuthSession).where(AuthSession.token_digest == token_digest(raw))
+    ).one()
+    row.assurance_level = ASSURANCE_TOTP
+    session.add(row)
+    session.commit()
     return resp.json()["csrf_token"]
 
 
@@ -66,7 +79,7 @@ def test_me_returns_roles_permissions_and_centres(client, session):
     centre = _make_centre(session, "ME")
     user = _make_user(session, "me.user", email="me@sims.org.au")
     _assign(session, user, Role.COORDINATOR, centre_id=centre.id)
-    _login(client, user.username)
+    _login(client, session, user.username)
 
     resp = client.get(f"{API}/users/me")
     assert resp.status_code == 200, resp.text
@@ -82,7 +95,7 @@ def test_me_returns_roles_permissions_and_centres(client, session):
 def test_me_for_unscoped_user_is_pending(client, session):
     user = _make_user(session, "pending.user")
     _assign(session, user, Role.VIEWER, centre_id=None)
-    _login(client, user.username)
+    _login(client, session, user.username)
 
     data = client.get(f"{API}/users/me").json()
     assert data["permissions"] == [] and data["centre_ids"] == []
@@ -91,7 +104,7 @@ def test_me_for_unscoped_user_is_pending(client, session):
 def test_create_user_as_national_admin_assigns_unscoped_default_role(client, session):
     admin = _make_user(session, "admin.user")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
-    csrf = _login(client, admin.username)
+    csrf = _login(client, session, admin.username)
 
     resp = client.post(
         f"{API}/users",
@@ -119,7 +132,7 @@ def test_create_user_bootstrap_username_gets_admin_without_default_role(
     monkeypatch.setattr(auth_service.settings, "BOOTSTRAP_ADMIN_USERNAMES", "bootstrap")
     admin = _make_user(session, "bootstrap-admin")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
-    csrf = _login(client, admin.username)
+    csrf = _login(client, session, admin.username)
 
     resp = client.post(
         f"{API}/users",
@@ -145,7 +158,7 @@ def test_assign_and_revoke_role_as_national_admin(client, session):
     admin = _make_user(session, "admin2")
     _assign(session, admin, Role.NATIONAL_ADMIN, centre_id=None)
     target = _make_user(session, "target")
-    csrf = _login(client, admin.username)
+    csrf = _login(client, session, admin.username)
 
     resp = client.post(
         f"{API}/users/{target.id}/roles",
@@ -172,7 +185,7 @@ def test_coordinator_cannot_assign_roles(client, session):
     coordinator = _make_user(session, "coord")
     _assign(session, coordinator, Role.COORDINATOR, centre_id=centre.id)
     target = _make_user(session, "t2")
-    csrf = _login(client, coordinator.username)
+    csrf = _login(client, session, coordinator.username)
 
     resp = client.post(
         f"{API}/users/{target.id}/roles",
@@ -198,7 +211,7 @@ def test_centre_admin_cannot_assign_national_or_other_centre(client, session):
     cadmin = _make_user(session, "cadmin")
     _assign(session, cadmin, Role.CENTRE_ADMIN, centre_id=centre_x.id)
     target = _make_user(session, "t3")
-    csrf = _login(client, cadmin.username)
+    csrf = _login(client, session, cadmin.username)
 
     resp = client.post(
         f"{API}/users/{target.id}/roles",

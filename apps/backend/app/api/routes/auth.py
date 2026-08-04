@@ -5,10 +5,19 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlmodel import SQLModel, select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentAuthSession, CurrentUser, SessionDep
 from app.core.config import settings
+from app.models.mfa import (
+    MfaChallengeRequest,
+    MfaEnrolBegin,
+    MfaEnrolBeginRequest,
+    MfaEnrolConfirm,
+    MfaEnrolConfirmResponse,
+    MfaFactor,
+    MfaStatusResponse,
+)
 from app.models.user import LocalCredential, User
-from app.services import local_auth
+from app.services import local_auth, mfa_totp
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -165,3 +174,93 @@ def reset_confirm(body: ResetConfirmRequest) -> dict:
 def accept_invitation(body: InvitationAcceptRequest) -> dict:
     _ = body
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invitation token.")
+
+
+# ---------------------------------------------------------------------------
+# MFA / TOTP (Plan 16 Package 1)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/mfa/status", response_model=MfaStatusResponse)
+def mfa_status(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+) -> MfaStatusResponse:
+    factor = mfa_totp.active_confirmed_factor(db, current_user.id)
+    pending_factor = db.exec(
+        select(MfaFactor).where(
+            MfaFactor.user_id == current_user.id,
+            MfaFactor.confirmed_at.is_(None),
+            MfaFactor.disabled_at.is_(None),
+        )
+    ).first()
+    return MfaStatusResponse(
+        enrolled=factor is not None or pending_factor is not None,
+        confirmed=factor is not None,
+        assurance_level=auth_session.assurance_level,
+    )
+
+
+@router.post("/mfa/enrol/begin", response_model=MfaEnrolBegin)
+def mfa_enrol_begin(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    body: MfaEnrolBeginRequest | None = None,
+) -> MfaEnrolBegin:
+    payload = body or MfaEnrolBeginRequest()
+    try:
+        result = mfa_totp.begin_enrol(
+            db,
+            current_user,
+            session=auth_session,
+            current_code=payload.current_code,
+        )
+    except mfa_totp.MfaError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return MfaEnrolBegin(
+        secret=result.secret,
+        otpauth_uri=result.otpauth_uri,
+        factor_id=result.factor.id,
+    )
+
+
+@router.post("/mfa/enrol/confirm", response_model=MfaEnrolConfirmResponse)
+def mfa_enrol_confirm(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    body: MfaEnrolConfirm,
+) -> MfaEnrolConfirmResponse:
+    try:
+        result = mfa_totp.confirm_enrol(db, current_user, code=body.code)
+    except mfa_totp.MfaError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return MfaEnrolConfirmResponse(
+        factor_id=result.factor.id,
+        recovery_codes=result.recovery_codes,
+    )
+
+
+@router.post("/mfa/challenge", response_model=MfaStatusResponse)
+def mfa_challenge(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    body: MfaChallengeRequest,
+) -> MfaStatusResponse:
+    try:
+        elevated = mfa_totp.elevate_session(db, auth_session, current_user, code=body.code)
+    except mfa_totp.MfaError as exc:
+        detail = "replay" if str(exc) == "replay" else "invalid code"
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail) from exc
+    factor = mfa_totp.active_confirmed_factor(db, current_user.id)
+    return MfaStatusResponse(
+        enrolled=True,
+        confirmed=factor is not None,
+        assurance_level=elevated.assurance_level,
+    )

@@ -161,17 +161,41 @@ def authz_client(request: pytest.FixtureRequest, session):
     """Authorisation-unit client with explicit auth override.
 
     Use only when testing permission gates rather than authentication mechanics.
+    Supplies an elevated TOTP session so privileged-permission routes stay
+    focused on RBAC (Plan 16 Package 1).
     """
     _reject_integration_marker(request, "authz_client")
+    from datetime import timedelta
+
     from fastapi.testclient import TestClient
 
-    from app.api.deps import _get_current_user
+    from app.api.deps import _get_current_auth_session, _get_current_user
     from app.core.database import get_session
+    from app.core.time import utc_now
     from app.main import app
+    from app.models.user import AuthSession
+    from app.services.mfa_totp import ASSURANCE_TOTP
 
     holder: dict = {"user": None}
+
+    def _elevated_session() -> AuthSession:
+        user = holder["user"]
+        now = utc_now()
+        return AuthSession(
+            id="authz-override",
+            user_id=user.id if user is not None else "unset",
+            token_digest="override",
+            csrf_token="override",
+            assurance_level=ASSURANCE_TOTP,
+            user_security_version=user.security_version if user is not None else 1,
+            last_seen_at=now,
+            idle_expires_at=now + timedelta(hours=1),
+            expires_at=now + timedelta(hours=8),
+        )
+
     app.dependency_overrides[get_session] = lambda: session
     app.dependency_overrides[_get_current_user] = lambda: holder["user"]
+    app.dependency_overrides[_get_current_auth_session] = _elevated_session
 
     c = TestClient(app)
     c.set_user = lambda user: holder.__setitem__("user", user)  # type: ignore[attr-defined]
