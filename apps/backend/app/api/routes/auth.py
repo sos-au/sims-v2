@@ -93,9 +93,19 @@ def _login_response(user: User, csrf_token: str) -> LoginResponse:
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(body: LoginRequest, response: Response, db: SessionDep) -> LoginResponse:
+def login(
+    body: LoginRequest,
+    request: Request,
+    response: Response,
+    db: SessionDep,
+) -> LoginResponse:
     try:
-        result = local_auth.login(db, username=body.username, password=body.password)
+        result = local_auth.login(
+            db,
+            username=body.username,
+            password=body.password,
+            source_fingerprint=local_auth.source_fingerprint_from_request(request),
+        )
     except local_auth.RateLimitError as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Try later."

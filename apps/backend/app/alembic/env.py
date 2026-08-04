@@ -29,6 +29,7 @@ from app.models.audit_log import AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.file import File  # noqa: F401
+from app.models.login_throttle import LoginThrottle  # noqa: F401
 from app.models.mfa import MfaFactor, MfaRecoveryCode  # noqa: F401
 from app.models.rotation import RotationCycle, RotationLeadFeedback, RotationProposal  # noqa: F401
 from app.models.sangat import Sangat, SangatAddress  # noqa: F401

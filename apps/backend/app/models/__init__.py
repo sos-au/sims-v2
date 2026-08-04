@@ -15,6 +15,7 @@ from app.models.identifier_alias import (  # noqa: F401
     ExternalIdentifierAlias,
     IdentifierNamespace,
 )
+from app.models.login_throttle import LoginThrottle  # noqa: F401
 from app.models.mfa import MfaFactor, MfaRecoveryCode  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,
