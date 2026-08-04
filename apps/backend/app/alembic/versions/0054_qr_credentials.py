@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import uuid
 from datetime import UTC, datetime
+from importlib import import_module
 
 import sqlalchemy as sa
 from alembic import op
@@ -340,12 +341,25 @@ def _validate_migration_input(bind) -> None:
 def _drop_plaintext_columns() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "sqlite":
+        scope_triggers = (
+            "trg_seva_scope_insert",
+            "trg_seva_scope_update",
+            "trg_event_seva_scope_update",
+            "trg_sangat_seva_scope_update",
+            "trg_sevadar_seva_scope_update",
+            "trg_seva_area_seva_scope_update",
+        )
+        for trigger in scope_triggers:
+            op.execute(f'DROP TRIGGER IF EXISTS "{trigger}"')
         with op.get_context().autocommit_block():
             bind.exec_driver_sql("PRAGMA foreign_keys=OFF")
             with op.batch_alter_table("sevadar", recreate="always") as batch_op:
                 batch_op.drop_column("previous_qr_code")
                 batch_op.drop_column("qr_code")
             bind.exec_driver_sql("PRAGMA foreign_keys=ON")
+        import_module(
+            "app.alembic.versions.0052_seva_assignment_integrity"
+        )._create_sqlite_triggers()
         return
     if bind.dialect.name == "mysql":
         op.drop_column("sevadar", "previous_qr_code")
@@ -371,7 +385,7 @@ def _restore_sqlite_sevadar_triggers() -> None:
         END"""
     )
     op.execute(
-        """CREATE TRIGGER "trg_sevadar_seva_scope_update"
+        """CREATE TRIGGER IF NOT EXISTS "trg_sevadar_seva_scope_update"
         BEFORE UPDATE OF "sangat_id" ON "sevadar"
         FOR EACH ROW
         WHEN EXISTS (
