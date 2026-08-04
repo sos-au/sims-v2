@@ -109,3 +109,16 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     _check_dialect(bind)
+    converted_rows = int(
+        bind.execute(
+            text(
+                "SELECT COUNT(*) FROM sevadar_attendance "
+                "WHERE scheduled_time IS NOT NULL OR start_time IS NOT NULL "
+                "OR end_time IS NOT NULL OR event_time IS NOT NULL OR event_end_time IS NOT NULL"
+            )
+        ).scalar_one()
+    )
+    if converted_rows:
+        raise RuntimeError(
+            "Cannot downgrade UTC datetime authority while attendance instants exist"
+        )

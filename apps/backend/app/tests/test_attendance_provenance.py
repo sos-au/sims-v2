@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import event, text
 from sqlmodel import Session, create_engine
@@ -113,7 +114,7 @@ def test_attendance_provenance_migration_classifies_legacy_rows(tmp_path: Path) 
     try:
         config = Config("alembic.ini")
         config.set_main_option("sqlalchemy.url", db_url)
-        with pytest.raises(RuntimeError, match="without losing event metadata"):
+        with pytest.raises(RuntimeError, match="Cannot downgrade UTC datetime authority"):
             command.downgrade(config, "0039_site_scope_recovery")
     finally:
         if previous_db_url is None:
@@ -187,6 +188,40 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
     assert result.business_day == datetime(2026, 1, 1).date()
 
 
+def test_attendance_api_rejects_ambiguous_centre_local_time(
+    migrated_session: Session,
+) -> None:
+    centre = Centre(name="Melbourne", code="MEL-DST", state="VIC")
+    migrated_session.add(centre)
+    migrated_session.flush()
+    sangat = Sangat(centre_id=centre.id, first_name="DST")
+    migrated_session.add(sangat)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    migrated_session.add(sevadar)
+    migrated_session.commit()
+
+    access = EffectiveAccess(
+        national_permissions=frozenset(),
+        centre_permissions={centre.id: frozenset({"attendance.write"})},
+        role_names=("CENTRE_ADMIN",),
+        is_national=False,
+    )
+    with pytest.raises(HTTPException) as error:
+        record_attendance(
+            db=migrated_session,
+            current_user=SimpleNamespace(id="operator-1"),
+            access=access,
+            sevadar_id=sevadar.id,
+            body=AttendanceCreate(
+                start_time=datetime(2026, 4, 5, 2, 30),
+                source=AttendanceSource.QR,
+            ),
+        )
+
+    assert error.value.status_code == 422
+
+
 def test_attendance_manual_reason_is_bounded() -> None:
     with pytest.raises(ValidationError):
         AttendanceCreate(manual_reason="x" * 501)
@@ -194,9 +229,12 @@ def test_attendance_manual_reason_is_bounded() -> None:
 
 def test_legacy_event_values_use_state_timezone_fallback() -> None:
     timezone = centre_timezone(None, "VIC")
+    scheduled_time, scheduled_day = event_values("2026-01-01 10:00:00", timezone)
     event_time, business_day = event_values("2026-01-01 00:30:00", timezone)
     event_end_time, event_end_day = event_values("2026-01-01 02:30:00", timezone)
 
+    assert scheduled_time == datetime(2025, 12, 31, 23, 0)
+    assert scheduled_day == datetime(2026, 1, 1).date()
     assert event_time == datetime(2025, 12, 31, 13, 30)
     assert business_day == datetime(2026, 1, 1).date()
     assert event_end_time == datetime(2025, 12, 31, 15, 30)

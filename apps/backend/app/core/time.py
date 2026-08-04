@@ -48,6 +48,12 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def as_utc(value: datetime) -> datetime:
+    """Return an aware UTC instant, treating naive values as UTC."""
+    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value
+    return aware.astimezone(UTC)
+
+
 def utc_now_naive() -> datetime:
     """Return canonical UTC for raw SQL and legacy storage bindings."""
     return utc_now().replace(tzinfo=None)

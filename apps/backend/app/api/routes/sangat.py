@@ -26,7 +26,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.config import settings
-from app.core.time import centre_today
+from app.core.time import centre_today, utc_now_naive
 from app.models.base import new_uuid
 from app.models.centre import AustralianState
 from app.models.sangat import (
@@ -357,12 +357,13 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
 
 def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
     """Soft-remove any active waitlist entries for this sangat person (untick)."""
+    now = utc_now_naive()
     db.execute(
         text(
-            "UPDATE waitlist_entry SET deleted_at = CURRENT_TIMESTAMP, updated_by = :uid, "
-            "updated_at = CURRENT_TIMESTAMP WHERE sangat_id = :sid AND deleted_at IS NULL"
+            "UPDATE waitlist_entry SET deleted_at = :now, updated_by = :uid, "
+            "updated_at = :now WHERE sangat_id = :sid AND deleted_at IS NULL"
         ),
-        {"sid": sangat_id, "uid": user_id},
+        {"now": now, "sid": sangat_id, "uid": user_id},
     )
 
 

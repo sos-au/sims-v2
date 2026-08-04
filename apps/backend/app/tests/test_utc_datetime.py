@@ -15,6 +15,7 @@ from sqlalchemy import event, text
 from sqlmodel import Session, create_engine
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.core.time import as_utc
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
 from app.models.sangat import Sangat
@@ -57,6 +58,13 @@ def test_orm_datetime_values_are_aware_utc(migrated_session: Session) -> None:
     assert attendance.event_time == expected
     assert attendance.recorded_at.tzinfo == UTC
     assert attendance.created_at.tzinfo == UTC
+
+
+def test_as_utc_normalises_naive_and_offset_values() -> None:
+    assert as_utc(datetime(2026, 1, 1, 10)) == datetime(2026, 1, 1, 10, tzinfo=UTC)
+    assert as_utc(datetime(2026, 1, 1, 10, tzinfo=ZoneInfo("Australia/Melbourne"))) == datetime(
+        2025, 12, 31, 23, tzinfo=UTC
+    )
 
 
 def test_local_time_conversion_rejects_dst_gaps_and_folds() -> None:
@@ -105,6 +113,8 @@ def test_utc_migration_replaces_local_attendance_instants(tmp_path: Path) -> Non
     try:
         os.environ["DB_URL"] = db_url
         command.upgrade(config, "head")
+        with pytest.raises(RuntimeError, match="Cannot downgrade UTC datetime authority"):
+            command.downgrade(config, "0052_seva_assignment_integrity")
     finally:
         if previous_db_url is None:
             os.environ.pop("DB_URL", None)
