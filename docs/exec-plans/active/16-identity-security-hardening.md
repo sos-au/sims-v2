@@ -73,6 +73,11 @@ real browser QA evidence.
   `uv run --locked --env-file .env.test pytest app/tests/test_login_throttle.py
   app/tests/test_local_auth.py -q` → 20 passed. Password blocklist/hash review
   Progress item remains open (Security acceptance).
+- 2026-08-04 MFA challenge UI slice started on
+  `feature/plan16-mfa-challenge-ui` (Package 1 deferred frontend): Settings →
+  Security enrolment; AppShell challenge dialog; `withTotpStepUp` on role
+  assign/revoke and allocation CSV export. Package 3 recovery PR is separate
+  (`feature/plan16-package3-recovery-provisioning` / PR #69).
 
 ## Decision Log
 
