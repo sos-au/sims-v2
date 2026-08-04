@@ -52,15 +52,19 @@ As at 2026-08-04, merged work on `main` includes:
   backfilled and constrained to its event centre.
 - `0052_seva_assignment_integrity`: seva assignment centre and event-type agreement
   is enforced for writes and parent-row changes.
+- `0053_utc_datetime_authority`: instants use timezone-aware UTC storage and
+  attendance migration/runtime paths use the UTC contract.
 
 Each slice has SQLite migration, runtime and regression coverage. PR checks passed
-for PRs 61-64, including backend, frontend, browser-runtime and repository jobs.
-This evidence does not close Plan 12.
+for PRs 61-64 and 66, including backend, frontend, browser-runtime and repository
+jobs. UTC conversion is complete for the merged SQLite profile. This evidence does
+not close Plan 12.
 
-Open gates remain: complete UTC instant domain conversion, owner-plan handoffs,
-bounded reconciliation and signed data evidence, independent QA against current
-merged SHA, and MySQL migration/runtime/backup-restore evidence if hosted MySQL
-remains an advertised profile. Plan 12 stays in `active/` until these gates pass.
+Open gates remain: owner-plan handoffs, bounded reconciliation and signed data
+evidence, independent QA against current merged SHA, and production-freeze handoff.
+MySQL implementation and migration/runtime/backup-restore evidence remain deferred;
+re-open that gate if hosted MySQL becomes an advertised profile. Plan 12 stays in
+`active/` until these gates pass.
 
 ## Discoveries
 
@@ -93,6 +97,7 @@ remains an advertised profile. Plan 12 stays in `active/` until these gates pass
 |---|---|---|---|
 | 2026-07-27 | Use forward migrations, not wholesale rewrite. | Preserve recognisable domain and rollback evidence. | Every package includes counts/checksums/recovery. |
 | 2026-07-27 | Block identifier schema until Decision 020 resolves. | Decisions 005/020 specify different storage. | No premature alias migration. |
+| 2026-08-04 | Defer MySQL implementation and evidence. | Current Plan 12 execution proceeds against SQLite; hosted-profile decision remains open. | Re-open MySQL migration, runtime and restore evidence if hosted MySQL becomes advertised. |
 
 ## Non-goals
 
