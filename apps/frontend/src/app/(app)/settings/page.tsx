@@ -10,6 +10,13 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 const CARDS = [
   {
+    href: "/settings/security",
+    icon: "settings",
+    title: "Security",
+    desc: "Authenticator enrolment for privileged step-up actions.",
+    perm: null as string | null,
+  },
+  {
     href: "/settings/roles",
     icon: "people",
     title: "Roles & permissions",
@@ -51,7 +58,7 @@ export default function SettingsPage() {
 
   if (isLoading) return null;
 
-  const visible = CARDS.filter((c) => can(c.perm));
+  const visible = CARDS.filter((c) => c.perm === null || can(c.perm));
 
   return (
     <div className="page fade-in">

@@ -14,6 +14,7 @@ import type {
   UserRef,
   UserRoleAssignment,
 } from "@/lib/api-types";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 export type { UserRef } from "@/lib/api-types";
 
@@ -60,11 +61,13 @@ export function useAssignRole(userId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: RoleAssignmentCreate) => {
-      const { data } = await api.post<UserRoleAssignment>(
-        `/api/v1/users/${userId}/roles`,
-        body,
-      );
-      return data;
+      return withTotpStepUp(async () => {
+        const { data } = await api.post<UserRoleAssignment>(
+          `/api/v1/users/${userId}/roles`,
+          body,
+        );
+        return data;
+      });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["user-roles", userId] }),
   });
@@ -74,8 +77,10 @@ export function useRevokeRole(userId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (assignmentId: string) => {
-      await api.delete(`/api/v1/users/${userId}/roles/${assignmentId}`);
-      return assignmentId;
+      return withTotpStepUp(async () => {
+        await api.delete(`/api/v1/users/${userId}/roles/${assignmentId}`);
+        return assignmentId;
+      });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["user-roles", userId] }),
   });
