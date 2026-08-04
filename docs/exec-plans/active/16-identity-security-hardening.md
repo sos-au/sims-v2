@@ -14,7 +14,9 @@ readiness deferred from initial release. User set Status Active on 2026-08-04 an
 directed creation of the feature branch below. Package 1 implementation started
 2026-08-04 (TOTP + privileged assurance). Package 1 local CI evidence recorded
 2026-08-04; Package 2 (durable abuse throttling) started after docs catch-up.
-Feature branch: feature/plan16-identity-security-hardening
+Package 3 branch: feature/plan16-package3-recovery-provisioning (PR #69).
+MFA UI follow-up branch: feature/plan16-mfa-challenge-ui.
+Feature branch: see package branches above.
 
 ## Purpose
 
@@ -78,6 +80,12 @@ real browser QA evidence.
   Security enrolment; AppShell challenge dialog; `withTotpStepUp` on role
   assign/revoke and allocation CSV export. Package 3 recovery PR is separate
   (`feature/plan16-package3-recovery-provisioning` / PR #69).
+- 2026-08-04 Browser/e2e evidence attempt on local macOS 12 host:
+  `npm run test:e2e:harness` cannot provision Playwright browsers (`Playwright
+  does not support chromium/firefox/webkit on mac12`). Harness setup can start
+  runtime containers, but browser launch fails because no executable is
+  installable on this host. Evidence capture must run in supported environment
+  (GitHub Actions Linux runner / newer macOS host).
 
 ## Decision Log
 
