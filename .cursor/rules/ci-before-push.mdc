@@ -1,0 +1,29 @@
+---
+description: Always run local CI checks before git push
+alwaysApply: true
+---
+
+# Run CI before push
+
+Before any `git push`, run the checks from `.github/workflows/app-ci.yml` (or the
+active plan's Validation section if the user explicitly narrows scope). Do not
+push if checks fail; fix, re-run, then push.
+
+Match CI toolchain versions when possible (`PYTHON_VERSION`, `UV_VERSION`,
+`NODE_VERSION`, `NPM_VERSION` in `app-ci.yml`). Frontend on this machine needs
+Node 24.x + npm 12.x (`nvm use 24.18.0` then `npm install -g npm@12.0.1`).
+
+Minimum before push unless the user scopes otherwise:
+
+- Backend (`apps/backend`): disposable DB verify, OpenAPI
+  `scripts/verify_api_contract.py`, `ruff check .`, `ruff format --check .`,
+  `mypy app`, full `pytest` with `.env.test` (and `PYTEST_FAIL_ON_SKIP=1` as in CI)
+- Frontend (`apps/frontend`): `npm run contract:check`, `lint`, `typecheck`,
+  `test`, `format`, `build` (after `npm ci` when deps or Node version changed)
+- Docs/repo: `python scripts/validate_docs.py docs`,
+  `python scripts/validate_schema_refs.py`
+
+Focused pytest is fine during implementation; the set above is required
+immediately before push. Note: GitHub Actions for this workflow runs on
+`pull_request` and `push` to `main` only — feature-branch pushes alone do not
+replace local pre-push CI.

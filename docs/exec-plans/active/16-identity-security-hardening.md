@@ -1,6 +1,6 @@
 # Identity Security Hardening
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Architecture, QA
 Date: 2026-07-28
@@ -9,8 +9,12 @@ Authority/spec: [Spec 01](../../product-specs/01-identity-access.md),
 [Decision 014](../../decisions/014-local-offline-and-sso-boundaries.md),
 [Threat model](../../threat-models/identity-access.md)
 Scope label: security
-Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge readiness deferred from initial release.
-Feature branch:
+Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge
+readiness deferred from initial release. User set Status Active on 2026-08-04 and
+directed creation of the feature branch below. Package 1 implementation started
+2026-08-04 (TOTP + privileged assurance). Package 1 local CI evidence recorded
+2026-08-04; Package 2 (durable abuse throttling) started after docs catch-up.
+Feature branch: feature/plan16-identity-security-hardening
 
 ## Purpose
 
@@ -22,15 +26,60 @@ real browser QA evidence.
 
 - [x] Product/Security confirm admin-mediated recovery and no invitation flow for
   first local release.
-- [ ] TOTP red tests and data model accepted.
-- [ ] Durable throttling red tests accepted.
+- [x] TOTP red tests and data model accepted.
+- [x] Durable throttling red tests accepted.
 - [ ] Production password-storage and blocklist review accepted.
-- [ ] Privileged-role/session reauthorisation and audit tests accepted.
+- [x] Privileged-role/session reauthorisation and audit tests accepted.
 - [x] Common-hosted username namespace and centre-database merge readiness deferred
   from initial release.
 - [x] Generic browser runner ownership handed to Plan 18; auth scenarios and evidence
   remain in this plan.
 - [ ] Browser/e2e auth evidence captured before production release.
+
+## Discoveries
+
+- `AuthSession.assurance_level` already existed (default `password`) but was unused
+  until Package 1.
+- Privileged matrix for Package 1: `user.write`, `user.delete`, `role.assign`,
+  `reports.allocation.export`. Enforcement via `require_privileged_permission` on
+  user create / role assign / revoke; export checks TOTP after RBAC so denial audit
+  for missing export permission is preserved.
+- TOTP is stdlib RFC 6238 (SHA-1 / 30s / 6 digits); no pyotp dependency.
+- 2026-08-04 Package 1: Alembic `0054_mfa_factors` (`mfa_factor`,
+  `mfa_recovery_code`); services `mfa_totp` + `privileged_assurance`; routes
+  `GET/POST /auth/mfa/status|enrol/begin|enrol/confirm|challenge`. Green:
+  `uv run --locked --env-file .env.test pytest app/tests/test_mfa_totp.py
+  app/tests/test_privileged_assurance.py -q` → 7 passed. OpenAPI contracts
+  regenerated. Frontend MFA challenge UI deferred to a later package/slice
+  (API + session assurance gates ship first).
+- 2026-08-04 Package 1 local CI (pre-push catch-up on same SHA): backend disposable
+  DB verify, OpenAPI verify, `ruff check`, `ruff format --check`, `mypy app`, full
+  `pytest` with `PYTEST_FAIL_ON_SKIP=1` — pass; docs + schema-ref validate — pass;
+  frontend `contract:check` / lint / typecheck / test / format / build on
+  Node 24.18 + npm 12 — pass. Not run locally: Playwright harness, npm audit, QA
+  fixture package, Compose build (covered when a PR opens GitHub Actions).
+- Login throttle before Package 2: process-local `_login_attempts` in
+  `local_auth.py` (5 attempts / 15 min → 429). No durable table; no source
+  fingerprint; no `test_local_auth` rate-limit coverage.
+- 2026-08-04 Package 2 first-red baseline: command
+  `uv run --locked --env-file .env.test pytest app/tests/test_login_throttle.py -q`
+  — `ModuleNotFoundError: No module named 'app.models.login_throttle'` (collection
+  error) before implementation.
+- 2026-08-04 Package 2 durable throttle implemented: Alembic `0055_login_throttle`,
+  model `LoginThrottle`, DB-backed window/count/`locked_until` keyed by
+  `username|source_fingerprint`, prune/cap at 10_000 rows, process-local
+  `_login_attempts` removed. Login route passes client fingerprint (XFF first
+  hop or ASGI host). Green:
+  `uv run --locked --env-file .env.test pytest app/tests/test_login_throttle.py
+  app/tests/test_local_auth.py -q` → 20 passed. Password blocklist/hash review
+  Progress item remains open (Security acceptance).
+
+## Decision Log
+
+| Date | Decision | Reason | Consequence |
+|---|---|---|---|
+| 2026-08-04 | Ship Package 1 API/gates before frontend MFA challenge UI. | Spec 01 privileged matrix is backend-enforceable; UI is Package 5/UX slice. | Operators need API/client step-up until UI lands. |
+| 2026-08-04 | Package 2 implements DB-backed login throttle first; password blocklist/hash review stays open. | Progress items are separate; blocklist needs Security acceptance beyond code. | Throttle can merge without closing password baseline Progress item. |
 
 ## Risks
 

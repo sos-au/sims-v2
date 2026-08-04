@@ -14,12 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids_for_permission,
 )
 from app.models.allocation_report import AllocationReportFilters
 from app.models.centre import Centre
+from app.services import privileged_assurance
 from app.services.allocation_report import AllocationReportResponse, build_allocation_report
 from app.services.allocation_report_export import (
     build_allocation_export,
@@ -73,6 +75,7 @@ def export_allocation_report(
     db: SessionDep,
     access: CurrentAccess,
     current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
     filters: Annotated[AllocationReportFilters, Depends()],
 ) -> Response:
     """CSV export — requires ``reports.allocation.export`` (not implied by read)."""
@@ -104,6 +107,11 @@ def export_allocation_report(
             ),
         )
         raise
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
     allowed = None if scoped is None else set(scoped)
 
     try:

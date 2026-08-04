@@ -13,6 +13,7 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.core.time import utc_now
+from app.models.login_throttle import LoginThrottle
 from app.models.user import AuthSession, IdentityAccount, LocalCredential, User
 from app.services.auth import maybe_bootstrap_admin
 
@@ -26,6 +27,7 @@ PASSWORD_ITERATIONS = 600_000
 LOCAL_ISSUER = "sims-local"
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_THROTTLE_MAX_ROWS = 10_000
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 _BLOCKED_PASSWORDS = {
@@ -47,7 +49,6 @@ _BLOCKED_PASSWORDS = {
 
 _DUMMY_SALT = b"sims-local-auth-dummy-salt"
 _DUMMY_HASH = hashlib.pbkdf2_hmac("sha256", b"invalid-password", _DUMMY_SALT, PASSWORD_ITERATIONS)
-_login_attempts: dict[str, list[datetime]] = {}
 
 
 class AuthError(RuntimeError):
@@ -145,19 +146,102 @@ def _now() -> datetime:
     return utc_now()
 
 
-def _check_login_rate_limit(username: str) -> None:
+def source_fingerprint_from_request(request: object) -> str:
+    """Best-effort client fingerprint for throttle bucketing.
+
+    Prefers the first ``X-Forwarded-For`` hop when present (LAN reverse proxy),
+    else the ASGI client host. Empty string is a valid shared bucket.
+    """
+    headers = getattr(request, "headers", None)
+    if headers is not None:
+        forwarded = headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[0].strip()[:64]
+    client = getattr(request, "client", None)
+    host = getattr(client, "host", None) if client is not None else None
+    return (host or "")[:64]
+
+
+def _throttle_key(username: str, source_fingerprint: str) -> str:
+    return f"{username}|{source_fingerprint}"
+
+
+def prune_login_throttle(db: Session, *, now: datetime | None = None) -> int:
+    """Drop expired unlocked rows and cap table size. Returns deleted count."""
+    current = now or _now()
+    stale_before = current - timedelta(seconds=LOGIN_WINDOW_SECONDS)
+    rows = db.exec(select(LoginThrottle)).all()
+    deleted = 0
+    for row in rows:
+        locked = row.locked_until is not None and row.locked_until > current
+        if not locked and row.window_started_at < stale_before:
+            db.delete(row)
+            deleted += 1
+    db.flush()
+    remaining = list(db.exec(select(LoginThrottle)).all())
+    overflow = len(remaining) - LOGIN_THROTTLE_MAX_ROWS
+    if overflow > 0:
+        unlocked = sorted(
+            (row for row in remaining if row.locked_until is None or row.locked_until <= current),
+            key=lambda row: row.window_started_at,
+        )
+        for row in unlocked[:overflow]:
+            db.delete(row)
+            deleted += 1
+        db.flush()
+    return deleted
+
+
+def _check_login_rate_limit(db: Session, username: str, *, source_fingerprint: str = "") -> None:
+    """Record one attempt; raise RateLimitError when the bucket is locked."""
     now = _now()
-    window_start = now - timedelta(seconds=LOGIN_WINDOW_SECONDS)
-    attempts = [ts for ts in _login_attempts.get(username, []) if ts > window_start]
-    if len(attempts) >= MAX_LOGIN_ATTEMPTS:
-        _login_attempts[username] = attempts
+    prune_login_throttle(db, now=now)
+    key = _throttle_key(username, source_fingerprint)
+    row = db.exec(select(LoginThrottle).where(LoginThrottle.throttle_key == key)).first()
+    if row is None:
+        row = LoginThrottle(
+            throttle_key=key,
+            username=username,
+            source_fingerprint=source_fingerprint,
+            window_started_at=now,
+            attempt_count=0,
+        )
+        db.add(row)
+        db.flush()
+
+    if row.locked_until is not None and row.locked_until > now:
+        db.commit()
         raise RateLimitError("too many login attempts")
-    attempts.append(now)
-    _login_attempts[username] = attempts
+
+    if row.locked_until is not None and row.locked_until <= now:
+        row.locked_until = None
+        row.attempt_count = 0
+        row.window_started_at = now
+
+    window_end = row.window_started_at + timedelta(seconds=LOGIN_WINDOW_SECONDS)
+    if now > window_end:
+        row.window_started_at = now
+        row.attempt_count = 0
+
+    if row.attempt_count >= MAX_LOGIN_ATTEMPTS:
+        row.locked_until = now + timedelta(seconds=LOGIN_WINDOW_SECONDS)
+        db.add(row)
+        db.commit()
+        raise RateLimitError("too many login attempts")
+
+    row.attempt_count += 1
+    if row.attempt_count >= MAX_LOGIN_ATTEMPTS:
+        row.locked_until = now + timedelta(seconds=LOGIN_WINDOW_SECONDS)
+    db.add(row)
+    db.commit()
 
 
-def _clear_login_attempts(username: str) -> None:
-    _login_attempts.pop(username, None)
+def _clear_login_attempts(db: Session, username: str, *, source_fingerprint: str = "") -> None:
+    key = _throttle_key(username, source_fingerprint)
+    row = db.exec(select(LoginThrottle).where(LoginThrottle.throttle_key == key)).first()
+    if row is not None:
+        db.delete(row)
+        db.commit()
 
 
 def create_local_identity(
@@ -269,9 +353,16 @@ def create_session(db: Session, user: User) -> LoginResult:
     return LoginResult(user=user, session=session, session_token=token)
 
 
-def login(db: Session, *, username: str, password: str) -> LoginResult:
+def login(
+    db: Session,
+    *,
+    username: str,
+    password: str,
+    source_fingerprint: str = "",
+) -> LoginResult:
     username = canonical_username(username)
-    _check_login_rate_limit(username)
+    source_fingerprint = (source_fingerprint or "")[:64]
+    _check_login_rate_limit(db, username, source_fingerprint=source_fingerprint)
     user = get_user_by_username(db, username)
     credential = None
     if user is not None:
@@ -281,7 +372,7 @@ def login(db: Session, *, username: str, password: str) -> LoginResult:
     password_ok = verify_password(password, credential)
     if user is None or not user.is_active or not password_ok:
         raise AuthError("invalid credentials")
-    _clear_login_attempts(username)
+    _clear_login_attempts(db, username, source_fingerprint=source_fingerprint)
     return create_session(db, user)
 
 
