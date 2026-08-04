@@ -10,7 +10,7 @@
     ]
   },
   "av01_freeze_artefact": "evidence/retirement/plan-24-availability-av01-freeze.json",
-  "branch": "feature/plan24-av01-freeze-close",
+  "branch": "feature/plan24-retirement-active-drop",
   "captured_at_utc": "2026-08-04T10:28:34Z",
   "counts": {
     "fixture_operational_availability_digest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -18,10 +18,10 @@
     "fixture_row_lines": [],
     "legacy_source_live_count": "QUARANTINED \u2014 no frozen legacy DB attached; see av01-freeze artefact",
     "notes": "Package 2 removed fixture availability payloads; expected count is 0.",
-    "target_db_live_count": 0
+    "target_db_live_count": "TABLE_DROPPED"
   },
   "decision": "docs/decisions/028-retire-availability.md",
-  "package": "3+av01-freeze",
+  "package": "retirement-active-drop",
   "package3_reference_sweep": "evidence/retirement/plan-24-availability-reference-sweep.json",
   "path_digests_sha256": {
     "api_routes": "ca29cb5d8d03b794b94f0485b3b0caabf590814824f33ebaa3fdd7a751ad349a",
@@ -53,7 +53,7 @@
     "result": "API register/PATCH with availability -> 422; detail omits availability field.",
     "status": "PASS_REJECTED"
   },
-  "repository_sha": "0260ce306ea45d60092ed6537df2be3080f868c9",
+  "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
   "runtime_guard": {
     "api": "SevadarRegister/Update reject availability; SevadarDetail omits field",
     "fixtures": "no seed; payload validation denies availability key",
@@ -63,6 +63,7 @@
     "service": "apps/backend/app/services/availability_retirement.py",
     "status": "DEPLOYED"
   },
+  "schema_status": "sevadar_availability dropped by 0056_drop_sevadar_availability",
   "schema_version": 1,
   "scope": {
     "api_field": "availability",
@@ -98,7 +99,7 @@
     "match_key": "person (first_name, mobile) -> sangat -> sevadar",
     "v2_target": "sevadar_availability (sevadar_id, weekday)"
   },
-  "updated_at_utc": "2026-08-04T13:40:44Z",
+  "updated_at_utc": "2026-08-04T14:11:18Z",
   "writers": [
     {
       "path": "apps/backend/app/api/routes/sevadars.py",

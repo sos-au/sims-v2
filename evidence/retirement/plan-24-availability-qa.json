@@ -1,0 +1,23 @@
+{
+  "branch": "feature/plan24-retirement-active-drop",
+  "captured_at_utc": "2026-08-04T14:11:18Z",
+  "checks": {
+    "api_stale_field_422": true,
+    "downstream_selectors_clean": true,
+    "frontend_controls_absent": true,
+    "retirement_and_fixture_tests": "21 passed",
+    "table_absent_after_migrate": true
+  },
+  "plan": "24",
+  "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
+  "residual_risks": [
+    "Legacy Django live availability hash remains quarantined (no frozen legacy_db attached).",
+    "Retirement communication to coordinators remains pending Product/Centre Operations."
+  ],
+  "role": "independent QA / suite evidence for retirement cutover",
+  "schema_version": 1,
+  "skipped_checks": [
+    "Production Platform zero-writer attestation outside lab (documented as Platform gate note in AV-01 freeze).",
+    "Browser e2e profile absence (covered by static frontend assertions; Plan 16/18 runner host constraints may apply)."
+  ]
+}

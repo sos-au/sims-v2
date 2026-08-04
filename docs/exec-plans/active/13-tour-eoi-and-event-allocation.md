@@ -55,9 +55,8 @@ remain gated by their own evidence.
   `Approved` and AV-04-13 `RETIREMENT_ACTIVE`; it proves no availability input or report/export
   field is required by eligibility/capacity selectors. Non-availability Tour work
   may proceed under accepted Decision 024 and Spec 21 package gates. As of
-  2026-08-05: `AV-04-13` is `ACCEPTED`
-  (`evidence/retirement/plan-24-availability-handoff-acceptance.json`); removal
-  still waits on `RETIREMENT_ACTIVE`.
+  2026-08-05 cutover: `AV-04-13` is `RETIREMENT_ACTIVE`
+  (`evidence/retirement/plan-24-availability-retirement-active.json`).
 - Test Prashad stale/non-selected/cross-scope denial, quantity/unit validation,
   duplicate/concurrent distribution and preserved correction history.
 - Capture independent QA evidence for reproducibility and published versions.

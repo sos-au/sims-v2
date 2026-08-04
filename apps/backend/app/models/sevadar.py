@@ -18,16 +18,6 @@ class SevdarStatus(str, Enum):
     PENDING = "PENDING"
 
 
-class Weekday(str, Enum):
-    MON = "MON"
-    TUE = "TUE"
-    WED = "WED"
-    THU = "THU"
-    FRI = "FRI"
-    SAT = "SAT"
-    SUN = "SUN"
-
-
 class Sevadar(AuditBase, table=True):
     __tablename__ = "sevadar"
 
@@ -60,22 +50,6 @@ class Sevadar(AuditBase, table=True):
     # Relationships
     sangat: Optional["Sangat"] = Relationship(back_populates="sevadar")  # noqa: F821
     seva_assignments: list["Seva"] = Relationship(back_populates="sevadar")  # noqa: F821
-    availability: list["SevadarAvailability"] = Relationship(back_populates="sevadar")
-
-
-class SevadarAvailability(AuditBase, table=True):
-    """Weekday availability rows — operationally retired (Decision 028 / Plan 24).
-
-    Table retained until forward cleanup migration after ``RETIREMENT_ACTIVE``.
-    No API, fixture or migrate path may write new rows.
-    """
-
-    __tablename__ = "sevadar_availability"
-
-    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
-    weekday: Weekday = Field(nullable=False)
-
-    sevadar: Optional["Sevadar"] = Relationship(back_populates="availability")
 
 
 # ---------------------------------------------------------------------------

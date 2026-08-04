@@ -18,7 +18,7 @@ from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
 from app.models.sangat import Sangat, SangatAddress
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarAvailability
+from app.models.sevadar import Sevadar
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.models.waitlist import WaitlistContactAttempt, WaitlistEntry, WaitlistType
@@ -115,7 +115,6 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
         "seva": len(session.exec(select(Seva)).all()),
         "seva_area": len(session.exec(select(SevaArea)).all()),
         "sevadar": len(session.exec(select(Sevadar)).all()),
-        "sevadar_availability": len(session.exec(select(SevadarAvailability)).all()),
         "waitlist_contact_attempt": len(session.exec(select(WaitlistContactAttempt)).all()),
         "waitlist_entry": len(session.exec(select(WaitlistEntry)).all()),
         "waitlist_type": len(session.exec(select(WaitlistType)).all()),
