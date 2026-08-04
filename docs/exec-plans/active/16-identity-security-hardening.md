@@ -10,11 +10,10 @@ Authority/spec: [Spec 01](../../product-specs/01-identity-access.md),
 [Threat model](../../threat-models/identity-access.md)
 Scope label: security
 Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge
-readiness deferred from initial release. User set Status Active on 2026-08-04 and
-directed creation of the feature branch below. Package 1 implementation started
-2026-08-04 (TOTP + privileged assurance). Package 1 local CI evidence recorded
-2026-08-04; Package 2 (durable abuse throttling) started after docs catch-up.
-Feature branch: feature/plan16-identity-security-hardening
+readiness deferred from initial release. User set Status Active on 2026-08-04.
+Packages 1–2 merged to `main` via PR #68 on 2026-08-04. Package 3 started on a
+new branch after pull of latest `main`.
+Feature branch: feature/plan16-package3-recovery-provisioning
 
 ## Purpose
 
@@ -34,6 +33,8 @@ real browser QA evidence.
   from initial release.
 - [x] Generic browser runner ownership handed to Plan 18; auth scenarios and evidence
   remain in this plan.
+- [x] Admin-mediated recovery package: stubs removed, admin reset API + tests,
+  two-admin/break-glass ops requirement recorded.
 - [ ] Browser/e2e auth evidence captured before production release.
 
 ## Discoveries
@@ -73,6 +74,22 @@ real browser QA evidence.
   `uv run --locked --env-file .env.test pytest app/tests/test_login_throttle.py
   app/tests/test_local_auth.py -q` → 20 passed. Password blocklist/hash review
   Progress item remains open (Security acceptance).
+- 2026-08-04 Packages 1–2 merged (`c8da96e` / PR #68). Package 3 branch
+  `feature/plan16-package3-recovery-provisioning` created from latest `main`.
+- Recovery before Package 3: stub `POST /auth/password/reset-request|reset-confirm`
+  and `POST /auth/invitations/accept` are non-contract; no admin-reset HTTP API;
+  host CLI `scripts/set_local_password.py` can set credentials. Frontend already
+  points account creation at admins (no forgot-password UI).
+- 2026-08-04 Package 3 implemented: deleted stub
+  `/auth/password/reset-request|reset-confirm` and `/auth/invitations/accept`;
+  added privileged `POST /users/{id}/password` (TOTP + `user.write`) with audit
+  + session revoke/`security_version` bump; CLI `set_local_password.py` now
+  revokes sessions (host break-glass). Ops acceptance: each centre needs ≥2
+  reset-capable admins (`user.write` + TOTP) or approved host CLI break-glass
+  with audit/bounded use. Green:
+  `uv run --locked --env-file .env.test pytest app/tests/test_admin_password_reset.py -q`
+  → 4 passed. Spec 01 API list + threat-model reset/invite row updated.
+  OpenAPI regenerated.
 
 ## Decision Log
 
@@ -80,6 +97,8 @@ real browser QA evidence.
 |---|---|---|---|
 | 2026-08-04 | Ship Package 1 API/gates before frontend MFA challenge UI. | Spec 01 privileged matrix is backend-enforceable; UI is Package 5/UX slice. | Operators need API/client step-up until UI lands. |
 | 2026-08-04 | Package 2 implements DB-backed login throttle first; password blocklist/hash review stays open. | Progress items are separate; blocklist needs Security acceptance beyond code. | Throttle can merge without closing password baseline Progress item. |
+| 2026-08-04 | Merge Packages 1–2 before Package 3. | Independently valuable; Package 4 deferred; Package 5 waits on Plan 18. | Privileged TOTP gates live on `main` without MFA UI. |
+| 2026-08-04 | Package 3 deletes self-service stubs; adds privileged admin password reset API; CLI remains break-glass. | Product confirmed admin-mediated recovery; stubs implied false contract. | No token/email recovery until a future approved package. |
 
 ## Risks
 

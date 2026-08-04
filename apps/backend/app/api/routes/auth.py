@@ -45,20 +45,6 @@ class PasswordChangeRequest(SQLModel):
     new_password: str
 
 
-class ResetRequest(SQLModel):
-    username: str
-
-
-class ResetConfirmRequest(SQLModel):
-    token: str
-    new_password: str
-
-
-class InvitationAcceptRequest(SQLModel):
-    token: str
-    password: str
-
-
 def _set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=local_auth.SESSION_COOKIE_NAME,
@@ -166,24 +152,6 @@ def change_password(
     local_auth.revoke_all_user_sessions(db, current_user)
     _clear_session_cookie(response)
     return {"status": "ok"}
-
-
-@router.post("/password/reset-request")
-def reset_request(body: ResetRequest) -> dict:
-    _ = body
-    return {"status": "ok"}
-
-
-@router.post("/password/reset-confirm")
-def reset_confirm(body: ResetConfirmRequest) -> dict:
-    _ = body
-    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset token.")
-
-
-@router.post("/invitations/accept")
-def accept_invitation(body: InvitationAcceptRequest) -> dict:
-    _ = body
-    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invitation token.")
 
 
 # ---------------------------------------------------------------------------

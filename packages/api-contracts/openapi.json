@@ -1,6 +1,19 @@
 {
   "components": {
     "schemas": {
+      "AdminPasswordReset": {
+        "properties": {
+          "new_password": {
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_password"
+        ],
+        "title": "AdminPasswordReset",
+        "type": "object"
+      },
       "AllocationReportResponse": {
         "properties": {
           "rows": {
@@ -2502,24 +2515,6 @@
         "title": "IdentifierType",
         "type": "string"
       },
-      "InvitationAcceptRequest": {
-        "properties": {
-          "password": {
-            "title": "Password",
-            "type": "string"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "password"
-        ],
-        "title": "InvitationAcceptRequest",
-        "type": "object"
-      },
       "LeadFeedbackCreate": {
         "properties": {
           "can_attend_wednesday": {
@@ -3059,37 +3054,6 @@
         ],
         "title": "RecommendedAction",
         "type": "string"
-      },
-      "ResetConfirmRequest": {
-        "properties": {
-          "new_password": {
-            "title": "New Password",
-            "type": "string"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "new_password"
-        ],
-        "title": "ResetConfirmRequest",
-        "type": "object"
-      },
-      "ResetRequest": {
-        "properties": {
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username"
-        ],
-        "title": "ResetRequest",
-        "type": "object"
       },
       "RoleAssignmentCreate": {
         "properties": {
@@ -9213,49 +9177,6 @@
         ]
       }
     },
-    "/api/v1/auth/invitations/accept": {
-      "post": {
-        "operationId": "accept_invitation_api_v1_auth_invitations_accept_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvitationAcceptRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Accept Invitation Api V1 Auth Invitations Accept Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Accept Invitation",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",
@@ -9532,92 +9453,6 @@
           }
         },
         "summary": "Change Password",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/password/reset-confirm": {
-      "post": {
-        "operationId": "reset_confirm_api_v1_auth_password_reset_confirm_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetConfirmRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reset Confirm Api V1 Auth Password Reset Confirm Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reset Confirm",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/password/reset-request": {
-      "post": {
-        "operationId": "reset_request_api_v1_auth_password_reset_request_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reset Request Api V1 Auth Password Reset Request Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reset Request",
         "tags": [
           "auth"
         ]
@@ -14366,6 +14201,61 @@
           }
         },
         "summary": "Get Me",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}/password": {
+      "post": {
+        "description": "Admin-mediated password reset (Plan 16 Package 3).\n\nSets a new local credential, revokes all of the target's sessions (and bumps\n``security_version``), and writes an audit event. There is no self-service\ntoken/email recovery for the local release.",
+        "operationId": "admin_reset_password_api_v1_users__user_id__password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Reset Password Api V1 Users  User Id  Password Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Reset Password",
         "tags": [
           "users"
         ]

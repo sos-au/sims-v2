@@ -3,12 +3,7 @@ import { queryClient } from "@/lib/query-client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const CSRF_STORAGE_KEY = "sims.csrfToken";
-const CSRF_EXEMPT_PATHS = new Set([
-  "/api/v1/auth/login",
-  "/api/v1/auth/password/reset-request",
-  "/api/v1/auth/password/reset-confirm",
-  "/api/v1/auth/invitations/accept",
-]);
+const CSRF_EXEMPT_PATHS = new Set(["/api/v1/auth/login"]);
 const SAFE_METHODS = new Set(["get", "head", "options"]);
 
 let csrfToken: string | null = null;

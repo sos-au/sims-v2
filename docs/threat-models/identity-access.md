@@ -23,7 +23,10 @@ profiles, role assignments, centre memberships and security events.
 | Account linking | Provider+subject uniqueness; no email-only linking. |
 | Role escalation | Identity adapter cannot assign RBAC; policy resolves from database. |
 | Centre crossover | Every selector/mutation/export validates centre ownership. |
-| Reset/invite replay | Hashed one-use tokens, expiry, atomic consumption and bounded attempts. |
+| Reset/invite replay | Deferred for local release (no self-service token flows). When Product
+  approves self-service recovery/invites: hashed one-use tokens, expiry, atomic
+  consumption and bounded attempts. Local recovery uses privileged admin reset
+  or host CLI break-glass with session revocation. |
 | Provider outage | Local auth remains available; adapters fail with safe typed outcome. |
 | Secret leakage | No raw password/token/credential in logs, URLs, cookies or broker payloads. |
 
