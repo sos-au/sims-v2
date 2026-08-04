@@ -1,6 +1,7 @@
 # Plan 10 Packages 0–1 Evidence
 
 Branch: `feature/plan10-packages-0-1`
+Target SHA: `1e9f96f1f1bb74a8d37b480aeab622a496a95d7f`
 Recorded: 2026-08-05
 Disposition: Packages 0–1 PASS; Plan 10 remains Active (Packages 2–5 open).
 
