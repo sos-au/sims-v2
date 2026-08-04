@@ -205,9 +205,13 @@ def test_app_tree_has_no_operational_sevadar_availability_imports():
                 if "SevadarAvailability" in names or "Weekday" in names:
                     offenders.append(f"{relative}: import {sorted(names)}")
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if "sevadar_availability" in node.value and "0056" not in relative:
-                    # Drop/create migration strings are allowed via allowlist only.
-                    offenders.append(f"{relative}: SQL/string {node.value!r}")
+                value = node.value
+                if "sevadar_availability" not in value:
+                    continue
+                # Allow Alembic revision ids / labels that mention the retired table.
+                if value.startswith("0056_") or value.startswith("0002_"):
+                    continue
+                offenders.append(f"{relative}: SQL/string {value!r}")
     assert offenders == []
 
 
