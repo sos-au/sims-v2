@@ -10,6 +10,7 @@ from app.api.deps import (
     SessionDep,
     assert_centre_access,
     require_permission,
+    require_privileged_permission,
 )
 from app.models.qr_credential import (
     QrCredentialErrorResponse,
@@ -167,7 +168,7 @@ def resolve_qr(
         409: {"model": QrCredentialErrorResponse},
         422: {"model": QrCredentialErrorResponse},
     },
-    dependencies=[Depends(require_permission("sevadar.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
 )
 def revoke_qr(
     *,
@@ -181,10 +182,10 @@ def revoke_qr(
     if centre_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     assert_centre_access(access, centre_id)
-    if "sevadar.write" not in access.permissions_for(centre_id):
+    if "qr_credential.write" not in access.permissions_for(centre_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission: sevadar.write",
+            detail="Requires permission: qr_credential.write",
         )
     try:
         count = revoke_qr_credentials(

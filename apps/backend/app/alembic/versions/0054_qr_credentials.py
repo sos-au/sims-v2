@@ -284,6 +284,7 @@ def _validate_migration_input(bind) -> None:
     """Reject credential collisions before MySQL can commit table DDL."""
     legacy_digests = _legacy_token_digests(bind)
     seen_aliases: set[tuple[str, str]] = set()
+    seen_card_numbers: set[tuple[str, str]] = set()
     alias_rows = bind.execute(
         text(
             "SELECT alias.entity_uuid, alias.external_id, "
@@ -302,6 +303,15 @@ def _validate_migration_input(bind) -> None:
                 f"centre={row['centre_id']} digest={key[1]}"
             )
         seen_aliases.add(key)
+        card_number = _legacy_card_number(row["external_id"])
+        if card_number is not None:
+            number_key = (row["centre_id"], card_number)
+            if number_key in seen_card_numbers:
+                raise RuntimeError(
+                    "Duplicate legacy card number requires review: "
+                    f"centre={row['centre_id']} card_number={card_number}"
+                )
+            seen_card_numbers.add(number_key)
 
     seen_opaque: set[tuple[str, str]] = set()
     rows = bind.execute(

@@ -27,6 +27,7 @@ from app.api.deps import (
     allowed_centre_ids,
     assert_centre_access,
     require_permission,
+    require_privileged_permission,
 )
 from app.models.base import new_uuid
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
@@ -698,7 +699,7 @@ def list_sevadars(
     "",
     response_model=SevdarRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("sevadar.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
 )
 def create_sevadar(
     *,
@@ -1188,7 +1189,7 @@ def update_sevadar(
 @router.post(
     "/{sevadar_id}/qr-code/regenerate",
     response_model=SevadarDetail,
-    dependencies=[Depends(require_permission("sevadar.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
 )
 def regenerate_qr_code(
     *,
@@ -1230,7 +1231,7 @@ def regenerate_qr_code(
 @router.post(
     "/{sevadar_id}/qr-code/revert",
     response_model=SevadarDetail,
-    dependencies=[Depends(require_permission("sevadar.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
 )
 def revert_qr_code(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
@@ -1259,7 +1260,7 @@ def revert_qr_code(
     "/register",
     response_model=SevadarDetail,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("sevadar.write"))],
+    dependencies=[Depends(require_privileged_permission("qr_credential.write"))],
 )
 def register_sevadar(
     *,
@@ -1417,7 +1418,6 @@ def register_sevadar(
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
-    db.commit()
     db.refresh(sd)
 
     # Sub-resources — insert rows when provided (same SQL as update_sevadar).
@@ -1481,14 +1481,7 @@ def register_sevadar(
                 },
             )
 
-    if (
-        body.suburb
-        or body.skill_ids
-        or body.language_ids
-        or body.certificates
-        or body.emergency_contacts
-    ):
-        db.commit()
+    db.commit()
 
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)
     detail.qr_code = issued.token

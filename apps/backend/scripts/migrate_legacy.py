@@ -194,6 +194,11 @@ def validate_legacy_qr_tokens(lite: sqlite3.Connection) -> None:
         card_number = legacy_card_number(qr)
         if card_number is None:
             continue
+        if card_number != str(row["id"]):
+            raise RuntimeError(
+                f"Legacy QR card number does not match sevadar ID: "
+                f"centre={row['centre_id']} sevadar={row['id']} card_number={card_number}"
+            )
         number_key = (str(row["centre_id"]), card_number)
         previous_token = card_numbers.get(number_key)
         if previous_token is not None and previous_token != qr:
@@ -209,7 +214,6 @@ def validate_legacy_qr_tokens(lite: sqlite3.Connection) -> None:
 # ---------------------------------------------------------------------------
 
 WIPE_ORDER = [
-    "audit_log",
     "rotation_lead_feedback",
     "rotation_proposal",
     "rotation_cycle",
@@ -245,6 +249,7 @@ def main():
     validate_legacy_qr_tokens(lite)
 
     with engine.begin() as conn:
+        conn.execute(text("UPDATE audit_log SET centre_id = NULL WHERE centre_id IS NOT NULL"))
         for t in WIPE_ORDER:
             conn.execute(text(f"DELETE FROM {t}"))
 
