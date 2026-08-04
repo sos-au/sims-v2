@@ -190,11 +190,11 @@ def build_allocation_export(
     if audit_centre is None and report.rows:
         audit_centre = report.rows[0].centre_id
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="reports.allocation.export",
         entity_type="allocation_report_export",
         entity_id=generation_id,
-        action="reports.allocation.export",
         actor_id=actor_id,
         centre_id=audit_centre,
         field="checksum",
@@ -226,11 +226,11 @@ def record_export_denied(
 ) -> str:
     """Audit denied export; leave no artefact. Returns generation_id."""
     generation_id = new_uuid()
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="reports.allocation.export.denied",
         entity_type="allocation_report_export",
         entity_id=generation_id,
-        action="reports.allocation.export.denied",
         actor_id=actor_id,
         centre_id=centre_id,
         field="permission",

@@ -23,8 +23,7 @@ from app.models.qr_credential import (
     QrCredentialStatus,
 )
 from app.models.sevadar import Sevadar
-from app.services.audit_contract import AuditEvent, AuditEventClass, AuditSource
-from app.services.audit_service import record_event
+from app.services.audit_service import record_registered
 
 TOKEN_BYTES = 32
 RESOLUTION_WINDOW_SECONDS = 60
@@ -117,21 +116,17 @@ def _record_lifecycle_event(
     old_token: str | None = None,
     new_token: str | None = None,
 ) -> None:
-    record_event(
+    record_registered(
         db,
-        AuditEvent(
-            entity_type="qr_credential",
-            entity_id=credential.id,
-            action=action,
-            actor_id=actor_id,
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            source=AuditSource.API,
-            centre_id=credential.centre_id,
-            field="token",
-            old_value=old_token,
-            new_value=new_token,
-            reason=reason,
-        ),
+        action=action,
+        entity_type="qr_credential",
+        entity_id=credential.id,
+        actor_id=actor_id,
+        centre_id=credential.centre_id,
+        field="token",
+        old_value=old_token,
+        new_value=new_token,
+        reason=reason,
     )
 
 

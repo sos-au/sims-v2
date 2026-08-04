@@ -154,7 +154,7 @@ def test_admin_reset_sets_password_revokes_sessions_and_audits(client, session):
     audits = session.exec(
         select(AuditLog).where(
             AuditLog.entity_id == target.id,
-            AuditLog.action == "password_reset",
+            AuditLog.action == "user.password_reset",
         )
     ).all()
     assert len(audits) == 1

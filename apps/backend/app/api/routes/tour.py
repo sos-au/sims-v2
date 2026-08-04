@@ -36,7 +36,6 @@ from app.models.tour import (
     TourError,
 )
 from app.services import audit_service
-from app.services.audit_contract import AuditEvent
 from app.services.tour_source import (
     MAX_PENDING_GAP_BUNDLES,
     MAX_PENDING_GAP_BYTES,
@@ -334,19 +333,17 @@ def transition_cycle(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Tour cycle changed; retry"
         )
-    audit_service.record_event(
+    audit_service.record_registered(
         db,
-        AuditEvent(
-            entity_type="tour_cycle",
-            entity_id=cycle.id,
-            action="transition",
-            actor_id=current_user.id,
-            centre_id=cycle.centre_id,
-            field="status",
-            old_value=previous_status,
-            new_value=next_status,
-            reason=body.reason,
-        ),
+        action="tour.cycle_transition",
+        entity_type="tour_cycle",
+        entity_id=cycle.id,
+        actor_id=current_user.id,
+        centre_id=cycle.centre_id,
+        field="status",
+        old_value=previous_status,
+        new_value=next_status,
+        reason=body.reason,
     )
     db.commit()
     db.refresh(cycle)
@@ -435,18 +432,16 @@ def register_source(
                 updated_by=current_user.id,
             )
         )
-        audit_service.record_event(
+        audit_service.record_registered(
             db,
-            AuditEvent(
-                entity_type="tour_eoi_source",
-                entity_id=existing.id,
-                action="key_rotate",
-                actor_id=current_user.id,
-                centre_id=cycle.centre_id,
-                field="key_id",
-                old_value=previous_key,
-                new_value=body.key_id,
-            ),
+            action="tour.eoi_key_rotate",
+            entity_type="tour_eoi_source",
+            entity_id=existing.id,
+            actor_id=current_user.id,
+            centre_id=cycle.centre_id,
+            field="key_id",
+            old_value=previous_key,
+            new_value=body.key_id,
         )
         db.commit()
         db.refresh(existing)

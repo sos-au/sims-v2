@@ -5,28 +5,38 @@ Owner: Lead developer
 Authority: `product-specs/12-audit-history.md`,
 `decisions/018-audit-writer-and-database-enforcement.md`
 Approval evidence: User approved Plan 10 to proceed on 2026-07-31.
-Feature branch: feature/plan10-audit-writer
+Feature branch: feature/plan10-packages-0-1
 
 Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placement keys. No depend Plan 01 runtime auth Package 2; Plan 01 eat canonical writer before runtime mutations on.
 
-Current slice: typed event classes, bounded redaction and durable audit metadata
-fields. Route coverage, database enforcement, retention and external journal
-remain later packages.
+Current slice: Packages 0–1 — action/coverage registry, catalog-backed
+`record_registered` writer, fail-closed/rollback tests. Packages 2–5
+(history convergence, database enforcement, explorer/export, retention and
+external journal) remain later.
+
+## Progress
+
+- [x] Package 0: event classes, stable action codes, coverage registry, bounds
+- [x] Package 1: canonical `record_registered` writer, same-transaction fail-closed tests, typed metadata at existing call sites
+- [ ] Package 2: existing history convergence
+- [ ] Package 3: database append-only enforcement
+- [ ] Package 4: read evidence and history UX / export
+- [ ] Package 5: retention, outbox and external journal
 
 ## Package 0: Contract and Coverage Registry
 
-- Define event classes: domain change, config, security decision, access activity, system/import activity.
-- Define stable action codes, source channels, actor rules, scope, retention, redaction policy.
-- Map every material route/service mutation + protected read class to event contract before implementation-ready.
-- Bound event payload, field count, query/export size, retention work.
+- [x] Define event classes: domain change, config, security decision, access activity, system/import activity.
+- [x] Define stable action codes, source channels, actor rules, scope, retention, redaction policy.
+- [x] Map every material route/service mutation + protected read class to event contract before implementation-ready.
+- [x] Bound event payload, field count, query/export size, retention work.
 
 ## Package 1: Canonical Writer
 
-- Swap limited field-string helper for typed canonical event writer.
-- Commit required domain mutation + audit event one transaction.
-- Record site/org scope, trusted actor, source, reason, correlation, subject version.
-- Redact secrets, tokens, raw documents, sensitive values before persist.
-- Make omission, writer failure, rollback observable + tested.
+- [x] Swap limited field-string helper for typed canonical event writer.
+- [x] Commit required domain mutation + audit event one transaction.
+- [x] Record site/org scope, trusted actor, source, reason, correlation, subject version.
+- [x] Redact secrets, tokens, raw documents, sensitive values before persist.
+- [x] Make omission, writer failure, rollback observable + tested.
 
 ## Package 2: Existing History Convergence
 

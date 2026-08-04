@@ -1180,6 +1180,7 @@ def update_sevadar(
         centre_id=centre_id,
         before=audit_before,
         after=audit_after,
+        action="sevadar.update",
     )
 
     db.commit()

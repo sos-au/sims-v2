@@ -264,11 +264,11 @@ def create_seva_demand(
             status_code=status.HTTP_409_CONFLICT,
             detail="Active seva demand already exists for this event and area.",
         ) from exc
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="seva_demand.create",
         entity_type="seva_demand",
         entity_id=demand.id,
-        action="seva_demand.create",
         actor_id=actor_id,
         centre_id=event.centre_id,
         field="required_count",
@@ -276,11 +276,11 @@ def create_seva_demand(
         new_value=demand.required_count,
     )
     if notes is not None:
-        audit_service.record_audit(
+        audit_service.record_registered(
             db,
+            action="seva_demand.create",
             entity_type="seva_demand",
             entity_id=demand.id,
-            action="seva_demand.create",
             actor_id=actor_id,
             centre_id=event.centre_id,
             field="notes",
@@ -325,11 +325,11 @@ def update_seva_demand(
     db.flush()
 
     if "required_count" in data and data["required_count"] != old_count:
-        audit_service.record_audit(
+        audit_service.record_registered(
             db,
+            action="seva_demand.update",
             entity_type="seva_demand",
             entity_id=demand.id,
-            action="seva_demand.update",
             actor_id=actor_id,
             centre_id=event.centre_id,
             field="required_count",
@@ -337,11 +337,11 @@ def update_seva_demand(
             new_value=demand.required_count,
         )
     if "notes" in data and data["notes"] != old_notes:
-        audit_service.record_audit(
+        audit_service.record_registered(
             db,
+            action="seva_demand.update",
             entity_type="seva_demand",
             entity_id=demand.id,
-            action="seva_demand.update",
             actor_id=actor_id,
             centre_id=event.centre_id,
             field="notes",
@@ -365,11 +365,11 @@ def soft_delete_seva_demand(
     demand.updated_at = utc_now()
     db.add(demand)
     db.flush()
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="seva_demand.soft_delete",
         entity_type="seva_demand",
         entity_id=demand.id,
-        action="seva_demand.soft_delete",
         actor_id=actor_id,
         centre_id=event.centre_id,
         field="deleted_at",

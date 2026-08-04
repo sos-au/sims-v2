@@ -19,8 +19,7 @@ from app.models.qr_credential import (
     QrCredentialRevokeRequest,
     QrCredentialRevokeResponse,
 )
-from app.services.audit_contract import AuditEvent, AuditEventClass, AuditSource
-from app.services.audit_service import record_event
+from app.services.audit_service import record_registered
 from app.services.qr_credentials import (
     QrCredentialError,
     QrCredentialNotFound,
@@ -53,20 +52,16 @@ def _record_resolution(
     token: str,
     accepted: bool,
 ) -> None:
-    record_event(
+    record_registered(
         db,
-        AuditEvent(
-            entity_type="qr_credential",
-            entity_id=credential_id or "unresolved",
-            action=("qr_credential.resolve" if accepted else "qr_credential.resolve_rejected"),
-            actor_id=actor_id,
-            event_class=AuditEventClass.ACCESS_ACTIVITY,
-            source=AuditSource.API,
-            centre_id=centre_id,
-            field="token",
-            new_value=token,
-            reason="accepted" if accepted else "rejected",
-        ),
+        action=("qr_credential.resolve" if accepted else "qr_credential.resolve_rejected"),
+        entity_type="qr_credential",
+        entity_id=credential_id or "unresolved",
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="token",
+        new_value=token,
+        reason="accepted" if accepted else "rejected",
     )
 
 

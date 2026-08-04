@@ -1,8 +1,7 @@
-"""Audit log — record a single changed field for any entity.
+"""Canonical audit writer — typed, redacted, same-transaction inserts.
 
-Callers write one row per changed field (not one row per action) so history
-reads as a clean "field: old -> new" timeline regardless of how many fields a
-single request touched.
+Callers own the commit. Prefer :func:`record_registered` so event class,
+source and redaction policy come from the Package 0 action catalog.
 """
 
 from __future__ import annotations
@@ -13,7 +12,11 @@ from typing import Any
 from sqlmodel import Session
 
 from app.models.audit_log import AuditLog
-from app.services.audit_contract import AuditEvent, redact_reason, redact_value
+from app.services.audit_contract import AuditEvent, AuditSource, redact_reason, redact_value
+from app.services.audit_registry import (
+    AUDIT_MAX_FIELDS_PER_MUTATION,
+    require_action,
+)
 
 
 def _stringify(value: Any) -> str | None:
@@ -24,6 +27,47 @@ def _stringify(value: Any) -> str | None:
     if isinstance(value, Enum):
         return str(value.value)
     return str(value)
+
+
+def record_registered(
+    db: Session,
+    *,
+    action: str,
+    entity_type: str,
+    entity_id: str,
+    actor_id: str | None,
+    centre_id: str | None = None,
+    field: str | None = None,
+    old_value: Any = None,
+    new_value: Any = None,
+    correlation_id: str | None = None,
+    reason: str | None = None,
+    subject_version: int | None = None,
+    source: AuditSource | None = None,
+    schema_version: int = 1,
+) -> None:
+    """Insert one catalog-backed audit event. Does not commit."""
+    spec = require_action(action)
+    record_event(
+        db,
+        AuditEvent(
+            entity_type=entity_type,
+            entity_id=entity_id,
+            action=action,
+            actor_id=actor_id,
+            event_class=spec.event_class,
+            source=source or spec.default_source,
+            schema_version=schema_version,
+            centre_id=centre_id,
+            field=field,
+            old_value=old_value,
+            new_value=new_value,
+            correlation_id=correlation_id,
+            reason=reason,
+            subject_version=subject_version,
+            redaction_policy=spec.redaction_policy,
+        ),
+    )
 
 
 def record_audit(
@@ -37,26 +81,37 @@ def record_audit(
     field: str | None = None,
     old_value: Any = None,
     new_value: Any = None,
+    correlation_id: str | None = None,
+    reason: str | None = None,
+    subject_version: int | None = None,
 ) -> None:
-    """Insert one audit row. Does not commit — caller's existing transaction
-    (the mutation this is attached to) owns the commit."""
-    record_event(
+    """Compat wrapper — prefer :func:`record_registered`.
+
+    Fills event metadata from the action catalog. Does not commit.
+    """
+    record_registered(
         db,
-        AuditEvent(
-            entity_type=entity_type,
-            entity_id=entity_id,
-            action=action,
-            actor_id=actor_id,
-            centre_id=centre_id,
-            field=field,
-            old_value=old_value,
-            new_value=new_value,
-        ),
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field=field,
+        old_value=old_value,
+        new_value=new_value,
+        correlation_id=correlation_id,
+        reason=reason,
+        subject_version=subject_version,
     )
 
 
 def record_event(db: Session, event: AuditEvent) -> None:
-    """Insert one typed, redacted audit event without committing."""
+    """Insert one typed, redacted audit event without committing.
+
+    ``AuditEvent`` construction already rejects unregistered actions. Writer
+    failures raise and must roll back with the owning mutation.
+    """
+    require_action(event.action)
     db.add(
         AuditLog(
             entity_type=event.entity_type,
@@ -87,20 +142,32 @@ def record_field_changes(
     centre_id: str | None,
     before: dict[str, Any],
     after: dict[str, Any],
+    action: str,
+    correlation_id: str | None = None,
+    reason: str | None = None,
 ) -> None:
-    """Diff two field->value snapshots and record one 'update' row per field
-    that actually changed. Fields present in only one snapshot are ignored."""
-    for field in before.keys() & after.keys():
-        old, new = before[field], after[field]
-        if old != new:
-            record_audit(
-                db,
-                entity_type=entity_type,
-                entity_id=entity_id,
-                action="update",
-                actor_id=actor_id,
-                centre_id=centre_id,
-                field=field,
-                old_value=old,
-                new_value=new,
-            )
+    """Diff two field->value snapshots and record one row per changed field.
+
+    Fields present in only one snapshot are ignored. Caps at
+    ``AUDIT_MAX_FIELDS_PER_MUTATION`` to bound evidence size.
+    """
+    changed = [field for field in before.keys() & after.keys() if before[field] != after[field]]
+    if len(changed) > AUDIT_MAX_FIELDS_PER_MUTATION:
+        raise ValueError(
+            f"Too many field changes for one mutation "
+            f"({len(changed)} > {AUDIT_MAX_FIELDS_PER_MUTATION})"
+        )
+    for field in changed:
+        record_registered(
+            db,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            actor_id=actor_id,
+            centre_id=centre_id,
+            field=field,
+            old_value=before[field],
+            new_value=after[field],
+            correlation_id=correlation_id,
+            reason=reason,
+        )

@@ -203,11 +203,11 @@ def confirm_enrol(db: Session, user: User, *, code: str) -> EnrolConfirmResult:
             )
         )
 
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="mfa.enrol",
         entity_type="mfa_factor",
         entity_id=factor.id,
-        action="enrol",
         actor_id=user.id,
         field="totp",
         old_value=None,
@@ -252,11 +252,11 @@ def elevate_session(db: Session, session: AuthSession, user: User, *, code: str)
 
     session.assurance_level = ASSURANCE_TOTP
     db.add(session)
-    audit_service.record_audit(
+    audit_service.record_registered(
         db,
+        action="mfa.step_up",
         entity_type="auth_session",
         entity_id=session.id,
-        action="step_up",
         actor_id=user.id,
         field="assurance_level",
         old_value=ASSURANCE_PASSWORD,

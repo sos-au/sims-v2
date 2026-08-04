@@ -1,4 +1,4 @@
-"""Typed audit writer coverage."""
+"""Typed audit writer, registry and fail-closed coverage."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
+from app.models.centre import Centre
 from app.services.audit_contract import (
     AuditEvent,
     AuditEventClass,
@@ -13,7 +14,15 @@ from app.services.audit_contract import (
     redact_reason,
     redact_value,
 )
-from app.services.audit_service import record_event
+from app.services.audit_registry import (
+    ACTION_CATALOG,
+    AUDIT_MAX_FIELDS_PER_MUTATION,
+    CoverageStatus,
+    covered_action_codes,
+    deferred_or_gap_sites,
+    require_action,
+)
+from app.services.audit_service import record_event, record_field_changes, record_registered
 
 pytestmark = pytest.mark.unit
 
@@ -24,7 +33,7 @@ def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
         AuditEvent(
             entity_type="user",
             entity_id="user-1",
-            action="credential.change",
+            action="user.credential_change",
             actor_id="admin-1",
             event_class=AuditEventClass.SECURITY_DECISION,
             source=AuditSource.API,
@@ -50,6 +59,7 @@ def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
     assert row.subject_version == 4
     assert row.redaction_policy == "security-v2"
     assert row.reason == "role update"
+    assert row.action == "user.credential_change"
 
 
 def test_audit_redacts_qr_and_token_fields() -> None:
@@ -69,7 +79,168 @@ def test_audit_event_rejects_unknown_redaction_policy() -> None:
         AuditEvent(
             entity_type="sangat",
             entity_id="sangat-1",
-            action="update",
+            action="sevadar.update",
             actor_id="admin-1",
             redaction_policy="unknown-v9",
         )
+
+
+def test_audit_event_rejects_unregistered_action() -> None:
+    with pytest.raises(ValueError, match="Unregistered audit action"):
+        AuditEvent(
+            entity_type="user",
+            entity_id="user-1",
+            action="not.a.real.action",
+            actor_id="admin-1",
+        )
+
+
+def test_action_catalog_has_unique_codes_and_covers_sites() -> None:
+    assert len(ACTION_CATALOG) == len(set(ACTION_CATALOG))
+    covered = covered_action_codes()
+    # Every covered site action must exist in the catalog.
+    assert covered <= frozenset(ACTION_CATALOG)
+    # Catalog codes used by live writers are present.
+    for code in (
+        "user.password_reset",
+        "user.role_grant",
+        "user.role_revoke",
+        "sevadar.update",
+        "qr_credential.issue",
+        "mfa.enrol",
+        "mfa.step_up",
+        "seva_demand.create",
+        "reports.allocation.export",
+        "reports.allocation.export.denied",
+        "tour.cycle_transition",
+    ):
+        assert code in ACTION_CATALOG
+        assert require_action(code).mandatory is True
+    gaps = deferred_or_gap_sites()
+    assert gaps
+    assert any(e.status is CoverageStatus.DEFERRED for e in gaps)
+    assert any(e.status is CoverageStatus.GAP for e in gaps)
+    assert any(e.site.startswith("domain:members") for e in gaps)
+
+
+def test_record_registered_fills_catalog_metadata(session: Session) -> None:
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-1",
+        actor_id="user-1",
+        field="totp",
+        new_value="confirmed",
+    )
+    session.commit()
+    row = session.exec(select(AuditLog)).one()
+    assert row.action == "mfa.enrol"
+    assert row.event_class == "SECURITY_DECISION"
+    assert row.redaction_policy == "security-v2"
+    assert row.source == "API"
+
+
+def test_mutation_and_audit_commit_together(session: Session) -> None:
+    centre = Centre(name="Audit Centre", code="AUD", state="VIC")
+    session.add(centre)
+    record_registered(
+        session,
+        action="sevadar.update",
+        entity_type="sevadar",
+        entity_id="sd-1",
+        actor_id="actor-1",
+        centre_id=centre.id,
+        field="status",
+        old_value="ACTIVE",
+        new_value="INACTIVE",
+    )
+    session.commit()
+
+    assert session.get(Centre, centre.id) is not None
+    assert session.exec(select(AuditLog).where(AuditLog.action == "sevadar.update")).one()
+
+
+def test_writer_failure_rolls_back_mutation(session: Session) -> None:
+    centre = Centre(name="Rollback Centre", code="RBC", state="NSW")
+    session.add(centre)
+    session.flush()
+    centre_id = centre.id
+
+    with pytest.raises(ValueError, match="Unregistered audit action"):
+        record_registered(
+            session,
+            action="not.registered",
+            entity_type="sevadar",
+            entity_id="sd-2",
+            actor_id="actor-1",
+            centre_id=centre_id,
+            field="status",
+            new_value="INACTIVE",
+        )
+    session.rollback()
+
+    assert session.get(Centre, centre_id) is None
+    assert session.exec(select(AuditLog)).all() == []
+
+
+def test_security_policy_redacts_password_field(session: Session) -> None:
+    record_registered(
+        session,
+        action="user.password_reset",
+        entity_type="user",
+        entity_id="user-9",
+        actor_id="admin-1",
+        field="password",
+        old_value="plaintext-should-never-persist",
+        new_value="also-secret",
+    )
+    session.commit()
+    row = session.exec(select(AuditLog)).one()
+    assert row.redaction_policy == "security-v2"
+    assert row.old_value == "[REDACTED]"
+    assert row.new_value == "[REDACTED]"
+    assert row.event_class == "SECURITY_DECISION"
+
+
+def test_field_changes_require_registered_action_and_bound(session: Session) -> None:
+    record_field_changes(
+        session,
+        entity_type="sevadar",
+        entity_id="sd-3",
+        actor_id="actor-1",
+        centre_id=None,
+        before={"a": 1, "b": 2},
+        after={"a": 9, "b": 2},
+        action="sevadar.update",
+    )
+    session.commit()
+    rows = session.exec(select(AuditLog)).all()
+    assert len(rows) == 1
+    assert rows[0].field == "a"
+    assert rows[0].action == "sevadar.update"
+
+    too_many_before = {f"f{i}": i for i in range(AUDIT_MAX_FIELDS_PER_MUTATION + 1)}
+    too_many_after = {f"f{i}": i + 1 for i in range(AUDIT_MAX_FIELDS_PER_MUTATION + 1)}
+    with pytest.raises(ValueError, match="Too many field changes"):
+        record_field_changes(
+            session,
+            entity_type="sevadar",
+            entity_id="sd-4",
+            actor_id="actor-1",
+            centre_id=None,
+            before=too_many_before,
+            after=too_many_after,
+            action="sevadar.update",
+        )
+
+
+def test_mandatory_actions_are_marked() -> None:
+    for code in (
+        "user.password_reset",
+        "user.role_grant",
+        "user.role_revoke",
+        "mfa.enrol",
+        "reports.allocation.export.denied",
+    ):
+        assert require_action(code).mandatory is True
