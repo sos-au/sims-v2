@@ -23,3 +23,4 @@ Disposition: Package 2 PASS for remappable domains; Plan 10 remains Active.
 
 - Members / attendance / documents / card print writers (no historical invent)
 - Package 3 DB append-only enforcement
+Target SHA: `29cf22a30f54bed932c3c87d5e2ed319e078dd21`
