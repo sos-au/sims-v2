@@ -64,6 +64,12 @@ class Sevadar(AuditBase, table=True):
 
 
 class SevadarAvailability(AuditBase, table=True):
+    """Weekday availability rows — operationally retired (Decision 028 / Plan 24).
+
+    Table retained until forward cleanup migration after ``RETIREMENT_ACTIVE``.
+    No API, fixture or migrate path may write new rows.
+    """
+
     __tablename__ = "sevadar_availability"
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)

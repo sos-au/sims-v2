@@ -3338,11 +3338,6 @@ export interface components {
         SevadarDetail: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /**
-             * Availability
-             * @default []
-             */
-            availability: string[];
             /** Birth Year */
             birth_year?: number | null;
             /** Centre Id */
@@ -3548,12 +3543,11 @@ export interface components {
          *     When ``sangat_id`` is supplied the sevadar is created for that EXISTING
          *     sangat person (no new sangat row) — used by the "Create sevadar" action on a
          *     sangat profile; personal fields are updated from the pre-filled form.
+         *     Weekday availability is retired (Decision 028).
          */
         SevadarRegister: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Availability */
-            availability?: string[] | null;
             /** Birth Year */
             birth_year?: number | null;
             /** Centre Id */
@@ -3619,14 +3613,12 @@ export interface components {
          * @description Editable fields across the whole sevadar profile.
          *
          *     All optional — only fields present in the request are updated. The list
-         *     fields (availability, skill_ids, certificates), when present, REPLACE the
-         *     sevadar's existing rows.
+         *     fields (skill_ids, certificates), when present, REPLACE the sevadar's
+         *     existing rows. Weekday availability is retired (Decision 028).
          */
         SevadarUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Availability */
-            availability?: string[] | null;
             /** Birth Year */
             birth_year?: number | null;
             /** Certificates */

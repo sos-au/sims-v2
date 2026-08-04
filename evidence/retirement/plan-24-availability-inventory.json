@@ -6,22 +6,15 @@
   "branch": "feature/plan24-retire-availability",
   "captured_at_utc": "2026-08-04T10:28:34Z",
   "counts": {
-    "fixture_operational_availability_digest_sha256": "eca7e0849b0cce3d189e8dde5825c37f8e6152272e177b5e3230cf84feb852c4",
-    "fixture_operational_availability_rows": 7,
-    "fixture_row_lines": [
-      "hba-shah-leela|SAT",
-      "hba-shah-leela|SUN",
-      "mel-bedi-mira|SUN",
-      "mel-bedi-mira|WED",
-      "mel-iyer-asha|FRI",
-      "mel-iyer-asha|SUN",
-      "syd-mehta-arun|SUN"
-    ],
+    "fixture_operational_availability_digest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "fixture_operational_availability_rows": 0,
+    "fixture_row_lines": [],
     "legacy_source_live_count": "NOT_CAPTURED \u2014 requires frozen legacy DB attachment",
+    "notes": "Package 2 removed fixture availability payloads; expected count is 0.",
     "target_db_live_count": "NOT_CAPTURED \u2014 capture on disposable .env.test after seed; Package 1 baseline uses fixture digest"
   },
   "decision": "docs/decisions/028-retire-availability.md",
-  "package": 1,
+  "package": 2,
   "path_digests_sha256": {
     "api_routes": "ca29cb5d8d03b794b94f0485b3b0caabf590814824f33ebaa3fdd7a751ad349a",
     "create_migration_archive": "a84a00858eb59262f71ed2d1200b3b3a111edfb0c9acf356c7320dd06e374838",
@@ -56,11 +49,20 @@
     }
   ],
   "rejected_write_probe": {
-    "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py::test_api_still_accepts_availability_write_and_read -q",
-    "result": "API register/PATCH still persist availability \u2014 runtime retirement guard not deployed (Package 2).",
-    "status": "BASELINE_WRITE_STILL_ACCEPTED"
+    "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py::test_api_rejects_stale_availability_writes_and_omits_field -q",
+    "result": "API register/PATCH with availability -> 422; detail omits availability field.",
+    "status": "PASS_REJECTED"
   },
-  "repository_sha": "1cf52225b593fe2576e9806835be9a3e369346e5",
+  "repository_sha": "d40426ecad7bceeccc27798f705eb84365a956a1",
+  "runtime_guard": {
+    "api": "SevadarRegister/Update reject availability; SevadarDetail omits field",
+    "fixtures": "no seed; payload validation denies availability key",
+    "frontend": "create/edit/profile availability UI removed",
+    "migrate_script": "deny_availability_import",
+    "schema_table": "sevadar_availability retained pending RETIREMENT_ACTIVE cleanup migration",
+    "service": "apps/backend/app/services/availability_retirement.py",
+    "status": "DEPLOYED"
+  },
   "schema_version": 1,
   "scope": {
     "api_field": "availability",
@@ -96,6 +98,7 @@
     "match_key": "person (first_name, mobile) -> sangat -> sevadar",
     "v2_target": "sevadar_availability (sevadar_id, weekday)"
   },
+  "updated_at_utc": "2026-08-04T10:37:05Z",
   "writers": [
     {
       "path": "apps/backend/app/api/routes/sevadars.py",

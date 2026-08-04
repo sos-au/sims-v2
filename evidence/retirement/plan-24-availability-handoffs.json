@@ -83,7 +83,10 @@
     }
   ],
   "inventory_artefact": "evidence/retirement/plan-24-availability-inventory.json",
+  "notes": "Package 2 runtime guard deployed; handoffs remain BLOCKED until freeze/backup/import-deny gates.",
+  "package": 2,
   "plan": "24",
-  "repository_sha": "1cf52225b593fe2576e9806835be9a3e369346e5",
-  "schema_version": 1
+  "repository_sha": "d40426ecad7bceeccc27798f705eb84365a956a1",
+  "schema_version": 1,
+  "updated_at_utc": "2026-08-04T10:37:05Z"
 }

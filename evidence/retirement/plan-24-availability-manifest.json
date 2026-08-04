@@ -2,24 +2,24 @@
   "artefacts": [
     {
       "path": "evidence/retirement/plan-24-availability-inventory.json",
-      "role": "source/target inventory, counts, path digests, probe baselines",
-      "sha256": "a8e5800b6b3e916b30ce34a3b2fd69ba54eca821c8c06e47e2f4e539a7171f71"
+      "role": "inventory + runtime guard probe",
+      "sha256": "5365ddca03634f6ec0572dce8a6274c804a397ac38affe052ce98b35509e57f6"
     },
     {
       "path": "evidence/retirement/plan-24-availability-handoffs.json",
       "role": "handoff state machine snapshot",
-      "sha256": "0fbbc35eace28e830e448fbf2dd0ad712a186a6521a5ef37bace5e68b43244a2"
+      "sha256": "47d65985fa2ba2140fd24ea91092d5676c96807855d290105dddf68b490d2e5c"
     }
   ],
-  "captured_at_utc": "2026-08-04T10:28:34Z",
+  "captured_at_utc": "2026-08-04T10:37:05Z",
   "commands": [
     {
-      "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q",
+      "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py app/tests/test_fixtures.py app/tests/test_sevadar_registration.py -q",
       "exit_code": 0,
-      "purpose": "Package 1 red baseline \u2014 prove unintended availability paths exist",
-      "recorded_result": "4 passed",
-      "repository_sha": "1cf52225b593fe2576e9806835be9a3e369346e5",
-      "utc_timestamp": "2026-08-04T10:29:30Z"
+      "purpose": "Package 2 fail-closed retirement + fixture/sevadar regression",
+      "recorded_result": "17 passed",
+      "repository_sha": "d40426ecad7bceeccc27798f705eb84365a956a1",
+      "utc_timestamp": "2026-08-04T10:37:05Z"
     }
   ],
   "custodian": "Lead developer",
@@ -29,12 +29,12 @@
     "backup_recovery": false,
     "decision_028": "Accepted",
     "inventory_captured": true,
-    "rejected_write_guard": false,
+    "rejected_write_guard": true,
+    "runtime_guard": true,
     "zero_writer_production": false
   },
-  "package": 1,
+  "package": 2,
   "plan": "24",
-  "repository_sha": "1cf52225b593fe2576e9806835be9a3e369346e5",
-  "schema_version": 1,
-  "updated_at_utc": "2026-08-04T10:29:30Z"
+  "repository_sha": "d40426ecad7bceeccc27798f705eb84365a956a1",
+  "schema_version": 1
 }

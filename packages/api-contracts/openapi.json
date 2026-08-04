@@ -5460,14 +5460,6 @@
             ],
             "title": "Alt Phone"
           },
-          "availability": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Availability",
-            "type": "array"
-          },
           "birth_year": {
             "anyOf": [
               {
@@ -6141,7 +6133,7 @@
         "type": "object"
       },
       "SevadarRegister": {
-        "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.",
+        "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.\nWeekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -6153,20 +6145,6 @@
               }
             ],
             "title": "Alt Phone"
-          },
-          "availability": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Availability"
           },
           "birth_year": {
             "anyOf": [
@@ -6423,7 +6401,7 @@
         "type": "object"
       },
       "SevadarUpdate": {
-        "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (availability, skill_ids, certificates), when present, REPLACE the\nsevadar's existing rows.",
+        "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (skill_ids, certificates), when present, REPLACE the sevadar's\nexisting rows. Weekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -6435,20 +6413,6 @@
               }
             ],
             "title": "Alt Phone"
-          },
-          "availability": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Availability"
           },
           "birth_year": {
             "anyOf": [
