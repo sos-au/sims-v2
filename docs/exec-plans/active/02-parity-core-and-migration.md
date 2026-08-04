@@ -26,8 +26,9 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
   migration steps remain blocked until Decision 028 is Accepted, Plan 24 provides
   `AV-01-02` and `AV-02-02` in `READY` state, Plan 02 owner accepts both, and both
   reach `RETIREMENT_ACTIVE`. As of 2026-08-04 Package 3: `AV-02-02` is `READY`
-  (`evidence/retirement/plan-24-availability-handoffs.json`); `AV-01-02` remains
-  `BLOCKED` pending freeze/backup/import-deny.
+  (`evidence/retirement/plan-24-availability-handoffs.json`); as of AV-01 freeze
+  close-out, `AV-01-02` is also `READY`
+  (`evidence/retirement/plan-24-availability-av01-freeze.json`).
 - Every package tests two-centre scope, inactive records and invalid related IDs.
 - This plan owns Member/Sevadar canonical-field reconciliation, legacy address fanout,
   family period schema/workflow and migration. Plan 07 consumes profile/address

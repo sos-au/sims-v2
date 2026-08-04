@@ -32,8 +32,9 @@ remain blocked until Decision 028 is Accepted, Plan 24 provides `AV-01-12` and
 `AV-02-12` in `READY` state, Plan 12 owner accepts both with evidence-artefact
 digests, and both reach `RETIREMENT_ACTIVE`. Unrelated Plan 12 schema work keeps
 existing approved authority. As of 2026-08-04 Package 3: `AV-02-12` is `READY`;
-`AV-01-12` remains `BLOCKED`
-(`evidence/retirement/plan-24-availability-handoffs.json`).
+as of AV-01 freeze close-out, `AV-01-12` is also `READY`
+(`evidence/retirement/plan-24-availability-av01-freeze.json` and
+`evidence/retirement/plan-24-availability-recovery-manifest.json`).
 
 ## Progress
 

@@ -1,0 +1,25 @@
+{
+  "captured_at_utc": "2026-08-04T13:40:44Z",
+  "custodian": "Lead developer",
+  "database_policy": "disposable .env.test SQLite only for probes",
+  "forward_drop_migration": {
+    "prerequisite": "RETIREMENT_ACTIVE",
+    "rollback": "Restore pre-drop backup; never re-enable availability writers",
+    "status": "NOT_STARTED"
+  },
+  "plan": "24",
+  "recovery_steps": [
+    "Capture unrelated profile/assignment counts before cleanup",
+    "If accidental sevadar_availability rows appear, DELETE FROM sevadar_availability only",
+    "Re-verify sevadar/sangat/seva counts unchanged and availability count 0",
+    "Do not recreate availability UI/API as rollback"
+  ],
+  "related_freeze_artefact": "evidence/retirement/plan-24-availability-av01-freeze.json",
+  "related_freeze_digest_sha256": "e2cdb5dff0c67bba67427736763d73a554348651377067910b817e6f6063e140",
+  "repository_sha": "0260ce306ea45d60092ed6537df2be3080f868c9",
+  "role": "AV-01 backup/recovery manifest",
+  "schema_version": 1,
+  "tested_case": "test_av01_backup_recovery_preserves_unrelated_counts",
+  "tested_command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q",
+  "tested_result": "11 passed"
+}
