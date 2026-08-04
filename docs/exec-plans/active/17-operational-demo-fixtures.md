@@ -14,11 +14,9 @@ Feature branch: test/plan-17-operational-fixtures
 
 Retirement gate: the availability fixture change below applies only after Decision
 028 is Accepted and `AV-04-17` is `RETIREMENT_ACTIVE` by Plan 17 owner. Existing approved
-fixture scope remains unchanged until then. As of 2026-08-05: `AV-04-17` is
-`ACCEPTED` (`evidence/retirement/plan-24-availability-handoff-acceptance.json`).
-Note: Plan 24 Package 2 already set demo fixture expected `sevadar_availability`
-count to 0 under Plan 24 ownership; `RETIREMENT_ACTIVE` still gates any further
-consumer claims.
+fixture scope remains unchanged until then. As of 2026-08-05 cutover: `AV-04-17`
+is `RETIREMENT_ACTIVE`; demo fixtures no longer declare `sevadar_availability`
+(`evidence/retirement/plan-24-availability-retirement-active.json`).
 
 ## Purpose
 

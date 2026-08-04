@@ -15,10 +15,8 @@ Scope label: parity/security
 Approval evidence: User approved Plan 08 on 2026-07-29; protected file access remains a Package 1 entry gate.
 Feature branch: feature/plan08-headshot-contract
 Retirement gate: Plan 08 cannot remove availability report/runtime paths until
-Decision 028 is Accepted and AV-04-08 is `RETIREMENT_ACTIVE`. As of 2026-08-05:
-`AV-04-08` is `ACCEPTED`
-(`evidence/retirement/plan-24-availability-handoff-acceptance.json`); removal
-still waits on `RETIREMENT_ACTIVE`.
+Decision 028 is Accepted and AV-04-08 is `RETIREMENT_ACTIVE`
+(`evidence/retirement/plan-24-availability-retirement-active.json`).
 
 ## Purpose
 

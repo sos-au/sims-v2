@@ -169,7 +169,6 @@ def _expected_operational_counts(payload: dict[str, Any]) -> dict[str, int]:
         "seva": len(payload.get("seva_assignments", [])),
         "seva_area": len(seva_area_rows) + default_leaves,
         "sevadar": len(payload.get("sevadars", [])),
-        "sevadar_availability": 0,
         "waitlist_contact_attempt": len(payload.get("waitlist_contact_attempts", [])),
         "waitlist_entry": len(payload.get("waitlist_entries", [])),
         "waitlist_type": len(payload.get("waitlist_types", [])),

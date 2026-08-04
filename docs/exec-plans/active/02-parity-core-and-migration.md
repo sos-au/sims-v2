@@ -25,9 +25,9 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
   proceed with non-availability packages under existing authorities. Its availability
   migration steps remain blocked until Decision 028 is Accepted, Plan 24 provides
   `AV-01-02` and `AV-02-02` in `READY` state, Plan 02 owner accepts both, and both
-  reach `RETIREMENT_ACTIVE`. As of 2026-08-05: `AV-01-02` and `AV-02-02` are
-  `ACCEPTED` (`evidence/retirement/plan-24-availability-handoff-acceptance.json`).
-  Removal/drop still waits on `RETIREMENT_ACTIVE`.
+  reach `RETIREMENT_ACTIVE`. As of 2026-08-05 cutover: `AV-01-02` and `AV-02-02`
+  are `RETIREMENT_ACTIVE` (`evidence/retirement/plan-24-availability-retirement-active.json`);
+  Plan 24 drop revision `0056_drop_sevadar_availability` removes the table.
 - Every package tests two-centre scope, inactive records and invalid related IDs.
 - This plan owns Member/Sevadar canonical-field reconciliation, legacy address fanout,
   family period schema/workflow and migration. Plan 07 consumes profile/address

@@ -1,7 +1,8 @@
 """Plan 24 retirement guard for sevadar weekday availability.
 
-Operational reads/writes are denied. The ``sevadar_availability`` table remains
-until the forward cleanup migration after handoffs reach ``RETIREMENT_ACTIVE``.
+Operational reads/writes are denied. After ``RETIREMENT_ACTIVE``, Alembic
+``0056_drop_sevadar_availability`` removes the table; archive revision
+``0002_sevadar_availability`` remains labelled historical evidence.
 """
 
 from __future__ import annotations

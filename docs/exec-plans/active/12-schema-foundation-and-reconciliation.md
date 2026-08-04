@@ -31,9 +31,9 @@ Execution gate: availability-related schema and cleanup steps within Packages 2-
 remain blocked until Decision 028 is Accepted, Plan 24 provides `AV-01-12` and
 `AV-02-12` in `READY` state, Plan 12 owner accepts both with evidence-artefact
 digests, and both reach `RETIREMENT_ACTIVE`. Unrelated Plan 12 schema work keeps
-existing approved authority. As of 2026-08-05: `AV-01-12` and `AV-02-12` are
-`ACCEPTED` (`evidence/retirement/plan-24-availability-handoff-acceptance.json`).
-Drop migration still waits on `RETIREMENT_ACTIVE`.
+existing approved authority. As of 2026-08-05 cutover: `AV-01-12` and `AV-02-12`
+are `RETIREMENT_ACTIVE`; Plan 24 ships `0056_drop_sevadar_availability`
+(`evidence/retirement/plan-24-availability-retirement-active.json`).
 
 ## Progress
 

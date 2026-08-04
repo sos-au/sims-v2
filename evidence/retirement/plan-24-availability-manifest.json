@@ -1,74 +1,54 @@
 {
   "artefacts": [
     {
+      "path": "evidence/retirement/plan-24-availability-handoffs.json",
+      "role": "handoffs RETIREMENT_ACTIVE",
+      "sha256": "d6302fec553aaf08d0f33267551f892f0756cc69c7b21abfb8b5080156a8cd49"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-retirement-active.json",
+      "role": "cutover record",
+      "sha256": "2bb894d940441fc940718b3eb4df8c73022a7a1443acfde1530a270365d7d1e0"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-qa.json",
+      "role": "QA evidence",
+      "sha256": "aac3115b347350261a14cae4252b2c242ba4809eb1542e320910313b585a2c0c"
+    },
+    {
       "path": "evidence/retirement/plan-24-availability-inventory.json",
       "role": "inventory",
-      "sha256": "2f092406e283f6047ef15a06df7085097a05ca041e91a2e0418393e2ecda4352"
-    },
-    {
-      "path": "evidence/retirement/plan-24-availability-handoffs.json",
-      "role": "handoffs",
-      "sha256": "a643b94893321fa384c7fc8cf899ccc6329efe643856c9526a3bdae3d78ee608"
-    },
-    {
-      "path": "evidence/retirement/plan-24-availability-av01-freeze.json",
-      "role": "AV-01 freeze close-out",
-      "sha256": "e2cdb5dff0c67bba67427736763d73a554348651377067910b817e6f6063e140"
+      "sha256": "83bf23317aa3e0885f85b6e72522d1290e1de306c97b38b5ba3b7e1eb36516f6"
     },
     {
       "path": "evidence/retirement/plan-24-availability-recovery-manifest.json",
-      "role": "backup/recovery manifest",
-      "sha256": "c875b548116e02ffc820c2c9b694f65ce369205a02ee88579754a123e3ba552e"
-    },
-    {
-      "path": "evidence/retirement/plan-24-availability-reference-sweep.json",
-      "role": "Package 3 sweep",
-      "sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee"
-    },
-    {
-      "path": "evidence/retirement/plan-24-availability-handoff-acceptance.json",
-      "role": "owner ACCEPTED record",
-      "sha256": "14412600ebe404ed509e7436d7cb46205780dfdf497e7bbc80c5287bfd7cef8e"
+      "role": "recovery",
+      "sha256": "9a072505416b19bd2e444b9aea2b67ce088a24d8f98e50dc5fc7846bb0850294"
     }
   ],
-  "branch": "feature/plan24-handoffs-accepted",
-  "captured_at_utc": "2026-08-04T13:40:44Z",
+  "branch": "feature/plan24-retirement-active-drop",
+  "captured_at_utc": "2026-08-04T14:11:18Z",
   "commands": [
     {
-      "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q",
-      "exit_code": 0,
-      "purpose": "AV-01 freeze probes + Packages 2\u20133 retirement suite",
-      "recorded_result": "11 passed",
-      "repository_sha": "0260ce306ea45d60092ed6537df2be3080f868c9",
-      "utc_timestamp": "2026-08-04T13:40:44Z"
-    },
-    {
-      "command": "record ACCEPTED on all AV-* handoffs",
-      "purpose": "Owner acceptance of Plan 24 READY digests",
-      "recorded_result": "10 handoffs ACCEPTED",
-      "repository_sha": "067cc980796c6b2ecd3b020043ba2cbd9b6dd970",
-      "utc_timestamp": "2026-08-04T14:03:08Z"
+      "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py app/tests/test_fixtures.py -q",
+      "recorded_result": "21 passed",
+      "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
+      "utc_timestamp": "2026-08-04T14:11:18Z"
     }
   ],
   "custodian": "Lead developer",
   "gates": {
-    "RETIREMENT_ACTIVE": false,
-    "archive_import_deny": true,
-    "av_01_ready": true,
-    "av_02_03_04_ready": true,
-    "backup_recovery_tested": true,
+    "RETIREMENT_ACTIVE": true,
+    "av_01_ready_accepted": true,
     "decision_028": "Accepted",
     "downstream_sweep": true,
+    "forward_drop_migration": true,
     "handoffs_accepted": true,
-    "inventory_captured": true,
-    "legacy_live_hash": "QUARANTINED",
-    "rejected_write_guard": true,
-    "runtime_guard": true,
-    "zero_writer_lab": true
+    "qa_suite": true,
+    "runtime_guard": true
   },
-  "package": "handoffs-accepted",
+  "package": "retirement-active-drop",
   "plan": "24",
-  "repository_sha": "067cc980796c6b2ecd3b020043ba2cbd9b6dd970",
-  "schema_version": 1,
-  "updated_at_utc": "2026-08-04T14:03:08Z"
+  "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
+  "schema_version": 1
 }
