@@ -15,7 +15,7 @@ from typing import Optional
 from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
 
-from app.core.time import utc_now_naive
+from app.core.time import UTCDateTime, utc_now
 from app.models.base import AuditBase
 
 
@@ -47,12 +47,16 @@ class SevadarAttendance(AuditBase, table=True):
     seva_area_id: Optional[str] = Field(
         default=None, foreign_key="seva_area.id", max_length=36, nullable=True
     )
-    scheduled_time: Optional[datetime] = Field(default=None, nullable=True)
-    start_time: Optional[datetime] = Field(default=None, nullable=True, index=True)
+    scheduled_time: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    start_time: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True, index=True
+    )
     business_day: Optional[date] = Field(default=None, nullable=True)
-    event_time: Optional[datetime] = Field(default=None, nullable=True, index=True)
-    event_end_time: Optional[datetime] = Field(default=None, nullable=True)
-    end_time: Optional[datetime] = Field(default=None, nullable=True)
+    event_time: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True, index=True
+    )
+    event_end_time: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    end_time: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     source: AttendanceSource = Field(default=AttendanceSource.MANUAL, nullable=False)
     capture_method: AttendanceCaptureMethod = Field(
         default=AttendanceCaptureMethod.MANUAL_ENTRY, max_length=16, nullable=False
@@ -60,11 +64,13 @@ class SevadarAttendance(AuditBase, table=True):
     provenance_confidence: AttendanceProvenanceConfidence = Field(
         default=AttendanceProvenanceConfidence.CONFIRMED, max_length=9, nullable=False
     )
-    recorded_at: datetime = Field(default_factory=utc_now_naive, nullable=False, index=True)
+    recorded_at: datetime = Field(
+        default_factory=utc_now, sa_type=UTCDateTime, nullable=False, index=True
+    )
     card_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
     import_batch_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
     manual_reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
-    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
 
 # ---------------------------------------------------------------------------

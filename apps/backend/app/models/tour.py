@@ -9,6 +9,7 @@ from pydantic import ConfigDict, field_validator, model_validator
 from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 
 
@@ -50,9 +51,9 @@ class TourCycle(AuditBase, table=True):
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     name: str = Field(max_length=200, nullable=False)
     cycle_year: int = Field(nullable=False, index=True)
-    eoi_open_at: datetime = Field(nullable=False)
-    eoi_close_at: datetime = Field(nullable=False)
-    attendance_cutoff_at: datetime = Field(nullable=False)
+    eoi_open_at: datetime = Field(sa_type=UTCDateTime, nullable=False)
+    eoi_close_at: datetime = Field(sa_type=UTCDateTime, nullable=False)
+    attendance_cutoff_at: datetime = Field(sa_type=UTCDateTime, nullable=False)
     status: TourCycleStatus = Field(
         default=TourCycleStatus.DRAFT, max_length=24, nullable=False, index=True
     )

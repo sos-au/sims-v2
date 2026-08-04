@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.core.time import utc_now_naive
+from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.role_enum import (
     PERMISSIONS,
@@ -104,7 +104,7 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         .where(UserCentreRole.user_id == user_id)
     ).all()
 
-    now = utc_now_naive()
+    now = utc_now()
     child_centres: dict[str, set[str]] = {}
     for centre_id, parent_id in db.execute(select(Centre.id, Centre.parent_centre_id)).all():
         if parent_id is not None:
@@ -206,7 +206,7 @@ def seed_rbac(bind) -> None:
     ``bind`` may be a SQLAlchemy ``Connection`` (Alembic) or ``Session``. The
     caller is responsible for committing.
     """
-    now = utc_now_naive()
+    now = utc_now()
 
     role_rows = [
         {
@@ -234,7 +234,7 @@ def seed_rbac(bind) -> None:
 
 def seed_permissions(bind, permission_codes) -> None:
     """Insert missing permissions and role links for ``permission_codes``."""
-    now = utc_now_naive()
+    now = utc_now()
     codes = [code for code in permission_codes if code in PERMISSIONS]
     if not codes:
         return

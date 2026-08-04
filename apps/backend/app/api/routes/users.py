@@ -23,7 +23,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
-from app.core.time import utc_now_naive
+from app.core.time import utc_now
 from app.models.user import Role, User, UserCentreRole
 from app.services import audit_service, local_auth
 
@@ -274,7 +274,7 @@ def assign_role(
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
 
-    valid_from = body.valid_from or utc_now_naive()
+    valid_from = body.valid_from or utc_now()
     if body.expires_at is not None and body.expires_at <= valid_from:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -372,10 +372,10 @@ def revoke_role(
         old_value=role.name if role else None,
     )
 
-    assignment.revoked_at = utc_now_naive()
+    assignment.revoked_at = utc_now()
     assignment.revoked_by = current_user.id
     assignment.updated_by = current_user.id
-    assignment.updated_at = utc_now_naive()
+    assignment.updated_at = utc_now()
     db.add(assignment)
     db.commit()
     return {"status": "revoked", "assignment_id": assignment_id}

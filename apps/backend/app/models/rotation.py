@@ -6,6 +6,7 @@ from typing import Optional
 
 from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 from app.models.seva import SevaRole
 
@@ -96,7 +97,7 @@ class RotationProposal(AuditBase, table=True):
     confirmed_by: Optional[str] = Field(
         default=None, foreign_key="user.id", max_length=36, nullable=True
     )
-    confirmed_at: Optional[datetime] = Field(default=None, nullable=True)
+    confirmed_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     comments: Optional[str] = Field(default=None, nullable=True)
 
     # Relationships
@@ -132,7 +133,7 @@ class RotationLeadFeedback(AuditBase, table=True):
     leave_planned: Optional[bool] = Field(default=None, nullable=True)  # leave over next 6 months
     recommends_action: Optional[RecommendedAction] = Field(default=None, nullable=True)
     comments: Optional[str] = Field(default=None, nullable=True)
-    submitted_at: datetime = Field(nullable=False)
+    submitted_at: datetime = Field(sa_type=UTCDateTime, nullable=False)
 
     # Relationships
     rotation_proposal: Optional[RotationProposal] = Relationship(back_populates="lead_feedback")

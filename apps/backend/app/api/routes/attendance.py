@@ -28,7 +28,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
-from app.core.time import centre_timezone, utc_now_naive
+from app.core.time import centre_timezone, utc_now
 from app.models.attendance import (
     AreaCount,
     AttendanceCaptureMethod,
@@ -92,6 +92,11 @@ def _centre_local_time(value: datetime | None, tz: ZoneInfo) -> datetime:
     return value.astimezone(tz).replace(tzinfo=None)
 
 
+def _centre_utc_time(value: datetime, tz: ZoneInfo) -> datetime:
+    local = value.replace(tzinfo=tz) if value.tzinfo is None else value.astimezone(tz)
+    return local.astimezone(UTC).replace(tzinfo=None)
+
+
 def _api_utc(value: datetime | str | None) -> datetime | None:
     if value is None:
         return None
@@ -108,11 +113,8 @@ def _event_values(value: datetime | None, tz: ZoneInfo) -> tuple[datetime, datet
         local = value.replace(tzinfo=tz)
     else:
         local = value.astimezone(tz)
-    return (
-        local.replace(tzinfo=None),
-        local.astimezone(UTC).replace(tzinfo=None),
-        local.date(),
-    )
+    utc = local.astimezone(UTC).replace(tzinfo=None)
+    return utc, utc, local.date()
 
 
 def _day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -215,8 +217,8 @@ def record_attendance(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
 
-    # Record the wall-clock time at the sevadar's centre (naive, centre-local),
-    # not UTC — attendance times are shown as-is and must match the local clock.
+    # Interpret naive input at centre timezone, then persist UTC. Business date
+    # remains centre-local so reporting survives date-boundary changes.
     centre_tz = centre_timezone(db, centre)
     start_time, event_time, business_day = _event_values(body.start_time, centre_tz)
     end_time, event_end_time, _ = (
@@ -229,7 +231,7 @@ def record_attendance(
         )
     )
     scheduled_time = (
-        _centre_local_time(body.scheduled_time, centre_tz)
+        _centre_utc_time(body.scheduled_time, centre_tz)
         if body.scheduled_time is not None
         else None
     )
@@ -258,7 +260,7 @@ def record_attendance(
         source=AttendanceSource.MANUAL,
         capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
         provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
-        recorded_at=utc_now_naive(),
+        recorded_at=utc_now(),
         event_time=event_time,
         event_end_time=event_end_time,
         business_day=business_day,

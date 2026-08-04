@@ -7,6 +7,7 @@ from typing import Optional
 
 from sqlmodel import Field, Relationship, SQLModel
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 
 
@@ -54,7 +55,7 @@ class Sevadar(AuditBase, table=True):
     seva_continuous_start_date: Optional[date] = Field(default=None, nullable=True)
     verified: bool = Field(default=False, nullable=False)
     last_verified_at: Optional[date] = Field(default=None, nullable=True)
-    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
     # Relationships
     sangat: Optional["Sangat"] = Relationship(back_populates="sevadar")  # noqa: F821

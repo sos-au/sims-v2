@@ -7,6 +7,7 @@ from pydantic import Field as PydanticField
 from sqlalchemy import CheckConstraint
 from sqlmodel import Field, SQLModel
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 
 
@@ -18,7 +19,7 @@ class SevaDemand(AuditBase, table=True):
     seva_area_id: str = Field(foreign_key="seva_area.id", max_length=36, nullable=False, index=True)
     required_count: int = Field(nullable=False)
     notes: Optional[str] = Field(default=None, max_length=255, nullable=True)
-    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
 
 class SevaDemandCreate(SQLModel):

@@ -8,6 +8,7 @@ from pydantic import field_validator
 from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase, new_uuid
 
 
@@ -37,8 +38,10 @@ class ExternalIdentifierAlias(AuditBase, table=True):
         index=True,
     )
     entity_uuid: str = Field(max_length=36, nullable=False, index=True)
-    valid_from: datetime = Field(nullable=False, index=True)
-    valid_to: Optional[datetime] = Field(default=None, nullable=True, index=True)
+    valid_from: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)
+    valid_to: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True, index=True
+    )
     source_row: Optional[str] = Field(default=None, max_length=255, nullable=True)
     migration_run: Optional[str] = Field(default=None, max_length=100, nullable=True)
     confidence: Optional[str] = Field(default=None, max_length=30, nullable=True)
@@ -66,7 +69,7 @@ class IdentifierNamespace(AuditBase, table=True):
     writer_epoch: int = Field(default=0, nullable=False)
     writer_id: Optional[str] = Field(default=None, max_length=100, nullable=True)
     lease_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
-    lease_expires_at: Optional[datetime] = Field(default=None, nullable=True)
+    lease_expires_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
 
 class IdentifierResolveRequest(SQLModel):

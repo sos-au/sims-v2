@@ -22,7 +22,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.core.time import utc_now_naive
+from app.core.time import utc_now, utc_now_naive
 from app.models.base import new_uuid
 from app.models.file import File
 from app.services.headshots import ensure_headshot_derivatives
@@ -307,7 +307,7 @@ def soft_delete_file(db: Session, file_id: str | None, by: str | None) -> None:
             )
         ).all()
     )
-    deleted_at = utc_now_naive()
+    deleted_at = utc_now()
     for row in files:
         if row.deleted_at is None:
             row.deleted_at = deleted_at

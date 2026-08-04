@@ -246,6 +246,6 @@ def test_event_values_keeps_local_business_day_at_dst_date_boundary() -> None:
 
     local_time, event_time, business_day = _event_values(value, ZoneInfo("Australia/Melbourne"))
 
-    assert local_time == datetime(2026, 4, 5, 2, 30)
+    assert local_time == datetime(2026, 4, 4, 16, 30)
     assert event_time == datetime(2026, 4, 4, 16, 30)
     assert business_day == datetime(2026, 4, 5).date()

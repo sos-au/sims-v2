@@ -35,7 +35,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
-from app.core.time import utc_now_naive
+from app.core.time import utc_now
 from app.models.rotation import (
     CycleStatus,
     LeadFeedbackCreate,
@@ -628,7 +628,7 @@ def finalise_proposal(
     if proposal.status == ProposalStatus.DRAFT:
         proposal.status = ProposalStatus.CONFIRMED
         proposal.confirmed_by = current_user.id
-        proposal.confirmed_at = utc_now_naive()
+        proposal.confirmed_at = utc_now()
     else:
         proposal.status = ProposalStatus.DRAFT
         proposal.confirmed_by = None
@@ -675,7 +675,7 @@ def finalise_all_proposals(
         )
     ).all()
 
-    now = utc_now_naive()
+    now = utc_now()
     for proposal in drafts:
         proposal.status = ProposalStatus.CONFIRMED
         proposal.confirmed_by = current_user.id
@@ -937,7 +937,7 @@ def upload_feedback(
 
     matched = created = updated = 0
     unmatched_names: list[str] = []
-    now = utc_now_naive()
+    now = utc_now()
 
     for row in parsed:
         if not row["fields"]:

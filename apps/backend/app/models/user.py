@@ -7,7 +7,7 @@ from typing import Optional
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
-from app.core.time import utc_now_naive
+from app.core.time import UTCDateTime, utc_now
 from app.models.base import AuditBase
 
 # ---------------------------------------------------------------------------
@@ -25,7 +25,7 @@ class User(AuditBase, table=True):
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=100)
     is_active: bool = Field(default=True, nullable=False)
-    last_login_at: Optional[datetime] = Field(default=None, nullable=True)
+    last_login_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     security_version: int = Field(default=1, nullable=False)
 
     # Relationships
@@ -50,7 +50,7 @@ class IdentityAccount(AuditBase, table=True):
     issuer: str = Field(max_length=255, nullable=False)
     subject: str = Field(max_length=255, nullable=False)
     email: Optional[str] = Field(default=None, max_length=255, nullable=True, index=True)
-    verified_at: Optional[datetime] = Field(default=None, nullable=True)
+    verified_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
 
 class LocalCredential(AuditBase, table=True):
@@ -62,7 +62,9 @@ class LocalCredential(AuditBase, table=True):
     password_hash: str = Field(max_length=128, nullable=False)
     password_salt: str = Field(max_length=64, nullable=False)
     iterations: int = Field(nullable=False)
-    password_changed_at: datetime = Field(default_factory=utc_now_naive, nullable=False)
+    password_changed_at: datetime = Field(
+        default_factory=utc_now, sa_type=UTCDateTime, nullable=False
+    )
     force_change: bool = Field(default=False, nullable=False)
 
 
@@ -74,10 +76,12 @@ class AuthSession(AuditBase, table=True):
     csrf_token: str = Field(max_length=64, nullable=False)
     assurance_level: str = Field(default="password", max_length=32, nullable=False)
     user_security_version: int = Field(nullable=False)
-    last_seen_at: datetime = Field(default_factory=utc_now_naive, nullable=False)
-    idle_expires_at: datetime = Field(nullable=False, index=True)
-    expires_at: datetime = Field(nullable=False, index=True)
-    revoked_at: Optional[datetime] = Field(default=None, nullable=True, index=True)
+    last_seen_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
+    idle_expires_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)
+    expires_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)
+    revoked_at: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True, index=True
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -145,11 +149,11 @@ class UserCentreRole(AuditBase, table=True):
         default=None, foreign_key="centre.id", max_length=36, nullable=True, index=True
     )
     role_id: str = Field(foreign_key="role.id", max_length=36, nullable=False)
-    granted_at: datetime = Field(default_factory=utc_now_naive, nullable=False)
+    granted_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
     granted_by: Optional[str] = Field(default=None, foreign_key="user.id", max_length=36)
-    valid_from: datetime = Field(default_factory=utc_now_naive, nullable=False)
-    expires_at: Optional[datetime] = Field(default=None, nullable=True)
-    revoked_at: Optional[datetime] = Field(default=None, nullable=True)
+    valid_from: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
+    expires_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    revoked_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     revoked_by: Optional[str] = Field(default=None, foreign_key="user.id", max_length=36)
     grant_source: str = Field(default="ADMIN", max_length=32, nullable=False)
 
