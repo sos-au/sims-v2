@@ -15,6 +15,7 @@ from app.models.identifier_alias import (  # noqa: F401
     ExternalIdentifierAlias,
     IdentifierNamespace,
 )
+from app.models.qr_credential import QrCredential  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,
     RotationLeadFeedback,

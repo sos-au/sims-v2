@@ -2,8 +2,8 @@
 
 Source files are named ``{number}_{Centre}_{First}_{Last}.jpg`` (Django re-upload
 suffixes like ``_8jCYk9O`` are tolerated). The number maps to a sevadar via the
-qr_code, which base64-encodes ``{number}:{timestamp}`` — so decode(qr_code) gives
-the number, and we attach the photo to that sevadar's SANGAT (sangat.photo_file_id).
+non-secret card-number alias, and we attach the photo to that sevadar's SANGAT
+(sangat.photo_file_id).
 
 Each photo goes through the normal ingest path (validate + EXIF-strip + downscale
 + re-encode + checksum + store + File row), so imported photos are identical to
@@ -24,11 +24,11 @@ Run inside the app container (has deps + DB), with the photos mounted:
 from __future__ import annotations
 
 import argparse
-import base64
 import os
 import re
 import sys
 from collections import defaultdict
+from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlmodel import Session
@@ -44,14 +44,6 @@ FILENAME_RE = re.compile(
     r"^(?P<num>\d+)_(?P<centre>[A-Za-z]+)_(?P<name>.+?)(?:_[A-Za-z0-9]{7})?\.(?:jpg|jpeg|png)$",
     re.IGNORECASE,
 )
-
-
-def _decode_qr_number(qr: str) -> int | None:
-    try:
-        dec = base64.b64decode(qr).decode("utf-8", "replace")
-        return int(dec.split(":")[0])
-    except Exception:
-        return None
 
 
 # Tokens so ubiquitous in this (Punjabi/Sikh) population that a match on one of
@@ -91,38 +83,56 @@ def _names_agree(a: str, b: str) -> bool:
     return len(shorter) >= 5 and (ca in cb or cb in ca)
 
 
-def build_number_to_sangat(db: Session) -> tuple[dict[int, tuple[str, str]], set[int]]:
-    """qr-number -> (sangat_id, "first last"), plus the set of COLLIDING numbers.
+def build_number_to_sangat(
+    db: Session,
+) -> tuple[dict[tuple[str, int], tuple[str, str]], set[tuple[str, int]]]:
+    """(centre, qr-number) -> (sangat_id, "first last"), plus collisions.
 
-    The DB UNIQUE is on the qr_code string, not the decoded number — two sevadars
-    can decode to the same number. Such numbers are ambiguous, so we EXCLUDE them
-    from the map (and report them) rather than silently attaching to whichever row
-    won the dict write.
+    Two sevadars can decode to the same legacy card number. Such numbers are
+    ambiguous, so we EXCLUDE them from the map rather than attaching a photo to
+    whichever row won the dict write.
     """
     rows = db.execute(
         text(
-            "SELECT s.qr_code, s.sangat_id, m.first_name, m.last_name "
-            "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE s.qr_code IS NOT NULL AND s.deleted_at IS NULL"
-        )
+            "SELECT alias.external_id, s.sangat_id, m.first_name, m.last_name, "
+            "c.code, c.name "
+            "FROM external_identifier_alias alias "
+            "JOIN sevadar s ON s.id = alias.entity_uuid "
+            "JOIN sangat m ON m.id = s.sangat_id "
+            "JOIN centre c ON c.id = m.centre_id "
+            "WHERE alias.entity_type = 'sevadar' "
+            "AND alias.identifier_type = 'CARD_NUMBER' "
+            "AND s.deleted_at IS NULL "
+            "AND alias.valid_from <= :now "
+            "AND (alias.valid_to IS NULL OR alias.valid_to > :now)"
+        ),
+        {"now": datetime.now(UTC)},
     ).all()
-    out: dict[int, tuple[str, str]] = {}
-    collisions: set[int] = set()
-    for qr, sangat_id, fn, ln in rows:
-        n = _decode_qr_number(qr)
-        if n is None:
+    out: dict[tuple[str, int], tuple[str, str]] = {}
+    collisions: set[tuple[str, int]] = set()
+    for card_number, sangat_id, fn, ln, centre_code, centre_name in rows:
+        try:
+            n = int(card_number)
+        except TypeError:
             continue
-        if n in out or n in collisions:
-            collisions.add(n)
-            out.pop(n, None)
+        except ValueError:
             continue
-        out[n] = (sangat_id, f"{fn or ''} {ln or ''}".strip())
+        for centre_scope in {centre_code.casefold(), centre_name.casefold()}:
+            key = (centre_scope, n)
+            existing = out.get(key)
+            if key in collisions:
+                continue
+            if existing is not None and existing[0] != sangat_id:
+                collisions.add(key)
+                out.pop(key, None)
+                continue
+            out[key] = (sangat_id, f"{fn or ''} {ln or ''}".strip())
     return out, collisions
 
 
-def choose_best_files(photo_dir: str, min_bytes: int) -> dict[int, tuple[str, str]]:
-    """number -> (path, name-from-filename); newest non-placeholder file wins."""
-    best: dict[int, tuple[float, str, str]] = {}  # num -> (mtime, path, name)
+def choose_best_files(photo_dir: str, min_bytes: int) -> dict[tuple[str, int], tuple[str, str]]:
+    """(centre, number) -> (path, name); newest non-placeholder file wins."""
+    best: dict[tuple[str, int], tuple[float, str, str]] = {}
     for fname in os.listdir(photo_dir):
         m = FILENAME_RE.match(fname)
         if not m:
@@ -135,10 +145,12 @@ def choose_best_files(photo_dir: str, min_bytes: int) -> dict[int, tuple[str, st
         if st.st_size < min_bytes:
             continue  # placeholder / blank
         num = int(m.group("num"))
+        centre_scope = m.group("centre").casefold()
+        key = (centre_scope, num)
         name = m.group("name").replace("_", " ")
-        if num not in best or st.st_mtime > best[num][0]:
-            best[num] = (st.st_mtime, path, name)
-    return {num: (path, name) for num, (_mt, path, name) in best.items()}
+        if key not in best or st.st_mtime > best[key][0]:
+            best[key] = (st.st_mtime, path, name)
+    return {key: (path, name) for key, (_mt, path, name) in best.items()}
 
 
 def sangat_has_photo(db: Session, sangat_id: str) -> bool:
@@ -180,18 +192,19 @@ def main() -> int:
 
         stats: defaultdict[str, int] = defaultdict(int)
         mismatches: list[str] = []
-        no_sangat: list[int] = []
+        no_sangat: list[tuple[str, int]] = []
         done = 0
 
-        for num in sorted(chosen):
-            path, fname_name = chosen[num]
-            if num in collisions:
+        for key in sorted(chosen):
+            centre_scope, num = key
+            path, fname_name = chosen[key]
+            if key in collisions:
                 stats["skipped_collision"] += 1  # number maps to >1 sevadar — ambiguous
                 continue
-            match = num_to_sangat.get(num)
+            match = num_to_sangat.get(key)
             if match is None:
                 stats["unmatched_no_sangat"] += 1
-                no_sangat.append(num)
+                no_sangat.append(key)
                 continue
             sangat_id, sangat_name = match
 

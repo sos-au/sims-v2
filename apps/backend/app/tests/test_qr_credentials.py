@@ -1,0 +1,228 @@
+"""Plan 15 QR credential lifecycle and centre-policy coverage."""
+
+from __future__ import annotations
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.audit_log import AuditLog
+from app.models.centre import Centre
+from app.models.qr_credential import (
+    QrCredential,
+    QrCredentialKind,
+    QrCredentialRevocationReason,
+)
+from app.models.role_enum import Role
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+from app.services.qr_credentials import (
+    QrCredentialNotFound,
+    issue_qr_credential,
+    resolve_qr_credential,
+    restore_previous_qr_credential,
+    revoke_qr_credentials,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.security]
+API = "/api/v1"
+
+
+def _make_centre(session: Session, code: str) -> Centre:
+    centre = Centre(name=f"Centre {code}", code=code)
+    session.add(centre)
+    session.commit()
+    session.refresh(centre)
+    return centre
+
+
+def _make_sevadar(session: Session, centre_id: str) -> Sevadar:
+    sangat = Sangat(centre_id=centre_id, first_name="QR")
+    session.add(sangat)
+    session.commit()
+    session.refresh(sangat)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
+    session.add(sevadar)
+    session.commit()
+    session.refresh(sevadar)
+    return sevadar
+
+
+def _make_user(session: Session, username: str, centre_id: str) -> User:
+    user = User(username=username, email=f"{username}@sims.org.au")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre_id))
+    session.commit()
+    return user
+
+
+def test_qr_tokens_are_digest_backed_and_centre_scoped(session: Session) -> None:
+    melbourne = _make_centre(session, "MEL")
+    sydney = _make_centre(session, "SYD")
+    sevadar = _make_sevadar(session, melbourne.id)
+
+    issued = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=melbourne.id,
+        actor_id=None,
+    )
+    session.commit()
+
+    stored = session.exec(select(QrCredential)).one()
+    assert stored.kind == QrCredentialKind.OPAQUE
+    assert stored.token_digest != issued.token
+    assert len(stored.token_digest) == 64
+    assert (
+        resolve_qr_credential(
+            session,
+            token=issued.token,
+            centre_id=melbourne.id,
+        )
+        == stored
+    )
+    assert (
+        resolve_qr_credential(
+            session,
+            token=issued.token,
+            centre_id=sydney.id,
+        )
+        is None
+    )
+
+
+def test_qr_replacement_restore_and_revoke_are_audited(session: Session) -> None:
+    centre = _make_centre(session, "BNE")
+    sevadar = _make_sevadar(session, centre.id)
+
+    first = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id=None,
+    )
+    session.commit()
+    second = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id=None,
+    )
+    session.commit()
+
+    assert resolve_qr_credential(session, token=first.token, centre_id=centre.id) is None
+    assert resolve_qr_credential(session, token=second.token, centre_id=centre.id) is not None
+
+    restore_previous_qr_credential(session, sevadar_id=sevadar.id, actor_id=None)
+    session.commit()
+    assert resolve_qr_credential(session, token=first.token, centre_id=centre.id) is not None
+    assert resolve_qr_credential(session, token=second.token, centre_id=centre.id) is None
+    with pytest.raises(QrCredentialNotFound):
+        restore_previous_qr_credential(session, sevadar_id=sevadar.id, actor_id=None)
+
+    assert (
+        revoke_qr_credentials(
+            session,
+            sevadar_id=sevadar.id,
+            actor_id=None,
+            reason=QrCredentialRevocationReason.CARD_RETIRED.value,
+        )
+        == 1
+    )
+    session.commit()
+    assert resolve_qr_credential(session, token=first.token, centre_id=centre.id) is None
+    events = session.exec(select(AuditLog).where(AuditLog.entity_type == "qr_credential")).all()
+    assert {event.action for event in events} >= {
+        "qr_credential.issue",
+        "qr_credential.restore",
+        "qr_credential.revoke",
+    }
+    assert all(event.new_value in {None, "[REDACTED]"} for event in events)
+
+
+def test_qr_resolver_requires_centre_scope_and_does_not_leak_tokens(authz_client, session):
+    centre = _make_centre(session, "ADL")
+    sevadar = _make_sevadar(session, centre.id)
+    issued = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id=None,
+    )
+    session.commit()
+    user = _make_user(session, "qr-reader", centre.id)
+    authz_client.set_user(user)
+
+    resolved = authz_client.post(
+        f"{API}/qr-credentials/resolve",
+        json={"token": issued.token, "centre_id": centre.id},
+    )
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.headers["cache-control"] == "no-store"
+    assert resolved.json()["sevadar_id"] == sevadar.id
+    assert "token" not in resolved.json()
+
+    query_token = authz_client.post(
+        f"{API}/qr-credentials/resolve?token={issued.token}",
+        json={"token": issued.token, "centre_id": centre.id},
+    )
+    assert query_token.status_code == 422
+    assert query_token.headers["cache-control"] == "no-store"
+
+    invalid = authz_client.post(
+        f"{API}/qr-credentials/resolve",
+        json={"token": "not-a-real-credential", "centre_id": centre.id},
+    )
+    assert invalid.status_code == 404
+    assert invalid.headers["cache-control"] == "no-store"
+
+
+def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
+    centre = _make_centre(session, "HOB")
+    sevadar = _make_sevadar(session, centre.id)
+    other_centre = _make_centre(session, "PER")
+    other_sevadar = _make_sevadar(session, other_centre.id)
+    first = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id=None,
+    )
+    session.commit()
+    user = _make_user(session, "qr-writer", centre.id)
+    authz_client.set_user(user)
+
+    unsafe_reason = authz_client.post(
+        f"{API}/qr-credentials/{sevadar.id}/revoke",
+        json={"reason": first.token},
+    )
+    assert unsafe_reason.status_code == 422
+
+    denied = authz_client.post(
+        f"{API}/qr-credentials/{other_sevadar.id}/revoke",
+        json={"reason": QrCredentialRevocationReason.MANUAL_REVOKE.value},
+    )
+    assert denied.status_code == 403
+
+    regenerated = authz_client.post(f"{API}/sevadars/{sevadar.id}/qr-code/regenerate")
+    assert regenerated.status_code == 200, regenerated.text
+    assert regenerated.headers["cache-control"] == "no-store"
+    second = regenerated.json()["qr_code"]
+    assert second and second != first.token
+    assert regenerated.json()["has_previous_qr_code"] is True
+
+    reverted = authz_client.post(f"{API}/sevadars/{sevadar.id}/qr-code/revert")
+    assert reverted.status_code == 200, reverted.text
+    assert reverted.json()["qr_code"] is None
+    assert reverted.json()["has_previous_qr_code"] is False
+
+    revoked = authz_client.post(
+        f"{API}/qr-credentials/{sevadar.id}/revoke",
+        json={"reason": QrCredentialRevocationReason.CARD_RETIRED.value},
+    )
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json() == {"revoked_count": 1}

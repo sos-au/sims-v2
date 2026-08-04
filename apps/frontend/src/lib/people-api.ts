@@ -23,6 +23,25 @@ export type {
   SevadarUpdate,
 } from "@/lib/api-types";
 
+function preserveIssuedQrToken(
+  data: SevadarDetail,
+  cached: SevadarDetail | undefined,
+): SevadarDetail {
+  if (
+    !data.qr_code &&
+    data.qr_credential_id &&
+    cached?.qr_code &&
+    cached.qr_credential_id === data.qr_credential_id
+  ) {
+    return { ...data, qr_code: cached.qr_code };
+  }
+  return data;
+}
+
+function qrTokenKey(sevadarId: string, credentialId: string) {
+  return ["sevadar-qr-token", sevadarId, credentialId] as const;
+}
+
 /** A catalog entry — used for languages and certificate types. */
 export function useRegisterSevadar() {
   const qc = useQueryClient();
@@ -34,7 +53,10 @@ export function useRegisterSevadar() {
       );
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sevadars"] }),
+    onSuccess: (data) => {
+      qc.setQueryData(["sevadar", data.id], data);
+      qc.invalidateQueries({ queryKey: ["sevadars"] });
+    },
   });
 }
 
@@ -49,7 +71,13 @@ export function useUpdateSevadar(sevadarId: string) {
       return data;
     },
     onSuccess: (data) => {
-      qc.setQueryData(["sevadar", sevadarId], data);
+      qc.setQueryData(
+        ["sevadar", sevadarId],
+        preserveIssuedQrToken(
+          data,
+          qc.getQueryData<SevadarDetail>(["sevadar", sevadarId]),
+        ),
+      );
       qc.invalidateQueries({ queryKey: ["sevadars"] });
     },
   });
@@ -65,7 +93,16 @@ export function useRegenerateQrCode(sevadarId: string) {
       );
       return data;
     },
-    onSuccess: (data) => qc.setQueryData(["sevadar", sevadarId], data),
+    onSuccess: (data) => {
+      const previous = qc.getQueryData<SevadarDetail>(["sevadar", sevadarId]);
+      if (previous?.qr_code && previous.qr_credential_id) {
+        qc.setQueryData(
+          qrTokenKey(sevadarId, previous.qr_credential_id),
+          previous.qr_code,
+        );
+      }
+      qc.setQueryData(["sevadar", sevadarId], data);
+    },
   });
 }
 
@@ -79,7 +116,15 @@ export function useRevertQrCode(sevadarId: string) {
       );
       return data;
     },
-    onSuccess: (data) => qc.setQueryData(["sevadar", sevadarId], data),
+    onSuccess: (data) => {
+      const restoredToken = data.qr_credential_id
+        ? qc.getQueryData<string>(qrTokenKey(sevadarId, data.qr_credential_id))
+        : undefined;
+      qc.setQueryData(
+        ["sevadar", sevadarId],
+        restoredToken ? { ...data, qr_code: restoredToken } : data,
+      );
+    },
   });
 }
 
@@ -199,6 +244,7 @@ export function useSevadars(params: {
 
 /** Fetch one sevadar by ID — enriched, NOT centre-scoped, so a profile always loads. */
 export function useSevadar(sevadarId: string | undefined) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ["sevadar", sevadarId],
     enabled: !!sevadarId,
@@ -206,7 +252,10 @@ export function useSevadar(sevadarId: string | undefined) {
       const { data } = await api.get<SevadarDetail>(
         `/api/v1/sevadars/${sevadarId}`,
       );
-      return data;
+      return preserveIssuedQrToken(
+        data,
+        qc.getQueryData<SevadarDetail>(["sevadar", sevadarId]),
+      );
     },
   });
 }

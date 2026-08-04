@@ -18,7 +18,7 @@ attendance, tours.
 
 import os
 import sqlite3
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import text
 from sqlmodel import Session
@@ -28,6 +28,8 @@ import app.models.user  # noqa: F401  (register user/role tables referenced by F
 from app.core.database import create_configured_engine
 from app.models.base import new_uuid
 from app.models.centre import AustralianState, Centre
+from app.models.identifier_alias import IdentifierType
+from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sangat import (
     AddressType,
     ContactPreference,
@@ -42,6 +44,8 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
+from app.services.identifiers import create_external_alias, ensure_human_references
+from app.services.qr_credentials import digest_token, legacy_card_number
 
 SQLITE_PATH = os.environ.get("LEGACY_DB", "/app/legacy_db.sqlite3")
 DB_URL = os.environ["DB_URL"]
@@ -158,11 +162,52 @@ def new_id():
     return new_uuid()
 
 
+def validate_legacy_qr_tokens(lite: sqlite3.Connection) -> None:
+    """Reject QR data before wiping target tables or starting target writes."""
+    seen: set[tuple[str, str]] = set()
+    card_numbers: dict[tuple[str, str], str] = {}
+    rows = lite.execute(
+        """
+        SELECT s.id, s.qr_code, p.centre_id
+        FROM sevamgmt_sevadar s
+        JOIN sangat_person p ON p.id = s.person_id
+        """
+    )
+    for row in rows:
+        qr = (row["qr_code"] or "").strip()
+        if not qr:
+            continue
+        if len(qr) > 64:
+            raise RuntimeError(
+                f"Legacy QR token exceeds 64 characters: centre={row['centre_id']} "
+                f"sevadar={row['id']}"
+            )
+        key = (str(row["centre_id"]), qr)
+        if key in seen:
+            raise RuntimeError(
+                f"Duplicate legacy QR token requires review: centre={row['centre_id']} "
+                f"sevadar={row['id']}"
+            )
+        seen.add(key)
+        card_number = legacy_card_number(qr)
+        if card_number is None:
+            continue
+        number_key = (str(row["centre_id"]), card_number)
+        previous_token = card_numbers.get(number_key)
+        if previous_token is not None and previous_token != qr:
+            raise RuntimeError(
+                f"Duplicate legacy card number requires review: "
+                f"centre={row['centre_id']} card_number={card_number}"
+            )
+        card_numbers[number_key] = qr
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
 WIPE_ORDER = [
+    "audit_log",
     "rotation_lead_feedback",
     "rotation_proposal",
     "rotation_cycle",
@@ -176,6 +221,9 @@ WIPE_ORDER = [
     "seva_area",
     "event_type",
     "sangat_address",
+    "external_identifier_alias",
+    "identifier_namespace",
+    "qr_credential",
     "sevadar",
     "sangat",
     "centre",
@@ -191,6 +239,8 @@ def main():
     code_desc = {}
     for r in lite.execute("SELECT field_value, short_description FROM configmgmt_codes"):
         code_desc[r["field_value"]] = r["short_description"]
+
+    validate_legacy_qr_tokens(lite)
 
     with engine.begin() as conn:
         for t in WIPE_ORDER:
@@ -353,6 +403,7 @@ def main():
 
         # --- Sangat people (+ primary address) ---
         sangat_map = {}
+        sangat_centre_map = {}
         addr_count = 0
         persons = lite.execute("""
             SELECT p.id, p.first_name, p.middle_name, p.last_name, p.nick_name,
@@ -367,6 +418,7 @@ def main():
                 continue
             mid = new_id()
             sangat_map[r["id"]] = mid
+            sangat_centre_map[r["id"]] = centre_map[r["centre_id"]]
             db.add(
                 Sangat(
                     id=mid,
@@ -408,7 +460,7 @@ def main():
         # --- Sevadars ---
         sevadar_map = {}
         sevadar_person = {}
-        qr_seen = set()
+        qr_seen: set[tuple[str, str]] = set()
         for i, r in enumerate(
             lite.execute("""
             SELECT id, person_id, status_id, birth_year, year_initiated, initiated,
@@ -423,15 +475,28 @@ def main():
             sid = new_id()
             sevadar_map[r["id"]] = sid
             sevadar_person[r["id"]] = r["person_id"]
+            centre_id = sangat_centre_map[r["person_id"]]
             qr = (r["qr_code"] or "").strip()
-            if not qr or qr in qr_seen or len(qr) > 64:
+            qr_key = (centre_id, qr)
+            if len(qr) > 64:
+                raise RuntimeError(
+                    f"Legacy QR token exceeds 64 characters: centre={centre_id} sevadar={r['id']}"
+                )
+            elif qr and qr_key in qr_seen:
+                raise RuntimeError(
+                    f"Duplicate legacy QR token requires review: "
+                    f"centre={centre_id} sevadar={r['id']}"
+                )
+            elif not qr:
                 qr = None
             else:
-                qr_seen.add(qr)
+                qr_seen.add(qr_key)
+            legacy_id = int(r["id"]) if str(r["id"]).isdigit() else None
             db.add(
                 Sevadar(
                     id=sid,
                     sangat_id=sangat_map[r["person_id"]],
+                    legacy_sevadar_id=legacy_id,
                     status=map_sevadar_status(r["status_id"]),
                     birth_year=r["birth_year"],
                     year_initiated=r["year_initiated"],
@@ -440,12 +505,57 @@ def main():
                     previous_occupation=r["previous_occupation"],
                     relevant_experience_yrs=r["relevant_experience"],
                     induction_completed=bool(r["induction_completed"]),
-                    qr_code=qr,
                     general_comments=r["general_comments"],
                     verified=bool(r["verified"]),
                     last_verified_at=parse_date(r["last_verify_date"]),
                 )
             )
+            if qr:
+                db.add(
+                    QrCredential(
+                        id=new_id(),
+                        sevadar_id=sid,
+                        centre_id=centre_id,
+                        token_digest=digest_token(qr),
+                        kind=QrCredentialKind.LEGACY,
+                        status=QrCredentialStatus.ACTIVE,
+                        issued_at=datetime.now(UTC),
+                    )
+                )
+                db.flush()
+                card_number = legacy_card_number(qr)
+                create_external_alias(
+                    db,
+                    source_system="legacy_import",
+                    namespace="qr",
+                    identifier_type=(
+                        IdentifierType.CARD_NUMBER
+                        if card_number is not None
+                        else IdentifierType.CARD_CODE_DIGEST
+                    ),
+                    entity_type="sevadar",
+                    external_id=card_number or digest_token(qr),
+                    site_scope=centre_id,
+                    entity_uuid=sid,
+                    source_row=str(r["id"]),
+                    migration_run="legacy_import",
+                    provenance={"source": "sevamgmt_sevadar.qr_code"},
+                )
+            if legacy_id is not None:
+                db.flush()
+                create_external_alias(
+                    db,
+                    source_system="legacy_import",
+                    namespace="sevadar",
+                    identifier_type=IdentifierType.LEGACY,
+                    entity_type="sevadar",
+                    external_id=str(legacy_id),
+                    site_scope=centre_id,
+                    entity_uuid=sid,
+                    source_row=str(r["id"]),
+                    migration_run="legacy_import",
+                    provenance={"source": "sevamgmt_sevadar.id"},
+                )
             if i % 1000 == 0:
                 db.commit()
         db.commit()
@@ -655,6 +765,9 @@ def main():
             wl_n += 1
         db.commit()
         counts["waitlist_entry"] = wl_n
+
+        ensure_human_references(db, writer_id="legacy-import")
+        db.commit()
 
     lite.close()
 
