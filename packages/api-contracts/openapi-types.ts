@@ -80,23 +80,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/invitations/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Accept Invitation */
-        post: operations["accept_invitation_api_v1_auth_invitations_accept_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -148,6 +131,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/mfa/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mfa Challenge */
+        post: operations["mfa_challenge_api_v1_auth_mfa_challenge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/mfa/enrol/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mfa Enrol Begin */
+        post: operations["mfa_enrol_begin_api_v1_auth_mfa_enrol_begin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/mfa/enrol/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mfa Enrol Confirm */
+        post: operations["mfa_enrol_confirm_api_v1_auth_mfa_enrol_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/mfa/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mfa Status */
+        get: operations["mfa_status_api_v1_auth_mfa_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password/change": {
         parameters: {
             query?: never;
@@ -159,40 +210,6 @@ export interface paths {
         put?: never;
         /** Change Password */
         post: operations["change_password_api_v1_auth_password_change_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/password/reset-confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reset Confirm */
-        post: operations["reset_confirm_api_v1_auth_password_reset_confirm_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/password/reset-request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reset Request */
-        post: operations["reset_request_api_v1_auth_password_reset_request_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1573,6 +1590,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user_id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Reset Password
+         * @description Admin-mediated password reset (Plan 16 Package 3).
+         *
+         *     Sets a new local credential, revokes all of the target's sessions (and bumps
+         *     ``security_version``), and writes an audit event. There is no self-service
+         *     token/email recovery for the local release.
+         */
+        post: operations["admin_reset_password_api_v1_users__user_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{user_id}/roles": {
         parameters: {
             query?: never;
@@ -1696,6 +1737,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminPasswordReset */
+        AdminPasswordReset: {
+            /** New Password */
+            new_password: string;
+        };
         /** AllocationReportResponse */
         AllocationReportResponse: {
             /** Rows */
@@ -2516,13 +2562,6 @@ export interface components {
          * @enum {string}
          */
         IdentifierType: "human_ref" | "legacy" | "card_code" | "card_number" | "card_code_digest";
-        /** InvitationAcceptRequest */
-        InvitationAcceptRequest: {
-            /** Password */
-            password: string;
-            /** Token */
-            token: string;
-        };
         /** LeadFeedbackCreate */
         LeadFeedbackCreate: {
             /** Can Attend Wednesday */
@@ -2613,6 +2652,49 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MfaChallengeRequest */
+        MfaChallengeRequest: {
+            /** Code */
+            code: string;
+        };
+        /** MfaEnrolBegin */
+        MfaEnrolBegin: {
+            /** Factor Id */
+            factor_id: string;
+            /** Otpauth Uri */
+            otpauth_uri: string;
+            /** Secret */
+            secret: string;
+        };
+        /**
+         * MfaEnrolBeginRequest
+         * @description Optional current TOTP when replacing an already-confirmed factor.
+         */
+        MfaEnrolBeginRequest: {
+            /** Current Code */
+            current_code?: string | null;
+        };
+        /** MfaEnrolConfirm */
+        MfaEnrolConfirm: {
+            /** Code */
+            code: string;
+        };
+        /** MfaEnrolConfirmResponse */
+        MfaEnrolConfirmResponse: {
+            /** Factor Id */
+            factor_id: string;
+            /** Recovery Codes */
+            recovery_codes: string[];
+        };
+        /** MfaStatusResponse */
+        MfaStatusResponse: {
+            /** Assurance Level */
+            assurance_level: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Enrolled */
+            enrolled: boolean;
+        };
         /** MonthCount */
         MonthCount: {
             /** Month */
@@ -2700,18 +2782,6 @@ export interface components {
          * @enum {string}
          */
         RecommendedAction: "KEEP" | "ROTATE" | "DISCONTINUE";
-        /** ResetConfirmRequest */
-        ResetConfirmRequest: {
-            /** New Password */
-            new_password: string;
-            /** Token */
-            token: string;
-        };
-        /** ResetRequest */
-        ResetRequest: {
-            /** Username */
-            username: string;
-        };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
             /** Centre Id */
@@ -3347,11 +3417,6 @@ export interface components {
         SevadarDetail: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /**
-             * Availability
-             * @default []
-             */
-            availability: string[];
             /** Birth Year */
             birth_year?: number | null;
             /** Centre Id */
@@ -3559,12 +3624,11 @@ export interface components {
          *     When ``sangat_id`` is supplied the sevadar is created for that EXISTING
          *     sangat person (no new sangat row) — used by the "Create sevadar" action on a
          *     sangat profile; personal fields are updated from the pre-filled form.
+         *     Weekday availability is retired (Decision 028).
          */
         SevadarRegister: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Availability */
-            availability?: string[] | null;
             /** Birth Year */
             birth_year?: number | null;
             /** Centre Id */
@@ -3630,14 +3694,12 @@ export interface components {
          * @description Editable fields across the whole sevadar profile.
          *
          *     All optional — only fields present in the request are updated. The list
-         *     fields (availability, skill_ids, certificates), when present, REPLACE the
-         *     sevadar's existing rows.
+         *     fields (skill_ids, certificates), when present, REPLACE the sevadar's
+         *     existing rows. Weekday availability is retired (Decision 028).
          */
         SevadarUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Availability */
-            availability?: string[] | null;
             /** Birth Year */
             birth_year?: number | null;
             /** Certificates */
@@ -4416,41 +4478,6 @@ export interface operations {
             };
         };
     };
-    accept_invitation_api_v1_auth_invitations_accept_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationAcceptRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -4528,6 +4555,125 @@ export interface operations {
             };
         };
     };
+    mfa_challenge_api_v1_auth_mfa_challenge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mfa_enrol_begin_api_v1_auth_mfa_enrol_begin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MfaEnrolBeginRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaEnrolBegin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mfa_enrol_confirm_api_v1_auth_mfa_enrol_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaEnrolConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaEnrolConfirmResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mfa_status_api_v1_auth_mfa_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaStatusResponse"];
+                };
+            };
+        };
+    };
     change_password_api_v1_auth_password_change_post: {
         parameters: {
             query?: never;
@@ -4538,76 +4684,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PasswordChangeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reset_confirm_api_v1_auth_password_reset_confirm_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResetConfirmRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reset_request_api_v1_auth_password_reset_request_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResetRequest"];
             };
         };
         responses: {
@@ -7633,6 +7709,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    admin_reset_password_api_v1_users__user_id__password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasswordReset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

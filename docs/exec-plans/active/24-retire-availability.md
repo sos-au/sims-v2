@@ -1,6 +1,6 @@
 # Retire Sevadar Availability
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Approvers: Product, Centre Operations, Architecture, Privacy, QA
 Date: 2026-08-02
@@ -27,6 +27,12 @@ Approval evidence: User confirmation is authoritative for v2 retirement on 2026-
 after review of genuine v1 Django availability capability. Other developer's retirement
 contract is corroborating input; frozen Django revision/workflow and row/hash artefacts
 remain pending Package 1. Runtime removal still requires package evidence and QA.
+User set Status Active on 2026-08-04 and directed Package 1 start after Plan 16
+implementation merge (PR #69). Packages 1–2 merged via PR #71 on 2026-08-04.
+Package 3 branch: feature/plan24-package3-downstream-handoffs (merged PR #72).
+AV-01 freeze close-out branch: feature/plan24-av01-freeze-close.
+Handoff acceptance branch: feature/plan24-handoffs-accepted (merged PR #74).
+Cutover/drop branch: feature/plan24-retirement-active-drop.
 
 ## Purpose
 
@@ -37,11 +43,71 @@ without losing migration evidence or changing unrelated profile data.
 
 - [x] Decision 028 accepted and v2 retirement decision recorded; retirement
   communication remains pending.
-- [ ] Availability source/target inventory, counts and hashes captured.
-- [ ] Red API/frontend/schema reference sweep captured.
-- [ ] Forward cleanup migration and route/UI removal complete.
-- [ ] Affected owner specs/plans accept no-dependency handoffs.
-- [ ] Independent QA confirms no downstream dependency.
+- [x] Availability source/target inventory, counts and hashes captured.
+- [x] Red API/frontend/schema reference sweep captured.
+- [x] Forward cleanup migration and route/UI removal complete.
+- [x] Affected owner specs/plans accept no-dependency handoffs.
+- [x] Independent QA confirms no downstream dependency.
+
+## Discoveries
+
+- 2026-08-04 Package 1 started on `feature/plan24-retire-availability` from `main`
+  (`1cf5222`). Prerequisites checked: Decision 028 `Accepted`; plan was `Approved`;
+  Plan 16 Packages 1–3 + MFA UI merged to `main`. Plan 16 residual gates (password
+  blocklist review, browser/e2e evidence) do not block Plan 24 inventory.
+- Package 1 red baseline (paths still present):
+  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q`
+  → 4 passed. Artefacts under `evidence/retirement/`. Fixture digest before removal:
+  7 rows, SHA-256 `eca7e0849b0cce3d189e8dde5825c37f8e6152272e177b5e3230cf84feb852c4`.
+- 2026-08-04 Package 2 runtime guard deployed (merged PR #71): removed
+  `availability` from sevadar API schemas/detail/register/update (stale field →
+  422), stopped fixture seed + payload validation deny, converted
+  `migrate_availability.py` to import-deny, removed frontend create/edit chips and
+  profile Availability tab. Table/model retained until forward cleanup after
+  `RETIREMENT_ACTIVE`. Waitlist `is_available` / `wednesday_available` unchanged.
+- 2026-08-04 Package 3 merged (PR #72): downstream sweep with zero
+  `sevadar_availability` consumers; AV-02/03/04 → `READY`.
+- 2026-08-04 AV-01 freeze close-out on `feature/plan24-av01-freeze-close`:
+  lab zero-writer + rejected-write + archive import-deny + backup/recovery probe
+  + schema inventory. Target availability count after demo seed = 0. Legacy live
+  Django row/hash quarantined (no frozen `legacy_db.sqlite3` attached); import
+  paths deny recreation. Suite:
+  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q`
+  → 11 passed. Artefacts:
+  `evidence/retirement/plan-24-availability-av01-freeze.json`,
+  `evidence/retirement/plan-24-availability-recovery-manifest.json`.
+  AV-01-02 and AV-01-12 → `READY`. `RETIREMENT_ACTIVE` not recorded; forward drop
+  migration must not start until owners `ACCEPTED`.
+- 2026-08-05 Owner `ACCEPTED` recorded for all ten AV-* handoffs on
+  `feature/plan24-handoffs-accepted` (Lead developer as each plan's accepting
+  owner, per user direction). Artefact:
+  `evidence/retirement/plan-24-availability-handoff-acceptance.json`.
+  Preparation authorised; `RETIREMENT_ACTIVE` still not recorded — drop migration
+  remains blocked.
+- 2026-08-05 User directed remaining Plan 24 tasks after PR #73/#74 merge.
+  Recorded `RETIREMENT_ACTIVE` for all ten AV-* handoffs; applied Alembic
+  `0056_drop_sevadar_availability` (drops table; `0002` remains archive evidence);
+  removed `SevadarAvailability`/`Weekday` model and fixture expected count key.
+  Suite:
+  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py app/tests/test_fixtures.py -q`
+  → 21 passed. Artefacts:
+  `evidence/retirement/plan-24-availability-retirement-active.json`,
+  `evidence/retirement/plan-24-availability-qa.json`.
+  Residual: retirement communication pending; legacy live Django hash remains
+  quarantined.
+
+## Decision Log
+
+| Date | Decision | Reason | Consequence |
+|---|---|---|---|
+| 2026-08-04 | Start Plan 24 Package 1 inventory/red baseline without waiting for Plan 16 production evidence gates. | Decision 028 accepted; Packages 1–3 identity work merged; Package 1 is documentation/inventory only. | Runtime/schema removal still blocked on Package 2/3 + handoffs. |
+| 2026-08-04 | Keep all AV-* handoffs at `BLOCKED` until freeze probes and digests are complete. | Plan contract forbids `READY` without immutable artefact path and accepting owner. | Consumers must not remove availability yet. |
+| 2026-08-04 | Package 2 removes runtime API/UI/fixture/migrate writers before schema drop. | Plan orders guard before migration; drop waits on `RETIREMENT_ACTIVE`. | Table may still exist; operational paths fail closed. |
+| 2026-08-04 | Package 3 marks AV-02/03/04 `READY` while AV-01 stays `BLOCKED`. | Downstream sweep digests complete; freeze/recovery gates for AV-01 incomplete. | Owners may `ACCEPTED` and prepare; no `RETIREMENT_ACTIVE` / drop yet. |
+| 2026-08-04 | Quarantine missing live legacy Django availability hashes for AV-01 READY. | No frozen legacy DB in lab; v2 writers fail closed and target count is 0. | Live legacy hash remains Privacy/Migration follow-up; import-deny still enforced. |
+| 2026-08-04 | Mark AV-01-02 and AV-01-12 `READY` after freeze probes. | Zero-writer/rejected-write/import-deny/backup/recovery/schema inventory evidenced. | Owners may `ACCEPTED`; drop still gated on `RETIREMENT_ACTIVE`. |
+| 2026-08-05 | Record Lead developer `ACCEPTED` on all AV-* handoffs. | User directed owner acceptance; READY digests present for each handoff. | Preparation authorised; `RETIREMENT_ACTIVE` / drop still separate. |
+| 2026-08-05 | Record `RETIREMENT_ACTIVE` and ship forward drop migration `0056`. | All handoffs ACCEPTED; Decision 028 Accepted; runtime/import-deny/backup gates evidenced; user directed remaining tasks. | Table/model removed; archive `0002` retained; communication residual. |
 
 ## Non-goals
 
@@ -175,9 +241,13 @@ manifest: `evidence/retirement/plan-24-availability-manifest.json`; handoffs:
 
 ## Final Evidence
 
-Decision approval, retirement communication, exact commands/results, cleanup/recovery
-evidence, archive ACL/access-audit/legal-hold/disposal/import-deny evidence, downstream
-sweep, browser proof, independent QA, skipped checks and risks. Manifest records each
-command, UTC timestamp, repository SHA, input/output path, named archive custodian,
-content digest and SHA-256 digest; no gate is `READY` without immutable artefact path
-and accepting owner.
+- Decision 028 Accepted; handoffs all `RETIREMENT_ACTIVE`
+  (`evidence/retirement/plan-24-availability-retirement-active.json`).
+- Commands/results: retirement + fixture suite 21 passed (see manifest/QA JSON).
+- Cleanup: Alembic `0056_drop_sevadar_availability`; model/fixture/UI/API writers removed.
+- Recovery: `evidence/retirement/plan-24-availability-recovery-manifest.json`.
+- Import-deny + AV-01 freeze: `plan-24-availability-av01-freeze.json`.
+- Downstream sweep: `plan-24-availability-reference-sweep.json`.
+- QA: `plan-24-availability-qa.json` (residuals: coordinator communication pending;
+  legacy live Django hash quarantined; browser e2e static-asserted only).
+- Archive create revision `0002_sevadar_availability` remains labelled evidence.

@@ -12,9 +12,10 @@ POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held befor
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, select
@@ -33,6 +34,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
 from app.services import audit_service, seva_service
+from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import allocate_human_reference_for_request
 from app.services.people_search import apply_search
@@ -152,7 +154,6 @@ class SevadarDetail(SQLModel):
     general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
-    availability: list[str] = []  # weekdays, e.g. ["WED", "SAT", "SUN"]
     skills: list[str] = []  # skill names, sorted
     languages: list[str] = []  # language names, sorted
     certificates: list[CertItem] = []
@@ -183,8 +184,8 @@ class SevadarUpdate(SQLModel):
     """Editable fields across the whole sevadar profile.
 
     All optional — only fields present in the request are updated. The list
-    fields (availability, skill_ids, certificates), when present, REPLACE the
-    sevadar's existing rows.
+    fields (skill_ids, certificates), when present, REPLACE the sevadar's
+    existing rows. Weekday availability is retired (Decision 028).
     """
 
     # sangat contact
@@ -211,11 +212,15 @@ class SevadarUpdate(SQLModel):
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
     # sub-resources (replace-on-present)
-    availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
     skill_ids: Optional[list[str]] = None
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
     emergency_contacts: Optional[list[EmergencyContactEdit]] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_retired_availability(cls, data: Any) -> Any:
+        return reject_retired_availability_payload(data)
 
 
 class SevadarRegister(SQLModel):
@@ -228,6 +233,7 @@ class SevadarRegister(SQLModel):
     When ``sangat_id`` is supplied the sevadar is created for that EXISTING
     sangat person (no new sangat row) — used by the "Create sevadar" action on a
     sangat profile; personal fields are updated from the pre-filled form.
+    Weekday availability is retired (Decision 028).
     """
 
     sangat_id: Optional[str] = None
@@ -253,11 +259,15 @@ class SevadarRegister(SQLModel):
     general_comments: Optional[str] = None
     status: str = "ACTIVE"
     # sub-resources — inserted on create when provided
-    availability: Optional[list[str]] = None  # weekdays e.g. ["WED","SAT"]
     skill_ids: Optional[list[str]] = None
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
     emergency_contacts: Optional[list[EmergencyContactEdit]] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_retired_availability(cls, data: Any) -> Any:
+        return reject_retired_availability_payload(data)
 
 
 # ---------------------------------------------------------------------------
@@ -888,12 +898,6 @@ def get_sevadar(
     area_id, _, role = _get_active_seva_for_sevadar(db, sd.id, None, exclude_event_type_ids)
     current_seva = _resolve_area_names(db, area_id) if area_id else None
 
-    avail_rows = db.execute(
-        text("SELECT weekday FROM sevadar_availability WHERE sevadar_id = :sid"),
-        {"sid": sd.id},
-    ).all()
-    availability = [r[0] for r in avail_rows]
-
     skills = _get_skills_for_sevadar(db, sd.id)
     languages = _get_languages_for_sevadar(db, sd.id)
     certificates = _get_certificates_for_sevadar(db, sd.id)
@@ -934,7 +938,6 @@ def get_sevadar(
             sd.seva_continuous_start_date.isoformat() if sd.seva_continuous_start_date else None
         ),
         current_seva=current_seva,
-        availability=availability,
         skills=skills,
         languages=languages,
         certificates=certificates,
@@ -1104,18 +1107,6 @@ def update_sevadar(
     db.add(sd)
 
     # Sub-resources — when present, REPLACE existing rows
-    if data.get("availability") is not None:
-        db.execute(text("DELETE FROM sevadar_availability WHERE sevadar_id = :sid"), {"sid": sd.id})
-        for wd in data["availability"]:
-            db.execute(
-                text(
-                    "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
-                    "created_at, updated_at) VALUES (:id, :sid, :wd, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {"id": new_uuid(), "sid": sd.id, "wd": wd},
-            )
-
     if data.get("skill_ids") is not None:
         db.execute(text("DELETE FROM sevadar_skill WHERE sevadar_id = :sid"), {"sid": sd.id})
         for skid in data["skill_ids"]:
@@ -1430,17 +1421,6 @@ def register_sevadar(
     db.refresh(sd)
 
     # Sub-resources — insert rows when provided (same SQL as update_sevadar).
-    if body.availability:
-        for wd in body.availability:
-            db.execute(
-                text(
-                    "INSERT INTO sevadar_availability (id, sevadar_id, weekday, "
-                    "created_at, updated_at) VALUES (:id, :sid, :wd, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {"id": new_uuid(), "sid": sd.id, "wd": wd},
-            )
-
     if body.skill_ids:
         for skid in body.skill_ids:
             db.execute(
@@ -1503,7 +1483,6 @@ def register_sevadar(
 
     if (
         body.suburb
-        or body.availability
         or body.skill_ids
         or body.language_ids
         or body.certificates

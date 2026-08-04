@@ -1,6 +1,19 @@
 {
   "components": {
     "schemas": {
+      "AdminPasswordReset": {
+        "properties": {
+          "new_password": {
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_password"
+        ],
+        "title": "AdminPasswordReset",
+        "type": "object"
+      },
       "AllocationReportResponse": {
         "properties": {
           "rows": {
@@ -2504,24 +2517,6 @@
         "title": "IdentifierType",
         "type": "string"
       },
-      "InvitationAcceptRequest": {
-        "properties": {
-          "password": {
-            "title": "Password",
-            "type": "string"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "password"
-        ],
-        "title": "InvitationAcceptRequest",
-        "type": "object"
-      },
       "LeadFeedbackCreate": {
         "properties": {
           "can_attend_wednesday": {
@@ -2825,6 +2820,117 @@
         "title": "MeResponse",
         "type": "object"
       },
+      "MfaChallengeRequest": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "MfaChallengeRequest",
+        "type": "object"
+      },
+      "MfaEnrolBegin": {
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "otpauth_uri": {
+            "title": "Otpauth Uri",
+            "type": "string"
+          },
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauth_uri",
+          "factor_id"
+        ],
+        "title": "MfaEnrolBegin",
+        "type": "object"
+      },
+      "MfaEnrolBeginRequest": {
+        "description": "Optional current TOTP when replacing an already-confirmed factor.",
+        "properties": {
+          "current_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Code"
+          }
+        },
+        "title": "MfaEnrolBeginRequest",
+        "type": "object"
+      },
+      "MfaEnrolConfirm": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "MfaEnrolConfirm",
+        "type": "object"
+      },
+      "MfaEnrolConfirmResponse": {
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "factor_id",
+          "recovery_codes"
+        ],
+        "title": "MfaEnrolConfirmResponse",
+        "type": "object"
+      },
+      "MfaStatusResponse": {
+        "properties": {
+          "assurance_level": {
+            "title": "Assurance Level",
+            "type": "string"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "enrolled": {
+            "title": "Enrolled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enrolled",
+          "confirmed",
+          "assurance_level"
+        ],
+        "title": "MfaStatusResponse",
+        "type": "object"
+      },
       "MonthCount": {
         "properties": {
           "month": {
@@ -3067,37 +3173,6 @@
         ],
         "title": "RecommendedAction",
         "type": "string"
-      },
-      "ResetConfirmRequest": {
-        "properties": {
-          "new_password": {
-            "title": "New Password",
-            "type": "string"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "new_password"
-        ],
-        "title": "ResetConfirmRequest",
-        "type": "object"
-      },
-      "ResetRequest": {
-        "properties": {
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username"
-        ],
-        "title": "ResetRequest",
-        "type": "object"
       },
       "RoleAssignmentCreate": {
         "properties": {
@@ -5504,14 +5579,6 @@
             ],
             "title": "Alt Phone"
           },
-          "availability": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Availability",
-            "type": "array"
-          },
           "birth_year": {
             "anyOf": [
               {
@@ -6196,7 +6263,7 @@
         "type": "object"
       },
       "SevadarRegister": {
-        "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.",
+        "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.\nWeekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -6208,20 +6275,6 @@
               }
             ],
             "title": "Alt Phone"
-          },
-          "availability": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Availability"
           },
           "birth_year": {
             "anyOf": [
@@ -6478,7 +6531,7 @@
         "type": "object"
       },
       "SevadarUpdate": {
-        "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (availability, skill_ids, certificates), when present, REPLACE the\nsevadar's existing rows.",
+        "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (skill_ids, certificates), when present, REPLACE the sevadar's\nexisting rows. Weekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -6490,20 +6543,6 @@
               }
             ],
             "title": "Alt Phone"
-          },
-          "availability": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Availability"
           },
           "birth_year": {
             "anyOf": [
@@ -9242,49 +9281,6 @@
         ]
       }
     },
-    "/api/v1/auth/invitations/accept": {
-      "post": {
-        "operationId": "accept_invitation_api_v1_auth_invitations_accept_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvitationAcceptRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Accept Invitation Api V1 Auth Invitations Accept Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Accept Invitation",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",
@@ -9372,6 +9368,157 @@
         ]
       }
     },
+    "/api/v1/auth/mfa/challenge": {
+      "post": {
+        "operationId": "mfa_challenge_api_v1_auth_mfa_challenge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaChallengeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mfa Challenge",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/enrol/begin": {
+      "post": {
+        "operationId": "mfa_enrol_begin_api_v1_auth_mfa_enrol_begin_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MfaEnrolBeginRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrolBegin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mfa Enrol Begin",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/enrol/confirm": {
+      "post": {
+        "operationId": "mfa_enrol_confirm_api_v1_auth_mfa_enrol_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaEnrolConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrolConfirmResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mfa Enrol Confirm",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/status": {
+      "get": {
+        "operationId": "mfa_status_api_v1_auth_mfa_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Mfa Status",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/password/change": {
       "post": {
         "operationId": "change_password_api_v1_auth_password_change_post",
@@ -9410,92 +9557,6 @@
           }
         },
         "summary": "Change Password",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/password/reset-confirm": {
-      "post": {
-        "operationId": "reset_confirm_api_v1_auth_password_reset_confirm_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetConfirmRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reset Confirm Api V1 Auth Password Reset Confirm Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reset Confirm",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/password/reset-request": {
-      "post": {
-        "operationId": "reset_request_api_v1_auth_password_reset_request_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reset Request Api V1 Auth Password Reset Request Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reset Request",
         "tags": [
           "auth"
         ]
@@ -14398,6 +14459,61 @@
           }
         },
         "summary": "Get Me",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}/password": {
+      "post": {
+        "description": "Admin-mediated password reset (Plan 16 Package 3).\n\nSets a new local credential, revokes all of the target's sessions (and bumps\n``security_version``), and writes an audit event. There is no self-service\ntoken/email recovery for the local release.",
+        "operationId": "admin_reset_password_api_v1_users__user_id__password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Reset Password Api V1 Users  User Id  Password Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Reset Password",
         "tags": [
           "users"
         ]

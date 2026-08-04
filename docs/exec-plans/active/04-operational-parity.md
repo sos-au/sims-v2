@@ -5,7 +5,8 @@ Owner: Lead developer
 Authority: `product-specs/05-documents-certificates-id-cards.md`,
 `07-attendance-qr.md`, `10-reports-exports.md`, `12-audit-history.md`
 Retirement gate: Plan 04 cannot remove availability report fields or selectors until
-Decision 028 is Accepted and AV-04-04 is `RETIREMENT_ACTIVE`.
+Decision 028 is Accepted and AV-04-04 is `RETIREMENT_ACTIVE`
+(`evidence/retirement/plan-24-availability-retirement-active.json`).
 
 ## Dependency Order
 

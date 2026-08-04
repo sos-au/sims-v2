@@ -1,0 +1,54 @@
+{
+  "artefacts": [
+    {
+      "path": "evidence/retirement/plan-24-availability-handoffs.json",
+      "role": "handoffs RETIREMENT_ACTIVE",
+      "sha256": "d6302fec553aaf08d0f33267551f892f0756cc69c7b21abfb8b5080156a8cd49"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-retirement-active.json",
+      "role": "cutover record",
+      "sha256": "2bb894d940441fc940718b3eb4df8c73022a7a1443acfde1530a270365d7d1e0"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-qa.json",
+      "role": "QA evidence",
+      "sha256": "aac3115b347350261a14cae4252b2c242ba4809eb1542e320910313b585a2c0c"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-inventory.json",
+      "role": "inventory",
+      "sha256": "83bf23317aa3e0885f85b6e72522d1290e1de306c97b38b5ba3b7e1eb36516f6"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-recovery-manifest.json",
+      "role": "recovery",
+      "sha256": "9a072505416b19bd2e444b9aea2b67ce088a24d8f98e50dc5fc7846bb0850294"
+    }
+  ],
+  "branch": "feature/plan24-retirement-active-drop",
+  "captured_at_utc": "2026-08-04T14:11:18Z",
+  "commands": [
+    {
+      "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py app/tests/test_fixtures.py -q",
+      "recorded_result": "21 passed",
+      "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
+      "utc_timestamp": "2026-08-04T14:11:18Z"
+    }
+  ],
+  "custodian": "Lead developer",
+  "gates": {
+    "RETIREMENT_ACTIVE": true,
+    "av_01_ready_accepted": true,
+    "decision_028": "Accepted",
+    "downstream_sweep": true,
+    "forward_drop_migration": true,
+    "handoffs_accepted": true,
+    "qa_suite": true,
+    "runtime_guard": true
+  },
+  "package": "retirement-active-drop",
+  "plan": "24",
+  "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
+  "schema_version": 1
+}

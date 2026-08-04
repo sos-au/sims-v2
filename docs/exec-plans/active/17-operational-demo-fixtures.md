@@ -14,7 +14,9 @@ Feature branch: test/plan-17-operational-fixtures
 
 Retirement gate: the availability fixture change below applies only after Decision
 028 is Accepted and `AV-04-17` is `RETIREMENT_ACTIVE` by Plan 17 owner. Existing approved
-fixture scope remains unchanged until then.
+fixture scope remains unchanged until then. As of 2026-08-05 cutover: `AV-04-17`
+is `RETIREMENT_ACTIVE`; demo fixtures no longer declare `sevadar_availability`
+(`evidence/retirement/plan-24-availability-retirement-active.json`).
 
 ## Purpose
 

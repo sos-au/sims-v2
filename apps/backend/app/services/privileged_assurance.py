@@ -1,0 +1,37 @@
+"""Privileged-action TOTP assurance gates (Plan 16 Package 1).
+
+RBAC stays in ``get_effective_access`` / ``require_permission``. This module
+only adds the Decision 001 step-up requirement for the privileged matrix.
+"""
+
+from __future__ import annotations
+
+from app.models.user import AuthSession
+from app.services.mfa_totp import ASSURANCE_TOTP, has_totp_assurance
+
+# Permissions that require TOTP session assurance after RBAC allows the call.
+PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "user.write",
+        "user.delete",
+        "role.assign",
+        "reports.allocation.export",
+    }
+)
+
+
+def permission_requires_totp(permission: str) -> bool:
+    return permission in PRIVILEGED_PERMISSIONS
+
+
+def any_permission_requires_totp(permissions: frozenset[str] | set[str]) -> bool:
+    return bool(PRIVILEGED_PERMISSIONS & frozenset(permissions))
+
+
+def assert_totp_assurance(session: AuthSession) -> None:
+    if not has_totp_assurance(session):
+        raise PermissionError("Requires TOTP step-up")
+
+
+def is_elevated(session: AuthSession) -> bool:
+    return session.assurance_level == ASSURANCE_TOTP

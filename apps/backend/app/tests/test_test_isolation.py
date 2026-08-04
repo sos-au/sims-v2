@@ -388,7 +388,7 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0054_qr_credentials"
+            == "0057_merge_qr_and_security_heads"
         )
     engine.dispose()
 
@@ -436,13 +436,13 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
         connection.execute(text("ALTER TABLE user_centre_role ADD COLUMN grant_source VARCHAR(32)"))
     engine.dispose()
 
-    _run_migrations(db_url, "0054_qr_credentials")
+    _run_migrations(db_url)
 
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0054_qr_credentials"
+        assert version == "0057_merge_qr_and_security_heads"
         assert (
             session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
             == "Pacific/Auckland"

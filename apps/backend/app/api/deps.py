@@ -3,6 +3,7 @@
 Provides:
 - SessionDep     — SQLModel session injected via Depends
 - CurrentUser    — authenticated User row resolved from local session cookie
+- CurrentAuthSession — AuthSession for the current cookie (assurance gates)
 - verify_roles() — decorator factory that checks UserCentreRole permissions
 """
 
@@ -12,8 +13,8 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlmodel import Session
 
 from app.core.database import get_session
-from app.models.user import User
-from app.services import local_auth
+from app.models.user import AuthSession, User
+from app.services import local_auth, privileged_assurance
 from app.services.auth import EffectiveAccess, get_effective_access
 
 # ---------------------------------------------------------------------------
@@ -40,10 +41,31 @@ def _get_current_user(request: Request, db: SessionDep) -> User:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
         ) from exc
+    request.state.auth_session = auth_session
     return user
 
 
 CurrentUser = Annotated[User, Depends(_get_current_user)]
+
+
+def _get_current_auth_session(request: Request, _user: CurrentUser) -> AuthSession:
+    """Return the AuthSession bound during ``_get_current_user``.
+
+    Depends on ``CurrentUser`` so session resolution always runs first.
+    Authorisation-unit tests override this dependency with an elevated session
+    (see ``authz_client``) so RBAC matrix tests stay focused on permissions.
+    """
+    _ = _user
+    session = getattr(request.state, "auth_session", None)
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
+    return session
+
+
+CurrentAuthSession = Annotated[AuthSession, Depends(_get_current_auth_session)]
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +108,30 @@ def require_permission(*permissions: str):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Requires one of permissions: {', '.join(sorted(required))}",
             )
+        return access
+
+    return dependency
+
+
+def require_privileged_permission(*permissions: str):
+    """Like ``require_permission`` plus TOTP session assurance (Plan 16)."""
+    required = frozenset(permissions)
+
+    def dependency(
+        access: CurrentAccess,
+        auth_session: CurrentAuthSession,
+    ) -> EffectiveAccess:
+        if not (required & access.all_permissions):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Requires one of permissions: {', '.join(sorted(required))}",
+            )
+        if privileged_assurance.any_permission_requires_totp(required):
+            if not privileged_assurance.has_totp_assurance(auth_session):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Requires TOTP step-up",
+                )
         return access
 
     return dependency

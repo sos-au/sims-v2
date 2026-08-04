@@ -3,7 +3,7 @@
 /**
  * Sevadar profile — FULL PAGE (not a drawer), faithful port of the prototype's
  * Profile. Fetches the enriched sevadar detail by id — including emergency
- * contacts, certs, languages and availability. The ID & QR tab renders the
+ * contacts, certs and languages. The ID & QR tab renders the
  * sevadar's real check-in QR token (qrcode.react), with regenerate/revert
  * controls backed by app.api.routes.sevadars' qr-code endpoints.
  */
@@ -68,7 +68,6 @@ import type {
 const TABS = [
   "Overview",
   "Certs & Languages",
-  "Availability",
   "Seva history",
   "Attendance",
   "Documents",
@@ -577,9 +576,6 @@ export default function SevadarProfilePage() {
             certificates={s.certificates ?? []}
           />
         )}
-        {tab === "Availability" && (
-          <Availability availability={s.availability} />
-        )}
         {tab === "Seva history" && (
           <SevaHistory sevadarId={s.id} timeZone={displayTimeZone} />
         )}
@@ -1013,83 +1009,6 @@ function CertsLangs({
         )}
       </Section>
     </div>
-  );
-}
-
-const WEEKDAYS: { code: string; label: string }[] = [
-  { code: "MON", label: "Monday" },
-  { code: "TUE", label: "Tuesday" },
-  { code: "WED", label: "Wednesday" },
-  { code: "THU", label: "Thursday" },
-  { code: "FRI", label: "Friday" },
-  { code: "SAT", label: "Saturday" },
-  { code: "SUN", label: "Sunday" },
-];
-
-function Availability({ availability }: { availability: string[] }) {
-  const set = new Set(availability);
-  return (
-    <Section title="Weekly availability">
-      {availability.length === 0 ? (
-        <div className="card card-pad">
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            No availability has been recorded for this sevadar.
-          </p>
-        </div>
-      ) : (
-        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-          {WEEKDAYS.map((d) => {
-            const on = set.has(d.code);
-            return (
-              <div
-                key={d.code}
-                className="col"
-                style={{
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "14px 18px",
-                  minWidth: 92,
-                  borderRadius: 12,
-                  border:
-                    "1px solid " + (on ? "var(--indigo-tint)" : "var(--line)"),
-                  background: on ? "var(--indigo-tint2)" : "var(--surface)",
-                }}
-              >
-                <span
-                  style={{
-                    display: "inline-grid",
-                    placeItems: "center",
-                    width: 30,
-                    height: 30,
-                    borderRadius: 9,
-                    background: on ? "var(--indigo)" : "var(--paper-2)",
-                    color: on ? "white" : "var(--line-strong)",
-                  }}
-                >
-                  <Icon
-                    name={on ? "check" : "x"}
-                    style={{ width: 17, height: 17 }}
-                  />
-                </span>
-                <span
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    color: on ? "var(--ink)" : "var(--ink-faint)",
-                  }}
-                >
-                  {d.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      <p className="faint" style={{ fontSize: 12.5, marginTop: 12 }}>
-        Recorded at the day level. Wednesday availability is used by the
-        rotation and waitlist modules to confirm mid-week seva.
-      </p>
-    </Section>
   );
 }
 

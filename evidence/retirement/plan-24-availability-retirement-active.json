@@ -1,0 +1,43 @@
+{
+  "branch": "feature/plan24-retirement-active-drop",
+  "captured_at_utc": "2026-08-04T14:11:18Z",
+  "commands": [
+    {
+      "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py app/tests/test_fixtures.py -q",
+      "recorded_result": "21 passed",
+      "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
+      "utc_timestamp": "2026-08-04T14:11:18Z"
+    }
+  ],
+  "drop_migration": {
+    "archive_create_revision": "0002_sevadar_availability",
+    "down_revision": "0055_login_throttle",
+    "path": "apps/backend/app/alembic/versions/0056_drop_sevadar_availability.py",
+    "revision": "0056_drop_sevadar_availability"
+  },
+  "gates": {
+    "all_handoffs_accepted": true,
+    "archive_import_deny": true,
+    "backup_recovery": true,
+    "decision_028": "Accepted",
+    "forward_drop_migration": "0056_drop_sevadar_availability",
+    "runtime_guard": true
+  },
+  "handoff_ids": [
+    "AV-01-02",
+    "AV-01-12",
+    "AV-02-02",
+    "AV-02-07",
+    "AV-02-12",
+    "AV-03-03",
+    "AV-04-04",
+    "AV-04-08",
+    "AV-04-13",
+    "AV-04-17"
+  ],
+  "handoffs_digest_sha256": "d6302fec553aaf08d0f33267551f892f0756cc69c7b21abfb8b5080156a8cd49",
+  "plan": "24",
+  "repository_sha": "ff6bf8a729701d2b5891c35e15943a3aecfca695",
+  "role": "RETIREMENT_ACTIVE cutover record",
+  "schema_version": 1
+}

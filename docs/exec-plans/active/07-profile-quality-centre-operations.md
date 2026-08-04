@@ -22,7 +22,8 @@ Approval evidence:
 Feature branch:
 
 Retirement gate: Plan 07 cannot remove availability profile paths until Decision 028
-is Accepted and AV-02-07 is `RETIREMENT_ACTIVE`.
+is Accepted and AV-02-07 is `RETIREMENT_ACTIVE`
+(`evidence/retirement/plan-24-availability-retirement-active.json`).
 
 Decisions 005, 012, 017, 018 and 020 are Accepted. Each package waits for its own
 approved specs/dependency handoffs. Decision 022 remains Review and blocks Package 3.

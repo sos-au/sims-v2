@@ -1,6 +1,7 @@
 """User and role management endpoints.
 
 POST   /users                            — provision local user
+POST   /users/{id}/password              — admin-mediated password reset (privileged)
 GET    /users/me                         — current user + roles + permissions + centres
 GET    /users                            — {id, name} list for caller/assignee pickers
 GET    /users/{id}/roles                 — a user's role assignments
@@ -22,6 +23,7 @@ from app.api.deps import (
     SessionDep,
     assert_centre_access,
     require_permission,
+    require_privileged_permission,
 )
 from app.core.time import as_utc, utc_now
 from app.models.user import Role, User, UserCentreRole
@@ -95,11 +97,15 @@ class UserCreateResponse(SQLModel):
     default_role_scope: str | None = None
 
 
+class AdminPasswordReset(SQLModel):
+    new_password: str
+
+
 @router.post(
     "",
     response_model=UserCreateResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("user.write"))],
+    dependencies=[Depends(require_privileged_permission("user.write"))],
 )
 def create_user(
     *, db: SessionDep, current_user: CurrentUser, body: UserCreate
@@ -137,6 +143,48 @@ def create_user(
         default_role=assigned_default_role.name if assigned_default_role else None,
         default_role_scope="none (centre_id=NULL)" if assigned_default_role else None,
     )
+
+
+@router.post(
+    "/{user_id}/password",
+    dependencies=[Depends(require_privileged_permission("user.write"))],
+)
+def admin_reset_password(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    user_id: str,
+    body: AdminPasswordReset,
+) -> dict:
+    """Admin-mediated password reset (Plan 16 Package 3).
+
+    Sets a new local credential, revokes all of the target's sessions (and bumps
+    ``security_version``), and writes an audit event. There is no self-service
+    token/email recovery for the local release.
+    """
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    try:
+        local_auth.ensure_local_credential(db, target, body.new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    audit_service.record_audit(
+        db,
+        entity_type="user",
+        entity_id=target.id,
+        action="password_reset",
+        actor_id=current_user.id,
+        field="local_credential",
+        old_value=None,
+        new_value="reset",
+    )
+    # ensure_local_credential does not commit; revoke_all commits credential + bump.
+    db.add(target)
+    db.flush()
+    local_auth.revoke_all_user_sessions(db, target)
+    return {"status": "ok"}
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +290,7 @@ def get_user_roles(
     "/{user_id}/roles",
     response_model=UserRoleAssignment,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("role.assign"))],
+    dependencies=[Depends(require_privileged_permission("role.assign"))],
 )
 def assign_role(
     *,
@@ -337,7 +385,7 @@ def assign_role(
 
 @router.delete(
     "/{user_id}/roles/{assignment_id}",
-    dependencies=[Depends(require_permission("role.assign"))],
+    dependencies=[Depends(require_privileged_permission("role.assign"))],
 )
 def revoke_role(
     *,

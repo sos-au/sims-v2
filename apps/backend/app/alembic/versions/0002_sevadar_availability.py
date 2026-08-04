@@ -3,6 +3,9 @@
 Revision ID: 0002_sevadar_availability
 Revises: 0001_initial_schema
 Create Date: 2026-06-06
+
+ARCHIVE EVIDENCE (Decision 028 / Plan 24): created the table later retired from
+operational scope. Do not use this revision to justify new availability writers.
 """
 
 import sqlalchemy as sa

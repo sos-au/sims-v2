@@ -18,7 +18,11 @@ from sqlmodel import Session  # noqa: E402
 import app.models  # noqa: F401,E402
 from app.core.config import settings
 from app.core.database import create_configured_engine
-from app.services.local_auth import ensure_local_credential, get_user_by_username
+from app.services.local_auth import (
+    ensure_local_credential,
+    get_user_by_username,
+    revoke_all_user_sessions,
+)
 
 
 def main(ident: str) -> int:
@@ -39,8 +43,9 @@ def main(ident: str) -> int:
         except ValueError as exc:
             print(f"Cannot set local password: {exc}")
             return 1
-        db.commit()
-        print(f"Set local password for {user.username}.")
+        # Host/console break-glass: revoke existing sessions after credential replace.
+        revoke_all_user_sessions(db, user)
+        print(f"Set local password for {user.username} and revoked sessions.")
         return 0
 
 

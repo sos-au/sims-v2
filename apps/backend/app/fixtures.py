@@ -45,7 +45,7 @@ from app.models.sangat import (
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarAvailability, SevdarStatus, Weekday
+from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.waitlist import (
     ContactMethod,
@@ -177,9 +177,6 @@ def _expected_operational_counts(payload: dict[str, Any]) -> dict[str, int]:
         "seva": len(payload.get("seva_assignments", [])),
         "seva_area": len(seva_area_rows) + default_leaves,
         "sevadar": len(payload.get("sevadars", [])),
-        "sevadar_availability": sum(
-            len(row.get("availability", [])) for row in payload.get("sevadars", [])
-        ),
         "waitlist_contact_attempt": len(payload.get("waitlist_contact_attempts", [])),
         "waitlist_entry": len(payload.get("waitlist_entries", [])),
         "waitlist_type": len(payload.get("waitlist_types", [])),
@@ -230,7 +227,13 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
         _require_key(centre_codes, row.get("centre_code"), f"event {row['key']}")
         _require_key(event_type_keys, row.get("event_type_key"), f"event {row['key']}")
     for row in payload.get("sevadars", []):
-        _require_key(sangat_keys, row.get("sangat_key"), f"sevadar {row['key']}")
+        label = f"sevadar {row['key']}"
+        _require_key(sangat_keys, row.get("sangat_key"), label)
+        if "availability" in row:
+            raise ValueError(
+                f"{label}: availability is retired (Decision 028 / Plan 24); "
+                "remove weekday availability from fixture payloads"
+            )
     for row in payload.get("seva_assignments", []):
         _require_key(sevadar_keys, row.get("sevadar_key"), f"seva {row['key']}")
         _require_key(event_keys, row.get("event_key"), f"seva {row['key']}")
@@ -608,7 +611,6 @@ def _seed_sevadars(
         _set_audit(sevadar)
         session.add(sevadar)
         sevadar_ids[row["key"]] = sevadar_id
-
         raw_qr_code = row.get("qr_code")
         if raw_qr_code:
             centre_id = session.exec(
@@ -678,16 +680,6 @@ def _seed_sevadars(
                 existing.active_key = None
                 session.add(existing)
 
-        for weekday in row.get("availability", []):
-            availability_id = fixture_id("sevadar-availability", f"{row['key']}:{weekday}")
-            availability = session.get(SevadarAvailability, availability_id) or SevadarAvailability(
-                id=availability_id,
-                sevadar_id=sevadar.id,
-            )
-            availability.sevadar_id = sevadar.id
-            availability.weekday = Weekday(weekday)
-            _set_audit(availability)
-            session.add(availability)
     session.flush()
     return sevadar_ids
 

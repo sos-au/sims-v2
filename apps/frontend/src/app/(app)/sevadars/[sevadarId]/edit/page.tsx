@@ -9,7 +9,6 @@
  *  - Personal details (incl. suburb)
  *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
  *  - Languages       (toggleable chips, sent as language_ids)
- *  - Availability    (7 weekday chips, sent as availability codes)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  */
 import * as React from "react";
@@ -44,16 +43,6 @@ const inputStyle: React.CSSProperties = {
   outline: "none",
   width: "100%",
 };
-
-const WEEKDAYS: { code: string; label: string }[] = [
-  { code: "MON", label: "Mon" },
-  { code: "TUE", label: "Tue" },
-  { code: "WED", label: "Wed" },
-  { code: "THU", label: "Thu" },
-  { code: "FRI", label: "Fri" },
-  { code: "SAT", label: "Sat" },
-  { code: "SUN", label: "Sun" },
-];
 
 /** One editable certificate row in local form state. */
 interface CertRow {
@@ -280,9 +269,6 @@ function EditSevadarForm({
   const [langIds, setLangIds] = React.useState<string[]>(() =>
     resolveLanguageIds(s, languageCatalog),
   );
-  const [days, setDays] = React.useState<string[]>(() => [
-    ...(s.availability ?? []),
-  ]);
   const [certs, setCerts] = React.useState<CertRow[]>(() =>
     sevadarCertRows(s, certCatalog),
   );
@@ -306,11 +292,6 @@ function EditSevadarForm({
   const toggleLang = (id: string) =>
     setLangIds((cur) =>
       cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
-    );
-
-  const toggleDay = (code: string) =>
-    setDays((cur) =>
-      cur.includes(code) ? cur.filter((x) => x !== code) : [...cur, code],
     );
 
   const setCert = (key: string, patch: Partial<CertRow>) =>
@@ -337,7 +318,6 @@ function EditSevadarForm({
     const payload: SevadarUpdate = {
       ...form,
       title: form.title || null,
-      availability: days,
       language_ids: langIds,
       certificates: certs
         .filter((r) => r.certificate_type_id)
@@ -636,34 +616,7 @@ function EditSevadarForm({
         )}
       </div>
 
-      {/* 5. Availability */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
-          Weekly availability
-        </h2>
-        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
-          Tap the days this sevadar is generally available.
-        </p>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          {WEEKDAYS.map((d) => {
-            const on = days.includes(d.code);
-            return (
-              <button
-                key={d.code}
-                type="button"
-                className={"chip" + (on ? " on" : "")}
-                onClick={() => toggleDay(d.code)}
-                style={{ minWidth: 64, justifyContent: "center" }}
-              >
-                {on && <Icon name="check" />}
-                {d.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 6. Certificates */}
+      {/* 5. Certificates */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <div
           className="row"

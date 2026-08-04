@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CentreProvider } from "@/components/centre-context";
+import { MfaChallengeHost } from "@/components/auth/mfa-challenge-host";
 import { AuthGate } from "@/components/shell/auth-gate";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
@@ -37,6 +38,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <CentreProvider>
       <AuthGate>
         <ShellChrome>{children}</ShellChrome>
+        <MfaChallengeHost />
       </AuthGate>
     </CentreProvider>
   );
