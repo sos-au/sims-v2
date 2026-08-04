@@ -1,6 +1,6 @@
 # Identity Security Hardening
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Architecture, QA
 Date: 2026-07-28
@@ -9,8 +9,11 @@ Authority/spec: [Spec 01](../../product-specs/01-identity-access.md),
 [Decision 014](../../decisions/014-local-offline-and-sso-boundaries.md),
 [Threat model](../../threat-models/identity-access.md)
 Scope label: security
-Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge readiness deferred from initial release.
-Feature branch:
+Approval evidence: User approved Plan 16 on 2026-07-29; common-hosted username merge
+readiness deferred from initial release. User set Status Active on 2026-08-04 and
+directed creation of the feature branch below. Package 1 first-red baseline remains
+to be captured at Package 1 start.
+Feature branch: feature/plan16-identity-security-hardening
 
 ## Purpose
 
