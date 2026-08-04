@@ -1,0 +1,26 @@
+"""Plan 24 retirement guard for sevadar weekday availability.
+
+Operational reads/writes are denied. The ``sevadar_availability`` table remains
+until the forward cleanup migration after handoffs reach ``RETIREMENT_ACTIVE``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+AVAILABILITY_RETIRED_DETAIL = "Sevadar weekday availability is retired (Decision 028 / Plan 24)."
+
+
+def reject_retired_availability_payload(data: Any) -> Any:
+    """Fail closed when a request body still carries the retired field."""
+    if isinstance(data, dict) and "availability" in data:
+        raise ValueError(AVAILABILITY_RETIRED_DETAIL)
+    return data
+
+
+def deny_availability_import(*, writer: str) -> None:
+    """Refuse legacy/fixture/script writers that would recreate availability rows."""
+    raise RuntimeError(
+        f"{writer}: sevadar availability import/write is denied "
+        "(Decision 028 / Plan 24 Package 2 runtime guard)."
+    )

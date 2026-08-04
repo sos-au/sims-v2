@@ -19,7 +19,7 @@
     "seva": 4,
     "seva_area": 7,
     "sevadar": 4,
-    "sevadar_availability": 7,
+    "sevadar_availability": 0,
     "waitlist_contact_attempt": 2,
     "waitlist_entry": 3,
     "waitlist_type": 1
@@ -299,8 +299,7 @@
       "qr_code": "DEMO-MEL-9001",
       "seva_continuous_start_date": "2024-02-01",
       "verified": true,
-      "last_verified_at": "2026-07-01",
-      "availability": ["SUN", "WED"]
+      "last_verified_at": "2026-07-01"
     },
     {
       "key": "syd-mehta-arun",
@@ -315,8 +314,7 @@
       "qr_code": "DEMO-SYD-9002",
       "seva_continuous_start_date": "2022-03-01",
       "verified": true,
-      "last_verified_at": "2026-07-01",
-      "availability": ["SUN"]
+      "last_verified_at": "2026-07-01"
     },
     {
       "key": "hba-shah-leela",
@@ -331,8 +329,7 @@
       "qr_code": "DEMO-HBA-9003",
       "seva_continuous_start_date": "2023-05-01",
       "verified": true,
-      "last_verified_at": "2026-07-01",
-      "availability": ["SAT", "SUN"]
+      "last_verified_at": "2026-07-01"
     },
     {
       "key": "mel-iyer-asha",
@@ -347,8 +344,7 @@
       "qr_code": "DEMO-MEL-9004",
       "seva_continuous_start_date": "2025-04-01",
       "verified": true,
-      "last_verified_at": "2026-07-01",
-      "availability": ["FRI", "SUN"]
+      "last_verified_at": "2026-07-01"
     }
   ],
   "seva_assignments": [

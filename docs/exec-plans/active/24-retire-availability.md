@@ -1,6 +1,6 @@
 # Retire Sevadar Availability
 
-Status: Approved
+Status: Active
 Owner: Lead developer
 Approvers: Product, Centre Operations, Architecture, Privacy, QA
 Date: 2026-08-02
@@ -27,6 +27,8 @@ Approval evidence: User confirmation is authoritative for v2 retirement on 2026-
 after review of genuine v1 Django availability capability. Other developer's retirement
 contract is corroborating input; frozen Django revision/workflow and row/hash artefacts
 remain pending Package 1. Runtime removal still requires package evidence and QA.
+User set Status Active on 2026-08-04 and directed Package 1 start after Plan 16
+implementation merge (PR #69). Feature branch: feature/plan24-retire-availability.
 
 ## Purpose
 
@@ -38,10 +40,44 @@ without losing migration evidence or changing unrelated profile data.
 - [x] Decision 028 accepted and v2 retirement decision recorded; retirement
   communication remains pending.
 - [ ] Availability source/target inventory, counts and hashes captured.
-- [ ] Red API/frontend/schema reference sweep captured.
+- [x] Red API/frontend/schema reference sweep captured.
 - [ ] Forward cleanup migration and route/UI removal complete.
 - [ ] Affected owner specs/plans accept no-dependency handoffs.
 - [ ] Independent QA confirms no downstream dependency.
+
+## Discoveries
+
+- 2026-08-04 Package 1 started on `feature/plan24-retire-availability` from `main`
+  (`1cf5222`). Prerequisites checked: Decision 028 `Accepted`; plan was `Approved`;
+  Plan 16 Packages 1–3 + MFA UI merged to `main`. Plan 16 residual gates (password
+  blocklist review, browser/e2e evidence) do not block Plan 24 inventory.
+- Package 1 red baseline (paths still present):
+  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q`
+  → 4 passed. Artefacts under `evidence/retirement/`. Fixture digest before removal:
+  7 rows, SHA-256 `eca7e0849b0cce3d189e8dde5825c37f8e6152272e177b5e3230cf84feb852c4`.
+  Legacy live source count/hash and frozen Django revision remain pending.
+- 2026-08-04 Package 2 runtime guard deployed on the same branch: removed
+  `availability` from sevadar API schemas/detail/register/update (stale field →
+  422), stopped fixture seed + payload validation deny, converted
+  `migrate_availability.py` to import-deny, removed frontend create/edit chips and
+  profile Availability tab. Table/model retained until forward cleanup after
+  `RETIREMENT_ACTIVE`. Waitlist `is_available` / `wednesday_available` unchanged.
+- Package 2 fail-closed:
+  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py app/tests/test_fixtures.py app/tests/test_sevadar_registration.py -q`
+  → 17 passed. OpenAPI + `openapi-types.ts` regenerated. Frontend `typecheck`
+  pass. No waitlist/rotation/Tour/report module read `sevadar_availability`
+  before or after Package 2.
+- Handoffs remain `BLOCKED` (AV-01-* not `READY`): production zero-writer stop,
+  backup/recovery, archive import-deny probe and disposal gates still open.
+  Forward Alembic drop migration must not start yet.
+
+## Decision Log
+
+| Date | Decision | Reason | Consequence |
+|---|---|---|---|
+| 2026-08-04 | Start Plan 24 Package 1 inventory/red baseline without waiting for Plan 16 production evidence gates. | Decision 028 accepted; Packages 1–3 identity work merged; Package 1 is documentation/inventory only. | Runtime/schema removal still blocked on Package 2/3 + handoffs. |
+| 2026-08-04 | Keep all AV-* handoffs at `BLOCKED` until freeze probes and digests are complete. | Plan contract forbids `READY` without immutable artefact path and accepting owner. | Consumers must not remove availability yet. |
+| 2026-08-04 | Package 2 removes runtime API/UI/fixture/migrate writers before schema drop. | Plan orders guard before migration; drop waits on `RETIREMENT_ACTIVE`. | Table may still exist; operational paths fail closed. |
 
 ## Non-goals
 

@@ -1,0 +1,133 @@
+{
+  "archive_import_deny_probe": {
+    "result": "Package 2/AV-01-12 gate; not claimed READY in Package 1.",
+    "status": "PENDING"
+  },
+  "branch": "feature/plan24-retire-availability",
+  "captured_at_utc": "2026-08-04T10:28:34Z",
+  "counts": {
+    "fixture_operational_availability_digest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "fixture_operational_availability_rows": 0,
+    "fixture_row_lines": [],
+    "legacy_source_live_count": "NOT_CAPTURED \u2014 requires frozen legacy DB attachment",
+    "notes": "Package 2 removed fixture availability payloads; expected count is 0.",
+    "target_db_live_count": "NOT_CAPTURED \u2014 capture on disposable .env.test after seed; Package 1 baseline uses fixture digest"
+  },
+  "decision": "docs/decisions/028-retire-availability.md",
+  "package": 2,
+  "path_digests_sha256": {
+    "api_routes": "ca29cb5d8d03b794b94f0485b3b0caabf590814824f33ebaa3fdd7a751ad349a",
+    "create_migration_archive": "a84a00858eb59262f71ed2d1200b3b3a111edfb0c9acf356c7320dd06e374838",
+    "fixtures_module": "f19640f797cb3449ebf895d54e64def8b2a0d33a78b80637fe68dd4172b2a7b4",
+    "fixtures_test": "4664a0c83b72bdc1f691a5fc6e170e461d22ebc530f2beced09cbaf84a5d1668",
+    "frontend_edit": "53658f035f51f084de435f69aa3b4cf8de04a7e1c34f2cb8347bbf8098b1847b",
+    "frontend_new": "0ae7569f58084e536621dcd82bf44b7d56b528b8308926870230bac17b41f2ec",
+    "frontend_profile": "a4e72abaf44c8debc4e08325e234a4fe5e87ec41d4d9ec387c7e84a8724ed2b0",
+    "migrate_availability_script": "e28c8a5affed5a23a812ad918e652b689d0edfcc37ce0568ef0e4307f63098ad",
+    "migrate_legacy_script": "fde3fdbebd13a2f9935b9e8da6021d13f8b4bf012563b0ae08e874b849f766f5",
+    "model": "5dd83977e39c424cc077d24eeca3c1b83abe252fa953aab2f656a4a1b724e118",
+    "openapi": "4de7544974aac47eaa72b97aae8099e4bafa8cefe5916bb01fae0cbbe0e00fab",
+    "operational_fixture": "e3b3edf0b35c32b8d1e667f3eda0169e7ef4991441d61b8432c00b245693a7c9"
+  },
+  "plan": "24",
+  "readers": [
+    {
+      "path": "apps/backend/app/api/routes/sevadars.py",
+      "role": "GET detail SELECT"
+    },
+    {
+      "path": "apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx",
+      "role": "Availability tab"
+    },
+    {
+      "path": "apps/backend/app/tests/test_fixtures.py",
+      "role": "expected count assert"
+    },
+    {
+      "path": "packages/api-contracts/openapi.json",
+      "role": "contract field"
+    }
+  ],
+  "rejected_write_probe": {
+    "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py::test_api_rejects_stale_availability_writes_and_omits_field -q",
+    "result": "API register/PATCH with availability -> 422; detail omits availability field.",
+    "status": "PASS_REJECTED"
+  },
+  "repository_sha": "d40426ecad7bceeccc27798f705eb84365a956a1",
+  "runtime_guard": {
+    "api": "SevadarRegister/Update reject availability; SevadarDetail omits field",
+    "fixtures": "no seed; payload validation denies availability key",
+    "frontend": "create/edit/profile availability UI removed",
+    "migrate_script": "deny_availability_import",
+    "schema_table": "sevadar_availability retained pending RETIREMENT_ACTIVE cleanup migration",
+    "service": "apps/backend/app/services/availability_retirement.py",
+    "status": "DEPLOYED"
+  },
+  "schema_version": 1,
+  "scope": {
+    "api_field": "availability",
+    "columns": [
+      "id",
+      "sevadar_id",
+      "weekday",
+      "created_by",
+      "created_at",
+      "updated_by",
+      "updated_at"
+    ],
+    "legacy_source_table": "sevamgmt_sevadar_availability",
+    "notes": [
+      "Waitlist is_available / wednesday_available are out of scope for this table.",
+      "No waitlist/rotation/tour/report module currently reads sevadar_availability.",
+      "0002_sevadar_availability.py remains labelled archive evidence after retirement."
+    ],
+    "table": "sevadar_availability",
+    "weekday_enum": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ]
+  },
+  "source_mapping": {
+    "django_source_freeze": "PENDING \u2014 frozen Django revision/workflow artefact not yet attached",
+    "legacy": "sevamgmt_sevadar_availability (sevadar, weekday, seva_type) collapsed to distinct (sevadar, weekday)",
+    "match_key": "person (first_name, mobile) -> sangat -> sevadar",
+    "v2_target": "sevadar_availability (sevadar_id, weekday)"
+  },
+  "updated_at_utc": "2026-08-04T10:37:05Z",
+  "writers": [
+    {
+      "path": "apps/backend/app/api/routes/sevadars.py",
+      "role": "POST register + PATCH replace"
+    },
+    {
+      "path": "apps/backend/scripts/migrate_availability.py",
+      "role": "legacy wipe+insert"
+    },
+    {
+      "path": "apps/backend/app/fixtures.py",
+      "role": "demo seed from operational.json"
+    },
+    {
+      "path": "apps/backend/fixtures/demo/operational.json",
+      "role": "fixture payload"
+    },
+    {
+      "path": "apps/frontend/src/app/(app)/sevadars/new/page.tsx",
+      "role": "create UI"
+    },
+    {
+      "path": "apps/frontend/src/app/(app)/sevadars/[sevadarId]/edit/page.tsx",
+      "role": "edit UI"
+    }
+  ],
+  "zero_writer_probe": {
+    "disposable_db_policy": ".env.test SQLite only for retirement tests",
+    "result": "No production old-app instances in this inventory environment. Production stop/verify remains Platform gate before Package 2 cutover.",
+    "status": "LAB_ONLY"
+  }
+}
