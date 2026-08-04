@@ -49,6 +49,7 @@ PERMISSIONS: dict[str, str] = {
     "sevadar.read": "View sevadars and their seva",
     "sevadar.write": "Register and edit sevadars and seva",
     "sevadar.delete": "Delete sevadars",
+    "qr_credential.write": "Issue, replace and revoke QR credentials",
     "attendance.read": "View sevadar attendance",
     "attendance.write": "Record and edit sevadar attendance",
     "attendance.delete": "Delete attendance records",
@@ -93,6 +94,7 @@ _CENTRE_ADMIN_MODULES = {
     "seva_demand",
     "reports",
     "tour",
+    "qr_credential",
 }
 
 
@@ -119,6 +121,7 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "sangat.read",
         "sevadar.read",
         "sevadar.write",
+        "qr_credential.write",
         "attendance.read",
         "attendance.write",
         "rotation.read",

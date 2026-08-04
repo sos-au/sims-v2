@@ -10,6 +10,7 @@ from app.api.routes import (
     certificate_types,
     files,
     identifiers,
+    qr_credentials,
     reports_allocation,
     rotation,
     sangat,
@@ -44,6 +45,7 @@ api_router.include_router(rotation.router)
 api_router.include_router(suburbs.router)
 api_router.include_router(files.router)
 api_router.include_router(identifiers.router)
+api_router.include_router(qr_credentials.router)
 api_router.include_router(sangat_attendance.router)
 api_router.include_router(audit.router)
 api_router.include_router(sevadar_documents.router)

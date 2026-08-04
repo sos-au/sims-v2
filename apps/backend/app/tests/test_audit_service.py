@@ -106,7 +106,7 @@ def test_action_catalog_has_unique_codes_and_covers_sites() -> None:
         "user.role_grant",
         "user.role_revoke",
         "sevadar.update",
-        "sevadar.qr_regenerate",
+        "qr_credential.issue",
         "mfa.enrol",
         "mfa.step_up",
         "seva_demand.create",

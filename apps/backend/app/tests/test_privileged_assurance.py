@@ -24,6 +24,7 @@ def test_privileged_matrix_covers_user_role_and_export():
     assert permission_requires_totp("user.write")
     assert permission_requires_totp("role.assign")
     assert permission_requires_totp("reports.allocation.export")
+    assert permission_requires_totp("qr_credential.write")
     assert not permission_requires_totp("sangat.read")
     assert any_permission_requires_totp(frozenset({"user.write", "sangat.read"}))
     assert "user.delete" in PRIVILEGED_PERMISSIONS

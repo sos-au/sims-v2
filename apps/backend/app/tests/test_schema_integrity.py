@@ -155,7 +155,7 @@ def test_sangat_rename_updates_child_foreign_keys(migrated_session: Session) -> 
 
 def test_sangat_rename_downgrades_and_reapplies(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'sangat-rename.db'}"
-    _run_migrations(db_url)
+    _run_migrations(db_url, "0053_utc_datetime_authority")
     previous_db_url = os.environ.get("DB_URL")
     os.environ["DB_URL"] = db_url
     try:
@@ -289,7 +289,7 @@ def test_sangat_rename_migrates_alias_entity_type_and_active_key(tmp_path: Path)
 
 def test_updated_at_integrity_migration_rolls_back_and_reapplies(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'updated-at.db'}"
-    _run_migrations(db_url)
+    _run_migrations(db_url, "0053_utc_datetime_authority")
     previous_db_url = os.environ.get("DB_URL")
     os.environ["DB_URL"] = db_url
     try:

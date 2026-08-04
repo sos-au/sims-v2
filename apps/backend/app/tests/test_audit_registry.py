@@ -24,36 +24,26 @@ _REPO_CALL_SITES = (
 )
 
 
+def _string_constants(node: ast.AST) -> set[str]:
+    found: set[str] = set()
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        found.add(node.value)
+    elif isinstance(node, ast.IfExp):
+        found |= _string_constants(node.body)
+        found |= _string_constants(node.orelse)
+    return found
+
+
 def _literal_action_strings(path: Path) -> set[str]:
-    """Collect string literals passed as action= in record_* calls."""
+    """Collect string literals passed as action= kwargs (audit writers/helpers)."""
     tree = ast.parse(path.read_text())
     found: set[str] = set()
 
     class Visitor(ast.NodeVisitor):
         def visit_Call(self, node: ast.Call) -> None:
-            func = node.func
-            name = ""
-            if isinstance(func, ast.Attribute):
-                name = func.attr
-            elif isinstance(func, ast.Name):
-                name = func.id
-            if name in {
-                "record_registered",
-                "record_audit",
-                "record_event",
-                "record_field_changes",
-            }:
-                for kw in node.keywords:
-                    if kw.arg == "action" and isinstance(kw.value, ast.Constant):
-                        if isinstance(kw.value.value, str):
-                            found.add(kw.value.value)
-                # AuditEvent(action="...") nested in record_event
-                for arg in node.args:
-                    if isinstance(arg, ast.Call):
-                        for kw in arg.keywords:
-                            if kw.arg == "action" and isinstance(kw.value, ast.Constant):
-                                if isinstance(kw.value.value, str):
-                                    found.add(kw.value.value)
+            for kw in node.keywords:
+                if kw.arg == "action":
+                    found.update(_string_constants(kw.value))
             self.generic_visit(node)
 
     Visitor().visit(tree)

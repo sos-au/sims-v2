@@ -112,7 +112,7 @@ def test_utc_migration_replaces_local_attendance_instants(tmp_path: Path) -> Non
     previous_db_url = os.environ.get("DB_URL")
     try:
         os.environ["DB_URL"] = db_url
-        command.upgrade(config, "head")
+        command.upgrade(config, "0053_utc_datetime_authority")
         with pytest.raises(RuntimeError, match="Cannot downgrade UTC datetime authority"):
             command.downgrade(config, "0052_seva_assignment_integrity")
     finally:

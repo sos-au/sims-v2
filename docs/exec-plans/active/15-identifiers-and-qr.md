@@ -13,7 +13,7 @@ Authority/spec: [Spec 16](../../product-specs/16-user-facing-identifiers.md),
 [Decision 020](../../decisions/020-legacy-identifiers-and-compact-file-locators.md)
 Scope label: migration/security
 Approval evidence: User approved Plan 15 on 2026-07-29; authority gates resolved on 2026-07-30 and identifier/QR handoffs remain centre-policy gated.
-Feature branch:
+Feature branch: `feature/plan15-qr-credentials`
 
 ## Purpose
 
@@ -26,9 +26,28 @@ Ship centre-namespaced human refs, kept legacy aliases, opaque revocable QR cred
   Python 3.14 UUIDv7 baseline proved.
 - [x] Package 1 schema, lease-backed allocator, scoped resolver and creation/fixture
   wiring implemented; backend red tests and migration-head gates pass.
+- [x] Package 2 digest-backed QR credential history, legacy-token migration, scoped
+  resolver/revocation and lifecycle tests implemented; handoff evidence remains open.
 - [ ] Identifier/QR inventory and red migration/security baselines captured.
 - [ ] Alias and credential packages complete with existing-card evidence.
 - [ ] Plans 07/08/12 handoffs and independent QA/rerun complete.
+
+### Current handoff
+
+As at 2026-08-05, branch implementation includes:
+
+- `0034_identifier_aliases`: centre-scoped human references and preserved aliases.
+- `0054_qr_credentials`: digest-only opaque/legacy QR credential history; plaintext
+  `sevadar.qr_code` storage is removed after migration.
+- `POST /api/v1/qr-credentials/resolve`: authenticated, centre-scoped resolver with
+  no-store responses and redacted access audit events.
+- Existing issue/regenerate/revert routes return raw tokens only on issuance; GET
+  responses do not retrieve stored bearer tokens.
+
+Local evidence: full backend suite (233 tests), Ruff, formatting, mypy, API contract,
+docs/schema validation and frontend contract/type/test/build checks pass. Independent
+QA, existing-card/browser evidence, migration reconciliation and Plans 07/08/12
+handoffs remain open. Plan 15 stays `active/`.
 
 ## Discoveries
 
@@ -57,6 +76,7 @@ Ship centre-namespaced human refs, kept legacy aliases, opaque revocable QR cred
 | 2026-07-27 | Split from fixture Plan 05. | Separate data and approval risks. | Identifier implementation cannot ride fixture approval. |
 | 2026-07-30 | Resolve identifier/QR authority gates. | User approved Decisions 005/006/015/020 and Spec 16/17 direction. | Package 1 may implement aliases; Package 2 remains operationally gated by deferred HTTPS details. |
 | 2026-07-30 | Prefer database-native unified search before Elasticsearch/OpenSearch/Meilisearch. | Local SQLite profile and centre-scale data do not justify an extra search service yet. | Exact/prefix alias search remains DB-authoritative; hosted search engine needs later benchmark and privacy approval. |
+| 2026-08-04 | Store QR credentials as keyed digests with append-only lifecycle history. | New bearer tokens must not remain recoverable from database rows; legacy cards need a scoped migration path. | Issued tokens are returned only at issuance; resolver/revocation uses centre policy and Plan 08 consumes the credential interface. |
 
 ## Non-goals
 

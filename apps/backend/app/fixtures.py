@@ -6,7 +6,7 @@ import base64
 import hashlib
 import json
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,13 @@ from app.models.base import AuditBase
 from app.models.centre import AustralianState, Centre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
+from app.models.identifier_alias import IdentifierType
+from app.models.qr_credential import (
+    QrCredential,
+    QrCredentialKind,
+    QrCredentialRevocationReason,
+    QrCredentialStatus,
+)
 from app.models.role_enum import Role as RoleEnum
 from app.models.role_enum import role_id
 from app.models.rotation import (
@@ -50,7 +57,7 @@ from app.models.waitlist import (
     WaitlistType,
 )
 from app.services.auth import seed_rbac
-from app.services.identifiers import ensure_human_references
+from app.services.identifiers import create_external_alias, ensure_human_references
 from app.services.local_auth import (
     LOCAL_ISSUER,
     PASSWORD_ITERATIONS,
@@ -58,6 +65,7 @@ from app.services.local_auth import (
     canonical_username,
     validate_password_policy,
 )
+from app.services.qr_credentials import digest_token, legacy_card_number
 
 FIXTURE_MARKER = "SIMS_DEMO_FIXTURE"
 FIXTURE_SEED_VERSION = "2026.07.29"
@@ -596,7 +604,6 @@ def _seed_sevadars(
         sevadar.current_occupation = row.get("current_occupation")
         sevadar.induction_completed = row.get("induction_completed", False)
         sevadar.induction_completed_at = _parse_date(row.get("induction_completed_at"))
-        sevadar.qr_code = row.get("qr_code")
         sevadar.general_comments = row.get("general_comments")
         sevadar.seva_continuous_start_date = _parse_date(row.get("seva_continuous_start_date"))
         sevadar.verified = row.get("verified", False)
@@ -604,6 +611,75 @@ def _seed_sevadars(
         _set_audit(sevadar)
         session.add(sevadar)
         sevadar_ids[row["key"]] = sevadar_id
+        raw_qr_code = row.get("qr_code")
+        if raw_qr_code:
+            centre_id = session.exec(
+                select(Sangat.centre_id).where(Sangat.id == sevadar.sangat_id)
+            ).one()
+            credential_id = fixture_id("qr-credential", row["key"])
+            for existing in session.exec(
+                select(QrCredential).where(
+                    QrCredential.sevadar_id == sevadar.id,
+                    QrCredential.id != credential_id,
+                    QrCredential.status == QrCredentialStatus.ACTIVE,
+                )
+            ).all():
+                existing.status = QrCredentialStatus.REVOKED
+                existing.revoked_at = FIXTURE_CREATED_AT.replace(tzinfo=UTC)
+                existing.revocation_reason = QrCredentialRevocationReason.FIXTURE_RESET
+                existing.active_key = None
+                session.add(existing)
+            credential = session.get(QrCredential, credential_id) or QrCredential(
+                id=credential_id,
+                sevadar_id=sevadar.id,
+                centre_id=centre_id,
+            )
+            credential.sevadar_id = sevadar.id
+            credential.centre_id = centre_id
+            credential.token_digest = digest_token(raw_qr_code)
+            credential.kind = QrCredentialKind.LEGACY
+            credential.status = QrCredentialStatus.ACTIVE
+            credential.active_key = None
+            credential.issued_at = FIXTURE_CREATED_AT.replace(tzinfo=UTC)
+            credential.expires_at = None
+            credential.revoked_at = None
+            credential.replacement_for_id = None
+            credential.revocation_reason = None
+            _set_audit(credential)
+            session.add(credential)
+            session.flush()
+            card_number = legacy_card_number(raw_qr_code)
+            create_external_alias(
+                session,
+                source_system="fixture",
+                namespace="qr",
+                identifier_type=(
+                    IdentifierType.CARD_NUMBER
+                    if card_number is not None
+                    else IdentifierType.CARD_CODE_DIGEST
+                ),
+                entity_type="sevadar",
+                external_id=card_number or digest_token(raw_qr_code),
+                site_scope=centre_id,
+                entity_uuid=sevadar.id,
+                valid_from=FIXTURE_CREATED_AT.replace(tzinfo=UTC),
+                source_row=row["key"],
+                migration_run=FIXTURE_SEED_VERSION,
+                provenance={"source": "demo_fixture"},
+            )
+        else:
+            for existing in session.exec(
+                select(QrCredential).where(
+                    QrCredential.sevadar_id == sevadar.id,
+                    QrCredential.status == QrCredentialStatus.ACTIVE,
+                )
+            ).all():
+                existing.status = QrCredentialStatus.REVOKED
+                existing.revoked_at = FIXTURE_CREATED_AT.replace(tzinfo=UTC)
+                existing.revocation_reason = QrCredentialRevocationReason.FIXTURE_RESET
+                existing.active_key = None
+                session.add(existing)
+
     session.flush()
     return sevadar_ids
 

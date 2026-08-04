@@ -76,7 +76,7 @@ def test_attendance_provenance_migration_classifies_legacy_rows(tmp_path: Path) 
         session.commit()
     engine.dispose()
 
-    _run_migrations(db_url)
+    _run_migrations(db_url, "0053_utc_datetime_authority")
 
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
@@ -123,7 +123,7 @@ def test_attendance_provenance_migration_classifies_legacy_rows(tmp_path: Path) 
             os.environ["DB_URL"] = previous_db_url
 
     empty_db_url = f"sqlite:///{tmp_path / 'attendance-provenance-empty.db'}"
-    _run_migrations(empty_db_url)
+    _run_migrations(empty_db_url, "0053_utc_datetime_authority")
     previous_db_url = os.environ.get("DB_URL")
     os.environ["DB_URL"] = empty_db_url
     try:
