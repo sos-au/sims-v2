@@ -28,7 +28,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
-from app.core.time import centre_timezone, utc_now_naive
+from app.core.time import as_utc, centre_timezone, utc_now
 from app.models.attendance import (
     AreaCount,
     AttendanceCaptureMethod,
@@ -67,7 +67,7 @@ def _record(row) -> AttendanceRecord:
         id=row.id,
         sevadar_id=row.sevadar_id,
         seva_area=row.area_name,
-        scheduled_time=row.scheduled_time,
+        scheduled_time=_api_utc(row.scheduled_time),
         start_time=event_time,
         end_time=event_end_time,
         event_time=event_time,
@@ -92,27 +92,34 @@ def _centre_local_time(value: datetime | None, tz: ZoneInfo) -> datetime:
     return value.astimezone(tz).replace(tzinfo=None)
 
 
+def _centre_utc_time(value: datetime, tz: ZoneInfo) -> datetime:
+    if value.tzinfo is not None:
+        return as_utc(value).replace(tzinfo=None)
+    candidates: dict[datetime, datetime] = {}
+    for fold in (0, 1):
+        local = value.replace(tzinfo=tz, fold=fold)
+        utc = local.astimezone(UTC)
+        if utc.astimezone(tz).replace(tzinfo=None) == value:
+            candidates[utc] = local
+    if len(candidates) != 1:
+        raise ValueError(
+            f"Invalid or ambiguous centre-local timestamp {value.isoformat()} in {tz.key}"
+        )
+    return next(iter(candidates)).replace(tzinfo=None)
+
+
 def _api_utc(value: datetime | str | None) -> datetime | None:
     if value is None:
         return None
     parsed = datetime.fromisoformat(value) if isinstance(value, str) else value
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
+    return as_utc(parsed)
 
 
 def _event_values(value: datetime | None, tz: ZoneInfo) -> tuple[datetime, datetime, date]:
-    if value is None:
-        local = datetime.now(tz)
-    elif value.tzinfo is None:
-        local = value.replace(tzinfo=tz)
-    else:
-        local = value.astimezone(tz)
-    return (
-        local.replace(tzinfo=None),
-        local.astimezone(UTC).replace(tzinfo=None),
-        local.date(),
-    )
+    source = datetime.now(tz) if value is None else value
+    utc = _centre_utc_time(source, tz)
+    local = utc.replace(tzinfo=UTC).astimezone(tz)
+    return utc, utc, local.date()
 
 
 def _day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -215,24 +222,27 @@ def record_attendance(
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
 
-    # Record the wall-clock time at the sevadar's centre (naive, centre-local),
-    # not UTC — attendance times are shown as-is and must match the local clock.
+    # Interpret naive input at centre timezone, then persist UTC. Business date
+    # remains centre-local so reporting survives date-boundary changes.
     centre_tz = centre_timezone(db, centre)
-    start_time, event_time, business_day = _event_values(body.start_time, centre_tz)
-    end_time, event_end_time, _ = (
-        _event_values(body.end_time, centre_tz)
-        if body.end_time
-        else (
-            None,
-            None,
-            business_day,
+    try:
+        start_time, event_time, business_day = _event_values(body.start_time, centre_tz)
+        end_time, event_end_time, _ = (
+            _event_values(body.end_time, centre_tz)
+            if body.end_time
+            else (
+                None,
+                None,
+                business_day,
+            )
         )
-    )
-    scheduled_time = (
-        _centre_local_time(body.scheduled_time, centre_tz)
-        if body.scheduled_time is not None
-        else None
-    )
+        scheduled_time = (
+            _centre_utc_time(body.scheduled_time, centre_tz)
+            if body.scheduled_time is not None
+            else None
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if event_end_time is not None and event_end_time < event_time:
         raise HTTPException(status_code=422, detail="End time must not precede start time")
 
@@ -258,7 +268,7 @@ def record_attendance(
         source=AttendanceSource.MANUAL,
         capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
         provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
-        recorded_at=utc_now_naive(),
+        recorded_at=utc_now(),
         event_time=event_time,
         event_end_time=event_end_time,
         business_day=business_day,

@@ -6,6 +6,7 @@ from typing import Optional
 
 from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 
 
@@ -92,10 +93,10 @@ class WaitlistEntry(AuditBase, table=True):
     )
     is_available: Optional[bool] = Field(default=None, nullable=True)
     notes: Optional[str] = Field(default=None, nullable=True)
-    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     # When the entry was removed from the waitlist (status -> REMOVED). The row is
     # kept for history; this records when they dropped out of the active waitlist.
-    removed_at: Optional[datetime] = Field(default=None, nullable=True)
+    removed_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
     # Relationships
     waitlist_type: Optional[WaitlistType] = Relationship(back_populates="entries")
@@ -134,7 +135,7 @@ class WaitlistContactAttempt(AuditBase, table=True):
     waitlist_entry_id: str = Field(
         foreign_key="waitlist_entry.id", max_length=36, nullable=False, index=True
     )
-    attempted_at: datetime = Field(nullable=False)
+    attempted_at: datetime = Field(sa_type=UTCDateTime, nullable=False)
     attempted_by: str = Field(foreign_key="user.id", max_length=36, nullable=False)
     method: Optional[ContactMethod] = Field(default=None, nullable=True)
     outcome: Optional[ContactOutcome] = Field(default=None, nullable=True)

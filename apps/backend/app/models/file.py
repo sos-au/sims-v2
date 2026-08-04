@@ -18,6 +18,7 @@ from typing import Optional
 from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 
 
@@ -55,4 +56,4 @@ class File(AuditBase, table=True):
     image_height: Optional[int] = Field(default=None, nullable=True)
 
     # Soft-delete: row stays for audit; a GC sweep removes the blob + hard-deletes later.
-    deleted_at: Optional[datetime] = Field(default=None, nullable=True)
+    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)

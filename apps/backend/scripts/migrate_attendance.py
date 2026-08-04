@@ -157,6 +157,7 @@ def main() -> None:
 
                     sid = next(iter(candidates))
                     timezone = timezone_by_sid[sid]
+                    scheduled_time, _ = event_values(r["scheduled_time"], timezone)
                     event_time, business_day = event_values(r["start_time"], timezone)
                     event_end_time, _ = event_values(r["end_time"], timezone)
                     rows.append(
@@ -164,9 +165,9 @@ def main() -> None:
                             "id": new_uuid(),
                             "sid": sid,
                             "area": code_to_area.get(f"SAD{seva_team.get(r['seva_id'])}"),
-                            "sch": clean_dt(r["scheduled_time"]),
-                            "st": clean_dt(r["start_time"]),
-                            "en": clean_dt(r["end_time"]),
+                            "sch": scheduled_time,
+                            "st": event_time,
+                            "en": event_end_time,
                             "event_time": event_time,
                             "event_end_time": event_end_time,
                             "business_day": business_day,

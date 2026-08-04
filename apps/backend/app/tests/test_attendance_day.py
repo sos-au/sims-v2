@@ -14,7 +14,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
-from app.api.routes.attendance import _centre_local_time, _event_values
+from app.api.routes.attendance import _centre_local_time, _centre_utc_time, _event_values
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
@@ -82,6 +82,16 @@ def test_aware_attendance_time_is_converted_to_centre_local() -> None:
     assert _centre_local_time(value, ZoneInfo("Australia/Melbourne")) == datetime(2026, 1, 2, 0, 30)
 
 
+def test_naive_attendance_time_rejects_dst_gap_and_fold() -> None:
+    timezone = ZoneInfo("Australia/Melbourne")
+
+    assert _centre_utc_time(datetime(2026, 1, 1, 10), timezone) == datetime(2025, 12, 31, 23)
+    with pytest.raises(ValueError, match="Invalid or ambiguous"):
+        _centre_utc_time(datetime(2026, 4, 5, 2, 30), timezone)
+    with pytest.raises(ValueError, match="Invalid or ambiguous"):
+        _centre_utc_time(datetime(2026, 10, 4, 2, 30), timezone)
+
+
 def test_attendance_day_migration_preserves_rows_and_reverses_shape(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'attendance-day.db'}"
     _run_migrations(db_url, "0047_default_seva_area_leaves")
@@ -126,7 +136,7 @@ def test_attendance_day_migration_preserves_rows_and_reverses_shape(tmp_path: Pa
         session.commit()
     engine.dispose()
 
-    _run_migrations(db_url)
+    _run_migrations(db_url, "0052_seva_assignment_integrity")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
@@ -246,6 +256,6 @@ def test_event_values_keeps_local_business_day_at_dst_date_boundary() -> None:
 
     local_time, event_time, business_day = _event_values(value, ZoneInfo("Australia/Melbourne"))
 
-    assert local_time == datetime(2026, 4, 5, 2, 30)
+    assert local_time == datetime(2026, 4, 4, 16, 30)
     assert event_time == datetime(2026, 4, 4, 16, 30)
     assert business_day == datetime(2026, 4, 5).date()

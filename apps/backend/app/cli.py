@@ -51,6 +51,8 @@ def assert_test_database(db_url: str) -> Path:
     path = assert_disposable_sqlite(db_url)
     if path.name in DEVELOPMENT_DB_NAMES:
         raise CliError(f"refusing development database: {path.name}")
+    if path.name == "production.db":
+        raise CliError(f"test database path is not approved: {path}")
     project_test_path = (Path.cwd() / ".local/test-sims.db").resolve()
     temp_root = Path(tempfile.gettempdir()).resolve()
     if path != project_test_path and not path.is_relative_to(temp_root):

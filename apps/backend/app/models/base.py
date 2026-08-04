@@ -6,7 +6,7 @@ from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
-from app.core.time import utc_now_naive
+from app.core.time import UTCDateTime, utc_now
 
 
 def new_uuid() -> str:
@@ -14,7 +14,7 @@ def new_uuid() -> str:
 
 
 def _now() -> datetime:
-    return utc_now_naive()
+    return utc_now()
 
 
 class AuditBase(SQLModel):
@@ -33,6 +33,6 @@ class AuditBase(SQLModel):
         schema_extra={"example": "0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21"},
     )
     created_by: Optional[str] = Field(default=None, max_length=36, index=True)
-    created_at: datetime = Field(default_factory=_now, nullable=False)
+    created_at: datetime = Field(default_factory=_now, sa_type=UTCDateTime, nullable=False)
     updated_by: Optional[str] = Field(default=None, max_length=36)
-    updated_at: datetime = Field(default_factory=_now, nullable=False)
+    updated_at: datetime = Field(default_factory=_now, sa_type=UTCDateTime, nullable=False)

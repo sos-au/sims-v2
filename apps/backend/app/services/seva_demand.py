@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.core.time import utc_now_naive
+from app.core.time import utc_now
 from app.models.seva_area import Event, SevaArea
 from app.models.seva_demand import SevaDemand, SevaDemandCreate, SevaDemandRead, SevaDemandUpdate
 from app.services import audit_service
@@ -320,7 +320,7 @@ def update_seva_demand(
     if "notes" in data:
         demand.notes = data["notes"]
     demand.updated_by = actor_id
-    demand.updated_at = utc_now_naive()
+    demand.updated_at = utc_now()
     db.add(demand)
     db.flush()
 
@@ -360,9 +360,9 @@ def soft_delete_seva_demand(
     actor_id: str,
 ) -> None:
     demand, event = get_seva_demand(db, demand_id)
-    demand.deleted_at = utc_now_naive()
+    demand.deleted_at = utc_now()
     demand.updated_by = actor_id
-    demand.updated_at = utc_now_naive()
+    demand.updated_at = utc_now()
     db.add(demand)
     db.flush()
     audit_service.record_audit(

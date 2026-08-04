@@ -17,7 +17,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
 )
-from app.core.time import utc_now_naive
+from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.tour import (
     TourCycle,
@@ -172,7 +172,7 @@ def _record_bundle(
 
 
 def _expire_gap_receipts(db, source_id: str, actor_id: str) -> None:
-    cutoff = utc_now_naive() - timedelta(hours=PENDING_GAP_TTL_HOURS)
+    cutoff = utc_now() - timedelta(hours=PENDING_GAP_TTL_HOURS)
     expired = db.execute(
         update(TourEoiBundle)
         .where(
@@ -183,7 +183,7 @@ def _expire_gap_receipts(db, source_id: str, actor_id: str) -> None:
         .values(
             status=TourEoiBundleStatus.QUARANTINED,
             rejection_reason="sequence gap expired",
-            updated_at=utc_now_naive(),
+            updated_at=utc_now(),
             updated_by=actor_id,
         )
     )
@@ -197,7 +197,7 @@ def _check_gap_capacity(
     source_lock = db.execute(
         update(TourEoiSource)
         .where(TourEoiSource.id == source_id)
-        .values(updated_at=utc_now_naive(), updated_by=actor_id)
+        .values(updated_at=utc_now(), updated_by=actor_id)
     )
     if source_lock.rowcount != 1:
         db.rollback()
@@ -327,7 +327,7 @@ def transition_cycle(
     result = db.execute(
         update(TourCycle)
         .where(TourCycle.id == cycle.id, TourCycle.status == previous_status)
-        .values(status=next_status, updated_at=utc_now_naive(), updated_by=current_user.id)
+        .values(status=next_status, updated_at=utc_now(), updated_by=current_user.id)
     )
     if result.rowcount != 1:
         db.rollback()
@@ -413,7 +413,7 @@ def register_source(
                 canonicalisation_version=body.canonicalisation_version,
                 public_key=body.public_key,
                 is_active=True,
-                updated_at=utc_now_naive(),
+                updated_at=utc_now(),
                 updated_by=current_user.id,
             )
         )
@@ -431,7 +431,7 @@ def register_source(
             .values(
                 status=TourEoiBundleStatus.QUARANTINED,
                 rejection_reason="source key rotated",
-                updated_at=utc_now_naive(),
+                updated_at=utc_now(),
                 updated_by=current_user.id,
             )
         )
@@ -667,7 +667,7 @@ def stage_bundle(
             ):
                 receipt.status = TourEoiBundleStatus.QUARANTINED
                 receipt.rejection_reason = "sequence gap capacity reached"
-                receipt.updated_at = utc_now_naive()
+                receipt.updated_at = utc_now()
                 receipt.updated_by = current_user.id
                 db.commit()
                 raise HTTPException(
@@ -676,7 +676,7 @@ def stage_bundle(
                 )
             receipt.status = status_value
             receipt.rejection_reason = reason
-            receipt.updated_at = utc_now_naive()
+            receipt.updated_at = utc_now()
             receipt.updated_by = current_user.id
             db.commit()
         raise HTTPException(
@@ -715,7 +715,7 @@ def stage_bundle(
         receipt.byte_count = check.byte_count
         receipt.status = TourEoiBundleStatus.STAGED
         receipt.rejection_reason = None
-        receipt.updated_at = utc_now_naive()
+        receipt.updated_at = utc_now()
         receipt.updated_by = current_user.id
     cursor_update = db.execute(
         update(TourEoiSource)
@@ -727,7 +727,7 @@ def stage_bundle(
         .values(
             last_staged_sequence=body.source_sequence,
             last_staged_hash=check.payload_sha256,
-            updated_at=utc_now_naive(),
+            updated_at=utc_now(),
             updated_by=current_user.id,
         )
     )

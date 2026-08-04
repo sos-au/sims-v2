@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.core.time import utc_now_naive
+from app.core.time import utc_now
 from app.models.user import AuthSession, IdentityAccount, LocalCredential, User
 from app.services.auth import maybe_bootstrap_admin
 
@@ -142,7 +142,7 @@ def token_digest(token: str) -> str:
 
 
 def _now() -> datetime:
-    return utc_now_naive()
+    return utc_now()
 
 
 def _check_login_rate_limit(username: str) -> None:
