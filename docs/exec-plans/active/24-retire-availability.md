@@ -31,6 +31,7 @@ User set Status Active on 2026-08-04 and directed Package 1 start after Plan 16
 implementation merge (PR #69). Packages 1–2 merged via PR #71 on 2026-08-04.
 Package 3 branch: feature/plan24-package3-downstream-handoffs (merged PR #72).
 AV-01 freeze close-out branch: feature/plan24-av01-freeze-close.
+Handoff acceptance branch: feature/plan24-handoffs-accepted.
 
 ## Purpose
 
@@ -44,7 +45,7 @@ without losing migration evidence or changing unrelated profile data.
 - [x] Availability source/target inventory, counts and hashes captured.
 - [x] Red API/frontend/schema reference sweep captured.
 - [ ] Forward cleanup migration and route/UI removal complete.
-- [ ] Affected owner specs/plans accept no-dependency handoffs.
+- [x] Affected owner specs/plans accept no-dependency handoffs.
 - [ ] Independent QA confirms no downstream dependency.
 
 ## Discoveries
@@ -76,6 +77,12 @@ without losing migration evidence or changing unrelated profile data.
   `evidence/retirement/plan-24-availability-recovery-manifest.json`.
   AV-01-02 and AV-01-12 → `READY`. `RETIREMENT_ACTIVE` not recorded; forward drop
   migration must not start until owners `ACCEPTED`.
+- 2026-08-05 Owner `ACCEPTED` recorded for all ten AV-* handoffs on
+  `feature/plan24-handoffs-accepted` (Lead developer as each plan's accepting
+  owner, per user direction). Artefact:
+  `evidence/retirement/plan-24-availability-handoff-acceptance.json`.
+  Preparation authorised; `RETIREMENT_ACTIVE` still not recorded — drop migration
+  remains blocked.
 
 ## Decision Log
 
@@ -87,6 +94,7 @@ without losing migration evidence or changing unrelated profile data.
 | 2026-08-04 | Package 3 marks AV-02/03/04 `READY` while AV-01 stays `BLOCKED`. | Downstream sweep digests complete; freeze/recovery gates for AV-01 incomplete. | Owners may `ACCEPTED` and prepare; no `RETIREMENT_ACTIVE` / drop yet. |
 | 2026-08-04 | Quarantine missing live legacy Django availability hashes for AV-01 READY. | No frozen legacy DB in lab; v2 writers fail closed and target count is 0. | Live legacy hash remains Privacy/Migration follow-up; import-deny still enforced. |
 | 2026-08-04 | Mark AV-01-02 and AV-01-12 `READY` after freeze probes. | Zero-writer/rejected-write/import-deny/backup/recovery/schema inventory evidenced. | Owners may `ACCEPTED`; drop still gated on `RETIREMENT_ACTIVE`. |
+| 2026-08-05 | Record Lead developer `ACCEPTED` on all AV-* handoffs. | User directed owner acceptance; READY digests present for each handoff. | Preparation authorised; `RETIREMENT_ACTIVE` / drop still separate. |
 
 ## Non-goals
 

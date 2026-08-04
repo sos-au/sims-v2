@@ -8,7 +8,7 @@
     {
       "path": "evidence/retirement/plan-24-availability-handoffs.json",
       "role": "handoffs",
-      "sha256": "020d4ab52a72b202c3e429e72ce7e38059d56281e6fd5bf8edb948766982b6c1"
+      "sha256": "a643b94893321fa384c7fc8cf899ccc6329efe643856c9526a3bdae3d78ee608"
     },
     {
       "path": "evidence/retirement/plan-24-availability-av01-freeze.json",
@@ -24,9 +24,14 @@
       "path": "evidence/retirement/plan-24-availability-reference-sweep.json",
       "role": "Package 3 sweep",
       "sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee"
+    },
+    {
+      "path": "evidence/retirement/plan-24-availability-handoff-acceptance.json",
+      "role": "owner ACCEPTED record",
+      "sha256": "14412600ebe404ed509e7436d7cb46205780dfdf497e7bbc80c5287bfd7cef8e"
     }
   ],
-  "branch": "feature/plan24-av01-freeze-close",
+  "branch": "feature/plan24-handoffs-accepted",
   "captured_at_utc": "2026-08-04T13:40:44Z",
   "commands": [
     {
@@ -36,6 +41,13 @@
       "recorded_result": "11 passed",
       "repository_sha": "0260ce306ea45d60092ed6537df2be3080f868c9",
       "utc_timestamp": "2026-08-04T13:40:44Z"
+    },
+    {
+      "command": "record ACCEPTED on all AV-* handoffs",
+      "purpose": "Owner acceptance of Plan 24 READY digests",
+      "recorded_result": "10 handoffs ACCEPTED",
+      "repository_sha": "067cc980796c6b2ecd3b020043ba2cbd9b6dd970",
+      "utc_timestamp": "2026-08-04T14:03:08Z"
     }
   ],
   "custodian": "Lead developer",
@@ -47,14 +59,16 @@
     "backup_recovery_tested": true,
     "decision_028": "Accepted",
     "downstream_sweep": true,
+    "handoffs_accepted": true,
     "inventory_captured": true,
     "legacy_live_hash": "QUARANTINED",
     "rejected_write_guard": true,
     "runtime_guard": true,
     "zero_writer_lab": true
   },
-  "package": "3+av01-freeze",
+  "package": "handoffs-accepted",
   "plan": "24",
-  "repository_sha": "0260ce306ea45d60092ed6537df2be3080f868c9",
-  "schema_version": 1
+  "repository_sha": "067cc980796c6b2ecd3b020043ba2cbd9b6dd970",
+  "schema_version": 1,
+  "updated_at_utc": "2026-08-04T14:03:08Z"
 }

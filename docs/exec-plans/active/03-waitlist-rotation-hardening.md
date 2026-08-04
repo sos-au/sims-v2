@@ -16,8 +16,9 @@ building adjacent parity modules.
 - Capture current API/UI behaviour for waitlist and rotation.
 - Do not remove availability unless Decision 028 is `Accepted` and `AV-03-03` is
   `RETIREMENT_ACTIVE`; then retain planned leave as separate waitlist data.
-  As of 2026-08-04 Package 3: `AV-03-03` is `READY` awaiting Plan 03 owner
-  `ACCEPTED` (`evidence/retirement/plan-24-availability-handoffs.json`).
+  As of 2026-08-05: `AV-03-03` is `ACCEPTED`
+  (`evidence/retirement/plan-24-availability-handoff-acceptance.json`); removal
+  still waits on `RETIREMENT_ACTIVE`.
 - Add red tests for retained contact, caller, planned-leave, remove/restore,
   cycle, proposal, feedback and final-export outcomes.
 - Record intentional deviations from v1.
