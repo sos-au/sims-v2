@@ -10,14 +10,15 @@ Approval evidence: User approved Spec 12 to proceed on 2026-07-31.
 - Implemented today: generic `AuditLog` table, field-diff helper, audit route and
   selected calls from users, sevadars, waitlist and rotation flows.
 - Implemented slice: typed event contract, bounded redaction, event metadata
-  fields, Package 0 action/coverage registry, and catalog-backed
-  `record_registered` writer with fail-closed/rollback tests at existing call
-  sites.
+  fields, Package 0 action/coverage registry, catalog-backed
+  `record_registered` writer with fail-closed/rollback tests, and Package 2
+  legacy action convergence (`0058_audit_history_convergence`) with
+  `legacy_unknown` reconcile for unmapped rows.
 - Specified but not implemented: complete mutation/read coverage beyond the
-  registry inventory, member/attendance/document coverage, protected-read
+  registry inventory, member/attendance/document writers, protected-read
   evidence, retention, correction/reversal and database append-only enforcement.
-- Known gap: deferred domains in the coverage registry remain unwired; existing
-  rows may still lack full actor/source context pending Package 2 convergence.
+- Known gap: deferred domains remain unwired; unmapped historical rows stay
+  `legacy_unknown` until domain writers exist.
 
 ## Outcome
 

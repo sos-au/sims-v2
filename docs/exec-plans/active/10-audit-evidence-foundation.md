@@ -5,20 +5,20 @@ Owner: Lead developer
 Authority: `product-specs/12-audit-history.md`,
 `decisions/018-audit-writer-and-database-enforcement.md`
 Approval evidence: User approved Plan 10 to proceed on 2026-07-31.
-Feature branch: feature/plan10-packages-0-1
+Feature branch: feature/plan10-package-2-history-convergence
 
 Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placement keys. No depend Plan 01 runtime auth Package 2; Plan 01 eat canonical writer before runtime mutations on.
 
-Current slice: Packages 0–1 — action/coverage registry, catalog-backed
-`record_registered` writer, fail-closed/rollback tests. Packages 2–5
-(history convergence, database enforcement, explorer/export, retention and
-external journal) remain later.
+Current slice: Package 2 — converge existing `audit_log` actions onto the
+Package 0 catalog with explicit `legacy_unknown` for unmapped rows. Packages
+3–5 (database enforcement, explorer/export, retention and external journal)
+remain later.
 
 ## Progress
 
 - [x] Package 0: event classes, stable action codes, coverage registry, bounds
 - [x] Package 1: canonical `record_registered` writer, same-transaction fail-closed tests, typed metadata at existing call sites
-- [ ] Package 2: existing history convergence
+- [x] Package 2: existing history convergence (users/sevadar/waitlist/rotation/tour/mfa/QR legacy actions; members/attendance/docs remain deferred)
 - [ ] Package 3: database append-only enforcement
 - [ ] Package 4: read evidence and history UX / export
 - [ ] Package 5: retention, outbox and external journal
@@ -40,10 +40,11 @@ external journal) remain later.
 
 ## Package 2: Existing History Convergence
 
-- Map current `AuditLog` rows + domain histories. No invent actor/source facts.
-- Cover members, attendance, files/documents, cards, QR, users, waitlist, rotation — bit by bit.
-- Use explicit `legacy_unknown` where evidence incomplete.
-- Reconcile row counts, linked subjects, timestamps before retire or supersede old history.
+- [x] Map current `AuditLog` rows + domain histories. No invent actor/source facts.
+- [x] Cover remappable users, sevadar, waitlist, rotation, tour, MFA, QR legacy actions — bit by bit.
+- [x] Use explicit `legacy_unknown` where evidence incomplete (e.g. sangat/update).
+- [x] Reconcile row counts, linked subjects, timestamps before retire or supersede old history.
+- [ ] Members, attendance, documents/cards beyond QR remain deferred (no invented writers).
 
 ## Package 3: Database Enforcement
 
