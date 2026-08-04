@@ -1,12 +1,14 @@
-"""Plan 24 Package 2 — availability retirement runtime guard (fail closed).
+"""Plan 24 Packages 2–3 — availability retirement fail-closed + downstream sweep.
 
-Asserts operational paths no longer read/write sevadar weekday availability.
-Schema table may remain until forward cleanup after ``RETIREMENT_ACTIVE``.
-Do not conflate with waitlist ``is_available`` / ``wednesday_available``.
+Package 2: operational API/UI/fixture/migrate writers fail closed; table retained.
+Package 3: prove waitlist/rotation/tour/report/allocation selectors do not require
+or infer sevadar weekday availability. Do not conflate with waitlist
+``is_available`` / ``wednesday_available``.
 """
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -29,6 +31,32 @@ pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
 API = "/api/v1"
 REPO_ROOT = Path(__file__).resolve().parents[4]
+BACKEND_APP = REPO_ROOT / "apps" / "backend" / "app"
+
+# Modules that may still mention the retired table for guard/archive/tests.
+_ALLOWED_SEVADAR_AVAILABILITY_PATHS = {
+    "models/sevadar.py",
+    "services/availability_retirement.py",
+    "api/routes/sevadars.py",
+    "fixtures.py",
+    "tests/test_availability_retirement.py",
+    "tests/test_fixtures.py",
+    "alembic/versions/0002_sevadar_availability.py",
+    "alembic/versions/0003_skills_certs.py",
+}
+
+_CONSUMER_MODULES = [
+    "api/routes/waitlist.py",
+    "api/routes/rotation.py",
+    "api/routes/tour.py",
+    "api/routes/reports_allocation.py",
+    "services/rotation_service.py",
+    "services/tour_source.py",
+    "services/allocation_report.py",
+    "services/allocation_report_export.py",
+    "services/seva_service.py",
+    "services/seva_demand.py",
+]
 
 
 def _make_centre(session: Session) -> Centre:
@@ -56,7 +84,7 @@ def _assign(session: Session, user: User, centre_id: str) -> None:
 
 
 def test_archive_table_remains_until_cleanup_migration(session: Session):
-    """Package 2 keeps the table; drop waits on RETIREMENT_ACTIVE."""
+    """Schema drop waits on RETIREMENT_ACTIVE; table may still exist."""
     bind = session.get_bind()
     assert "sevadar_availability" in set(inspect(bind).get_table_names())
     assert SevadarAvailability.__tablename__ == "sevadar_availability"
@@ -150,3 +178,51 @@ def test_frontend_profile_paths_no_longer_expose_availability_controls():
         assert "Weekly availability" not in text
         assert '"Availability"' not in text
         assert "availability:" not in text
+
+
+def test_downstream_selectors_do_not_reference_sevadar_availability_table():
+    """Package 3: consumers must not query or import weekday availability."""
+    needles = (
+        "sevadar_availability",
+        "SevadarAvailability",
+        "from app.models.sevadar import Weekday",
+    )
+    offenders: list[str] = []
+    for relative in _CONSUMER_MODULES:
+        path = BACKEND_APP / relative
+        text = path.read_text(encoding="utf-8")
+        for needle in needles:
+            if needle in text:
+                offenders.append(f"{relative}: {needle}")
+    assert offenders == []
+
+
+def test_app_tree_has_no_operational_sevadar_availability_imports():
+    """Fail closed if a new module starts importing SevadarAvailability."""
+    offenders: list[str] = []
+    for path in BACKEND_APP.rglob("*.py"):
+        relative = path.relative_to(BACKEND_APP).as_posix()
+        if relative in _ALLOWED_SEVADAR_AVAILABILITY_PATHS:
+            continue
+        if "/alembic/versions/" in f"/{relative}" and relative.endswith(
+            "0002_sevadar_availability.py"
+        ):
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "SevadarAvailability" not in source and "sevadar_availability" not in source:
+            continue
+        # Allow string mentions only in comments? Still fail closed for table SQL.
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            offenders.append(relative)
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "app.models.sevadar":
+                names = {alias.name for alias in node.names}
+                if "SevadarAvailability" in names or "Weekday" in names:
+                    offenders.append(f"{relative}: import {sorted(names)}")
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if "sevadar_availability" in node.value:
+                    offenders.append(f"{relative}: SQL/string {node.value!r}")
+    assert offenders == []

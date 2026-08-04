@@ -28,7 +28,8 @@ after review of genuine v1 Django availability capability. Other developer's ret
 contract is corroborating input; frozen Django revision/workflow and row/hash artefacts
 remain pending Package 1. Runtime removal still requires package evidence and QA.
 User set Status Active on 2026-08-04 and directed Package 1 start after Plan 16
-implementation merge (PR #69). Feature branch: feature/plan24-retire-availability.
+implementation merge (PR #69). Packages 1–2 merged via PR #71 on 2026-08-04.
+Package 3 branch: feature/plan24-package3-downstream-handoffs.
 
 ## Purpose
 
@@ -56,20 +57,24 @@ without losing migration evidence or changing unrelated profile data.
   → 4 passed. Artefacts under `evidence/retirement/`. Fixture digest before removal:
   7 rows, SHA-256 `eca7e0849b0cce3d189e8dde5825c37f8e6152272e177b5e3230cf84feb852c4`.
   Legacy live source count/hash and frozen Django revision remain pending.
-- 2026-08-04 Package 2 runtime guard deployed on the same branch: removed
+- 2026-08-04 Package 2 runtime guard deployed (merged PR #71): removed
   `availability` from sevadar API schemas/detail/register/update (stale field →
   422), stopped fixture seed + payload validation deny, converted
   `migrate_availability.py` to import-deny, removed frontend create/edit chips and
   profile Availability tab. Table/model retained until forward cleanup after
   `RETIREMENT_ACTIVE`. Waitlist `is_available` / `wednesday_available` unchanged.
-- Package 2 fail-closed:
-  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py app/tests/test_fixtures.py app/tests/test_sevadar_registration.py -q`
-  → 17 passed. OpenAPI + `openapi-types.ts` regenerated. Frontend `typecheck`
-  pass. No waitlist/rotation/Tour/report module read `sevadar_availability`
-  before or after Package 2.
-- Handoffs remain `BLOCKED` (AV-01-* not `READY`): production zero-writer stop,
-  backup/recovery, archive import-deny probe and disposal gates still open.
-  Forward Alembic drop migration must not start yet.
+- 2026-08-04 Package 3 started on `feature/plan24-package3-downstream-handoffs`.
+  Downstream sweep: waitlist, rotation, Tour, allocation/report and seva selector
+  modules have zero `sevadar_availability` / `SevadarAvailability` references.
+  Fail-closed tests extended:
+  `uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q`
+  → 7 passed. Artefact:
+  `evidence/retirement/plan-24-availability-reference-sweep.json`.
+- Package 3 handoff states: AV-02-02, AV-02-07, AV-02-12, AV-03-03, AV-04-04,
+  AV-04-08, AV-04-13, AV-04-17 → `READY` (awaiting consumer-owner `ACCEPTED`).
+  AV-01-02 and AV-01-12 remain `BLOCKED` (production zero-writer, backup/recovery,
+  archive import-deny). `RETIREMENT_ACTIVE` not recorded; forward drop migration
+  must not start.
 
 ## Decision Log
 
@@ -78,6 +83,7 @@ without losing migration evidence or changing unrelated profile data.
 | 2026-08-04 | Start Plan 24 Package 1 inventory/red baseline without waiting for Plan 16 production evidence gates. | Decision 028 accepted; Packages 1–3 identity work merged; Package 1 is documentation/inventory only. | Runtime/schema removal still blocked on Package 2/3 + handoffs. |
 | 2026-08-04 | Keep all AV-* handoffs at `BLOCKED` until freeze probes and digests are complete. | Plan contract forbids `READY` without immutable artefact path and accepting owner. | Consumers must not remove availability yet. |
 | 2026-08-04 | Package 2 removes runtime API/UI/fixture/migrate writers before schema drop. | Plan orders guard before migration; drop waits on `RETIREMENT_ACTIVE`. | Table may still exist; operational paths fail closed. |
+| 2026-08-04 | Package 3 marks AV-02/03/04 `READY` while AV-01 stays `BLOCKED`. | Downstream sweep digests complete; freeze/recovery gates for AV-01 incomplete. | Owners may `ACCEPTED` and prepare; no `RETIREMENT_ACTIVE` / drop yet. |
 
 ## Non-goals
 

@@ -1,92 +1,134 @@
 {
-  "captured_at_utc": "2026-08-04T10:28:34Z",
+  "branch": "feature/plan24-package3-downstream-handoffs",
+  "captured_at_utc": "2026-08-04T11:43:58Z",
   "handoffs": [
     {
       "accepting_owner": "Plan 02 owner",
-      "blocker": "Package 1 inventory started; cutover gates incomplete",
+      "blocker": "Production zero-writer stop, backup/recovery and archive import-deny not yet evidenced",
       "consumer_plan": "02",
       "id": "AV-01-02",
-      "required_digest_status": "partial \u2014 inventory + fixture digest captured; legacy freeze, backup/recovery, import-deny pending",
+      "required_digest_status": "inventory + rejected-write guard present; legacy freeze/backup/import-deny pending",
       "state": "BLOCKED"
     },
     {
       "accepting_owner": "Plan 12 owner",
-      "blocker": "Package 1 inventory started; cutover gates incomplete",
+      "blocker": "Archive import-deny probe and migration/recovery manifest incomplete",
       "consumer_plan": "12",
       "id": "AV-01-12",
-      "required_digest_status": "partial \u2014 schema inventory captured; archive import-deny + recovery manifest pending",
+      "required_digest_status": "schema inventory + reference sweep present; archive import-deny + recovery manifest pending",
       "state": "BLOCKED"
     },
     {
       "accepting_owner": "Plan 02 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "02",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-02-02",
-      "required_digest_status": "profile/API reference inventory captured in Package 1 inventory artefact",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Assert SevadarDetail/Register/Update omit availability; assignment filters never join sevadar_availability; pytest test_availability_retirement + seva assignment tests.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 07 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "07",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-02-07",
-      "required_digest_status": "frontend profile paths inventoried",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Browser/profile: no Availability tab/section/input on sevadar profile/create/edit; frontend retirement assertions.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 12 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "12",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-02-12",
-      "required_digest_status": "table/migration inventory captured",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Schema inventory: table present until drop migration; 0002 labelled archive; no new writers; Plan 12 drop after RETIREMENT_ACTIVE.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 03 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "03",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-03-03",
-      "required_digest_status": "no sevadar_availability consumer found; planned-leave boundary remains Plan 03",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Waitlist/rotation retain is_available/wednesday_available/can_attend_wednesday and planned leave; prove no sevadar_availability dependency.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 04 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "04",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-04-04",
-      "required_digest_status": "no sevadar_availability report consumer found in Package 1 sweep",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Reports/exports omit sevadar weekday availability fields; allocation report modules have zero table references.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 08 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "08",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-04-08",
-      "required_digest_status": "no sevadar_availability report/runtime consumer found",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Report/runtime paths omit availability; retention unchanged for unrelated artefacts.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 13 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "13",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-04-13",
-      "required_digest_status": "no sevadar_availability Tour consumer found",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Tour EOI/eligibility/capacity selectors omit availability input and export fields.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 17 owner",
-      "blocker": "Await RETIREMENT_ACTIVE after Package 2/3 gates",
+      "blocker": null,
       "consumer_plan": "17",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+      "evidence_digest_sha256": "e07612a550baf1a442993722a3d97f84b36af5dd0cdee7d3399107bf0cdd56ee",
       "id": "AV-04-17",
-      "required_digest_status": "fixture writer paths inventoried (operational.json + fixtures.py)",
-      "state": "BLOCKED"
+      "next_owner_action": "Review digest and record ACCEPTED; consumer removal only after RETIREMENT_ACTIVE",
+      "ready_at_utc": "2026-08-04T11:43:58Z",
+      "required_digest_status": "Demo fixtures expected sevadar_availability=0; payload key denied; no seed recreation.",
+      "source_revision": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+      "state": "READY"
     }
   ],
   "inventory_artefact": "evidence/retirement/plan-24-availability-inventory.json",
-  "notes": "Package 2 runtime guard deployed; handoffs remain BLOCKED until freeze/backup/import-deny gates.",
-  "package": 2,
+  "notes": "Package 3 issued AV-02/03/04 READY digests from downstream sweep. AV-01-02/12 remain BLOCKED pending production zero-writer, backup/recovery, archive import-deny. RETIREMENT_ACTIVE not recorded.",
+  "package": 3,
   "plan": "24",
-  "repository_sha": "d40426ecad7bceeccc27798f705eb84365a956a1",
+  "reference_sweep_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
+  "repository_sha": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
   "schema_version": 1,
-  "updated_at_utc": "2026-08-04T10:37:05Z"
+  "updated_at_utc": "2026-08-04T11:43:58Z"
 }

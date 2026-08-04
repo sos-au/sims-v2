@@ -1,0 +1,55 @@
+{
+  "archive_labelled": [
+    "apps/backend/app/alembic/versions/0002_sevadar_availability.py",
+    "apps/backend/app/models/sevadar.py (SevadarAvailability retained pending drop)",
+    "apps/backend/scripts/migrate_availability.py (import-deny)",
+    "apps/backend/app/services/availability_retirement.py",
+    "apps/backend/app/tests/test_availability_retirement.py",
+    "evidence/retirement/*"
+  ],
+  "branch": "feature/plan24-package3-downstream-handoffs",
+  "captured_at_utc": "2026-08-04T11:43:58Z",
+  "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q",
+  "consumer_modules_swept": [
+    "apps/backend/app/api/routes/waitlist.py",
+    "apps/backend/app/api/routes/rotation.py",
+    "apps/backend/app/api/routes/tour.py",
+    "apps/backend/app/api/routes/reports_allocation.py",
+    "apps/backend/app/services/rotation_service.py",
+    "apps/backend/app/services/tour_source.py",
+    "apps/backend/app/services/allocation_report.py",
+    "apps/backend/app/services/allocation_report_export.py",
+    "apps/backend/app/services/seva_service.py",
+    "apps/backend/app/services/seva_demand.py",
+    "apps/frontend/src/app/(app)/sevadars/new/page.tsx",
+    "apps/frontend/src/app/(app)/sevadars/[sevadarId]/edit/page.tsx",
+    "apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx"
+  ],
+  "downstream_consumers_of_sevadar_availability": [],
+  "false_positives": [
+    "waitlist.is_available / wednesday_available",
+    "rotation can_attend_wednesday",
+    "Python date.weekday() in rotation_service"
+  ],
+  "operational_writers": [],
+  "owner_test_plans": {
+    "AV-02-02": "Assert SevadarDetail/Register/Update omit availability; assignment filters never join sevadar_availability; pytest test_availability_retirement + seva assignment tests.",
+    "AV-02-07": "Browser/profile: no Availability tab/section/input on sevadar profile/create/edit; frontend retirement assertions.",
+    "AV-02-12": "Schema inventory: table present until drop migration; 0002 labelled archive; no new writers; Plan 12 drop after RETIREMENT_ACTIVE.",
+    "AV-03-03": "Waitlist/rotation retain is_available/wednesday_available/can_attend_wednesday and planned leave; prove no sevadar_availability dependency.",
+    "AV-04-04": "Reports/exports omit sevadar weekday availability fields; allocation report modules have zero table references.",
+    "AV-04-08": "Report/runtime paths omit availability; retention unchanged for unrelated artefacts.",
+    "AV-04-13": "Tour EOI/eligibility/capacity selectors omit availability input and export fields.",
+    "AV-04-17": "Demo fixtures expected sevadar_availability=0; payload key denied; no seed recreation."
+  },
+  "package": 3,
+  "plan": "24",
+  "recorded_result": "7 passed",
+  "repository_sha": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+  "residual_schema": {
+    "drop_gate": "RETIREMENT_ACTIVE after AV-01-* freeze + consumer ACCEPTED",
+    "table": "sevadar_availability"
+  },
+  "schema_version": 1,
+  "verdict": "PASS \u2014 no downstream selector requires or infers sevadar weekday availability"
+}
