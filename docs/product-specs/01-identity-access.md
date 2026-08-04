@@ -90,7 +90,13 @@ code.
 - `POST /auth/logout`
 - `POST /auth/logout-all`
 - `POST /auth/password/change`
+- `POST /users` (privileged; admin provisioning)
+- `POST /users/{id}/password` (privileged; admin-mediated password reset)
 - `GET /users/me`
+
+Self-service `password/reset-*` and `invitations/accept` are not release-contract
+endpoints for the local profile (removed in Plan 16 Package 3). Host/console
+break-glass may use `scripts/set_local_password.py` with session revocation.
 
 Frontend must show loading, generic failure, expired-session, pending-role and MFA
 challenge states. Recovery UX is admin-mediated unless Product later approves
@@ -113,7 +119,7 @@ self-service reset or invitations. No screen reveals whether account exists.
   rejection with no partial target/success-audit mutation plus required denial event.
 - [x] Authenticated pending user has zero effective domain permissions.
 - [x] Provider-free build and repository search pass for runtime code.
-- [ ] TOTP tests cover enrolment, challenge, replay, recovery, factor change,
+- [x] TOTP tests cover enrolment, challenge, replay, recovery, factor change,
   privileged role/action enforcement, session reauthorisation.
 - [ ] Exception tests cover exact scope, independent approval, <=30-day expiry,
   revocation, no silent renewal/self-approval, one-time break-glass review.
