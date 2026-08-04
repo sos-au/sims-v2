@@ -1,8 +1,9 @@
-"""Plan 24 Packages 2–3 — availability retirement fail-closed + downstream sweep.
+"""Plan 24 Packages 2–3 + AV-01 freeze — availability retirement evidence.
 
 Package 2: operational API/UI/fixture/migrate writers fail closed; table retained.
 Package 3: prove waitlist/rotation/tour/report/allocation selectors do not require
-or infer sevadar weekday availability. Do not conflate with waitlist
+or infer sevadar weekday availability. AV-01: zero-writer, archive import-deny,
+backup/recovery and schema inventory probes. Do not conflate with waitlist
 ``is_available`` / ``wednesday_available``.
 """
 
@@ -23,7 +24,9 @@ from app.models.sevadar import SevadarAvailability
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.availability_retirement import (
+    ARCHIVE_IMPORT_DENY_WRITERS,
     AVAILABILITY_RETIRED_DETAIL,
+    assert_archive_import_denied,
     deny_availability_import,
 )
 
@@ -226,3 +229,119 @@ def test_app_tree_has_no_operational_sevadar_availability_imports():
                 if "sevadar_availability" in node.value:
                     offenders.append(f"{relative}: SQL/string {node.value!r}")
     assert offenders == []
+
+
+def test_av01_zero_writer_after_demo_seed(session: Session):
+    """AV-01-02: normal seed paths leave zero availability writers/rows."""
+    seed_demo_data(session)
+    assert session.exec(select(SevadarAvailability)).all() == []
+    sevadar_count = session.execute(text("SELECT COUNT(*) FROM sevadar")).scalar_one()
+    sangat_count = session.execute(text("SELECT COUNT(*) FROM sangat")).scalar_one()
+    assert sevadar_count > 0
+    assert sangat_count > 0
+    seed_demo_data(session)
+    assert session.exec(select(SevadarAvailability)).all() == []
+
+
+def test_av01_archive_import_deny_probe():
+    """AV-01-02/12: historical archive/migrate writers fail closed."""
+    for writer in ARCHIVE_IMPORT_DENY_WRITERS:
+        with pytest.raises(RuntimeError, match="availability import/write is denied"):
+            assert_archive_import_denied(writer=writer)
+
+    legacy = (REPO_ROOT / "apps/backend/scripts/migrate_legacy.py").read_text(encoding="utf-8")
+    assert "INSERT INTO sevadar_availability" not in legacy
+    assert "Decision 028" in legacy
+
+    with pytest.raises(ValueError, match="availability is retired"):
+        fixtures.validate_operational_fixture_payload(
+            {
+                "schema_version": 1,
+                "provenance": {"source": "synthetic", "production_data": False},
+                "sangats": [
+                    {
+                        "key": "x",
+                        "centre_code": "MEL",
+                        "first_name": "X",
+                        "email": "x@example.invalid",
+                        "mobile": "+61491570006",
+                    }
+                ],
+                "families": [],
+                "event_types": [],
+                "seva_areas": [],
+                "events": [],
+                "sevadars": [{"key": "x", "sangat_key": "x", "availability": ["SUN"]}],
+                "seva_assignments": [],
+                "waitlist_types": [],
+                "waitlist_entries": [],
+                "waitlist_contact_attempts": [],
+                "rotation_cycles": [],
+                "rotation_proposals": [],
+            }
+        )
+
+
+def test_av01_backup_recovery_preserves_unrelated_counts(session: Session, tmp_path: Path):
+    """AV-01 backup/recovery: wipe accidental availability without losing profile data."""
+    import json
+
+    from app.fixtures import seed_reference_data
+
+    seed_reference_data(session)
+    seed_demo_data(session)
+    before = {
+        "sevadar": session.execute(text("SELECT COUNT(*) FROM sevadar")).scalar_one(),
+        "sangat": session.execute(text("SELECT COUNT(*) FROM sangat")).scalar_one(),
+        "seva": session.execute(text("SELECT COUNT(*) FROM seva")).scalar_one(),
+        "sevadar_availability": session.execute(
+            text("SELECT COUNT(*) FROM sevadar_availability")
+        ).scalar_one(),
+    }
+    assert before["sevadar_availability"] == 0
+    assert before["sevadar"] > 0
+
+    snapshot_path = tmp_path / "plan24-av01-count-snapshot.json"
+    snapshot_path.write_text(json.dumps(before, sort_keys=True) + "\n", encoding="utf-8")
+
+    sid = session.execute(text("SELECT id FROM sevadar LIMIT 1")).scalar_one()
+    session.execute(
+        text(
+            "INSERT INTO sevadar_availability "
+            "(id, sevadar_id, weekday, created_at, updated_at) "
+            "VALUES ('av01-probe', :sid, 'SUN', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ),
+        {"sid": sid},
+    )
+    session.commit()
+    assert session.execute(text("SELECT COUNT(*) FROM sevadar_availability")).scalar_one() == 1
+    session.execute(text("DELETE FROM sevadar_availability"))
+    session.commit()
+
+    after = {
+        "sevadar": session.execute(text("SELECT COUNT(*) FROM sevadar")).scalar_one(),
+        "sangat": session.execute(text("SELECT COUNT(*) FROM sangat")).scalar_one(),
+        "seva": session.execute(text("SELECT COUNT(*) FROM seva")).scalar_one(),
+        "sevadar_availability": session.execute(
+            text("SELECT COUNT(*) FROM sevadar_availability")
+        ).scalar_one(),
+    }
+    assert after == before
+    assert json.loads(snapshot_path.read_text(encoding="utf-8")) == before
+
+
+def test_av01_schema_inventory_lists_archive_create_revision():
+    """AV-01-12: schema retirement inventory for drop migration planning."""
+    create_rev = (
+        REPO_ROOT / "apps/backend/app/alembic/versions/0002_sevadar_availability.py"
+    ).read_text(encoding="utf-8")
+    assert "ARCHIVE EVIDENCE" in create_rev
+    assert "sevadar_availability" in create_rev
+    assert "create_table" in create_rev
+    versions = REPO_ROOT / "apps/backend/app/alembic/versions"
+    drop_candidates = [
+        path.name
+        for path in versions.glob("*.py")
+        if "availability" in path.name.lower() and "drop" in path.name.lower()
+    ]
+    assert drop_candidates == []

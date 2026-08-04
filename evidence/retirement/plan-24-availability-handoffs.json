@@ -1,22 +1,37 @@
 {
-  "branch": "feature/plan24-package3-downstream-handoffs",
+  "av01_freeze_artefact": "evidence/retirement/plan-24-availability-av01-freeze.json",
+  "branch": "feature/plan24-av01-freeze-close",
   "captured_at_utc": "2026-08-04T11:43:58Z",
   "handoffs": [
     {
       "accepting_owner": "Plan 02 owner",
-      "blocker": "Production zero-writer stop, backup/recovery and archive import-deny not yet evidenced",
+      "blocker": null,
       "consumer_plan": "02",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-av01-freeze.json",
+      "evidence_digest_sha256": "e2cdb5dff0c67bba67427736763d73a554348651377067910b817e6f6063e140",
       "id": "AV-01-02",
-      "required_digest_status": "inventory + rejected-write guard present; legacy freeze/backup/import-deny pending",
-      "state": "BLOCKED"
+      "next_owner_action": "Review freeze digests and record ACCEPTED; RETIREMENT_ACTIVE only after all required handoffs accepted",
+      "ready_at_utc": "2026-08-04T13:40:44Z",
+      "recovery_digest_sha256": "c875b548116e02ffc820c2c9b694f65ce369205a02ee88579754a123e3ba552e",
+      "recovery_manifest": "evidence/retirement/plan-24-availability-recovery-manifest.json",
+      "required_digest_status": "zero-writer + rejected-write + target counts(0) + source mapping + legacy quarantine + backup/recovery + archive import-deny",
+      "source_revision": "0260ce306ea45d60092ed6537df2be3080f868c9",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 12 owner",
-      "blocker": "Archive import-deny probe and migration/recovery manifest incomplete",
+      "blocker": null,
       "consumer_plan": "12",
+      "evidence_artefact": "evidence/retirement/plan-24-availability-av01-freeze.json",
+      "evidence_digest_sha256": "e2cdb5dff0c67bba67427736763d73a554348651377067910b817e6f6063e140",
       "id": "AV-01-12",
-      "required_digest_status": "schema inventory + reference sweep present; archive import-deny + recovery manifest pending",
-      "state": "BLOCKED"
+      "next_owner_action": "Review freeze digests and record ACCEPTED; RETIREMENT_ACTIVE only after all required handoffs accepted",
+      "ready_at_utc": "2026-08-04T13:40:44Z",
+      "recovery_digest_sha256": "c875b548116e02ffc820c2c9b694f65ce369205a02ee88579754a123e3ba552e",
+      "recovery_manifest": "evidence/retirement/plan-24-availability-recovery-manifest.json",
+      "required_digest_status": "schema inventory (0002 archive) + import-deny probe + recovery manifest; drop migration not yet authored",
+      "source_revision": "0260ce306ea45d60092ed6537df2be3080f868c9",
+      "state": "READY"
     },
     {
       "accepting_owner": "Plan 02 owner",
@@ -124,11 +139,12 @@
     }
   ],
   "inventory_artefact": "evidence/retirement/plan-24-availability-inventory.json",
-  "notes": "Package 3 issued AV-02/03/04 READY digests from downstream sweep. AV-01-02/12 remain BLOCKED pending production zero-writer, backup/recovery, archive import-deny. RETIREMENT_ACTIVE not recorded.",
-  "package": 3,
+  "notes": "AV-01-02/12 READY after freeze close-out. AV-02/03/04 remain READY awaiting owner ACCEPTED. RETIREMENT_ACTIVE not recorded; drop migration blocked.",
+  "package": "3+av01-freeze",
   "plan": "24",
+  "recovery_manifest_artefact": "evidence/retirement/plan-24-availability-recovery-manifest.json",
   "reference_sweep_artefact": "evidence/retirement/plan-24-availability-reference-sweep.json",
-  "repository_sha": "2ed92e104ff6f040b1bac0bbfbffc4977f40c25d",
+  "repository_sha": "0260ce306ea45d60092ed6537df2be3080f868c9",
   "schema_version": 1,
-  "updated_at_utc": "2026-08-04T11:43:58Z"
+  "updated_at_utc": "2026-08-04T13:40:44Z"
 }

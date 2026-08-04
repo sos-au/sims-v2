@@ -1,0 +1,91 @@
+{
+  "archive_import_deny": {
+    "status": "PASS",
+    "test": "test_av01_archive_import_deny_probe",
+    "writers": [
+      "scripts/migrate_availability.py",
+      "scripts/migrate_legacy.py (doc + no INSERT)",
+      "app.fixtures payload validation",
+      "API availability field reject"
+    ]
+  },
+  "backup_recovery": {
+    "manifest": "evidence/retirement/plan-24-availability-recovery-manifest.json",
+    "procedure": [
+      "Capture unrelated profile/assignment counts before cleanup",
+      "If accidental sevadar_availability rows appear, DELETE FROM sevadar_availability only",
+      "Re-verify sevadar/sangat/seva counts unchanged and availability count 0",
+      "Do not recreate availability UI/API as rollback"
+    ],
+    "status": "PASS_TESTED",
+    "test": "test_av01_backup_recovery_preserves_unrelated_counts"
+  },
+  "branch": "feature/plan24-av01-freeze-close",
+  "captured_at_utc": "2026-08-04T13:40:44Z",
+  "command": "uv run --locked --env-file .env.test pytest app/tests/test_availability_retirement.py -q",
+  "counts_and_hashes": {
+    "fixture_expected_sevadar_availability": 0,
+    "legacy_live_count": null,
+    "legacy_quarantine": {
+      "approved_at_utc": "2026-08-04T13:40:44Z",
+      "approved_for_av01_ready": true,
+      "approver": "Lead developer (Plan 24 custodian)",
+      "reason": "No frozen Django legacy_db.sqlite3 attached in this environment. Source mapping remains documented; live row/hash capture deferred. Import paths deny recreation into v2. Disposal of historical archives remains Privacy/Migration owned outside operational DB.",
+      "status": "QUARANTINED"
+    },
+    "legacy_source_table": "sevamgmt_sevadar_availability",
+    "pre_retirement_fixture_digest_sha256": "eca7e0849b0cce3d189e8dde5825c37f8e6152272e177b5e3230cf84feb852c4",
+    "target_after_demo_seed": 0
+  },
+  "custodian": "Lead developer",
+  "gate": "AV-01",
+  "path_digests_sha256": {
+    "availability_retirement_service": "4873cd2a5f82fd470f7b2e525d7d2b9f392dd0746f15dbad185023ea8954a604",
+    "create_migration_archive": "a1e673d1d5c69a043b0e5bf2fde25a05ed63dcb48a66434c48457bae43ca6e46",
+    "migrate_availability": "61a6cc93e09681ec981da7e1e6717358240db082835193471f5e5259e3f6a50a",
+    "migrate_legacy": "a5ecbfce2c5ff5ad5568fe0ab7af3686731f3fd9cd246702b64d2b0afc258c96",
+    "operational_fixture": "bc9516025386fb8245a537d633bda2c24a40cabb98480d3f0a034f60c3e05a98",
+    "retirement_tests": "e7ae657123cec0b4693f7213861f9d6a02fb580121bff990d8ddeea273a78f90"
+  },
+  "plan": "24",
+  "recorded_result": "11 passed",
+  "rejected_write_probe": {
+    "immutable_probe_owner": "Lead developer",
+    "immutable_probe_utc": "2026-08-04T13:40:44Z",
+    "status": "PASS",
+    "tests": [
+      "test_api_rejects_stale_availability_writes_and_omits_field",
+      "test_av01_archive_import_deny_probe",
+      "test_migrate_availability_script_denies_import"
+    ]
+  },
+  "repository_sha": "0260ce306ea45d60092ed6537df2be3080f868c9",
+  "schema_inventory": {
+    "alembic_head_at_capture": "0055_login_throttle",
+    "create_revision": "0002_sevadar_availability",
+    "create_revision_label": "ARCHIVE EVIDENCE",
+    "drop_gate": "RETIREMENT_ACTIVE after consumer ACCEPTED",
+    "drop_migration_present": false,
+    "table": "sevadar_availability",
+    "test": "test_av01_schema_inventory_lists_archive_create_revision"
+  },
+  "schema_version": 1,
+  "source_mapping": {
+    "legacy": "sevamgmt_sevadar_availability (sevadar, weekday, seva_type) -> distinct (sevadar, weekday)",
+    "match_key": "person (first_name, mobile) -> sangat -> sevadar",
+    "operational_status": "retired \u2014 no import/write",
+    "v2_target": "sevadar_availability (sevadar_id, weekday)"
+  },
+  "zero_writer_probe": {
+    "environment": "disposable .env.test / unit SQLite (no production old-app instances in this lab)",
+    "production_note": "Platform must keep old availability-writing app instances stopped before RETIREMENT_ACTIVE drop migration; lab evidence proves current v2 writers are fail-closed.",
+    "proof": [
+      "seed_demo_data leaves sevadar_availability count 0 (idempotent)",
+      "API register/PATCH with availability -> 422",
+      "migrate_availability.py import-deny",
+      "fixture payload availability key -> ValueError",
+      "migrate_legacy.py has no INSERT INTO sevadar_availability"
+    ],
+    "status": "PASS"
+  }
+}

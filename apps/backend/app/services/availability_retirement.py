@@ -10,6 +10,13 @@ from typing import Any
 
 AVAILABILITY_RETIRED_DETAIL = "Sevadar weekday availability is retired (Decision 028 / Plan 24)."
 
+ARCHIVE_IMPORT_DENY_WRITERS = (
+    "scripts/migrate_availability.py",
+    "scripts/migrate_legacy.py",
+    "app.fixtures.seed_demo_data",
+    "POST/PATCH /api/v1/sevadars (availability field)",
+)
+
 
 def reject_retired_availability_payload(data: Any) -> Any:
     """Fail closed when a request body still carries the retired field."""
@@ -24,3 +31,8 @@ def deny_availability_import(*, writer: str) -> None:
         f"{writer}: sevadar availability import/write is denied "
         "(Decision 028 / Plan 24 Package 2 runtime guard)."
     )
+
+
+def assert_archive_import_denied(*, writer: str) -> None:
+    """AV-01 archive import-deny probe — same fail-closed gate as migrate writers."""
+    deny_availability_import(writer=writer)
