@@ -60,17 +60,20 @@ def _utc_datetime(value: datetime | str | None) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def _legacy_token_digests(bind) -> set[tuple[str, str]]:
+def _legacy_token_digests(bind) -> dict[tuple[str, str], set[str]]:
     rows = bind.execute(
         text(
             "SELECT COALESCE(alias.site_scope, sangat.centre_id) AS centre_id, "
-            "alias.external_id FROM external_identifier_alias AS alias "
+            "alias.external_id, alias.entity_uuid FROM external_identifier_alias AS alias "
             "JOIN sevadar ON sevadar.id = alias.entity_uuid "
             "JOIN sangat ON sangat.id = sevadar.sangat_id "
             "WHERE alias.entity_type = 'sevadar' AND alias.identifier_type = 'CARD_CODE'"
         )
     ).all()
-    return {(row.centre_id, _digest(row.external_id)) for row in rows}
+    digests: dict[tuple[str, str], set[str]] = {}
+    for row in rows:
+        digests.setdefault((row.centre_id, _digest(row.external_id)), set()).add(row.entity_uuid)
+    return digests
 
 
 def _centre_for_sevadar(bind, sevadar_id: str) -> str:
@@ -102,6 +105,25 @@ def _insert_credential(
     revocation_reason: str | None = None,
     active_key: str | None = None,
 ) -> str:
+    token_digest = _digest(token)
+    existing = (
+        bind.execute(
+            text(
+                "SELECT id, sevadar_id FROM qr_credential "
+                "WHERE centre_id = :centre_id AND token_digest = :token_digest"
+            ),
+            {"centre_id": centre_id, "token_digest": token_digest},
+        )
+        .mappings()
+        .first()
+    )
+    if existing is not None:
+        if existing["sevadar_id"] != sevadar_id:
+            raise RuntimeError(
+                "QR credential digest belongs to another sevadar: "
+                f"centre={centre_id} digest={token_digest}"
+            )
+        return existing["id"]
     credential_id = str(uuid.uuid7())
     bind.execute(
         text(
@@ -117,7 +139,7 @@ def _insert_credential(
             "id": credential_id,
             "sevadar_id": sevadar_id,
             "centre_id": centre_id,
-            "token_digest": _digest(token),
+            "token_digest": token_digest,
             "kind": kind,
             "status": status,
             "issued_at": issued_at,
@@ -134,6 +156,8 @@ def _insert_credential(
 
 
 def _create_table() -> None:
+    if sa.inspect(op.get_bind()).has_table("qr_credential"):
+        return
     op.create_table(
         "qr_credential",
         sa.Column("id", CHAR36, primary_key=True),
@@ -186,14 +210,21 @@ def _migrate_existing_opaque_tokens(bind) -> None:
     for row in rows:
         centre_id = _centre_for_sevadar(bind, row["id"])
         previous_id = None
-        if (
-            row["previous_qr_code"]
-            and (
+        previous_key = (
+            (
                 centre_id,
                 _digest(row["previous_qr_code"]),
             )
-            not in legacy_digests
-        ):
+            if row["previous_qr_code"]
+            else None
+        )
+        previous_owners = legacy_digests.get(previous_key) if previous_key else None
+        if previous_owners and previous_owners != {row["id"]}:
+            raise RuntimeError(
+                "Legacy QR digest belongs to another sevadar: "
+                f"centre={centre_id} digest={_digest(row['previous_qr_code'])}"
+            )
+        if row["previous_qr_code"] and not previous_owners:
             previous_id = _insert_credential(
                 bind,
                 sevadar_id=row["id"],
@@ -205,7 +236,14 @@ def _migrate_existing_opaque_tokens(bind) -> None:
                 revoked_at=NOW,
                 revocation_reason="migrated_previous",
             )
-        if row["qr_code"] and (centre_id, _digest(row["qr_code"])) not in legacy_digests:
+        current_key = (centre_id, _digest(row["qr_code"])) if row["qr_code"] else None
+        current_owners = legacy_digests.get(current_key) if current_key else None
+        if current_owners and current_owners != {row["id"]}:
+            raise RuntimeError(
+                "Legacy QR digest belongs to another sevadar: "
+                f"centre={centre_id} digest={_digest(row['qr_code'])}"
+            )
+        if row["qr_code"] and not current_owners:
             _insert_credential(
                 bind,
                 sevadar_id=row["id"],
@@ -217,6 +255,62 @@ def _migrate_existing_opaque_tokens(bind) -> None:
                 replacement_for_id=previous_id,
                 active_key=row["id"],
             )
+
+
+def _insert_derived_alias(
+    bind,
+    *,
+    alias_id: str,
+    entity_uuid: str,
+    centre_id: str,
+    identifier_type: str,
+    external_id: str,
+    valid_from: datetime,
+    valid_to: datetime | None,
+    source_row: str,
+) -> None:
+    existing = bind.execute(
+        text(
+            "SELECT id FROM external_identifier_alias WHERE "
+            "source_system = 'legacy_qr' AND namespace = 'qr' "
+            "AND identifier_type = :identifier_type AND entity_type = 'sevadar' "
+            "AND external_id = :external_id AND site_scope = :centre_id "
+            "AND entity_uuid = :entity_uuid"
+        ),
+        {
+            "identifier_type": identifier_type,
+            "external_id": external_id,
+            "centre_id": centre_id,
+            "entity_uuid": entity_uuid,
+        },
+    ).scalar_one_or_none()
+    if existing is not None:
+        return
+    bind.execute(
+        text(
+            "INSERT INTO external_identifier_alias "
+            "(id, source_system, namespace, identifier_type, entity_type, external_id, "
+            "site_scope, entity_uuid, valid_from, valid_to, source_row, migration_run, "
+            "confidence, provenance, active_key, created_by, created_at, updated_by, updated_at) "
+            "VALUES (:id, 'legacy_qr', 'qr', :identifier_type, 'sevadar', :external_id, "
+            ":centre_id, :entity_uuid, :valid_from, :valid_to, :source_row, "
+            "'0054_qr_credentials', 'derived', :provenance, NULL, NULL, :created_at, "
+            "NULL, :updated_at)"
+        ),
+        {
+            "id": alias_id,
+            "identifier_type": identifier_type,
+            "external_id": external_id,
+            "centre_id": centre_id,
+            "entity_uuid": entity_uuid,
+            "valid_from": valid_from,
+            "valid_to": valid_to,
+            "source_row": source_row,
+            "provenance": '{"source":"0054_qr_credentials","derived_from":"CARD_CODE"}',
+            "created_at": NOW,
+            "updated_at": NOW,
+        },
+    )
 
 
 def _migrate_legacy_card_tokens(bind) -> None:
@@ -266,18 +360,16 @@ def _migrate_legacy_card_tokens(bind) -> None:
             revocation_reason="expired" if expired else None,
         )
         card_number = _legacy_card_number(row["external_id"])
-        alias_type = "CARD_NUMBER" if card_number is not None else "CARD_CODE_DIGEST"
-        alias_value = card_number or _digest(row["external_id"])
-        bind.execute(
-            text(
-                "UPDATE external_identifier_alias SET identifier_type = :identifier_type, "
-                "external_id = :external_id, active_key = NULL WHERE id = :alias_id"
-            ),
-            {
-                "alias_id": row["id"],
-                "identifier_type": alias_type,
-                "external_id": alias_value,
-            },
+        _insert_derived_alias(
+            bind,
+            alias_id=str(uuid.uuid7()),
+            entity_uuid=row["entity_uuid"],
+            centre_id=row["centre_id"],
+            identifier_type="CARD_NUMBER" if card_number is not None else "CARD_CODE_DIGEST",
+            external_id=card_number or _digest(row["external_id"]),
+            valid_from=issued_at,
+            valid_to=expires_at,
+            source_row=str(row["id"]),
         )
 
 
@@ -328,7 +420,13 @@ def _validate_migration_input(bind) -> None:
             if not token:
                 continue
             key = (row["centre_id"], _digest(token))
-            if key in legacy_digests:
+            owners = legacy_digests.get(key)
+            if owners and owners != {row["id"]}:
+                raise RuntimeError(
+                    "Legacy QR digest belongs to another sevadar: "
+                    f"centre={row['centre_id']} digest={key[1]}"
+                )
+            if owners:
                 continue
             if key in seen_opaque:
                 raise RuntimeError(
@@ -341,6 +439,10 @@ def _validate_migration_input(bind) -> None:
 def _drop_plaintext_columns() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "sqlite":
+        sevadar_columns = {column["name"] for column in sa.inspect(bind).get_columns("sevadar")}
+        plaintext_columns = {"previous_qr_code", "qr_code"}
+        if sevadar_columns & plaintext_columns and not plaintext_columns <= sevadar_columns:
+            raise RuntimeError("QR credential migration found partially removed sevadar columns")
         scope_triggers = (
             "trg_seva_scope_insert",
             "trg_seva_scope_update",
@@ -351,19 +453,22 @@ def _drop_plaintext_columns() -> None:
         )
         for trigger in scope_triggers:
             op.execute(f'DROP TRIGGER IF EXISTS "{trigger}"')
-        with op.get_context().autocommit_block():
-            bind.exec_driver_sql("PRAGMA foreign_keys=OFF")
-            with op.batch_alter_table("sevadar", recreate="always") as batch_op:
-                batch_op.drop_column("previous_qr_code")
-                batch_op.drop_column("qr_code")
-            bind.exec_driver_sql("PRAGMA foreign_keys=ON")
+        if plaintext_columns <= sevadar_columns:
+            with op.get_context().autocommit_block():
+                bind.exec_driver_sql("PRAGMA foreign_keys=OFF")
+                with op.batch_alter_table("sevadar", recreate="always") as batch_op:
+                    batch_op.drop_column("previous_qr_code")
+                    batch_op.drop_column("qr_code")
+                bind.exec_driver_sql("PRAGMA foreign_keys=ON")
         import_module(
             "app.alembic.versions.0052_seva_assignment_integrity"
         )._create_sqlite_triggers()
         return
     if bind.dialect.name == "mysql":
-        op.drop_column("sevadar", "previous_qr_code")
-        op.drop_column("sevadar", "qr_code")
+        sevadar_columns = {column["name"] for column in sa.inspect(bind).get_columns("sevadar")}
+        for column in ("previous_qr_code", "qr_code"):
+            if column in sevadar_columns:
+                op.drop_column("sevadar", column)
         return
     raise RuntimeError(f"QR credential migration is not implemented for {bind.dialect.name}")
 

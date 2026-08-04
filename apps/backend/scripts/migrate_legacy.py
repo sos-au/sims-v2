@@ -499,6 +499,7 @@ def main():
             else:
                 qr_seen.add(qr_key)
             legacy_id = int(r["id"]) if str(r["id"]).isdigit() else None
+            issued_at = datetime.now(UTC)
             db.add(
                 Sevadar(
                     id=sid,
@@ -526,10 +527,24 @@ def main():
                         token_digest=digest_token(qr),
                         kind=QrCredentialKind.LEGACY,
                         status=QrCredentialStatus.ACTIVE,
-                        issued_at=datetime.now(UTC),
+                        issued_at=issued_at,
                     )
                 )
                 db.flush()
+                create_external_alias(
+                    db,
+                    source_system="legacy_import",
+                    namespace="qr",
+                    identifier_type=IdentifierType.CARD_CODE,
+                    entity_type="sevadar",
+                    external_id=qr,
+                    site_scope=centre_id,
+                    entity_uuid=sid,
+                    valid_from=issued_at,
+                    source_row=str(r["id"]),
+                    migration_run="legacy_import",
+                    provenance={"source": "sevamgmt_sevadar.qr_code"},
+                )
                 card_number = legacy_card_number(qr)
                 create_external_alias(
                     db,
@@ -544,9 +559,13 @@ def main():
                     external_id=card_number or digest_token(qr),
                     site_scope=centre_id,
                     entity_uuid=sid,
+                    valid_from=issued_at,
                     source_row=str(r["id"]),
                     migration_run="legacy_import",
-                    provenance={"source": "sevamgmt_sevadar.qr_code"},
+                    provenance={
+                        "source": "sevamgmt_sevadar.qr_code",
+                        "derived_from": "CARD_CODE",
+                    },
                 )
             if legacy_id is not None:
                 db.flush()

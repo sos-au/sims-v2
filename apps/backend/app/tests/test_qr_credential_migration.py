@@ -82,7 +82,7 @@ def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
             aliases = session.execute(
                 text(
                     "SELECT identifier_type, external_id FROM external_identifier_alias "
-                    "WHERE entity_uuid = 'sevadar-qr'"
+                    "WHERE entity_uuid = 'sevadar-qr' ORDER BY identifier_type"
                 )
             ).all()
             triggers = {
@@ -108,9 +108,72 @@ def test_qr_migration_hashes_current_and_legacy_tokens(tmp_path: Path) -> None:
     assert current[3] is not None
     assert "qr_code" not in columns
     assert "previous_qr_code" not in columns
-    assert aliases == [("CARD_CODE_DIGEST", digest_token("current-token"))]
+    assert aliases == [
+        ("CARD_CODE", "current-token"),
+        ("CARD_CODE_DIGEST", digest_token("current-token")),
+    ]
     assert {
         "trg_sevadar_updated_at",
         "trg_sevadar_updated_at_not_null",
         "trg_sevadar_seva_scope_update",
     } <= triggers
+
+
+def test_qr_migration_rejects_cross_owner_digest(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'qr-collision.db'}"
+    _run_migrations(db_url, "0053_utc_datetime_authority")
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        now = datetime.now(UTC)
+        with Session(engine) as session:
+            session.execute(
+                text(
+                    "INSERT INTO centre (id, name, code, created_at, updated_at) "
+                    "VALUES ('centre-collision', 'Collision Centre', 'COL', :now, :now)"
+                ),
+                {"now": now},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO sangat (id, centre_id, first_name, status, created_at, "
+                    "updated_at) VALUES "
+                    "('sangat-owner', 'centre-collision', 'Owner', 'ACTIVE', :now, :now), "
+                    "('sangat-other', 'centre-collision', 'Other', 'ACTIVE', :now, :now)"
+                ),
+                {"now": now},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO sevadar (id, sangat_id, status, qr_code, created_at, updated_at) "
+                    "VALUES ('sevadar-owner', 'sangat-owner', 'ACTIVE', NULL, :now, :now), "
+                    "('sevadar-other', 'sangat-other', 'ACTIVE', 'shared-token', :now, :now)"
+                ),
+                {"now": now},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO external_identifier_alias "
+                    "(id, source_system, namespace, identifier_type, entity_type, external_id, "
+                    "site_scope, entity_uuid, valid_from, provenance, active_key, created_at, "
+                    "updated_at) VALUES "
+                    "('alias-collision', 'legacy_qr', 'qr', 'CARD_CODE', 'sevadar', "
+                    "'shared-token', 'centre-collision', 'sevadar-owner', :now, '{}', "
+                    "'alias-collision-key', :now, :now)"
+                ),
+                {"now": now},
+            )
+            session.commit()
+        engine.dispose()
+
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", db_url)
+        with pytest.raises(RuntimeError, match="belongs to another sevadar"):
+            command.upgrade(config, "head")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
