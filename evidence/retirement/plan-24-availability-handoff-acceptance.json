@@ -1,0 +1,30 @@
+{
+  "RETIREMENT_ACTIVE": false,
+  "accepted_by_role": "Lead developer (per-plan owning acceptor)",
+  "accepted_handoff_ids": [
+    "AV-01-02",
+    "AV-01-12",
+    "AV-02-02",
+    "AV-02-07",
+    "AV-02-12",
+    "AV-03-03",
+    "AV-04-04",
+    "AV-04-08",
+    "AV-04-13",
+    "AV-04-17"
+  ],
+  "authorises": "preparation only",
+  "branch": "feature/plan24-handoffs-accepted",
+  "captured_at_utc": "2026-08-04T14:03:08Z",
+  "does_not_authorise": [
+    "forward sevadar_availability drop migration",
+    "consumer operational path removal claiming RETIREMENT_ACTIVE"
+  ],
+  "handoffs_artefact": "evidence/retirement/plan-24-availability-handoffs.json",
+  "handoffs_digest_sha256": "a643b94893321fa384c7fc8cf899ccc6329efe643856c9526a3bdae3d78ee608",
+  "plan": "24",
+  "repository_sha": "067cc980796c6b2ecd3b020043ba2cbd9b6dd970",
+  "role": "handoff ACCEPTED record",
+  "schema_version": 1,
+  "user_direction": "Implement Owner ACCEPTED on handoffs (2026-08-05)"
+}
