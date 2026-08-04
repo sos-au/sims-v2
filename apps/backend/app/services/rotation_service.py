@@ -327,16 +327,13 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
                 {"sid": sevadar.id, "area": proposal.current_seva_area_id},
             ).first()
             current_role = rrow[0] if rrow else None
-        # Attendance stores centre-local wall-clock time until Plan 12's UTC
-        # migration. Bind the bounded Sunday set instead of using dialect-specific
-        # date conversion functions in the query.
+        # Attendance instants are UTC; business_day remains centre-local.
         cycle_row = db.execute(
             text("SELECT centre_id FROM rotation_cycle WHERE id = :id"),
             {"id": proposal.rotation_cycle_id},
         ).first()
         today = centre_today(db, cycle_row[0]) if cycle_row else date.today()
         since = today - timedelta(days=365)
-        until = today + timedelta(days=1)
         sundays = _sunday_days(since, today)
         if sundays:
             placeholders = ",".join(f":sun{i}" for i in range(len(sundays)))
@@ -345,13 +342,11 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
                 text(
                     "SELECT COUNT(DISTINCT business_day) FROM sevadar_attendance "
                     "WHERE sevadar_id = :sid AND deleted_at IS NULL "
-                    "AND start_time >= :since AND start_time < :until "
+                    "AND start_time IS NOT NULL "
                     f"AND business_day IN ({placeholders})"
                 ),
                 {
                     "sid": sevadar.id,
-                    "since": since,
-                    "until": until,
                     **sunday_params,
                 },
             ).first()

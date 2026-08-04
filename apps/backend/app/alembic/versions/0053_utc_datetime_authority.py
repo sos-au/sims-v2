@@ -27,6 +27,7 @@ _STATE_TIMEZONES = {
     "TAS": "Australia/Hobart",
     "NT": "Australia/Darwin",
 }
+_ATTENDANCE_UPDATE_BATCH_SIZE = 1000
 
 
 def _timezone(value: str | None, state: str | None) -> ZoneInfo:
@@ -90,14 +91,16 @@ def _normalise_attendance(bind) -> None:
             "JOIN centre AS centre ON centre.id = sangat.centre_id "
             "WHERE attendance.scheduled_time IS NOT NULL"
         )
-    ).all()
-    for row in rows:
-        value = datetime.fromisoformat(str(row.scheduled_time))
-        utc_value = _utc_from_local(value, _timezone(row.timezone, row.state))
-        bind.execute(
-            text("UPDATE sevadar_attendance SET scheduled_time = :value WHERE id = :id"),
-            {"id": row.id, "value": utc_value},
-        )
+    )
+    update = text("UPDATE sevadar_attendance SET scheduled_time = :value WHERE id = :id")
+    while batch := rows.fetchmany(_ATTENDANCE_UPDATE_BATCH_SIZE):
+        updates = []
+        for row in batch:
+            value = datetime.fromisoformat(str(row.scheduled_time))
+            utc_value = _utc_from_local(value, _timezone(row.timezone, row.state))
+            updates.append({"id": row.id, "value": utc_value})
+        if updates:
+            bind.execute(update, updates)
 
 
 def upgrade() -> None:
