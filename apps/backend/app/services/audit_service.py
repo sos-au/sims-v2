@@ -12,6 +12,7 @@ from typing import Any
 from sqlmodel import Session
 
 from app.models.audit_log import AuditLog
+from app.models.user import User
 from app.services.audit_contract import AuditEvent, AuditSource, redact_reason, redact_value
 from app.services.audit_registry import (
     AUDIT_MAX_FIELDS_PER_MUTATION,
@@ -117,6 +118,11 @@ def record_event(db: Session, event: AuditEvent) -> None:
         not event.actor_id or event.actor_id == "system"
     ):
         raise ValueError(f"authenticated audit action requires trusted actor_id: {event.action}")
+    if (
+        spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL
+        and db.get(User, event.actor_id) is None
+    ):
+        raise ValueError(f"authenticated audit action requires existing actor_id: {event.action}")
     if spec.actor_rule is AuditActorRule.SYSTEM and event.actor_id != "system":
         raise ValueError(f"system audit action requires system actor_id: {event.action}")
     db.add(

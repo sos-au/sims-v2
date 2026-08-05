@@ -64,12 +64,14 @@ def main(ident: str) -> int:
                 new_value=user.username,
             )
             print(f"Created local user {user.username}.")
-        if grant_national_admin(db, user, actor_id="system", commit=False):
+        granted = grant_national_admin(db, user, actor_id="system", commit=False)
+        if granted:
             db.commit()
             print(f"Granted NATIONAL_ADMIN to {user.username}.")
         elif created:
-            db.commit()
-            print(f"Skipped grant: {user.username} already has a role assignment.")
+            db.rollback()
+            print(f"Cannot grant NATIONAL_ADMIN to newly created user {user.username}.")
+            return 1
         else:
             db.commit()
             print(f"Skipped: {user.username} already has role assignments — nothing to do.")

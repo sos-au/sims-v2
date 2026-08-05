@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import hashlib
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -25,6 +24,7 @@ from app.models.tour import (
     TourEoiSourceCreate,
     TourSignatureAlgorithm,
 )
+from app.models.user import User
 from app.services.auth import EffectiveAccess
 from app.services.tour_source import payload_bytes, signing_bytes
 
@@ -44,7 +44,9 @@ def _cycle(session: Session):
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     session.add(centre)
     session.commit()
-    operator = SimpleNamespace(id="operator-1")
+    operator = User(id="operator-1", username="operator-1")
+    session.add(operator)
+    session.commit()
     cycle = create_cycle(
         db=session,
         current_user=operator,
