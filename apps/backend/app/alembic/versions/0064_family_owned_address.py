@@ -25,25 +25,22 @@ def upgrade() -> None:
             sa.text(
                 """
             SELECT m.id, m.centre_id, m.created_by,
-                   (
-                     SELECT a.suburb FROM sangat_address a
-                     WHERE a.sangat_id = m.id AND a.is_primary = 1
-                     ORDER BY a.created_at
-                     LIMIT 1
-                    ) AS suburb,
-                   (
-                     SELECT a.state FROM sangat_address a
-                     WHERE a.sangat_id = m.id AND a.is_primary = 1
-                     ORDER BY a.created_at
-                     LIMIT 1
-                   ) AS state,
-                   (
-                     SELECT a.postcode FROM sangat_address a
-                     WHERE a.sangat_id = m.id AND a.is_primary = 1
-                     ORDER BY a.created_at
-                     LIMIT 1
-                   ) AS postcode
+                   NULLIF(TRIM(a.suburb), '') AS suburb,
+                   NULLIF(TRIM(a.state), '') AS state,
+                   NULLIF(TRIM(a.postcode), '') AS postcode
             FROM sangat m
+            LEFT JOIN sangat_address a ON a.id = (
+              SELECT candidate.id
+              FROM sangat_address candidate
+              WHERE candidate.sangat_id = m.id AND candidate.is_primary = 1
+              ORDER BY
+                CASE WHEN NULLIF(TRIM(candidate.suburb), '') IS NOT NULL
+                       OR NULLIF(TRIM(candidate.state), '') IS NOT NULL
+                       OR NULLIF(TRIM(candidate.postcode), '') IS NOT NULL
+                     THEN 0 ELSE 1 END,
+                candidate.created_at, candidate.id
+              LIMIT 1
+            )
             WHERE m.deleted_at IS NULL
               AND NOT EXISTS (
                     SELECT 1 FROM family_sangat fm WHERE fm.sangat_id = m.id
@@ -111,45 +108,49 @@ def upgrade() -> None:
               WHERE fm.family_id = family.id
                 AND a.suburb IS NOT NULL
                 AND TRIM(a.suburb) != ''
-              ORDER BY a.created_at
+              ORDER BY a.created_at, a.id
               LIMIT 1
             )
             WHERE (suburb IS NULL OR TRIM(suburb) = '')
             """
         )
     )
-    conn.execute(
-        sa.text(
-            """
-            UPDATE family
-            SET state = (
-              SELECT a.state
-              FROM family_sangat fm
-              JOIN sangat_address a ON a.sangat_id = fm.sangat_id AND a.is_primary = 1
-              WHERE fm.family_id = family.id AND a.state IS NOT NULL
-              ORDER BY a.created_at
+    family_addresses = (
+        conn.execute(
+            sa.text(
+                """
+            SELECT f.id, NULLIF(TRIM(a.state), '') AS state,
+                   NULLIF(TRIM(a.postcode), '') AS postcode
+            FROM family f
+            JOIN sangat_address a ON a.id = (
+              SELECT candidate.id
+              FROM family_sangat candidate_link
+              JOIN sangat_address candidate ON candidate.sangat_id = candidate_link.sangat_id
+              WHERE candidate_link.family_id = f.id AND candidate.is_primary = 1
+              ORDER BY
+                CASE WHEN NULLIF(TRIM(candidate.suburb), '') IS NOT NULL
+                       OR NULLIF(TRIM(candidate.state), '') IS NOT NULL
+                       OR NULLIF(TRIM(candidate.postcode), '') IS NOT NULL
+                     THEN 0 ELSE 1 END,
+                candidate.created_at, candidate.id
               LIMIT 1
             )
-            WHERE state IS NULL
+            WHERE (f.state IS NULL OR TRIM(f.state) = ''
+                   OR f.postcode IS NULL OR TRIM(f.postcode) = '')
             """
-        )
-    )
-    conn.execute(
-        sa.text(
-            """
-            UPDATE family
-            SET postcode = (
-              SELECT a.postcode
-              FROM family_sangat fm
-              JOIN sangat_address a ON a.sangat_id = fm.sangat_id AND a.is_primary = 1
-              WHERE fm.family_id = family.id AND a.postcode IS NOT NULL
-              ORDER BY a.created_at
-              LIMIT 1
             )
-            WHERE postcode IS NULL
-            """
         )
+        .mappings()
+        .all()
     )
+    for row in family_addresses:
+        conn.execute(
+            sa.text(
+                "UPDATE family SET state = COALESCE(NULLIF(TRIM(state), ''), :state), "
+                "postcode = COALESCE(NULLIF(TRIM(postcode), ''), :postcode) WHERE id = :id"
+            ),
+            dict(row),
+        )
 
     from app.services.identifiers import allocate_human_reference_for_request
 
@@ -163,7 +164,6 @@ def upgrade() -> None:
                 writer_id="migration:0064_family_owned_address",
             )
         session.flush()
-        session.commit()
 
 
 def downgrade() -> None:

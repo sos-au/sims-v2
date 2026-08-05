@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-import pytest
-from sqlmodel import Session, select
+from datetime import datetime, timezone
+from pathlib import Path
 
+import pytest
+from sqlalchemy import event
+from sqlmodel import Session, create_engine, select
+
+from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
@@ -12,6 +17,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat, SangatAddress
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.tests.conftest import _run_migrations
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
@@ -72,6 +78,27 @@ def test_create_sangat_requires_family_choice(authz_client, session: Session) ->
     )
     assert both.status_code == 422, both.text
 
+    null_choice = authz_client.post(
+        f"{API}/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "NullFamily",
+            "family_id": "00000000-0000-7000-8000-000000000002",
+            "family": None,
+        },
+    )
+    assert null_choice.status_code == 422, null_choice.text
+
+    blank_suburb = authz_client.post(
+        f"{API}/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "BlankSuburb",
+            "family": {"suburb": "   "},
+        },
+    )
+    assert blank_suburb.status_code == 422, blank_suburb.text
+
 
 def test_create_sangat_with_inline_family_sets_suburb(authz_client, session: Session) -> None:
     centre = _make_centre(session)
@@ -121,6 +148,11 @@ def test_create_sangat_joins_existing_family(authz_client, session: Session) -> 
     body = created.json()
     assert body["family_id"] == family.id
     assert body["suburb"] == "Preston"
+    family_list = authz_client.get(f"{API}/families", params={"centre_id": centre.id})
+    assert family_list.status_code == 200, family_list.text
+    listed = next(item for item in family_list.json() if item["id"] == family.id)
+    assert listed["state"] == "VIC"
+    assert listed["postcode"] == "3072"
     alias = session.exec(
         select(ExternalIdentifierAlias).where(
             ExternalIdentifierAlias.entity_type == "family",
@@ -170,6 +202,12 @@ def test_assign_family_join_or_create_with_suburb(authz_client, session: Session
 
     empty = authz_client.post(f"{API}/sangat/{sangat.id}/family", json={})
     assert empty.status_code == 422, empty.text
+
+    conflicting_metadata = authz_client.post(
+        f"{API}/sangat/{sangat.id}/family",
+        json={"family_id": existing.id, "state": "VIC"},
+    )
+    assert conflicting_metadata.status_code == 422, conflicting_metadata.text
 
     created = authz_client.post(
         f"{API}/sangat/{sangat.id}/family",
@@ -237,3 +275,82 @@ def test_sevadar_register_creates_family_from_suburb(authz_client, session: Sess
     sangat_id = profile.json()["sangat_id"]
     link = session.exec(select(FamilySangat).where(FamilySangat.sangat_id == sangat_id)).one()
     assert session.get(Family, link.family_id).suburb == "Brunswick"
+
+
+def test_family_migration_uses_one_address_row(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'family-address.db'}"
+    _run_migrations(db_url, "0063_user_mfa_throttle")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+
+    with Session(engine) as session:
+        centre = Centre(name="Migration Centre", code="MIG", state="VIC")
+        session.add(centre)
+        session.flush()
+
+        orphan = _make_sangat(session, centre.id, "MigrationOrphan")
+        session.add_all(
+            [
+                SangatAddress(
+                    sangat_id=orphan.id,
+                    suburb="First suburb",
+                    created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+                    updated_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+                ),
+                SangatAddress(
+                    sangat_id=orphan.id,
+                    suburb="Second suburb",
+                    state="VIC",
+                    postcode="3000",
+                    created_at=datetime(2020, 1, 2, tzinfo=timezone.utc),
+                    updated_at=datetime(2020, 1, 2, tzinfo=timezone.utc),
+                ),
+            ]
+        )
+
+        existing_family = Family(centre_id=centre.id, suburb="Existing", state=None, postcode=None)
+        existing_member = _make_sangat(session, centre.id, "ExistingMember")
+        session.add(existing_family)
+        session.flush()
+        session.add(FamilySangat(family_id=existing_family.id, sangat_id=existing_member.id))
+        session.add(
+            SangatAddress(
+                sangat_id=existing_member.id,
+                suburb="Existing suburb",
+                state="VIC",
+                postcode="3053",
+                is_primary=True,
+            )
+        )
+        session.commit()
+        existing_family_id = existing_family.id
+        orphan_id = orphan.id
+    engine.dispose()
+
+    _run_migrations(db_url, "0064_family_owned_address")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        orphan_family_link = session.exec(
+            select(FamilySangat).where(FamilySangat.sangat_id == orphan_id)
+        ).one()
+        orphan_family = session.get(Family, orphan_family_link.family_id)
+        assert orphan_family is not None
+        assert (orphan_family.suburb, orphan_family.state, orphan_family.postcode) == (
+            "First suburb",
+            None,
+            None,
+        )
+
+        existing = session.get(Family, existing_family_id)
+        assert existing is not None
+        assert (existing.state, existing.postcode) == ("VIC", "3053")
+        alias = session.exec(
+            select(ExternalIdentifierAlias).where(
+                ExternalIdentifierAlias.entity_type == "family",
+                ExternalIdentifierAlias.entity_uuid == orphan_family.id,
+                ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            )
+        ).one()
+        assert alias.external_id.startswith("FAM-")
+    engine.dispose()

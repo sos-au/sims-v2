@@ -2403,8 +2403,18 @@ export interface components {
             /** Suburb */
             suburb?: string | null;
         } & ({
+            /** @enum {unknown} */
+            comments?: never;
             family_id: string;
+            /** @enum {unknown} */
+            postcode?: never;
+            /** @enum {unknown} */
+            state?: never;
+            /** @enum {unknown} */
+            suburb?: never;
         } | {
+            /** @enum {unknown} */
+            family_id?: never;
             suburb: string;
         });
         /**
@@ -3144,9 +3154,13 @@ export interface components {
             on_waitlist: boolean;
             title?: components["schemas"]["TitleEnum"] | null;
         } & ({
+            /** @enum {unknown} */
+            family?: never;
             family_id: string;
         } | {
             family: components["schemas"]["FamilyCreateInline"];
+            /** @enum {unknown} */
+            family_id?: never;
         });
         /** SangatDetail */
         SangatDetail: {

@@ -1926,14 +1926,21 @@
         "description": "Assign a sangat person to a family.\n\nJoin an existing family with ``family_id``, or create a new household with\nrequired ``suburb`` (optional state/postcode/comments). A person always\nbelongs to exactly one family after this call (Decision 031).",
         "oneOf": [
           {
-            "not": {
-              "required": [
-                "suburb"
-              ]
-            },
             "properties": {
+              "comments": {
+                "enum": []
+              },
               "family_id": {
                 "type": "string"
+              },
+              "postcode": {
+                "enum": []
+              },
+              "state": {
+                "enum": []
+              },
+              "suburb": {
+                "enum": []
               }
             },
             "required": [
@@ -1942,12 +1949,10 @@
             "type": "object"
           },
           {
-            "not": {
-              "required": [
-                "family_id"
-              ]
-            },
             "properties": {
+              "family_id": {
+                "enum": []
+              },
               "suburb": {
                 "type": "string"
               }
@@ -1973,6 +1978,7 @@
           "family_id": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -2005,6 +2011,7 @@
           "suburb": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -2053,6 +2060,7 @@
             ]
           },
           "suburb": {
+            "minLength": 1,
             "title": "Suburb",
             "type": "string"
           }
@@ -4315,12 +4323,10 @@
         "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Requires joining an existing family or creating one with\nsuburb (Decision 031).",
         "oneOf": [
           {
-            "not": {
-              "required": [
-                "family"
-              ]
-            },
             "properties": {
+              "family": {
+                "enum": []
+              },
               "family_id": {
                 "type": "string"
               }
@@ -4331,14 +4337,12 @@
             "type": "object"
           },
           {
-            "not": {
-              "required": [
-                "family_id"
-              ]
-            },
             "properties": {
               "family": {
                 "$ref": "#/components/schemas/FamilyCreateInline"
+              },
+              "family_id": {
+                "enum": []
               }
             },
             "required": [
@@ -4430,6 +4434,7 @@
           "family_id": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {

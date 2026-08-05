@@ -13,7 +13,7 @@ from datetime import date
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from pydantic import ConfigDict, model_validator
+from pydantic import ConfigDict, field_validator, model_validator
 from sqlalchemy import text
 from sqlmodel import Field, SQLModel
 
@@ -165,10 +165,18 @@ class SangatUpdate(SQLModel):
 class FamilyCreateInline(SQLModel):
     """Create a household when creating or assigning a sangat person."""
 
-    suburb: str
+    suburb: str = Field(min_length=1, regex=r".*\S.*")
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
     comments: Optional[str] = None
+
+    @field_validator("suburb")
+    @classmethod
+    def suburb_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Suburb must contain text.")
+        return value
 
 
 class SangatCreate2(SQLModel):
@@ -193,7 +201,7 @@ class SangatCreate2(SQLModel):
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
     on_waitlist: bool = False
-    family_id: Optional[str] = None
+    family_id: Optional[str] = Field(default=None, min_length=1, regex=r"^\S+$")
     family: Optional[FamilyCreateInline] = None
 
     model_config = ConfigDict(
@@ -202,14 +210,18 @@ class SangatCreate2(SQLModel):
                 {
                     "type": "object",
                     "required": ["family_id"],
-                    "properties": {"family_id": {"type": "string"}},
-                    "not": {"required": ["family"]},
+                    "properties": {
+                        "family_id": {"type": "string"},
+                        "family": {"enum": []},
+                    },
                 },
                 {
                     "type": "object",
                     "required": ["family"],
-                    "properties": {"family": {"$ref": "#/components/schemas/FamilyCreateInline"}},
-                    "not": {"required": ["family_id"]},
+                    "properties": {
+                        "family": {"$ref": "#/components/schemas/FamilyCreateInline"},
+                        "family_id": {"enum": []},
+                    },
                 },
             ]
         }
@@ -1154,8 +1166,8 @@ class FamilyAssign(SQLModel):
     belongs to exactly one family after this call (Decision 031).
     """
 
-    family_id: Optional[str] = None
-    suburb: Optional[str] = None
+    family_id: Optional[str] = Field(default=None, min_length=1, regex=r"^\S+$")
+    suburb: Optional[str] = Field(default=None, min_length=1, regex=r".*\S.*")
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
     comments: Optional[str] = None
@@ -1166,14 +1178,21 @@ class FamilyAssign(SQLModel):
                 {
                     "type": "object",
                     "required": ["family_id"],
-                    "properties": {"family_id": {"type": "string"}},
-                    "not": {"required": ["suburb"]},
+                    "properties": {
+                        "family_id": {"type": "string"},
+                        "suburb": {"enum": []},
+                        "state": {"enum": []},
+                        "postcode": {"enum": []},
+                        "comments": {"enum": []},
+                    },
                 },
                 {
                     "type": "object",
                     "required": ["suburb"],
-                    "properties": {"suburb": {"type": "string"}},
-                    "not": {"required": ["family_id"]},
+                    "properties": {
+                        "suburb": {"type": "string"},
+                        "family_id": {"enum": []},
+                    },
                 },
             ]
         }
