@@ -113,8 +113,12 @@ def record_event(db: Session, event: AuditEvent) -> None:
     failures raise and must roll back with the owning mutation.
     """
     spec = require_action(event.action)
-    if spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL and not event.actor_id:
-        raise ValueError(f"authenticated audit action requires actor_id: {event.action}")
+    if spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL and (
+        not event.actor_id or event.actor_id == "system"
+    ):
+        raise ValueError(f"authenticated audit action requires trusted actor_id: {event.action}")
+    if spec.actor_rule is AuditActorRule.SYSTEM and event.actor_id != "system":
+        raise ValueError(f"system audit action requires system actor_id: {event.action}")
     db.add(
         AuditLog(
             entity_type=event.entity_type,

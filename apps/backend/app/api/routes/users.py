@@ -121,7 +121,7 @@ def create_user(
             first_name=body.first_name,
             last_name=body.last_name,
             audit_actor_id=current_user.id,
-            allow_bootstrap=access.is_national,
+            allow_bootstrap=access.is_national and "user.write" in access.permissions_for(None),
             commit=False,
         )
     except ValueError as exc:

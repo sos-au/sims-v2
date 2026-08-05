@@ -6,7 +6,7 @@ Any module that creates a Session and flushes/commits should import from here
 
 from app.models.allocation_report import AllocationReportFilters  # noqa: F401
 from app.models.attendance import AttendanceSource, SevadarAttendance  # noqa: F401
-from app.models.audit_log import AuditLog  # noqa: F401
+from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.family import Family, FamilySangat  # noqa: F401

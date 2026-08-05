@@ -13,7 +13,7 @@ Plan 10 remains Active (Package 5 and hosted boundaries open).
 - Registry actions: list/export success and denial, bounded domain/export actions.
 - Follow-up hardening: bounded Pydantic query models, denial evidence, formula
   neutralisation, stable paging, matched/truncated metadata, audit indexes and
-  material writer coverage.
+  material writer coverage. Denial coalescing uses atomic migration `0065` gates.
 
 ## Deferred
 

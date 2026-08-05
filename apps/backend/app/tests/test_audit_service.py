@@ -63,7 +63,7 @@ def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
 
 
 def test_record_event_requires_authenticated_actor(session: Session) -> None:
-    with pytest.raises(ValueError, match="requires actor_id"):
+    with pytest.raises(ValueError, match="requires .*actor_id"):
         record_event(
             session,
             AuditEvent(
