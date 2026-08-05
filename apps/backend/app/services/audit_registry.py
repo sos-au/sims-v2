@@ -348,6 +348,12 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(),
         note="Package 2 remaps existing audit_log rows; no new action codes emitted",
     ),
+    CoverageEntry(
+        site="app.alembic.versions.0059_audit_append_only",
+        status=CoverageStatus.COVERED,
+        action_codes=(),
+        note="Package 3 append-only UPDATE/DELETE triggers; INSERT remains writer path",
+    ),
     # Deferred / gap inventory — not invented audits this slice.
     CoverageEntry(
         site="domain:members",

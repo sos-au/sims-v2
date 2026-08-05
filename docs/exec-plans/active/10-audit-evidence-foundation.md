@@ -5,21 +5,20 @@ Owner: Lead developer
 Authority: `product-specs/12-audit-history.md`,
 `decisions/018-audit-writer-and-database-enforcement.md`
 Approval evidence: User approved Plan 10 to proceed on 2026-07-31.
-Feature branch: feature/plan10-package-2-history-convergence
+Feature branch: feature/plan10-package-3-append-only
 
 Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placement keys. No depend Plan 01 runtime auth Package 2; Plan 01 eat canonical writer before runtime mutations on.
 
-Current slice: Package 2 — converge existing `audit_log` actions onto the
-Package 0 catalog with explicit `legacy_unknown` for unmapped rows. Packages
-3–5 (database enforcement, explorer/export, retention and external journal)
-remain later.
+Current slice: Package 3 — dual-dialect ``audit_log`` append-only UPDATE/DELETE
+triggers. MySQL app-role GRANT split remains hosted-profile follow-on. Packages
+4–5 (explorer/export, retention and external journal) remain later.
 
 ## Progress
 
 - [x] Package 0: event classes, stable action codes, coverage registry, bounds
 - [x] Package 1: canonical `record_registered` writer, same-transaction fail-closed tests, typed metadata at existing call sites
 - [x] Package 2: existing history convergence (users/sevadar/waitlist/rotation/tour/mfa/QR legacy actions; members/attendance/docs remain deferred)
-- [ ] Package 3: database append-only enforcement
+- [x] Package 3: database append-only enforcement (SQLite/MySQL triggers; maintenance mutation window; grants deferred)
 - [ ] Package 4: read evidence and history UX / export
 - [ ] Package 5: retention, outbox and external journal
 
@@ -48,9 +47,11 @@ remain later.
 
 ## Package 3: Database Enforcement
 
-- Restrict runtime role to required audit inserts; deny ordinary update/delete/truncate.
-- Add targeted trigger/constraint guards for audit immutability + required linked history where feasible.
-- Test direct SQL, bulk ORM writes, omitted writer, disabled trigger, rollback paths each supported database profile.
+- [x] Restrict ordinary mutation of audit rows via BEFORE UPDATE/DELETE abort triggers (SQLite + MySQL).
+- [x] Drop incompatible ``audit_log`` updated_at rewrite triggers; INSERT remains open for the writer.
+- [x] Maintenance mutation window for approved Alembic/legacy scripts; converge fails closed under triggers.
+- [x] Test direct SQL, ORM, bulk UPDATE/DELETE, trigger-disabled restore, and INSERT paths on disposable SQLite.
+- [ ] MySQL app-role GRANT (SELECT/INSERT only on ``audit_log``) when hosted maintenance principal exists.
 
 ## Package 4: Read Evidence and History UX
 
