@@ -21,8 +21,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secret(self) -> "Settings":
-        if self.APP_ENV == "production" and (
-            len(self.SECRET_KEY) < 32 or self.SECRET_KEY in {"", "change-me", "test-only"}
+        self.APP_ENV = self.APP_ENV.strip().lower()
+        secret = self.SECRET_KEY.strip()
+        production_environment = self.APP_ENV in {"production", "prod", "staging"}
+        if production_environment and (
+            secret != self.SECRET_KEY
+            or len(secret) < 32
+            or len(set(secret)) < 8
+            or secret in {"", "change-me", "test-only"}
         ):
             raise ValueError("SECRET_KEY must be a unique 32-character production secret")
         return self

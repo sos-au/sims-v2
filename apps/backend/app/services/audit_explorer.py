@@ -167,7 +167,10 @@ def select_sql(db: Session) -> str:
         "SELECT a.id, a.entity_type, a.entity_id, a.action, a.event_class, a.source, "
         "a.schema_version, a.field, a.old_value, a.new_value, a.correlation_id, a.reason, "
         "a.subject_version, a.redaction_policy, a.centre_id, a.created_at, "
-        f"{full_name_expr('u.first_name', 'u.last_name', db)} AS actor_name "
+        "CASE WHEN a.created_by = 'system' THEN 'System' "
+        f"ELSE COALESCE(NULLIF({full_name_expr('u.first_name', 'u.last_name', db)}, ''), "
+        "u.username) "
+        "END AS actor_name "
         "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
     )
 

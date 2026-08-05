@@ -99,6 +99,8 @@ def _resource_digest(
     sevadar_id: str,
     row_count: int,
 ) -> str:
+    if row_count > _RESOURCE_DIGEST_MAX_ROWS:
+        raise ValueError("resource collection exceeds audit digest limit")
     selected = ", ".join(columns)
     ordering = ", ".join(columns)
     digest = hmac.new(_RESOURCE_DIGEST_KEY, digestmod=hashlib.sha256)
@@ -1146,6 +1148,11 @@ def update_sevadar(
                 ).scalar()
                 or 0
             )
+            if count > _RESOURCE_DIGEST_MAX_ROWS:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Resource collection is too large to audit safely.",
+                )
             resource_before[field] = (
                 count,
                 _resource_digest(
@@ -1326,6 +1333,11 @@ def update_sevadar(
                 ).scalar()
                 or 0
             )
+            if after_count > _RESOURCE_DIGEST_MAX_ROWS:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Resource collection is too large to audit safely.",
+                )
             after_digest = _resource_digest(
                 db,
                 table=table,

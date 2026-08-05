@@ -17,6 +17,8 @@ from app.models.centre import Centre
 from app.models.rotation import CycleStatus, RotationCycle
 from app.models.seva_area import SevaArea
 from app.models.user import User
+from app.services import audit_service
+from app.services.audit_contract import AuditSource
 from app.services.rotation_service import generate_proposals_for_cycle
 
 CENTRE_CODE = "MEL"
@@ -31,6 +33,17 @@ with Session(engine) as db:
     seed_user = db.get(User, SEED_USER_ID)
     if seed_user is None:
         db.add(User(id=SEED_USER_ID, username=SEED_USER_ID))
+        db.flush()
+        audit_service.record_registered(
+            db,
+            action="user.create.system",
+            entity_type="user",
+            entity_id=SEED_USER_ID,
+            actor_id="system",
+            field="username",
+            new_value=SEED_USER_ID,
+            source=AuditSource.SYSTEM,
+        )
         db.commit()
 
     centre = db.exec(select(Centre).where(Centre.code == CENTRE_CODE)).first()
