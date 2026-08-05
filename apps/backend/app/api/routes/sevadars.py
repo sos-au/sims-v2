@@ -73,19 +73,47 @@ _SEVADAR_RESOURCE_SPECS = (
         ("name", "phone", "relationship", "is_primary", "notes"),
     ),
 )
+_RESOURCE_DIGEST_BATCH_SIZE = 500
+_RESOURCE_DIGEST_MAX_ROWS = 10_000
 
 
 def _resource_digest(
-    db: SessionDep, *, table: str, columns: tuple[str, ...], sevadar_id: str
+    db: SessionDep,
+    *,
+    table: str,
+    columns: tuple[str, ...],
+    sevadar_id: str,
+    row_count: int,
 ) -> str:
     selected = ", ".join(columns)
     ordering = ", ".join(columns)
-    rows = db.execute(
-        text(f"SELECT {selected} FROM {table} WHERE sevadar_id = :sid ORDER BY {ordering}"),
-        {"sid": sevadar_id},
-    ).all()
-    payload = json.dumps([tuple(row) for row in rows], default=str, separators=(",", ":"))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256()
+    offset = 0
+    while offset < min(row_count, _RESOURCE_DIGEST_MAX_ROWS):
+        rows = db.execute(
+            text(
+                f"SELECT {selected} FROM {table} WHERE sevadar_id = :sid "
+                f"ORDER BY {ordering} LIMIT :lim OFFSET :off"
+            ),
+            {
+                "sid": sevadar_id,
+                "lim": min(_RESOURCE_DIGEST_BATCH_SIZE, _RESOURCE_DIGEST_MAX_ROWS - offset),
+                "off": offset,
+            },
+        ).all()
+        if not rows:
+            break
+        for row in rows:
+            digest.update(
+                json.dumps(tuple(row), default=str, separators=(",", ":")).encode("utf-8")
+            )
+            digest.update(b"\n")
+        offset += len(rows)
+        if len(rows) < _RESOURCE_DIGEST_BATCH_SIZE:
+            break
+    if row_count > _RESOURCE_DIGEST_MAX_ROWS:
+        digest.update(f";truncated:{row_count}".encode("utf-8"))
+    return digest.hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -1104,7 +1132,13 @@ def update_sevadar(
             )
             resource_before[field] = (
                 count,
-                _resource_digest(db, table=table, columns=columns, sevadar_id=sd.id),
+                _resource_digest(
+                    db,
+                    table=table,
+                    columns=columns,
+                    sevadar_id=sd.id,
+                    row_count=count,
+                ),
             )
     if "suburb" in data:
         existing = db.execute(
@@ -1234,7 +1268,13 @@ def update_sevadar(
                 ).scalar()
                 or 0
             )
-            after_digest = _resource_digest(db, table=table, columns=columns, sevadar_id=sd.id)
+            after_digest = _resource_digest(
+                db,
+                table=table,
+                columns=columns,
+                sevadar_id=sd.id,
+                row_count=after_count,
+            )
             before_count, before_digest = resource_before[field]
             if before_count == after_count and before_digest == after_digest:
                 continue

@@ -7,6 +7,7 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.user import User
 from app.services.audit_contract import (
     AuditEvent,
     AuditEventClass,
@@ -27,7 +28,13 @@ from app.services.audit_service import record_event, record_field_changes, recor
 pytestmark = pytest.mark.unit
 
 
+def _add_actor(session: Session, actor_id: str) -> None:
+    session.add(User(id=actor_id, username=actor_id))
+    session.flush()
+
+
 def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
+    _add_actor(session, "admin-1")
     record_event(
         session,
         AuditEvent(
@@ -140,6 +147,7 @@ def test_action_catalog_has_unique_codes_and_covers_sites() -> None:
 
 
 def test_record_registered_fills_catalog_metadata(session: Session) -> None:
+    _add_actor(session, "user-1")
     record_registered(
         session,
         action="mfa.enrol",
@@ -158,6 +166,7 @@ def test_record_registered_fills_catalog_metadata(session: Session) -> None:
 
 
 def test_mutation_and_audit_commit_together(session: Session) -> None:
+    _add_actor(session, "actor-1")
     centre = Centre(name="Audit Centre", code="AUD", state="VIC")
     session.add(centre)
     record_registered(
@@ -201,6 +210,7 @@ def test_writer_failure_rolls_back_mutation(session: Session) -> None:
 
 
 def test_security_policy_redacts_password_field(session: Session) -> None:
+    _add_actor(session, "admin-1")
     record_registered(
         session,
         action="user.password_reset",
@@ -220,6 +230,7 @@ def test_security_policy_redacts_password_field(session: Session) -> None:
 
 
 def test_field_changes_require_registered_action_and_bound(session: Session) -> None:
+    _add_actor(session, "actor-1")
     record_field_changes(
         session,
         entity_type="sevadar",

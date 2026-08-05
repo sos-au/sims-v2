@@ -46,6 +46,11 @@ def _make_user(session: Session, username: str) -> User:
     return user
 
 
+def _add_actor(session: Session, actor_id: str = "actor-1") -> None:
+    session.add(User(id=actor_id, username=actor_id))
+    session.flush()
+
+
 def _assign(session: Session, user: User, role: Role) -> None:
     role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
     session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=None))
@@ -194,6 +199,7 @@ def test_out_of_scope_centre_denial_does_not_use_invalid_foreign_key(
 
 
 def test_export_service_bounds_and_redacts(session: Session) -> None:
+    _add_actor(session)
     record_registered(
         session,
         action="user.password_reset",
@@ -219,6 +225,7 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
 
 
 def test_export_csv_neutralises_formula_cells(session: Session) -> None:
+    _add_actor(session)
     record_registered(
         session,
         action="mfa.enrol",
@@ -243,6 +250,7 @@ def test_export_csv_neutralises_formula_cells(session: Session) -> None:
 
 
 def test_export_csv_neutralises_formula_cells_after_whitespace(session: Session) -> None:
+    _add_actor(session)
     record_registered(
         session,
         action="mfa.enrol",
