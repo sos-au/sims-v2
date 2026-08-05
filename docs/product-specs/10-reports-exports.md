@@ -47,13 +47,16 @@ allocated variance report and authorised CSV without mutating demand or assignme
 
 - Implemented today: limited attendance/Sangat exports and partial dashboard
   reads; Decision 029 allocation-gap report at frontend `/reports/allocation`
-  (API `/api/v1/reports/allocation` + CSV export with footer TOTAL). Demand
-  planning lives at `/allocation` (Spec 06). Sidebar **Reports** lands on the
-  `/reports` hub (catalogue includes **Allocation report**).
+  (API `/api/v1/reports/allocation` + CSV export with footer TOTAL). Induction and
+  WWCC/certificate compliance report at `/reports/compliance` (API
+  `/api/v1/reports/compliance` + `/summary` + CSV export). Demand planning lives
+  at `/allocation` (Spec 06). Sidebar **Reports** lands on the `/reports` hub
+  (catalogue includes **Allocation report** and **Induction & WWCC compliance**).
+  Dashboard WWCC/induction attention uses live compliance summary (not static).
 - Specified but not implemented: complete v1 report/export catalogue beyond
-  allocation, server-generated PDF records and criteria-driven alerts.
-- Known gap: placeholder/static dashboard values must not be treated as
-  authoritative operational data.
+  allocation/compliance, server-generated PDF records and criteria-driven alerts.
+- Remaining dashboard fixtures: live-event / allocation cards may still be static
+  design placeholders unrelated to certificate expiry.
 
 ## Scope
 
@@ -64,6 +67,10 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Today's count and event/area summaries.
 - Decision 029 allocation-gap report and CSV: required vs allocated vs variance
   over active `seva_demand` rows (Spec 06 source).
+- Induction completion and certificate/WWCC expiry compliance report and CSV:
+  centre-scoped induction status plus certificate rows matched by stable
+  `certificate_type.code` (default `WWCC`), with configurable lead days and
+  dashboard summary counts.
 - Member/sevadar/waitlist filtered CSV/XLSX exports.
 - Profile and ID-card print artefacts.
 - Server-generated PDF profile sheets and ID cards from versioned templates, with
@@ -154,6 +161,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
 
 ## Acceptance
 
+- [x] Induction/WWCC compliance report is centre-scoped, permission-tested
+  (`reports.compliance.read` / `.export`), and backs live dashboard attention
+  counts (no static WWCC placeholder).
 - [ ] Complete v1 report/export catalogue is reviewed and every required output is
   reproduced against reconciled fixtures before legacy retirement.
 - [ ] Every export is centre-scoped and permission-tested.

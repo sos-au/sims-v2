@@ -10,7 +10,9 @@ import { Icon } from "@/components/icon";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 export default function ReportsHubPage() {
-  const { isLoading } = useCurrentUser();
+  const { isLoading, can } = useCurrentUser();
+  const hasAnyReport =
+    can("reports.allocation.read") || can("reports.compliance.read");
 
   if (isLoading) {
     return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
@@ -23,54 +25,92 @@ export default function ReportsHubPage() {
         Centre-scoped operational reports and exports.
       </p>
 
-      <Can
-        permission="reports.allocation.read"
-        fallback={
-          <p style={{ color: "var(--muted)", fontSize: 13 }}>
-            No reports available for your permissions.
-          </p>
-        }
-      >
+      {!hasAnyReport ? (
+        <p style={{ color: "var(--muted)", fontSize: 13 }}>
+          No reports available for your permissions.
+        </p>
+      ) : (
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          <li>
-            <Link
-              href="/reports/allocation"
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                gap: 12,
-                padding: "14px 0",
-                borderBottom: "1px solid var(--line)",
-                textDecoration: "none",
-                color: "inherit",
-              }}
-            >
-              <Icon
-                name="reports"
-                style={{ width: 18, height: 18, marginTop: 2 }}
-              />
-              <span>
-                <span
-                  style={{ display: "block", fontWeight: 600, fontSize: 14 }}
-                >
-                  Allocation report
+          <Can permission="reports.allocation.read">
+            <li>
+              <Link
+                href="/reports/allocation"
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  padding: "14px 0",
+                  borderBottom: "1px solid var(--line)",
+                  textDecoration: "none",
+                  color: "inherit",
+                }}
+              >
+                <Icon
+                  name="reports"
+                  style={{ width: 18, height: 18, marginTop: 2 }}
+                />
+                <span>
+                  <span
+                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
+                  >
+                    Allocation report
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      marginTop: 4,
+                      color: "var(--muted)",
+                      fontSize: 13,
+                    }}
+                  >
+                    Planned demand versus distinct active assignments, with CSV
+                    export and TOTAL summary.
+                  </span>
                 </span>
-                <span
-                  style={{
-                    display: "block",
-                    marginTop: 4,
-                    color: "var(--muted)",
-                    fontSize: 13,
-                  }}
-                >
-                  Planned demand versus distinct active assignments, with CSV
-                  export and TOTAL summary.
+              </Link>
+            </li>
+          </Can>
+          <Can permission="reports.compliance.read">
+            <li>
+              <Link
+                href="/reports/compliance"
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  padding: "14px 0",
+                  borderBottom: "1px solid var(--line)",
+                  textDecoration: "none",
+                  color: "inherit",
+                }}
+              >
+                <Icon
+                  name="reports"
+                  style={{ width: 18, height: 18, marginTop: 2 }}
+                />
+                <span>
+                  <span
+                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
+                  >
+                    Induction &amp; WWCC compliance
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      marginTop: 4,
+                      color: "var(--muted)",
+                      fontSize: 13,
+                    }}
+                  >
+                    Induction completion dates and Working With Children
+                    certificate expiry (expired, expiring, missing).
+                  </span>
                 </span>
-              </span>
-            </Link>
-          </li>
+              </Link>
+            </li>
+          </Can>
         </ul>
-      </Can>
+      )}
     </div>
   );
 }

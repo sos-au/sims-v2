@@ -36,6 +36,7 @@ export default function CertificateTypesPage() {
   const { data: types = [], isLoading } = useCertificateTypes(centreId, true);
   const create = useCreateCertificateType();
   const [name, setName] = React.useState("");
+  const [code, setCode] = React.useState("");
   const [requiresIdNumber, setRequiresIdNumber] = React.useState(false);
   const [requiresExpiry, setRequiresExpiry] = React.useState(false);
   const [showOnReport, setShowOnReport] = React.useState(false);
@@ -70,6 +71,7 @@ export default function CertificateTypesPage() {
       {
         centre_id: centreId,
         name: name.trim(),
+        code: code.trim() ? code.trim().toUpperCase() : null,
         requires_id_number: requiresIdNumber,
         requires_expiry: requiresExpiry,
         show_on_report: showOnReport,
@@ -78,6 +80,7 @@ export default function CertificateTypesPage() {
         onSuccess: () => {
           toast.success("Certificate type added");
           setName("");
+          setCode("");
           setRequiresIdNumber(false);
           setRequiresExpiry(false);
           setShowOnReport(false);
@@ -120,6 +123,13 @@ export default function CertificateTypesPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+          <input
+            type="text"
+            placeholder="Code (e.g. WWCC)"
+            style={{ ...inputStyle, width: 140 }}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
           <label className="row" style={{ gap: 6, fontSize: 13 }}>
             <input
               type="checkbox"
@@ -159,6 +169,7 @@ export default function CertificateTypesPage() {
           <thead>
             <tr>
               <th>Name</th>
+              <th>Code</th>
               <th>ID number</th>
               <th>Expiry date</th>
               <th>Seva report</th>
@@ -169,14 +180,14 @@ export default function CertificateTypesPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={6} className="faint" style={{ padding: 16 }}>
+                <td colSpan={7} className="faint" style={{ padding: 16 }}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && types.length === 0 && (
               <tr>
-                <td colSpan={6} className="faint" style={{ padding: 16 }}>
+                <td colSpan={7} className="faint" style={{ padding: 16 }}>
                   No certificate types yet.
                 </td>
               </tr>
@@ -197,6 +208,7 @@ function CertificateTypeRow({
   type: {
     id: string;
     name: string;
+    code?: string | null;
     requires_id_number: boolean;
     requires_expiry: boolean;
     show_on_report: boolean;
@@ -228,6 +240,9 @@ function CertificateTypeRow({
   return (
     <tr>
       <td style={{ fontWeight: 600 }}>{type.name}</td>
+      <td>
+        <code style={{ fontSize: 12 }}>{type.code ?? "—"}</code>
+      </td>
       <td>
         <button
           className="btn btn-ghost btn-sm"

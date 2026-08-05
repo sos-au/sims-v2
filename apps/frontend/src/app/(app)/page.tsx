@@ -3,8 +3,8 @@
 /**
  * Dashboard — coordinator landing. Faithful port of screen-dashboard.jsx.
  * The rotation-in-progress card is wired to the live cycle + proposals API;
- * the live-event / allocation cards are static design fixtures (no event API
- * yet) scoped to the current centre's name.
+ * WWCC/induction attention uses the live compliance summary when permitted.
+ * Remaining live-event / allocation cards are static design fixtures.
  */
 import Link from "next/link";
 import { Icon } from "@/components/icon";
@@ -18,11 +18,14 @@ import {
 import { useCentre } from "@/components/centre-context";
 import { useRotationCycles, useProposals } from "@/lib/rotation-api";
 import { useSevadars, useWaitlist } from "@/lib/people-api";
+import { useComplianceSummary } from "@/lib/compliance-api";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { formatDisplayDate } from "@/lib/utils";
 
 export default function DashboardPage() {
   const { centre, centreId } = useCentre();
   const centreName = centre?.name ?? "…";
+  const { can } = useCurrentUser();
 
   const { data: cycles } = useRotationCycles(centreId);
   const cycle = cycles?.[0];
@@ -33,6 +36,10 @@ export default function DashboardPage() {
     status: "ACTIVE",
     limit: 1,
   });
+  const { data: compliance } = useComplianceSummary(
+    centreId,
+    can("reports.compliance.read"),
+  );
 
   const total = proposals?.length ?? cycle?.total_proposals ?? 0;
   const finalised =
@@ -47,6 +54,11 @@ export default function DashboardPage() {
   const uncontacted =
     waitlist?.items.filter((w) => (w.notes ?? "").includes("0 contact"))
       .length ?? 0;
+  const wwccAttention =
+    (compliance?.certificate_expired ?? 0) +
+    (compliance?.certificate_expiring ?? 0) +
+    (compliance?.certificate_missing ?? 0);
+  const inductionAttention = compliance?.induction_incomplete ?? 0;
 
   return (
     <div className="page fade-in">
@@ -254,13 +266,23 @@ export default function DashboardPage() {
               Needs attention
             </h2>
             <div className="col" style={{ gap: 10 }}>
-              <Attn
-                icon="warning"
-                color="var(--warn)"
-                title="3 ID cards expiring"
-                sub="Working With Children checks lapse this month"
-                href="/sevadars"
-              />
+              {can("reports.compliance.read") && (
+                <Attn
+                  icon="warning"
+                  color="var(--warn)"
+                  title={
+                    wwccAttention === 0
+                      ? "WWCC certificates up to date"
+                      : `${wwccAttention} WWCC issue${wwccAttention === 1 ? "" : "s"}`
+                  }
+                  sub={
+                    compliance
+                      ? `${compliance.certificate_expired} expired · ${compliance.certificate_expiring} expiring · ${compliance.certificate_missing} missing · ${inductionAttention} induction incomplete`
+                      : "Loading compliance summary…"
+                  }
+                  href="/reports/compliance"
+                />
+              )}
               <Attn
                 icon="waitlist"
                 color="var(--indigo)"

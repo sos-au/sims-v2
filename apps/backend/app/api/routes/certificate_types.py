@@ -40,6 +40,7 @@ def _to_read(ct: CertificateType) -> CertificateTypeRead:
         id=ct.id,
         centre_id=ct.centre_id,
         name=ct.name,
+        code=ct.code,
         requires_id_number=ct.requires_id_number,
         requires_expiry=ct.requires_expiry,
         show_on_report=ct.show_on_report,
@@ -70,7 +71,7 @@ def list_certificate_types(
         params["cids"] = scoped_ids
     where = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
     stmt = text(
-        "SELECT id, centre_id, name, requires_id_number, requires_expiry, "
+        "SELECT id, centre_id, name, code, requires_id_number, requires_expiry, "
         f"show_on_report, is_active FROM certificate_type {where} ORDER BY name"
     )
     if scoped_ids is not None:
@@ -81,6 +82,7 @@ def list_certificate_types(
             id=r.id,
             centre_id=r.centre_id,
             name=r.name,
+            code=r.code,
             requires_id_number=bool(r.requires_id_number),
             requires_expiry=bool(r.requires_expiry),
             show_on_report=bool(r.show_on_report),
@@ -115,6 +117,7 @@ def create_certificate_type(
     ct = CertificateType(
         centre_id=body.centre_id,
         name=body.name,
+        code=(body.code.strip().upper() if body.code and body.code.strip() else None),
         requires_id_number=body.requires_id_number,
         requires_expiry=body.requires_expiry,
         show_on_report=body.show_on_report,
@@ -145,7 +148,11 @@ def update_certificate_type(
             status_code=status.HTTP_404_NOT_FOUND, detail="Certificate type not found"
         )
     assert_centre_access(access, ct.centre_id)
-    for field, value in body.model_dump(exclude_unset=True).items():
+    data = body.model_dump(exclude_unset=True)
+    if "code" in data and data["code"] is not None:
+        raw = str(data["code"]).strip()
+        data["code"] = raw.upper() if raw else None
+    for field, value in data.items():
         setattr(ct, field, value)
     ct.updated_by = current_user.id
     db.add(ct)

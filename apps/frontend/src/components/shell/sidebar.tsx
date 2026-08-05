@@ -21,7 +21,7 @@ interface NavItem {
   icon: string;
   badge?: "live" | number;
   /** Permission required to see this item; omitted → always visible. */
-  perm?: string;
+  perm?: string | string[];
 }
 
 interface NavSection {
@@ -123,7 +123,7 @@ export function Sidebar({
           href: "/reports",
           label: "Reports",
           icon: "reports",
-          perm: "reports.allocation.read",
+          perm: ["reports.allocation.read", "reports.compliance.read"],
         },
         { href: "/settings", label: "Settings", icon: "settings" },
       ],
