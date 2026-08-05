@@ -244,6 +244,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Failed allocation report export attempt",
         ),
         _action(
+            "reports.compliance.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful induction/WWCC compliance report export",
+        ),
+        _action(
             "attendance.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -636,6 +642,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
             "reports.allocation.export.denied",
             "reports.allocation.export.failed",
         ),
+    ),
+    CoverageEntry(
+        site="app.services.compliance_report:build_compliance_export",
+        status=CoverageStatus.COVERED,
+        action_codes=("reports.compliance.export",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:export_attendance_csv",

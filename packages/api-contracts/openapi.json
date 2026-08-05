@@ -1280,6 +1280,17 @@
             "title": "Centre Id",
             "type": "string"
           },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1312,6 +1323,17 @@
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "id": {
             "title": "Id",
@@ -1352,6 +1374,17 @@
       },
       "CertificateTypeUpdate": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -1409,6 +1442,316 @@
           }
         },
         "title": "CertificateTypeUpdate",
+        "type": "object"
+      },
+      "ComplianceCertificateRow": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "certificate_type_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Code"
+          },
+          "certificate_type_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Id"
+          },
+          "certificate_type_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Name"
+          },
+          "days_until_expiry": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Until Expiry"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "id_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Number"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "legacy_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Sevadar Id"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "VALID",
+              "EXPIRING",
+              "EXPIRED",
+              "MISSING",
+              "NONE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sevadar_id",
+          "sangat_id",
+          "centre_id",
+          "status"
+        ],
+        "title": "ComplianceCertificateRow",
+        "type": "object"
+      },
+      "ComplianceInductionRow": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "induction_completed": {
+            "title": "Induction Completed",
+            "type": "boolean"
+          },
+          "induction_completed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Induction Completed At"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "legacy_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Sevadar Id"
+          },
+          "sangat_id": {
+            "title": "Sangat Id",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "COMPLETE",
+              "COMPLETE_NO_DATE",
+              "INCOMPLETE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sevadar_id",
+          "sangat_id",
+          "centre_id",
+          "induction_completed",
+          "status"
+        ],
+        "title": "ComplianceInductionRow",
+        "type": "object"
+      },
+      "ComplianceReportResponse": {
+        "properties": {
+          "certificate_rows": {
+            "items": {
+              "$ref": "#/components/schemas/ComplianceCertificateRow"
+            },
+            "title": "Certificate Rows",
+            "type": "array"
+          },
+          "induction_rows": {
+            "items": {
+              "$ref": "#/components/schemas/ComplianceInductionRow"
+            },
+            "title": "Induction Rows",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ComplianceReportSummary"
+          }
+        },
+        "required": [
+          "induction_rows",
+          "certificate_rows",
+          "summary"
+        ],
+        "title": "ComplianceReportResponse",
+        "type": "object"
+      },
+      "ComplianceReportSummary": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "certificate_code": {
+            "title": "Certificate Code",
+            "type": "string"
+          },
+          "certificate_expired": {
+            "title": "Certificate Expired",
+            "type": "integer"
+          },
+          "certificate_expiring": {
+            "title": "Certificate Expiring",
+            "type": "integer"
+          },
+          "certificate_missing": {
+            "title": "Certificate Missing",
+            "type": "integer"
+          },
+          "certificate_none": {
+            "title": "Certificate None",
+            "type": "integer"
+          },
+          "certificate_valid": {
+            "title": "Certificate Valid",
+            "type": "integer"
+          },
+          "induction_complete": {
+            "title": "Induction Complete",
+            "type": "integer"
+          },
+          "induction_complete_no_date": {
+            "title": "Induction Complete No Date",
+            "type": "integer"
+          },
+          "induction_incomplete": {
+            "title": "Induction Incomplete",
+            "type": "integer"
+          },
+          "lead_days": {
+            "title": "Lead Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "induction_incomplete",
+          "induction_complete_no_date",
+          "induction_complete",
+          "certificate_expired",
+          "certificate_expiring",
+          "certificate_valid",
+          "certificate_missing",
+          "certificate_none",
+          "lead_days",
+          "certificate_code",
+          "as_of"
+        ],
+        "title": "ComplianceReportSummary",
         "type": "object"
       },
       "ContactAttemptCreate": {
@@ -10869,6 +11212,370 @@
         "summary": "Export Allocation Report",
         "tags": [
           "reports-allocation"
+        ]
+      }
+    },
+    "/api/v1/reports/compliance": {
+      "get": {
+        "operationId": "get_compliance_report_api_v1_reports_compliance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "certificate_code",
+            "required": false,
+            "schema": {
+              "default": "WWCC",
+              "title": "Certificate Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lead_days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 0,
+              "title": "Lead Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "induction_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "COMPLETE",
+                    "COMPLETE_NO_DATE",
+                    "INCOMPLETE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Induction Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "certificate_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "VALID",
+                    "EXPIRING",
+                    "EXPIRED",
+                    "MISSING",
+                    "NONE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Certificate Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Compliance Report",
+        "tags": [
+          "reports-compliance"
+        ]
+      }
+    },
+    "/api/v1/reports/compliance/export": {
+      "get": {
+        "operationId": "export_compliance_report_api_v1_reports_compliance_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "certificate_code",
+            "required": false,
+            "schema": {
+              "default": "WWCC",
+              "title": "Certificate Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lead_days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 0,
+              "title": "Lead Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "induction_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "COMPLETE",
+                    "COMPLETE_NO_DATE",
+                    "INCOMPLETE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Induction Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "certificate_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "VALID",
+                    "EXPIRING",
+                    "EXPIRED",
+                    "MISSING",
+                    "NONE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Certificate Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV compliance report"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Compliance Report",
+        "tags": [
+          "reports-compliance"
+        ]
+      }
+    },
+    "/api/v1/reports/compliance/summary": {
+      "get": {
+        "description": "Lightweight summary for dashboard attention cards.",
+        "operationId": "get_compliance_summary_api_v1_reports_compliance_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "certificate_code",
+            "required": false,
+            "schema": {
+              "default": "WWCC",
+              "title": "Certificate Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lead_days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 0,
+              "title": "Lead Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceReportSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Compliance Summary",
+        "tags": [
+          "reports-compliance"
         ]
       }
     },

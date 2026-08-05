@@ -112,6 +112,7 @@ def test_action_catalog_has_unique_codes_and_covers_sites() -> None:
         "seva_demand.create",
         "reports.allocation.export",
         "reports.allocation.export.denied",
+        "reports.compliance.export",
         "tour.cycle_transition",
     ):
         assert code in ACTION_CATALOG

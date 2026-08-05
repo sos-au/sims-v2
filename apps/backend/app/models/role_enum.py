@@ -77,6 +77,8 @@ PERMISSIONS: dict[str, str] = {
     "seva_demand.write": "Create, update and soft-delete planned seva demand",
     "reports.allocation.read": "View the seva demand vs allocated variance report",
     "reports.allocation.export": "Export the seva demand vs allocated variance CSV",
+    "reports.compliance.read": "View induction and certificate/WWCC compliance report",
+    "reports.compliance.export": "Export induction and certificate/WWCC compliance CSV",
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
 }
@@ -116,6 +118,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "document_type.manage",
     "certificate_type.manage",
     "reports.allocation.export",
+    "reports.compliance.export",
     "attendance.export",
     "rotation.export",
     "sangat_attendance.export",
@@ -139,6 +142,7 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "seva_demand.read",
         "seva_demand.write",
         "reports.allocation.read",
+        "reports.compliance.read",
     }
 )
 
