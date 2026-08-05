@@ -3,7 +3,8 @@
 Creates the cycle if absent, then generates proposals (same logic as the
 generate-proposals endpoint).  Run inside the container:
 
-    docker compose exec -T -e PYTHONPATH=/app -w /app app python scripts/seed_demo_cycle.py
+    docker compose exec -T -e PYTHONPATH=/app \
+      -e SIMS_ALLOW_DEMO_SEED=1 -w /app app python scripts/seed_demo_cycle.py
 """
 
 import os
@@ -43,6 +44,7 @@ approved_root = (Path.cwd() / ".local").resolve()
 if (
     not is_sqlite_url(settings.DB_URL)
     or db_path.is_symlink()
+    or db_path.parent.is_symlink()
     or db_path.name not in {"sims-dev.db", "test-sims.db"}
     or db_path.resolve().parent != approved_root
 ):

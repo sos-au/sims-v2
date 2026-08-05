@@ -101,7 +101,12 @@ def seed_demo() -> int:
     if Settings().APP_ENV == "production":
         raise CliError("refusing to seed demo data in production")
     db_url = current_db_url()
-    assert_disposable_sqlite(db_url)
+    path = assert_disposable_sqlite(db_url)
+    if (
+        path.name not in {"sims-dev.db", "test-sims.db"}
+        or path.parent != (Path.cwd() / ".local").resolve()
+    ):
+        raise CliError("demo seed requires approved disposable SQLite database")
     eng = create_cli_engine(db_url)
     with Session(eng) as session:
         counts = seed_demo_data(session)

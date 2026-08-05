@@ -288,6 +288,40 @@ def _validate_resource_collections(data: Any) -> Any:
     return data
 
 
+def _validate_resource_references(db: SessionDep, *, centre_id: str, data: dict[str, Any]) -> None:
+    resource_queries = (
+        ("skill_ids", "skill", None),
+        ("language_ids", "language", None),
+        ("certificates", "certificate_type", centre_id),
+    )
+    for field, table, scoped_centre_id in resource_queries:
+        values = data.get(field) or []
+        if not values:
+            continue
+        if field == "certificates":
+            values = [item["certificate_type_id"] for item in values]
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid {field} resource identifier.",
+            )
+        identifiers = sorted(set(values))
+        placeholders = ", ".join(f":id_{index}" for index in range(len(identifiers)))
+        scope_sql = " AND centre_id = :centre_id" if scoped_centre_id else ""
+        rows = db.execute(
+            text(f"SELECT id FROM {table} WHERE id IN ({placeholders}){scope_sql}"),
+            {
+                **{f"id_{index}": value for index, value in enumerate(identifiers)},
+                **({"centre_id": scoped_centre_id} if scoped_centre_id else {}),
+            },
+        ).all()
+        if {row[0] for row in rows} != set(identifiers):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"One or more {field} references are invalid for this centre.",
+            )
+
+
 class SevadarUpdate(SQLModel):
     """Editable fields across the whole sevadar profile.
 
@@ -1086,6 +1120,7 @@ def update_sevadar(
     _assert_qr_write_access(access, centre_id)
 
     data = body.model_dump(exclude_unset=True)
+    _validate_resource_references(db, centre_id=centre_id, data=data)
 
     # Snapshot the "before" value of every scalar field this request touches,
     # so we can log a clean before/after audit row per changed field once the
@@ -1555,6 +1590,11 @@ def register_sevadar(
                 )
     else:
         _assert_qr_write_access(access, body.centre_id)
+        _validate_resource_references(
+            db,
+            centre_id=body.centre_id,
+            data=body.model_dump(exclude_unset=True),
+        )
         if not body.suburb or not str(body.suburb).strip():
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
