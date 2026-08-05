@@ -69,7 +69,11 @@ EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
 _SEVADAR_RESOURCE_SPECS = (
     ("skill_ids", "sevadar_skill", ("skill_id",)),
     ("language_ids", "sevadar_language", ("language_id",)),
-    ("certificates", "sevadar_certificate", ("certificate_type_id", "expiry_date")),
+    (
+        "certificates",
+        "sevadar_certificate",
+        ("certificate_type_id", "id_number", "expiry_date"),
+    ),
     (
         "emergency_contacts",
         "emergency_contact",

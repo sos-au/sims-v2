@@ -16,7 +16,7 @@ from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
-    allowed_centre_ids,
+    allowed_centre_ids_for_permission,
 )
 from app.models.audit_log import AuditLogListResponse
 from app.models.centre import Centre
@@ -139,7 +139,7 @@ def list_audit_log(
             detail="You do not have access to this centre's data.",
         )
     try:
-        scoped = allowed_centre_ids(access, requested_centre_id)
+        scoped = allowed_centre_ids_for_permission(access, "audit.read", requested_centre_id)
     except HTTPException:
         record_registered(
             db,
@@ -217,7 +217,7 @@ def export_audit_log(
             detail="You do not have access to this centre's data.",
         )
     try:
-        scoped = allowed_centre_ids(access, requested_centre_id)
+        scoped = allowed_centre_ids_for_permission(access, "audit.read", requested_centre_id)
     except HTTPException:
         record_registered(
             db,
