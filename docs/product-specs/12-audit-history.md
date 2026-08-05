@@ -9,13 +9,12 @@ Approval evidence: User approved Spec 12 to proceed on 2026-07-31.
 
 - Implemented today: generic `AuditLog` table, field-diff helper, audit route and
   selected calls from users, sevadars, waitlist and rotation flows.
-- Implemented slice: typed event contract, bounded redaction, event metadata
-  fields, Package 0–2 writer/registry/convergence, and Package 3
-  ``audit_log`` append-only UPDATE/DELETE triggers (`0059_audit_append_only`).
-- Specified but not implemented: complete mutation/read coverage beyond the
-  registry inventory, member/attendance/document writers, protected-read
-  evidence, retention, correction/reversal, MySQL app-role GRANT split, and
-  external journal.
+- Implemented slice: Packages 0–4 — typed writer/registry, history convergence,
+  append-only triggers, bounded explorer filters, selective audit list access
+  evidence, and redacted CSV/JSON export with manifest/checksum.
+- Specified but not implemented: member/attendance/document writers, document
+  protected-read middleware, retention, correction/reversal, MySQL app-role
+  GRANT split, and external journal.
 - Known gap: deferred domains remain unwired; unmapped historical rows stay
   `legacy_unknown` until domain writers exist; Compose ``sims`` remains schema
   owner (trigger enforcement without GRANT split).

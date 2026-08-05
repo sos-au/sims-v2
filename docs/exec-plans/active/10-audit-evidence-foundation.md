@@ -5,13 +5,14 @@ Owner: Lead developer
 Authority: `product-specs/12-audit-history.md`,
 `decisions/018-audit-writer-and-database-enforcement.md`
 Approval evidence: User approved Plan 10 to proceed on 2026-07-31.
-Feature branch: feature/plan10-package-3-append-only
+Feature branch: feature/plan10-package-4-audit-explorer
 
 Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placement keys. No depend Plan 01 runtime auth Package 2; Plan 01 eat canonical writer before runtime mutations on.
 
-Current slice: Package 3 — dual-dialect ``audit_log`` append-only UPDATE/DELETE
-triggers. MySQL app-role GRANT split remains hosted-profile follow-on. Packages
-4–5 (explorer/export, retention and external journal) remain later.
+Current slice: Package 4 — bounded audit explorer filters, selective list
+access evidence, and redacted CSV/JSON export with manifest/checksum. Package 5
+(retention, outbox, external journal) remains later. Document/file protected-read
+middleware remains deferred beyond audit list/export.
 
 ## Progress
 
@@ -19,7 +20,7 @@ triggers. MySQL app-role GRANT split remains hosted-profile follow-on. Packages
 - [x] Package 1: canonical `record_registered` writer, same-transaction fail-closed tests, typed metadata at existing call sites
 - [x] Package 2: existing history convergence (users/sevadar/waitlist/rotation/tour/mfa/QR legacy actions; members/attendance/docs remain deferred)
 - [x] Package 3: database append-only enforcement (SQLite/MySQL triggers; maintenance mutation window; grants deferred)
-- [ ] Package 4: read evidence and history UX / export
+- [x] Package 4: read evidence and history UX / export (explorer + selective access + redacted export)
 - [ ] Package 5: retention, outbox and external journal
 
 ## Package 0: Contract and Coverage Registry
@@ -55,9 +56,10 @@ triggers. MySQL app-role GRANT split remains hosted-profile follow-on. Packages
 
 ## Package 4: Read Evidence and History UX
 
-- Add permission/site-scoped record timelines + bounded audit explorer.
-- Record selected sensitive reads, downloads, exports, support access. No blanket-log routine views. No monitor worker productivity.
-- Add redacted CSV/JSON evidence export with manifest + checksum.
+- [x] Permission/site-scoped bounded audit explorer (class/source/action/correlation filters + pagination UI).
+- [x] Selective access evidence for investigative list queries and all exports (`audit.log.list` / `audit.log.export`).
+- [x] Redacted CSV/JSON evidence export with manifest + SHA-256 checksum headers.
+- [ ] Document/file protected-read middleware remains deferred (registry GAP).
 
 ## Package 5: Retention and Integrity
 

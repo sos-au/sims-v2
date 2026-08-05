@@ -1,0 +1,342 @@
+"""Plan 10 Package 4 — bounded audit explorer query + redacted export."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import text
+from sqlmodel import Session
+
+from app.core.sql import full_name_expr
+from app.core.time import utc_now
+from app.models.audit_log import AuditLogRead
+from app.models.base import new_uuid
+from app.services import audit_service
+from app.services.audit_contract import redact_reason, redact_value
+from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
+
+CLASSIFICATION = "INTERNAL_AUDIT_EVIDENCE"
+EXPORT_FORMATS = frozenset({"csv", "json"})
+
+CSV_COLUMNS = (
+    "id",
+    "created_at",
+    "entity_type",
+    "entity_id",
+    "action",
+    "event_class",
+    "source",
+    "field",
+    "old_value",
+    "new_value",
+    "reason",
+    "correlation_id",
+    "subject_version",
+    "redaction_policy",
+    "centre_id",
+    "actor_name",
+    "schema_version",
+)
+
+
+@dataclass(frozen=True)
+class AuditQueryFilters:
+    entity_type: str | None = None
+    entity_id: str | None = None
+    centre_id: str | None = None
+    event_class: str | None = None
+    action: str | None = None
+    source: str | None = None
+    correlation_id: str | None = None
+
+
+@dataclass(frozen=True)
+class AuditExportResult:
+    body: bytes
+    media_type: str
+    filename: str
+    generation_id: str
+    generated_at: datetime
+    checksum_sha256: str
+    classification: str
+    filter_scope: dict[str, Any]
+    row_count: int
+    manifest: dict[str, Any]
+
+
+def freeze_filter_scope(
+    filters: AuditQueryFilters,
+    *,
+    scoped_centres: set[str] | None,
+    limit: int,
+    offset: int = 0,
+    export_format: str | None = None,
+) -> dict[str, Any]:
+    if scoped_centres is None:
+        centres: list[str] | None = None
+    else:
+        centres = sorted(scoped_centres)
+    return {
+        "entity_type": filters.entity_type,
+        "entity_id": filters.entity_id,
+        "centre_id": filters.centre_id,
+        "event_class": filters.event_class,
+        "action": filters.action,
+        "source": filters.source,
+        "correlation_id": filters.correlation_id,
+        "centre_ids": centres,
+        "limit": limit,
+        "offset": offset,
+        "format": export_format,
+    }
+
+
+def filter_scope_digest(filter_scope: dict[str, Any]) -> str:
+    payload = json.dumps(filter_scope, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def build_where(
+    filters: AuditQueryFilters,
+    *,
+    scoped: set[str] | None,
+) -> tuple[str, dict[str, Any]]:
+    where = ["1=1"]
+    params: dict[str, Any] = {}
+    if scoped is not None:
+        ph = ",".join(f":c{i}" for i in range(len(scoped)))
+        where.append(f"a.centre_id IN ({ph})")
+        for i, cid in enumerate(sorted(scoped)):
+            params[f"c{i}"] = cid
+    if filters.entity_type:
+        where.append("a.entity_type = :etype")
+        params["etype"] = filters.entity_type
+    if filters.entity_id:
+        where.append("a.entity_id = :eid")
+        params["eid"] = filters.entity_id
+    if filters.event_class:
+        where.append("a.event_class = :eclass")
+        params["eclass"] = filters.event_class
+    if filters.action:
+        where.append("a.action = :action")
+        params["action"] = filters.action
+    if filters.source:
+        where.append("a.source = :source")
+        params["source"] = filters.source
+    if filters.correlation_id:
+        where.append("a.correlation_id = :corr")
+        params["corr"] = filters.correlation_id
+    return " AND ".join(where), params
+
+
+def row_to_read(row: Any) -> AuditLogRead:
+    return AuditLogRead(
+        id=row.id,
+        entity_type=row.entity_type,
+        entity_id=row.entity_id,
+        action=row.action,
+        event_class=row.event_class,
+        source=row.source,
+        schema_version=row.schema_version,
+        field=row.field,
+        old_value=redact_value(row.field, row.old_value),
+        new_value=redact_value(row.field, row.new_value),
+        correlation_id=row.correlation_id,
+        reason=redact_reason(row.reason),
+        subject_version=row.subject_version,
+        redaction_policy=row.redaction_policy,
+        centre_id=row.centre_id,
+        actor_name=(row.actor_name or None),
+        created_at=row.created_at,
+    )
+
+
+def select_sql(db: Session) -> str:
+    return (
+        "SELECT a.id, a.entity_type, a.entity_id, a.action, a.event_class, a.source, "
+        "a.schema_version, a.field, a.old_value, a.new_value, a.correlation_id, a.reason, "
+        "a.subject_version, a.redaction_policy, a.centre_id, a.created_at, "
+        f"{full_name_expr('u.first_name', 'u.last_name', db)} AS actor_name "
+        "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
+    )
+
+
+def query_audit_rows(
+    db: Session,
+    *,
+    filters: AuditQueryFilters,
+    scoped: set[str] | None,
+    limit: int,
+    offset: int = 0,
+) -> tuple[int, list[Any]]:
+    where_sql, params = build_where(filters, scoped=scoped)
+    total = db.execute(text(f"SELECT COUNT(*) FROM audit_log a WHERE {where_sql}"), params).scalar()
+    rows = db.execute(
+        text(
+            f"{select_sql(db)} WHERE {where_sql} ORDER BY a.created_at DESC LIMIT :lim OFFSET :off"
+        ),
+        {**params, "lim": limit, "off": offset},
+    ).all()
+    return int(total or 0), list(rows)
+
+
+def is_investigative_list(filters: AuditQueryFilters) -> bool:
+    """Selective access evidence: entity-targeted or correlation lookups only."""
+    return bool(filters.entity_id or filters.correlation_id)
+
+
+def record_list_access(
+    db: Session,
+    *,
+    actor_id: str,
+    filters: AuditQueryFilters,
+    scoped: set[str] | None,
+    total: int,
+    limit: int,
+    offset: int,
+) -> None:
+    if not is_investigative_list(filters):
+        return
+    scope = freeze_filter_scope(filters, scoped_centres=scoped, limit=limit, offset=offset)
+    digest = filter_scope_digest(scope)
+    audit_service.record_registered(
+        db,
+        action="audit.log.list",
+        entity_type="audit_log_query",
+        entity_id=new_uuid(),
+        actor_id=actor_id,
+        centre_id=filters.centre_id,
+        field="filter_digest",
+        old_value=digest,
+        new_value=str(total),
+        correlation_id=filters.correlation_id,
+    )
+    db.commit()
+
+
+def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf)
+    writer.writerow(["# SIMS audit evidence export"])
+    writer.writerow(["# generation_id", manifest["generation_id"]])
+    writer.writerow(["# generated_at", manifest["generated_at"]])
+    writer.writerow(["# classification", manifest["classification"]])
+    writer.writerow(["# filter_scope", json.dumps(manifest["filter_scope"], sort_keys=True)])
+    writer.writerow(["# row_count", manifest["row_count"]])
+    writer.writerow([])
+    writer.writerow(list(CSV_COLUMNS))
+    for item in items:
+        writer.writerow(
+            [
+                item.id,
+                item.created_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+                if item.created_at.tzinfo
+                else item.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                item.entity_type,
+                item.entity_id,
+                item.action,
+                item.event_class,
+                item.source,
+                item.field or "",
+                item.old_value or "",
+                item.new_value or "",
+                item.reason or "",
+                item.correlation_id or "",
+                item.subject_version if item.subject_version is not None else "",
+                item.redaction_policy,
+                item.centre_id or "",
+                item.actor_name or "",
+                item.schema_version,
+            ]
+        )
+    return buf.getvalue().encode("utf-8")
+
+
+def render_json(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
+    payload = {
+        "manifest": manifest,
+        "items": [item.model_dump(mode="json") for item in items],
+    }
+    return (json.dumps(payload, sort_keys=True, indent=2) + "\n").encode("utf-8")
+
+
+def export_audit_evidence(
+    db: Session,
+    *,
+    actor_id: str,
+    filters: AuditQueryFilters,
+    scoped: set[str] | None,
+    export_format: str,
+    limit: int = AUDIT_LIST_MAX_LIMIT,
+) -> AuditExportResult:
+    if export_format not in EXPORT_FORMATS:
+        raise ValueError(f"Unsupported export format: {export_format}")
+    if limit < 1 or limit > AUDIT_LIST_MAX_LIMIT:
+        raise ValueError(f"limit must be between 1 and {AUDIT_LIST_MAX_LIMIT}")
+
+    generation_id = new_uuid()
+    generated_at = utc_now()
+    filter_scope = freeze_filter_scope(
+        filters,
+        scoped_centres=scoped,
+        limit=limit,
+        export_format=export_format,
+    )
+    _total, rows = query_audit_rows(db, filters=filters, scoped=scoped, limit=limit, offset=0)
+    items = [row_to_read(row) for row in rows]
+    draft_manifest = {
+        "generation_id": generation_id,
+        "generated_at": generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "classification": CLASSIFICATION,
+        "filter_scope": filter_scope,
+        "row_count": len(items),
+        "format": export_format,
+        "redaction": "read-time redact_value/redact_reason",
+    }
+    if export_format == "csv":
+        body = render_csv(items, manifest=draft_manifest)
+        media_type = "text/csv; charset=utf-8"
+        filename = f"audit_evidence_{generated_at.strftime('%Y%m%dT%H%M%SZ')}.csv"
+    else:
+        body = render_json(items, manifest=draft_manifest)
+        media_type = "application/json; charset=utf-8"
+        filename = f"audit_evidence_{generated_at.strftime('%Y%m%dT%H%M%SZ')}.json"
+
+    checksum = hashlib.sha256(body).hexdigest()
+    manifest = {
+        **draft_manifest,
+        "checksum_sha256": checksum,
+        "filter_scope_digest": filter_scope_digest(filter_scope),
+    }
+
+    audit_service.record_registered(
+        db,
+        action="audit.log.export",
+        entity_type="audit_log_export",
+        entity_id=generation_id,
+        actor_id=actor_id,
+        centre_id=filters.centre_id,
+        field="checksum",
+        old_value=filter_scope_digest(filter_scope),
+        new_value=checksum,
+    )
+    db.commit()
+
+    return AuditExportResult(
+        body=body,
+        media_type=media_type,
+        filename=filename,
+        generation_id=generation_id,
+        generated_at=generated_at,
+        checksum_sha256=checksum,
+        classification=CLASSIFICATION,
+        filter_scope=filter_scope,
+        row_count=len(items),
+        manifest=manifest,
+    )

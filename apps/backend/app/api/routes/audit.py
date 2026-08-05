@@ -1,13 +1,14 @@
 """Audit log endpoints.
 
-GET /audit-log — filterable change history (who changed what, when), across
-whatever entities call app.services.audit_service.record_audit.
+GET /audit-log — bounded, site-scoped change history explorer.
+GET /audit-log/export — redacted CSV/JSON evidence with manifest + checksum.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import text
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.api.deps import (
     CurrentAccess,
@@ -16,33 +17,39 @@ from app.api.deps import (
     allowed_centre_ids,
     require_permission,
 )
-from app.core.sql import full_name_expr
-from app.models.audit_log import AuditLogListResponse, AuditLogRead
-from app.services.audit_contract import redact_reason, redact_value
+from app.models.audit_log import AuditLogListResponse
+from app.services.audit_explorer import (
+    EXPORT_FORMATS,
+    AuditQueryFilters,
+    export_audit_evidence,
+    query_audit_rows,
+    record_list_access,
+    row_to_read,
+)
 from app.services.audit_registry import AUDIT_LIST_DEFAULT_LIMIT, AUDIT_LIST_MAX_LIMIT
+from app.services.audit_service import record_registered
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 
 
-def _record(row) -> AuditLogRead:
-    return AuditLogRead(
-        id=row.id,
-        entity_type=row.entity_type,
-        entity_id=row.entity_id,
-        action=row.action,
-        event_class=row.event_class,
-        source=row.source,
-        schema_version=row.schema_version,
-        field=row.field,
-        old_value=redact_value(row.field, row.old_value),
-        new_value=redact_value(row.field, row.new_value),
-        correlation_id=row.correlation_id,
-        reason=redact_reason(row.reason),
-        subject_version=row.subject_version,
-        redaction_policy=row.redaction_policy,
-        centre_id=row.centre_id,
-        actor_name=(row.actor_name or None),
-        created_at=row.created_at,
+def _filters(
+    *,
+    entity_type: str | None,
+    entity_id: str | None,
+    centre_id: str | None,
+    event_class: str | None,
+    action: str | None,
+    source: str | None,
+    correlation_id: str | None,
+) -> AuditQueryFilters:
+    return AuditQueryFilters(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        centre_id=centre_id,
+        event_class=event_class,
+        action=action,
+        source=source,
+        correlation_id=correlation_id,
     )
 
 
@@ -59,40 +66,115 @@ def list_audit_log(
     entity_type: str | None = Query(default=None),
     entity_id: str | None = Query(default=None),
     centre_id: str | None = Query(default=None),
+    event_class: str | None = Query(default=None),
+    action: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    correlation_id: str | None = Query(default=None),
     limit: int = Query(default=AUDIT_LIST_DEFAULT_LIMIT, le=AUDIT_LIST_MAX_LIMIT),
-    offset: int = Query(default=0),
+    offset: int = Query(default=0, ge=0),
 ) -> AuditLogListResponse:
     scoped = allowed_centre_ids(access, centre_id)
     if scoped is not None and not scoped:
         return AuditLogListResponse(total=0, items=[])
 
-    where = ["1=1"]
-    params: dict = {}
-    if scoped is not None:
-        ph = ",".join(f":c{i}" for i in range(len(scoped)))
-        # NULL centre_id rows (e.g. national-level user/role changes) are only
-        # visible to callers who aren't centre-scoped in the first place.
-        where.append(f"a.centre_id IN ({ph})")
-        for i, cid in enumerate(scoped):
-            params[f"c{i}"] = cid
-    if entity_type:
-        where.append("a.entity_type = :etype")
-        params["etype"] = entity_type
-    if entity_id:
-        where.append("a.entity_id = :eid")
-        params["eid"] = entity_id
-    w = " AND ".join(where)
-    select_sql = (
-        "SELECT a.id, a.entity_type, a.entity_id, a.action, a.event_class, a.source, "
-        "a.schema_version, a.field, a.old_value, a.new_value, a.correlation_id, a.reason, "
-        "a.subject_version, a.redaction_policy, a.centre_id, a.created_at, "
-        f"{full_name_expr('u.first_name', 'u.last_name', db)} AS actor_name "
-        "FROM audit_log a LEFT JOIN user u ON u.id = a.created_by"
+    filters = _filters(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        centre_id=centre_id,
+        event_class=event_class,
+        action=action,
+        source=source,
+        correlation_id=correlation_id,
     )
+    total, rows = query_audit_rows(db, filters=filters, scoped=scoped, limit=limit, offset=offset)
+    record_list_access(
+        db,
+        actor_id=current_user.id,
+        filters=filters,
+        scoped=scoped,
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+    return AuditLogListResponse(total=total, items=[row_to_read(r) for r in rows])
 
-    total = db.execute(text(f"SELECT COUNT(*) FROM audit_log a WHERE {w}"), params).scalar()
-    rows = db.execute(
-        text(f"{select_sql} WHERE {w} ORDER BY a.created_at DESC LIMIT :lim OFFSET :off"),
-        {**params, "lim": limit, "off": offset},
-    ).all()
-    return AuditLogListResponse(total=int(total or 0), items=[_record(r) for r in rows])
+
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {
+                "text/csv": {},
+                "application/json": {},
+            }
+        }
+    },
+    dependencies=[Depends(require_permission("audit.read"))],
+)
+def export_audit_log(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    format: str = Query(default="csv", pattern="^(csv|json)$"),
+    entity_type: str | None = Query(default=None),
+    entity_id: str | None = Query(default=None),
+    centre_id: str | None = Query(default=None),
+    event_class: str | None = Query(default=None),
+    action: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    correlation_id: str | None = Query(default=None),
+    limit: int = Query(default=AUDIT_LIST_MAX_LIMIT, le=AUDIT_LIST_MAX_LIMIT, ge=1),
+) -> Response:
+    """Download redacted audit evidence with checksum + manifest headers."""
+    if format not in EXPORT_FORMATS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="format must be csv or json",
+        )
+    scoped = allowed_centre_ids(access, centre_id)
+    filters = _filters(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        centre_id=centre_id,
+        event_class=event_class,
+        action=action,
+        source=source,
+        correlation_id=correlation_id,
+    )
+    if scoped is not None and not scoped:
+        record_registered(
+            db,
+            action="audit.log.export.denied",
+            entity_type="audit_log_export",
+            entity_id="denied",
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            field="scope",
+            new_value="empty_centre_scope",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No centre scope available for audit export",
+        )
+
+    result = export_audit_evidence(
+        db,
+        actor_id=current_user.id,
+        filters=filters,
+        scoped=scoped,
+        export_format=format,
+        limit=limit,
+    )
+    headers = {
+        "Content-Disposition": f'attachment; filename="{result.filename}"',
+        "X-Checksum-SHA256": result.checksum_sha256,
+        "X-Generation-Id": result.generation_id,
+        "X-Generated-At": result.generated_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "X-Classification": result.classification,
+        "X-Row-Count": str(result.row_count),
+        "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        "X-Manifest": json.dumps(result.manifest, sort_keys=True),
+    }
+    return Response(content=result.body, media_type=result.media_type, headers=headers)

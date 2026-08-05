@@ -63,6 +63,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-log/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit Log
+         * @description Download redacted audit evidence with checksum + manifest headers.
+         */
+        get: operations["export_audit_log_api_v1_audit_log_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/csrf": {
         parameters: {
             query?: never;
@@ -4429,6 +4449,10 @@ export interface operations {
                 entity_type?: string | null;
                 entity_id?: string | null;
                 centre_id?: string | null;
+                event_class?: string | null;
+                action?: string | null;
+                source?: string | null;
+                correlation_id?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -4445,6 +4469,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditLogListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_audit_log_api_v1_audit_log_export_get: {
+        parameters: {
+            query?: {
+                format?: string;
+                entity_type?: string | null;
+                entity_id?: string | null;
+                centre_id?: string | null;
+                event_class?: string | null;
+                action?: string | null;
+                source?: string | null;
+                correlation_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */
