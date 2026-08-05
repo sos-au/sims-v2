@@ -2,6 +2,7 @@
 
 from urllib.parse import urlsplit
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,14 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: str = ""
     TRUSTED_PROXY_IPS: str = ""
     SESSION_COOKIE_DOMAIN: str = ""
+
+    @model_validator(mode="after")
+    def validate_production_secret(self) -> "Settings":
+        if self.APP_ENV == "production" and (
+            len(self.SECRET_KEY) < 32 or self.SECRET_KEY in {"", "change-me", "test-only"}
+        ):
+            raise ValueError("SECRET_KEY must be a unique 32-character production secret")
+        return self
 
     # Bootstrap: comma-separated usernames eligible for one-time founding admin
     # promotion during controlled local provisioning.

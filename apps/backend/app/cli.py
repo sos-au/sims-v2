@@ -96,6 +96,8 @@ def seed_reference() -> int:
 
 
 def seed_demo() -> int:
+    if os.getenv("APP_ENV") == "production":
+        raise CliError("refusing to seed demo data in production")
     if Settings().APP_ENV == "production":
         raise CliError("refusing to seed demo data in production")
     db_url = current_db_url()
