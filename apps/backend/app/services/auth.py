@@ -180,6 +180,8 @@ def grant_national_admin(
     role = db.exec(select(Role).where(Role.name == RoleEnum.NATIONAL_ADMIN.value)).first()
     if role is None:
         return False
+    if actor_id is None:
+        raise ValueError("bootstrap admin grant requires audit actor")
 
     db.add(
         UserCentreRole(
@@ -190,17 +192,16 @@ def grant_national_admin(
             granted_by=None,
         )
     )
-    if actor_id is not None:
-        record_registered(
-            db,
-            action="user.role_grant",
-            entity_type="user",
-            entity_id=user.id,
-            actor_id=actor_id,
-            field="role",
-            new_value=role.name,
-            reason="bootstrap",
-        )
+    record_registered(
+        db,
+        action="user.role_grant",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=actor_id,
+        field="role",
+        new_value=role.name,
+        reason="bootstrap",
+    )
     if commit:
         db.commit()
     return True
