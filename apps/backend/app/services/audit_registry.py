@@ -238,6 +238,37 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied allocation report export attempt",
         ),
         _action(
+            "reports.allocation.export.failed",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Failed allocation report export attempt",
+        ),
+        _action(
+            "attendance.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful attendance export",
+        ),
+        _action(
+            "rotation.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful rotation export",
+        ),
+        _action(
+            "sangat_attendance.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful sangat attendance export",
+        ),
+        _action(
+            "user.password_reset.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied admin password reset attempt",
+        ),
+        _action(
             "audit.log.list",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,

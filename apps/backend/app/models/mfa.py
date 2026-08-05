@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
+from pydantic import Field as PydanticField
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime
@@ -22,6 +23,7 @@ class MfaFactor(AuditBase, table=True):
     # ciphertext via Fernet later. For local release, secret is stored as base32
     # with DB file protection (Decision 014 local boundary).
     secret: str = Field(max_length=128, nullable=False)
+    active_key: Optional[str] = Field(default=None, max_length=36, nullable=True, unique=True)
     label: Optional[str] = Field(default=None, max_length=100)
     confirmed_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     disabled_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
@@ -47,11 +49,13 @@ class MfaEnrolBegin(SQLModel):
 class MfaEnrolBeginRequest(SQLModel):
     """Optional current TOTP when replacing an already-confirmed factor."""
 
-    current_code: str | None = None
+    current_code: str | None = PydanticField(
+        default=None, min_length=6, max_length=6, pattern=r"^[0-9]{6}$"
+    )
 
 
 class MfaEnrolConfirm(SQLModel):
-    code: str
+    code: str = PydanticField(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
 
 
 class MfaEnrolConfirmResponse(SQLModel):
@@ -60,7 +64,7 @@ class MfaEnrolConfirmResponse(SQLModel):
 
 
 class MfaChallengeRequest(SQLModel):
-    code: str
+    code: str = PydanticField(min_length=6, max_length=24, pattern=r"^[0-9A-Fa-f]{6,24}$")
 
 
 class MfaStatusResponse(SQLModel):

@@ -83,14 +83,24 @@ def _require_assignable_leaf(db: Session, seva_area_id: str) -> SevaArea:
     )
 
 
-def require_event(db: Session, event_id: str) -> Event:
+def require_event(db: Session, event_id: str, *, check_active: bool = True) -> Event:
     event = db.get(Event, event_id)
     if event is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="event_id not found.",
         )
+    if check_active:
+        _assert_active_event(event)
     return event
+
+
+def _assert_active_event(event: Event) -> None:
+    if not event.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="event_id is inactive.",
+        )
 
 
 def _assert_event_area_compatible(event: Event, leaf: SevaArea) -> None:
@@ -215,7 +225,9 @@ def get_seva_demand(db: Session, demand_id: str) -> tuple[SevaDemand, Event]:
     demand = db.get(SevaDemand, demand_id)
     if demand is None or demand.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva demand not found.")
-    event = require_event(db, demand.event_id)
+    event = db.get(Event, demand.event_id)
+    if event is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Demand event not found.")
     return demand, event
 
 
@@ -300,6 +312,7 @@ def update_seva_demand(
     actor_id: str,
 ) -> SevaDemandRead:
     demand, event = get_seva_demand(db, demand_id)
+    _assert_active_event(event)
     data = body.model_dump(exclude_unset=True)
     if "required_count" in data:
         if data["required_count"] is None or data["required_count"] < 0:
@@ -360,6 +373,7 @@ def soft_delete_seva_demand(
     actor_id: str,
 ) -> None:
     demand, event = get_seva_demand(db, demand_id)
+    _assert_active_event(event)
     demand.deleted_at = utc_now()
     demand.updated_by = actor_id
     demand.updated_at = utc_now()

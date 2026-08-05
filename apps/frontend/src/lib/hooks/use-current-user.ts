@@ -56,6 +56,26 @@ export function useCurrentUser() {
     [permissionSet],
   );
 
+  const canInCentre = React.useCallback(
+    (perm: string | string[], centreId: string | null | undefined) => {
+      const perms = Array.isArray(perm) ? perm : [perm];
+      const scoped = new Set(
+        me?.is_national
+          ? [
+              ...(me?.national_permissions ?? []),
+              ...(centreId
+                ? (me?.permissions_by_centre?.[centreId] ?? [])
+                : []),
+            ]
+          : centreId
+            ? (me?.permissions_by_centre?.[centreId] ?? [])
+            : [],
+      );
+      return perms.some((p) => scoped.has(p));
+    },
+    [me],
+  );
+
   const hasRole = React.useCallback(
     (role: string | string[]) => {
       const roles = Array.isArray(role) ? role : [role];
@@ -77,6 +97,7 @@ export function useCurrentUser() {
     centreIds: me?.centre_ids ?? [],
     isNational: me?.is_national ?? false,
     can,
+    canInCentre,
     hasRole,
     highestRole,
     highestRoleLabel: highestRole

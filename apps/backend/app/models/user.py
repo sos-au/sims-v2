@@ -27,6 +27,10 @@ class User(AuditBase, table=True):
     is_active: bool = Field(default=True, nullable=False)
     last_login_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     security_version: int = Field(default=1, nullable=False)
+    mfa_attempt_count: int = Field(default=0, nullable=False)
+    mfa_locked_until: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True, index=True
+    )
 
     # Relationships
     centre_roles: list["UserCentreRole"] = Relationship(
@@ -75,6 +79,13 @@ class AuthSession(AuditBase, table=True):
     token_digest: str = Field(max_length=64, nullable=False, unique=True, index=True)
     csrf_token: str = Field(max_length=64, nullable=False)
     assurance_level: str = Field(default="password", max_length=32, nullable=False)
+    assurance_expires_at: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True, index=True
+    )
+    mfa_attempt_count: int = Field(default=0, nullable=False)
+    mfa_locked_until: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True, index=True
+    )
     user_security_version: int = Field(nullable=False)
     last_seen_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
     idle_expires_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)

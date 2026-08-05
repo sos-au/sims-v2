@@ -103,6 +103,14 @@ real browser QA evidence.
   runtime containers, but browser launch fails because no executable is
   installable on this host. Evidence capture must run in supported environment
   (GitHub Actions Linux runner / newer macOS host).
+- 2026-08-05 review remediation: privileged assurance now expires after ten
+  minutes; MFA replay and recovery-code consumption use conditional database
+  updates; protected attendance, rotation and sangat-attendance exports have
+  separate TOTP-gated permissions; admin password reset enforces every target
+  centre scope. Legacy unkeyed recovery hashes are invalidated by migration
+  `0062_invalidate_legacy_mfa_recovery_codes`; user-scoped MFA throttling is in
+  `0063_user_mfa_throttle`; users must enrol again to receive recovery codes.
+  Browser, password blocklist and production recovery evidence remain open.
 
 ## Decision Log
 
@@ -112,6 +120,7 @@ real browser QA evidence.
 | 2026-08-04 | Package 2 implements DB-backed login throttle first; password blocklist/hash review stays open. | Progress items are separate; blocklist needs Security acceptance beyond code. | Throttle can merge without closing password baseline Progress item. |
 | 2026-08-04 | Merge Packages 1–2 before Package 3. | Independently valuable; Package 4 deferred; Package 5 waits on Plan 18. | Privileged TOTP gates live on `main` without MFA UI. |
 | 2026-08-04 | Package 3 deletes self-service stubs; adds privileged admin password reset API; CLI remains break-glass. | Product confirmed admin-mediated recovery; stubs implied false contract. | No token/email recovery until a future approved package. |
+| 2026-08-05 | Bound privileged assurance and protect sensitive exports. | Review found session-wide TOTP state and read-only export paths. | Existing sessions require fresh step-up after expiry; export permissions and security tests must be rerun. |
 
 ## Risks
 

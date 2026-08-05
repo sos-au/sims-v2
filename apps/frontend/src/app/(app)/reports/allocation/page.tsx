@@ -30,6 +30,19 @@ export default function AllocationReportPage() {
   const [areaId, setAreaId] = React.useState("");
   const [subAreaId, setSubAreaId] = React.useState("");
   const [exporting, setExporting] = React.useState(false);
+  const { data: events = [] } = useReportEvents(centreId);
+  const { data: tree = [] } = useSevaAreaFullTree();
+  const eventTypeId = React.useMemo(
+    () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
+    [events, eventId],
+  );
+  const eventTree = React.useMemo(
+    () =>
+      eventTypeId
+        ? tree.filter((category) => category.event_type_id === eventTypeId)
+        : tree,
+    [eventTypeId, tree],
+  );
 
   const filters = {
     centreId,
@@ -43,13 +56,11 @@ export default function AllocationReportPage() {
     filters,
     canRead,
   );
-  const { data: events = [] } = useReportEvents(centreId);
-  const { data: tree = [] } = useSevaAreaFullTree();
-  const leaves = React.useMemo(() => flattenLeaves(tree), [tree]);
+  const leaves = React.useMemo(() => flattenLeaves(eventTree), [eventTree]);
   const areas = React.useMemo(() => {
-    if (!categoryId) return tree.flatMap((c) => c.children ?? []);
-    return tree.find((c) => c.id === categoryId)?.children ?? [];
-  }, [tree, categoryId]);
+    if (!categoryId) return eventTree.flatMap((c) => c.children ?? []);
+    return eventTree.find((c) => c.id === categoryId)?.children ?? [];
+  }, [eventTree, categoryId]);
 
   async function onExport() {
     setExporting(true);
@@ -103,7 +114,7 @@ export default function AllocationReportPage() {
             </Link>
           </p>
         </div>
-        <Can permission="reports.allocation.export">
+        <Can permission="reports.allocation.export" centreId={centreId}>
           <button
             type="button"
             onClick={onExport}
@@ -135,7 +146,12 @@ export default function AllocationReportPage() {
           <select
             style={inputStyle}
             value={eventId}
-            onChange={(e) => setEventId(e.target.value)}
+            onChange={(e) => {
+              setEventId(e.target.value);
+              setCategoryId("");
+              setAreaId("");
+              setSubAreaId("");
+            }}
           >
             <option value="">All events</option>
             {events.map((ev) => (
@@ -156,7 +172,7 @@ export default function AllocationReportPage() {
             }}
           >
             <option value="">All categories</option>
-            {tree.map((c) => (
+            {eventTree.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -219,7 +235,7 @@ export default function AllocationReportPage() {
         </p>
       )}
 
-      {rows.length > 0 && summary && (
+      {summary && (
         <div style={{ overflowX: "auto", marginBottom: 28 }}>
           <table
             style={{

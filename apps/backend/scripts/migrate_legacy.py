@@ -21,6 +21,7 @@ is import-deny only.
 import os
 import sqlite3
 from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import text
 from sqlmodel import Session
@@ -49,9 +50,11 @@ from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, Wa
 from app.services.audit_append_only import audit_log_mutation_window
 from app.services.identifiers import create_external_alias, ensure_human_references
 from app.services.qr_credentials import digest_token, legacy_card_number
+from app.services.seva_service import EXCLUDED_AREA_NAMES
 
 SQLITE_PATH = os.environ.get("LEGACY_DB", "/app/legacy_db.sqlite3")
 DB_URL = os.environ["DB_URL"]
+INVALID_DEMAND_COUNT_ERRORS = (InvalidOperation, TypeError, ValueError)
 
 # ---------------------------------------------------------------------------
 # Mapping helpers
@@ -645,11 +648,17 @@ def main():
         demand_n = 0
         demand_skipped = 0
         demand_collisions = 0
+        demand_invalid_targets = 0
+        demand_invalid_counts = 0
+        demand_notes_skipped = 0
         seen_demand_keys: set[tuple[str, str]] = set()
         if demand_table is None:
             counts["seva_demand"] = 0
             counts["seva_demand_skipped"] = 0
             counts["seva_demand_collisions"] = 0
+            counts["seva_demand_invalid_targets"] = 0
+            counts["seva_demand_invalid_counts"] = 0
+            counts["seva_demand_notes_skipped"] = 0
             counts["seva_demand_source"] = "missing"
         else:
             cols = {r[1] for r in lite.execute(f"PRAGMA table_info({demand_table})").fetchall()}
@@ -684,6 +693,9 @@ def main():
                 counts["seva_demand"] = 0
                 counts["seva_demand_skipped"] = 0
                 counts["seva_demand_collisions"] = 0
+                counts["seva_demand_invalid_targets"] = 0
+                counts["seva_demand_invalid_counts"] = 0
+                counts["seva_demand_notes_skipped"] = 0
                 counts["seva_demand_source"] = f"{demand_table}:unmapped_columns"
             else:
                 select_cols = [event_col, leaf_col, count_col]
@@ -695,28 +707,88 @@ def main():
                     legacy_event = r[event_col]
                     legacy_leaf = r[leaf_col]
                     if legacy_event not in event_map or legacy_leaf not in leaf_map:
+                        demand_invalid_targets += 1
                         demand_skipped += 1
                         continue
                     new_event_id = event_map[legacy_event]
                     new_leaf_id = leaf_map[legacy_leaf]
+                    target_event = db.get(Event, new_event_id)
+                    target_leaf = db.get(SevaArea, new_leaf_id)
+                    target_parent = (
+                        db.get(SevaArea, target_leaf.parent_id)
+                        if target_leaf is not None and target_leaf.parent_id
+                        else None
+                    )
+                    target_root = (
+                        db.get(SevaArea, target_parent.parent_id)
+                        if target_parent is not None and target_parent.parent_id
+                        else None
+                    )
+                    hierarchy = (target_leaf, target_parent, target_root)
+                    excluded_target = any(
+                        node is not None
+                        and (
+                            node.name in EXCLUDED_AREA_NAMES or "ATTE" in (node.code or "").upper()
+                        )
+                        for node in hierarchy
+                    )
+                    valid_hierarchy = (
+                        target_leaf is not None
+                        and target_parent is not None
+                        and target_root is not None
+                        and target_leaf.depth == 2
+                        and target_parent.depth == 1
+                        and target_root.depth == 0
+                        and all(node.is_active for node in hierarchy)
+                        and target_leaf.event_type_id == target_parent.event_type_id
+                        and target_parent.event_type_id == target_root.event_type_id
+                    )
+                    if (
+                        target_event is None
+                        or not target_event.is_active
+                        or target_leaf is None
+                        or not target_leaf.is_active
+                        or target_event.event_type_id != target_leaf.event_type_id
+                        or not valid_hierarchy
+                        or excluded_target
+                    ):
+                        demand_invalid_targets += 1
+                        demand_skipped += 1
+                        continue
                     key = (new_event_id, new_leaf_id)
                     if key in seen_demand_keys:
                         demand_collisions += 1
                         continue
                     raw_count = r[count_col]
+                    if raw_count is None:
+                        demand_invalid_counts += 1
+                        demand_skipped += 1
+                        continue
                     try:
-                        required = int(raw_count if raw_count is not None else 0)
-                    except OverflowError, TypeError, ValueError:
+                        numeric_count = Decimal(str(raw_count))
+                    except INVALID_DEMAND_COUNT_ERRORS:
+                        demand_invalid_counts += 1
                         demand_skipped += 1
                         continue
-                    if required < 0:
+                    if (
+                        not numeric_count.is_finite()
+                        or numeric_count != numeric_count.to_integral_value()
+                        or numeric_count < 0
+                        or numeric_count > 2_147_483_647
+                    ):
+                        demand_invalid_counts += 1
                         demand_skipped += 1
                         continue
+                    required = int(numeric_count)
                     notes = None
                     if notes_col:
                         notes_val = r[notes_col]
                         if notes_val is not None:
-                            notes = str(notes_val)[:255]
+                            notes = str(notes_val)
+                            if len(notes) > 255:
+                                demand_notes_skipped += 1
+                                demand_skipped += 1
+                                continue
                     seen_demand_keys.add(key)
                     db.add(
                         SevaDemand(
@@ -732,6 +804,9 @@ def main():
                 counts["seva_demand"] = demand_n
                 counts["seva_demand_skipped"] = demand_skipped
                 counts["seva_demand_collisions"] = demand_collisions
+                counts["seva_demand_invalid_targets"] = demand_invalid_targets
+                counts["seva_demand_invalid_counts"] = demand_invalid_counts
+                counts["seva_demand_notes_skipped"] = demand_notes_skipped
                 counts["seva_demand_source"] = demand_table
 
         # --- Waitlist ---
@@ -812,6 +887,9 @@ def main():
         "seva_demand",
         "seva_demand_skipped",
         "seva_demand_collisions",
+        "seva_demand_invalid_targets",
+        "seva_demand_invalid_counts",
+        "seva_demand_notes_skipped",
         "seva_demand_source",
         "waitlist_entry",
     ]:

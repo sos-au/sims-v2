@@ -32,8 +32,10 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
+    require_privileged_permission,
 )
 from app.core.time import utc_now
 from app.models.rotation import (
@@ -55,6 +57,7 @@ from app.models.seva_area import SevaArea
 from app.services import audit_service
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.final_rotation_sheet import (
+    _items_for_area,
     build_final_rotation_workbook,
     build_single_area_workbook,
 )
@@ -66,6 +69,33 @@ from app.services.rotation_service import (
 )
 
 router = APIRouter(prefix="/rotation", tags=["rotation"])
+
+
+def _assert_export_access(access: CurrentAccess, centre_id: str) -> None:
+    allowed_centre_ids_for_permission(access, "rotation.export", centre_id)
+
+
+def _record_rotation_export(
+    db: SessionDep,
+    *,
+    cycle_id: str,
+    centre_id: str,
+    actor_id: str,
+    filter_scope: dict[str, Any],
+    result: str,
+) -> None:
+    audit_service.record_audit(
+        db,
+        entity_type="rotation_export",
+        entity_id=cycle_id,
+        action="rotation.export",
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="export",
+        old_value=filter_scope,
+        new_value=result,
+    )
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -739,7 +769,7 @@ def submit_feedback(
 
 @router.get(
     "/cycles/{cycle_id}/feedback-form",
-    dependencies=[Depends(require_permission("rotation.read"))],
+    dependencies=[Depends(require_privileged_permission("rotation.export"))],
 )
 def download_feedback_form(
     *,
@@ -754,7 +784,7 @@ def download_feedback_form(
     cycle = db.get(RotationCycle, cycle_id)
     if cycle is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
-    assert_centre_access(access, cycle.centre_id)
+    _assert_export_access(access, cycle.centre_id)
 
     area_name = cycle.name
     if seva_area_id:
@@ -780,6 +810,14 @@ def download_feedback_form(
     ]
 
     buf = build_feedback_workbook(rows, area_name)
+    _record_rotation_export(
+        db,
+        cycle_id=cycle_id,
+        centre_id=cycle.centre_id,
+        actor_id=current_user.id,
+        filter_scope={"seva_area_id": seva_area_id},
+        result=f"rows:{len(rows)}",
+    )
     safe = "".join(c if c.isalnum() else "_" for c in area_name)[:40] or "feedback"
     fname = f"feedback_{safe}_{cycle.cycle_year}.xlsx"
     return StreamingResponse(
@@ -818,7 +856,7 @@ def _final_rotation_items(db: SessionDep, cycle_id: str) -> list[dict]:
 
 @router.get(
     "/cycles/{cycle_id}/final-rotations",
-    dependencies=[Depends(require_permission("rotation.read"))],
+    dependencies=[Depends(require_privileged_permission("rotation.export"))],
 )
 def download_final_rotations(
     *,
@@ -833,7 +871,7 @@ def download_final_rotations(
     area's display name, e.g. "Cleaning") to instead get a single-sheet xlsx
     for just that one area — for sending straight to that area's coordinator."""
     cycle = get_cycle_or_404(db, cycle_id)
-    assert_centre_access(access, cycle.centre_id)
+    _assert_export_access(access, cycle.centre_id)
 
     items = _final_rotation_items(db, cycle_id)
 
@@ -844,6 +882,15 @@ def download_final_rotations(
     else:
         buf = build_final_rotation_workbook(cycle.name, items)
         fname = f"final_rotations_{cycle.cycle_year}.xlsx"
+    export_items = _items_for_area(area, items) if area else items
+    _record_rotation_export(
+        db,
+        cycle_id=cycle_id,
+        centre_id=cycle.centre_id,
+        actor_id=current_user.id,
+        filter_scope={"area": area},
+        result=f"rows:{len(export_items)}",
+    )
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -853,7 +900,7 @@ def download_final_rotations(
 
 @router.get(
     "/cycles/{cycle_id}/final-rotations/zip",
-    dependencies=[Depends(require_permission("rotation.read"))],
+    dependencies=[Depends(require_privileged_permission("rotation.export"))],
 )
 def download_final_rotations_zip(
     *,
@@ -866,7 +913,7 @@ def download_final_rotations_zip(
     """The combined workbook plus a single-sheet xlsx for each of ``areas``,
     bundled into one zip — so "download everything" is one file, not N."""
     cycle = get_cycle_or_404(db, cycle_id)
-    assert_centre_access(access, cycle.centre_id)
+    _assert_export_access(access, cycle.centre_id)
 
     items = _final_rotation_items(db, cycle_id)
 
@@ -879,6 +926,15 @@ def download_final_rotations_zip(
             safe = "".join(c if c.isalnum() else "_" for c in area)[:40] or "area"
             zf.writestr(f"final_rotation_{safe}_{cycle.cycle_year}.xlsx", buf.getvalue())
     zip_buf.seek(0)
+
+    _record_rotation_export(
+        db,
+        cycle_id=cycle_id,
+        centre_id=cycle.centre_id,
+        actor_id=current_user.id,
+        filter_scope={"areas": areas},
+        result=f"rows:{len(items)},files:{len(areas) + 1}",
+    )
 
     fname = f"final_rotations_{cycle.cycle_year}.zip"
     return StreamingResponse(

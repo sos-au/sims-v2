@@ -8,6 +8,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { Can } from "@/components/can";
 import { Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import {
@@ -19,6 +20,7 @@ import {
   type SangatAttendanceRecord,
 } from "@/lib/sangat-attendance-api";
 import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 interface FormState {
   event_id: string;
@@ -155,7 +157,7 @@ export default function SangatAttendancePage() {
   async function handleDownloadCsv() {
     setDownloading(true);
     try {
-      await downloadSangatAttendanceCsv(centreId);
+      await withTotpStepUp(() => downloadSangatAttendanceCsv(centreId));
     } catch {
       toast.error("Could not download CSV");
     } finally {
@@ -172,14 +174,16 @@ export default function SangatAttendancePage() {
             Congregation headcounts{centre ? ` · ${centre.name}` : ""}
           </p>
         </div>
-        <button
-          className="btn btn-ghost"
-          onClick={handleDownloadCsv}
-          disabled={downloading}
-        >
-          <Icon name="download" />{" "}
-          {downloading ? "Downloading…" : "Download CSV"}
-        </button>
+        <Can permission="sangat_attendance.export" centreId={centreId}>
+          <button
+            className="btn btn-ghost"
+            onClick={handleDownloadCsv}
+            disabled={downloading}
+          >
+            <Icon name="download" />{" "}
+            {downloading ? "Downloading…" : "Download CSV"}
+          </button>
+        </Can>
       </div>
 
       <form

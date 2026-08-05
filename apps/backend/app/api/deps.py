@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, status
 from sqlmodel import Session
 
+from app.core.config import settings
 from app.core.database import get_session
 from app.models.user import AuthSession, User
 from app.services import local_auth, privileged_assurance
@@ -35,6 +36,9 @@ def _get_current_user(request: Request, db: SessionDep) -> User:
             db, request.cookies.get(local_auth.SESSION_COOKIE_NAME)
         )
         if request.method not in local_auth.SAFE_METHODS:
+            origin = request.headers.get("origin")
+            if origin is not None and not settings.is_allowed_origin(origin):
+                raise local_auth.AuthError("Untrusted request origin")
             local_auth.validate_csrf(request.headers.get("x-csrf-token"), auth_session)
     except local_auth.AuthError as exc:
         raise HTTPException(

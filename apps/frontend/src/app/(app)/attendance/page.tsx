@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
 import {
   downloadAttendanceCsv,
@@ -17,6 +18,7 @@ import {
 } from "@/lib/attendance-api";
 import type { MonthCount, SevadarCount } from "@/lib/api-types";
 import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 type Preset = "month" | "12m" | "year" | "all" | "custom";
 
@@ -147,12 +149,14 @@ export default function AttendanceDashboardPage() {
     }
     setDownloading(true);
     try {
-      await downloadAttendanceCsv({
-        centreId,
-        from,
-        to,
-        category: category || null,
-      });
+      await withTotpStepUp(() =>
+        downloadAttendanceCsv({
+          centreId,
+          from,
+          to,
+          category: category || null,
+        }),
+      );
     } catch {
       toast.error("Could not download CSV");
     } finally {
@@ -169,14 +173,16 @@ export default function AttendanceDashboardPage() {
             Seva attendance{centre ? ` · ${centre.name}` : ""}
           </p>
         </div>
-        <button
-          className="btn btn-ghost"
-          onClick={handleDownloadCsv}
-          disabled={downloading}
-        >
-          <Icon name="download" />{" "}
-          {downloading ? "Downloading…" : "Download CSV"}
-        </button>
+        <Can permission="attendance.export" centreId={centreId}>
+          <button
+            className="btn btn-ghost"
+            onClick={handleDownloadCsv}
+            disabled={downloading}
+          >
+            <Icon name="download" />{" "}
+            {downloading ? "Downloading…" : "Download CSV"}
+          </button>
+        </Can>
       </div>
 
       {/* filters */}

@@ -12,10 +12,11 @@ import json
 from pathlib import Path
 
 import pytest
-from sqlalchemy import inspect, text
-from sqlmodel import Session, select
+from sqlalchemy import event, inspect, text
+from sqlmodel import Session, create_engine, select
 
 from app import fixtures
+from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.fixtures import seed_demo_data, seed_reference_data
 from app.models.centre import Centre
 from app.models.role_enum import Role
@@ -27,6 +28,7 @@ from app.services.availability_retirement import (
     assert_archive_import_denied,
     deny_availability_import,
 )
+from app.tests.conftest import _run_migrations
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
@@ -86,6 +88,27 @@ def test_sevadar_availability_table_dropped_after_cleanup_migration(migrated_ses
     """RETIREMENT_ACTIVE forward migration removes the table."""
     bind = migrated_session.get_bind()
     assert "sevadar_availability" not in set(inspect(bind).get_table_names())
+
+
+def test_drop_migration_refuses_unreconciled_rows(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'availability-retirement.db'}"
+    _run_migrations(db_url, "0055_login_throttle")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with engine.begin() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        connection.execute(
+            text(
+                "INSERT INTO sevadar_availability "
+                "(id, sevadar_id, weekday, created_at, updated_at) "
+                "VALUES ('availability-row', 'unreconciled-sevadar', 'MON', "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+        )
+    engine.dispose()
+
+    with pytest.raises(RuntimeError, match="require reconciliation"):
+        _run_migrations(db_url)
 
 
 def test_demo_fixtures_do_not_expect_availability_rows(session: Session):

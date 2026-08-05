@@ -177,7 +177,11 @@ def mfa_status(
     return MfaStatusResponse(
         enrolled=factor is not None or pending_factor is not None,
         confirmed=factor is not None,
-        assurance_level=auth_session.assurance_level,
+        assurance_level=(
+            mfa_totp.ASSURANCE_TOTP
+            if mfa_totp.has_totp_assurance(auth_session)
+            else mfa_totp.ASSURANCE_PASSWORD
+        ),
     )
 
 
@@ -187,8 +191,10 @@ def mfa_enrol_begin(
     db: SessionDep,
     current_user: CurrentUser,
     auth_session: CurrentAuthSession,
+    response: Response,
     body: MfaEnrolBeginRequest | None = None,
 ) -> MfaEnrolBegin:
+    response.headers["Cache-Control"] = "no-store"
     payload = body or MfaEnrolBeginRequest()
     try:
         result = mfa_totp.begin_enrol(
@@ -212,7 +218,9 @@ def mfa_enrol_confirm(
     db: SessionDep,
     current_user: CurrentUser,
     body: MfaEnrolConfirm,
+    response: Response,
 ) -> MfaEnrolConfirmResponse:
+    response.headers["Cache-Control"] = "no-store"
     try:
         result = mfa_totp.confirm_enrol(db, current_user, code=body.code)
     except mfa_totp.MfaError as exc:
@@ -230,15 +238,32 @@ def mfa_challenge(
     current_user: CurrentUser,
     auth_session: CurrentAuthSession,
     body: MfaChallengeRequest,
+    response: Response,
 ) -> MfaStatusResponse:
+    response.headers["Cache-Control"] = "no-store"
     try:
         elevated = mfa_totp.elevate_session(db, auth_session, current_user, code=body.code)
     except mfa_totp.MfaError as exc:
-        detail = "replay" if str(exc) == "replay" else "invalid code"
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail) from exc
+        detail = (
+            "replay"
+            if str(exc) == "replay"
+            else "too many attempts"
+            if str(exc) == "too many attempts"
+            else "invalid code"
+        )
+        code_status = (
+            status.HTTP_429_TOO_MANY_REQUESTS
+            if str(exc) == "too many attempts"
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code_status, detail=detail) from exc
     factor = mfa_totp.active_confirmed_factor(db, current_user.id)
     return MfaStatusResponse(
         enrolled=True,
         confirmed=factor is not None,
-        assurance_level=elevated.assurance_level,
+        assurance_level=(
+            mfa_totp.ASSURANCE_TOTP
+            if mfa_totp.has_totp_assurance(elevated)
+            else mfa_totp.ASSURANCE_PASSWORD
+        ),
     )

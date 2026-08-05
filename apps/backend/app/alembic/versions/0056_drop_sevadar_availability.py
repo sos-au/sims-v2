@@ -38,9 +38,28 @@ def upgrade() -> None:
     bind = op.get_bind()
     if not _has_table(bind):
         return
-    if _has_index(bind):
-        op.drop_index(_INDEX, table_name=_TABLE)
-    op.drop_table(_TABLE)
+    mysql_locked = bind.dialect.name == "mysql"
+    if bind.dialect.name == "sqlite":
+        # A no-op write starts Alembic's managed SQLite transaction as a writer,
+        # preventing another connection from inserting after the count check.
+        bind.execute(sa.text(f"UPDATE {_TABLE} SET id = id WHERE 1 = 0"))
+    if bind.dialect.name == "postgresql":
+        bind.execute(sa.text(f"LOCK TABLE {_TABLE} IN ACCESS EXCLUSIVE MODE"))
+    elif mysql_locked:
+        bind.execute(sa.text(f"LOCK TABLES {_TABLE} WRITE"))
+    try:
+        row_count = bind.execute(sa.text(f"SELECT COUNT(*) FROM {_TABLE}")).scalar_one()
+        if row_count:
+            raise RuntimeError(
+                f"Cannot retire {_TABLE}: {row_count} row(s) require reconciliation "
+                "and disposal approval"
+            )
+        if _has_index(bind):
+            op.drop_index(_INDEX, table_name=_TABLE)
+        op.drop_table(_TABLE)
+    finally:
+        if mysql_locked:
+            bind.execute(sa.text("UNLOCK TABLES"))
 
 
 def downgrade() -> None:

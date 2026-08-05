@@ -2660,10 +2660,22 @@ export interface components {
             /** Last Name */
             last_name?: string | null;
             /**
+             * National Permissions
+             * @default []
+             */
+            national_permissions: string[];
+            /**
              * Permissions
              * @default []
              */
             permissions: string[];
+            /**
+             * Permissions By Centre
+             * @default {}
+             */
+            permissions_by_centre: {
+                [key: string]: string[];
+            };
             /**
              * Roles
              * @default []

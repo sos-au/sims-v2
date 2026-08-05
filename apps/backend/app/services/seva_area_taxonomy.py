@@ -16,12 +16,20 @@ from app.models.seva_area import SevaArea
 
 def generate_seva_area_code(db: Session, name: str, prefix: str | None) -> str:
     """Stable unique internal code under optional parent/event-type prefix."""
-    base = re.sub(r"[^A-Z0-9]", "", name.upper())[:20] or "NODE"
-    candidate = f"{prefix}.{base}" if prefix else base
+    prefix_text = f"{prefix}." if prefix else ""
+    prefix_text = prefix_text[:29]
+    base_budget = max(1, 30 - len(prefix_text))
+    base = re.sub(r"[^A-Z0-9]", "", name.upper())[:base_budget]
+    base = base or "NODE"[:base_budget]
+    candidate = f"{prefix_text}{base}"
     n = 1
     while db.exec(select(SevaArea).where(SevaArea.code == candidate)).first():
         n += 1
-        candidate = f"{prefix}.{base}{n}" if prefix else f"{base}{n}"
+        suffix = f"~{n}"
+        prefix_limit = max(0, 30 - len(suffix) - 1)
+        collision_prefix = prefix_text[:prefix_limit]
+        base_limit = max(1, 30 - len(collision_prefix) - len(suffix))
+        candidate = f"{collision_prefix}{base[:base_limit]}{suffix}"
     return candidate
 
 
