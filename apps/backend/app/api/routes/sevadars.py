@@ -279,8 +279,14 @@ def _validate_resource_collections(data: Any) -> Any:
         total += len(value)
         if len(value) > _RESOURCE_DIGEST_MAX_ROWS:
             raise ValueError("Resource collection is too large to audit safely.")
-        if len(set(value)) != len(value):
+        if field in {"skill_ids", "language_ids"} and len(set(value)) != len(value):
             raise ValueError("Resource references must be unique.")
+        if field == "certificates":
+            certificate_ids = [
+                item.get("certificate_type_id") for item in value if isinstance(item, dict)
+            ]
+            if len(certificate_ids) != len(set(certificate_ids)):
+                raise ValueError("Certificate references must be unique.")
         if field in {"skill_ids", "language_ids"} and any(
             isinstance(item, str) and len(item) > 36 for item in value
         ):

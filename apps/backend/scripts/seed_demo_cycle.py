@@ -22,7 +22,8 @@ from app.core.sqlite import is_sqlite_url
 from app.models.centre import Centre
 from app.models.rotation import CycleStatus, RotationCycle
 from app.models.seva_area import SevaArea
-from app.models.user import User
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services import audit_service
 from app.services.audit_contract import AuditSource
 from app.services.rotation_service import generate_proposals_for_cycle
@@ -75,6 +76,16 @@ with Session(engine) as db:
             new_value=SEED_USER_ID,
             source=AuditSource.SYSTEM,
         )
+        db.commit()
+    role = db.exec(select(RoleModel).where(RoleModel.name == "CENTRE_ADMIN")).one()
+    placement = db.exec(
+        select(UserCentreRole).where(
+            UserCentreRole.user_id == SEED_USER_ID,
+            UserCentreRole.centre_id == centre.id,
+        )
+    ).first()
+    if placement is None:
+        db.add(UserCentreRole(user_id=SEED_USER_ID, role_id=role.id, centre_id=centre.id))
         db.commit()
 
     # Get or create cycle

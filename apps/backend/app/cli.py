@@ -87,7 +87,7 @@ def reset_database() -> int:
 
 def seed_reference() -> int:
     db_url = current_db_url()
-    assert_disposable_sqlite(db_url)
+    assert_test_database(db_url)
     eng = create_cli_engine(db_url)
     with Session(eng) as session:
         counts = seed_reference_data(session)
@@ -104,10 +104,14 @@ def seed_demo() -> int:
     raw_path = Path(make_url(db_url).database or "").expanduser()
     if raw_path.is_symlink() or raw_path.parent.is_symlink():
         raise CliError("demo seed refuses symlinked database paths")
+    raw_path = Path(make_url(db_url).database or "").expanduser()
+    if raw_path.is_symlink() or raw_path.parent.is_symlink():
+        raise CliError("demo seed refuses symlinked database paths")
     path = assert_disposable_sqlite(db_url)
-    if (
-        path.name not in {"sims-dev.db", "test-sims.db"}
-        or path.parent != (Path.cwd() / ".local").resolve()
+    approved_root = (Path.cwd() / ".local").resolve()
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if path.name not in {"sims-dev.db", "test-sims.db", "sims-qa.db"} or not (
+        path.parent == approved_root or path.parent.is_relative_to(temp_root)
     ):
         raise CliError("demo seed requires approved disposable SQLite database")
     eng = create_cli_engine(db_url)

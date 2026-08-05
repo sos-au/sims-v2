@@ -13,6 +13,8 @@ from sqlmodel import Session, select
 
 from app.core.time import utc_now
 from app.models.audit_log import AuditLog
+from app.models.centre import Centre
+from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.audit_contract import AuditEvent, AuditSource, redact_reason, redact_value
 from app.services.audit_registry import (
@@ -129,13 +131,26 @@ def record_event(db: Session, event: AuditEvent) -> None:
         placements = db.exec(
             select(UserCentreRole).where(UserCentreRole.user_id == event.actor_id)
         ).all()
-        if not any(
-            placement.revoked_at is None
-            and placement.valid_from <= now
-            and (placement.expires_at is None or placement.expires_at > now)
-            and placement.centre_id in {None, event.centre_id}
-            for placement in placements
-        ):
+        authorised = False
+        for placement in placements:
+            if placement.revoked_at is not None or placement.valid_from > now:
+                continue
+            if placement.expires_at is not None and placement.expires_at <= now:
+                continue
+            role = db.get(RoleModel, placement.role_id)
+            if role and role.name in {"NATIONAL_ADMIN", "NATIONAL_VIEWER"}:
+                authorised = True
+                break
+            candidate = placement.centre_id
+            while candidate is not None:
+                if candidate == event.centre_id:
+                    authorised = True
+                    break
+                centre = db.get(Centre, candidate)
+                candidate = centre.parent_centre_id if centre else None
+            if authorised:
+                break
+        if not authorised:
             raise ValueError(f"audit actor is outside the requested centre: {event.action}")
     if spec.actor_rule is AuditActorRule.SYSTEM and event.actor_id != "system":
         raise ValueError(f"system audit action requires system actor_id: {event.action}")
