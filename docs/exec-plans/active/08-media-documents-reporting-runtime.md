@@ -107,6 +107,15 @@ app/tests/test_id_card_batches.py -q` fails version, 500-item cap, replay, parti
 print, cross-centre cases. Handoff: schema/API/client diff, immutable output/
 manifest hashes, print/rollback evidence.
 
+#### Package 2a (done): physical-card register only
+
+Shipped: `id_card` / `id_card_event`, issue → distribution → ACTIVE handover,
+expiry flag, revoke/void/replace, permissions `id_cards.read|write|revoke`,
+register list/detail UI and sevadar ID & QR live status. Migration
+`0066_id_card_register`. Tests: `app/tests/test_id_cards_register.py`.
+Defers batch tables, BADGY/A4 print adapters, print-attempt and distribution
+manifest (Package 2b / PAR-015 / Plan 22).
+
 ### Package 3: PDF Provenance and Reports
 
 Prerequisite: Packages 1/2, accepted Decision 013. Allowed:

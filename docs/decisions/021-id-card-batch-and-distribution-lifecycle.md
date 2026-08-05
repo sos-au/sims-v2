@@ -55,6 +55,7 @@ That auto-commit is a v1 defect, not behaviour to preserve.
   code, current state, issue/expiry dates and current QR-token reference. Card
   validity is derived from state; no independently mutable `active` flag may
   diverge from `REVOKED`, `EXPIRED`, `REPLACED` or `VOID`.
+  **Implemented (Plan 08 Package 2a / migration `0066_id_card_register`).**
 - `id_card_batch`: UUIDv7 primary key, `centre_id`, status, template version,
   output format, selection snapshot/hash, created/approved/rendered timestamps,
   actor IDs, item counts, warning counts and output checksum.
@@ -115,6 +116,7 @@ That auto-commit is a v1 defect, not behaviour to preserve.
   one result; a reused key with a different payload is a conflict.
 - `id_card_event`: card/batch foreign keys, event type, actor/source, reason,
   occurred-at timestamp and redacted evidence reference. Events are append-only.
+  **Implemented with Package 2a (`batch_id` nullable for later batch packages).**
 - `distribution_manifest`: batch foreign key, version, checksum, export/import
   status, distributor details, attestation status and bounded exception summary.
 

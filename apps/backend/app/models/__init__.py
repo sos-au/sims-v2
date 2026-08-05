@@ -11,6 +11,7 @@ from app.models.centre import Centre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.family import Family, FamilySangat  # noqa: F401
 from app.models.file import File  # noqa: F401
+from app.models.id_card import IdCard, IdCardEvent  # noqa: F401
 from app.models.identifier_alias import (  # noqa: F401
     ExternalIdentifierAlias,
     IdentifierNamespace,

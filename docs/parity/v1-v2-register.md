@@ -25,7 +25,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-011 | Manual attendance | Implemented and redesigned; provenance, retrospective policy and audit controls incomplete | Enhance | `07-attendance-qr.md` |
 | PAR-012 | QR check-in/out flow | Missing as operational flow | Keep | `07-attendance-qr.md` |
 | PAR-013 | QR generation/reset | Generation/reset/revert exists; multi-level history and operational check-in incomplete | Enhance | `07-attendance-qr.md` |
-| PAR-014 | ID-card register | Missing | Keep | `05-documents-certificates-id-cards.md` |
+| PAR-014 | ID-card register | Physical register (issue, status, expiry, distribution/handover, replace) shipped; batch print/BADGY/A4 remain open (PAR-015) | Keep | `05-documents-certificates-id-cards.md` |
 | PAR-015 | Card print extracts/templates | Missing | Keep | `05-documents-certificates-id-cards.md` |
 | PAR-016 | Sangat attendance headcounts | Implemented fixed-zone version | Enhance | `07-attendance-qr.md` |
 | PAR-017 | Photos/documents/media | File metadata, photo path and sevadar upload exist; protected access and full lifecycle incomplete | Enhance | `05-documents-certificates-id-cards.md` |
