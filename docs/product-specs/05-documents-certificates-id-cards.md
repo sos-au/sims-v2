@@ -26,10 +26,27 @@ access.
   UI and sevadar ID & QR live status (PAR-014). Validity is derived from status
   (one live card per sevadar via `active_key`); `PRINTED` is an explicit operator
   action.
-- Still specified but not implemented in the canonical v2 flow: BADGY XLSX
-  output, production-ready A4 mail-merge PDF output, batch selection/print
-  attempts/manifests (PAR-015 / Package 2b), versioned templates and server PDF
-  provenance.
+- Implemented today (Plan 08 Package 2b-paper / PAR-015 partial): **Paper Print
+  (PDF)** — A4 multi-card layout ported from `sims` `idcard-generation`
+  (`sevamgmt/idcards/pdf_generator.py` geometry, photo/QR sizes); eligible
+  filter is sevadars with no live register card; render issues DRAFT cards,
+  refreshes opaque QR into the PDF, streams download, records
+  `id_card_batch` / items + checksum; does **not** mark `PRINTED`. UI:
+  `/id-cards/print`. Migration `0067_id_card_paper_print`.
+- Still specified but not implemented: **Badgy Print (XLSX)** workstation ZIP,
+  explicit print-result attempts, distribution manifests, and dual-format shared
+  preflight polish (remainder of PAR-015 / Package 2b-badgy):
+  - Sample columns `Text1`, `Text2`, `Image1`, `Barcode1`, `Text3`, `Text5`,
+    `Text4` (evidence: `20260414_cards-to-be-printed_07-reprint.xlsx`). Map
+    `Image1` to Decision 021 package-local paths, not legacy UNC paths.
+  Lost/damaged cards re-enter the print filter only after revoke/void/replace
+  on the physical register (Package 2a).
+- PVC attendance gates, request queues, temporary-card fulfilment and calibrated
+  duplex/A3 profiles are **not** Spec 05 parity; they remain Spec 23 / Plan 22
+  after Decision 027 is Accepted.
+- Still open after Package 2b: versioned template approval UI polish and full
+  server PDF provenance/retention automation where not already covered by
+  Decision 013.
 - Future enhancement: optional Apple Wallet and Google Wallet ID-card distribution
   channel is tracked in [Plan 19](../exec-plans/active/19-mobile-wallet-id-cards.md)
   and is not required for v1 physical-card parity.
@@ -61,11 +78,13 @@ access.
   and immutable rendered output metadata.
 - Immutable batch-output revisions and explicit physical print-attempt results;
   rendering/downloading must not mark a card printed.
-- Two printer-output adapters:
-  - BADGY PVC workflow: validated XLSX export with centre/template-specific
-    columns and image/data representation defined from an approved sample.
-  - A4 workflow: versioned mail-merge contract producing PDF output with
-    validated merge fields and page/card layout.
+- Two printer-output adapters over the same batch snapshot (operator labels):
+  - **Badgy Print (XLSX)** / BADGY PVC workflow: validated XLSX (and Decision 021
+    ZIP) with centre/template-specific columns and image/data representation
+    defined from the approved sample (`Text1`…`Text5`, `Image1`, `Barcode1`).
+  - **Paper Print (PDF)** / A4 fold-and-sleeve workflow: versioned PDF contract
+    producing multi-card A4 output with validated fields, photo, QR and return
+    address from the legacy `idcard-generation` layout.
 - Optional future mobile-wallet channel: Apple Wallet and Google Wallet passes with
   separate revocable QR credentials, approved field allowlist, consent, provider
   credential custody and printed-card fallback. This supplements printed cards;

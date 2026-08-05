@@ -4114,6 +4114,120 @@
         "title": "MonthCount",
         "type": "object"
       },
+      "PaperPrintCandidate": {
+        "properties": {
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "has_active_qr": {
+            "default": false,
+            "title": "Has Active Qr",
+            "type": "boolean"
+          },
+          "has_photo": {
+            "default": false,
+            "title": "Has Photo",
+            "type": "boolean"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "legacy_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Sevadar Id"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sevadar_id"
+        ],
+        "title": "PaperPrintCandidate",
+        "type": "object"
+      },
+      "PaperPrintCandidateList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaperPrintCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "PaperPrintCandidateList",
+        "type": "object"
+      },
+      "PaperPrintRequest": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "require_photo": {
+            "default": true,
+            "title": "Require Photo",
+            "type": "boolean"
+          },
+          "sevadar_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sevadar Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "centre_id",
+          "sevadar_ids"
+        ],
+        "title": "PaperPrintRequest",
+        "type": "object"
+      },
       "PasswordChangeRequest": {
         "properties": {
           "current_password": {
@@ -11600,6 +11714,127 @@
           }
         },
         "summary": "Issue Card",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
+    "/api/v1/id-cards/paper-print": {
+      "post": {
+        "description": "Stream Paper Print (PDF). Issues DRAFT register cards; does not mark PRINTED.",
+        "operationId": "paper_print_api_v1_id_cards_paper_print_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperPrintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paper Print",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
+    "/api/v1/id-cards/print-candidates": {
+      "get": {
+        "operationId": "list_print_candidates_api_v1_id_cards_print_candidates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "title": "Centre Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperPrintCandidateList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Print Candidates",
         "tags": [
           "id-cards"
         ]

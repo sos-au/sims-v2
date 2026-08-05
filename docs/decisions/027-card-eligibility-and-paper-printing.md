@@ -16,6 +16,12 @@ A4/A3 duplex printing. Decision 021 remains unchanged until this decision is
 accepted. Acceptance must add reciprocal `Amended by` backlink to Decision 021;
 Spec 23 approval remains separate implementation gate.
 
+**Not in this decision:** baseline operator downloads **Paper Print (PDF)** and
+**Badgy Print (XLSX)** over Decision 021 batches. Those adapters are already
+authorised by Accepted Decision 021 and Approved Spec 05 (Plan 08 Package 2b /
+PAR-015). Legacy `idcard-generation` PDF code and the Badgy sample workbook are
+evidence for that package, not grounds to Accept this decision.
+
 ## Current Problem
 
 Some centres print PVC cards with BADGY at about AUD 1-1.50 per card. Operators

@@ -381,6 +381,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/id-cards/paper-print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Paper Print
+         * @description Stream Paper Print (PDF). Issues DRAFT register cards; does not mark PRINTED.
+         */
+        post: operations["paper_print_api_v1_id_cards_paper_print_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/print-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Print Candidates */
+        get: operations["list_print_candidates_api_v1_id_cards_print_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/id-cards/{card_id}": {
         parameters: {
             query?: never;
@@ -3167,6 +3204,48 @@ export interface components {
             /** Sessions */
             sessions: number;
         };
+        /** PaperPrintCandidate */
+        PaperPrintCandidate: {
+            /** First Name */
+            first_name?: string | null;
+            /**
+             * Has Active Qr
+             * @default false
+             */
+            has_active_qr: boolean;
+            /**
+             * Has Photo
+             * @default false
+             */
+            has_photo: boolean;
+            /** Last Name */
+            last_name?: string | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+        };
+        /** PaperPrintCandidateList */
+        PaperPrintCandidateList: {
+            /** Items */
+            items: components["schemas"]["PaperPrintCandidate"][];
+            /** Total */
+            total: number;
+        };
+        /** PaperPrintRequest */
+        PaperPrintRequest: {
+            /** Centre Id */
+            centre_id: string;
+            /**
+             * Require Photo
+             * @default true
+             */
+            require_photo: boolean;
+            /** Sevadar Ids */
+            sevadar_ids: string[];
+        };
         /** PasswordChangeRequest */
         PasswordChangeRequest: {
             /** Current Password */
@@ -5563,6 +5642,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdCardDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    paper_print_api_v1_id_cards_paper_print_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_print_candidates_api_v1_id_cards_print_candidates_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperPrintCandidateList"];
                 };
             };
             /** @description Validation Error */

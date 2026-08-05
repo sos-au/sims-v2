@@ -211,13 +211,22 @@ manifest entries are bounded explicitly.
 
 ## Operator Workflow
 
-1. Select eligible profiles through filters or explicit selection.
+1. Select eligible profiles through filters or explicit selection. Default print
+   eligibility is sevadars with **no live** physical register card. A lost or
+   damaged card must be revoked, voided or replaced on the register before the
+   sevadar reappears in the print filter; generating output never silently clears
+   a live card.
 2. Run preflight: active profile, duplicate active card, photo/headshot, required
    documents, card code, QR state and template fields.
 3. Review one batch with warnings and exclusions; no per-profile navigation.
 4. Freeze snapshot and create batch/item rows atomically.
-5. Generate preview, then final BADGY workstation ZIP, containing XLSX plus
-   selected image derivatives, or A4 PDF output with checksum. Keep
+5. Generate preview, then download in one of two formats sharing the same snapshot
+   and card base data:
+   - **Paper Print (PDF)** — A4 multi-card fold-and-sleeve PDF (legacy layout
+     evidence: `sims` branch `idcard-generation`).
+   - **Badgy Print (XLSX)** — Decision 021 BADGY workstation ZIP containing
+     `badgy-import.xlsx` plus selected image derivatives (sample column evidence:
+     `Text1,Text2,Image1,Barcode1,Text3,Text5,Text4`). Keep
    every persisted output revision downloadable from the batch while within its
    approved retention/hold policy; stream-mode output is re-streamable through its
    logical generation ID only until `stream_expires_at`. Expired bytes are cleaned

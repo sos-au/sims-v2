@@ -20,20 +20,31 @@ paper sheets without manual per-profile attendance checks.
 
 ## Authority
 
-- Decision 027 is `Review`; this spec cannot advance to `Approved` until accepted.
-- Spec 05 and Plan 08 keep permanent card/batch/output persistence and generation
-  orchestration. This spec and Plan 22 own request eligibility, media recommendation,
-  printer profiles and pure paper layout/render transforms handed to Plan 08 output
-  lifecycle.
+- Decision 027 is `Review`; this spec **cannot** advance to `Approved` and Plan 22
+  **cannot** become Active until Decision 027 is Accepted by named approvers.
+- Spec 05 and Plan 08 own permanent card/batch/output persistence and generation
+  orchestration, including baseline **Paper Print (PDF)** and **Badgy Print
+  (XLSX)** (Package 2b / PAR-015). This spec and Plan 22 own request eligibility,
+  media recommendation, printer profiles and pure paper layout/render transforms
+  for calibrated duplex/A3 modes handed to Plan 08 output lifecycle.
 - Spec 07/Plan 09 own attendance metric/selector. Decision 022/Plan 07 own temporary
   subjects/cards.
+- Product evidence received 2026-08-05 (legacy `idcard-generation` PDF, Badgy
+  sample XLSX, Decision 021) is sufficient to pin Package 2b adapters under Spec
+  05; it is **not** sufficient to Accept Decision 027 or Approve this spec.
 
 ## Implementation Status
 
-- Current v2 has no card request, ID-card batch runtime, PVC eligibility policy,
-  printer profile or duplex sheet generator.
-- Approved baseline specifies BADGY and A4 output but not attendance gate, A3,
-  duplex registration, paper/PVC recommendation or cost preview.
+- Current v2 has physical ID-card register (Plan 08 Package 2a) but no card
+  request queue, PVC eligibility policy, printer-profile calibration or duplex
+  sheet generator.
+- **Baseline** Paper Print (PDF) and Badgy Print (XLSX) batch downloads are
+  Decision 021 / Spec 05 / Plan 08 Package 2b (PAR-015). They are **out of scope
+  for this spec** until that package ships; this spec must not be used to approve
+  or implement those adapters.
+- This enhancement adds attendance gate, A3 duplex registration, paper/PVC
+  recommendation and cost preview **after** Decision 027 is Accepted and Plan 08
+  Package 2b baseline exists.
 
 ## Scope
 

@@ -12,17 +12,33 @@ Feature branch:
 
 ## Purpose
 
-Add policy-driven card request evaluation and calibrated paper print modes after
-Decision 021 batch foundation, without duplicating temporary-card or attendance data.
+Add policy-driven card request evaluation and calibrated duplex/A3 paper print
+modes **after** Decision 021 batch foundation (Plan 08 Package 2b), without
+duplicating temporary-card or attendance data. Does **not** own baseline Paper
+Print (PDF) or Badgy Print (XLSX) — those remain Plan 08 Package 2b / PAR-015.
 
 ## Progress
 
 - [ ] Decision 027 accepted; Specs 05/07/23 approved.
-- [ ] Plan 08 card schema/API, Plan 07 temporary-card and Plan 09 tested
-  attendance-criteria selector handoffs accepted.
+- [ ] Plan 08 Package 2b card batch/PDF/Badgy handoff accepted; Plan 07
+  temporary-card and Plan 09 tested attendance-criteria selector handoffs accepted.
 - [ ] Centre policy, permissions, costs and A4/A3 golden geometry approved.
 - [ ] Packages 1-3 complete with physical/browser evidence.
 - [ ] Independent QA and rerun complete.
+
+## Gate (2026-08-05)
+
+Implementation under this plan is **blocked**. Decision 027 remains `Review`.
+Spec 23 forbids Approved status until Acceptance. Named product request for
+Paper/Badgy downloads maps to Plan 08 Package 2b, not this plan. Do not set
+Status Active or invent Decision 027 acceptance from PDF/XLSX samples alone.
+
+Required before Active:
+1. Decision 027 Accepted (+ reciprocal Amended-by on Decision 021).
+2. Spec 23 Approved.
+3. Plan 08 Package 2b shipped (batch + Paper/Badgy baseline).
+4. Plan 07 temporary-card and Plan 09 attendance-selector handoffs available for
+   Package 1 eligibility work.
 
 ## Decision Log
 
@@ -30,6 +46,7 @@ Decision 021 batch foundation, without duplicating temporary-card or attendance 
 |---|---|---|---|
 | 2026-08-01 | Attendance gate applies only when centre explicitly enables PVC policy. | Thresholds differ and current baseline has no gate. | Default preserves approved Decision 021 behaviour. |
 | 2026-08-01 | Duplex output requires calibrated printer profile. | Driver flip/margin behaviour differs. | No generic unverified duplex PDF. |
+| 2026-08-05 | Baseline Paper Print (PDF) and Badgy Print (XLSX) stay Plan 08 Package 2b. | Spec 23/Plan 22 require Decision 027; samples approve Spec 05 adapters only. | Plan 22 remains Draft/blocked; no false Active. |
 
 ## Non-goals
 
