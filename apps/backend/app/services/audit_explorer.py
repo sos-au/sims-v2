@@ -237,6 +237,8 @@ def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
     writer.writerow(["# classification", manifest["classification"]])
     writer.writerow(["# filter_scope", json.dumps(manifest["filter_scope"], sort_keys=True)])
     writer.writerow(["# row_count", manifest["row_count"]])
+    writer.writerow(["# matched_row_count", manifest["matched_row_count"]])
+    writer.writerow(["# truncated", str(manifest["truncated"]).lower()])
     writer.writerow([])
     writer.writerow(list(CSV_COLUMNS))
     for item in items:

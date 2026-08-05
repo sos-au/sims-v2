@@ -21,6 +21,7 @@ _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 _REPO_CALL_SITES = (
     _BACKEND_ROOT / "api" / "routes",
     _BACKEND_ROOT / "services",
+    _BACKEND_ROOT.parent / "scripts",
 )
 
 
@@ -43,7 +44,7 @@ def _literal_action_strings(path: Path) -> set[str]:
         def visit_Call(self, node: ast.Call) -> None:
             for kw in node.keywords:
                 if kw.arg == "action":
-                    found.update(_string_constants(kw.value))
+                    found.update(_string_constants(kw.value) - {"store_true"})
             self.generic_visit(node)
 
     Visitor().visit(tree)
