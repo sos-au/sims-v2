@@ -136,7 +136,8 @@ def _resource_count(db: SessionDep, *, table: str, sevadar_id: str) -> int:
     return int(
         db.execute(
             text(
-                f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} WHERE sevadar_id = :sid LIMIT :lim)"
+                f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} "
+                "WHERE sevadar_id = :sid LIMIT :lim) AS limited_rows"
             ),
             {"sid": sevadar_id, "lim": _RESOURCE_DIGEST_MAX_ROWS + 1},
         ).scalar()
@@ -306,7 +307,11 @@ class SevadarUpdate(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
-        return reject_retired_availability_payload(data)
+        data = reject_retired_availability_payload(data)
+        for field, _, _ in _SEVADAR_RESOURCE_SPECS:
+            if data.get(field) is not None and len(data[field]) > _RESOURCE_DIGEST_MAX_ROWS:
+                raise ValueError("Resource collection is too large to audit safely.")
+        return data
 
 
 class SevadarRegister(SQLModel):
@@ -353,7 +358,11 @@ class SevadarRegister(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
-        return reject_retired_availability_payload(data)
+        data = reject_retired_availability_payload(data)
+        for field, _, _ in _SEVADAR_RESOURCE_SPECS:
+            if data.get(field) is not None and len(data[field]) > _RESOURCE_DIGEST_MAX_ROWS:
+                raise ValueError("Resource collection is too large to audit safely.")
+        return data
 
 
 # ---------------------------------------------------------------------------

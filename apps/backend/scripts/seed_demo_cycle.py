@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 
 # Import ALL models to register them with SQLAlchemy metadata before any session use.
 import app.models  # noqa: F401 — registers all table classes with SQLAlchemy
+from app.core.config import settings
 from app.core.database import engine
 from app.models.centre import Centre
 from app.models.rotation import CycleStatus, RotationCycle
@@ -28,6 +29,9 @@ OPENS_AT = date(2026, 6, 1)
 TARGET_CLOSE_AT = date(2026, 6, 30)
 
 SEED_USER_ID = "seed-script"
+
+if settings.APP_ENV == "production":
+    raise RuntimeError("refusing to seed demo data in production")
 
 with Session(engine) as db:
     seed_user = db.get(User, SEED_USER_ID)

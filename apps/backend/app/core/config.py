@@ -24,6 +24,8 @@ class Settings(BaseSettings):
         self.APP_ENV = self.APP_ENV.strip().lower()
         if self.APP_ENV in {"prod", "staging"}:
             self.APP_ENV = "production"
+        elif self.APP_ENV not in {"production", "development", "test"}:
+            self.APP_ENV = "production"
         secret = self.SECRET_KEY.strip()
         production_environment = self.APP_ENV == "production"
         if production_environment and (
