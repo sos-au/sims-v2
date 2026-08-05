@@ -24,7 +24,8 @@ from app.models.tour import (
     TourEoiSourceCreate,
     TourSignatureAlgorithm,
 )
-from app.models.user import User
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.auth import EffectiveAccess
 from app.services.tour_source import payload_bytes, signing_bytes
 
@@ -46,6 +47,8 @@ def _cycle(session: Session):
     session.commit()
     operator = User(id="operator-1", username="operator-1")
     session.add(operator)
+    role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+    session.add(UserCentreRole(user_id=operator.id, role_id=role.id, centre_id=None))
     session.commit()
     cycle = create_cycle(
         db=session,

@@ -7,17 +7,24 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.user import User
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.audit_service import record_field_changes, record_registered
 
 pytestmark = pytest.mark.unit
 
 
+def _add_actor(session: Session, actor_id: str) -> None:
+    session.add(User(id=actor_id, username=actor_id, email=f"{actor_id}@example.org"))
+    role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+    session.add(UserCentreRole(user_id=actor_id, role_id=role.id, centre_id=None))
+    session.flush()
+
+
 def test_sangat_and_attendance_actions_persist(session: Session) -> None:
     centre = Centre(name="Audit Centre", code="AUD", state="NSW")
     session.add(centre)
-    session.add(User(id="actor-1", username="actor-1", email="actor-1@example.org"))
-    session.flush()
+    _add_actor(session, "actor-1")
 
     record_registered(
         session,
@@ -75,8 +82,7 @@ def test_sangat_and_attendance_actions_persist(session: Session) -> None:
 
 
 def test_rotation_and_waitlist_lifecycle_actions_persist(session: Session) -> None:
-    session.add(User(id="actor-1", username="actor-1", email="actor-1@example.org"))
-    session.flush()
+    _add_actor(session, "actor-1")
     record_registered(
         session,
         action="waitlist.create",

@@ -40,6 +40,10 @@ def _make_centre(session: Session, code: str) -> Centre:
 def _make_sevadar(session: Session, centre_id: str) -> Sevadar:
     if session.get(User, "test-actor") is None:
         session.add(User(id="test-actor", username="test-actor"))
+        role = session.exec(
+            select(RoleModel).where(RoleModel.name == Role.NATIONAL_ADMIN.value)
+        ).one()
+        session.add(UserCentreRole(user_id="test-actor", role_id=role.id, centre_id=None))
         session.commit()
     sangat = Sangat(centre_id=centre_id, first_name="QR")
     session.add(sangat)

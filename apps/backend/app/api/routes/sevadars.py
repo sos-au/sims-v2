@@ -279,6 +279,8 @@ def _validate_resource_collections(data: Any) -> Any:
         total += len(value)
         if len(value) > _RESOURCE_DIGEST_MAX_ROWS:
             raise ValueError("Resource collection is too large to audit safely.")
+        if len(set(value)) != len(value):
+            raise ValueError("Resource references must be unique.")
         if field in {"skill_ids", "language_ids"} and any(
             isinstance(item, str) and len(item) > 36 for item in value
         ):
@@ -1590,11 +1592,6 @@ def register_sevadar(
                 )
     else:
         _assert_qr_write_access(access, body.centre_id)
-        _validate_resource_references(
-            db,
-            centre_id=body.centre_id,
-            data=body.model_dump(exclude_unset=True),
-        )
         if not body.suburb or not str(body.suburb).strip():
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1655,6 +1652,12 @@ def register_sevadar(
             actor_id=current_user.id,
             centre_id=sangat_centre_id,
         )
+
+    _validate_resource_references(
+        db,
+        centre_id=sangat_centre_id,
+        data=body.model_dump(exclude_unset=True),
+    )
 
     try:
         sd_status = SevdarStatus(body.status)

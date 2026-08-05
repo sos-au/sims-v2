@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import text
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.routes.tour import create_cycle, list_cycles, transition_cycle
 from app.models.centre import Centre
@@ -18,7 +18,8 @@ from app.models.tour import (
     TourCycleStatus,
     TourCycleTransitionRequest,
 )
-from app.models.user import User
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.auth import EffectiveAccess
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
@@ -49,6 +50,8 @@ def _operator(session: Session) -> User:
     if operator is None:
         operator = User(id="operator-1", username="operator-1")
         session.add(operator)
+        role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+        session.add(UserCentreRole(user_id=operator.id, role_id=role.id, centre_id=None))
         session.commit()
     return operator
 

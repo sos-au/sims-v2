@@ -7,7 +7,8 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.user import User
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.audit_contract import (
     AuditEvent,
     AuditEventClass,
@@ -30,6 +31,8 @@ pytestmark = pytest.mark.unit
 
 def _add_actor(session: Session, actor_id: str) -> None:
     session.add(User(id=actor_id, username=actor_id))
+    role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+    session.add(UserCentreRole(user_id=actor_id, role_id=role.id, centre_id=None))
     session.flush()
 
 

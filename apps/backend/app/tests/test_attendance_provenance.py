@@ -13,7 +13,7 @@ from alembic.config import Config
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import event, text
-from sqlmodel import Session, create_engine
+from sqlmodel import Session, create_engine, select
 
 import scripts.migrate_attendance as migrate_attendance
 from app.api.routes.attendance import record_attendance
@@ -27,7 +27,8 @@ from app.models.attendance import (
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
-from app.models.user import User
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.auth import EffectiveAccess
 from app.tests.conftest import _run_migrations
 from scripts.migrate_attendance import centre_timezone, event_values
@@ -158,6 +159,8 @@ def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Ses
     migrated_session.add(
         User(id="operator-1", username="operator-1", email="operator-1@example.org")
     )
+    role = migrated_session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+    migrated_session.add(UserCentreRole(user_id="operator-1", role_id=role.id, centre_id=None))
     migrated_session.flush()
     sangat = Sangat(centre_id=centre.id, first_name="Attendance")
     migrated_session.add(sangat)

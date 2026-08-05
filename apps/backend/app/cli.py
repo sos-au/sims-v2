@@ -101,6 +101,9 @@ def seed_demo() -> int:
     if Settings().APP_ENV == "production":
         raise CliError("refusing to seed demo data in production")
     db_url = current_db_url()
+    raw_path = Path(make_url(db_url).database or "").expanduser()
+    if raw_path.is_symlink() or raw_path.parent.is_symlink():
+        raise CliError("demo seed refuses symlinked database paths")
     path = assert_disposable_sqlite(db_url)
     if (
         path.name not in {"sims-dev.db", "test-sims.db"}
