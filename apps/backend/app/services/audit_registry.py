@@ -237,6 +237,25 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Denied allocation report export attempt",
         ),
+        _action(
+            "audit.log.list",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Investigative audit list query (entity or correlation filter)",
+        ),
+        _action(
+            "audit.log.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful audit evidence export",
+        ),
+        _action(
+            "audit.log.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied audit evidence export attempt",
+        ),
     )
 }
 
@@ -353,6 +372,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         status=CoverageStatus.COVERED,
         action_codes=(),
         note="Package 3 append-only UPDATE/DELETE triggers; INSERT remains writer path",
+    ),
+    CoverageEntry(
+        site="app.api.routes.audit:list_audit_log",
+        status=CoverageStatus.COVERED,
+        action_codes=("audit.log.list",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.audit:export_audit_log",
+        status=CoverageStatus.COVERED,
+        action_codes=("audit.log.export", "audit.log.export.denied"),
     ),
     # Deferred / gap inventory — not invented audits this slice.
     CoverageEntry(

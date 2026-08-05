@@ -2,7 +2,8 @@
 
 /**
  * Audit log data layer.
- *  - GET /audit-log?entity_type=&entity_id=&centre_id=&limit=&offset= -> { total, items }
+ *  - GET /audit-log — bounded explorer
+ *  - GET /audit-log/export — redacted CSV/JSON evidence
  */
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -12,18 +13,50 @@ export interface AuditLogParams {
   centreId?: string | null;
   entityType?: string;
   entityId?: string;
+  eventClass?: string;
+  action?: string;
+  source?: string;
+  correlationId?: string;
   limit?: number;
   offset?: number;
 }
 
+function toQueryParams(params: AuditLogParams) {
+  return {
+    centre_id: params.centreId || undefined,
+    entity_type: params.entityType || undefined,
+    entity_id: params.entityId || undefined,
+    event_class: params.eventClass || undefined,
+    action: params.action || undefined,
+    source: params.source || undefined,
+    correlation_id: params.correlationId || undefined,
+    limit: params.limit,
+    offset: params.offset,
+  };
+}
+
 export function useAuditLog(params: AuditLogParams) {
-  const { centreId, entityType, entityId, limit = 100, offset = 0 } = params;
+  const {
+    centreId,
+    entityType,
+    entityId,
+    eventClass,
+    action,
+    source,
+    correlationId,
+    limit = 100,
+    offset = 0,
+  } = params;
   return useQuery({
     queryKey: [
       "audit-log",
       centreId ?? "",
       entityType ?? "",
       entityId ?? "",
+      eventClass ?? "",
+      action ?? "",
+      source ?? "",
+      correlationId ?? "",
       limit,
       offset,
     ],
@@ -31,16 +64,51 @@ export function useAuditLog(params: AuditLogParams) {
       const { data } = await api.get<AuditLogListResponse>(
         "/api/v1/audit-log",
         {
-          params: {
-            centre_id: centreId || undefined,
-            entity_type: entityType || undefined,
-            entity_id: entityId || undefined,
+          params: toQueryParams({
+            centreId,
+            entityType,
+            entityId,
+            eventClass,
+            action,
+            source,
+            correlationId,
             limit,
             offset,
-          },
+          }),
         },
       );
       return data;
     },
   });
+}
+
+export async function downloadAuditExport(
+  params: AuditLogParams & { format: "csv" | "json" },
+): Promise<void> {
+  const response = await api.get("/api/v1/audit-log/export", {
+    params: {
+      ...toQueryParams(params),
+      format: params.format,
+      limit: params.limit ?? 500,
+    },
+    responseType: "blob",
+  });
+  const disposition = response.headers["content-disposition"] as
+    string | undefined;
+  const match = disposition?.match(/filename="([^"]+)"/);
+  const filename =
+    match?.[1] ?? `audit_evidence.${params.format === "json" ? "json" : "csv"}`;
+  const blob = new Blob([response.data], {
+    type: String(
+      response.headers["content-type"] || "application/octet-stream",
+    ),
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }

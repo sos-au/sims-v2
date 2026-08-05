@@ -1,0 +1,180 @@
+"""Plan 10 Package 4 — audit explorer list/export coverage."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.audit_log import AuditLog
+from app.models.centre import Centre
+from app.models.role_enum import Role
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+from app.services.audit_explorer import (
+    AuditQueryFilters,
+    export_audit_evidence,
+    is_investigative_list,
+)
+from app.services.audit_service import record_registered
+from app.services.local_auth import ensure_local_credential
+
+API = "/api/v1"
+PASSWORD = "valid passphrase 123"
+pytestmark = [pytest.mark.integration, pytest.mark.regression]
+
+
+@pytest.fixture
+def session(migrated_session: Session) -> Session:
+    return migrated_session
+
+
+@pytest.fixture
+def client(migrated_client):
+    return migrated_client
+
+
+def _make_user(session: Session, username: str) -> User:
+    user = User(username=username.strip().casefold())
+    session.add(user)
+    session.flush()
+    ensure_local_credential(session, user, PASSWORD)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def _assign(session: Session, user: User, role: Role) -> None:
+    role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=None))
+    session.commit()
+
+
+def _login(client, username: str) -> str:
+    resp = client.post(f"{API}/auth/login", json={"username": username, "password": PASSWORD})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["csrf_token"]
+
+
+def test_is_investigative_list_selective() -> None:
+    assert is_investigative_list(AuditQueryFilters()) is False
+    assert is_investigative_list(AuditQueryFilters(entity_type="user")) is False
+    assert is_investigative_list(AuditQueryFilters(entity_id="abc")) is True
+    assert is_investigative_list(AuditQueryFilters(correlation_id="r1")) is True
+
+
+def test_list_filters_and_investigative_access_evidence(session: Session, client) -> None:
+    centre = Centre(name="Explorer Centre", code="EXP", state="VIC")
+    session.add(centre)
+    session.commit()
+    admin = _make_user(session, "audit.explorer.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+
+    record_registered(
+        session,
+        action="user.password_reset",
+        entity_type="user",
+        entity_id="target-1",
+        actor_id=admin.id,
+        centre_id=centre.id,
+        field="local_credential",
+        new_value="reset",
+        correlation_id="corr-1",
+    )
+    session.commit()
+
+    csrf = _login(client, admin.username)
+
+    browse = client.get(f"{API}/audit-log", headers={"X-CSRF-Token": csrf})
+    assert browse.status_code == 200, browse.text
+    assert browse.json()["total"] >= 1
+    assert session.exec(select(AuditLog).where(AuditLog.action == "audit.log.list")).all() == []
+
+    filtered = client.get(
+        f"{API}/audit-log",
+        params={"entity_id": "target-1", "event_class": "SECURITY_DECISION"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert filtered.status_code == 200, filtered.text
+    body = filtered.json()
+    assert body["total"] >= 1
+    assert all(item["entity_id"] == "target-1" for item in body["items"])
+    assert all(item["event_class"] == "SECURITY_DECISION" for item in body["items"])
+    assert any(item.get("correlation_id") == "corr-1" for item in body["items"])
+
+    list_audits = session.exec(select(AuditLog).where(AuditLog.action == "audit.log.list")).all()
+    assert len(list_audits) == 1
+    assert list_audits[0].event_class == "ACCESS_ACTIVITY"
+
+
+def test_export_csv_json_checksum_and_access_evidence(session: Session, client) -> None:
+    admin = _make_user(session, "audit.exporter")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-1",
+        actor_id=admin.id,
+        field="totp",
+        new_value="confirmed",
+    )
+    session.commit()
+
+    csrf = _login(client, admin.username)
+
+    csv_resp = client.get(
+        f"{API}/audit-log/export",
+        params={"format": "csv", "action": "mfa.enrol"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert csv_resp.status_code == 200, csv_resp.text
+    assert "text/csv" in csv_resp.headers["content-type"]
+    checksum = csv_resp.headers["X-Checksum-SHA256"]
+    assert checksum == hashlib.sha256(csv_resp.content).hexdigest()
+    assert csv_resp.headers["X-Classification"] == "INTERNAL_AUDIT_EVIDENCE"
+    manifest = json.loads(csv_resp.headers["X-Manifest"])
+    assert manifest["checksum_sha256"] == checksum
+    assert manifest["row_count"] >= 1
+    assert b"mfa.enrol" in csv_resp.content
+
+    json_resp = client.get(
+        f"{API}/audit-log/export",
+        params={"format": "json", "action": "mfa.enrol"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert json_resp.status_code == 200, json_resp.text
+    assert "application/json" in json_resp.headers["content-type"]
+    assert json_resp.headers["X-Checksum-SHA256"] == hashlib.sha256(json_resp.content).hexdigest()
+    payload = json_resp.json()
+    assert "manifest" in payload and "items" in payload
+
+    exports = session.exec(select(AuditLog).where(AuditLog.action == "audit.log.export")).all()
+    assert len(exports) >= 2
+
+
+def test_export_service_bounds_and_redacts(session: Session) -> None:
+    record_registered(
+        session,
+        action="user.password_reset",
+        entity_type="user",
+        entity_id="u-secret",
+        actor_id=None,
+        field="password",
+        old_value="plaintext-secret",
+        new_value="also-secret",
+    )
+    session.commit()
+    result = export_audit_evidence(
+        session,
+        actor_id="actor-1",
+        filters=AuditQueryFilters(entity_id="u-secret"),
+        scoped=None,
+        export_format="csv",
+        limit=10,
+    )
+    assert b"[REDACTED]" in result.body
+    assert b"plaintext-secret" not in result.body
+    assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()

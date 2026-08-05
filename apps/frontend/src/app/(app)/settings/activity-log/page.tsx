@@ -3,15 +3,14 @@
 /**
  * Settings → Activity log.
  *
- * Read-only history of changes across entities (sevadars, rotation proposals,
- * waitlist entries, user roles, QR credential lifecycle) — filterable by
- * entity type and centre. Gated by the `audit.read` permission.
+ * Bounded, site-scoped audit explorer with selective access evidence on
+ * investigative queries and redacted CSV/JSON export (Plan 10 Package 4).
  */
 import * as React from "react";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { useAuditLog } from "@/lib/audit-log-api";
+import { downloadAuditExport, useAuditLog } from "@/lib/audit-log-api";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
@@ -31,21 +30,46 @@ const ENTITY_TYPES = [
   { value: "waitlist_entry", label: "Waitlist entries" },
   { value: "qr_credential", label: "QR credentials" },
   { value: "user", label: "Users & roles" },
+  { value: "mfa_factor", label: "MFA factors" },
+  { value: "tour_cycle", label: "Tour cycles" },
+  { value: "audit_log_export", label: "Audit exports" },
+];
+
+const EVENT_CLASSES = [
+  { value: "", label: "All classes" },
+  { value: "DOMAIN_CHANGE", label: "Domain change" },
+  { value: "CONFIG", label: "Config" },
+  { value: "SECURITY_DECISION", label: "Security" },
+  { value: "ACCESS_ACTIVITY", label: "Access" },
+  { value: "SYSTEM_IMPORT", label: "System / import" },
 ];
 
 const ACTION_LABEL: Record<string, string> = {
-  update: "Updated",
-  grant: "Role granted",
-  revoke: "Role revoked",
-  "qr_code.regenerate": "QR regenerated",
-  "qr_code.revert": "QR reverted",
+  "user.password_reset": "Password reset",
+  "user.role_grant": "Role granted",
+  "user.role_revoke": "Role revoked",
+  "sevadar.update": "Sevadar updated",
+  "waitlist.status_update": "Waitlist status",
+  "rotation.proposal_action": "Rotation action",
+  "rotation.proposal_status": "Rotation status",
+  "tour.cycle_transition": "Tour transition",
+  "tour.eoi_key_rotate": "EOI key rotated",
+  "mfa.enrol": "MFA enrolled",
+  "mfa.step_up": "MFA step-up",
   "qr_credential.issue": "QR issued",
   "qr_credential.restore": "QR restored",
   "qr_credential.revoke": "QR revoked",
   "qr_credential.expire": "QR expired",
   "qr_credential.resolve": "QR resolved",
   "qr_credential.resolve_rejected": "QR rejected",
+  "audit.log.list": "Audit list access",
+  "audit.log.export": "Audit exported",
+  "audit.log.export.denied": "Audit export denied",
+  "reports.allocation.export": "Allocation exported",
+  "reports.allocation.export.denied": "Allocation export denied",
 };
+
+const PAGE_SIZE = 50;
 
 const DATE_FIELDS = new Set([
   "attendance_date",
@@ -91,11 +115,23 @@ export default function ActivityLogPage() {
   const { centre, centreId } = useCentre();
   const [entityType, setEntityType] = React.useState("");
   const [entityId, setEntityId] = React.useState("");
+  const [eventClass, setEventClass] = React.useState("");
+  const [paging, setPaging] = React.useState({ key: "", offset: 0 });
+  const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
+  const [exportError, setExportError] = React.useState<string | null>(null);
+
+  const filterKey = `${centreId ?? ""}:${entityType}:${entityId}:${eventClass}`;
+  const offset = paging.key === filterKey ? paging.offset : 0;
+  const setOffset = (next: number) =>
+    setPaging({ key: filterKey, offset: next });
 
   const { data, isLoading } = useAuditLog({
     centreId,
     entityType,
     entityId: entityId || undefined,
+    eventClass: eventClass || undefined,
+    limit: PAGE_SIZE,
+    offset,
   });
 
   if (meLoading) return null;
@@ -122,6 +158,28 @@ export default function ActivityLogPage() {
   }
 
   const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const page = Math.floor(offset / PAGE_SIZE) + 1;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  async function onExport(format: "csv" | "json") {
+    setExportError(null);
+    setExporting(format);
+    try {
+      await downloadAuditExport({
+        centreId,
+        entityType,
+        entityId: entityId || undefined,
+        eventClass: eventClass || undefined,
+        format,
+        limit: 500,
+      });
+    } catch {
+      setExportError("Export failed. Try again or narrow the filters.");
+    } finally {
+      setExporting(null);
+    }
+  }
 
   return (
     <div className="page fade-in">
@@ -130,10 +188,37 @@ export default function ActivityLogPage() {
           <div className="eyebrow">Settings</div>
           <h1 className="title">Activity log</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Who changed what, and when
+            Site-scoped change history with redacted evidence export
           </p>
         </div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn"
+            disabled={!!exporting}
+            onClick={() => void onExport("csv")}
+          >
+            {exporting === "csv" ? "Exporting…" : "Export CSV"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!!exporting}
+            onClick={() => void onExport("json")}
+          >
+            {exporting === "json" ? "Exporting…" : "Export JSON"}
+          </button>
+        </div>
       </div>
+
+      {exportError && (
+        <p
+          className="faint"
+          style={{ color: "var(--danger)", marginBottom: 12 }}
+        >
+          {exportError}
+        </p>
+      )}
 
       <div className="card card-pad" style={{ marginBottom: 18 }}>
         <div
@@ -151,6 +236,17 @@ export default function ActivityLogPage() {
               </option>
             ))}
           </select>
+          <select
+            style={inputStyle}
+            value={eventClass}
+            onChange={(e) => setEventClass(e.target.value)}
+          >
+            {EVENT_CLASSES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
           <input
             type="text"
             placeholder="Filter by entity ID"
@@ -158,6 +254,9 @@ export default function ActivityLogPage() {
             value={entityId}
             onChange={(e) => setEntityId(e.target.value)}
           />
+          <span className="faint" style={{ fontSize: 12 }}>
+            {total} event{total === 1 ? "" : "s"}
+          </span>
         </div>
       </div>
 
@@ -168,23 +267,27 @@ export default function ActivityLogPage() {
               <th>When</th>
               <th>Entity</th>
               <th>Action</th>
+              <th>Class</th>
+              <th>Source</th>
               <th>Field</th>
-              <th>Old value</th>
-              <th>New value</th>
+              <th>Old</th>
+              <th>New</th>
+              <th>Reason</th>
+              <th>Correlation</th>
               <th>By</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={7} className="faint" style={{ padding: 16 }}>
+                <td colSpan={11} className="faint" style={{ padding: 16 }}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && items.length === 0 && (
               <tr>
-                <td colSpan={7} className="faint" style={{ padding: 16 }}>
+                <td colSpan={11} className="faint" style={{ padding: 16 }}>
                   No activity recorded yet.
                 </td>
               </tr>
@@ -200,6 +303,8 @@ export default function ActivityLogPage() {
                   <span className="faint">{it.entity_id.slice(0, 8)}</span>
                 </td>
                 <td>{ACTION_LABEL[it.action] ?? it.action}</td>
+                <td className="faint">{it.event_class}</td>
+                <td className="faint">{it.source}</td>
                 <td>{it.field ?? "—"}</td>
                 <td className="faint">
                   {formatAuditValue(it.field, it.old_value, centre?.timezone)}
@@ -207,11 +312,45 @@ export default function ActivityLogPage() {
                 <td>
                   {formatAuditValue(it.field, it.new_value, centre?.timezone)}
                 </td>
+                <td className="faint">{it.reason ?? "—"}</td>
+                <td className="faint">
+                  {it.correlation_id ? it.correlation_id.slice(0, 12) : "—"}
+                </td>
                 <td>{it.actor_name || "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div
+        className="row"
+        style={{
+          gap: 10,
+          marginTop: 12,
+          justifyContent: "flex-end",
+          alignItems: "center",
+        }}
+      >
+        <span className="faint" style={{ fontSize: 12 }}>
+          Page {page} of {pageCount}
+        </span>
+        <button
+          type="button"
+          className="btn"
+          disabled={offset <= 0 || isLoading}
+          onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={offset + PAGE_SIZE >= total || isLoading}
+          onClick={() => setOffset(offset + PAGE_SIZE)}
+        >
+          Next
+        </button>
       </div>
     </div>
   );
