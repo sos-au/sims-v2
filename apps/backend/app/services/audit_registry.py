@@ -287,6 +287,172 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Denied audit evidence export attempt",
         ),
+        # Core domain writers (sangat / sevadar / attendance / waitlist / rotation / ref)
+        _action(
+            "sangat.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create sangat person",
+        ),
+        _action(
+            "sangat.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update sangat person fields",
+        ),
+        _action(
+            "sangat.family_assign",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Assign sangat person to a family",
+        ),
+        _action(
+            "sangat.photo_set",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Set or replace sangat profile photo",
+        ),
+        _action(
+            "sangat.photo_clear",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Clear sangat profile photo",
+        ),
+        _action(
+            "sevadar.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create sevadar from existing sangat",
+        ),
+        _action(
+            "sevadar.register",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Register sevadar (new or linked sangat)",
+        ),
+        _action(
+            "sevadar.subresource_update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Replace sevadar skills/languages/certs/contacts/suburb",
+        ),
+        _action(
+            "attendance.record",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Record sevadar attendance check-in",
+        ),
+        _action(
+            "attendance.checkout",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Close open sevadar attendance session",
+        ),
+        _action(
+            "sangat_attendance.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create congregation headcount row",
+        ),
+        _action(
+            "sangat_attendance.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update congregation headcount row",
+        ),
+        _action(
+            "waitlist.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create waitlist entry",
+        ),
+        _action(
+            "waitlist.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update waitlist entry non-status fields",
+        ),
+        _action(
+            "waitlist.contact_attempt",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Log waitlist contact attempt",
+        ),
+        _action(
+            "waitlist.remove",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Soft-remove waitlist entry",
+        ),
+        _action(
+            "rotation.cycle_create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create rotation cycle",
+        ),
+        _action(
+            "rotation.cycle_start",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Start rotation cycle (DRAFT to IN_REVIEW)",
+        ),
+        _action(
+            "rotation.cycle_confirm",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Confirm rotation cycle",
+        ),
+        _action(
+            "rotation.cycle_delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Hard-delete rotation cycle",
+        ),
+        _action(
+            "rotation.proposals_generate",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Bulk-generate KEEP proposals for a cycle",
+        ),
+        _action(
+            "rotation.proposal_add",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Manually add rotation proposal",
+        ),
+        _action(
+            "rotation.proposal_delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Delete waitlist-sourced rotation proposal",
+        ),
+        _action(
+            "rotation.intake_waitlist",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Intake waitlist entries as NEW proposals",
+        ),
+        _action(
+            "rotation.finalise_all",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Bulk-finalise draft proposals in a cycle",
+        ),
+        _action(
+            "rotation.proposal_update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update rotation proposal non-action fields",
+        ),
+        _action(
+            "rotation.feedback_submit",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Submit or update lead feedback",
+        ),
+        _action(
+            "rotation.feedback_upload",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Bulk upload lead feedback spreadsheet",
+        ),
+        _action(
+            "seva.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create seva assignment",
+        ),
+        _action(
+            "seva.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update or finish seva assignment",
+        ),
+        _action(
+            "centre.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create centre reference row",
+        ),
+        _action(
+            "seva_area.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create seva area taxonomy node",
+        ),
+        _action(
+            "seva_area.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update seva area taxonomy node",
+        ),
     )
 }
 
@@ -338,19 +504,84 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("qr_credential.resolve", "qr_credential.resolve_rejected"),
     ),
     CoverageEntry(
-        site="app.api.routes.waitlist:update_entry_status",
+        site="app.api.routes.waitlist:update_waitlist_entry",
         status=CoverageStatus.COVERED,
-        action_codes=("waitlist.status_update",),
+        action_codes=("waitlist.status_update", "waitlist.update"),
     ),
     CoverageEntry(
-        site="app.api.routes.rotation:update_proposal_action",
+        site="app.api.routes.waitlist:add_to_waitlist",
         status=CoverageStatus.COVERED,
-        action_codes=("rotation.proposal_action",),
+        action_codes=("waitlist.create",),
     ),
     CoverageEntry(
-        site="app.api.routes.rotation:update_proposal_status",
+        site="app.api.routes.waitlist:log_contact_attempt",
+        status=CoverageStatus.COVERED,
+        action_codes=("waitlist.contact_attempt",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:update_proposal",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.proposal_action", "rotation.proposal_update"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:finalise_proposal",
         status=CoverageStatus.COVERED,
         action_codes=("rotation.proposal_status",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:create_cycle",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.cycle_create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:start_cycle",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.cycle_start",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:confirm_cycle",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.cycle_confirm",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:delete_cycle",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.cycle_delete",),
+    ),
+    CoverageEntry(
+        site="app.services.rotation_service:generate_proposals_for_cycle",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.proposals_generate",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:add_proposal",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.proposal_add",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:delete_proposal",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.proposal_delete",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:intake_waitlist",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.intake_waitlist",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:finalise_all_proposals",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.finalise_all",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:submit_feedback",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.feedback_submit",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:upload_feedback",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.feedback_upload",),
     ),
     CoverageEntry(
         site="app.api.routes.tour:transition_cycle",
@@ -390,7 +621,26 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         site="app.services.allocation_report_export:export_allocation_report",
         status=CoverageStatus.COVERED,
-        action_codes=("reports.allocation.export", "reports.allocation.export.denied"),
+        action_codes=(
+            "reports.allocation.export",
+            "reports.allocation.export.denied",
+            "reports.allocation.export.failed",
+        ),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:export_attendance_csv",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.export",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sangat_attendance:export_sangat_attendance_csv",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat_attendance.export",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.rotation:_record_rotation_export",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.export",),
     ),
     CoverageEntry(
         site="app.services.audit_history_convergence:converge_audit_history",
@@ -414,30 +664,110 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         status=CoverageStatus.COVERED,
         action_codes=("audit.log.export", "audit.log.export.denied"),
     ),
-    # Deferred / gap inventory — not invented audits this slice.
     CoverageEntry(
-        site="domain:members",
-        status=CoverageStatus.DEFERRED,
-        action_codes=(),
-        note="No historical member audit_log writers; leave legacy_unknown until writers land",
+        site="app.api.routes.sangat:create_sangat",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat.create",),
     ),
     CoverageEntry(
-        site="domain:attendance",
-        status=CoverageStatus.DEFERRED,
-        action_codes=(),
-        note="Attendance provenance lives on sevadar_attendance; audit events await Plan 09",
+        site="app.api.routes.sangat:update_sangat",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat.update", "waitlist.create", "waitlist.remove"),
     ),
+    CoverageEntry(
+        site="app.api.routes.sangat:assign_family",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat.family_assign",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sangat:upload_sangat_photo",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat.photo_set",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sangat:delete_sangat_photo",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat.photo_clear",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:create_sevadar",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:register_sevadar",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.register",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:update_sevadar_subresources",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.subresource_update",),
+        note="Sub-resource replaces on update_sevadar; scalars use sevadar.update",
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:record_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.record",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:checkout_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.checkout",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sangat_attendance:create_sangat_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat_attendance.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sangat_attendance:update_sangat_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat_attendance.update",),
+    ),
+    CoverageEntry(
+        site="app.services.seva_service:create_seva_for_sevadar",
+        status=CoverageStatus.COVERED,
+        action_codes=("seva.create",),
+    ),
+    CoverageEntry(
+        site="app.services.seva_service:update_seva",
+        status=CoverageStatus.COVERED,
+        action_codes=("seva.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.centres:create_centre",
+        status=CoverageStatus.COVERED,
+        action_codes=("centre.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.seva_areas:create_seva_area",
+        status=CoverageStatus.COVERED,
+        action_codes=("seva_area.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.seva_areas:update_seva_area",
+        status=CoverageStatus.COVERED,
+        action_codes=("seva_area.update",),
+    ),
+    # Remaining deferred / gap inventory
     CoverageEntry(
         site="domain:documents_protected_reads",
         status=CoverageStatus.GAP,
         action_codes=(),
-        note="Protected file/document read evidence is Package 4",
+        note="Protected file/document read evidence remains Plan 08 Package residual",
     ),
     CoverageEntry(
         site="domain:cards_qr_lifecycle",
         status=CoverageStatus.DEFERRED,
         action_codes=(),
         note="Card print/wallet lifecycle beyond QR credentials awaits Plans 08/19/22",
+    ),
+    CoverageEntry(
+        site="domain:reference_seed_only",
+        status=CoverageStatus.DEFERRED,
+        action_codes=(),
+        note="Suburbs/postcodes/languages/countries/events have no write APIs (seed/migrate only)",
     ),
 )
 

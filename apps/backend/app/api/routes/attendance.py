@@ -281,6 +281,19 @@ def record_attendance(
         created_by=current_user.id,
     )
     db.add(att)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="attendance.record",
+        entity_type="sevadar_attendance",
+        entity_id=att.id,
+        actor_id=current_user.id,
+        centre_id=centre,
+        field="start_time",
+        old_value=None,
+        new_value=start_time,
+        reason=body.manual_reason,
+    )
     db.commit()
     att_id = att.id  # capture before any lazy refresh
 
@@ -370,6 +383,17 @@ def checkout_attendance(
             "WHERE id = :id"
         ),
         {"now": now_local, "event_end_time": now_utc, "uid": current_user.id, "id": row.id},
+    )
+    audit_service.record_registered(
+        db,
+        action="attendance.checkout",
+        entity_type="sevadar_attendance",
+        entity_id=row.id,
+        actor_id=current_user.id,
+        centre_id=centre,
+        field="end_time",
+        old_value=None,
+        new_value=now_local,
     )
     db.commit()
     duration = duration_minutes_expr("a.event_time", "a.event_end_time", db)

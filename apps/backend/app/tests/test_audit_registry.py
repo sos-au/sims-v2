@@ -76,6 +76,38 @@ def test_covered_codes_match_live_call_sites() -> None:
 def test_deferred_domains_are_inventoried() -> None:
     deferred = [e for e in COVERAGE_REGISTRY if e.status is not CoverageStatus.COVERED]
     sites = {e.site for e in deferred}
-    assert "domain:members" in sites
-    assert "domain:attendance" in sites
     assert "domain:documents_protected_reads" in sites
+    assert "domain:cards_qr_lifecycle" in sites
+    assert "domain:reference_seed_only" in sites
+    assert "domain:members" not in sites
+    assert "domain:attendance" not in sites
+
+
+def test_core_domain_actions_are_covered() -> None:
+    covered = covered_action_codes()
+    for code in (
+        "sangat.create",
+        "sangat.update",
+        "sangat.family_assign",
+        "sevadar.create",
+        "sevadar.register",
+        "attendance.record",
+        "attendance.checkout",
+        "sangat_attendance.create",
+        "sangat_attendance.update",
+        "waitlist.create",
+        "waitlist.update",
+        "waitlist.contact_attempt",
+        "rotation.cycle_create",
+        "rotation.cycle_start",
+        "rotation.cycle_confirm",
+        "rotation.cycle_delete",
+        "rotation.proposals_generate",
+        "seva.create",
+        "seva.update",
+        "centre.create",
+        "seva_area.create",
+        "seva_area.update",
+        "seva_demand.create",
+    ):
+        assert code in covered

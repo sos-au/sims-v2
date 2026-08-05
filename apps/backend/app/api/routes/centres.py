@@ -17,6 +17,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.centre import Centre, CentreCreate, CentreRead
+from app.services import audit_service
 
 router = APIRouter(prefix="/centres", tags=["centres"])
 
@@ -51,6 +52,18 @@ def list_centres(
 def create_centre(*, db: SessionDep, current_user: CurrentUser, body: CentreCreate) -> CentreRead:
     centre = Centre(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
     db.add(centre)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="centre.create",
+        entity_type="centre",
+        entity_id=centre.id,
+        actor_id=current_user.id,
+        centre_id=centre.id,
+        field="code",
+        old_value=None,
+        new_value=centre.code,
+    )
     db.commit()
     db.refresh(centre)
     return CentreRead.model_validate(centre, from_attributes=True)

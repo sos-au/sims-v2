@@ -27,6 +27,7 @@ from sqlmodel import SQLModel, select
 
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
+from app.services import audit_service
 
 # Administrative seva-area names excluded from the management list (same set the
 # sevadar seva-history view excludes).
@@ -240,6 +241,18 @@ def create_seva_for_sevadar(
         updated_by=current_user_id,
     )
     db.add(seva)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="seva.create",
+        entity_type="seva",
+        entity_id=seva.id,
+        actor_id=current_user_id,
+        centre_id=centre_id,
+        field="seva_area_id",
+        old_value=None,
+        new_value=body.seva_area_id,
+    )
     db.commit()
     db.refresh(seva)
     return _to_record(db, seva)
@@ -252,6 +265,14 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
 
     data = body.model_dump(exclude_unset=True)
+    centre_id = _sevadar_centre_id(db, seva.sevadar_id)
+    before = {
+        "seva_area_id": seva.seva_area_id,
+        "role": seva.role,
+        "status": seva.status,
+        "start_date": seva.start_date,
+        "end_date": seva.end_date,
+    }
 
     if "seva_area_id" in data and data["seva_area_id"] is not None:
         area = _require_leaf_area(db, data["seva_area_id"])
@@ -268,6 +289,23 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
 
     seva.updated_by = current_user_id
     db.add(seva)
+    after = {
+        "seva_area_id": seva.seva_area_id,
+        "role": seva.role,
+        "status": seva.status,
+        "start_date": seva.start_date,
+        "end_date": seva.end_date,
+    }
+    audit_service.record_field_changes(
+        db,
+        entity_type="seva",
+        entity_id=seva.id,
+        actor_id=current_user_id,
+        centre_id=centre_id,
+        before=before,
+        after=after,
+        action="seva.update",
+    )
     db.commit()
     db.refresh(seva)
     return _to_record(db, seva)

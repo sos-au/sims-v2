@@ -752,6 +752,17 @@ def create_sevadar(
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
+    audit_service.record_registered(
+        db,
+        action="sevadar.create",
+        entity_type="sevadar",
+        entity_id=sd.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="sangat_id",
+        old_value=None,
+        new_value=body.sangat_id,
+    )
     db.commit()
     db.refresh(sd)
     result = SevdarRead.model_validate(sd, from_attributes=True)
@@ -1171,6 +1182,69 @@ def update_sevadar(
                     "notes": ec.get("notes") or None,
                 },
             )
+        audit_service.record_registered(
+            db,
+            action="sevadar.subresource_update",
+            entity_type="sevadar",
+            entity_id=sd.id,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            field="emergency_contacts",
+            old_value="replaced",
+            new_value=len(data["emergency_contacts"]),
+        )
+
+    if data.get("skill_ids") is not None:
+        audit_service.record_registered(
+            db,
+            action="sevadar.subresource_update",
+            entity_type="sevadar",
+            entity_id=sd.id,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            field="skill_ids",
+            old_value="replaced",
+            new_value=len(data["skill_ids"]),
+        )
+
+    if data.get("language_ids") is not None:
+        audit_service.record_registered(
+            db,
+            action="sevadar.subresource_update",
+            entity_type="sevadar",
+            entity_id=sd.id,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            field="language_ids",
+            old_value="replaced",
+            new_value=len(data["language_ids"]),
+        )
+
+    if data.get("certificates") is not None:
+        audit_service.record_registered(
+            db,
+            action="sevadar.subresource_update",
+            entity_type="sevadar",
+            entity_id=sd.id,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            field="certificates",
+            old_value="replaced",
+            new_value=len(data["certificates"]),
+        )
+
+    if "suburb" in data:
+        audit_service.record_registered(
+            db,
+            action="sevadar.subresource_update",
+            entity_type="sevadar",
+            entity_id=sd.id,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            field="suburb",
+            old_value=None,
+            new_value=data["suburb"],
+        )
 
     audit_service.record_field_changes(
         db,
@@ -1482,6 +1556,17 @@ def register_sevadar(
                 },
             )
 
+    audit_service.record_registered(
+        db,
+        action="sevadar.register",
+        entity_type="sevadar",
+        entity_id=sd.id,
+        actor_id=current_user.id,
+        centre_id=sangat_centre_id,
+        field="sangat_id",
+        old_value=None,
+        new_value=sangat_id,
+    )
     db.commit()
 
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sd.id)

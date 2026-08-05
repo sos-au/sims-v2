@@ -325,6 +325,18 @@ def create_sangat_attendance(
     )
     db.add(entry)
     try:
+        db.flush()
+        audit_service.record_registered(
+            db,
+            action="sangat_attendance.create",
+            entity_type="sangat_attendance",
+            entity_id=entry.id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="attendance_date",
+            old_value=None,
+            new_value=body.attendance_date,
+        )
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -358,11 +370,46 @@ def update_sangat_attendance(
     event = db.get(Event, entry.event_id)
     assert_centre_access(access, event.centre_id if event else None)
 
+    before = {
+        "cars": entry.cars,
+        "adults_main_hall": entry.adults_main_hall,
+        "adults_family_area": entry.adults_family_area,
+        "children_family_area": entry.children_family_area,
+        "children_story_time": entry.children_story_time,
+        "children_life_talk": entry.children_life_talk,
+        "sangat_in_buses": entry.sangat_in_buses,
+        "comments": entry.comments,
+        "attendance_date": entry.attendance_date,
+        "event_id": entry.event_id,
+    }
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(entry, field, value)
     entry.updated_by = current_user.id
     db.add(entry)
+    after = {
+        "cars": entry.cars,
+        "adults_main_hall": entry.adults_main_hall,
+        "adults_family_area": entry.adults_family_area,
+        "children_family_area": entry.children_family_area,
+        "children_story_time": entry.children_story_time,
+        "children_life_talk": entry.children_life_talk,
+        "sangat_in_buses": entry.sangat_in_buses,
+        "comments": entry.comments,
+        "attendance_date": entry.attendance_date,
+        "event_id": entry.event_id,
+    }
     try:
+        db.flush()
+        audit_service.record_field_changes(
+            db,
+            entity_type="sangat_attendance",
+            entity_id=entry.id,
+            actor_id=current_user.id,
+            centre_id=event.centre_id if event else entry.centre_id,
+            before=before,
+            after=after,
+            action="sangat_attendance.update",
+        )
         db.commit()
     except IntegrityError as exc:
         db.rollback()

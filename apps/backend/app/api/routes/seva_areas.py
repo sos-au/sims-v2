@@ -29,6 +29,7 @@ from app.models.seva_area import (
     SevaAreaRead,
     SevaAreaUpdate,
 )
+from app.services import audit_service
 from app.services.seva_area_taxonomy import (
     ensure_default_leaf_for_area,
     generate_seva_area_code,
@@ -187,6 +188,17 @@ def create_seva_area(
     # Decision 030: depth-1 area gets a same-named assignable leaf when empty.
     if depth == 1:
         ensure_default_leaf_for_area(db, node, actor_id=current_user.id)
+    audit_service.record_registered(
+        db,
+        action="seva_area.create",
+        entity_type="seva_area",
+        entity_id=node.id,
+        actor_id=current_user.id,
+        centre_id=None,
+        field="code",
+        old_value=None,
+        new_value=node.code,
+    )
     db.commit()
     db.refresh(node)
     return SevaAreaRead.model_validate(node, from_attributes=True)
@@ -203,10 +215,22 @@ def update_seva_area(
     node = db.get(SevaArea, area_id)
     if node is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva area not found")
+    before = {"name": node.name, "is_active": node.is_active}
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(node, field, value)
     node.updated_by = current_user.id
     db.add(node)
+    after = {"name": node.name, "is_active": node.is_active}
+    audit_service.record_field_changes(
+        db,
+        entity_type="seva_area",
+        entity_id=node.id,
+        actor_id=current_user.id,
+        centre_id=None,
+        before=before,
+        after=after,
+        action="seva_area.update",
+    )
     db.commit()
     db.refresh(node)
     return SevaAreaRead.model_validate(node, from_attributes=True)

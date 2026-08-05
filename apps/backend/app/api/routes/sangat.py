@@ -36,6 +36,7 @@ from app.models.sangat import (
     SangatStatus,
     TitleEnum,
 )
+from app.services import audit_service
 from app.services.files import clear_sangat_photo, set_sangat_photo
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import allocate_human_reference_for_request
@@ -334,7 +335,20 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
                 ),
                 {"pos": pos, "uid": user_id, "id": existing[0]},
             )
+            audit_service.record_registered(
+                db,
+                action="waitlist.create",
+                entity_type="waitlist_entry",
+                entity_id=existing[0],
+                actor_id=user_id,
+                centre_id=centre_id,
+                field="status",
+                old_value="REMOVED",
+                new_value="WAITING",
+                reason="sangat_on_waitlist_revive",
+            )
         return  # already active -> no-op
+    entry_id = new_uuid()
     db.execute(
         text(
             "INSERT INTO waitlist_entry "
@@ -344,7 +358,7 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
             " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
         ),
         {
-            "id": new_uuid(),
+            "id": entry_id,
             "sid": sangat_id,
             "tid": type_id,
             "cid": centre_id,
@@ -353,11 +367,31 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
             "uid": user_id,
         },
     )
+    audit_service.record_registered(
+        db,
+        action="waitlist.create",
+        entity_type="waitlist_entry",
+        entity_id=entry_id,
+        actor_id=user_id,
+        centre_id=centre_id,
+        field="sangat_id",
+        old_value=None,
+        new_value=sangat_id,
+        reason="sangat_on_waitlist",
+    )
 
 
 def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
     """Soft-remove any active waitlist entries for this sangat person (untick)."""
     now = utc_now_naive()
+    active = db.execute(
+        text(
+            "SELECT id, centre_id FROM waitlist_entry WHERE sangat_id = :sid AND deleted_at IS NULL"
+        ),
+        {"sid": sangat_id},
+    ).all()
+    if not active:
+        return
     db.execute(
         text(
             "UPDATE waitlist_entry SET deleted_at = :now, updated_by = :uid, "
@@ -365,6 +399,19 @@ def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
         ),
         {"now": now, "sid": sangat_id, "uid": user_id},
     )
+    for row in active:
+        audit_service.record_registered(
+            db,
+            action="waitlist.remove",
+            entity_type="waitlist_entry",
+            entity_id=row[0],
+            actor_id=user_id,
+            centre_id=row[1],
+            field="deleted_at",
+            old_value=None,
+            new_value=now,
+            reason="sangat_off_waitlist",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -771,6 +818,18 @@ def upload_sangat_photo(
         width=crop.width,
         height=crop.height,
     )
+    audit_service.record_registered(
+        db,
+        action="sangat.photo_set",
+        entity_type="sangat",
+        entity_id=sangat_id,
+        actor_id=current_user.id,
+        centre_id=row[0],
+        field="photo_file_id",
+        old_value=None,
+        new_value="set",
+    )
+    db.commit()
     return _build_sangat_detail(db, sangat_id)
 
 
@@ -795,6 +854,18 @@ def delete_sangat_photo(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     assert_centre_access(access, row[0])
     clear_sangat_photo(db, sangat_id, current_user.id)
+    audit_service.record_registered(
+        db,
+        action="sangat.photo_clear",
+        entity_type="sangat",
+        entity_id=sangat_id,
+        actor_id=current_user.id,
+        centre_id=row[0],
+        field="photo_file_id",
+        old_value="set",
+        new_value=None,
+    )
+    db.commit()
     return _build_sangat_detail(db, sangat_id)
 
 
@@ -850,8 +921,6 @@ def create_sangat(
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
-    db.commit()
-    db.refresh(sangat)
     # Capture the id as a plain string now: writing title below expires the ORM
     # object, and any later attribute access would lazy-reload it — which fails on
     # the title column (MySQL stores the value 'Mr' but SQLModel maps by name 'MR').
@@ -863,7 +932,6 @@ def create_sangat(
             text("UPDATE sangat SET title = :t WHERE id = :sid"),
             {"t": body.title.value, "sid": new_sangat_id},
         )
-        db.commit()
 
     suburb = (body.suburb or "").strip()
     if suburb:
@@ -882,12 +950,35 @@ def create_sangat(
                 "uid": current_user.id,
             },
         )
-        db.commit()
+
+    audit_service.record_registered(
+        db,
+        action="sangat.create",
+        entity_type="sangat",
+        entity_id=new_sangat_id,
+        actor_id=current_user.id,
+        centre_id=body.centre_id,
+        field="status",
+        old_value=None,
+        new_value=SangatStatus.ACTIVE.value,
+    )
+    if suburb:
+        audit_service.record_registered(
+            db,
+            action="sangat.create",
+            entity_type="sangat",
+            entity_id=new_sangat_id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="suburb",
+            old_value=None,
+            new_value=suburb,
+        )
 
     if body.on_waitlist:
         _ensure_waitlist_entry(db, new_sangat_id, body.centre_id, current_user.id)
-        db.commit()
 
+    db.commit()
     return _build_sangat_detail(db, new_sangat_id)
 
 
@@ -927,6 +1018,39 @@ def update_sangat(
 
     data = body.model_dump(exclude_unset=True)
 
+    # Snapshot current scalar + suburb values for field-level audit.
+    before_row = db.execute(
+        text(
+            "SELECT first_name, last_name, gender, mobile, alt_phone, email, title, "
+            "middle_name, status, comments, contact_preference, birth_year, "
+            "current_occupation FROM sangat WHERE id = :sid"
+        ),
+        {"sid": sangat_id},
+    ).first()
+    if before_row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    suburb_before = db.execute(
+        text("SELECT suburb FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
+        {"sid": sangat_id},
+    ).first()
+    audit_before = {
+        "first_name": before_row[0],
+        "last_name": before_row[1],
+        "gender": before_row[2],
+        "mobile": before_row[3],
+        "alt_phone": before_row[4],
+        "email": before_row[5],
+        "title": before_row[6],
+        "middle_name": before_row[7],
+        "status": before_row[8],
+        "comments": before_row[9],
+        "contact_preference": before_row[10],
+        "birth_year": before_row[11],
+        "current_occupation": before_row[12],
+        "suburb": suburb_before[0] if suburb_before else None,
+    }
+    audit_after = dict(audit_before)
+
     # Validate status against SangatStatus before writing
     if "status" in data and data["status"] is not None:
         try:
@@ -957,6 +1081,7 @@ def update_sangat(
         if k in data:
             v = data[k]
             sangat_cols[k] = v.value if hasattr(v, "value") else v
+            audit_after[k] = sangat_cols[k]
 
     if sangat_cols:
         sangat_cols["updated_by"] = current_user.id
@@ -971,6 +1096,7 @@ def update_sangat(
     # Suburb -> primary sangat_address (update if present, else insert)
     if "suburb" in data:
         suburb_val = data["suburb"]
+        audit_after["suburb"] = suburb_val
         addr_row = db.execute(
             text("SELECT id FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
             {"sid": sangat_id},
@@ -1006,6 +1132,17 @@ def update_sangat(
             _ensure_waitlist_entry(db, sangat_id, sangat_centre_id, current_user.id)
         else:
             _remove_waitlist_entry(db, sangat_id, current_user.id)
+
+    audit_service.record_field_changes(
+        db,
+        entity_type="sangat",
+        entity_id=sangat_id,
+        actor_id=current_user.id,
+        centre_id=sangat_centre_id,
+        before=audit_before,
+        after=audit_after,
+        action="sangat.update",
+    )
 
     db.commit()
 
@@ -1097,6 +1234,10 @@ def assign_family(
     )
 
     # Replace any existing membership (UNIQUE on sangat_id).
+    old_family = db.execute(
+        text("SELECT family_id FROM family_sangat WHERE sangat_id = :sid LIMIT 1"),
+        {"sid": sangat_id},
+    ).first()
     db.execute(text("DELETE FROM family_sangat WHERE sangat_id = :sid"), {"sid": sangat_id})
     db.execute(
         text(
@@ -1111,6 +1252,17 @@ def assign_family(
             "sid": sangat_id,
             "uid": current_user.id,
         },
+    )
+    audit_service.record_registered(
+        db,
+        action="sangat.family_assign",
+        entity_type="sangat",
+        entity_id=sangat_id,
+        actor_id=current_user.id,
+        centre_id=sangat_centre_id,
+        field="family_id",
+        old_value=old_family[0] if old_family else None,
+        new_value=family_id,
     )
     db.commit()
     return _build_sangat_detail(db, sangat_id)

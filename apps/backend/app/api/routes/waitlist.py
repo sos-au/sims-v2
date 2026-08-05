@@ -525,6 +525,18 @@ def add_to_waitlist(
         updated_by=current_user.id,
     )
     db.add(entry)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="waitlist.create",
+        entity_type="waitlist_entry",
+        entity_id=entry.id,
+        actor_id=current_user.id,
+        centre_id=entry.centre_id,
+        field="sangat_id",
+        old_value=None,
+        new_value=entry.sangat_id,
+    )
     db.commit()
     db.refresh(entry)
     return WaitlistEntryRead.model_validate(entry, from_attributes=True)
@@ -591,6 +603,19 @@ def log_contact_attempt(
         updated_by=current_user.id,
     )
     db.add(attempt)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="waitlist.contact_attempt",
+        entity_type="waitlist_entry",
+        entity_id=entry.id,
+        actor_id=current_user.id,
+        centre_id=entry.centre_id,
+        field="outcome",
+        old_value=None,
+        new_value=outcome,
+        reason=body.method,
+    )
     db.commit()
     db.refresh(attempt)
 
@@ -627,6 +652,15 @@ def update_waitlist_entry(
 
     data = body.model_dump(exclude_unset=True)
     old_status = entry.status
+    audit_before = {
+        "assigned_caller_id": entry.assigned_caller_id,
+        "transport_mode": entry.transport_mode,
+        "wednesday_available": entry.wednesday_available,
+        "is_available": entry.is_available,
+        "has_family_dependent": entry.has_family_dependent,
+        "family_arrangement": entry.family_arrangement,
+        "planned_leave_6m": entry.planned_leave_6m,
+    }
 
     if "assigned_caller_id" in data:
         entry.assigned_caller_id = data["assigned_caller_id"]  # may be None to clear
@@ -685,6 +719,26 @@ def update_waitlist_entry(
             old_value=old_status,
             new_value=entry.status,
         )
+
+    audit_after = {
+        "assigned_caller_id": entry.assigned_caller_id,
+        "transport_mode": entry.transport_mode,
+        "wednesday_available": entry.wednesday_available,
+        "is_available": entry.is_available,
+        "has_family_dependent": entry.has_family_dependent,
+        "family_arrangement": entry.family_arrangement,
+        "planned_leave_6m": entry.planned_leave_6m,
+    }
+    audit_service.record_field_changes(
+        db,
+        entity_type="waitlist_entry",
+        entity_id=entry.id,
+        actor_id=current_user.id,
+        centre_id=entry.centre_id,
+        before=audit_before,
+        after=audit_after,
+        action="waitlist.update",
+    )
 
     db.commit()
     db.refresh(entry)
