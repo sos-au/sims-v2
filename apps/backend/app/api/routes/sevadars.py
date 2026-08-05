@@ -11,6 +11,8 @@ POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held befor
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import date
 from typing import Any, Optional
 
@@ -57,6 +59,29 @@ router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 #     a real ongoing area
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
 EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+_SEVADAR_RESOURCE_SPECS = (
+    ("skill_ids", "sevadar_skill", ("skill_id",)),
+    ("language_ids", "sevadar_language", ("language_id",)),
+    ("certificates", "sevadar_certificate", ("certificate_type_id", "expiry_date")),
+    (
+        "emergency_contacts",
+        "emergency_contact",
+        ("name", "phone", "relationship", "is_primary", "notes"),
+    ),
+)
+
+
+def _resource_digest(
+    db: SessionDep, *, table: str, columns: tuple[str, ...], sevadar_id: str
+) -> str:
+    selected = ", ".join(columns)
+    ordering = ", ".join(columns)
+    rows = db.execute(
+        text(f"SELECT {selected} FROM {table} WHERE sevadar_id = :sid ORDER BY {ordering}"),
+        {"sid": sevadar_id},
+    ).all()
+    payload = json.dumps([tuple(row) for row in rows], default=str, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -1053,7 +1078,7 @@ def update_sevadar(
         db.execute(text(f"UPDATE sangat SET {sets} WHERE id = :sid"), params)
 
     # Suburb -> the sangat person's primary sangat_address (upsert)
-    resource_counts_before: dict[str, int] = {}
+    resource_before: dict[str, tuple[int, str]] = {}
     if "suburb" in data:
         address_before = db.execute(
             text(
@@ -1064,19 +1089,18 @@ def update_sevadar(
         ).first()
         audit_before["suburb"] = address_before[0] if address_before else None
         audit_after["suburb"] = data["suburb"]
-    for field, table in (
-        ("skill_ids", "sevadar_skill"),
-        ("language_ids", "sevadar_language"),
-        ("certificates", "sevadar_certificate"),
-        ("emergency_contacts", "emergency_contact"),
-    ):
+    for field, table, columns in _SEVADAR_RESOURCE_SPECS:
         if data.get(field) is not None:
-            resource_counts_before[field] = int(
+            count = int(
                 db.execute(
                     text(f"SELECT COUNT(*) FROM {table} WHERE sevadar_id = :sid"),
                     {"sid": sd.id},
                 ).scalar()
                 or 0
+            )
+            resource_before[field] = (
+                count,
+                _resource_digest(db, table=table, columns=columns, sevadar_id=sd.id),
             )
     if "suburb" in data:
         existing = db.execute(
@@ -1197,13 +1221,8 @@ def update_sevadar(
                 },
             )
 
-    for field, table in (
-        ("skill_ids", "sevadar_skill"),
-        ("language_ids", "sevadar_language"),
-        ("certificates", "sevadar_certificate"),
-        ("emergency_contacts", "emergency_contact"),
-    ):
-        if field in resource_counts_before:
+    for field, table, columns in _SEVADAR_RESOURCE_SPECS:
+        if field in resource_before:
             after_count = int(
                 db.execute(
                     text(f"SELECT COUNT(*) FROM {table} WHERE sevadar_id = :sid"),
@@ -1211,6 +1230,8 @@ def update_sevadar(
                 ).scalar()
                 or 0
             )
+            after_digest = _resource_digest(db, table=table, columns=columns, sevadar_id=sd.id)
+            before_count, before_digest = resource_before[field]
             audit_service.record_registered(
                 db,
                 action="sevadar.update",
@@ -1219,8 +1240,8 @@ def update_sevadar(
                 actor_id=current_user.id,
                 centre_id=centre_id,
                 field=field,
-                old_value=f"count:{resource_counts_before[field]}",
-                new_value=f"count:{after_count}",
+                old_value=f"count:{before_count};digest:{before_digest}",
+                new_value=f"count:{after_count};digest:{after_digest}",
             )
 
     audit_service.record_field_changes(

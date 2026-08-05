@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -268,7 +269,15 @@ def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
 def csv_neutralise(value: object) -> str:
     """Prefix formula-like cells so spreadsheet apps treat them as text."""
     text_value = "" if value is None else str(value)
-    if text_value.startswith(("=", "+", "-", "@")):
+    first_visible = next(
+        (
+            character
+            for character in text_value
+            if not character.isspace() and unicodedata.category(character) not in {"Cc", "Cf"}
+        ),
+        "",
+    )
+    if first_visible in {"=", "+", "-", "@"}:
         return "'" + text_value
     return text_value
 

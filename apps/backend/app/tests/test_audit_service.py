@@ -73,6 +73,8 @@ def test_audit_redacts_qr_and_token_fields() -> None:
     assert redact_reason("qr-code=bad") == "[REDACTED]"
     assert redact_reason("requestBody=secret") == "[REDACTED]"
     assert redact_reason("operator note with PII") == "[REDACTED]"
+    assert redact_reason("jane.smith") == "[REDACTED]"
+    assert redact_reason("role_update") == "role_update"
 
 
 def test_audit_event_rejects_unknown_redaction_policy() -> None:
