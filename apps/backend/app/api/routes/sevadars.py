@@ -256,16 +256,16 @@ class SevadarDetail(SQLModel):
 
 class CertEdit(SQLModel):
     certificate_type_id: str = Field(max_length=36)
-    id_number: Optional[str] = Field(default=None, max_length=255)
-    expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+    id_number: Optional[str] = Field(default=None, max_length=100)
+    expiry_date: Optional[date] = None
 
 
 class EmergencyContactEdit(SQLModel):
-    name: str = Field(max_length=255)
+    name: str = Field(max_length=100)
     phone: Optional[str] = Field(default=None, max_length=20)
     relationship: Optional[str] = Field(default=None, max_length=100)
     is_primary: bool = False
-    notes: Optional[str] = Field(default=None, max_length=500)
+    notes: Optional[str] = Field(default=None, max_length=255)
 
 
 def _validate_resource_collections(data: Any) -> Any:
@@ -279,6 +279,10 @@ def _validate_resource_collections(data: Any) -> Any:
         total += len(value)
         if len(value) > _RESOURCE_DIGEST_MAX_ROWS:
             raise ValueError("Resource collection is too large to audit safely.")
+        if field in {"skill_ids", "language_ids"} and any(
+            isinstance(item, str) and len(item) > 36 for item in value
+        ):
+            raise ValueError("Resource identifiers must not exceed 36 characters.")
     if total > _RESOURCE_DIGEST_TOTAL_MAX_ROWS:
         raise ValueError("Resource collections are too large to audit safely.")
     return data

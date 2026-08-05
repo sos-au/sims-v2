@@ -112,8 +112,11 @@ def _record_denied_access(
     db.add(AuditDenialCoalesce(key=gate_key, recorded_at=now))
     try:
         db.flush()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        message = str(exc.orig or exc).upper()
+        if "UNIQUE" not in message and "DUPLICATE" not in message:
+            raise
         return
     record_registered(
         db,

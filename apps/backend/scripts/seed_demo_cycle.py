@@ -10,6 +10,7 @@ import os
 from datetime import date
 from pathlib import Path
 
+from sqlalchemy.engine import make_url
 from sqlmodel import Session, select
 
 # Import ALL models to register them with SQLAlchemy metadata before any session use.
@@ -37,10 +38,14 @@ if settings.APP_ENV == "production":
     raise RuntimeError("refusing to seed demo data in production")
 if os.getenv("SIMS_ALLOW_DEMO_SEED") != "1":
     raise RuntimeError("set SIMS_ALLOW_DEMO_SEED=1 to enable demo seeding")
-if not is_sqlite_url(settings.DB_URL) or Path(settings.DB_URL).name not in {
-    "sims-dev.db",
-    "test-sims.db",
-}:
+db_path = Path(make_url(settings.DB_URL).database or "").expanduser()
+approved_root = (Path.cwd() / ".local").resolve()
+if (
+    not is_sqlite_url(settings.DB_URL)
+    or db_path.is_symlink()
+    or db_path.name not in {"sims-dev.db", "test-sims.db"}
+    or db_path.resolve().parent != approved_root
+):
     raise RuntimeError("demo seeding requires approved disposable SQLite database")
 
 with Session(engine) as db:
