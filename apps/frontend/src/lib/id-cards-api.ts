@@ -151,3 +151,83 @@ export function useReplaceIdCard(cardId: string) {
     },
   });
 }
+
+export interface PaperPrintCandidate {
+  sevadar_id: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  legacy_sevadar_id?: number | null;
+  photo_url?: string | null;
+  has_photo: boolean;
+  has_active_qr: boolean;
+}
+
+export interface PaperPrintCandidateList {
+  total: number;
+  items: PaperPrintCandidate[];
+}
+
+export function usePaperPrintCandidates(
+  p: {
+    centreId: string | null;
+    q?: string | null;
+    limit?: number;
+    offset?: number;
+  },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [
+      "id-card-print-candidates",
+      p.centreId ?? "",
+      p.q ?? "",
+      p.limit ?? 100,
+      p.offset ?? 0,
+    ],
+    enabled: enabled && !!p.centreId,
+    queryFn: async () => {
+      const { data } = await api.get<PaperPrintCandidateList>(
+        "/api/v1/id-cards/print-candidates",
+        {
+          params: {
+            centre_id: p.centreId,
+            ...(p.q ? { q: p.q } : {}),
+            limit: p.limit ?? 100,
+            offset: p.offset ?? 0,
+          },
+        },
+      );
+      return data;
+    },
+  });
+}
+
+export async function downloadPaperPrintPdf(body: {
+  centre_id: string;
+  sevadar_ids: string[];
+  require_photo?: boolean;
+}): Promise<{
+  itemCount: number;
+  skippedMissingPhoto: number;
+  filename: string;
+}> {
+  const res = await api.post("/api/v1/id-cards/paper-print", body, {
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename = match?.[1] ?? "paper-print.pdf";
+  const url = URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = decodeURIComponent(filename);
+  a.click();
+  URL.revokeObjectURL(url);
+  return {
+    itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
+    skippedMissingPhoto: Number(
+      res.headers["x-id-card-skipped-missing-photo"] ?? 0,
+    ),
+    filename: decodeURIComponent(filename),
+  };
+}

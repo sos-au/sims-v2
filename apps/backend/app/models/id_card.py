@@ -180,3 +180,78 @@ class IdCardDetail(IdCardRead):
 class IdCardListResponse(SQLModel):
     total: int
     items: list[IdCardRead]
+
+
+class IdCardBatchStatus(str, Enum):
+    DRAFT = "DRAFT"
+    OUTPUT_GENERATED = "OUTPUT_GENERATED"
+    OUTPUT_FAILED = "OUTPUT_FAILED"
+
+
+class IdCardOutputFormat(str, Enum):
+    PAPER_PDF = "PAPER_PDF"
+    BADGY_XLSX = "BADGY_XLSX"
+
+
+class IdCardBatch(AuditBase, table=True):
+    """Decision 021 batch row — Paper Print slice stores checksum only (streamed PDF)."""
+
+    __tablename__ = "id_card_batch"
+
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    batch_number: str = Field(max_length=64, nullable=False, index=True)
+    status: IdCardBatchStatus = Field(
+        default=IdCardBatchStatus.DRAFT,
+        sa_column=Column(String(32), nullable=False, index=True),
+    )
+    output_format: IdCardOutputFormat = Field(
+        default=IdCardOutputFormat.PAPER_PDF,
+        sa_column=Column(String(32), nullable=False, index=True),
+    )
+    item_count: int = Field(default=0, nullable=False)
+    warning_count: int = Field(default=0, nullable=False)
+    output_checksum: Optional[str] = Field(default=None, max_length=64, nullable=True)
+    selection_snapshot_hash: Optional[str] = Field(default=None, max_length=64, nullable=True)
+
+
+class IdCardBatchItem(AuditBase, table=True):
+    __tablename__ = "id_card_batch_item"
+    __table_args__ = (UniqueConstraint("batch_id", "card_id", name="uq_id_card_batch_item_card"),)
+
+    batch_id: str = Field(foreign_key="id_card_batch.id", max_length=36, nullable=False, index=True)
+    card_id: str = Field(foreign_key="id_card.id", max_length=36, nullable=False, index=True)
+    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
+    print_order: int = Field(nullable=False)
+    validation_state: str = Field(default="OK", max_length=32, nullable=False)
+    exclusion_reason: Optional[str] = Field(default=None, max_length=255, nullable=True)
+
+
+class PaperPrintCandidate(SQLModel):
+    sevadar_id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    legacy_sevadar_id: Optional[int] = None
+    photo_url: Optional[str] = None
+    has_photo: bool = False
+    has_active_qr: bool = False
+
+
+class PaperPrintCandidateList(SQLModel):
+    total: int
+    items: list[PaperPrintCandidate]
+
+
+class PaperPrintRequest(SQLModel):
+    centre_id: str
+    sevadar_ids: list[str]
+    require_photo: bool = True
+
+
+class PaperPrintResultMeta(SQLModel):
+    batch_id: str
+    batch_number: str
+    item_count: int
+    warning_count: int
+    skipped_missing_photo: int
+    output_checksum: str
+    card_ids: list[str]
