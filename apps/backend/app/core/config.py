@@ -22,8 +22,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_secret(self) -> "Settings":
         self.APP_ENV = self.APP_ENV.strip().lower()
+        if self.APP_ENV in {"prod", "staging"}:
+            self.APP_ENV = "production"
         secret = self.SECRET_KEY.strip()
-        production_environment = self.APP_ENV in {"production", "prod", "staging"}
+        production_environment = self.APP_ENV == "production"
         if production_environment and (
             secret != self.SECRET_KEY
             or len(secret) < 32

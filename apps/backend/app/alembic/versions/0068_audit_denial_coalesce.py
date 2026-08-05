@@ -22,7 +22,16 @@ def upgrade() -> None:
         sa.Column("recorded_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("key"),
     )
+    op.create_index(
+        "ix_audit_denial_coalesce_recorded_at",
+        "audit_denial_coalesce",
+        ["recorded_at"],
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "ix_audit_denial_coalesce_recorded_at",
+        table_name="audit_denial_coalesce",
+    )
     op.drop_table("audit_denial_coalesce")

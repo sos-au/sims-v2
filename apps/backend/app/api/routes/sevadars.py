@@ -132,6 +132,18 @@ def _resource_digest(
     return digest.hexdigest()
 
 
+def _resource_count(db: SessionDep, *, table: str, sevadar_id: str) -> int:
+    return int(
+        db.execute(
+            text(
+                f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} WHERE sevadar_id = :sid LIMIT :lim)"
+            ),
+            {"sid": sevadar_id, "lim": _RESOURCE_DIGEST_MAX_ROWS + 1},
+        ).scalar()
+        or 0
+    )
+
+
 # ---------------------------------------------------------------------------
 # Response schema
 # ---------------------------------------------------------------------------
@@ -1052,6 +1064,12 @@ def update_sevadar(
     _assert_qr_write_access(access, centre_id)
 
     data = body.model_dump(exclude_unset=True)
+    for field, _, _ in _SEVADAR_RESOURCE_SPECS:
+        if data.get(field) is not None and len(data[field]) > _RESOURCE_DIGEST_MAX_ROWS:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Resource collection is too large to audit safely.",
+            )
 
     # Snapshot the "before" value of every scalar field this request touches,
     # so we can log a clean before/after audit row per changed field once the
@@ -1141,13 +1159,7 @@ def update_sevadar(
     resource_before: dict[str, tuple[int, str]] = {}
     for field, table, columns in _SEVADAR_RESOURCE_SPECS:
         if data.get(field) is not None:
-            count = int(
-                db.execute(
-                    text(f"SELECT COUNT(*) FROM {table} WHERE sevadar_id = :sid"),
-                    {"sid": sd.id},
-                ).scalar()
-                or 0
-            )
+            count = _resource_count(db, table=table, sevadar_id=sd.id)
             if count > _RESOURCE_DIGEST_MAX_ROWS:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1326,13 +1338,7 @@ def update_sevadar(
 
     for field, table, columns in _SEVADAR_RESOURCE_SPECS:
         if field in resource_before:
-            after_count = int(
-                db.execute(
-                    text(f"SELECT COUNT(*) FROM {table} WHERE sevadar_id = :sid"),
-                    {"sid": sd.id},
-                ).scalar()
-                or 0
-            )
+            after_count = _resource_count(db, table=table, sevadar_id=sd.id)
             if after_count > _RESOURCE_DIGEST_MAX_ROWS:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
