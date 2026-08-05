@@ -110,7 +110,7 @@ class AdminPasswordReset(SQLModel):
     dependencies=[Depends(require_privileged_permission("user.write"))],
 )
 def create_user(
-    *, db: SessionDep, current_user: CurrentUser, body: UserCreate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: UserCreate
 ) -> UserCreateResponse:
     try:
         user = local_auth.create_local_identity(
@@ -120,6 +120,9 @@ def create_user(
             email=body.email,
             first_name=body.first_name,
             last_name=body.last_name,
+            audit_actor_id=current_user.id,
+            allow_bootstrap=access.is_national and "user.write" in access.permissions_for(None),
+            commit=False,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -136,8 +139,29 @@ def create_user(
                 granted_by=current_user.id,
             )
         )
-        db.commit()
         assigned_default_role = default_role
+    audit_service.record_registered(
+        db,
+        action="user.create",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=current_user.id,
+        field="username",
+        old_value=None,
+        new_value=user.username,
+    )
+    if assigned_default_role is not None:
+        audit_service.record_registered(
+            db,
+            action="user.role_grant",
+            entity_type="user",
+            entity_id=user.id,
+            actor_id=current_user.id,
+            field="role",
+            new_value=assigned_default_role.name,
+            reason="default_role",
+        )
+    db.commit()
     return UserCreateResponse(
         id=user.id,
         username=user.username,

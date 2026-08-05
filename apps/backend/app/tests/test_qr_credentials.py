@@ -38,6 +38,13 @@ def _make_centre(session: Session, code: str) -> Centre:
 
 
 def _make_sevadar(session: Session, centre_id: str) -> Sevadar:
+    if session.get(User, "test-actor") is None:
+        session.add(User(id="test-actor", username="test-actor"))
+        role = session.exec(
+            select(RoleModel).where(RoleModel.name == Role.NATIONAL_ADMIN.value)
+        ).one()
+        session.add(UserCentreRole(user_id="test-actor", role_id=role.id, centre_id=None))
+        session.commit()
     sangat = Sangat(centre_id=centre_id, first_name="QR")
     session.add(sangat)
     session.commit()
@@ -69,7 +76,7 @@ def test_qr_tokens_are_digest_backed_and_centre_scoped(session: Session) -> None
         session,
         sevadar_id=sevadar.id,
         centre_id=melbourne.id,
-        actor_id=None,
+        actor_id="test-actor",
     )
     session.commit()
 
@@ -103,32 +110,32 @@ def test_qr_replacement_restore_and_revoke_are_audited(session: Session) -> None
         session,
         sevadar_id=sevadar.id,
         centre_id=centre.id,
-        actor_id=None,
+        actor_id="test-actor",
     )
     session.commit()
     second = issue_qr_credential(
         session,
         sevadar_id=sevadar.id,
         centre_id=centre.id,
-        actor_id=None,
+        actor_id="test-actor",
     )
     session.commit()
 
     assert resolve_qr_credential(session, token=first.token, centre_id=centre.id) is None
     assert resolve_qr_credential(session, token=second.token, centre_id=centre.id) is not None
 
-    restore_previous_qr_credential(session, sevadar_id=sevadar.id, actor_id=None)
+    restore_previous_qr_credential(session, sevadar_id=sevadar.id, actor_id="test-actor")
     session.commit()
     assert resolve_qr_credential(session, token=first.token, centre_id=centre.id) is not None
     assert resolve_qr_credential(session, token=second.token, centre_id=centre.id) is None
     with pytest.raises(QrCredentialNotFound):
-        restore_previous_qr_credential(session, sevadar_id=sevadar.id, actor_id=None)
+        restore_previous_qr_credential(session, sevadar_id=sevadar.id, actor_id="test-actor")
 
     assert (
         revoke_qr_credentials(
             session,
             sevadar_id=sevadar.id,
-            actor_id=None,
+            actor_id="test-actor",
             reason=QrCredentialRevocationReason.CARD_RETIRED.value,
         )
         == 1
@@ -151,7 +158,7 @@ def test_qr_resolver_requires_centre_scope_and_does_not_leak_tokens(authz_client
         session,
         sevadar_id=sevadar.id,
         centre_id=centre.id,
-        actor_id=None,
+        actor_id="test-actor",
     )
     session.commit()
     user = _make_user(session, "qr-reader", centre.id)
@@ -190,7 +197,7 @@ def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):
         session,
         sevadar_id=sevadar.id,
         centre_id=centre.id,
-        actor_id=None,
+        actor_id="test-actor",
     )
     session.commit()
     user = _make_user(session, "qr-writer", centre.id)

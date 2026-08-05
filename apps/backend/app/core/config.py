@@ -2,7 +2,17 @@
 
 from urllib.parse import urlsplit
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _has_repeated_block(value: str) -> bool:
+    for block_length in range(1, len(value) // 2 + 1):
+        if len(value) % block_length == 0:
+            repetitions = len(value) // block_length
+            if value == value[:block_length] * repetitions:
+                return True
+    return False
 
 
 class Settings(BaseSettings):
@@ -17,6 +27,25 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: str = ""
     TRUSTED_PROXY_IPS: str = ""
     SESSION_COOKIE_DOMAIN: str = ""
+
+    @model_validator(mode="after")
+    def validate_production_secret(self) -> "Settings":
+        self.APP_ENV = self.APP_ENV.strip().lower()
+        if self.APP_ENV in {"prod", "staging"}:
+            self.APP_ENV = "production"
+        elif self.APP_ENV not in {"production", "development", "test"}:
+            self.APP_ENV = "production"
+        secret = self.SECRET_KEY.strip()
+        production_environment = self.APP_ENV == "production"
+        if production_environment and (
+            secret != self.SECRET_KEY
+            or len(secret) < 32
+            or len(set(secret)) < 16
+            or _has_repeated_block(secret)
+            or secret in {"", "change-me", "test-only"}
+        ):
+            raise ValueError("SECRET_KEY must be a unique 32-character production secret")
+        return self
 
     # Bootstrap: comma-separated usernames eligible for one-time founding admin
     # promotion during controlled local provisioning.

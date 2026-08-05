@@ -25,6 +25,7 @@ from sqlmodel import Session  # noqa: E402
 import app.models  # noqa: F401,E402  (register metadata before queries)
 from app.core.config import settings
 from app.core.database import create_configured_engine
+from app.services.audit_service import record_registered
 from app.services.auth import grant_national_admin
 from app.services.local_auth import create_local_identity, get_user_by_username
 
@@ -46,17 +47,33 @@ def main(ident: str) -> int:
                     username=username,
                     password=password,
                     email=os.getenv("SIMS_ADMIN_EMAIL"),
+                    allow_bootstrap=False,
+                    commit=False,
                 )
             except ValueError as exc:
                 print(f"Cannot create local user: {exc}")
                 return 1
             created = True
+            record_registered(
+                db,
+                action="user.create.system",
+                entity_type="user",
+                entity_id=user.id,
+                actor_id="system",
+                field="username",
+                new_value=user.username,
+            )
             print(f"Created local user {user.username}.")
-        if grant_national_admin(db, user):
+        granted = grant_national_admin(db, user, actor_id="system", commit=False)
+        if granted:
+            db.commit()
             print(f"Granted NATIONAL_ADMIN to {user.username}.")
         elif created:
-            print(f"Skipped grant: {user.username} already has a role assignment.")
+            db.rollback()
+            print(f"Cannot grant NATIONAL_ADMIN to newly created user {user.username}.")
+            return 1
         else:
+            db.commit()
             print(f"Skipped: {user.username} already has role assignments — nothing to do.")
         return 0
 

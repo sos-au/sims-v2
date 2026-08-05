@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import text
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.routes.tour import create_cycle, list_cycles, transition_cycle
 from app.models.centre import Centre
@@ -19,6 +18,8 @@ from app.models.tour import (
     TourCycleStatus,
     TourCycleTransitionRequest,
 )
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.auth import EffectiveAccess
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
@@ -44,12 +45,23 @@ def _body(centre_id: str) -> TourCycleCreate:
     )
 
 
+def _operator(session: Session) -> User:
+    operator = session.get(User, "operator-1")
+    if operator is None:
+        operator = User(id="operator-1", username="operator-1")
+        session.add(operator)
+        role = session.exec(select(RoleModel).where(RoleModel.name == "NATIONAL_ADMIN")).one()
+        session.add(UserCentreRole(user_id=operator.id, role_id=role.id, centre_id=None))
+        session.commit()
+    return operator
+
+
 def test_tour_cycle_transitions_are_guarded_and_audited(migrated_session: Session) -> None:
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     migrated_session.add(centre)
     migrated_session.commit()
     access = _access(centre.id)
-    operator = SimpleNamespace(id="operator-1")
+    operator = _operator(migrated_session)
 
     cycle = create_cycle(
         db=migrated_session,
@@ -86,7 +98,7 @@ def test_tour_cycle_transitions_are_guarded_and_audited(migrated_session: Sessio
         {"id": cycle.id},
     ).all()
     assert [(row.action, row.field, row.old_value, row.new_value, row.reason) for row in audit] == [
-        ("tour.cycle_transition", "status", "DRAFT", "OPEN", "EOI opened"),
+        ("tour.cycle_transition", "status", "DRAFT", "OPEN", "[REDACTED]"),
     ]
 
 
@@ -96,15 +108,16 @@ def test_tour_cycle_window_and_scope_validation(migrated_session: Session) -> No
     migrated_session.add_all([centre, other_centre])
     migrated_session.commit()
 
+    operator = _operator(migrated_session)
     create_cycle(
         db=migrated_session,
-        current_user=SimpleNamespace(id="operator-1"),
+        current_user=operator,
         access=_access(centre.id),
         body=_body(centre.id),
     )
     create_cycle(
         db=migrated_session,
-        current_user=SimpleNamespace(id="operator-1"),
+        current_user=operator,
         access=_access(other_centre.id),
         body=_body(other_centre.id),
     )
@@ -130,7 +143,7 @@ def test_tour_cycle_window_and_scope_validation(migrated_session: Session) -> No
     )
     visible = list_cycles(
         db=migrated_session,
-        current_user=SimpleNamespace(id="operator-1"),
+        current_user=operator,
         access=mixed_access,
         centre_id=None,
     )
@@ -139,7 +152,7 @@ def test_tour_cycle_window_and_scope_validation(migrated_session: Session) -> No
     with pytest.raises(HTTPException, match="tour.manage"):
         create_cycle(
             db=migrated_session,
-            current_user=SimpleNamespace(id="operator-1"),
+            current_user=operator,
             access=mixed_access,
             body=_body(other_centre.id),
         )

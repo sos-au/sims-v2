@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlmodel import Session, select
 
+from app.main import MAX_SEVADAR_JSON_BYTES
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
@@ -96,3 +97,25 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert direct_response.status_code == 201, direct_response.text
     assert direct_response.headers["cache-control"] == "no-store"
     assert len(direct_response.json()["qr_code"]) >= 32
+
+
+def test_sevadar_chunked_request_body_is_bounded(client):
+    payload = iter([b"{" + b'"first_name":"' + b"x" * MAX_SEVADAR_JSON_BYTES + b'"}'])
+
+    response = client.post(
+        f"{API}/sevadars",
+        content=payload,
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 413
+
+
+def test_sevadar_document_upload_is_not_json_bounded(client):
+    response = client.post(
+        f"{API}/sevadars/not-a-real-sevadar/documents",
+        content=b"x" * (MAX_SEVADAR_JSON_BYTES + 1),
+        headers={"content-type": "application/octet-stream"},
+    )
+
+    assert response.status_code == 401

@@ -31,6 +31,7 @@ from app.models.role_enum import (
 )
 from app.models.role_enum import Role as RoleEnum
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
+from app.services.audit_service import record_registered
 
 
 @dataclass(frozen=True)
@@ -157,13 +158,20 @@ def get_user_roles_and_permissions(
 # ---------------------------------------------------------------------------
 
 
-def grant_national_admin(db: Session, user: User) -> bool:
+def grant_national_admin(
+    db: Session,
+    user: User,
+    *,
+    actor_id: str | None = None,
+    commit: bool = True,
+) -> bool:
     """Grant NATIONAL_ADMIN (centre_id NULL, no expiry) to *user*.
 
     Idempotent and safe: only grants when the user currently has **zero** role
     assignments, so an existing admin / expired / already-scoped user is never
     re-granted (and no duplicate rows accrue). Returns True iff a grant was made.
-    The caller need not commit — this commits its own insert.
+    ``commit=False`` lets a caller include grant and user creation in one
+    transaction.
     """
     existing = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
     if existing is not None:
@@ -172,6 +180,8 @@ def grant_national_admin(db: Session, user: User) -> bool:
     role = db.exec(select(Role).where(Role.name == RoleEnum.NATIONAL_ADMIN.value)).first()
     if role is None:
         return False
+    if actor_id is None:
+        raise ValueError("bootstrap admin grant requires audit actor")
 
     db.add(
         UserCentreRole(
@@ -179,19 +189,36 @@ def grant_national_admin(db: Session, user: User) -> bool:
             role_id=role.id,
             centre_id=None,
             expires_at=None,
-            granted_by=None,
+            granted_by=None if actor_id == "system" else actor_id,
         )
     )
-    db.commit()
+    record_registered(
+        db,
+        action="user.role_grant.system" if actor_id == "system" else "user.role_grant",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=actor_id,
+        field="role",
+        new_value=role.name,
+        reason="bootstrap",
+    )
+    if commit:
+        db.commit()
     return True
 
 
-def maybe_bootstrap_admin(db: Session, user: User) -> bool:
+def maybe_bootstrap_admin(
+    db: Session,
+    user: User,
+    *,
+    actor_id: str | None = None,
+    commit: bool = True,
+) -> bool:
     """Auto-grant NATIONAL_ADMIN for configured bootstrap usernames."""
     usernames = settings.bootstrap_admin_usernames_list
     if not usernames or user.username.lower() not in usernames:
         return False
-    return grant_national_admin(db, user)
+    return grant_national_admin(db, user, actor_id=actor_id, commit=commit)
 
 
 # ---------------------------------------------------------------------------

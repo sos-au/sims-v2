@@ -12,6 +12,7 @@ from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
+from app.core.time import UTCDateTime, utc_now
 from app.models.base import AuditBase
 
 
@@ -36,6 +37,15 @@ class AuditLog(AuditBase, table=True):
     centre_id: Optional[str] = Field(
         default=None, foreign_key="centre.id", max_length=36, nullable=True, index=True
     )
+
+
+class AuditDenialCoalesce(SQLModel, table=True):
+    """Database gate preventing duplicate denial evidence in one time bucket."""
+
+    __tablename__ = "audit_denial_coalesce"
+
+    key: str = Field(primary_key=True, max_length=255)
+    recorded_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
 
 
 # ---------------------------------------------------------------------------
@@ -66,3 +76,4 @@ class AuditLogRead(SQLModel):
 class AuditLogListResponse(SQLModel):
     total: int
     items: list[AuditLogRead]
+    snapshot_at: datetime

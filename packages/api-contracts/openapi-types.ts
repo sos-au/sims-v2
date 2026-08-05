@@ -2140,6 +2140,11 @@ export interface components {
         AuditLogListResponse: {
             /** Items */
             items: components["schemas"]["AuditLogRead"][];
+            /**
+             * Snapshot At
+             * Format: date-time
+             */
+            snapshot_at: string;
             /** Total */
             total: number;
         };
@@ -4986,6 +4991,7 @@ export interface operations {
                 correlation_id?: string | null;
                 limit?: number;
                 offset?: number;
+                snapshot_at?: string | null;
             };
             header?: never;
             path?: never;
@@ -5016,7 +5022,6 @@ export interface operations {
     export_audit_log_api_v1_audit_log_export_get: {
         parameters: {
             query?: {
-                format?: string;
                 entity_type?: string | null;
                 entity_id?: string | null;
                 centre_id?: string | null;
@@ -5024,6 +5029,7 @@ export interface operations {
                 action?: string | null;
                 source?: string | null;
                 correlation_id?: string | null;
+                format?: "csv" | "json";
                 limit?: number;
             };
             header?: never;

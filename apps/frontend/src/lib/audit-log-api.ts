@@ -19,6 +19,8 @@ export interface AuditLogParams {
   correlationId?: string;
   limit?: number;
   offset?: number;
+  snapshotAt?: string;
+  enabled?: boolean;
 }
 
 function toQueryParams(params: AuditLogParams) {
@@ -32,6 +34,7 @@ function toQueryParams(params: AuditLogParams) {
     correlation_id: params.correlationId || undefined,
     limit: params.limit,
     offset: params.offset,
+    snapshot_at: params.snapshotAt,
   };
 }
 
@@ -46,6 +49,8 @@ export function useAuditLog(params: AuditLogParams) {
     correlationId,
     limit = 100,
     offset = 0,
+    snapshotAt,
+    enabled = true,
   } = params;
   return useQuery({
     queryKey: [
@@ -59,7 +64,9 @@ export function useAuditLog(params: AuditLogParams) {
       correlationId ?? "",
       limit,
       offset,
+      snapshotAt ?? "",
     ],
+    enabled,
     queryFn: async () => {
       const { data } = await api.get<AuditLogListResponse>(
         "/api/v1/audit-log",
@@ -74,6 +81,7 @@ export function useAuditLog(params: AuditLogParams) {
             correlationId,
             limit,
             offset,
+            snapshotAt,
           }),
         },
       );

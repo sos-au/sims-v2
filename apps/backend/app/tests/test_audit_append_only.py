@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
+from app.models.user import User
 from app.services.audit_append_only import (
     APPEND_ONLY_ABORT_MESSAGE,
     APPEND_ONLY_DELETE_TRIGGER,
@@ -98,12 +99,14 @@ def test_orm_and_bulk_mutations_are_rejected(migrated_session: Session) -> None:
 
 
 def test_insert_via_writer_still_works(migrated_session: Session) -> None:
+    migrated_session.add(User(id="actor-ao", username="actor-ao"))
+    migrated_session.flush()
     record_registered(
         migrated_session,
         action="mfa.enrol",
         entity_type="mfa_factor",
         entity_id="factor-ao",
-        actor_id=None,
+        actor_id="actor-ao",
         field="totp",
         new_value="confirmed",
     )

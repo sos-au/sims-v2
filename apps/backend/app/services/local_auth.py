@@ -276,6 +276,9 @@ def create_local_identity(
     first_name: str | None = None,
     last_name: str | None = None,
     is_active: bool = True,
+    audit_actor_id: str | None = None,
+    allow_bootstrap: bool = False,
+    commit: bool = True,
 ) -> User:
     username = canonical_username(username)
     email = canonical_email(email)
@@ -317,10 +320,15 @@ def create_local_identity(
             iterations=iterations,
         )
     )
-    db.commit()
-    db.refresh(user)
-    maybe_bootstrap_admin(db, user)
-    db.refresh(user)
+    if commit:
+        if allow_bootstrap:
+            maybe_bootstrap_admin(db, user, actor_id=audit_actor_id, commit=False)
+        db.commit()
+        db.refresh(user)
+    else:
+        if allow_bootstrap:
+            maybe_bootstrap_admin(db, user, actor_id=audit_actor_id, commit=False)
+        db.flush()
     return user
 
 

@@ -171,3 +171,41 @@ def test_audit_history_convergence_migration(tmp_path: Path) -> None:
             os.environ.pop("DB_URL", None)
         else:
             os.environ["DB_URL"] = previous_db_url
+
+
+def test_followup_migration_does_not_rewrite_immutable_history(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'audit-followup.db'}"
+    _run_migrations(db_url, "0068_audit_denial_coalesce")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        session.execute(
+            text(
+                "INSERT INTO audit_log "
+                "(id, entity_type, entity_id, action, event_class, source, schema_version, "
+                "field, old_value, new_value, redaction_policy, created_at, updated_at) VALUES "
+                "('immutable-1', 'user', 'u1', 'legacy.action', 'DOMAIN_CHANGE', 'UNKNOWN', 1, "
+                "'field', 'old', 'new', 'legacy-unknown-v1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+        )
+        session.commit()
+        before = session.execute(
+            text(
+                "SELECT action, event_class, source, schema_version, field, old_value, new_value "
+                "FROM audit_log WHERE id = 'immutable-1'"
+            )
+        ).one()
+    engine.dispose()
+
+    _run_migrations(db_url, "0069_audit_history_batch_followup")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        after = session.execute(
+            text(
+                "SELECT action, event_class, source, schema_version, field, old_value, new_value "
+                "FROM audit_log WHERE id = 'immutable-1'"
+            )
+        ).one()
+        assert after == before
+    engine.dispose()

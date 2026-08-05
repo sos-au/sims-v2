@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.main import api_router
 from app.core.config import settings
@@ -30,6 +31,45 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan,
 )
+
+MAX_SEVADAR_JSON_BYTES = 5 * 1024 * 1024
+
+
+async def _read_bounded_body(request: Request) -> bytes | None:
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_SEVADAR_JSON_BYTES:
+            return None
+        body.extend(chunk)
+    return bytes(body)
+
+
+@app.middleware("http")
+async def bound_sevadar_json(request: Request, call_next):
+    path = request.url.path
+    if (
+        request.method in {"POST", "PATCH"}
+        and path.startswith("/api/v1/sevadars")
+        and "/photo" not in path
+        and "/documents" not in path
+    ):
+        try:
+            content_length = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            content_length = 0
+        if content_length > MAX_SEVADAR_JSON_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": "Sevadar request body is too large."},
+            )
+        body = await _read_bounded_body(request)
+        if body is None:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": "Sevadar request body is too large."},
+            )
+        request._body = body
+    return await call_next(request)
 
 
 @app.middleware("http")

@@ -46,12 +46,48 @@ const EVENT_CLASSES = [
 
 const ACTION_LABEL: Record<string, string> = {
   "user.password_reset": "Password reset",
+  "user.password_reset.denied": "Password reset denied",
+  "user.create": "User created",
+  "user.create.system": "User created by provisioning",
   "user.role_grant": "Role granted",
+  "user.role_grant.system": "Role granted by provisioning",
   "user.role_revoke": "Role revoked",
+  "user.credential_change": "Credential changed",
+  "sangat.create": "Sangat person created",
+  "sangat.update": "Sangat person updated",
+  "sangat.family_assign": "Sangat family assigned",
+  "sangat.photo_set": "Sangat photo set",
+  "sangat.photo_clear": "Sangat photo cleared",
+  "family.create": "Family created",
+  "family.update": "Family updated",
+  "sevadar.create": "Sevadar created",
+  "sevadar.register": "Sevadar registered",
+  "sevadar.subresource_update": "Sevadar details updated",
   "sevadar.update": "Sevadar updated",
+  "attendance.record": "Attendance recorded",
+  "attendance.checkout": "Attendance checked out",
+  "sangat_attendance.create": "Sangat attendance recorded",
+  "sangat_attendance.update": "Sangat attendance updated",
+  "waitlist.create": "Waitlist entry created",
+  "waitlist.update": "Waitlist entry updated",
+  "waitlist.contact_attempt": "Waitlist contact logged",
+  "waitlist.remove": "Waitlist entry removed",
   "waitlist.status_update": "Waitlist status",
   "rotation.proposal_action": "Rotation action",
   "rotation.proposal_status": "Rotation status",
+  "rotation.proposal_delete": "Rotation proposal deleted",
+  "rotation.proposal_bulk_status": "Rotation proposals finalised",
+  "rotation.cycle_create": "Rotation cycle created",
+  "rotation.cycle_start": "Rotation cycle started",
+  "rotation.cycle_confirm": "Rotation cycle confirmed",
+  "rotation.cycle_delete": "Rotation cycle deleted",
+  "rotation.proposals_generate": "Rotation proposals generated",
+  "rotation.proposal_add": "Rotation proposal added",
+  "rotation.intake_waitlist": "Waitlist proposals imported",
+  "rotation.finalise_all": "Rotation proposals finalised",
+  "rotation.proposal_update": "Rotation proposal updated",
+  "rotation.feedback_submit": "Rotation feedback submitted",
+  "rotation.feedback_upload": "Rotation feedback uploaded",
   "tour.cycle_transition": "Tour transition",
   "tour.eoi_key_rotate": "EOI key rotated",
   "mfa.enrol": "MFA enrolled",
@@ -65,11 +101,39 @@ const ACTION_LABEL: Record<string, string> = {
   "audit.log.list": "Audit list access",
   "audit.log.export": "Audit exported",
   "audit.log.export.denied": "Audit export denied",
+  "audit.log.list.denied": "Audit list denied",
   "reports.allocation.export": "Allocation exported",
   "reports.allocation.export.denied": "Allocation export denied",
+  "reports.allocation.export.failed": "Allocation export failed",
+  "reports.compliance.export": "Compliance report exported",
+  "id_card.issue": "ID card issued",
+  "id_card.transition": "ID card status changed",
+  "id_card.revoke": "ID card revoked",
+  "attendance.export": "Attendance exported",
+  "rotation.export": "Rotation exported",
+  "sangat_attendance.export": "Sangat attendance exported",
+  "seva_demand.create": "Seva demand created",
+  "seva_demand.update": "Seva demand updated",
+  "seva_demand.soft_delete": "Seva demand deleted",
+  "seva.create": "Seva created",
+  "seva.update": "Seva updated",
+  "centre.create": "Centre created",
+  "seva_area.create": "Seva area created",
+  "seva_area.update": "Seva area updated",
 };
 
+const SOURCES = [
+  "",
+  "UNKNOWN",
+  "API",
+  "IMPORT",
+  "SYSTEM",
+  "MIGRATION",
+  "SUPPORT",
+];
+
 const PAGE_SIZE = 50;
+const MAX_AUDIT_OFFSET = 100_000;
 
 const DATE_FIELDS = new Set([
   "attendance_date",
@@ -116,23 +180,50 @@ export default function ActivityLogPage() {
   const [entityType, setEntityType] = React.useState("");
   const [entityId, setEntityId] = React.useState("");
   const [eventClass, setEventClass] = React.useState("");
-  const [paging, setPaging] = React.useState({ key: "", offset: 0 });
+  const [action, setAction] = React.useState("");
+  const [source, setSource] = React.useState("");
+  const [correlationId, setCorrelationId] = React.useState("");
+  const [paging, setPaging] = React.useState<{
+    key: string;
+    offset: number;
+    snapshotAt?: string;
+  }>({ key: "", offset: 0 });
   const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = React.useState<string | null>(null);
 
-  const filterKey = `${centreId ?? ""}:${entityType}:${entityId}:${eventClass}`;
+  const filterKey = JSON.stringify([
+    centreId ?? "",
+    entityType,
+    entityId,
+    eventClass,
+    action,
+    source,
+    correlationId,
+  ]);
   const offset = paging.key === filterKey ? paging.offset : 0;
-  const setOffset = (next: number) =>
-    setPaging({ key: filterKey, offset: next });
+  const snapshotAt = paging.key === filterKey ? paging.snapshotAt : undefined;
 
-  const { data, isLoading } = useAuditLog({
+  const { data, isError, isLoading } = useAuditLog({
     centreId,
     entityType,
     entityId: entityId || undefined,
     eventClass: eventClass || undefined,
+    action: action || undefined,
+    source: source || undefined,
+    correlationId: correlationId || undefined,
     limit: PAGE_SIZE,
     offset,
+    snapshotAt,
+    enabled: !meLoading && can("audit.read"),
   });
+
+  const setOffset = (next: number) =>
+    setPaging((current) => ({
+      key: filterKey,
+      offset: next,
+      snapshotAt:
+        current.key === filterKey ? current.snapshotAt : data?.snapshot_at,
+    }));
 
   if (meLoading) return null;
 
@@ -160,7 +251,15 @@ export default function ActivityLogPage() {
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const page = Math.floor(offset / PAGE_SIZE) + 1;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = Math.max(
+    1,
+    Math.min(
+      Math.ceil(total / PAGE_SIZE),
+      Math.floor(MAX_AUDIT_OFFSET / PAGE_SIZE) + 1,
+    ),
+  );
+  const offsetLimitReached =
+    offset >= MAX_AUDIT_OFFSET && total > offset + items.length;
 
   async function onExport(format: "csv" | "json") {
     setExportError(null);
@@ -171,6 +270,9 @@ export default function ActivityLogPage() {
         entityType,
         entityId: entityId || undefined,
         eventClass: eventClass || undefined,
+        action: action || undefined,
+        source: source || undefined,
+        correlationId: correlationId || undefined,
         format,
         limit: 500,
       });
@@ -220,6 +322,15 @@ export default function ActivityLogPage() {
         </p>
       )}
 
+      {isError && (
+        <p
+          className="faint"
+          style={{ color: "var(--danger)", marginBottom: 12 }}
+        >
+          Activity log could not load. Narrow filters and try again.
+        </p>
+      )}
+
       <div className="card card-pad" style={{ marginBottom: 18 }}>
         <div
           className="row"
@@ -247,12 +358,45 @@ export default function ActivityLogPage() {
               </option>
             ))}
           </select>
+          <select
+            style={inputStyle}
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+          >
+            <option value="">All actions</option>
+            {Object.entries(ACTION_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            style={inputStyle}
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          >
+            <option value="">All sources</option>
+            {SOURCES.filter(Boolean).map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
           <input
             type="text"
             placeholder="Filter by entity ID"
             style={{ ...inputStyle, width: 260 }}
             value={entityId}
+            maxLength={36}
             onChange={(e) => setEntityId(e.target.value)}
+          />
+          <input
+            type="text"
+            placeholder="Filter by correlation ID"
+            style={{ ...inputStyle, width: 260 }}
+            value={correlationId}
+            maxLength={64}
+            onChange={(e) => setCorrelationId(e.target.value)}
           />
           <span className="faint" style={{ fontSize: 12 }}>
             {total} event{total === 1 ? "" : "s"}
@@ -285,7 +429,7 @@ export default function ActivityLogPage() {
                 </td>
               </tr>
             )}
-            {!isLoading && items.length === 0 && (
+            {!isLoading && !isError && items.length === 0 && (
               <tr>
                 <td colSpan={11} className="faint" style={{ padding: 16 }}>
                   No activity recorded yet.
@@ -323,6 +467,13 @@ export default function ActivityLogPage() {
         </table>
       </div>
 
+      {offsetLimitReached && (
+        <p className="faint" style={{ marginTop: 12 }} role="status">
+          Results are capped at 100,050 rows. Narrow filters to view older
+          activity.
+        </p>
+      )}
+
       <div
         className="row"
         style={{
@@ -346,8 +497,14 @@ export default function ActivityLogPage() {
         <button
           type="button"
           className="btn"
-          disabled={offset + PAGE_SIZE >= total || isLoading}
-          onClick={() => setOffset(offset + PAGE_SIZE)}
+          disabled={
+            offset >= MAX_AUDIT_OFFSET ||
+            offset + PAGE_SIZE >= total ||
+            isLoading
+          }
+          onClick={() =>
+            setOffset(Math.min(MAX_AUDIT_OFFSET, offset + PAGE_SIZE))
+          }
         >
           Next
         </button>

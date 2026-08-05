@@ -11,6 +11,9 @@ POST  /sevadars/{id}/qr-code/revert     — swap back to the QR token held befor
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 from datetime import date
 from typing import Any, Optional
 
@@ -18,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import SQLModel, select
+from sqlmodel import Field, SQLModel, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -29,6 +32,7 @@ from app.api.deps import (
     require_permission,
     require_privileged_permission,
 )
+from app.core.config import settings
 from app.models.base import new_uuid
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
@@ -64,6 +68,82 @@ router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 #     a real ongoing area
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
 EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+_SEVADAR_RESOURCE_SPECS = (
+    ("skill_ids", "sevadar_skill", ("skill_id",)),
+    ("language_ids", "sevadar_language", ("language_id",)),
+    (
+        "certificates",
+        "sevadar_certificate",
+        ("certificate_type_id", "id_number", "expiry_date"),
+    ),
+    (
+        "emergency_contacts",
+        "emergency_contact",
+        ("name", "phone", "relationship", "is_primary", "notes"),
+    ),
+)
+_RESOURCE_DIGEST_BATCH_SIZE = 500
+_RESOURCE_DIGEST_MAX_ROWS = 10_000
+_RESOURCE_DIGEST_TOTAL_MAX_ROWS = 10_000
+_RESOURCE_DIGEST_KEY = hmac.new(
+    settings.SECRET_KEY.encode("utf-8"),
+    b"sims-audit-resource-digest-v1",
+    hashlib.sha256,
+).digest()
+
+
+def _resource_digest(
+    db: SessionDep,
+    *,
+    table: str,
+    columns: tuple[str, ...],
+    sevadar_id: str,
+    row_count: int,
+) -> str:
+    if row_count > _RESOURCE_DIGEST_MAX_ROWS:
+        raise ValueError("resource collection exceeds audit digest limit")
+    selected = ", ".join(columns)
+    ordering = ", ".join(columns)
+    digest = hmac.new(_RESOURCE_DIGEST_KEY, digestmod=hashlib.sha256)
+    offset = 0
+    while offset < min(row_count, _RESOURCE_DIGEST_MAX_ROWS):
+        rows = db.execute(
+            text(
+                f"SELECT {selected} FROM {table} WHERE sevadar_id = :sid "
+                f"ORDER BY {ordering} LIMIT :lim OFFSET :off"
+            ),
+            {
+                "sid": sevadar_id,
+                "lim": min(_RESOURCE_DIGEST_BATCH_SIZE, _RESOURCE_DIGEST_MAX_ROWS - offset),
+                "off": offset,
+            },
+        ).all()
+        if not rows:
+            break
+        for row in rows:
+            digest.update(
+                json.dumps(tuple(row), default=str, separators=(",", ":")).encode("utf-8")
+            )
+            digest.update(b"\n")
+        offset += len(rows)
+        if len(rows) < _RESOURCE_DIGEST_BATCH_SIZE:
+            break
+    if row_count > _RESOURCE_DIGEST_MAX_ROWS:
+        digest.update(f";truncated:{row_count}".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _resource_count(db: SessionDep, *, table: str, sevadar_id: str) -> int:
+    return int(
+        db.execute(
+            text(
+                f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} "
+                "WHERE sevadar_id = :sid LIMIT :lim) AS limited_rows"
+            ),
+            {"sid": sevadar_id, "lim": _RESOURCE_DIGEST_MAX_ROWS + 1},
+        ).scalar()
+        or 0
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -175,17 +255,84 @@ class SevadarDetail(SQLModel):
 
 
 class CertEdit(SQLModel):
-    certificate_type_id: str
-    id_number: Optional[str] = None
-    expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
+    certificate_type_id: str = Field(max_length=36)
+    id_number: Optional[str] = Field(default=None, max_length=100)
+    expiry_date: Optional[date] = None
 
 
 class EmergencyContactEdit(SQLModel):
-    name: str
-    phone: Optional[str] = None
-    relationship: Optional[str] = None
+    name: str = Field(max_length=100)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    relationship: Optional[str] = Field(default=None, max_length=100)
     is_primary: bool = False
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=255)
+
+
+def _validate_resource_collections(data: Any) -> Any:
+    if not isinstance(data, dict):
+        return data
+    total = 0
+    for field, _, _ in _SEVADAR_RESOURCE_SPECS:
+        value = data.get(field)
+        if value is None or not isinstance(value, list):
+            continue
+        total += len(value)
+        if len(value) > _RESOURCE_DIGEST_MAX_ROWS:
+            raise ValueError("Resource collection is too large to audit safely.")
+        if field in {"skill_ids", "language_ids"}:
+            if any(not isinstance(item, str) for item in value):
+                raise ValueError("Resource references must be strings.")
+            if len(set(value)) != len(value):
+                raise ValueError("Resource references must be unique.")
+        if field == "certificates":
+            if any(not isinstance(item, dict) for item in value):
+                raise ValueError("Certificate references must be objects.")
+            certificate_ids = [item.get("certificate_type_id") for item in value]
+            if any(not isinstance(item, str) for item in certificate_ids):
+                raise ValueError("Certificate references must contain string identifiers.")
+            if len(certificate_ids) != len(set(certificate_ids)):
+                raise ValueError("Certificate references must be unique.")
+        if field in {"skill_ids", "language_ids"} and any(
+            isinstance(item, str) and len(item) > 36 for item in value
+        ):
+            raise ValueError("Resource identifiers must not exceed 36 characters.")
+    if total > _RESOURCE_DIGEST_TOTAL_MAX_ROWS:
+        raise ValueError("Resource collections are too large to audit safely.")
+    return data
+
+
+def _validate_resource_references(db: SessionDep, *, centre_id: str, data: dict[str, Any]) -> None:
+    resource_queries = (
+        ("skill_ids", "skill", None),
+        ("language_ids", "language", None),
+        ("certificates", "certificate_type", centre_id),
+    )
+    for field, table, scoped_centre_id in resource_queries:
+        values = data.get(field) or []
+        if not values:
+            continue
+        if field == "certificates":
+            values = [item["certificate_type_id"] for item in values]
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid {field} resource identifier.",
+            )
+        identifiers = sorted(set(values))
+        placeholders = ", ".join(f":id_{index}" for index in range(len(identifiers)))
+        scope_sql = " AND centre_id = :centre_id" if scoped_centre_id else ""
+        rows = db.execute(
+            text(f"SELECT id FROM {table} WHERE id IN ({placeholders}){scope_sql}"),
+            {
+                **{f"id_{index}": value for index, value in enumerate(identifiers)},
+                **({"centre_id": scoped_centre_id} if scoped_centre_id else {}),
+            },
+        ).all()
+        if {row[0] for row in rows} != set(identifiers):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"One or more {field} references are invalid for this centre.",
+            )
 
 
 class SevadarUpdate(SQLModel):
@@ -228,7 +375,7 @@ class SevadarUpdate(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
-        return reject_retired_availability_payload(data)
+        return _validate_resource_collections(reject_retired_availability_payload(data))
 
 
 class SevadarRegister(SQLModel):
@@ -275,7 +422,7 @@ class SevadarRegister(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
-        return reject_retired_availability_payload(data)
+        return _validate_resource_collections(reject_retired_availability_payload(data))
 
 
 # ---------------------------------------------------------------------------
@@ -986,6 +1133,7 @@ def update_sevadar(
     _assert_qr_write_access(access, centre_id)
 
     data = body.model_dump(exclude_unset=True)
+    _validate_resource_references(db, centre_id=centre_id, data=data)
 
     # Snapshot the "before" value of every scalar field this request touches,
     # so we can log a clean before/after audit row per changed field once the
@@ -1072,6 +1220,25 @@ def update_sevadar(
             suburb=str(data["suburb"]),
             actor_id=current_user.id,
         )
+    resource_before: dict[str, tuple[int, str]] = {}
+    for field, table, columns in _SEVADAR_RESOURCE_SPECS:
+        if data.get(field) is not None:
+            count = _resource_count(db, table=table, sevadar_id=sd.id)
+            if count > _RESOURCE_DIGEST_MAX_ROWS:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Resource collection is too large to audit safely.",
+                )
+            resource_before[field] = (
+                count,
+                _resource_digest(
+                    db,
+                    table=table,
+                    columns=columns,
+                    sevadar_id=sd.id,
+                    row_count=count,
+                ),
+            )
 
     # Sevadar scalar fields
     if "status" in data and data["status"]:
@@ -1232,6 +1399,40 @@ def update_sevadar(
             old_value=None,
             new_value=data["suburb"],
         )
+
+    for field, table, columns in _SEVADAR_RESOURCE_SPECS:
+        if field in resource_before:
+            after_count = _resource_count(db, table=table, sevadar_id=sd.id)
+            if after_count > _RESOURCE_DIGEST_MAX_ROWS:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Resource collection is too large to audit safely.",
+                )
+            after_digest = _resource_digest(
+                db,
+                table=table,
+                columns=columns,
+                sevadar_id=sd.id,
+                row_count=after_count,
+            )
+            before_count, before_digest = resource_before[field]
+            if (
+                before_count == after_count
+                and before_digest == after_digest
+                and before_count <= _RESOURCE_DIGEST_MAX_ROWS
+            ):
+                continue
+            audit_service.record_registered(
+                db,
+                action="sevadar.update",
+                entity_type="sevadar",
+                entity_id=sd.id,
+                actor_id=current_user.id,
+                centre_id=centre_id,
+                field=field,
+                old_value=f"count:{before_count};digest:{before_digest}",
+                new_value=f"count:{after_count};digest:{after_digest}",
+            )
 
     audit_service.record_field_changes(
         db,
@@ -1462,6 +1663,12 @@ def register_sevadar(
             actor_id=current_user.id,
             centre_id=sangat_centre_id,
         )
+
+    _validate_resource_references(
+        db,
+        centre_id=sangat_centre_id,
+        data=body.model_dump(exclude_unset=True),
+    )
 
     try:
         sd_status = SevdarStatus(body.status)

@@ -9,12 +9,17 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
+from app.core.time import utc_now
 from app.models.audit_log import AuditLog
+from app.models.centre import Centre
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.audit_contract import AuditEvent, AuditSource, redact_reason, redact_value
 from app.services.audit_registry import (
     AUDIT_MAX_FIELDS_PER_MUTATION,
+    AuditActorRule,
     require_action,
 )
 
@@ -111,7 +116,53 @@ def record_event(db: Session, event: AuditEvent) -> None:
     ``AuditEvent`` construction already rejects unregistered actions. Writer
     failures raise and must roll back with the owning mutation.
     """
-    require_action(event.action)
+    spec = require_action(event.action)
+    if spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL and (
+        not event.actor_id or event.actor_id == "system"
+    ):
+        raise ValueError(f"authenticated audit action requires trusted actor_id: {event.action}")
+    if (
+        spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL
+        and db.get(User, event.actor_id) is None
+    ):
+        raise ValueError(f"authenticated audit action requires existing actor_id: {event.action}")
+    if spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL and event.centre_id:
+        now = utc_now()
+        placements = db.exec(
+            select(UserCentreRole).where(UserCentreRole.user_id == event.actor_id)
+        ).all()
+        authorised = False
+        for placement in placements:
+            if placement.revoked_at is not None or placement.valid_from > now:
+                continue
+            if placement.expires_at is not None and placement.expires_at <= now:
+                continue
+            role = db.get(RoleModel, placement.role_id)
+            if role and role.is_national:
+                authorised = True
+                break
+            candidate = event.centre_id
+            visited: set[str] = set()
+            placement_centres = {placement.centre_id}
+            depth = 0
+            while candidate is not None:
+                if candidate in visited or depth >= 32:
+                    break
+                visited.add(candidate)
+                if candidate in placement_centres:
+                    authorised = True
+                    break
+                centre = db.get(Centre, candidate)
+                candidate = centre.parent_centre_id if centre else None
+                depth += 1
+            if authorised:
+                break
+        if not authorised:
+            raise ValueError(f"audit actor is outside the requested centre: {event.action}")
+    if spec.actor_rule is AuditActorRule.SYSTEM and event.actor_id != "system":
+        raise ValueError(f"system audit action requires system actor_id: {event.action}")
+    if spec.actor_rule is AuditActorRule.SYSTEM and event.source is not AuditSource.SYSTEM:
+        raise ValueError(f"system audit action requires system source: {event.action}")
     db.add(
         AuditLog(
             entity_type=event.entity_type,

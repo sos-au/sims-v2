@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
@@ -127,6 +128,8 @@ def test_create_user_as_national_admin_assigns_unscoped_default_role(client, ses
     assert user is not None
     ucr = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
     assert ucr is not None and ucr.centre_id is None
+    actions = session.exec(select(AuditLog.action).where(AuditLog.entity_id == user.id)).all()
+    assert set(actions) >= {"user.create", "user.role_grant"}
 
 
 def test_create_user_bootstrap_username_gets_admin_without_default_role(
@@ -156,6 +159,35 @@ def test_create_user_bootstrap_username_gets_admin_without_default_role(
     assert [(role.name, assignment.centre_id) for assignment, role in rows] == [
         ("NATIONAL_ADMIN", None)
     ]
+    bootstrap_grant = session.exec(
+        select(AuditLog).where(AuditLog.entity_id == user.id, AuditLog.action == "user.role_grant")
+    ).one()
+    assert bootstrap_grant.reason == "bootstrap"
+
+
+def test_centre_admin_cannot_trigger_bootstrap_admin(client, session, monkeypatch):
+    from app.services import auth as auth_service
+
+    monkeypatch.setattr(auth_service.settings, "BOOTSTRAP_ADMIN_USERNAMES", "centre-bootstrap")
+    centre = _make_centre(session, "CB")
+    admin = _make_user(session, "centre-admin")
+    _assign(session, admin, Role.CENTRE_ADMIN, centre_id=centre.id)
+    csrf = _login(client, session, admin.username)
+
+    response = client.post(
+        f"{API}/users",
+        json={"username": "centre-bootstrap", "password": "new passphrase 123"},
+        headers={"x-csrf-token": csrf},
+    )
+
+    assert response.status_code == 201, response.text
+    target = session.exec(select(User).where(User.username == "centre-bootstrap")).one()
+    rows = session.exec(
+        select(UserCentreRole, RoleModel)
+        .join(RoleModel, RoleModel.id == UserCentreRole.role_id)
+        .where(UserCentreRole.user_id == target.id)
+    ).all()
+    assert [(role.name, assignment.centre_id) for assignment, role in rows] == [("VIEWER", None)]
 
 
 def test_assign_and_revoke_role_as_national_admin(client, session):
@@ -204,7 +236,7 @@ def test_grant_national_admin_is_idempotent(session):
     from app.services.auth import grant_national_admin
 
     user = _make_user(session, "idem")
-    assert grant_national_admin(session, user) is True
+    assert grant_national_admin(session, user, actor_id=user.id) is True
     assert grant_national_admin(session, user) is False
     ucrs = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).all()
     assert len(ucrs) == 1

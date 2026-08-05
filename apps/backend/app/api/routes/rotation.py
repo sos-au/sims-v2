@@ -807,6 +807,17 @@ def finalise_all_proposals(
             old_value=None,
             new_value=len(drafts),
         )
+        audit_service.record_registered(
+            db,
+            action="rotation.proposal_bulk_status",
+            entity_type="rotation_cycle",
+            entity_id=cycle.id,
+            actor_id=current_user.id,
+            centre_id=cycle.centre_id,
+            field="proposal_status",
+            old_value="DRAFT",
+            new_value=f"CONFIRMED count:{len(drafts)}",
+        )
     db.commit()
 
     return FinaliseAllResponse(

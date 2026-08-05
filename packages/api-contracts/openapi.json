@@ -677,6 +677,11 @@
             "title": "Items",
             "type": "array"
           },
+          "snapshot_at": {
+            "format": "date-time",
+            "title": "Snapshot At",
+            "type": "string"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -684,7 +689,8 @@
         },
         "required": [
           "total",
-          "items"
+          "items",
+          "snapshot_at"
         ],
         "title": "AuditLogListResponse",
         "type": "object"
@@ -1202,12 +1208,14 @@
       "CertEdit": {
         "properties": {
           "certificate_type_id": {
+            "maxLength": 36,
             "title": "Certificate Type Id",
             "type": "string"
           },
           "expiry_date": {
             "anyOf": [
               {
+                "format": "date",
                 "type": "string"
               },
               {
@@ -1219,6 +1227,7 @@
           "id_number": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2076,12 +2085,14 @@
             "type": "boolean"
           },
           "name": {
+            "maxLength": 100,
             "title": "Name",
             "type": "string"
           },
           "notes": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -2093,6 +2104,7 @@
           "phone": {
             "anyOf": [
               {
+                "maxLength": 20,
                 "type": "string"
               },
               {
@@ -2104,6 +2116,7 @@
           "relationship": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -10480,6 +10493,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 40,
                   "type": "string"
                 },
                 {
@@ -10496,6 +10510,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -10512,6 +10527,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -10528,6 +10544,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 32,
                   "type": "string"
                 },
                 {
@@ -10544,6 +10561,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 40,
                   "type": "string"
                 },
                 {
@@ -10560,6 +10578,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 32,
                   "type": "string"
                 },
                 {
@@ -10576,6 +10595,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 64,
                   "type": "string"
                 },
                 {
@@ -10592,6 +10612,7 @@
             "schema": {
               "default": 100,
               "maximum": 500,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -10602,9 +10623,27 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 100000,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "snapshot_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot At"
             }
           }
         ],
@@ -10643,22 +10682,12 @@
         "parameters": [
           {
             "in": "query",
-            "name": "format",
-            "required": false,
-            "schema": {
-              "default": "csv",
-              "pattern": "^(csv|json)$",
-              "title": "Format",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "entity_type",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 40,
                   "type": "string"
                 },
                 {
@@ -10675,6 +10704,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -10691,6 +10721,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -10707,6 +10738,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 32,
                   "type": "string"
                 },
                 {
@@ -10723,6 +10755,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 40,
                   "type": "string"
                 },
                 {
@@ -10739,6 +10772,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 32,
                   "type": "string"
                 },
                 {
@@ -10755,6 +10789,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 64,
                   "type": "string"
                 },
                 {
@@ -10762,6 +10797,20 @@
                 }
               ],
               "title": "Correlation Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "title": "Format",
+              "type": "string"
             }
           },
           {

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import UTC, datetime
 
 import pytest
 from sqlmodel import Session, select
 
+from app.api.routes.audit import _stable_snapshot_at
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
@@ -15,6 +17,7 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.audit_explorer import (
     AuditQueryFilters,
+    _database_snapshot_at,
     export_audit_evidence,
     is_investigative_list,
 )
@@ -46,6 +49,11 @@ def _make_user(session: Session, username: str) -> User:
     return user
 
 
+def _add_actor(session: Session, actor_id: str = "actor-1") -> None:
+    session.add(User(id=actor_id, username=actor_id))
+    session.flush()
+
+
 def _assign(session: Session, user: User, role: Role) -> None:
     role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
     session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=None))
@@ -63,6 +71,22 @@ def test_is_investigative_list_selective() -> None:
     assert is_investigative_list(AuditQueryFilters(entity_type="user")) is False
     assert is_investigative_list(AuditQueryFilters(entity_id="abc")) is True
     assert is_investigative_list(AuditQueryFilters(correlation_id="r1")) is True
+
+
+def test_audit_snapshot_uses_completed_database_second() -> None:
+    now = datetime(2026, 8, 6, 12, 0, 5, 900_000, tzinfo=UTC)
+    expected = datetime(2026, 8, 6, 12, 0, 4, tzinfo=UTC)
+
+    assert _stable_snapshot_at(None, now, second_precision=True) == expected
+    assert _stable_snapshot_at(now, now, second_precision=True) == expected
+    assert _stable_snapshot_at(expected, now, second_precision=True) == expected
+    assert _stable_snapshot_at(None, now, second_precision=False) == now
+
+
+def test_export_snapshot_matches_manifest_generation_time(session: Session) -> None:
+    generated_at = datetime(2026, 8, 6, 12, 0, 5, 900_000, tzinfo=UTC)
+
+    assert _database_snapshot_at(session, generated_at) == generated_at
 
 
 def test_list_filters_and_investigative_access_evidence(session: Session, client) -> None:
@@ -139,6 +163,8 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     assert manifest["checksum_sha256"] == checksum
     assert manifest["row_count"] >= 1
     assert b"mfa.enrol" in csv_resp.content
+    assert b"# matched_row_count" in csv_resp.content
+    assert b"# truncated" in csv_resp.content
 
     json_resp = client.get(
         f"{API}/audit-log/export",
@@ -155,13 +181,52 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     assert len(exports) >= 2
 
 
+def test_out_of_scope_centre_denial_does_not_use_invalid_foreign_key(
+    session: Session, client
+) -> None:
+    centre = Centre(name="Scoped Explorer Centre", code="SCX", state="VIC")
+    session.add(centre)
+    session.commit()
+    user = _make_user(session, "audit.scoped")
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.commit()
+    csrf = _login(client, user.username)
+
+    response = client.get(
+        f"{API}/audit-log",
+        params={"centre_id": "missing-centre"},
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    assert response.status_code == 403
+    repeated = client.get(
+        f"{API}/audit-log",
+        params={"centre_id": "missing-centre"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert repeated.status_code == 403
+    denial = session.exec(
+        select(AuditLog)
+        .where(AuditLog.action == "audit.log.list.denied")
+        .order_by(AuditLog.created_at.desc())
+    ).first()
+    assert denial is not None
+    assert denial.centre_id is None
+    assert (
+        len(session.exec(select(AuditLog).where(AuditLog.action == "audit.log.list.denied")).all())
+        == 1
+    )
+
+
 def test_export_service_bounds_and_redacts(session: Session) -> None:
+    _add_actor(session)
     record_registered(
         session,
         action="user.password_reset",
         entity_type="user",
         entity_id="u-secret",
-        actor_id=None,
+        actor_id="actor-1",
         field="password",
         old_value="plaintext-secret",
         new_value="also-secret",
@@ -178,3 +243,53 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
     assert b"[REDACTED]" in result.body
     assert b"plaintext-secret" not in result.body
     assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()
+
+
+def test_export_csv_neutralises_formula_cells(session: Session) -> None:
+    _add_actor(session)
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-formula",
+        actor_id="actor-1",
+        field="note",
+        new_value="=1+1",
+    )
+    session.commit()
+
+    result = export_audit_evidence(
+        session,
+        actor_id="actor-1",
+        filters=AuditQueryFilters(entity_id="factor-formula"),
+        scoped=None,
+        export_format="csv",
+        limit=10,
+    )
+
+    assert b"'=1+1" in result.body
+
+
+def test_export_csv_neutralises_formula_cells_after_whitespace(session: Session) -> None:
+    _add_actor(session)
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-formula-whitespace",
+        actor_id="actor-1",
+        field="note",
+        new_value="\t =1+1",
+    )
+    session.commit()
+
+    result = export_audit_evidence(
+        session,
+        actor_id="actor-1",
+        filters=AuditQueryFilters(entity_id="factor-formula-whitespace"),
+        scoped=None,
+        export_format="csv",
+        limit=10,
+    )
+
+    assert b"'\t =1+1" in result.body
