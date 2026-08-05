@@ -342,18 +342,24 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         status=CoverageStatus.COVERED,
         action_codes=("reports.allocation.export", "reports.allocation.export.denied"),
     ),
+    CoverageEntry(
+        site="app.services.audit_history_convergence:converge_audit_history",
+        status=CoverageStatus.COVERED,
+        action_codes=(),
+        note="Package 2 remaps existing audit_log rows; no new action codes emitted",
+    ),
     # Deferred / gap inventory — not invented audits this slice.
     CoverageEntry(
         site="domain:members",
         status=CoverageStatus.DEFERRED,
         action_codes=(),
-        note="Member create/update/delete audit awaits Package 2 domain convergence",
+        note="No historical member audit_log writers; leave legacy_unknown until writers land",
     ),
     CoverageEntry(
         site="domain:attendance",
         status=CoverageStatus.DEFERRED,
         action_codes=(),
-        note="Attendance provenance audit owned with Plan 09 / Package 2",
+        note="Attendance provenance lives on sevadar_attendance; audit events await Plan 09",
     ),
     CoverageEntry(
         site="domain:documents_protected_reads",
