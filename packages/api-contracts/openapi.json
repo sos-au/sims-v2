@@ -2322,6 +2322,7 @@
             "anyOf": [
               {
                 "minLength": 1,
+                "pattern": "^\\S+$",
                 "type": "string"
               },
               {
@@ -2355,6 +2356,7 @@
             "anyOf": [
               {
                 "minLength": 1,
+                "pattern": ".*\\S.*",
                 "type": "string"
               },
               {
@@ -2404,6 +2406,7 @@
           },
           "suburb": {
             "minLength": 1,
+            "pattern": ".*\\S.*",
             "title": "Suburb",
             "type": "string"
           }
@@ -4778,6 +4781,7 @@
             "anyOf": [
               {
                 "minLength": 1,
+                "pattern": "^\\S+$",
                 "type": "string"
               },
               {

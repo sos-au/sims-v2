@@ -165,7 +165,11 @@ class SangatUpdate(SQLModel):
 class FamilyCreateInline(SQLModel):
     """Create a household when creating or assigning a sangat person."""
 
-    suburb: str = Field(min_length=1, regex=r".*\S.*")
+    suburb: str = Field(
+        min_length=1,
+        regex=r".*\S.*",
+        schema_extra={"pattern": r".*\S.*"},
+    )
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
     comments: Optional[str] = None
@@ -201,7 +205,12 @@ class SangatCreate2(SQLModel):
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
     on_waitlist: bool = False
-    family_id: Optional[str] = Field(default=None, min_length=1, regex=r"^\S+$")
+    family_id: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        regex=r"^\S+$",
+        schema_extra={"pattern": r"^\S+$"},
+    )
     family: Optional[FamilyCreateInline] = None
 
     model_config = ConfigDict(
@@ -1166,8 +1175,18 @@ class FamilyAssign(SQLModel):
     belongs to exactly one family after this call (Decision 031).
     """
 
-    family_id: Optional[str] = Field(default=None, min_length=1, regex=r"^\S+$")
-    suburb: Optional[str] = Field(default=None, min_length=1, regex=r".*\S.*")
+    family_id: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        regex=r"^\S+$",
+        schema_extra={"pattern": r"^\S+$"},
+    )
+    suburb: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        regex=r".*\S.*",
+        schema_extra={"pattern": r".*\S.*"},
+    )
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
     comments: Optional[str] = None

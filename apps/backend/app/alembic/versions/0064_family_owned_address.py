@@ -45,6 +45,7 @@ def upgrade() -> None:
               AND NOT EXISTS (
                     SELECT 1 FROM family_sangat fm WHERE fm.sangat_id = m.id
               )
+            ORDER BY m.id
             """
             )
         )
@@ -102,13 +103,16 @@ def upgrade() -> None:
             """
             UPDATE family
             SET suburb = (
-              SELECT a.suburb
-              FROM family_sangat fm
-              JOIN sangat_address a ON a.sangat_id = fm.sangat_id AND a.is_primary = 1
-              WHERE fm.family_id = family.id
-                AND a.suburb IS NOT NULL
-                AND TRIM(a.suburb) != ''
-              ORDER BY a.created_at, a.id
+              SELECT NULLIF(TRIM(candidate.suburb), '')
+              FROM family_sangat candidate_link
+              JOIN sangat_address candidate ON candidate.sangat_id = candidate_link.sangat_id
+              WHERE candidate_link.family_id = family.id AND candidate.is_primary = 1
+              ORDER BY
+                CASE WHEN NULLIF(TRIM(candidate.suburb), '') IS NOT NULL
+                       OR NULLIF(TRIM(candidate.state), '') IS NOT NULL
+                       OR NULLIF(TRIM(candidate.postcode), '') IS NOT NULL
+                     THEN 0 ELSE 1 END,
+                candidate.created_at, candidate.id
               LIMIT 1
             )
             WHERE (suburb IS NULL OR TRIM(suburb) = '')

@@ -293,15 +293,17 @@ def test_family_migration_uses_one_address_row(tmp_path: Path) -> None:
             [
                 SangatAddress(
                     sangat_id=orphan.id,
-                    suburb="First suburb",
+                    suburb="   ",
+                    state="VIC",
+                    postcode="3000",
                     created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
                     updated_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
                 ),
                 SangatAddress(
                     sangat_id=orphan.id,
                     suburb="Second suburb",
-                    state="VIC",
-                    postcode="3000",
+                    state="NSW",
+                    postcode="2000",
                     created_at=datetime(2020, 1, 2, tzinfo=timezone.utc),
                     updated_at=datetime(2020, 1, 2, tzinfo=timezone.utc),
                 ),
@@ -337,9 +339,9 @@ def test_family_migration_uses_one_address_row(tmp_path: Path) -> None:
         orphan_family = session.get(Family, orphan_family_link.family_id)
         assert orphan_family is not None
         assert (orphan_family.suburb, orphan_family.state, orphan_family.postcode) == (
-            "First suburb",
             None,
-            None,
+            "VIC",
+            "3000",
         )
 
         existing = session.get(Family, existing_family_id)
