@@ -4944,9 +4944,8 @@ export interface operations {
                 action?: string | null;
                 source?: string | null;
                 correlation_id?: string | null;
-                limit?: number;
-                offset?: number;
                 format?: "csv" | "json";
+                limit?: number;
             };
             header?: never;
             path?: never;

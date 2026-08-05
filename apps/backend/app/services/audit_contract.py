@@ -47,7 +47,27 @@ _REDACTED_FIELDS = frozenset(
     }
 )
 _REDACTION_POLICIES = frozenset({"default-v1", "security-v2"})
-_REASON_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+_ALLOWED_REASON_CODES = frozenset(
+    {
+        "accepted",
+        "audit_evidence_export",
+        "card_retired",
+        "compromised",
+        "default_role",
+        "expired",
+        "fixture_reset",
+        "invalid_centre",
+        "manual_revoke",
+        "migration",
+        "migrated_previous",
+        "replaced",
+        "rejected",
+        "reports.allocation.export",
+        "restored_previous",
+        "role_update",
+        "totp_assurance",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -109,4 +129,4 @@ def redact_reason(reason: str | None) -> str | None:
     if reason is None:
         return None
     value = reason.strip().lower()
-    return value if _REASON_CODE.fullmatch(value) else "[REDACTED]"
+    return value if value in _ALLOWED_REASON_CODES else "[REDACTED]"

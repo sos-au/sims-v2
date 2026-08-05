@@ -155,6 +155,34 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     assert len(exports) >= 2
 
 
+def test_out_of_scope_centre_denial_does_not_use_invalid_foreign_key(
+    session: Session, client
+) -> None:
+    centre = Centre(name="Scoped Explorer Centre", code="SCX", state="VIC")
+    session.add(centre)
+    session.commit()
+    user = _make_user(session, "audit.scoped")
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.commit()
+    csrf = _login(client, user.username)
+
+    response = client.get(
+        f"{API}/audit-log",
+        params={"centre_id": "missing-centre"},
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    assert response.status_code == 403
+    denial = session.exec(
+        select(AuditLog)
+        .where(AuditLog.action == "audit.log.list.denied")
+        .order_by(AuditLog.created_at.desc())
+    ).first()
+    assert denial is not None
+    assert denial.centre_id is None
+
+
 def test_export_service_bounds_and_redacts(session: Session) -> None:
     record_registered(
         session,
@@ -202,3 +230,27 @@ def test_export_csv_neutralises_formula_cells(session: Session) -> None:
     )
 
     assert b"'=1+1" in result.body
+
+
+def test_export_csv_neutralises_formula_cells_after_whitespace(session: Session) -> None:
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-formula-whitespace",
+        actor_id="actor-1",
+        field="note",
+        new_value="\t =1+1",
+    )
+    session.commit()
+
+    result = export_audit_evidence(
+        session,
+        actor_id="actor-1",
+        filters=AuditQueryFilters(entity_id="factor-formula-whitespace"),
+        scoped=None,
+        export_format="csv",
+        limit=10,
+    )
+
+    assert b"'\t =1+1" in result.body

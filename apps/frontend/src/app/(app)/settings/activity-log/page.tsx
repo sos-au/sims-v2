@@ -46,12 +46,17 @@ const EVENT_CLASSES = [
 
 const ACTION_LABEL: Record<string, string> = {
   "user.password_reset": "Password reset",
+  "user.password_reset.denied": "Password reset denied",
+  "user.create": "User created",
   "user.role_grant": "Role granted",
   "user.role_revoke": "Role revoked",
+  "user.credential_change": "Credential changed",
   "sevadar.update": "Sevadar updated",
   "waitlist.status_update": "Waitlist status",
   "rotation.proposal_action": "Rotation action",
   "rotation.proposal_status": "Rotation status",
+  "rotation.proposal_delete": "Rotation proposal deleted",
+  "rotation.proposal_bulk_status": "Rotation proposals finalised",
   "tour.cycle_transition": "Tour transition",
   "tour.eoi_key_rotate": "EOI key rotated",
   "mfa.enrol": "MFA enrolled",
@@ -72,11 +77,23 @@ const ACTION_LABEL: Record<string, string> = {
   "attendance.export": "Attendance exported",
   "rotation.export": "Rotation exported",
   "sangat_attendance.export": "Sangat attendance exported",
+  "seva_demand.create": "Seva demand created",
+  "seva_demand.update": "Seva demand updated",
+  "seva_demand.soft_delete": "Seva demand deleted",
 };
 
-const SOURCES = ["", "API", "IMPORT", "SYSTEM", "MIGRATION", "SUPPORT"];
+const SOURCES = [
+  "",
+  "UNKNOWN",
+  "API",
+  "IMPORT",
+  "SYSTEM",
+  "MIGRATION",
+  "SUPPORT",
+];
 
 const PAGE_SIZE = 50;
+const MAX_AUDIT_OFFSET = 100_000;
 
 const DATE_FIELDS = new Set([
   "attendance_date",
@@ -173,7 +190,13 @@ export default function ActivityLogPage() {
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const page = Math.floor(offset / PAGE_SIZE) + 1;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = Math.max(
+    1,
+    Math.min(
+      Math.ceil(total / PAGE_SIZE),
+      Math.floor(MAX_AUDIT_OFFSET / PAGE_SIZE) + 1,
+    ),
+  );
 
   async function onExport(format: "csv" | "json") {
     setExportError(null);
@@ -393,8 +416,14 @@ export default function ActivityLogPage() {
         <button
           type="button"
           className="btn"
-          disabled={offset + PAGE_SIZE >= total || isLoading}
-          onClick={() => setOffset(offset + PAGE_SIZE)}
+          disabled={
+            offset >= MAX_AUDIT_OFFSET ||
+            offset + PAGE_SIZE >= total ||
+            isLoading
+          }
+          onClick={() =>
+            setOffset(Math.min(MAX_AUDIT_OFFSET, offset + PAGE_SIZE))
+          }
         >
           Next
         </button>

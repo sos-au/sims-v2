@@ -148,6 +148,17 @@ def create_user(
         old_value=None,
         new_value=user.username,
     )
+    if assigned_default_role is not None:
+        audit_service.record_registered(
+            db,
+            action="user.role_grant",
+            entity_type="user",
+            entity_id=user.id,
+            actor_id=current_user.id,
+            field="role",
+            new_value=assigned_default_role.name,
+            reason="default_role",
+        )
     db.commit()
     return UserCreateResponse(
         id=user.id,

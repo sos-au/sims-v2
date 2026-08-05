@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
@@ -127,6 +128,8 @@ def test_create_user_as_national_admin_assigns_unscoped_default_role(client, ses
     assert user is not None
     ucr = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
     assert ucr is not None and ucr.centre_id is None
+    actions = session.exec(select(AuditLog.action).where(AuditLog.entity_id == user.id)).all()
+    assert set(actions) >= {"user.create", "user.role_grant"}
 
 
 def test_create_user_bootstrap_username_gets_admin_without_default_role(

@@ -19,6 +19,7 @@ from app.api.deps import (
     allowed_centre_ids,
 )
 from app.models.audit_log import AuditLogListResponse
+from app.models.centre import Centre
 from app.services.audit_explorer import (
     AuditQueryFilters,
     export_audit_evidence,
@@ -36,7 +37,7 @@ from app.services.audit_service import record_registered
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 
 
-class AuditListQuery(BaseModel):
+class AuditFilterQuery(BaseModel):
     entity_type: str | None = Field(default=None, max_length=40)
     entity_id: str | None = Field(default=None, max_length=36)
     centre_id: str | None = Field(default=None, max_length=36)
@@ -44,11 +45,14 @@ class AuditListQuery(BaseModel):
     action: str | None = Field(default=None, max_length=40)
     source: str | None = Field(default=None, max_length=32)
     correlation_id: str | None = Field(default=None, max_length=64)
+
+
+class AuditListQuery(AuditFilterQuery):
     limit: int = Field(default=AUDIT_LIST_DEFAULT_LIMIT, ge=1, le=AUDIT_LIST_MAX_LIMIT)
     offset: int = Field(default=0, ge=0, le=AUDIT_LIST_MAX_OFFSET)
 
 
-class AuditExportQuery(AuditListQuery):
+class AuditExportQuery(AuditFilterQuery):
     format: Literal["csv", "json"] = "csv"
     limit: int = Field(default=AUDIT_LIST_MAX_LIMIT, ge=1, le=AUDIT_LIST_MAX_LIMIT)
 
@@ -77,6 +81,12 @@ def _require_audit_permission(permission: str, denied_action: str):
         return access
 
     return dependency
+
+
+def _persisted_centre_id(db: SessionDep, centre_id: str | None) -> str | None:
+    if centre_id is None or db.get(Centre, centre_id) is not None:
+        return centre_id
+    return None
 
 
 def _filters(
@@ -112,8 +122,24 @@ def list_audit_log(
     access: CurrentAccess,
     query: Annotated[AuditListQuery, Depends()],
 ) -> AuditLogListResponse:
+    requested_centre_id = _persisted_centre_id(db, query.centre_id)
+    if query.centre_id is not None and requested_centre_id is None:
+        record_registered(
+            db,
+            action="audit.log.list.denied",
+            entity_type="audit_log_query",
+            entity_id="denied",
+            actor_id=current_user.id,
+            field="scope",
+            new_value="unknown_centre",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this centre's data.",
+        )
     try:
-        scoped = allowed_centre_ids(access, query.centre_id)
+        scoped = allowed_centre_ids(access, requested_centre_id)
     except HTTPException:
         record_registered(
             db,
@@ -121,7 +147,7 @@ def list_audit_log(
             entity_type="audit_log_query",
             entity_id="denied",
             actor_id=current_user.id,
-            centre_id=query.centre_id,
+            centre_id=_persisted_centre_id(db, query.centre_id),
             field="scope",
             new_value="outside_centre_scope",
         )
@@ -174,8 +200,24 @@ def export_audit_log(
     query: Annotated[AuditExportQuery, Depends()],
 ) -> Response:
     """Download redacted audit evidence with checksum + manifest headers."""
+    requested_centre_id = _persisted_centre_id(db, query.centre_id)
+    if query.centre_id is not None and requested_centre_id is None:
+        record_registered(
+            db,
+            action="audit.log.export.denied",
+            entity_type="audit_log_export",
+            entity_id="denied",
+            actor_id=current_user.id,
+            field="scope",
+            new_value="unknown_centre",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this centre's data.",
+        )
     try:
-        scoped = allowed_centre_ids(access, query.centre_id)
+        scoped = allowed_centre_ids(access, requested_centre_id)
     except HTTPException:
         record_registered(
             db,
@@ -183,7 +225,7 @@ def export_audit_log(
             entity_type="audit_log_export",
             entity_id="denied",
             actor_id=current_user.id,
-            centre_id=query.centre_id,
+            centre_id=_persisted_centre_id(db, query.centre_id),
             field="scope",
             new_value="outside_centre_scope",
         )
@@ -205,7 +247,7 @@ def export_audit_log(
             entity_type="audit_log_export",
             entity_id="denied",
             actor_id=current_user.id,
-            centre_id=query.centre_id,
+            centre_id=_persisted_centre_id(db, query.centre_id),
             field="scope",
             new_value="empty_centre_scope",
         )
