@@ -15,3 +15,5 @@ Disposition: Package 4 PASS; Plan 10 remains Active (Package 5 open).
 
 - Document/file protected-read middleware
 - Package 5 retention / outbox / external journal
+
+Target SHA: `77c6730020ef68f43d29e816ebd78891fdbe4421`
