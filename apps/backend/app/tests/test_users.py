@@ -165,6 +165,31 @@ def test_create_user_bootstrap_username_gets_admin_without_default_role(
     assert bootstrap_grant.reason == "bootstrap"
 
 
+def test_centre_admin_cannot_trigger_bootstrap_admin(client, session, monkeypatch):
+    from app.services import auth as auth_service
+
+    monkeypatch.setattr(auth_service.settings, "BOOTSTRAP_ADMIN_USERNAMES", "centre-bootstrap")
+    centre = _make_centre(session, "CB")
+    admin = _make_user(session, "centre-admin")
+    _assign(session, admin, Role.CENTRE_ADMIN, centre_id=centre.id)
+    csrf = _login(client, session, admin.username)
+
+    response = client.post(
+        f"{API}/users",
+        json={"username": "centre-bootstrap", "password": "new passphrase 123"},
+        headers={"x-csrf-token": csrf},
+    )
+
+    assert response.status_code == 201, response.text
+    target = session.exec(select(User).where(User.username == "centre-bootstrap")).one()
+    rows = session.exec(
+        select(UserCentreRole, RoleModel)
+        .join(RoleModel, RoleModel.id == UserCentreRole.role_id)
+        .where(UserCentreRole.user_id == target.id)
+    ).all()
+    assert [(role.name, assignment.centre_id) for assignment, role in rows] == [("VIEWER", None)]
+
+
 def test_assign_and_revoke_role_as_national_admin(client, session):
     centre = _make_centre(session, "RA")
     admin = _make_user(session, "admin2")
