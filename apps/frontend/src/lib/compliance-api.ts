@@ -1,0 +1,87 @@
+"use client";
+
+/**
+ * Induction + WWCC/certificate compliance report API (Spec 10).
+ */
+import { useQuery } from "@tanstack/react-query";
+import api from "@/lib/api";
+import type {
+  ComplianceReportResponse,
+  ComplianceReportSummary,
+} from "@/lib/api-types";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
+
+export type { ComplianceReportResponse, ComplianceReportSummary };
+
+export interface ComplianceFilters {
+  centreId: string | null;
+  certificateCode?: string;
+  leadDays?: number;
+  inductionStatus?: string | null;
+  certificateStatus?: string | null;
+}
+
+function filterParams(p: ComplianceFilters) {
+  return {
+    ...(p.centreId ? { centre_id: p.centreId } : {}),
+    certificate_code: p.certificateCode ?? "WWCC",
+    lead_days: p.leadDays ?? 30,
+    ...(p.inductionStatus ? { induction_status: p.inductionStatus } : {}),
+    ...(p.certificateStatus ? { certificate_status: p.certificateStatus } : {}),
+  };
+}
+
+export function useComplianceReport(p: ComplianceFilters, enabled = true) {
+  return useQuery({
+    queryKey: [
+      "compliance-report",
+      p.centreId,
+      p.certificateCode ?? "WWCC",
+      p.leadDays ?? 30,
+      p.inductionStatus ?? "",
+      p.certificateStatus ?? "",
+    ],
+    enabled: enabled && !!p.centreId,
+    queryFn: async () => {
+      const { data } = await api.get<ComplianceReportResponse>(
+        "/api/v1/reports/compliance",
+        { params: filterParams(p) },
+      );
+      return data;
+    },
+  });
+}
+
+export function useComplianceSummary(centreId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ["compliance-summary", centreId],
+    enabled: enabled && !!centreId,
+    queryFn: async () => {
+      const { data } = await api.get<ComplianceReportSummary>(
+        "/api/v1/reports/compliance/summary",
+        { params: { centre_id: centreId } },
+      );
+      return data;
+    },
+  });
+}
+
+export async function downloadComplianceCsv(
+  p: ComplianceFilters,
+): Promise<void> {
+  await withTotpStepUp(async () => {
+    const res = await api.get("/api/v1/reports/compliance/export", {
+      params: filterParams(p),
+      responseType: "blob",
+    });
+    const cd: string = res.headers["content-disposition"] ?? "";
+    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    const filename = match?.[1] ?? "compliance-report.csv";
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = decodeURIComponent(filename);
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+}

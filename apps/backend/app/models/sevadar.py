@@ -100,6 +100,8 @@ class CertificateType(AuditBase, table=True):
     # Each centre manages its own catalog — same name can exist per centre.
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     name: str = Field(max_length=100, nullable=False)
+    # Stable machine code (e.g. WWCC). Spec 14: match on code, never display name.
+    code: Optional[str] = Field(default=None, max_length=32, nullable=True, index=True)
     requires_id_number: bool = Field(default=False, nullable=False)
     requires_expiry: bool = Field(default=False, nullable=False)
     show_on_report: bool = Field(default=False, nullable=False)
@@ -126,6 +128,7 @@ class SevadarCertificate(AuditBase, table=True):
 class CertificateTypeCreate(SQLModel):
     centre_id: str
     name: str
+    code: Optional[str] = None
     requires_id_number: bool = False
     requires_expiry: bool = False
     show_on_report: bool = False
@@ -133,6 +136,7 @@ class CertificateTypeCreate(SQLModel):
 
 class CertificateTypeUpdate(SQLModel):
     name: Optional[str] = None
+    code: Optional[str] = None
     requires_id_number: Optional[bool] = None
     requires_expiry: Optional[bool] = None
     show_on_report: Optional[bool] = None
@@ -143,6 +147,7 @@ class CertificateTypeRead(SQLModel):
     id: str
     centre_id: str
     name: str
+    code: Optional[str] = None
     requires_id_number: bool
     requires_expiry: bool
     show_on_report: bool

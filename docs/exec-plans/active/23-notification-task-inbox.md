@@ -21,9 +21,18 @@ document, certificate and age/guardian follow-up. External delivery stays deferr
   evidence and team/compliance-tag selectors, Plan 07 scoped profile visibility,
   Plan 08 document/certificate/report selectors,
   Plan 10 audit writer and Plan 20 redacted health logging.
+- [x] Spec 10 compliance report + live dashboard WWCC/induction summary shipped
+  (report authority). Task-inbox evaluator still replaces attention with owned
+  task counts in Package 3.
 - [ ] Static dashboard baseline and evaluator failure cases captured.
 - [ ] Packages 1-3 complete with restart/browser evidence.
 - [ ] Independent QA and rerun complete.
+
+## Discoveries
+
+- 2026-08-05 Spec 10 closed the stakeholder induction/WWCC **report** gap via
+  `/reports/compliance` and dashboard summary. Plan 23 remains responsible for
+  persisted task occurrences; do not treat the compliance report as task state.
 
 ## Decision Log
 

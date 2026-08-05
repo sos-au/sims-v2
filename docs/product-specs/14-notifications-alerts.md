@@ -30,12 +30,14 @@ initial in-app task release.
 
 ## Implementation Status
 
-- Implemented today: centre-scoped document/certificate catalogues, request-time
-  certificate expiry badges, birth-year warnings and static dashboard placeholders.
+- Implemented today: centre-scoped document/certificate catalogues (including
+  optional stable `certificate_type.code`, with WWCC backfilled), request-time
+  certificate expiry badges, birth-year warnings, Spec 10 compliance report /
+  live dashboard WWCC+induction summary (report authority — not task inbox).
 - Not implemented: rule/category model, recurring evaluator, task occurrence, inbox,
   ownership, acknowledgement, resolution, escalation, provider delivery or forms.
-- Known defects: hard-coded WWCC dashboard values are not authoritative; under-age
-  guardian warning is frontend-only; 30-day certificate threshold is fixed.
+- Known defects: under-age guardian warning is frontend-only; profile badge still
+  uses a fixed 30-day threshold (compliance report lead days are configurable).
 
 ## Scope
 

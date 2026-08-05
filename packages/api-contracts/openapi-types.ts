@@ -477,6 +477,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/compliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Compliance Report */
+        get: operations["get_compliance_report_api_v1_reports_compliance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/compliance/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Compliance Report */
+        get: operations["export_compliance_report_api_v1_reports_compliance_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/compliance/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Compliance Summary
+         * @description Lightweight summary for dashboard attention cards.
+         */
+        get: operations["get_compliance_summary_api_v1_reports_compliance_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rotation/categories": {
         parameters: {
             query?: never;
@@ -2172,6 +2226,8 @@ export interface components {
         CertificateTypeCreate: {
             /** Centre Id */
             centre_id: string;
+            /** Code */
+            code?: string | null;
             /** Name */
             name: string;
             /**
@@ -2194,6 +2250,8 @@ export interface components {
         CertificateTypeRead: {
             /** Centre Id */
             centre_id: string;
+            /** Code */
+            code?: string | null;
             /** Id */
             id: string;
             /** Is Active */
@@ -2209,6 +2267,8 @@ export interface components {
         };
         /** CertificateTypeUpdate */
         CertificateTypeUpdate: {
+            /** Code */
+            code?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -2219,6 +2279,98 @@ export interface components {
             requires_id_number?: boolean | null;
             /** Show On Report */
             show_on_report?: boolean | null;
+        };
+        /** ComplianceCertificateRow */
+        ComplianceCertificateRow: {
+            /** Centre Id */
+            centre_id: string;
+            /** Certificate Type Code */
+            certificate_type_code?: string | null;
+            /** Certificate Type Id */
+            certificate_type_id?: string | null;
+            /** Certificate Type Name */
+            certificate_type_name?: string | null;
+            /** Days Until Expiry */
+            days_until_expiry?: number | null;
+            /** Expiry Date */
+            expiry_date?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Id Number */
+            id_number?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Sangat Id */
+            sangat_id: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE";
+        };
+        /** ComplianceInductionRow */
+        ComplianceInductionRow: {
+            /** Centre Id */
+            centre_id: string;
+            /** First Name */
+            first_name?: string | null;
+            /** Induction Completed */
+            induction_completed: boolean;
+            /** Induction Completed At */
+            induction_completed_at?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Sangat Id */
+            sangat_id: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE";
+        };
+        /** ComplianceReportResponse */
+        ComplianceReportResponse: {
+            /** Certificate Rows */
+            certificate_rows: components["schemas"]["ComplianceCertificateRow"][];
+            /** Induction Rows */
+            induction_rows: components["schemas"]["ComplianceInductionRow"][];
+            summary: components["schemas"]["ComplianceReportSummary"];
+        };
+        /** ComplianceReportSummary */
+        ComplianceReportSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Certificate Code */
+            certificate_code: string;
+            /** Certificate Expired */
+            certificate_expired: number;
+            /** Certificate Expiring */
+            certificate_expiring: number;
+            /** Certificate Missing */
+            certificate_missing: number;
+            /** Certificate None */
+            certificate_none: number;
+            /** Certificate Valid */
+            certificate_valid: number;
+            /** Induction Complete */
+            induction_complete: number;
+            /** Induction Complete No Date */
+            induction_complete_no_date: number;
+            /** Induction Incomplete */
+            induction_incomplete: number;
+            /** Lead Days */
+            lead_days: number;
         };
         /** ContactAttemptCreate */
         ContactAttemptCreate: {
@@ -5372,6 +5524,114 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_compliance_report_api_v1_reports_compliance_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                certificate_code?: string;
+                lead_days?: number;
+                induction_status?: ("COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE") | null;
+                certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
+                as_of?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplianceReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_compliance_report_api_v1_reports_compliance_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                certificate_code?: string;
+                lead_days?: number;
+                induction_status?: ("COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE") | null;
+                certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
+                as_of?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV compliance report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_compliance_summary_api_v1_reports_compliance_summary_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                certificate_code?: string;
+                lead_days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplianceReportSummary"];
                 };
             };
             /** @description Validation Error */
