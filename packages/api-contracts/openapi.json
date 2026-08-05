@@ -2267,6 +2267,45 @@
       },
       "FamilyAssign": {
         "description": "Assign a sangat person to a family.\n\nJoin an existing family with ``family_id``, or create a new household with\nrequired ``suburb`` (optional state/postcode/comments). A person always\nbelongs to exactly one family after this call (Decision 031).",
+        "oneOf": [
+          {
+            "properties": {
+              "comments": {
+                "enum": []
+              },
+              "family_id": {
+                "type": "string"
+              },
+              "postcode": {
+                "enum": []
+              },
+              "state": {
+                "enum": []
+              },
+              "suburb": {
+                "enum": []
+              }
+            },
+            "required": [
+              "family_id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "family_id": {
+                "enum": []
+              },
+              "suburb": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "suburb"
+            ],
+            "type": "object"
+          }
+        ],
         "properties": {
           "comments": {
             "anyOf": [
@@ -2282,6 +2321,8 @@
           "family_id": {
             "anyOf": [
               {
+                "minLength": 1,
+                "pattern": "^\\S+$",
                 "type": "string"
               },
               {
@@ -2314,6 +2355,8 @@
           "suburb": {
             "anyOf": [
               {
+                "minLength": 1,
+                "pattern": ".*\\S.*",
                 "type": "string"
               },
               {
@@ -2362,6 +2405,8 @@
             ]
           },
           "suburb": {
+            "minLength": 1,
+            "pattern": ".*\\S.*",
             "title": "Suburb",
             "type": "string"
           }
@@ -5282,6 +5327,36 @@
       },
       "SangatCreate2": {
         "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Requires joining an existing family or creating one with\nsuburb (Decision 031).",
+        "oneOf": [
+          {
+            "properties": {
+              "family": {
+                "enum": []
+              },
+              "family_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "family_id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "family": {
+                "$ref": "#/components/schemas/FamilyCreateInline"
+              },
+              "family_id": {
+                "enum": []
+              }
+            },
+            "required": [
+              "family"
+            ],
+            "type": "object"
+          }
+        ],
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -5365,6 +5440,8 @@
           "family_id": {
             "anyOf": [
               {
+                "minLength": 1,
+                "pattern": "^\\S+$",
                 "type": "string"
               },
               {

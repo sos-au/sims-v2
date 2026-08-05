@@ -178,6 +178,14 @@ export default function AddSangatPage() {
           </div>
         </div>
 
+        <Field label="Middle name">
+          <input
+            style={inputStyle}
+            value={form.middle_name ?? ""}
+            onChange={(e) => set("middle_name", e.target.value)}
+          />
+        </Field>
+
         <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 140px" }}>
             <Field label="Title">
@@ -250,6 +258,15 @@ export default function AddSangatPage() {
               />
             </Field>
           </div>
+          <div style={{ flex: "1 1 200px" }}>
+            <Field label="Alternative phone">
+              <input
+                style={inputStyle}
+                value={form.alt_phone ?? ""}
+                onChange={(e) => set("alt_phone", e.target.value)}
+              />
+            </Field>
+          </div>
         </div>
 
         <Field label="Contact preference">
@@ -268,6 +285,14 @@ export default function AddSangatPage() {
             <option value="NO">No</option>
             <option value="UNSPECIFIED">Unspecified</option>
           </select>
+        </Field>
+
+        <Field label="Comments">
+          <textarea
+            style={{ ...inputStyle, minHeight: 78, resize: "vertical" }}
+            value={form.comments ?? ""}
+            onChange={(e) => set("comments", e.target.value)}
+          />
         </Field>
 
         <div
@@ -332,6 +357,15 @@ export default function AddSangatPage() {
           />
           <span style={{ fontSize: 13.5 }}>Add to seva waitlist</span>
         </label>
+
+        <Field label="Current occupation">
+          <input
+            style={inputStyle}
+            value={form.current_occupation ?? ""}
+            onChange={(e) => set("current_occupation", e.target.value)}
+            placeholder="e.g. Engineer"
+          />
+        </Field>
       </div>
     </div>
   );

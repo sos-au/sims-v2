@@ -809,6 +809,17 @@ def allocate_human_reference_for_request(
     created_by: str | None = None,
 ) -> ExternalIdentifierAlias:
     """Allocate a request-owned alias with API-safe conflict responses."""
+    existing = db.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == entity_type,
+            ExternalIdentifierAlias.entity_uuid == entity_uuid,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_to.is_(None),
+        )
+    ).first()
+    if existing is not None:
+        return existing
+
     try:
         lease = acquire_writer_lease(
             db,
