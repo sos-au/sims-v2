@@ -7,6 +7,7 @@ from sqlmodel import Session, select
 
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
+from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.role_enum import Role
 from app.models.sangat import Sangat, SangatAddress
 from app.models.user import Role as RoleModel
@@ -120,6 +121,14 @@ def test_create_sangat_joins_existing_family(authz_client, session: Session) -> 
     body = created.json()
     assert body["family_id"] == family.id
     assert body["suburb"] == "Preston"
+    alias = session.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == "family",
+            ExternalIdentifierAlias.entity_uuid == family.id,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+        )
+    ).one()
+    assert alias.external_id.startswith("FAM-")
 
 
 def test_detail_suburb_comes_from_family_not_person_address(authz_client, session: Session) -> None:
@@ -177,6 +186,14 @@ def test_assign_family_join_or_create_with_suburb(authz_client, session: Session
     assert joined.status_code == 200, joined.text
     assert joined.json()["family_id"] == existing.id
     assert joined.json()["suburb"] == "Existing"
+    alias = session.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == "family",
+            ExternalIdentifierAlias.entity_uuid == existing.id,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+        )
+    ).one()
+    assert alias.external_id.startswith("FAM-")
     assert (
         session.exec(select(FamilySangat).where(FamilySangat.sangat_id == sangat.id))
         .one()

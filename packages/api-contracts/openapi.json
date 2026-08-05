@@ -1924,6 +1924,28 @@
       },
       "FamilyAssign": {
         "description": "Assign a sangat person to a family.\n\nJoin an existing family with ``family_id``, or create a new household with\nrequired ``suburb`` (optional state/postcode/comments). A person always\nbelongs to exactly one family after this call (Decision 031).",
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "suburb"
+              ]
+            },
+            "required": [
+              "family_id"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "family_id"
+              ]
+            },
+            "required": [
+              "suburb"
+            ]
+          }
+        ],
         "properties": {
           "comments": {
             "anyOf": [
@@ -4279,6 +4301,28 @@
       },
       "SangatCreate2": {
         "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Requires joining an existing family or creating one with\nsuburb (Decision 031).",
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "family"
+              ]
+            },
+            "required": [
+              "family_id"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "family_id"
+              ]
+            },
+            "required": [
+              "family"
+            ]
+          }
+        ],
         "properties": {
           "alt_phone": {
             "anyOf": [

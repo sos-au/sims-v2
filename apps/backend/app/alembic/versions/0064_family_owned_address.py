@@ -10,6 +10,7 @@ import uuid
 
 import sqlalchemy as sa
 from alembic import op
+from sqlmodel import Session
 
 revision = "0064_family_owned_address"
 down_revision = "0063_user_mfa_throttle"
@@ -29,7 +30,19 @@ def upgrade() -> None:
                      WHERE a.sangat_id = m.id AND a.is_primary = 1
                      ORDER BY a.created_at
                      LIMIT 1
-                   ) AS suburb
+                    ) AS suburb,
+                   (
+                     SELECT a.state FROM sangat_address a
+                     WHERE a.sangat_id = m.id AND a.is_primary = 1
+                     ORDER BY a.created_at
+                     LIMIT 1
+                   ) AS state,
+                   (
+                     SELECT a.postcode FROM sangat_address a
+                     WHERE a.sangat_id = m.id AND a.is_primary = 1
+                     ORDER BY a.created_at
+                     LIMIT 1
+                   ) AS postcode
             FROM sangat m
             WHERE m.deleted_at IS NULL
               AND NOT EXISTS (
@@ -42,6 +55,7 @@ def upgrade() -> None:
         .all()
     )
 
+    minted_families: list[tuple[str, str]] = []
     for row in orphans:
         family_id = str(uuid.uuid7())
         link_id = str(uuid.uuid7())
@@ -51,18 +65,23 @@ def upgrade() -> None:
             sa.text(
                 """
                 INSERT INTO family
-                  (id, centre_id, suburb, created_by, created_at, updated_by, updated_at)
+                  (id, centre_id, suburb, state, postcode, created_by, created_at,
+                   updated_by, updated_at)
                 VALUES
-                  (:id, :cid, :suburb, :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)
+                  (:id, :cid, :suburb, :state, :postcode, :uid, CURRENT_TIMESTAMP,
+                   :uid, CURRENT_TIMESTAMP)
                 """
             ),
             {
                 "id": family_id,
                 "cid": row["centre_id"],
                 "suburb": suburb,
+                "state": row["state"],
+                "postcode": row["postcode"],
                 "uid": actor,
             },
         )
+        minted_families.append((family_id, row["centre_id"]))
         conn.execute(
             sa.text(
                 """
@@ -99,6 +118,20 @@ def upgrade() -> None:
             """
         )
     )
+
+    from app.services.identifiers import allocate_human_reference_for_request
+
+    with Session(conn) as session:
+        for family_id, centre_id in minted_families:
+            allocate_human_reference_for_request(
+                session,
+                entity_type="family",
+                entity_uuid=family_id,
+                centre_id=centre_id,
+                writer_id="migration:0064_family_owned_address",
+            )
+        session.flush()
+        session.commit()
 
 
 def downgrade() -> None:

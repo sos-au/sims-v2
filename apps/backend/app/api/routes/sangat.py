@@ -13,7 +13,7 @@ from datetime import date
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from pydantic import model_validator
+from pydantic import ConfigDict, model_validator
 from sqlalchemy import text
 from sqlmodel import Field, SQLModel
 
@@ -195,6 +195,15 @@ class SangatCreate2(SQLModel):
     on_waitlist: bool = False
     family_id: Optional[str] = None
     family: Optional[FamilyCreateInline] = None
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "oneOf": [
+                {"required": ["family_id"], "not": {"required": ["family"]}},
+                {"required": ["family"], "not": {"required": ["family_id"]}},
+            ]
+        }
+    )
 
     @model_validator(mode="after")
     def _require_family_choice(self) -> SangatCreate2:
@@ -920,14 +929,15 @@ def create_sangat(
             comments=body.family.comments,
             actor_id=current_user.id,
         )
-        allocate_human_reference_for_request(
-            db,
-            entity_type="family",
-            entity_uuid=family_id,
-            centre_id=body.centre_id,
-            writer_id=f"api:{current_user.id}",
-            created_by=current_user.id,
-        )
+
+    allocate_human_reference_for_request(
+        db,
+        entity_type="family",
+        entity_uuid=family_id,
+        centre_id=body.centre_id,
+        writer_id=f"api:{current_user.id}",
+        created_by=current_user.id,
+    )
 
     sangat = Sangat(
         centre_id=body.centre_id,
@@ -1134,6 +1144,15 @@ class FamilyAssign(SQLModel):
     postcode: Optional[str] = None
     comments: Optional[str] = None
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "oneOf": [
+                {"required": ["family_id"], "not": {"required": ["suburb"]}},
+                {"required": ["suburb"], "not": {"required": ["family_id"]}},
+            ]
+        }
+    )
+
     @model_validator(mode="after")
     def _require_join_or_create(self) -> FamilyAssign:
         if self.family_id and self.suburb:
@@ -1184,14 +1203,15 @@ def assign_family(
             comments=body.comments,
             actor_id=current_user.id,
         )
-        allocate_human_reference_for_request(
-            db,
-            entity_type="family",
-            entity_uuid=family_id,
-            centre_id=sangat_centre_id,
-            writer_id=f"api:{current_user.id}",
-            created_by=current_user.id,
-        )
+
+    allocate_human_reference_for_request(
+        db,
+        entity_type="family",
+        entity_uuid=family_id,
+        centre_id=sangat_centre_id,
+        writer_id=f"api:{current_user.id}",
+        created_by=current_user.id,
+    )
 
     link_sangat_to_family(
         db,
