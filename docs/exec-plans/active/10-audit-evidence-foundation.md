@@ -33,8 +33,8 @@ app-role grants remain explicit open boundaries.
 list/export denials are recorded; pagination has a capped offset and stable ID
 tie-breaker; CSV cells are formula-neutralised; export manifests report matched and
 truncated results; user creation, rotation deletion/bulk status and sevadar resource
-replacement now emit evidence; audit filter indexes are added in migration `0064`.
-Denial evidence coalescing is atomically gated by migration `0065`; trusted
+replacement now emit evidence; audit filter indexes are added in migration `0067`.
+Denial evidence coalescing is atomically gated by migration `0068`; trusted
 provisioning uses explicit system audit actions and national-scope authorisation.
 
 ## Package 0: Contract and Coverage Registry

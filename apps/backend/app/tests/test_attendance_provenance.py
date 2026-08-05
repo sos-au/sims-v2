@@ -27,6 +27,7 @@ from app.models.attendance import (
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
+from app.models.user import User
 from app.services.auth import EffectiveAccess
 from app.tests.conftest import _run_migrations
 from scripts.migrate_attendance import centre_timezone, event_values
@@ -154,6 +155,9 @@ def test_attendance_provenance_migration_classifies_legacy_rows(tmp_path: Path) 
 def test_attendance_api_assigns_manual_capture_server_side(migrated_session: Session) -> None:
     centre = Centre(name="Melbourne", code="MEL", state="VIC")
     migrated_session.add(centre)
+    migrated_session.add(
+        User(id="operator-1", username="operator-1", email="operator-1@example.org")
+    )
     migrated_session.flush()
     sangat = Sangat(centre_id=centre.id, first_name="Attendance")
     migrated_session.add(sangat)
