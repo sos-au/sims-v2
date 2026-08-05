@@ -36,6 +36,13 @@ from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
 from app.services import audit_service, seva_service
 from app.services.availability_retirement import reject_retired_availability_payload
+from app.services.family_household import (
+    create_family,
+    family_state_for_sangat,
+    family_suburb_for_sangat,
+    link_sangat_to_family,
+    set_family_suburb_for_sangat,
+)
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import allocate_human_reference_for_request
 from app.services.people_search import apply_search
@@ -891,15 +898,8 @@ def get_sevadar(
         ).first()
         centre_name = crow[0] if crow else None
 
-    sub_row = db.execute(
-        text(
-            "SELECT suburb, state FROM sangat_address "
-            "WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"
-        ),
-        {"sid": sd.sangat_id},
-    ).first()
-    suburb = sub_row[0] if sub_row else None
-    state = sub_row[1] if sub_row else None
+    suburb = family_suburb_for_sangat(db, sd.sangat_id)
+    state = family_state_for_sangat(db, sd.sangat_id)
 
     exclude_event_type_ids = {
         et.id
@@ -1063,28 +1063,15 @@ def update_sevadar(
         params["sid"] = sd.sangat_id
         db.execute(text(f"UPDATE sangat SET {sets} WHERE id = :sid"), params)
 
-    # Suburb -> the sangat person's primary sangat_address (upsert)
-    if "suburb" in data:
-        existing = db.execute(
-            text("SELECT id FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
-            {"sid": sd.sangat_id},
-        ).first()
-        if existing:
-            db.execute(
-                text("UPDATE sangat_address SET suburb = :s WHERE id = :aid"),
-                {"s": data["suburb"], "aid": existing[0]},
-            )
-        elif data["suburb"]:
-            db.execute(
-                text(
-                    "INSERT INTO sangat_address "
-                    "(id, sangat_id, address_type, suburb, country, is_primary, "
-                    " created_at, updated_at) "
-                    "VALUES (:id, :sid, 'HOME', :s, 'Australia', 1, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {"id": new_uuid(), "sid": sd.sangat_id, "s": data["suburb"]},
-            )
+    # Suburb -> family household address (Decision 031)
+    if "suburb" in data and data["suburb"] is not None and str(data["suburb"]).strip():
+        set_family_suburb_for_sangat(
+            db,
+            sangat_id=sd.sangat_id,
+            centre_id=centre_id,
+            suburb=str(data["suburb"]),
+            actor_id=current_user.id,
+        )
 
     # Sevadar scalar fields
     if "status" in data and data["status"]:
@@ -1092,7 +1079,7 @@ def update_sevadar(
             sd.status = SevdarStatus(data["status"])
         except ValueError:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Invalid status: {data['status']}",
             )
     for k in (
@@ -1393,28 +1380,33 @@ def register_sevadar(
                 text(f"UPDATE sangat SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:sid"),
                 params,
             )
-        if body.suburb is not None:
-            addr = db.execute(
-                text("SELECT id FROM sangat_address WHERE sangat_id=:sid AND is_primary=1 LIMIT 1"),
+        if body.suburb is not None and str(body.suburb).strip():
+            set_family_suburb_for_sangat(
+                db,
+                sangat_id=sangat_id,
+                centre_id=sangat_centre_id,
+                suburb=str(body.suburb),
+                actor_id=current_user.id,
+            )
+        else:
+            # Existing person must already have a family after Decision 031 backfill;
+            # if still orphan, require suburb on this request.
+            has_family = db.execute(
+                text("SELECT 1 FROM family_sangat WHERE sangat_id = :sid LIMIT 1"),
                 {"sid": sangat_id},
             ).first()
-            if addr:
-                db.execute(
-                    text("UPDATE sangat_address SET suburb=:s WHERE id=:aid"),
-                    {"s": body.suburb, "aid": addr[0]},
-                )
-            elif body.suburb:
-                db.execute(
-                    text(
-                        "INSERT INTO sangat_address (id, sangat_id, address_type, suburb, "
-                        "country, is_primary, created_at, updated_at) "
-                        "VALUES (:id, :sid, 'HOME', :s, 'Australia', 1, "
-                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                    ),
-                    {"id": new_uuid(), "sid": sangat_id, "s": body.suburb},
+            if has_family is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="suburb is required to create a household for this sangat person.",
                 )
     else:
         _assert_qr_write_access(access, body.centre_id)
+        if not body.suburb or not str(body.suburb).strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="suburb is required when creating a new sangat person (household address).",
+            )
         sangat_centre_id = body.centre_id
         sangat = Sangat(
             centre_id=body.centre_id,
@@ -1449,17 +1441,27 @@ def register_sevadar(
             writer_id=f"api:{current_user.id}",
             created_by=current_user.id,
         )
-        if body.suburb:
-            db.execute(
-                text(
-                    "INSERT INTO sangat_address "
-                    "(id, sangat_id, address_type, suburb, country, is_primary, "
-                    " created_at, updated_at) "
-                    "VALUES (:id, :sid, 'HOME', :s, 'Australia', 1, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {"id": new_uuid(), "sid": sangat_id, "s": body.suburb},
-            )
+        family_id = create_family(
+            db,
+            centre_id=sangat_centre_id,
+            suburb=str(body.suburb),
+            actor_id=current_user.id,
+        )
+        allocate_human_reference_for_request(
+            db,
+            entity_type="family",
+            entity_uuid=family_id,
+            centre_id=sangat_centre_id,
+            writer_id=f"api:{current_user.id}",
+            created_by=current_user.id,
+        )
+        link_sangat_to_family(
+            db,
+            sangat_id=sangat_id,
+            family_id=family_id,
+            actor_id=current_user.id,
+            centre_id=sangat_centre_id,
+        )
 
     try:
         sd_status = SevdarStatus(body.status)

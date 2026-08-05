@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Add sangat person — FULL PAGE form. Mirrors Add sevadar page. Creates a new
- * sangat person scoped to current centre, then opens new profile.
+ * Add sangat person — FULL PAGE form. Requires joining an existing family or
+ * creating a household with suburb (Decision 031).
  */
 import * as React from "react";
 import Link from "next/link";
@@ -11,7 +11,11 @@ import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
-import { useCreateSangat, type SangatCreate } from "@/lib/sangat-api";
+import {
+  useCreateSangat,
+  useFamilies,
+  type SangatCreate,
+} from "@/lib/sangat-api";
 import type { ContactPreference, Gender, Title } from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
@@ -47,12 +51,21 @@ function Field({
   );
 }
 
+type FamilyMode = "existing" | "new";
+
 export default function AddSangatPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
   const create = useCreateSangat();
+  const { data: families = [] } = useFamilies({ centreId });
 
-  const [form, setForm] = React.useState<SangatCreate>({
+  const [form, setForm] = React.useState<
+    Omit<SangatCreate, "family_id" | "family"> & {
+      family_mode: FamilyMode;
+      family_id: string;
+      new_suburb: string;
+    }
+  >({
     centre_id: "",
     first_name: "",
     last_name: "",
@@ -60,29 +73,58 @@ export default function AddSangatPage() {
     mobile: "",
     alt_phone: "",
     email: "",
-    suburb: "",
     on_waitlist: false,
+    family_mode: "new",
+    family_id: "",
+    new_suburb: "",
   });
 
-  const set = <K extends keyof SangatCreate>(k: K, v: SangatCreate[K]) =>
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
-  const canSave = !!centreId && !!(form.first_name ?? "").trim();
+  const canSave =
+    !!centreId &&
+    !!(form.first_name ?? "").trim() &&
+    (form.family_mode === "existing"
+      ? !!form.family_id
+      : !!(form.new_suburb ?? "").trim());
 
   const onSave = () => {
     if (!centreId) return toast.error("Select a centre first");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
-    create.mutate(
-      { ...form, centre_id: centreId },
-      {
-        onSuccess: (data) => {
-          toast.success("Sangat person created");
-          router.push(`/sangat/${data.id}`);
-        },
-        onError: () => toast.error("Could not create sangat person"),
+    if (form.family_mode === "existing" && !form.family_id)
+      return toast.error("Select an existing family");
+    if (form.family_mode === "new" && !(form.new_suburb ?? "").trim())
+      return toast.error("Suburb is required for a new family");
+
+    const body: SangatCreate = {
+      centre_id: centreId,
+      first_name: form.first_name,
+      last_name: form.last_name,
+      gender: form.gender,
+      mobile: form.mobile,
+      alt_phone: form.alt_phone,
+      email: form.email,
+      title: form.title,
+      middle_name: form.middle_name,
+      contact_preference: form.contact_preference,
+      comments: form.comments,
+      birth_year: form.birth_year,
+      current_occupation: form.current_occupation,
+      on_waitlist: form.on_waitlist,
+      ...(form.family_mode === "existing"
+        ? { family_id: form.family_id }
+        : { family: { suburb: form.new_suburb.trim() } }),
+    };
+
+    create.mutate(body, {
+      onSuccess: (data) => {
+        toast.success("Sangat person created");
+        router.push(`/sangat/${data.id}`);
       },
-    );
+      onError: () => toast.error("Could not create sangat person"),
+    });
   };
 
   return (
@@ -98,202 +140,198 @@ export default function AddSangatPage() {
           <div className="eyebrow">{centre?.name ?? "…"} Centre</div>
           <h1 className="title">Add sangat person</h1>
           <p className="subtitle">
-            Creates a new sangat person for this centre.
+            Create a person and assign them to a household. Suburb belongs to
+            the family.
           </p>
         </div>
-      </div>
-
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
-          Personal details
-        </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
-          <Field label="Title">
-            <select
-              style={inputStyle}
-              value={form.title ?? ""}
-              onChange={(e) =>
-                set("title", e.target.value ? (e.target.value as Title) : null)
-              }
-            >
-              <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
-              <option value="Dr">Dr</option>
-              <option value="Other">Other</option>
-            </select>
-          </Field>
-          <Field label="First name" required>
-            <input
-              style={inputStyle}
-              value={form.first_name ?? ""}
-              onChange={(e) => set("first_name", e.target.value)}
-            />
-          </Field>
-          <Field label="Middle name">
-            <input
-              style={inputStyle}
-              value={form.middle_name ?? ""}
-              onChange={(e) => set("middle_name", e.target.value)}
-            />
-          </Field>
-          <Field label="Last name">
-            <input
-              style={inputStyle}
-              value={form.last_name ?? ""}
-              onChange={(e) => set("last_name", e.target.value)}
-            />
-          </Field>
-          <Field label="Gender">
-            <select
-              style={inputStyle}
-              value={form.gender ?? "U"}
-              onChange={(e) => set("gender", e.target.value as Gender)}
-            >
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-              <option value="O">Other</option>
-              <option value="U">Unspecified</option>
-            </select>
-          </Field>
-          <Field label="Suburb">
-            <SuburbInput
-              value={form.suburb ?? ""}
-              onChange={(v) => set("suburb", v)}
-              state={centre?.state}
-              style={inputStyle}
-            />
-          </Field>
-          <Field label="Mobile">
-            <input
-              style={inputStyle}
-              value={form.mobile ?? ""}
-              onChange={(e) => set("mobile", e.target.value)}
-            />
-          </Field>
-          <Field label="Alternative phone">
-            <input
-              style={inputStyle}
-              value={form.alt_phone ?? ""}
-              onChange={(e) => set("alt_phone", e.target.value)}
-            />
-          </Field>
-          <Field label="Email">
-            <input
-              style={inputStyle}
-              value={form.email ?? ""}
-              onChange={(e) => set("email", e.target.value)}
-            />
-          </Field>
-          <Field label="Contact preference">
-            <select
-              style={inputStyle}
-              value={form.contact_preference ?? "UNSPECIFIED"}
-              onChange={(e) =>
-                set("contact_preference", e.target.value as ContactPreference)
-              }
-            >
-              <option value="UNSPECIFIED">Not specified</option>
-              <option value="YES">Yes</option>
-              <option value="NO">No</option>
-            </select>
-          </Field>
-        </div>
-        <div style={{ marginTop: 16 }}>
-          <Field label="Comments">
-            <textarea
-              style={{ ...inputStyle, minHeight: 78, resize: "vertical" }}
-              value={form.comments ?? ""}
-              onChange={(e) => set("comments", e.target.value)}
-            />
-          </Field>
-        </div>
-      </div>
-
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
-          Seva waitlist
-        </h2>
-        <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Place this sangat person on the Satsang seva waitlist. Capture their
-          year of birth and current occupation so callers can prioritise during
-          rotation.
-        </p>
-        <label
-          className="row"
-          style={{ gap: 10, alignItems: "center", cursor: "pointer" }}
-        >
-          <input
-            type="checkbox"
-            checked={!!form.on_waitlist}
-            onChange={(e) => set("on_waitlist", e.target.checked)}
-            style={{ width: 16, height: 16, accentColor: "var(--indigo-600)" }}
-          />
-          <span style={{ fontSize: 14, color: "var(--ink)", fontWeight: 600 }}>
-            On the seva waitlist
-          </span>
-        </label>
-        {form.on_waitlist && (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 16,
-              marginTop: 16,
-            }}
-          >
-            <Field label="Year of birth">
-              <input
-                type="number"
-                style={inputStyle}
-                value={form.birth_year ?? ""}
-                onChange={(e) =>
-                  set(
-                    "birth_year",
-                    e.target.value ? Number(e.target.value) : null,
-                  )
-                }
-                placeholder="e.g. 1985"
-              />
-            </Field>
-            <Field label="Current occupation">
-              <input
-                style={inputStyle}
-                value={form.current_occupation ?? ""}
-                onChange={(e) => set("current_occupation", e.target.value)}
-                placeholder="e.g. Engineer"
-              />
-            </Field>
-          </div>
-        )}
-      </div>
-
-      <div
-        className="row"
-        style={{
-          justifyContent: "flex-end",
-          gap: 10,
-          position: "sticky",
-          bottom: 0,
-          background: "var(--paper)",
-          padding: "14px 0",
-          borderTop: "1px solid var(--line)",
-        }}
-      >
-        <Link className="btn btn-ghost" href="/sangat">
-          Cancel
-        </Link>
         <button
           className="btn btn-primary"
           disabled={!canSave || create.isPending}
           onClick={onSave}
         >
-          <Icon name="plus" />{" "}
-          {create.isPending ? "Creating…" : "Create sangat person"}
+          <Icon name="check" /> {create.isPending ? "Saving…" : "Save"}
         </button>
+      </div>
+
+      <div
+        className="card col"
+        style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
+      >
+        <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 200px" }}>
+            <Field label="First name" required>
+              <input
+                style={inputStyle}
+                value={form.first_name ?? ""}
+                onChange={(e) => set("first_name", e.target.value)}
+              />
+            </Field>
+          </div>
+          <div style={{ flex: "1 1 200px" }}>
+            <Field label="Last name">
+              <input
+                style={inputStyle}
+                value={form.last_name ?? ""}
+                onChange={(e) => set("last_name", e.target.value)}
+              />
+            </Field>
+          </div>
+        </div>
+
+        <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 140px" }}>
+            <Field label="Title">
+              <select
+                style={inputStyle}
+                value={form.title ?? ""}
+                onChange={(e) =>
+                  set(
+                    "title",
+                    (e.target.value || undefined) as Title | undefined,
+                  )
+                }
+              >
+                <option value="">—</option>
+                <option value="Mr">Mr</option>
+                <option value="Mrs">Mrs</option>
+                <option value="Ms">Ms</option>
+                <option value="Dr">Dr</option>
+                <option value="Other">Other</option>
+              </select>
+            </Field>
+          </div>
+          <div style={{ flex: "1 1 140px" }}>
+            <Field label="Gender">
+              <select
+                style={inputStyle}
+                value={form.gender ?? "U"}
+                onChange={(e) => set("gender", e.target.value as Gender)}
+              >
+                <option value="M">Male</option>
+                <option value="F">Female</option>
+                <option value="O">Other</option>
+                <option value="U">Unspecified</option>
+              </select>
+            </Field>
+          </div>
+          <div style={{ flex: "1 1 140px" }}>
+            <Field label="Birth year">
+              <input
+                style={inputStyle}
+                type="number"
+                value={form.birth_year ?? ""}
+                onChange={(e) =>
+                  set(
+                    "birth_year",
+                    e.target.value ? Number(e.target.value) : undefined,
+                  )
+                }
+              />
+            </Field>
+          </div>
+        </div>
+
+        <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 200px" }}>
+            <Field label="Mobile">
+              <input
+                style={inputStyle}
+                value={form.mobile ?? ""}
+                onChange={(e) => set("mobile", e.target.value)}
+              />
+            </Field>
+          </div>
+          <div style={{ flex: "1 1 200px" }}>
+            <Field label="Email">
+              <input
+                style={inputStyle}
+                value={form.email ?? ""}
+                onChange={(e) => set("email", e.target.value)}
+              />
+            </Field>
+          </div>
+        </div>
+
+        <Field label="Contact preference">
+          <select
+            style={inputStyle}
+            value={form.contact_preference ?? ""}
+            onChange={(e) =>
+              set(
+                "contact_preference",
+                (e.target.value || undefined) as ContactPreference | undefined,
+              )
+            }
+          >
+            <option value="">Unspecified</option>
+            <option value="YES">Yes</option>
+            <option value="NO">No</option>
+            <option value="UNSPECIFIED">Unspecified</option>
+          </select>
+        </Field>
+
+        <div
+          className="col"
+          style={{
+            gap: 12,
+            padding: 14,
+            borderRadius: 10,
+            border: "1px solid var(--line)",
+            background: "var(--surface-2, var(--surface))",
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 700 }}>Household</div>
+          <Field label="Family" required>
+            <select
+              style={inputStyle}
+              value={
+                form.family_mode === "new" ? "__new__" : form.family_id || ""
+              }
+              onChange={(e) => {
+                if (e.target.value === "__new__") {
+                  set("family_mode", "new");
+                  set("family_id", "");
+                } else {
+                  set("family_mode", "existing");
+                  set("family_id", e.target.value);
+                }
+              }}
+            >
+              <option value="__new__">Create new family…</option>
+              <option value="" disabled={form.family_mode === "existing"}>
+                Select an existing family…
+              </option>
+              {families.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {(f.suburb || "No suburb") +
+                    ` · ${f.sangat_count} member(s) · ${f.id.slice(0, 8)}`}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {form.family_mode === "new" ? (
+            <Field label="Suburb" required>
+              <SuburbInput
+                value={form.new_suburb}
+                onChange={(v) => set("new_suburb", v)}
+                state={centre?.state}
+              />
+            </Field>
+          ) : (
+            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+              Suburb comes from the selected family.
+            </p>
+          )}
+        </div>
+
+        <label className="row" style={{ gap: 8, alignItems: "center" }}>
+          <input
+            type="checkbox"
+            checked={!!form.on_waitlist}
+            onChange={(e) => set("on_waitlist", e.target.checked)}
+          />
+          <span style={{ fontSize: 13.5 }}>Add to seva waitlist</span>
+        </label>
       </div>
     </div>
   );

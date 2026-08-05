@@ -146,6 +146,7 @@ def test_api_rejects_stale_availability_writes_and_omits_field(authz_client, ses
             "last_name": "Ok",
             "gender": "F",
             "status": "ACTIVE",
+            "suburb": "Carlton",
         },
     )
     assert created.status_code == 201, created.text

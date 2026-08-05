@@ -5,7 +5,8 @@ Owner: Lead developer
 Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-families.md`,
 `04-sevadar-lifecycle.md`, `06-events-seva-taxonomy-assignments.md`,
 `11-data-import-migration.md`, `decisions/025-team-wise-seva-allocation.md`,
-`decisions/028-retire-availability.md`, `24-retire-availability.md`
+`decisions/028-retire-availability.md`, `24-retire-availability.md`,
+`decisions/031-family-owned-household-address.md`
 
 ## Sequence
 
@@ -29,10 +30,11 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
   are `RETIREMENT_ACTIVE` (`evidence/retirement/plan-24-availability-retirement-active.json`);
   Plan 24 drop revision `0056_drop_sevadar_availability` removes the table.
 - Every package tests two-centre scope, inactive records and invalid related IDs.
-- This plan owns Member/Sevadar canonical-field reconciliation, legacy address fanout,
-  family period schema/workflow and migration. Plan 07 consumes profile/address
-  handoff for centre-scoped visibility; Plan 12 alone adds final database/runtime
-  family no-overlap guard.
+- This plan owns Member/Sevadar canonical-field reconciliation, family period
+  schema/workflow and migration. Decision 031 owns household suburb/state/postcode
+  on `family` with mandatory membership; person-level suburb writes are retired.
+  Plan 07 consumes profile/address handoff for centre-scoped visibility; Plan 12
+  alone adds final database/runtime family no-overlap guard.
 - Family membership migration preserves `[effective_from, effective_until)` history.
   Unknown start stays null; current links stay open-ended. Plan 02 validates overlap
   inputs and hands period contract to Plan 12 without claiming final enforcement.

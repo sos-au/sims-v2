@@ -119,14 +119,20 @@ export function useSangats(params: {
   });
 }
 
-/** Assign sangat person to family. Pass family id to join one, or null to mint UUID family. */
+/** Assign sangat person to family. Join existing id, or create with suburb. */
 export function useAssignFamily(sangatId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (family_id: string | null) => {
+    mutationFn: async (body: {
+      family_id?: string | null;
+      suburb?: string;
+      state?: string;
+      postcode?: string;
+      comments?: string;
+    }) => {
       const { data } = await api.post<SangatDetail>(
         `/api/v1/sangat/${sangatId}/family`,
-        { family_id },
+        body,
       );
       return data;
     },

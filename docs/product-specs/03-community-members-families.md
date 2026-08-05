@@ -13,13 +13,16 @@ records across centres.
 
 ## Implementation Status
 
-- Implemented today: sangat, family, address and centre-linked profile foundations;
-  `Member.birth_year` and `Member.current_occupation` are current person-level
-  sources, while duplicate Sevadar columns remain in schema.
+- Implemented today: sangat, family and centre-linked profile foundations;
+  household suburb/state/postcode owned on `family` (Decision 031); every
+  sangat person must belong to a family; `birth_year` and `current_occupation`
+  are person-level sources, while duplicate Sevadar columns remain in schema.
 - Specified but not implemented: complete duplicate candidate review, provisional
-  attendance-subject linking and reversible merge coverage.
+  attendance-subject linking and reversible merge coverage; dedicated family
+  address PATCH; phone-tree documents.
 - Known gap: current identity matching and merge evidence do not yet cover every
-  attendance, intake, card and temporary-subject relationship.
+  attendance, intake, card and temporary-subject relationship. Legacy
+  `sangat_address` rows may still exist but are not the suburb authority.
 
 ## Scope
 
@@ -31,10 +34,14 @@ records across centres.
 - Age-band rules may use birth year for annual review windows. Exact birthday triggers
   require separately approved date-of-birth collection, purpose, access and retention;
   system must not invent day/month from birth year.
-- Owned addresses and suburb/state validation.
+- Household address (suburb, optional state/postcode) is owned by the family
+  (Decision 031). Every active sangat person belongs to exactly one current
+  family. Person write paths do not set suburb on `sangat_address`.
 - No new street-address capture or address-field expansion without explicit schema,
   Product and Privacy review.
-- Family create, assign, close and phone-tree data with historical membership periods.
+- Family create, assign/move and phone-tree data with historical membership periods.
+  Creating a family requires suburb; operators may create a new family and move
+  members instead of in-place family address PATCH (deferred).
 - Duplicate candidate search and explicit operator confirmation.
 - Temporary attendance subjects remain separate from permanent members until an
   explicit reviewed link or promotion is approved.
@@ -61,8 +68,9 @@ records across centres.
   preserving prior membership without gap or overlap.
 - Prior household links are not deleted. Corrections need actor, reason and immutable
   before/after evidence.
-- Address values/rows have one explicit owner. Legacy shared rows copy independently
-  to every referencing owner; editing one owner never changes another.
+- Address values for suburb/state/postcode have one explicit owner: the family.
+  Legacy person `sangat_address` suburb rows are backfilled into families and are
+  not independently editable. Street address remains out of scope.
 - Member birth year/current occupation are canonical. Existing Sevadar duplicates
   stay retained and frozen until a separately approved reconciled removal.
 - Soft-deleted members are excluded by default but retained for history.

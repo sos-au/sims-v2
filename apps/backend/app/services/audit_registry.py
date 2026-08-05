@@ -314,6 +314,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Clear sangat profile photo",
         ),
         _action(
+            "family.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create family household with address",
+        ),
+        _action(
+            "family.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update family household address fields",
+        ),
+        _action(
             "sevadar.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create sevadar from existing sangat",
@@ -667,7 +677,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         site="app.api.routes.sangat:create_sangat",
         status=CoverageStatus.COVERED,
-        action_codes=("sangat.create",),
+        action_codes=("sangat.create", "family.create", "sangat.family_assign"),
     ),
     CoverageEntry(
         site="app.api.routes.sangat:update_sangat",
@@ -677,7 +687,17 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         site="app.api.routes.sangat:assign_family",
         status=CoverageStatus.COVERED,
-        action_codes=("sangat.family_assign",),
+        action_codes=("sangat.family_assign", "family.create"),
+    ),
+    CoverageEntry(
+        site="app.services.family_household:create_family",
+        status=CoverageStatus.COVERED,
+        action_codes=("family.create",),
+    ),
+    CoverageEntry(
+        site="app.services.family_household:set_family_suburb_for_sangat",
+        status=CoverageStatus.COVERED,
+        action_codes=("family.update", "family.create", "sangat.family_assign"),
     ),
     CoverageEntry(
         site="app.api.routes.sangat:upload_sangat_photo",

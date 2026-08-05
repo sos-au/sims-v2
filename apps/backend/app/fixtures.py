@@ -234,6 +234,19 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
                 f"{label}: availability is retired (Decision 028 / Plan 24); "
                 "remove weekday availability from fixture payloads"
             )
+    linked_sangat_keys: set[str] = set()
+    for row in payload.get("families", []):
+        for sangat in row.get("sangats", []):
+            key = sangat.get("sangat_key")
+            if key in linked_sangat_keys:
+                raise ValueError(f"sangat {key}: linked to more than one family")
+            linked_sangat_keys.add(key)
+    orphan_keys = sorted(sangat_keys - linked_sangat_keys)
+    if orphan_keys:
+        raise ValueError(
+            "every sangat must belong to a family (Decision 031); orphans: "
+            + ", ".join(orphan_keys)
+        )
     for row in payload.get("seva_assignments", []):
         _require_key(sevadar_keys, row.get("sevadar_key"), f"seva {row['key']}")
         _require_key(event_keys, row.get("event_key"), f"seva {row['key']}")

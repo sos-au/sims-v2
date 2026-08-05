@@ -37,6 +37,11 @@ from app.models.sangat import (
     TitleEnum,
 )
 from app.services import audit_service
+from app.services.family_household import (
+    create_family,
+    link_sangat_to_family,
+    require_family_in_centre,
+)
 from app.services.files import clear_sangat_photo, set_sangat_photo
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import allocate_human_reference_for_request
@@ -56,7 +61,7 @@ class SangatListItem(SQLModel):
     gender: Optional[str] = None  # "M" | "F" | "O" | "U" | null
     mobile: Optional[str] = None
     status: str
-    suburb: Optional[str] = None  # from primary sangat_address
+    suburb: Optional[str] = None  # from linked family (Decision 031)
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
@@ -131,12 +136,12 @@ def _headshot_crop_from_form(
 
 
 class SangatUpdate(SQLModel):
-    """Editable fields on a sangat person (contact + status + suburb).
+    """Editable fields on a sangat person (contact + status).
 
     All optional — only fields present in the request are updated. Mirrors
     SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
-    legacy mixed-case ``title`` enum breaks ORM Sangat loads); ``suburb`` maps
-    onto the sangat person's primary sangat_address row.
+    legacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
+    is owned by the family (Decision 031) — use family assign/create to change it.
     """
 
     first_name: Optional[str] = None
@@ -150,7 +155,6 @@ class SangatUpdate(SQLModel):
     status: Optional[str] = None
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
-    suburb: Optional[str] = None
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
     # Tick the seva waitlist on/off for this sangat person (SATSANG, centre's
@@ -158,12 +162,21 @@ class SangatUpdate(SQLModel):
     on_waitlist: Optional[bool] = None
 
 
+class FamilyCreateInline(SQLModel):
+    """Create a household when creating or assigning a sangat person."""
+
+    suburb: str
+    state: Optional[AustralianState] = None
+    postcode: Optional[str] = None
+    comments: Optional[str] = None
+
+
 class SangatCreate2(SQLModel):
     """Create a brand-new sangat person (Add sangat form).
 
     Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
-    app.models.sangat. Mirrors SevadarRegister in sevadars.py but without the
-    sevadar half — a plain sangat person, optionally with a primary suburb.
+    app.models.sangat. Requires joining an existing family or creating one with
+    suburb (Decision 031).
     """
 
     centre_id: str
@@ -175,12 +188,21 @@ class SangatCreate2(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
-    suburb: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
     on_waitlist: bool = False
+    family_id: Optional[str] = None
+    family: Optional[FamilyCreateInline] = None
+
+    @model_validator(mode="after")
+    def _require_family_choice(self) -> SangatCreate2:
+        if self.family_id and self.family is not None:
+            raise ValueError("Provide family_id or family, not both.")
+        if not self.family_id and self.family is None:
+            raise ValueError("family_id or family (with suburb) is required.")
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -434,7 +456,7 @@ def list_sangats(
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
     gender: Optional[str] = Query(default=None, description="M | F | O | U"),
     status_filter: Optional[str] = Query(default=None, alias="status"),
-    suburb: Optional[str] = Query(default=None, description="Exact suburb (primary address)"),
+    suburb: Optional[str] = Query(default=None, description="Exact suburb (family address)"),
     on_waitlist: Optional[bool] = Query(default=None, description="Has an active waitlist entry"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
@@ -481,8 +503,9 @@ def list_sangats(
         # Correlated EXISTS (not a JOIN) — a sangat person can have multiple addresses;
         # joining would fan out the row and inflate total.
         where_parts.append(
-            "EXISTS (SELECT 1 FROM sangat_address ma "
-            "WHERE ma.sangat_id = m.id AND ma.is_primary = 1 AND ma.suburb = :suburb)"
+            "EXISTS (SELECT 1 FROM family_sangat fm "
+            "JOIN family f ON f.id = fm.family_id "
+            "WHERE fm.sangat_id = m.id AND f.suburb = :suburb)"
         )
         params["suburb"] = suburb
 
@@ -542,17 +565,8 @@ def list_sangats(
 
     sangat_ids = [r[0] for r in sangat_rows]
 
-    # Batch-load primary address suburb for all returned sangat people
+    # Batch-load family membership + household suburb for all returned sangat people
     placeholders = ",".join(f"'{sid}'" for sid in sangat_ids)
-    addr_rows = db.execute(
-        text(
-            f"SELECT sangat_id, suburb FROM sangat_address "
-            f"WHERE sangat_id IN ({placeholders}) AND is_primary = 1"
-        )
-    ).all()
-    sangat_suburb: dict[str, str] = {r[0]: r[1] for r in addr_rows if r[1]}
-
-    # Batch-load family membership for all returned sangat people
     fam_rows = db.execute(
         text(
             f"SELECT fm.sangat_id, fm.family_id, f.suburb AS f_suburb "
@@ -583,10 +597,10 @@ def list_sangats(
         if is_sevadar:
             seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
-        suburb = sangat_suburb.get(sid)
         fam_data = sangat_family.get(sid)
         family_id = fam_data[0] if fam_data else None
         family_label = family_id  # family identity is its UUID, not a surname
+        suburb = fam_data[1] if fam_data else None
 
         items.append(
             SangatListItem(
@@ -666,13 +680,6 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     on_waitlist = wl_row is not None
     waitlist_entry_id = wl_row[0] if wl_row else None
 
-    # Primary address suburb
-    addr_row = db.execute(
-        text("SELECT suburb FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
-        {"sid": mid},
-    ).first()
-    suburb = addr_row[0] if addr_row else None
-
     # Sevadar enrichment (sevadar_id + active seva area; age/occupation are sangat-level now)
     sv_row = db.execute(
         text("SELECT id FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
@@ -685,7 +692,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         sevadar_id = sv_row[0]
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
-    # Family membership
+    # Family membership + household suburb (Decision 031)
     fam_row = db.execute(
         text(
             "SELECT fm.family_id, f.suburb AS f_suburb "
@@ -696,11 +703,13 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     ).first()
     family_id: Optional[str] = None
     family_label: Optional[str] = None
+    suburb: Optional[str] = None
     household: list[HouseholdSangat] = []
 
     if fam_row:
         family_id = fam_row[0]
         family_label = family_id  # family identity is its UUID, not a surname
+        suburb = fam_row[1]
 
         # Household = other sangat people in same family
         hh_rows = db.execute(
@@ -887,13 +896,39 @@ def create_sangat(
     access: CurrentAccess,
     body: SangatCreate2,
 ) -> SangatDetail:
-    """Create a new sangat person, optionally with a primary address suburb.
+    """Create a sangat person and link them to a family (Decision 031).
 
-    The Sangat row is created via ORM (a brand-new row is ORM-safe — only loads
-    of legacy rows with mixed-case ``title`` values break). If ``suburb`` is
-    given, a primary sangat_address is created alongside it.
+    Requires ``family_id`` (join existing) or ``family`` with required suburb.
     """
     assert_centre_access(access, body.centre_id)
+    if body.family_id:
+        require_family_in_centre(
+            db,
+            family_id=body.family_id,
+            centre_id=body.centre_id,
+            access_centre_check=lambda cid: assert_centre_access(access, cid),
+        )
+        family_id = body.family_id
+    else:
+        assert body.family is not None
+        family_id = create_family(
+            db,
+            centre_id=body.centre_id,
+            suburb=body.family.suburb,
+            state=body.family.state,
+            postcode=body.family.postcode,
+            comments=body.family.comments,
+            actor_id=current_user.id,
+        )
+        allocate_human_reference_for_request(
+            db,
+            entity_type="family",
+            entity_uuid=family_id,
+            centre_id=body.centre_id,
+            writer_id=f"api:{current_user.id}",
+            created_by=current_user.id,
+        )
+
     sangat = Sangat(
         centre_id=body.centre_id,
         first_name=body.first_name,
@@ -921,35 +956,21 @@ def create_sangat(
         writer_id=f"api:{current_user.id}",
         created_by=current_user.id,
     )
-    # Capture the id as a plain string now: writing title below expires the ORM
-    # object, and any later attribute access would lazy-reload it — which fails on
-    # the title column (MySQL stores the value 'Mr' but SQLModel maps by name 'MR').
     new_sangat_id = sangat.id
 
-    # title is written via raw SQL for the same reason — no ORM round-trip on title.
     if body.title is not None:
         db.execute(
             text("UPDATE sangat SET title = :t WHERE id = :sid"),
             {"t": body.title.value, "sid": new_sangat_id},
         )
 
-    suburb = (body.suburb or "").strip()
-    if suburb:
-        db.execute(
-            text(
-                "INSERT INTO sangat_address "
-                "(id, sangat_id, address_type, suburb, country, is_primary, "
-                " created_by, created_at, updated_by, updated_at) "
-                "VALUES (:id, :sid, 'HOME', :suburb, 'Australia', 1, "
-                " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
-            ),
-            {
-                "id": new_uuid(),
-                "sid": new_sangat_id,
-                "suburb": suburb,
-                "uid": current_user.id,
-            },
-        )
+    link_sangat_to_family(
+        db,
+        sangat_id=new_sangat_id,
+        family_id=family_id,
+        actor_id=current_user.id,
+        centre_id=body.centre_id,
+    )
 
     audit_service.record_registered(
         db,
@@ -962,18 +983,6 @@ def create_sangat(
         old_value=None,
         new_value=SangatStatus.ACTIVE.value,
     )
-    if suburb:
-        audit_service.record_registered(
-            db,
-            action="sangat.create",
-            entity_type="sangat",
-            entity_id=new_sangat_id,
-            actor_id=current_user.id,
-            centre_id=body.centre_id,
-            field="suburb",
-            old_value=None,
-            new_value=suburb,
-        )
 
     if body.on_waitlist:
         _ensure_waitlist_entry(db, new_sangat_id, body.centre_id, current_user.id)
@@ -1000,13 +1009,12 @@ def update_sangat(
     sangat_id: str,
     body: SangatUpdate,
 ) -> SangatDetail:
-    """Update an existing sangat person's contact / status fields (and suburb).
+    """Update an existing sangat person's contact / status fields.
 
     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
-    mixed-case ``title`` enum breaks ORM Sangat loads). ``suburb`` updates the
-    sangat person's primary sangat_address, inserting one if none exists.
+    mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is
+    owned by the family (Decision 031).
     """
-    # Ensure the sangat person exists (raw SQL — avoid the title enum ORM issue)
     exists = db.execute(
         text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
         {"sid": sangat_id},
@@ -1018,7 +1026,6 @@ def update_sangat(
 
     data = body.model_dump(exclude_unset=True)
 
-    # Snapshot current scalar + suburb values for field-level audit.
     before_row = db.execute(
         text(
             "SELECT first_name, last_name, gender, mobile, alt_phone, email, title, "
@@ -1029,10 +1036,6 @@ def update_sangat(
     ).first()
     if before_row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    suburb_before = db.execute(
-        text("SELECT suburb FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
-        {"sid": sangat_id},
-    ).first()
     audit_before = {
         "first_name": before_row[0],
         "last_name": before_row[1],
@@ -1047,11 +1050,9 @@ def update_sangat(
         "contact_preference": before_row[10],
         "birth_year": before_row[11],
         "current_occupation": before_row[12],
-        "suburb": suburb_before[0] if suburb_before else None,
     }
     audit_after = dict(audit_before)
 
-    # Validate status against SangatStatus before writing
     if "status" in data and data["status"] is not None:
         try:
             data["status"] = SangatStatus(data["status"]).value
@@ -1061,7 +1062,6 @@ def update_sangat(
                 detail=f"Invalid status: {data['status']}",
             )
 
-    # Sangat columns — everything except suburb (which lives on sangat_address)
     sangat_cols: dict[str, object] = {}
     for k in (
         "first_name",
@@ -1093,40 +1093,6 @@ def update_sangat(
             params,
         )
 
-    # Suburb -> primary sangat_address (update if present, else insert)
-    if "suburb" in data:
-        suburb_val = data["suburb"]
-        audit_after["suburb"] = suburb_val
-        addr_row = db.execute(
-            text("SELECT id FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
-            {"sid": sangat_id},
-        ).first()
-        if addr_row is not None:
-            db.execute(
-                text(
-                    "UPDATE sangat_address SET suburb = :suburb, "
-                    "updated_by = :uid, updated_at = CURRENT_TIMESTAMP WHERE id = :aid"
-                ),
-                {"suburb": suburb_val, "uid": current_user.id, "aid": addr_row[0]},
-            )
-        else:
-            db.execute(
-                text(
-                    "INSERT INTO sangat_address "
-                    "(id, sangat_id, address_type, suburb, country, is_primary, "
-                    " created_by, created_at, updated_by, updated_at) "
-                    "VALUES (:id, :sid, 'HOME', :suburb, 'Australia', 1, "
-                    " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
-                ),
-                {
-                    "id": new_uuid(),
-                    "sid": sangat_id,
-                    "suburb": suburb_val,
-                    "uid": current_user.id,
-                },
-            )
-
-    # Waitlist tick-box — ensure / soft-remove the sangat person's entry.
     if "on_waitlist" in data and data["on_waitlist"] is not None:
         if data["on_waitlist"]:
             _ensure_waitlist_entry(db, sangat_id, sangat_centre_id, current_user.id)
@@ -1155,10 +1121,26 @@ def update_sangat(
 
 
 class FamilyAssign(SQLModel):
-    """Assign a sangat person to a family. ``family_id`` omitted/null mints a new
-    (UUID) family scoped to the person's centre and adds them to it."""
+    """Assign a sangat person to a family.
+
+    Join an existing family with ``family_id``, or create a new household with
+    required ``suburb`` (optional state/postcode/comments). A person always
+    belongs to exactly one family after this call (Decision 031).
+    """
 
     family_id: Optional[str] = None
+    suburb: Optional[str] = None
+    state: Optional[AustralianState] = None
+    postcode: Optional[str] = None
+    comments: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _require_join_or_create(self) -> FamilyAssign:
+        if self.family_id and self.suburb:
+            raise ValueError("Provide family_id or suburb for a new family, not both.")
+        if not self.family_id and not (self.suburb or "").strip():
+            raise ValueError("family_id or suburb is required.")
+        return self
 
 
 @router.post(
@@ -1174,95 +1156,49 @@ def assign_family(
     sangat_id: str,
     body: FamilyAssign,
 ) -> SangatDetail:
-    """Put the sangat person in a family — an existing one (``family_id``) or a fresh
-    UUID family (no ``family_id``). A person belongs to at most one family
-    (UNIQUE on family_sangat.sangat_id), so this replaces current membership.
-    """
+    """Join an existing family or create a new household with suburb."""
     row = db.execute(
-        text("SELECT id, centre_id FROM sangat WHERE id = :sid"), {"sid": sangat_id}
+        text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        {"sid": sangat_id},
     ).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     sangat_centre_id = row[1]
     assert_centre_access(access, sangat_centre_id)
 
-    family_id = body.family_id
-    if family_id:
-        fam = db.execute(
-            text("SELECT id, centre_id FROM family WHERE id = :fid"), {"fid": family_id}
-        ).first()
-        if fam is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
-        assert_centre_access(access, fam[1])
-        if fam[1] != sangat_centre_id:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Family and sangat person must belong to the same centre.",
-            )
+    if body.family_id:
+        require_family_in_centre(
+            db,
+            family_id=body.family_id,
+            centre_id=sangat_centre_id,
+            access_centre_check=lambda cid: assert_centre_access(access, cid),
+        )
+        family_id = body.family_id
     else:
-        # Mint a fresh UUID family, scoped to the sangat person's centre + suburb.
-        sub = db.execute(
-            text(
-                "SELECT suburb FROM sangat_address "
-                "WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"
-            ),
-            {"sid": sangat_id},
-        ).first()
-        family_id = new_uuid()
-        db.execute(
-            text(
-                "INSERT INTO family "
-                "(id, centre_id, suburb, created_by, created_at, updated_by, updated_at) "
-                "VALUES (:id, :cid, :suburb, :uid, CURRENT_TIMESTAMP, "
-                ":uid, CURRENT_TIMESTAMP)"
-            ),
-            {
-                "id": family_id,
-                "cid": sangat_centre_id,
-                "suburb": sub[0] if sub else None,
-                "uid": current_user.id,
-            },
+        family_id = create_family(
+            db,
+            centre_id=sangat_centre_id,
+            suburb=body.suburb or "",
+            state=body.state,
+            postcode=body.postcode,
+            comments=body.comments,
+            actor_id=current_user.id,
+        )
+        allocate_human_reference_for_request(
+            db,
+            entity_type="family",
+            entity_uuid=family_id,
+            centre_id=sangat_centre_id,
+            writer_id=f"api:{current_user.id}",
+            created_by=current_user.id,
         )
 
-    allocate_human_reference_for_request(
+    link_sangat_to_family(
         db,
-        entity_type="family",
-        entity_uuid=family_id,
-        centre_id=sangat_centre_id,
-        writer_id=f"api:{current_user.id}",
-        created_by=current_user.id,
-    )
-
-    # Replace any existing membership (UNIQUE on sangat_id).
-    old_family = db.execute(
-        text("SELECT family_id FROM family_sangat WHERE sangat_id = :sid LIMIT 1"),
-        {"sid": sangat_id},
-    ).first()
-    db.execute(text("DELETE FROM family_sangat WHERE sangat_id = :sid"), {"sid": sangat_id})
-    db.execute(
-        text(
-            "INSERT INTO family_sangat "
-            "(id, family_id, sangat_id, created_by, created_at, updated_by, updated_at) "
-            "VALUES (:id, :fid, :sid, :uid, CURRENT_TIMESTAMP, "
-            ":uid, CURRENT_TIMESTAMP)"
-        ),
-        {
-            "id": new_uuid(),
-            "fid": family_id,
-            "sid": sangat_id,
-            "uid": current_user.id,
-        },
-    )
-    audit_service.record_registered(
-        db,
-        action="sangat.family_assign",
-        entity_type="sangat",
-        entity_id=sangat_id,
+        sangat_id=sangat_id,
+        family_id=family_id,
         actor_id=current_user.id,
         centre_id=sangat_centre_id,
-        field="family_id",
-        old_value=old_family[0] if old_family else None,
-        new_value=family_id,
     )
     db.commit()
     return _build_sangat_detail(db, sangat_id)
