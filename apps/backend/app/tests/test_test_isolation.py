@@ -73,6 +73,16 @@ def test_test_database_guard_accepts_approved_paths(tmp_path: Path):
 
 
 @pytest.mark.runtime
+def test_test_database_guard_accepts_runner_temp_path(tmp_path: Path, monkeypatch):
+    runner_temp = tmp_path / "runner-temp"
+    runner_temp.mkdir()
+    database_path = runner_temp / "sims-qa.db"
+    monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
+
+    assert assert_test_database(f"sqlite:///{database_path}") == database_path
+
+
+@pytest.mark.runtime
 def test_verify_test_database_rejects_development_database(monkeypatch, capsys):
     monkeypatch.setenv("DB_URL", "sqlite:///./sims-dev.db")
 

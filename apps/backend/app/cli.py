@@ -47,6 +47,14 @@ def assert_disposable_sqlite(db_url: str) -> Path:
     return path
 
 
+def _temporary_roots() -> list[Path]:
+    roots = [Path(tempfile.gettempdir()).resolve()]
+    runner_temp = os.getenv("RUNNER_TEMP")
+    if runner_temp:
+        roots.append(Path(runner_temp).expanduser().resolve())
+    return roots
+
+
 def assert_test_database(db_url: str) -> Path:
     path = assert_disposable_sqlite(db_url)
     if path.name in DEVELOPMENT_DB_NAMES:
@@ -54,8 +62,9 @@ def assert_test_database(db_url: str) -> Path:
     if path.name == "production.db":
         raise CliError(f"test database path is not approved: {path}")
     project_test_path = (Path.cwd() / ".local/test-sims.db").resolve()
-    temp_root = Path(tempfile.gettempdir()).resolve()
-    if path != project_test_path and not path.is_relative_to(temp_root):
+    if path != project_test_path and not any(
+        path.is_relative_to(temp_root) for temp_root in _temporary_roots()
+    ):
         raise CliError(f"test database path is not approved: {path}")
     return path
 
@@ -109,9 +118,9 @@ def seed_demo() -> int:
         raise CliError("demo seed refuses symlinked database paths")
     path = assert_disposable_sqlite(db_url)
     approved_root = (Path.cwd() / ".local").resolve()
-    temp_root = Path(tempfile.gettempdir()).resolve()
-    if path.name not in {"sims-dev.db", "test-sims.db", "sims-qa.db"} or not (
-        path.parent == approved_root or path.parent.is_relative_to(temp_root)
+    if path.name not in {"sims-dev.db", "test-sims.db", "sims-qa.db", "sims-e2e.db"} or not (
+        path.parent == approved_root
+        or any(path.parent.is_relative_to(temp_root) for temp_root in _temporary_roots())
     ):
         raise CliError("demo seed requires approved disposable SQLite database")
     eng = create_cli_engine(db_url)
