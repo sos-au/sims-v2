@@ -1923,8 +1923,19 @@
         "type": "object"
       },
       "FamilyAssign": {
-        "description": "Assign a sangat person to a family. ``family_id`` omitted/null mints a new\n(UUID) family scoped to the person's centre and adds them to it.",
+        "description": "Assign a sangat person to a family.\n\nJoin an existing family with ``family_id``, or create a new household with\nrequired ``suburb`` (optional state/postcode/comments). A person always\nbelongs to exactly one family after this call (Decision 031).",
         "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
           "family_id": {
             "anyOf": [
               {
@@ -1935,9 +1946,87 @@
               }
             ],
             "title": "Family Id"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AustralianState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
           }
         },
         "title": "FamilyAssign",
+        "type": "object"
+      },
+      "FamilyCreateInline": {
+        "description": "Create a household when creating or assigning a sangat person.",
+        "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AustralianState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suburb": {
+            "title": "Suburb",
+            "type": "string"
+          }
+        },
+        "required": [
+          "suburb"
+        ],
+        "title": "FamilyCreateInline",
         "type": "object"
       },
       "FamilyItem": {
@@ -4189,7 +4278,7 @@
         "type": "object"
       },
       "SangatCreate2": {
-        "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Mirrors SevadarRegister in sevadars.py but without the\nsevadar half \u2014 a plain sangat person, optionally with a primary suburb.",
+        "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Requires joining an existing family or creating one with\nsuburb (Decision 031).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -4260,6 +4349,27 @@
             ],
             "title": "Email"
           },
+          "family": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyCreateInline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Id"
+          },
           "first_name": {
             "title": "First Name",
             "type": "string"
@@ -4311,17 +4421,6 @@
             "default": false,
             "title": "On Waitlist",
             "type": "boolean"
-          },
-          "suburb": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suburb"
           },
           "title": {
             "anyOf": [
@@ -4763,7 +4862,7 @@
         "type": "object"
       },
       "SangatUpdate": {
-        "description": "Editable fields on a sangat person (contact + status + suburb).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Sangat loads); ``suburb`` maps\nonto the sangat person's primary sangat_address row.",
+        "description": "Editable fields on a sangat person (contact + status).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nis owned by the family (Decision 031) \u2014 use family assign/create to change it.",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -4906,17 +5005,6 @@
               }
             ],
             "title": "Status"
-          },
-          "suburb": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suburb"
           },
           "title": {
             "anyOf": [
@@ -11848,7 +11936,7 @@
             }
           },
           {
-            "description": "Exact suburb (primary address)",
+            "description": "Exact suburb (family address)",
             "in": "query",
             "name": "suburb",
             "required": false,
@@ -11861,7 +11949,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact suburb (primary address)",
+              "description": "Exact suburb (family address)",
               "title": "Suburb"
             }
           },
@@ -11933,7 +12021,7 @@
         ]
       },
       "post": {
-        "description": "Create a new sangat person, optionally with a primary address suburb.\n\nThe Sangat row is created via ORM (a brand-new row is ORM-safe \u2014 only loads\nof legacy rows with mixed-case ``title`` values break). If ``suburb`` is\ngiven, a primary sangat_address is created alongside it.",
+        "description": "Create a sangat person and link them to a family (Decision 031).\n\nRequires ``family_id`` (join existing) or ``family`` with required suburb.",
         "operationId": "create_sangat_api_v1_sangat_post",
         "requestBody": {
           "content": {
@@ -12299,7 +12387,7 @@
         ]
       },
       "patch": {
-        "description": "Update an existing sangat person's contact / status fields (and suburb).\n\nSangat columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Sangat loads). ``suburb`` updates the\nsangat person's primary sangat_address, inserting one if none exists.",
+        "description": "Update an existing sangat person's contact / status fields.\n\nSangat columns are written via raw SQL (mirrors sevadars.py \u2014 the legacy\nmixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is\nowned by the family (Decision 031).",
         "operationId": "update_sangat_api_v1_sangat__sangat_id__patch",
         "parameters": [
           {
@@ -12352,7 +12440,7 @@
     },
     "/api/v1/sangat/{sangat_id}/family": {
       "post": {
-        "description": "Put the sangat person in a family \u2014 an existing one (``family_id``) or a fresh\nUUID family (no ``family_id``). A person belongs to at most one family\n(UNIQUE on family_sangat.sangat_id), so this replaces current membership.",
+        "description": "Join an existing family or create a new household with suburb.",
         "operationId": "assign_family_api_v1_sangat__sangat_id__family_post",
         "parameters": [
           {

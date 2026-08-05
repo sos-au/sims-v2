@@ -1,0 +1,221 @@
+"""Family household helpers — Decision 031 family-owned address."""
+
+from __future__ import annotations
+
+from fastapi import HTTPException, status
+from sqlalchemy import text
+from sqlmodel import Session
+
+from app.models.base import new_uuid
+from app.models.centre import AustralianState
+from app.services import audit_service
+
+
+def normalize_suburb(suburb: str | None) -> str:
+    value = (suburb or "").strip()
+    if not value:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="suburb is required when creating a family.",
+        )
+    return value
+
+
+def parse_optional_state(state: str | AustralianState | None) -> str | None:
+    if state is None or state == "":
+        return None
+    if isinstance(state, AustralianState):
+        return state.value
+    try:
+        return AustralianState(state).value
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Invalid state: {state}",
+        ) from exc
+
+
+def create_family(
+    db: Session,
+    *,
+    centre_id: str,
+    suburb: str,
+    actor_id: str,
+    state: str | AustralianState | None = None,
+    postcode: str | None = None,
+    comments: str | None = None,
+) -> str:
+    """Insert a family row with required suburb. Does not commit."""
+    suburb_val = normalize_suburb(suburb)
+    state_val = parse_optional_state(state)
+    postcode_val = (postcode or "").strip() or None
+    family_id = new_uuid()
+    db.execute(
+        text(
+            "INSERT INTO family "
+            "(id, centre_id, suburb, state, postcode, comments, "
+            " created_by, created_at, updated_by, updated_at) "
+            "VALUES (:id, :cid, :suburb, :state, :postcode, :comments, "
+            " :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
+        ),
+        {
+            "id": family_id,
+            "cid": centre_id,
+            "suburb": suburb_val,
+            "state": state_val,
+            "postcode": postcode_val,
+            "comments": comments,
+            "uid": actor_id,
+        },
+    )
+    audit_service.record_registered(
+        db,
+        action="family.create",
+        entity_type="family",
+        entity_id=family_id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="suburb",
+        old_value=None,
+        new_value=suburb_val,
+    )
+    return family_id
+
+
+def link_sangat_to_family(
+    db: Session,
+    *,
+    sangat_id: str,
+    family_id: str,
+    actor_id: str,
+    centre_id: str,
+) -> str | None:
+    """Replace current membership with family_id. Returns previous family_id."""
+    old = db.execute(
+        text("SELECT family_id FROM family_sangat WHERE sangat_id = :sid LIMIT 1"),
+        {"sid": sangat_id},
+    ).first()
+    old_family_id = old[0] if old else None
+    db.execute(text("DELETE FROM family_sangat WHERE sangat_id = :sid"), {"sid": sangat_id})
+    db.execute(
+        text(
+            "INSERT INTO family_sangat "
+            "(id, family_id, sangat_id, created_by, created_at, updated_by, updated_at) "
+            "VALUES (:id, :fid, :sid, :uid, CURRENT_TIMESTAMP, :uid, CURRENT_TIMESTAMP)"
+        ),
+        {
+            "id": new_uuid(),
+            "fid": family_id,
+            "sid": sangat_id,
+            "uid": actor_id,
+        },
+    )
+    audit_service.record_registered(
+        db,
+        action="sangat.family_assign",
+        entity_type="sangat",
+        entity_id=sangat_id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="family_id",
+        old_value=old_family_id,
+        new_value=family_id,
+    )
+    return old_family_id
+
+
+def require_family_in_centre(
+    db: Session, *, family_id: str, centre_id: str, access_centre_check
+) -> None:
+    fam = db.execute(
+        text("SELECT id, centre_id FROM family WHERE id = :fid"), {"fid": family_id}
+    ).first()
+    if fam is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    access_centre_check(fam[1])
+    if fam[1] != centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Family and sangat person must belong to the same centre.",
+        )
+
+
+def family_suburb_for_sangat(db: Session, sangat_id: str) -> str | None:
+    row = db.execute(
+        text(
+            "SELECT f.suburb FROM family_sangat fm "
+            "JOIN family f ON f.id = fm.family_id "
+            "WHERE fm.sangat_id = :sid LIMIT 1"
+        ),
+        {"sid": sangat_id},
+    ).first()
+    return row[0] if row else None
+
+
+def family_state_for_sangat(db: Session, sangat_id: str) -> str | None:
+    row = db.execute(
+        text(
+            "SELECT f.state FROM family_sangat fm "
+            "JOIN family f ON f.id = fm.family_id "
+            "WHERE fm.sangat_id = :sid LIMIT 1"
+        ),
+        {"sid": sangat_id},
+    ).first()
+    return row[0] if row else None
+
+
+def set_family_suburb_for_sangat(
+    db: Session,
+    *,
+    sangat_id: str,
+    centre_id: str,
+    suburb: str,
+    actor_id: str,
+) -> None:
+    """Update linked family suburb, or mint a family when orphan (legacy bridge)."""
+    suburb_val = normalize_suburb(suburb)
+    link = db.execute(
+        text("SELECT family_id FROM family_sangat WHERE sangat_id = :sid LIMIT 1"),
+        {"sid": sangat_id},
+    ).first()
+    if link is None:
+        family_id = create_family(db, centre_id=centre_id, suburb=suburb_val, actor_id=actor_id)
+        from app.services.identifiers import allocate_human_reference_for_request
+
+        allocate_human_reference_for_request(
+            db,
+            entity_type="family",
+            entity_uuid=family_id,
+            centre_id=centre_id,
+            writer_id=f"api:{actor_id}",
+            created_by=actor_id,
+        )
+        link_sangat_to_family(
+            db,
+            sangat_id=sangat_id,
+            family_id=family_id,
+            actor_id=actor_id,
+            centre_id=centre_id,
+        )
+        return
+    family_id = link[0]
+    old = db.execute(text("SELECT suburb FROM family WHERE id = :fid"), {"fid": family_id}).first()
+    db.execute(
+        text(
+            "UPDATE family SET suburb = :suburb, updated_by = :uid, "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = :fid"
+        ),
+        {"suburb": suburb_val, "uid": actor_id, "fid": family_id},
+    )
+    if old and old[0] != suburb_val:
+        audit_service.record_registered(
+            db,
+            action="family.update",
+            entity_type="family",
+            entity_id=family_id,
+            actor_id=actor_id,
+            centre_id=centre_id,
+            field="suburb",
+            old_value=old[0],
+            new_value=suburb_val,
+        )

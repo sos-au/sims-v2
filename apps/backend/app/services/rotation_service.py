@@ -377,8 +377,9 @@ def build_proposal_board_item(db: Session, proposal: RotationProposal) -> dict[s
             age = date.today().year - int(mrow[0])
         srow = db.execute(
             text(
-                "SELECT suburb FROM sangat_address "
-                "WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"
+                "SELECT f.suburb FROM family_sangat fm "
+                "JOIN family f ON f.id = fm.family_id "
+                "WHERE fm.sangat_id = :sid LIMIT 1"
             ),
             {"sid": proposal.sangat_id},
         ).first()

@@ -211,7 +211,11 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         gender = None
 
     sub_row = db.execute(
-        text("SELECT suburb FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
+        text(
+            "SELECT f.suburb FROM family_sangat fm "
+            "JOIN family f ON f.id = fm.family_id "
+            "WHERE fm.sangat_id = :sid LIMIT 1"
+        ),
         {"sid": entry.sangat_id},
     ).first()
     suburb = sub_row[0] if sub_row else None
@@ -415,8 +419,9 @@ def list_waitlist(
             sangat_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4], mrow[5])
         srows = db.execute(
             text(
-                f"SELECT sangat_id, suburb FROM sangat_address "
-                f"WHERE sangat_id IN ({placeholders}) AND is_primary = 1"
+                f"SELECT fm.sangat_id, f.suburb FROM family_sangat fm "
+                f"JOIN family f ON f.id = fm.family_id "
+                f"WHERE fm.sangat_id IN ({placeholders})"
             )
         ).all()
         for srow in srows:

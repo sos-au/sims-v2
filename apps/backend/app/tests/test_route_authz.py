@@ -324,7 +324,10 @@ def test_centre_admin_cannot_assign_family_across_centres(authz_client, session)
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
     authz_client.set_user(user)
 
-    response = authz_client.post(f"{API}/sangat/{sangat_y.id}/family", json={})
+    response = authz_client.post(
+        f"{API}/sangat/{sangat_y.id}/family",
+        json={"suburb": "Carlton"},
+    )
 
     assert response.status_code == 403
 

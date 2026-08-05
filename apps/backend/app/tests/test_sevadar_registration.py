@@ -54,6 +54,7 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
             "last_name": "Singh",
             "title": "Dr",
             "gender": "F",
+            "suburb": "Carlton",
             "contact_preference": "NO",
             "comments": "Call after 6 pm",
             "current_occupation": "Nurse",

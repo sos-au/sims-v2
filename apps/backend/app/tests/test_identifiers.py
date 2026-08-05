@@ -266,7 +266,11 @@ def test_sangat_creation_allocates_human_reference(authz_client, session):
 
     response = authz_client.post(
         f"{API}/sangat",
-        json={"centre_id": centre.id, "first_name": "Created"},
+        json={
+            "centre_id": centre.id,
+            "first_name": "Created",
+            "family": {"suburb": "Carlton"},
+        },
     )
 
     assert response.status_code == 201, response.text

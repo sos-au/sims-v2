@@ -75,6 +75,7 @@ export default function SangatProfilePage() {
   const assignFamily = useAssignFamily(params.sangatId);
   const [showFam, setShowFam] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
+  const [newSuburb, setNewSuburb] = React.useState("");
   const uploadPhoto = useUploadSangatPhoto(params.sangatId);
   const onPhotoUpload = (selection: HeadshotSelection) => {
     uploadPhoto.mutate(selection, {
@@ -297,68 +298,97 @@ export default function SangatProfilePage() {
           </div>
           {showFam && (
             <div className="card card-pad" style={{ marginBottom: 12 }}>
-              <div
-                className="row"
-                style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
-              >
-                <select
-                  style={{
-                    border: "1px solid var(--line-strong)",
-                    borderRadius: 8,
-                    padding: "7px 10px",
-                    fontSize: 13,
-                    background: "var(--surface)",
-                    color: "var(--ink)",
-                    flex: 1,
-                    minWidth: 200,
-                  }}
-                  value={famChoice}
-                  onChange={(e) => setFamChoice(e.target.value)}
+              <div className="col" style={{ gap: 10 }}>
+                <div
+                  className="row"
+                  style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
                 >
-                  <option value="">Select a family…</option>
-                  {families?.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.id.slice(0, 8)}… ·{" "}
-                      {f.sangats
-                        .map((mm) => mm.first_name)
-                        .filter(Boolean)
-                        .join(", ") ||
-                        f.suburb ||
-                        "empty"}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="btn btn-sm"
-                  disabled={!famChoice || assignFamily.isPending}
-                  onClick={() =>
-                    assignFamily.mutate(famChoice, {
-                      onSuccess: () => {
-                        toast.success("Family assigned");
-                        setFamChoice("");
-                        setShowFam(false);
-                      },
-                      onError: () => toast.error("Could not assign family"),
-                    })
-                  }
+                  <select
+                    style={{
+                      border: "1px solid var(--line-strong)",
+                      borderRadius: 8,
+                      padding: "7px 10px",
+                      fontSize: 13,
+                      background: "var(--surface)",
+                      color: "var(--ink)",
+                      flex: 1,
+                      minWidth: 200,
+                    }}
+                    value={famChoice}
+                    onChange={(e) => setFamChoice(e.target.value)}
+                  >
+                    <option value="">Select a family…</option>
+                    {families?.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.id.slice(0, 8)}… ·{" "}
+                        {f.sangats
+                          .map((mm) => mm.first_name)
+                          .filter(Boolean)
+                          .join(", ") ||
+                          f.suburb ||
+                          "empty"}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="btn btn-sm"
+                    disabled={!famChoice || assignFamily.isPending}
+                    onClick={() =>
+                      assignFamily.mutate(
+                        { family_id: famChoice },
+                        {
+                          onSuccess: () => {
+                            toast.success("Family assigned");
+                            setFamChoice("");
+                            setShowFam(false);
+                          },
+                          onError: () => toast.error("Could not assign family"),
+                        },
+                      )
+                    }
+                  >
+                    Assign
+                  </button>
+                </div>
+                <div
+                  className="row"
+                  style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}
                 >
-                  Assign
-                </button>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  disabled={assignFamily.isPending}
-                  onClick={() =>
-                    assignFamily.mutate(null, {
-                      onSuccess: () => {
-                        toast.success("New family created");
-                        setShowFam(false);
-                      },
-                      onError: () => toast.error("Could not create family"),
-                    })
-                  }
-                >
-                  <Icon name="plus" style={{ width: 13, height: 13 }} /> New
-                </button>
+                  <input
+                    style={{
+                      border: "1px solid var(--line-strong)",
+                      borderRadius: 8,
+                      padding: "7px 10px",
+                      fontSize: 13,
+                      background: "var(--surface)",
+                      color: "var(--ink)",
+                      flex: 1,
+                      minWidth: 160,
+                    }}
+                    placeholder="Suburb for new family"
+                    value={newSuburb}
+                    onChange={(e) => setNewSuburb(e.target.value)}
+                  />
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    disabled={assignFamily.isPending || !newSuburb.trim()}
+                    onClick={() =>
+                      assignFamily.mutate(
+                        { suburb: newSuburb.trim() },
+                        {
+                          onSuccess: () => {
+                            toast.success("New family created");
+                            setNewSuburb("");
+                            setShowFam(false);
+                          },
+                          onError: () => toast.error("Could not create family"),
+                        },
+                      )
+                    }
+                  >
+                    <Icon name="plus" style={{ width: 13, height: 13 }} /> New
+                  </button>
+                </div>
               </div>
             </div>
           )}

@@ -276,7 +276,10 @@ function AddSevadarForm({
   const removeContact = (key: string) =>
     setContacts((cur) => cur.filter((r) => r.key !== key));
 
-  const canSave = !!centreId && !!(form.first_name ?? "").trim();
+  const canSave =
+    !!centreId &&
+    !!(form.first_name ?? "").trim() &&
+    (!!sangatId || !!(form.suburb ?? "").trim());
 
   const onSave = () => {
     if (!centreId) return toast.error("Select a centre first");

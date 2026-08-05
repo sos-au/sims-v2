@@ -850,11 +850,9 @@ export interface paths {
         put?: never;
         /**
          * Create Sangat
-         * @description Create a new sangat person, optionally with a primary address suburb.
+         * @description Create a sangat person and link them to a family (Decision 031).
          *
-         *     The Sangat row is created via ORM (a brand-new row is ORM-safe — only loads
-         *     of legacy rows with mixed-case ``title`` values break). If ``suburb`` is
-         *     given, a primary sangat_address is created alongside it.
+         *     Requires ``family_id`` (join existing) or ``family`` with required suburb.
          */
         post: operations["create_sangat_api_v1_sangat_post"];
         delete?: never;
@@ -937,11 +935,11 @@ export interface paths {
         head?: never;
         /**
          * Update Sangat
-         * @description Update an existing sangat person's contact / status fields (and suburb).
+         * @description Update an existing sangat person's contact / status fields.
          *
          *     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
-         *     mixed-case ``title`` enum breaks ORM Sangat loads). ``suburb`` updates the
-         *     sangat person's primary sangat_address, inserting one if none exists.
+         *     mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is
+         *     owned by the family (Decision 031).
          */
         patch: operations["update_sangat_api_v1_sangat__sangat_id__patch"];
         trace?: never;
@@ -957,9 +955,7 @@ export interface paths {
         put?: never;
         /**
          * Assign Family
-         * @description Put the sangat person in a family — an existing one (``family_id``) or a fresh
-         *     UUID family (no ``family_id``). A person belongs to at most one family
-         *     (UNIQUE on family_sangat.sangat_id), so this replaces current membership.
+         * @description Join an existing family or create a new household with suburb.
          */
         post: operations["assign_family_api_v1_sangat__sangat_id__family_post"];
         delete?: never;
@@ -2390,12 +2386,35 @@ export interface components {
         };
         /**
          * FamilyAssign
-         * @description Assign a sangat person to a family. ``family_id`` omitted/null mints a new
-         *     (UUID) family scoped to the person's centre and adds them to it.
+         * @description Assign a sangat person to a family.
+         *
+         *     Join an existing family with ``family_id``, or create a new household with
+         *     required ``suburb`` (optional state/postcode/comments). A person always
+         *     belongs to exactly one family after this call (Decision 031).
          */
         FamilyAssign: {
+            /** Comments */
+            comments?: string | null;
             /** Family Id */
             family_id?: string | null;
+            /** Postcode */
+            postcode?: string | null;
+            state?: components["schemas"]["AustralianState"] | null;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /**
+         * FamilyCreateInline
+         * @description Create a household when creating or assigning a sangat person.
+         */
+        FamilyCreateInline: {
+            /** Comments */
+            comments?: string | null;
+            /** Postcode */
+            postcode?: string | null;
+            state?: components["schemas"]["AustralianState"] | null;
+            /** Suburb */
+            suburb: string;
         };
         /** FamilyItem */
         FamilyItem: {
@@ -3085,8 +3104,8 @@ export interface components {
          * @description Create a brand-new sangat person (Add sangat form).
          *
          *     Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
-         *     app.models.sangat. Mirrors SevadarRegister in sevadars.py but without the
-         *     sevadar half — a plain sangat person, optionally with a primary suburb.
+         *     app.models.sangat. Requires joining an existing family or creating one with
+         *     suburb (Decision 031).
          */
         SangatCreate2: {
             /** Alt Phone */
@@ -3102,6 +3121,9 @@ export interface components {
             current_occupation?: string | null;
             /** Email */
             email?: string | null;
+            family?: components["schemas"]["FamilyCreateInline"] | null;
+            /** Family Id */
+            family_id?: string | null;
             /** First Name */
             first_name: string;
             gender?: components["schemas"]["GenderEnum"] | null;
@@ -3116,8 +3138,6 @@ export interface components {
              * @default false
              */
             on_waitlist: boolean;
-            /** Suburb */
-            suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
         };
         /** SangatDetail */
@@ -3219,12 +3239,12 @@ export interface components {
         };
         /**
          * SangatUpdate
-         * @description Editable fields on a sangat person (contact + status + suburb).
+         * @description Editable fields on a sangat person (contact + status).
          *
          *     All optional — only fields present in the request are updated. Mirrors
          *     SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
-         *     legacy mixed-case ``title`` enum breaks ORM Sangat loads); ``suburb`` maps
-         *     onto the sangat person's primary sangat_address row.
+         *     legacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
+         *     is owned by the family (Decision 031) — use family assign/create to change it.
          */
         SangatUpdate: {
             /** Alt Phone */
@@ -3252,8 +3272,6 @@ export interface components {
             on_waitlist?: boolean | null;
             /** Status */
             status?: string | null;
-            /** Suburb */
-            suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
         };
         /**
@@ -6001,7 +6019,7 @@ export interface operations {
                 /** @description M | F | O | U */
                 gender?: string | null;
                 status?: string | null;
-                /** @description Exact suburb (primary address) */
+                /** @description Exact suburb (family address) */
                 suburb?: string | null;
                 /** @description Has an active waitlist entry */
                 on_waitlist?: boolean | null;

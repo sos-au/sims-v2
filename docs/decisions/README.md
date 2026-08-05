@@ -36,6 +36,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`028-retire-availability.md`](028-retire-availability.md)
 - [`029-seva-demand-and-allocation-report.md`](029-seva-demand-and-allocation-report.md)
 - [`030-default-assignable-seva-area-leaf.md`](030-default-assignable-seva-area-leaf.md)
+- [`031-family-owned-household-address.md`](031-family-owned-household-address.md)
 
 ## Decision States
 
@@ -62,7 +63,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 |---|---|
 | Identity, access and site scope | 001, 012, 014, 017, 018 |
 | Database, time, schema and dependencies | 002, 007, 013, 019, 023 |
-| Parity and product sequencing | 003 |
+| Parity and product sequencing | 003, 031 |
 | Fixtures, repositories, packaging and releases | 004, 008, 009 |
 | Identifiers, QR and cards | 005, 006, 015, 017, 020, 021, 022 |
 | Media, files and PDF provenance | 010, 011, 013, 020, 021 |
@@ -73,6 +74,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Physical card eligibility and paper printing | 021, 027 |
 | Retired v2 scope | 028 |
 | Seva demand and allocation report | 029, 030 |
+| Families and household address | 031 |
 
 Before `Accepted`, record alternatives, consequences, migration impact, open risks,
 owner/approvers and approval evidence. `Amends`/`Amended by` and `Supersedes`/

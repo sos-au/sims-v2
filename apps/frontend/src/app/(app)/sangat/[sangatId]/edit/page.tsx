@@ -89,7 +89,6 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
     email: sangat.email ?? "",
-    suburb: sangat.suburb ?? "",
     status: sangat.status,
     contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
@@ -113,6 +112,7 @@ function EditSangatForm({
   const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(sangatId);
   const [famChoice, setFamChoice] = React.useState("");
+  const [newSuburb, setNewSuburb] = React.useState("");
   const [form, setForm] = React.useState<SangatUpdate>(() =>
     sangatToForm(sangat),
   );
@@ -205,12 +205,12 @@ function EditSangatForm({
               <option value="U">Unspecified</option>
             </select>
           </Field>
-          <Field label="Suburb">
-            <SuburbInput
-              value={form.suburb ?? ""}
-              onChange={(v) => set("suburb", v)}
-              state={centre?.state}
-              style={inputStyle}
+          <Field label="Household suburb">
+            <input
+              style={{ ...inputStyle, opacity: 0.85 }}
+              value={sangat.suburb ?? ""}
+              readOnly
+              placeholder="Set via family assign"
             />
           </Field>
           <Field label="Mobile">
@@ -342,17 +342,18 @@ function EditSangatForm({
           Family
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Families are identified by their UUID. Assign this sangat person to an
-          existing family, or create a new one.
+          Every sangat person belongs to a household. Join an existing family or
+          create a new one with a suburb.
         </p>
         <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
           Current family:{" "}
           {sangat.family_id ? (
             <code style={{ fontSize: 12, color: "var(--ink)" }}>
               {sangat.family_id}
+              {sangat.suburb ? ` · ${sangat.suburb}` : ""}
             </code>
           ) : (
-            <span>None</span>
+            <span>None (assign required)</span>
           )}
         </div>
         <div
@@ -381,25 +382,53 @@ function EditSangatForm({
             className="btn"
             disabled={!famChoice || assignFamily.isPending}
             onClick={() =>
-              assignFamily.mutate(famChoice, {
-                onSuccess: () => {
-                  toast.success("Family assigned");
-                  setFamChoice("");
+              assignFamily.mutate(
+                { family_id: famChoice },
+                {
+                  onSuccess: () => {
+                    toast.success("Family assigned");
+                    setFamChoice("");
+                  },
+                  onError: () => toast.error("Could not assign family"),
                 },
-                onError: () => toast.error("Could not assign family"),
-              })
+              )
             }
           >
             Assign
           </button>
+        </div>
+        <div
+          className="row"
+          style={{
+            gap: 10,
+            alignItems: "center",
+            flexWrap: "wrap",
+            marginTop: 12,
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <SuburbInput
+              value={newSuburb}
+              onChange={setNewSuburb}
+              state={centre?.state}
+              style={inputStyle}
+              placeholder="Suburb for new family"
+            />
+          </div>
           <button
             className="btn btn-ghost"
-            disabled={assignFamily.isPending}
+            disabled={assignFamily.isPending || !newSuburb.trim()}
             onClick={() =>
-              assignFamily.mutate(null, {
-                onSuccess: () => toast.success("New family created"),
-                onError: () => toast.error("Could not create family"),
-              })
+              assignFamily.mutate(
+                { suburb: newSuburb.trim() },
+                {
+                  onSuccess: () => {
+                    toast.success("New family created");
+                    setNewSuburb("");
+                  },
+                  onError: () => toast.error("Could not create family"),
+                },
+              )
             }
           >
             <Icon name="plus" /> New family
