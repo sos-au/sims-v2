@@ -152,7 +152,7 @@ export default function ActivityLogPage() {
   const setOffset = (next: number) =>
     setPaging({ key: filterKey, offset: next });
 
-  const { data, isLoading } = useAuditLog({
+  const { data, isError, isLoading } = useAuditLog({
     centreId,
     entityType,
     entityId: entityId || undefined,
@@ -197,6 +197,8 @@ export default function ActivityLogPage() {
       Math.floor(MAX_AUDIT_OFFSET / PAGE_SIZE) + 1,
     ),
   );
+  const offsetLimitReached =
+    offset >= MAX_AUDIT_OFFSET && total > offset + items.length;
 
   async function onExport(format: "csv" | "json") {
     setExportError(null);
@@ -259,6 +261,15 @@ export default function ActivityLogPage() {
         </p>
       )}
 
+      {isError && (
+        <p
+          className="faint"
+          style={{ color: "var(--danger)", marginBottom: 12 }}
+        >
+          Activity log could not load. Narrow filters and try again.
+        </p>
+      )}
+
       <div className="card card-pad" style={{ marginBottom: 18 }}>
         <div
           className="row"
@@ -315,6 +326,7 @@ export default function ActivityLogPage() {
             placeholder="Filter by entity ID"
             style={{ ...inputStyle, width: 260 }}
             value={entityId}
+            maxLength={36}
             onChange={(e) => setEntityId(e.target.value)}
           />
           <input
@@ -322,6 +334,7 @@ export default function ActivityLogPage() {
             placeholder="Filter by correlation ID"
             style={{ ...inputStyle, width: 260 }}
             value={correlationId}
+            maxLength={64}
             onChange={(e) => setCorrelationId(e.target.value)}
           />
           <span className="faint" style={{ fontSize: 12 }}>
@@ -355,7 +368,7 @@ export default function ActivityLogPage() {
                 </td>
               </tr>
             )}
-            {!isLoading && items.length === 0 && (
+            {!isLoading && !isError && items.length === 0 && (
               <tr>
                 <td colSpan={11} className="faint" style={{ padding: 16 }}>
                   No activity recorded yet.
@@ -392,6 +405,13 @@ export default function ActivityLogPage() {
           </tbody>
         </table>
       </div>
+
+      {offsetLimitReached && (
+        <p className="faint" style={{ marginTop: 12 }} role="status">
+          Results are capped at 100,050 rows. Narrow filters to view older
+          activity.
+        </p>
+      )}
 
       <div
         className="row"
