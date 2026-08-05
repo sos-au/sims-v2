@@ -125,6 +125,8 @@ def record_event(db: Session, event: AuditEvent) -> None:
         raise ValueError(f"authenticated audit action requires existing actor_id: {event.action}")
     if spec.actor_rule is AuditActorRule.SYSTEM and event.actor_id != "system":
         raise ValueError(f"system audit action requires system actor_id: {event.action}")
+    if spec.actor_rule is AuditActorRule.SYSTEM and event.source is not AuditSource.SYSTEM:
+        raise ValueError(f"system audit action requires system source: {event.action}")
     db.add(
         AuditLog(
             entity_type=event.entity_type,

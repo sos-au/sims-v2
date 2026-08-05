@@ -182,7 +182,7 @@ def list_audit_log(
             actor_id=current_user.id,
             field="scope",
             new_value="unknown_centre",
-            coalesce_key=f"scope:{_scope_digest(query.centre_id)}",
+            coalesce_key="scope:unknown-centre",
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -260,7 +260,7 @@ def export_audit_log(
             actor_id=current_user.id,
             field="scope",
             new_value="unknown_centre",
-            coalesce_key=f"scope:{_scope_digest(query.centre_id)}",
+            coalesce_key="scope:unknown-centre",
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

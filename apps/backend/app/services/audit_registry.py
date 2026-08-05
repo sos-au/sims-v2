@@ -543,7 +543,17 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         site="app.api.routes.users:create_user",
         status=CoverageStatus.COVERED,
-        action_codes=("user.create",),
+        action_codes=("user.create", "user.role_grant"),
+    ),
+    CoverageEntry(
+        site="app.services.auth:grant_national_admin",
+        status=CoverageStatus.COVERED,
+        action_codes=("user.role_grant", "user.role_grant.system"),
+    ),
+    CoverageEntry(
+        site="scripts/grant_admin:main",
+        status=CoverageStatus.COVERED,
+        action_codes=("user.create.system", "user.role_grant.system"),
     ),
     CoverageEntry(
         site="app.api.routes.users:grant_role",

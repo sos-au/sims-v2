@@ -1327,7 +1327,11 @@ def update_sevadar(
                 row_count=after_count,
             )
             before_count, before_digest = resource_before[field]
-            if before_count == after_count and before_digest == after_digest:
+            if (
+                before_count == after_count
+                and before_digest == after_digest
+                and before_count <= _RESOURCE_DIGEST_MAX_ROWS
+            ):
                 continue
             audit_service.record_registered(
                 db,

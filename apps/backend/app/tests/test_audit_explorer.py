@@ -144,6 +144,8 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     assert manifest["checksum_sha256"] == checksum
     assert manifest["row_count"] >= 1
     assert b"mfa.enrol" in csv_resp.content
+    assert b"# matched_row_count" in csv_resp.content
+    assert b"# truncated" in csv_resp.content
 
     json_resp = client.get(
         f"{API}/audit-log/export",

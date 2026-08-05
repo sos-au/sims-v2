@@ -189,7 +189,7 @@ def grant_national_admin(
             role_id=role.id,
             centre_id=None,
             expires_at=None,
-            granted_by=None,
+            granted_by=None if actor_id == "system" else actor_id,
         )
     )
     record_registered(
