@@ -110,7 +110,7 @@ class AdminPasswordReset(SQLModel):
     dependencies=[Depends(require_privileged_permission("user.write"))],
 )
 def create_user(
-    *, db: SessionDep, current_user: CurrentUser, body: UserCreate
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: UserCreate
 ) -> UserCreateResponse:
     try:
         user = local_auth.create_local_identity(
@@ -121,6 +121,7 @@ def create_user(
             first_name=body.first_name,
             last_name=body.last_name,
             audit_actor_id=current_user.id,
+            allow_bootstrap=access.is_national,
             commit=False,
         )
     except ValueError as exc:

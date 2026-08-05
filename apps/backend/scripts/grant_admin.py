@@ -46,17 +46,23 @@ def main(ident: str) -> int:
                     username=username,
                     password=password,
                     email=os.getenv("SIMS_ADMIN_EMAIL"),
+                    audit_actor_id="system",
+                    allow_bootstrap=True,
+                    commit=False,
                 )
             except ValueError as exc:
                 print(f"Cannot create local user: {exc}")
                 return 1
             created = True
             print(f"Created local user {user.username}.")
-        if grant_national_admin(db, user):
+        if grant_national_admin(db, user, actor_id="system", commit=False):
+            db.commit()
             print(f"Granted NATIONAL_ADMIN to {user.username}.")
         elif created:
+            db.commit()
             print(f"Skipped grant: {user.username} already has a role assignment.")
         else:
+            db.commit()
             print(f"Skipped: {user.username} already has role assignments — nothing to do.")
         return 0
 

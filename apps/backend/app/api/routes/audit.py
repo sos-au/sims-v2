@@ -6,6 +6,7 @@ GET /audit-log/export — redacted CSV/JSON evidence with manifest + checksum.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import timedelta
 from typing import Annotated, Literal
@@ -76,6 +77,7 @@ def _require_audit_permission(permission: str, denied_action: str):
                 actor_id=current_user.id,
                 field="permission",
                 new_value=permission,
+                coalesce_key=f"permission:{permission}",
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -96,6 +98,7 @@ def _record_denied_access(
     centre_id: str | None = None,
     field: str,
     new_value: str,
+    coalesce_key: str,
 ) -> None:
     db.exec(select(User.id).where(User.id == actor_id).with_for_update()).first()
     recent_cutoff = utc_now() - timedelta(minutes=1)
@@ -105,6 +108,7 @@ def _record_denied_access(
             AuditLog.action == action,
             AuditLog.created_by == actor_id,
             AuditLog.created_at >= recent_cutoff,
+            AuditLog.correlation_id == coalesce_key,
         )
         .limit(1)
     ).first()
@@ -118,8 +122,14 @@ def _record_denied_access(
             centre_id=centre_id,
             field=field,
             new_value=new_value,
+            correlation_id=coalesce_key,
         )
     db.commit()
+
+
+def _scope_digest(centre_id: str | None) -> str:
+    value = centre_id or "<all>"
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
 
 
 def _persisted_centre_id(db: SessionDep, centre_id: str | None) -> str | None:
@@ -171,6 +181,7 @@ def list_audit_log(
             actor_id=current_user.id,
             field="scope",
             new_value="unknown_centre",
+            coalesce_key=f"scope:{_scope_digest(query.centre_id)}",
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -188,6 +199,7 @@ def list_audit_log(
             centre_id=requested_centre_id,
             field="scope",
             new_value="outside_centre_scope",
+            coalesce_key=f"scope:{_scope_digest(requested_centre_id)}",
         )
         raise
     if scoped is not None and not scoped:
@@ -247,6 +259,7 @@ def export_audit_log(
             actor_id=current_user.id,
             field="scope",
             new_value="unknown_centre",
+            coalesce_key=f"scope:{_scope_digest(query.centre_id)}",
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -264,6 +277,7 @@ def export_audit_log(
             centre_id=requested_centre_id,
             field="scope",
             new_value="outside_centre_scope",
+            coalesce_key=f"scope:{_scope_digest(requested_centre_id)}",
         )
         raise
     filters = _filters(
@@ -285,6 +299,7 @@ def export_audit_log(
             centre_id=requested_centre_id,
             field="scope",
             new_value="empty_centre_scope",
+            coalesce_key="scope:no-centre-scope",
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
