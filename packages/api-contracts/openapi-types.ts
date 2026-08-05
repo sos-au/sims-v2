@@ -2402,7 +2402,11 @@ export interface components {
             state?: components["schemas"]["AustralianState"] | null;
             /** Suburb */
             suburb?: string | null;
-        } & (unknown | unknown);
+        } & ({
+            family_id: string;
+        } | {
+            suburb: string;
+        });
         /**
          * FamilyCreateInline
          * @description Create a household when creating or assigning a sangat person.
@@ -3139,7 +3143,11 @@ export interface components {
              */
             on_waitlist: boolean;
             title?: components["schemas"]["TitleEnum"] | null;
-        } & (unknown | unknown);
+        } & ({
+            family_id: string;
+        } | {
+            family: components["schemas"]["FamilyCreateInline"];
+        });
         /** SangatDetail */
         SangatDetail: {
             /** Age */

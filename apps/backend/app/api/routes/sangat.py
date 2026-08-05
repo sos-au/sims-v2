@@ -199,18 +199,34 @@ class SangatCreate2(SQLModel):
     model_config = ConfigDict(
         json_schema_extra={
             "oneOf": [
-                {"required": ["family_id"], "not": {"required": ["family"]}},
-                {"required": ["family"], "not": {"required": ["family_id"]}},
+                {
+                    "type": "object",
+                    "required": ["family_id"],
+                    "properties": {"family_id": {"type": "string"}},
+                    "not": {"required": ["family"]},
+                },
+                {
+                    "type": "object",
+                    "required": ["family"],
+                    "properties": {"family": {"$ref": "#/components/schemas/FamilyCreateInline"}},
+                    "not": {"required": ["family_id"]},
+                },
             ]
         }
     )
 
     @model_validator(mode="after")
     def _require_family_choice(self) -> SangatCreate2:
-        if self.family_id and self.family is not None:
+        has_family_id = "family_id" in self.model_fields_set
+        has_family = "family" in self.model_fields_set
+        if has_family_id and has_family:
             raise ValueError("Provide family_id or family, not both.")
-        if not self.family_id and self.family is None:
+        if has_family_id and not (self.family_id or "").strip():
+            raise ValueError("family_id must not be blank.")
+        if not has_family_id and not has_family:
             raise ValueError("family_id or family (with suburb) is required.")
+        if has_family and self.family is None:
+            raise ValueError("family must not be null.")
         return self
 
 
@@ -1147,17 +1163,32 @@ class FamilyAssign(SQLModel):
     model_config = ConfigDict(
         json_schema_extra={
             "oneOf": [
-                {"required": ["family_id"], "not": {"required": ["suburb"]}},
-                {"required": ["suburb"], "not": {"required": ["family_id"]}},
+                {
+                    "type": "object",
+                    "required": ["family_id"],
+                    "properties": {"family_id": {"type": "string"}},
+                    "not": {"required": ["suburb"]},
+                },
+                {
+                    "type": "object",
+                    "required": ["suburb"],
+                    "properties": {"suburb": {"type": "string"}},
+                    "not": {"required": ["family_id"]},
+                },
             ]
         }
     )
 
     @model_validator(mode="after")
     def _require_join_or_create(self) -> FamilyAssign:
-        if self.family_id and self.suburb:
+        has_family_id = "family_id" in self.model_fields_set
+        creation_fields = {"suburb", "state", "postcode", "comments"}
+        has_creation_fields = bool(self.model_fields_set & creation_fields)
+        if has_family_id and has_creation_fields:
             raise ValueError("Provide family_id or suburb for a new family, not both.")
-        if not self.family_id and not (self.suburb or "").strip():
+        if has_family_id and not (self.family_id or "").strip():
+            raise ValueError("family_id must not be blank.")
+        if not has_family_id and not (self.suburb or "").strip():
             raise ValueError("family_id or suburb is required.")
         return self
 

@@ -1931,9 +1931,15 @@
                 "suburb"
               ]
             },
+            "properties": {
+              "family_id": {
+                "type": "string"
+              }
+            },
             "required": [
               "family_id"
-            ]
+            ],
+            "type": "object"
           },
           {
             "not": {
@@ -1941,9 +1947,15 @@
                 "family_id"
               ]
             },
+            "properties": {
+              "suburb": {
+                "type": "string"
+              }
+            },
             "required": [
               "suburb"
-            ]
+            ],
+            "type": "object"
           }
         ],
         "properties": {
@@ -4308,9 +4320,15 @@
                 "family"
               ]
             },
+            "properties": {
+              "family_id": {
+                "type": "string"
+              }
+            },
             "required": [
               "family_id"
-            ]
+            ],
+            "type": "object"
           },
           {
             "not": {
@@ -4318,9 +4336,15 @@
                 "family_id"
               ]
             },
+            "properties": {
+              "family": {
+                "$ref": "#/components/schemas/FamilyCreateInline"
+              }
+            },
             "required": [
               "family"
-            ]
+            ],
+            "type": "object"
           }
         ],
         "properties": {

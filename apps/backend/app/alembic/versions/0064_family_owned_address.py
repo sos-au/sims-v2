@@ -118,6 +118,38 @@ def upgrade() -> None:
             """
         )
     )
+    conn.execute(
+        sa.text(
+            """
+            UPDATE family
+            SET state = (
+              SELECT a.state
+              FROM family_sangat fm
+              JOIN sangat_address a ON a.sangat_id = fm.sangat_id AND a.is_primary = 1
+              WHERE fm.family_id = family.id AND a.state IS NOT NULL
+              ORDER BY a.created_at
+              LIMIT 1
+            )
+            WHERE state IS NULL
+            """
+        )
+    )
+    conn.execute(
+        sa.text(
+            """
+            UPDATE family
+            SET postcode = (
+              SELECT a.postcode
+              FROM family_sangat fm
+              JOIN sangat_address a ON a.sangat_id = fm.sangat_id AND a.is_primary = 1
+              WHERE fm.family_id = family.id AND a.postcode IS NOT NULL
+              ORDER BY a.created_at
+              LIMIT 1
+            )
+            WHERE postcode IS NULL
+            """
+        )
+    )
 
     from app.services.identifiers import allocate_human_reference_for_request
 
