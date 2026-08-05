@@ -22,7 +22,7 @@ from app.api.deps import (
     SessionDep,
     allowed_centre_ids_for_permission,
 )
-from app.core.time import utc_now
+from app.core.time import as_utc, utc_now
 from app.models.audit_log import AuditDenialCoalesce, AuditLogListResponse
 from app.models.centre import Centre
 from app.services.audit_explorer import (
@@ -208,7 +208,8 @@ def list_audit_log(
         return AuditLogListResponse(total=0, items=[], snapshot_at=utc_now())
 
     now = utc_now()
-    snapshot_at = min(query.snapshot_at or now, now)
+    requested_snapshot = as_utc(query.snapshot_at) if query.snapshot_at else now
+    snapshot_at = min(requested_snapshot, now)
 
     filters = _filters(
         entity_type=query.entity_type,

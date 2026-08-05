@@ -16,6 +16,7 @@ from app.core.database import engine
 from app.models.centre import Centre
 from app.models.rotation import CycleStatus, RotationCycle
 from app.models.seva_area import SevaArea
+from app.models.user import User
 from app.services.rotation_service import generate_proposals_for_cycle
 
 CENTRE_CODE = "MEL"
@@ -27,6 +28,11 @@ TARGET_CLOSE_AT = date(2026, 6, 30)
 SEED_USER_ID = "seed-script"
 
 with Session(engine) as db:
+    seed_user = db.get(User, SEED_USER_ID)
+    if seed_user is None:
+        db.add(User(id=SEED_USER_ID, username=SEED_USER_ID))
+        db.commit()
+
     centre = db.exec(select(Centre).where(Centre.code == CENTRE_CODE)).first()
     if centre is None:
         raise RuntimeError(f"Centre with code={CENTRE_CODE!r} not found in database")

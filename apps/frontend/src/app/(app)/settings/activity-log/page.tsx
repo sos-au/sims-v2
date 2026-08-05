@@ -191,7 +191,15 @@ export default function ActivityLogPage() {
   const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = React.useState<string | null>(null);
 
-  const filterKey = `${centreId ?? ""}:${entityType}:${entityId}:${eventClass}:${action}:${source}:${correlationId}`;
+  const filterKey = JSON.stringify([
+    centreId ?? "",
+    entityType,
+    entityId,
+    eventClass,
+    action,
+    source,
+    correlationId,
+  ]);
   const offset = paging.key === filterKey ? paging.offset : 0;
   const snapshotAt = paging.key === filterKey ? paging.snapshotAt : undefined;
 

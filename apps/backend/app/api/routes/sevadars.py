@@ -84,6 +84,8 @@ _SEVADAR_RESOURCE_SPECS = (
 )
 _RESOURCE_DIGEST_BATCH_SIZE = 500
 _RESOURCE_DIGEST_MAX_ROWS = 10_000
+if settings.APP_ENV == "production" and settings.SECRET_KEY == "change-me":
+    raise RuntimeError("SECRET_KEY must be configured before production startup")
 _RESOURCE_DIGEST_KEY = hmac.new(
     settings.SECRET_KEY.encode("utf-8"),
     b"sims-audit-resource-digest-v1",

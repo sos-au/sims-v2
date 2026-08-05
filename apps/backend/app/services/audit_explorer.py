@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlmodel import Session
 
 from app.core.sql import full_name_expr
-from app.core.time import utc_now
+from app.core.time import as_utc, utc_now
 from app.models.audit_log import AuditLogRead
 from app.models.base import new_uuid
 from app.services import audit_service
@@ -188,7 +188,8 @@ def query_audit_rows(
     where_sql, params = build_where(filters, scoped=scoped)
     snapshot_at = snapshot_at or utc_now()
     snapshot_where = f"{where_sql} AND a.created_at <= :snapshot_at"
-    query_params = {**params, "snapshot_at": snapshot_at}
+    snapshot_bind = as_utc(snapshot_at).replace(tzinfo=None)
+    query_params = {**params, "snapshot_at": snapshot_bind}
     total = db.execute(
         text(f"SELECT COUNT(*) FROM audit_log a WHERE {snapshot_where}"), query_params
     ).scalar()
