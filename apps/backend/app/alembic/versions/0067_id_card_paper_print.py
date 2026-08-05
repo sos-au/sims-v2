@@ -1,7 +1,7 @@
 """ID-card batch tables for Paper Print (PDF) — Plan 08 Package 2b-paper.
 
-Revision ID: 0070_id_card_paper_print
-Revises: 0069_audit_history_batch_followup
+Revision ID: 0067_id_card_paper_print
+Revises: 0066_id_card_register
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0070_id_card_paper_print"
-down_revision = "0069_audit_history_batch_followup"
+revision = "0067_id_card_paper_print"
+down_revision = "0066_id_card_register"
 branch_labels = None
 depends_on = None
 

@@ -109,3 +109,13 @@ def test_sevadar_chunked_request_body_is_bounded(client):
     )
 
     assert response.status_code == 413
+
+
+def test_sevadar_document_upload_is_not_json_bounded(client):
+    response = client.post(
+        f"{API}/sevadars/not-a-real-sevadar/documents",
+        content=b"x" * (MAX_SEVADAR_JSON_BYTES + 1),
+        headers={"content-type": "application/octet-stream"},
+    )
+
+    assert response.status_code == 401

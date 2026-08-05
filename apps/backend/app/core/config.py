@@ -31,7 +31,7 @@ class Settings(BaseSettings):
         if production_environment and (
             secret != self.SECRET_KEY
             or len(secret) < 32
-            or len(set(secret)) < 8
+            or len(set(secret)) < 16
             or secret in {"", "change-me", "test-only"}
         ):
             raise ValueError("SECRET_KEY must be a unique 32-character production secret")

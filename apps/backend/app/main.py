@@ -51,6 +51,7 @@ async def bound_sevadar_json(request: Request, call_next):
         request.method in {"POST", "PATCH"}
         and path.startswith("/api/v1/sevadars")
         and "/photo" not in path
+        and "/documents" not in path
     ):
         try:
             content_length = int(request.headers.get("content-length", "0"))

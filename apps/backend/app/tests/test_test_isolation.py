@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.cli import CliError, assert_disposable_sqlite, assert_test_database, main
+from app.core.config import Settings
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.tests.conftest import _run_migrations, pytest_sessionfinish
 
@@ -80,6 +81,33 @@ def test_test_database_guard_accepts_runner_temp_path(tmp_path: Path, monkeypatc
     monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
 
     assert assert_test_database(f"sqlite:///{database_path}") == database_path
+
+
+@pytest.mark.runtime
+def test_production_secret_requires_diverse_characters():
+    with pytest.raises(ValueError, match="unique 32-character production secret"):
+        Settings(APP_ENV="production", SECRET_KEY="a" * 16 + "b" * 16)
+
+
+@pytest.mark.integration
+def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'paper-print-upgrade.db'}"
+    _run_migrations(db_url, "0067_id_card_paper_print")
+    _run_migrations(db_url)
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert version == "0070_audit_and_paper_merge"
+        tables = {
+            row[0]
+            for row in session.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            ).all()
+        }
+        assert {"id_card_batch", "audit_log"} <= tables
+    engine.dispose()
 
 
 @pytest.mark.runtime
@@ -398,7 +426,7 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0070_id_card_paper_print"
+            == "0070_audit_and_paper_merge"
         )
     engine.dispose()
 
@@ -452,7 +480,7 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0070_id_card_paper_print"
+        assert version == "0070_audit_and_paper_merge"
         assert (
             session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
             == "Pacific/Auckland"
