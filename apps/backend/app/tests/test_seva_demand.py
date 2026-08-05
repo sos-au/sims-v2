@@ -151,6 +151,20 @@ def test_negative_count_rejected(authz_client, session: Session) -> None:
     assert resp.status_code == 422
 
 
+def test_inactive_event_rejected(authz_client, session: Session) -> None:
+    _centre, event, leaf, user = _fixture_pair(session, "IA")
+    event.is_active = False
+    session.add(event)
+    session.commit()
+    authz_client.set_user(user)
+    resp = authz_client.post(
+        API,
+        json={"event_id": event.id, "seva_area_id": leaf.id, "required_count": 1},
+    )
+    assert resp.status_code == 422
+    assert "inactive" in resp.json()["detail"]
+
+
 def test_duplicate_active_rejected(authz_client, session: Session) -> None:
     _centre, event, leaf, user = _fixture_pair(session, "D")
     authz_client.set_user(user)

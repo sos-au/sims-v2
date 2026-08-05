@@ -105,9 +105,43 @@ def export_allocation_report(
                 sub_area_id=filters.sub_area_id,
                 limit=filters.limit,
             ),
+            reason="reports.allocation.export",
         )
         raise
+    if filters.centre_id is not None and db.get(Centre, filters.centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_filter_scope(
+                allowed_centres={filters.centre_id},
+                event_id=filters.event_id,
+                category_id=filters.category_id,
+                area_id=filters.area_id,
+                sub_area_id=filters.sub_area_id,
+                limit=filters.limit,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
     if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=filters.centre_id,
+            filter_scope=freeze_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                event_id=filters.event_id,
+                category_id=filters.category_id,
+                area_id=filters.area_id,
+                sub_area_id=filters.sub_area_id,
+                limit=filters.limit,
+            ),
+            reason="totp_assurance",
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Requires TOTP step-up",

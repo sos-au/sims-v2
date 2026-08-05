@@ -7,7 +7,7 @@ only adds the Decision 001 step-up requirement for the privileged matrix.
 from __future__ import annotations
 
 from app.models.user import AuthSession
-from app.services.mfa_totp import ASSURANCE_TOTP, has_totp_assurance
+from app.services.mfa_totp import has_totp_assurance
 
 # Permissions that require TOTP session assurance after RBAC allows the call.
 PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
@@ -16,6 +16,9 @@ PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
         "user.delete",
         "role.assign",
         "reports.allocation.export",
+        "attendance.export",
+        "rotation.export",
+        "sangat_attendance.export",
         "qr_credential.write",
     }
 )
@@ -35,4 +38,4 @@ def assert_totp_assurance(session: AuthSession) -> None:
 
 
 def is_elevated(session: AuthSession) -> bool:
-    return session.assurance_level == ASSURANCE_TOTP
+    return has_totp_assurance(session)

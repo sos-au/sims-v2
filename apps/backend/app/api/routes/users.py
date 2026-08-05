@@ -51,6 +51,8 @@ class MeResponse(SQLModel):
     is_active: bool
     roles: list[str] = []
     permissions: list[str] = []
+    national_permissions: list[str] = []
+    permissions_by_centre: dict[str, list[str]] = {}
     centre_ids: list[str] = []
     is_national: bool = False
 
@@ -153,6 +155,7 @@ def admin_reset_password(
     *,
     db: SessionDep,
     current_user: CurrentUser,
+    access: CurrentAccess,
     user_id: str,
     body: AdminPasswordReset,
 ) -> dict:
@@ -165,6 +168,48 @@ def admin_reset_password(
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    now = utc_now()
+    target_assignments = db.exec(
+        select(UserCentreRole, Role)
+        .join(Role, Role.id == UserCentreRole.role_id)
+        .where(
+            UserCentreRole.user_id == target.id,
+            UserCentreRole.valid_from <= now,
+            (UserCentreRole.expires_at.is_(None) | (UserCentreRole.expires_at > now)),
+            UserCentreRole.revoked_at.is_(None),
+        )
+    ).all()
+    target_has_national_role = any(role.is_national for _assignment, role in target_assignments)
+    target_centres = {
+        assignment.centre_id
+        for assignment, role in target_assignments
+        if not role.is_national and assignment.centre_id is not None
+    }
+    national_user_write = "user.write" in access.permissions_for(None)
+    if target_has_national_role:
+        can_reset_all = national_user_write
+    elif target_centres:
+        can_reset_all = national_user_write or all(
+            "user.write" in access.permissions_for(centre_id) for centre_id in target_centres
+        )
+    else:
+        can_reset_all = "user.write" in access.permissions_for(None)
+    if not can_reset_all:
+        audit_service.record_audit(
+            db,
+            entity_type="user",
+            entity_id=target.id,
+            action="user.password_reset.denied",
+            actor_id=current_user.id,
+            field="scope",
+            old_value=None,
+            new_value="outside_centre_scope",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password reset is outside your centre scope.",
+        )
     try:
         local_auth.ensure_local_credential(db, target, body.new_password)
     except ValueError as exc:
@@ -204,6 +249,10 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
         is_active=current_user.is_active,
         roles=list(access.role_names),
         permissions=sorted(access.all_permissions),
+        national_permissions=sorted(access.national_permissions),
+        permissions_by_centre={
+            centre_id: sorted(access.permissions_for(centre_id)) for centre_id in access.centre_ids
+        },
         centre_ids=sorted(access.centre_ids),
         is_national=access.is_national,
     )

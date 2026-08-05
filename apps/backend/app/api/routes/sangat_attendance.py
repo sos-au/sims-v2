@@ -32,9 +32,13 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
+    require_privileged_permission,
 )
+from app.models.base import new_uuid
+from app.models.centre import Centre
 from app.models.sangat_attendance import (
     SangatAttendance,
     SangatAttendanceCreate,
@@ -43,6 +47,7 @@ from app.models.sangat_attendance import (
     SangatAttendanceUpdate,
 )
 from app.models.seva_area import Event, EventRead, EventType
+from app.services import audit_service
 
 router = APIRouter(tags=["sangat-attendance"])
 
@@ -62,6 +67,11 @@ def list_events_for_centre(
 ) -> list[EventRead]:
     """Active events for a centre, for the event picker (usually just one: "Regular Satsang")."""
     assert_centre_access(access, centre_id)
+    if "sangat_attendance.read" not in access.permissions_for(centre_id):
+        raise HTTPException(
+            status_code=403,
+            detail="Requires permission: sangat_attendance.read",
+        )
     stmt = select(Event).where(Event.centre_id == centre_id, Event.is_active == True)  # noqa: E712
     if event_type is not None:
         et = db.exec(select(EventType).where(EventType.code == event_type)).first()
@@ -113,11 +123,19 @@ _SELECT = (
 
 
 def _sangat_where(
-    access, centre_id: str | None, date_from: date | None, date_to: date | None
+    access,
+    centre_id: str | None,
+    date_from: date | None,
+    date_to: date | None,
+    permission: str | None = None,
 ) -> tuple[list[str], dict] | None:
     """Shared filter-building for the list + CSV export. Returns ``None`` if
     the caller's centre scope is empty."""
-    scoped = allowed_centre_ids(access, centre_id)
+    scoped = (
+        allowed_centre_ids_for_permission(access, permission, centre_id)
+        if permission
+        else allowed_centre_ids(access, centre_id)
+    )
     if scoped is not None and not scoped:
         return None
 
@@ -169,7 +187,7 @@ def list_sangat_attendance(
 
 @router.get(
     "/sangat-attendance/export",
-    dependencies=[Depends(require_permission("sangat_attendance.read"))],
+    dependencies=[Depends(require_privileged_permission("sangat_attendance.export"))],
 )
 def export_sangat_attendance_csv(
     *,
@@ -181,9 +199,19 @@ def export_sangat_attendance_csv(
     date_to: date | None = Query(default=None, alias="to"),
 ) -> StreamingResponse:
     """CSV of every entry matching the same filters as the list, newest first."""
-    filters = _sangat_where(access, centre_id, date_from, date_to)
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        raise HTTPException(status_code=422, detail="centre_id not found")
+    export_scope = allowed_centre_ids_for_permission(access, "sangat_attendance.export", centre_id)
+    filters = _sangat_where(
+        access,
+        centre_id,
+        date_from,
+        date_to,
+        permission="sangat_attendance.export",
+    )
     buf = io.StringIO()
     writer = csv.writer(buf)
+    export_row_count = 0
     headers = [
         "Date",
         "Event",
@@ -206,6 +234,7 @@ def export_sangat_attendance_csv(
         rows = db.execute(
             text(f"{_SELECT} WHERE {w} ORDER BY sa.attendance_date DESC"), params
         ).all()
+        export_row_count = len(rows)
         for r in rows:
             rec = _record(r)
             writer.writerow(
@@ -227,6 +256,22 @@ def export_sangat_attendance_csv(
 
     buf.seek(0)
     fname = f"sangat_attendance_{date_from or 'all'}_{date_to or 'all'}.csv"
+    audit_service.record_audit(
+        db,
+        entity_type="sangat_attendance_export",
+        entity_id=new_uuid(),
+        action="sangat_attendance.export",
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="export",
+        old_value={
+            "centres": "national" if export_scope is None else sorted(export_scope),
+            "from": date_from,
+            "to": date_to,
+        },
+        new_value=f"rows:{export_row_count}",
+    )
+    db.commit()
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",

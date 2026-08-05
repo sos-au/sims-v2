@@ -187,6 +187,7 @@ def authz_client(request: pytest.FixtureRequest, session):
             token_digest="override",
             csrf_token="override",
             assurance_level=ASSURANCE_TOTP,
+            assurance_expires_at=now + timedelta(hours=1),
             user_security_version=user.security_version if user is not None else 1,
             last_seen_at=now,
             idle_expires_at=now + timedelta(hours=1),

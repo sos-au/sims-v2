@@ -93,7 +93,7 @@ def create_seva_demand(
     body: SevaDemandCreate,
 ) -> SevaDemandRead:
     _require_any_permission(access, "seva_demand.write")
-    event = seva_demand_service.require_event(db, body.event_id)
+    event = seva_demand_service.require_event(db, body.event_id, check_active=False)
     assert_centre_access(access, event.centre_id)
     if "seva_demand.write" not in access.permissions_for(event.centre_id):
         raise HTTPException(

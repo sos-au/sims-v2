@@ -24,8 +24,10 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
+    require_privileged_permission,
 )
 from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
 from app.core.time import as_utc, centre_timezone, utc_now
@@ -44,6 +46,9 @@ from app.models.attendance import (
     SevadarAttendance,
     SevadarCount,
 )
+from app.models.base import new_uuid
+from app.models.centre import Centre
+from app.services import audit_service
 
 router = APIRouter(prefix="/sevadars", tags=["attendance"])
 
@@ -398,10 +403,15 @@ def _attendance_where(
     seva_area_id: str | None,
     sevadar_id: str | None,
     category: str | None,
+    permission: str | None = None,
 ) -> tuple[list[str], dict] | None:
     """Shared filter-building for the dashboard + CSV export — same params,
     same semantics. Returns ``None`` if the caller's centre scope is empty."""
-    scoped = allowed_centre_ids(access, centre_id)
+    scoped = (
+        allowed_centre_ids_for_permission(access, permission, centre_id)
+        if permission
+        else allowed_centre_ids(access, centre_id)
+    )
     if scoped is not None and not scoped:
         return None
 
@@ -570,7 +580,7 @@ def attendance_dashboard(
 
 @dashboard_router.get(
     "/dashboard/export",
-    dependencies=[Depends(require_permission("attendance.read"))],
+    dependencies=[Depends(require_privileged_permission("attendance.export"))],
 )
 def export_attendance_csv(
     *,
@@ -586,11 +596,22 @@ def export_attendance_csv(
 ) -> StreamingResponse:
     """CSV of attendance for the dashboard's filters — one row per sevadar
     with total sessions and a per-month breakdown, newest month last."""
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        raise HTTPException(status_code=422, detail="centre_id not found")
+    export_scope = allowed_centre_ids_for_permission(access, "attendance.export", centre_id)
     filters = _attendance_where(
-        access, centre_id, date_from, date_to, seva_area_id, sevadar_id, category
+        access,
+        centre_id,
+        date_from,
+        date_to,
+        seva_area_id,
+        sevadar_id,
+        category,
+        permission="attendance.export",
     )
     buf = io.StringIO()
     writer = csv.writer(buf)
+    export_row_count = 0
 
     if filters is None:
         writer.writerow(["Sevadar", "Total Sessions"])
@@ -616,6 +637,7 @@ def export_attendance_csv(
             ),
             params,
         ).all()
+        export_row_count = len(sevadars)
 
         months_by_sev: dict[str, dict[str, int]] = {}
         all_months: set[str] = set()
@@ -645,6 +667,25 @@ def export_attendance_csv(
 
     buf.seek(0)
     fname = f"attendance_{date_from or 'all'}_{date_to or 'all'}.csv"
+    audit_service.record_audit(
+        db,
+        entity_type="attendance_export",
+        entity_id=new_uuid(),
+        action="attendance.export",
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="export",
+        old_value={
+            "centres": "national" if export_scope is None else sorted(export_scope),
+            "from": date_from,
+            "to": date_to,
+            "seva_area_id": seva_area_id,
+            "sevadar_id": sevadar_id,
+            "category": category,
+        },
+        new_value=f"rows:{export_row_count}",
+    )
+    db.commit()
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",

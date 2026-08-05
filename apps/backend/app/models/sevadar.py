@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Optional
 
+from pydantic import ConfigDict
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.time import UTCDateTime
@@ -181,6 +182,8 @@ class EmergencyContact(AuditBase, table=True):
 
 
 class SevdarCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     sangat_id: str
     status: SevdarStatus = SevdarStatus.PENDING
     birth_year: Optional[int] = None

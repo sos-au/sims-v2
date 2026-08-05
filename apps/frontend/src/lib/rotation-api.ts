@@ -14,6 +14,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type {
   FeedbackBody,
   FeedbackUploadResult,
@@ -218,12 +219,11 @@ export async function downloadFeedbackForm(
   fallbackName?: string,
   cycleYear?: number | null,
 ): Promise<void> {
-  const res = await api.get(
-    `/api/v1/rotation/cycles/${cycleId}/feedback-form`,
-    {
+  const res = await withTotpStepUp(() =>
+    api.get(`/api/v1/rotation/cycles/${cycleId}/feedback-form`, {
       params: sevaAreaId ? { seva_area_id: sevaAreaId } : undefined,
       responseType: "blob",
-    },
+    }),
   );
   const cd: string = res.headers["content-disposition"] ?? "";
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
@@ -253,12 +253,11 @@ export async function downloadFinalRotations(
   fallbackName?: string,
   cycleYear?: number | null,
 ): Promise<void> {
-  const res = await api.get(
-    `/api/v1/rotation/cycles/${cycleId}/final-rotations`,
-    {
+  const res = await withTotpStepUp(() =>
+    api.get(`/api/v1/rotation/cycles/${cycleId}/final-rotations`, {
       params: area ? { area } : undefined,
       responseType: "blob",
-    },
+    }),
   );
   const cd: string = res.headers["content-disposition"] ?? "";
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
@@ -287,12 +286,11 @@ export async function downloadFinalRotationsZip(
   cycleName?: string,
   cycleYear?: number | null,
 ): Promise<void> {
-  const res = await api.get(
-    `/api/v1/rotation/cycles/${cycleId}/final-rotations/zip`,
-    {
+  const res = await withTotpStepUp(() =>
+    api.get(`/api/v1/rotation/cycles/${cycleId}/final-rotations/zip`, {
       params: new URLSearchParams(areaNames.map((a) => ["areas", a])),
       responseType: "blob",
-    },
+    }),
   );
   const cd: string = res.headers["content-disposition"] ?? "";
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);

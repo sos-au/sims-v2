@@ -16,18 +16,29 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 interface CanProps {
   permission?: string | string[];
+  centreId?: string | null;
   role?: string | string[];
   fallback?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function Can({ permission, role, fallback = null, children }: CanProps) {
-  const { can, hasRole, isLoading } = useCurrentUser();
+export function Can({
+  permission,
+  centreId,
+  role,
+  fallback = null,
+  children,
+}: CanProps) {
+  const { can, canInCentre, hasRole, isLoading } = useCurrentUser();
 
   // Avoid flashing protected UI before /me resolves.
   if (isLoading) return <>{fallback}</>;
 
-  const permOk = permission === undefined || can(permission);
+  const permOk =
+    permission === undefined ||
+    (centreId !== undefined
+      ? canInCentre(permission, centreId)
+      : can(permission));
   const roleOk = role === undefined || hasRole(role);
 
   return permOk && roleOk ? <>{children}</> : <>{fallback}</>;

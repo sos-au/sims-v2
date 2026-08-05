@@ -2791,6 +2791,14 @@
             ],
             "title": "Last Name"
           },
+          "national_permissions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "National Permissions",
+            "type": "array"
+          },
           "permissions": {
             "default": [],
             "items": {
@@ -2798,6 +2806,17 @@
             },
             "title": "Permissions",
             "type": "array"
+          },
+          "permissions_by_centre": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Permissions By Centre",
+            "type": "object"
           },
           "roles": {
             "default": [],
@@ -2823,6 +2842,9 @@
       "MfaChallengeRequest": {
         "properties": {
           "code": {
+            "maxLength": 24,
+            "minLength": 6,
+            "pattern": "^[0-9A-Fa-f]{6,24}$",
             "title": "Code",
             "type": "string"
           }
@@ -2862,6 +2884,9 @@
           "current_code": {
             "anyOf": [
               {
+                "maxLength": 6,
+                "minLength": 6,
+                "pattern": "^[0-9]{6}$",
                 "type": "string"
               },
               {
@@ -2877,6 +2902,9 @@
       "MfaEnrolConfirm": {
         "properties": {
           "code": {
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^[0-9]{6}$",
             "title": "Code",
             "type": "string"
           }
@@ -6823,6 +6851,7 @@
         "type": "object"
       },
       "SevdarCreate": {
+        "additionalProperties": false,
         "properties": {
           "birth_year": {
             "anyOf": [

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from sqlmodel import Session, select
 
@@ -70,6 +72,9 @@ def _login(client, session, username: str, password: str = PASSWORD) -> str:
         select(AuthSession).where(AuthSession.token_digest == token_digest(raw))
     ).one()
     row.assurance_level = ASSURANCE_TOTP
+    from app.core.time import utc_now
+
+    row.assurance_expires_at = utc_now() + timedelta(hours=1)
     session.add(row)
     session.commit()
     return resp.json()["csrf_token"]

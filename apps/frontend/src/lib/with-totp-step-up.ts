@@ -12,7 +12,7 @@ export async function withTotpStepUp<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action();
   } catch (error) {
-    if (!isTotpStepUpRequired(error)) throw error;
+    if (!(await isTotpStepUpRequired(error))) throw error;
     const code = await promptTotpCode();
     try {
       await challengeMfa({ code });

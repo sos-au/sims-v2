@@ -47,7 +47,7 @@ without losing migration evidence or changing unrelated profile data.
 - [x] Red API/frontend/schema reference sweep captured.
 - [x] Forward cleanup migration and route/UI removal complete.
 - [x] Affected owner specs/plans accept no-dependency handoffs.
-- [x] Independent QA confirms no downstream dependency.
+- [ ] Independent QA confirms no downstream dependency.
 
 ## Discoveries
 
@@ -95,6 +95,10 @@ without losing migration evidence or changing unrelated profile data.
   `evidence/retirement/plan-24-availability-qa.json`.
   Residual: retirement communication pending; legacy live Django hash remains
   quarantined.
+- 2026-08-05 current-main review: `0056_drop_sevadar_availability` now refuses
+  non-zero rows before dropping the table. Existing retirement evidence remains
+  historical at its recorded SHA; Platform zero-writer attestation, current-main
+  rerun and browser evidence are still required before final QA acceptance.
 
 ## Decision Log
 

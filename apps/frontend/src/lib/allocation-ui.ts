@@ -25,7 +25,7 @@ export function flattenLeaves(
   for (const n of nodes) {
     if (n.children?.length) {
       out.push(...flattenLeaves(n.children, n, parent));
-    } else {
+    } else if (n.depth >= 1) {
       const categoryId =
         n.depth === 0
           ? n.id

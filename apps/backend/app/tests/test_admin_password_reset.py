@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from sqlmodel import Session, select
 
+from app.core.time import utc_now
 from app.models.audit_log import AuditLog
 from app.models.role_enum import Role
 from app.models.user import AuthSession, User, UserCentreRole
@@ -57,6 +60,7 @@ def _login_elevated(client, session: Session, username: str, password: str = PAS
         select(AuthSession).where(AuthSession.token_digest == token_digest(raw))
     ).one()
     row.assurance_level = ASSURANCE_TOTP
+    row.assurance_expires_at = utc_now() + timedelta(hours=1)
     session.add(row)
     session.commit()
     return resp.json()["csrf_token"]

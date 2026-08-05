@@ -9,6 +9,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icon";
+import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
 import {
   useRotationCycle,
@@ -367,15 +368,17 @@ export default function RotationBoardPage() {
           >
             <Icon name="x" /> Delete
           </button>
-          <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
-            <Icon name="download" /> Feedback forms
-          </button>
-          <button
-            className="btn btn-ghost"
-            onClick={() => setFinalRotationsOpen(true)}
-          >
-            <Icon name="download" /> Download final rotations
-          </button>
+          <Can permission="rotation.export" centreId={cycle?.centre_id}>
+            <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
+              <Icon name="download" /> Feedback forms
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={() => setFinalRotationsOpen(true)}
+            >
+              <Icon name="download" /> Download final rotations
+            </button>
+          </Can>
           {cycle.status !== "CONFIRMED" && cycle.status !== "COMPLETE" && (
             <button
               className="btn btn-ghost"

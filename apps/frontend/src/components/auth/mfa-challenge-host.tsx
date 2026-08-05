@@ -62,12 +62,12 @@ export function MfaChallengeHost() {
         <form onSubmit={onSubmit} className="space-y-4">
           <Input
             ref={inputRef}
-            inputMode="numeric"
+            inputMode="text"
             autoComplete="one-time-code"
-            placeholder="6-digit code"
+            placeholder="TOTP or recovery code"
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            maxLength={16}
+            maxLength={24}
           />
           <DialogFooter>
             <Button

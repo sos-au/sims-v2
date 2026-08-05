@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app.core.config import settings
 from app.core.time import utc_now
 from app.models.login_throttle import LoginThrottle
 from app.models.user import AuthSession, IdentityAccount, LocalCredential, User
@@ -59,6 +60,10 @@ class RateLimitError(AuthError):
     pass
 
 
+class AmbiguousUsernameError(AuthError, ValueError):
+    pass
+
+
 @dataclass(frozen=True)
 class LoginResult:
     user: User
@@ -77,9 +82,12 @@ def canonical_email(value: str | None) -> str | None:
 
 
 def get_user_by_username(db: Session, username: str) -> User | None:
-    return db.exec(
+    users = db.exec(
         select(User).where(func.lower(User.username) == canonical_username(username))
-    ).first()
+    ).all()
+    if len(users) > 1:
+        raise AmbiguousUsernameError("ambiguous username")
+    return users[0] if users else None
 
 
 def validate_username(username: str) -> None:
@@ -152,14 +160,14 @@ def source_fingerprint_from_request(request: object) -> str:
     Prefers the first ``X-Forwarded-For`` hop when present (LAN reverse proxy),
     else the ASGI client host. Empty string is a valid shared bucket.
     """
+    client = getattr(request, "client", None)
+    client_host = getattr(client, "host", None) if client is not None else None
     headers = getattr(request, "headers", None)
-    if headers is not None:
+    if headers is not None and client_host in settings.trusted_proxy_ips:
         forwarded = headers.get("x-forwarded-for")
         if forwarded:
             return forwarded.split(",")[0].strip()[:64]
-    client = getattr(request, "client", None)
-    host = getattr(client, "host", None) if client is not None else None
-    return (host or "")[:64]
+    return (client_host or "")[:64]
 
 
 def _throttle_key(username: str, source_fingerprint: str) -> str:
@@ -199,6 +207,21 @@ def _check_login_rate_limit(db: Session, username: str, *, source_fingerprint: s
     key = _throttle_key(username, source_fingerprint)
     row = db.exec(select(LoginThrottle).where(LoginThrottle.throttle_key == key)).first()
     if row is None:
+        retained = db.exec(select(func.count()).select_from(LoginThrottle)).one()
+        if retained >= LOGIN_THROTTLE_MAX_ROWS:
+            candidates = sorted(
+                (
+                    item
+                    for item in db.exec(select(LoginThrottle)).all()
+                    if item.locked_until is None or item.locked_until <= now
+                ),
+                key=lambda item: item.locked_until or item.window_started_at,
+            )
+            victim = next((item for item in candidates if item.throttle_key != key), None)
+            if victim is None:
+                raise RateLimitError("too many login attempts")
+            db.delete(victim)
+            db.flush()
         row = LoginThrottle(
             throttle_key=key,
             username=username,

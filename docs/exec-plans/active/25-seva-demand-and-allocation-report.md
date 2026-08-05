@@ -97,6 +97,10 @@ Update each checkpoint. Unchecked till evidence exist.
   `area_name` / leaf `seva_area_name`); picker/filter label is Sub-area, not
   “Leaf area”. Decision 029/030 and Specs 06/10 updated; Progress Packages 1–3
   evidence / PAR-020 Implemented remain open until browser + QA pack.
+- 2026-08-05 current-main review: inactive event writes, export failure auditing,
+  legacy demand count/target validation and taxonomy code bounds were hardened.
+  Migration, browser, independent-QA and PAR-020 evidence remain open until a
+  new immutable target SHA is rerun.
 
 ## Decision Log
 

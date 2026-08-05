@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 
+from app.api.deps import allowed_centre_ids_for_permission
+from app.services.auth import EffectiveAccess
 from app.services.mfa_totp import generate_secret, totp_code
 from app.services.privileged_assurance import (
     PRIVILEGED_PERMISSIONS,
@@ -24,7 +27,26 @@ def test_privileged_matrix_covers_user_role_and_export():
     assert permission_requires_totp("user.write")
     assert permission_requires_totp("role.assign")
     assert permission_requires_totp("reports.allocation.export")
+    assert permission_requires_totp("attendance.export")
+    assert permission_requires_totp("rotation.export")
+    assert permission_requires_totp("sangat_attendance.export")
     assert permission_requires_totp("qr_credential.write")
     assert not permission_requires_totp("sangat.read")
     assert any_permission_requires_totp(frozenset({"user.write", "sangat.read"}))
     assert "user.delete" in PRIVILEGED_PERMISSIONS
+
+
+def test_export_permission_scope_does_not_follow_unrelated_centre_access():
+    access = EffectiveAccess(
+        national_permissions=frozenset(),
+        centre_permissions={
+            "centre-a": frozenset({"attendance.export"}),
+            "centre-b": frozenset({"attendance.read"}),
+        },
+        role_names=(),
+        is_national=False,
+    )
+
+    assert allowed_centre_ids_for_permission(access, "attendance.export") == ["centre-a"]
+    with pytest.raises(HTTPException):
+        allowed_centre_ids_for_permission(access, "attendance.export", "centre-b")

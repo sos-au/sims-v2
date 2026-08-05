@@ -1,5 +1,7 @@
 """Application settings loaded from environment variables via pydantic-settings."""
 
+from urllib.parse import urlsplit
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,7 +14,8 @@ class Settings(BaseSettings):
     # App. Default to production so an unset env var never enables dev-only behaviour.
     APP_ENV: str = "production"
     SECRET_KEY: str = "change-me"
-    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
+    ALLOWED_ORIGINS: str = ""
+    TRUSTED_PROXY_IPS: str = ""
     SESSION_COOKIE_DOMAIN: str = ""
 
     # Bootstrap: comma-separated usernames eligible for one-time founding admin
@@ -31,6 +34,27 @@ class Settings(BaseSettings):
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
 
+    def is_allowed_origin(self, origin: str) -> bool:
+        if origin in self.allowed_origins_list:
+            return True
+        if self.APP_ENV not in {"development", "test"}:
+            return False
+        try:
+            parsed = urlsplit(origin)
+            port = parsed.port
+            hostname = parsed.hostname
+        except ValueError:
+            return False
+        return (
+            parsed.scheme == "http"
+            and hostname == "localhost"
+            and port is not None
+            and 1 <= port <= 65535
+            and not parsed.path
+            and not parsed.query
+            and not parsed.fragment
+        )
+
     @property
     def bootstrap_admin_usernames_list(self) -> list[str]:
         return [
@@ -38,6 +62,10 @@ class Settings(BaseSettings):
             for username in self.BOOTSTRAP_ADMIN_USERNAMES.split(",")
             if username.strip()
         ]
+
+    @property
+    def trusted_proxy_ips(self) -> set[str]:
+        return {value.strip() for value in self.TRUSTED_PROXY_IPS.split(",") if value.strip()}
 
 
 settings = Settings()

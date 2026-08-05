@@ -169,22 +169,32 @@ def build_allocation_export(
         sub_area_id=sub_area_id,
         limit=limit,
     )
-    report = build_allocation_report(
-        db,
-        allowed_centres=allowed_centres,
-        event_id=event_id,
-        category_id=category_id,
-        area_id=area_id,
-        sub_area_id=sub_area_id,
-        limit=limit,
-    )
-    body = render_allocation_csv(
-        report,
-        generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
-    )
-    checksum = hashlib.sha256(body).hexdigest()
+    try:
+        report = build_allocation_report(
+            db,
+            allowed_centres=allowed_centres,
+            event_id=event_id,
+            category_id=category_id,
+            area_id=area_id,
+            sub_area_id=sub_area_id,
+            limit=limit,
+        )
+        body = render_allocation_csv(
+            report,
+            generation_id=generation_id,
+            generated_at=generated_at,
+            filter_scope=filter_scope,
+        )
+        checksum = hashlib.sha256(body).hexdigest()
+    except Exception:
+        db.rollback()
+        record_export_failed(
+            db,
+            actor_id=actor_id,
+            centre_id=centre_id_for_audit,
+            filter_scope=filter_scope,
+        )
+        raise
 
     audit_centre = centre_id_for_audit
     if audit_centre is None and report.rows:
@@ -223,6 +233,7 @@ def record_export_denied(
     actor_id: str,
     centre_id: str | None,
     filter_scope: dict[str, Any],
+    reason: str = "reports.allocation.export",
 ) -> str:
     """Audit denied export; leave no artefact. Returns generation_id."""
     generation_id = new_uuid()
@@ -235,7 +246,31 @@ def record_export_denied(
         centre_id=centre_id,
         field="permission",
         old_value=json.dumps(filter_scope, sort_keys=True),
-        new_value="reports.allocation.export",
+        new_value=reason,
+    )
+    db.commit()
+    return generation_id
+
+
+def record_export_failed(
+    db: Session,
+    *,
+    actor_id: str,
+    centre_id: str | None,
+    filter_scope: dict[str, Any],
+) -> str:
+    """Persist failed generation evidence without retaining an artefact."""
+    generation_id = new_uuid()
+    audit_service.record_audit(
+        db,
+        entity_type="allocation_report_export",
+        entity_id=generation_id,
+        action="reports.allocation.export.failed",
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="generation",
+        old_value=json.dumps(filter_scope, sort_keys=True),
+        new_value="failed",
     )
     db.commit()
     return generation_id

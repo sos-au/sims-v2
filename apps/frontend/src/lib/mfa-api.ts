@@ -11,10 +11,18 @@ import type {
   MfaStatusResponse,
 } from "@/lib/api-types";
 
-export function isTotpStepUpRequired(error: unknown): boolean {
+export async function isTotpStepUpRequired(error: unknown): Promise<boolean> {
   if (!axios.isAxiosError(error) || error.response?.status !== 403)
     return false;
-  const detail = error.response.data?.detail;
+  let data = error.response.data;
+  if (data && typeof data.text === "function") {
+    try {
+      data = JSON.parse(await data.text());
+    } catch {
+      return false;
+    }
+  }
+  const detail = data?.detail;
   return detail === "Requires TOTP step-up";
 }
 
