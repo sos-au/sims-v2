@@ -1027,6 +1027,8 @@ def update_sangat(
         ),
         {"sid": sangat_id},
     ).first()
+    if before_row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     suburb_before = db.execute(
         text("SELECT suburb FROM sangat_address WHERE sangat_id = :sid AND is_primary = 1 LIMIT 1"),
         {"sid": sangat_id},
