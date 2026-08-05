@@ -7,10 +7,12 @@ GET /audit-log/export — redacted CSV/JSON evidence with manifest + checksum.
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
+from sqlmodel import select
 
 from app.api.deps import (
     CurrentAccess,
@@ -18,7 +20,8 @@ from app.api.deps import (
     SessionDep,
     allowed_centre_ids_for_permission,
 )
-from app.models.audit_log import AuditLogListResponse
+from app.core.time import utc_now
+from app.models.audit_log import AuditLog, AuditLogListResponse
 from app.models.centre import Centre
 from app.services.audit_explorer import (
     AuditQueryFilters,
@@ -64,7 +67,7 @@ def _require_audit_permission(permission: str, denied_action: str):
         access: CurrentAccess,
     ) -> CurrentAccess:
         if permission not in access.all_permissions:
-            record_registered(
+            _record_denied_access(
                 db,
                 action=denied_action,
                 entity_type="audit_log_query",
@@ -73,7 +76,6 @@ def _require_audit_permission(permission: str, denied_action: str):
                 field="permission",
                 new_value=permission,
             )
-            db.commit()
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Requires permission: {permission}",
@@ -81,6 +83,41 @@ def _require_audit_permission(permission: str, denied_action: str):
         return access
 
     return dependency
+
+
+def _record_denied_access(
+    db: SessionDep,
+    *,
+    action: str,
+    entity_type: str,
+    entity_id: str,
+    actor_id: str,
+    centre_id: str | None = None,
+    field: str,
+    new_value: str,
+) -> None:
+    recent_cutoff = utc_now() - timedelta(minutes=1)
+    recent = db.exec(
+        select(AuditLog.id)
+        .where(
+            AuditLog.action == action,
+            AuditLog.created_by == actor_id,
+            AuditLog.created_at >= recent_cutoff,
+        )
+        .limit(1)
+    ).first()
+    if recent is None:
+        record_registered(
+            db,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            actor_id=actor_id,
+            centre_id=centre_id,
+            field=field,
+            new_value=new_value,
+        )
+    db.commit()
 
 
 def _persisted_centre_id(db: SessionDep, centre_id: str | None) -> str | None:
@@ -124,7 +161,7 @@ def list_audit_log(
 ) -> AuditLogListResponse:
     requested_centre_id = _persisted_centre_id(db, query.centre_id)
     if query.centre_id is not None and requested_centre_id is None:
-        record_registered(
+        _record_denied_access(
             db,
             action="audit.log.list.denied",
             entity_type="audit_log_query",
@@ -133,7 +170,6 @@ def list_audit_log(
             field="scope",
             new_value="unknown_centre",
         )
-        db.commit()
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this centre's data.",
@@ -141,17 +177,16 @@ def list_audit_log(
     try:
         scoped = allowed_centre_ids_for_permission(access, "audit.read", requested_centre_id)
     except HTTPException:
-        record_registered(
+        _record_denied_access(
             db,
             action="audit.log.list.denied",
             entity_type="audit_log_query",
             entity_id="denied",
             actor_id=current_user.id,
-            centre_id=_persisted_centre_id(db, query.centre_id),
+            centre_id=requested_centre_id,
             field="scope",
             new_value="outside_centre_scope",
         )
-        db.commit()
         raise
     if scoped is not None and not scoped:
         return AuditLogListResponse(total=0, items=[])
@@ -202,7 +237,7 @@ def export_audit_log(
     """Download redacted audit evidence with checksum + manifest headers."""
     requested_centre_id = _persisted_centre_id(db, query.centre_id)
     if query.centre_id is not None and requested_centre_id is None:
-        record_registered(
+        _record_denied_access(
             db,
             action="audit.log.export.denied",
             entity_type="audit_log_export",
@@ -211,7 +246,6 @@ def export_audit_log(
             field="scope",
             new_value="unknown_centre",
         )
-        db.commit()
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this centre's data.",
@@ -219,17 +253,16 @@ def export_audit_log(
     try:
         scoped = allowed_centre_ids_for_permission(access, "audit.read", requested_centre_id)
     except HTTPException:
-        record_registered(
+        _record_denied_access(
             db,
             action="audit.log.export.denied",
             entity_type="audit_log_export",
             entity_id="denied",
             actor_id=current_user.id,
-            centre_id=_persisted_centre_id(db, query.centre_id),
+            centre_id=requested_centre_id,
             field="scope",
             new_value="outside_centre_scope",
         )
-        db.commit()
         raise
     filters = _filters(
         entity_type=query.entity_type,
@@ -241,17 +274,16 @@ def export_audit_log(
         correlation_id=query.correlation_id,
     )
     if scoped is not None and not scoped:
-        record_registered(
+        _record_denied_access(
             db,
             action="audit.log.export.denied",
             entity_type="audit_log_export",
             entity_id="denied",
             actor_id=current_user.id,
-            centre_id=_persisted_centre_id(db, query.centre_id),
+            centre_id=requested_centre_id,
             field="scope",
             new_value="empty_centre_scope",
         )
-        db.commit()
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No centre scope available for audit export",

@@ -120,6 +120,7 @@ def create_user(
             email=body.email,
             first_name=body.first_name,
             last_name=body.last_name,
+            audit_actor_id=current_user.id,
             commit=False,
         )
     except ValueError as exc:

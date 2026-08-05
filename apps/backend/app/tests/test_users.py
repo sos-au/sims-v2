@@ -159,6 +159,10 @@ def test_create_user_bootstrap_username_gets_admin_without_default_role(
     assert [(role.name, assignment.centre_id) for assignment, role in rows] == [
         ("NATIONAL_ADMIN", None)
     ]
+    bootstrap_grant = session.exec(
+        select(AuditLog).where(AuditLog.entity_id == user.id, AuditLog.action == "user.role_grant")
+    ).one()
+    assert bootstrap_grant.reason == "bootstrap"
 
 
 def test_assign_and_revoke_role_as_national_admin(client, session):

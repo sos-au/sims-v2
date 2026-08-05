@@ -162,6 +162,7 @@ export default function ActivityLogPage() {
     correlationId: correlationId || undefined,
     limit: PAGE_SIZE,
     offset,
+    enabled: !meLoading && can("audit.read"),
   });
 
   if (meLoading) return null;

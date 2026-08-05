@@ -51,6 +51,7 @@ _ALLOWED_REASON_CODES = frozenset(
     {
         "accepted",
         "audit_evidence_export",
+        "bootstrap",
         "card_retired",
         "compromised",
         "default_role",

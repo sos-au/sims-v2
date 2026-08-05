@@ -174,6 +174,12 @@ def test_out_of_scope_centre_denial_does_not_use_invalid_foreign_key(
     )
 
     assert response.status_code == 403
+    repeated = client.get(
+        f"{API}/audit-log",
+        params={"centre_id": "missing-centre"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert repeated.status_code == 403
     denial = session.exec(
         select(AuditLog)
         .where(AuditLog.action == "audit.log.list.denied")
@@ -181,6 +187,10 @@ def test_out_of_scope_centre_denial_does_not_use_invalid_foreign_key(
     ).first()
     assert denial is not None
     assert denial.centre_id is None
+    assert (
+        len(session.exec(select(AuditLog).where(AuditLog.action == "audit.log.list.denied")).all())
+        == 1
+    )
 
 
 def test_export_service_bounds_and_redacts(session: Session) -> None:

@@ -49,8 +49,6 @@ def record_registered(
 ) -> None:
     """Insert one catalog-backed audit event. Does not commit."""
     spec = require_action(action)
-    if spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL and not actor_id:
-        raise ValueError(f"authenticated audit action requires actor_id: {action}")
     record_event(
         db,
         AuditEvent(
@@ -114,7 +112,9 @@ def record_event(db: Session, event: AuditEvent) -> None:
     ``AuditEvent`` construction already rejects unregistered actions. Writer
     failures raise and must roll back with the owning mutation.
     """
-    require_action(event.action)
+    spec = require_action(event.action)
+    if spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL and not event.actor_id:
+        raise ValueError(f"authenticated audit action requires actor_id: {event.action}")
     db.add(
         AuditLog(
             entity_type=event.entity_type,
