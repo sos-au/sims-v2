@@ -21,3 +21,5 @@ Disposition: Package 3 PASS on disposable SQLite; Plan 10 remains Active.
 - Package 4 explorer/export access evidence
 - Package 5 retention / outbox / external journal
 - Hosted MySQL GRANT role split
+
+Target SHA: `b103a7134836f9f13bbd19be4120187673a0d805`
