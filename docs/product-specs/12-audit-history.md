@@ -8,16 +8,19 @@ Approval evidence: User approved Spec 12 to proceed on 2026-07-31.
 ## Implementation Status
 
 - Implemented today: generic `AuditLog` table, field-diff helper, audit route and
-  selected calls from users, sevadars, waitlist and rotation flows.
+  catalog-backed writers for users, MFA, QR, sangat, sevadar, attendance,
+  waitlist, rotation, seva demand/assignment, centre and seva-area mutations,
+  plus selected export access evidence.
 - Implemented slice: Packages 0–4 — typed writer/registry, history convergence,
   append-only triggers, bounded explorer filters, selective audit list access
-  evidence, and redacted CSV/JSON export with manifest/checksum.
-- Specified but not implemented: member/attendance/document writers, document
-  protected-read middleware, retention, correction/reversal, MySQL app-role
-  GRANT split, and external journal.
-- Known gap: deferred domains remain unwired; unmapped historical rows stay
-  `legacy_unknown` until domain writers exist; Compose ``sims`` remains schema
-  owner (trigger enforcement without GRANT split).
+  evidence, and redacted CSV/JSON export with manifest/checksum. Domain capture
+  slice wires core people/attendance/ops/reference mutations to the same writer.
+- Specified but not implemented: document protected-read middleware, retention,
+  correction/reversal, MySQL app-role GRANT split, and external journal.
+- Known gap: protected document/file reads and card/wallet lifecycle beyond QR;
+  seed-only reference tables (suburb/postcode/language/country/event) have no
+  write APIs; unmapped historical rows stay `legacy_unknown`; Compose ``sims``
+  remains schema owner (trigger enforcement without GRANT split).
 
 ## Outcome
 

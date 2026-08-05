@@ -250,6 +250,18 @@ def create_cycle(
         updated_by=current_user.id,
     )
     db.add(cycle)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="rotation.cycle_create",
+        entity_type="rotation_cycle",
+        entity_id=cycle.id,
+        actor_id=current_user.id,
+        centre_id=cycle.centre_id,
+        field="status",
+        old_value=None,
+        new_value=cycle.status,
+    )
     db.commit()
     db.refresh(cycle)
 
@@ -468,6 +480,18 @@ def add_proposal(
         updated_by=current_user.id,
     )
     db.add(proposal)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="rotation.proposal_add",
+        entity_type="rotation_proposal",
+        entity_id=proposal.id,
+        actor_id=current_user.id,
+        centre_id=cycle.centre_id,
+        field="sangat_id",
+        old_value=None,
+        new_value=proposal.sangat_id,
+    )
     db.commit()
     db.refresh(proposal)
     return RotationProposalRead.model_validate(proposal, from_attributes=True)
@@ -541,6 +565,18 @@ def intake_waitlist(
         )
         existing_sangats.add(e.sangat_id)
         created += 1
+    if created:
+        audit_service.record_registered(
+            db,
+            action="rotation.intake_waitlist",
+            entity_type="rotation_cycle",
+            entity_id=cycle.id,
+            actor_id=current_user.id,
+            centre_id=cycle.centre_id,
+            field="proposals_created",
+            old_value=None,
+            new_value=created,
+        )
     db.commit()
     return GenerateProposalsResponse(
         created=created,
@@ -569,6 +605,12 @@ def update_proposal(
 
     updates = body.model_dump(exclude_unset=True)
     old_action = proposal.action
+    audit_before = {
+        "proposed_seva_area_id": proposal.proposed_seva_area_id,
+        "proposed_role": proposal.proposed_role,
+        "comments": proposal.comments,
+        "discontinuation_reason": proposal.discontinuation_reason,
+    }
 
     # If action = DISCONTINUE, clear proposed area
     if updates.get("action") == ProposalAction.DISCONTINUE:
@@ -592,6 +634,23 @@ def update_proposal(
             old_value=old_action,
             new_value=proposal.action,
         )
+
+    audit_after = {
+        "proposed_seva_area_id": proposal.proposed_seva_area_id,
+        "proposed_role": proposal.proposed_role,
+        "comments": proposal.comments,
+        "discontinuation_reason": proposal.discontinuation_reason,
+    }
+    audit_service.record_field_changes(
+        db,
+        entity_type="rotation_proposal",
+        entity_id=proposal.id,
+        actor_id=current_user.id,
+        centre_id=proposal_centre_id,
+        before=audit_before,
+        after=audit_after,
+        action="rotation.proposal_update",
+    )
 
     db.commit()
     db.refresh(proposal)
@@ -626,11 +685,24 @@ def delete_proposal(
                 "Only from-waitlist proposals can be removed this way — use Discontinue instead."
             ),
         )
+    proposal_centre_id = _proposal_centre_id(db, proposal)
+    sangat_id = proposal.sangat_id
     db.execute(
         text("DELETE FROM rotation_lead_feedback WHERE rotation_proposal_id = :pid"),
         {"pid": proposal_id},
     )
     db.execute(text("DELETE FROM rotation_proposal WHERE id = :pid"), {"pid": proposal_id})
+    audit_service.record_registered(
+        db,
+        action="rotation.proposal_delete",
+        entity_type="rotation_proposal",
+        entity_id=proposal_id,
+        actor_id=current_user.id,
+        centre_id=proposal_centre_id,
+        field="sangat_id",
+        old_value=sangat_id,
+        new_value=None,
+    )
     db.commit()
     return {"deleted": True}
 
@@ -712,6 +784,29 @@ def finalise_all_proposals(
         proposal.confirmed_at = now
         proposal.updated_by = current_user.id
         db.add(proposal)
+        audit_service.record_registered(
+            db,
+            action="rotation.proposal_status",
+            entity_type="rotation_proposal",
+            entity_id=proposal.id,
+            actor_id=current_user.id,
+            centre_id=cycle.centre_id,
+            field="status",
+            old_value=ProposalStatus.DRAFT,
+            new_value=ProposalStatus.CONFIRMED,
+        )
+    if drafts:
+        audit_service.record_registered(
+            db,
+            action="rotation.finalise_all",
+            entity_type="rotation_cycle",
+            entity_id=cycle.id,
+            actor_id=current_user.id,
+            centre_id=cycle.centre_id,
+            field="finalised_count",
+            old_value=None,
+            new_value=len(drafts),
+        )
     db.commit()
 
     return FinaliseAllResponse(
@@ -762,6 +857,18 @@ def submit_feedback(
         )
         db.add(feedback)
 
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="rotation.feedback_submit",
+        entity_type="rotation_proposal",
+        entity_id=proposal_id,
+        actor_id=current_user.id,
+        centre_id=_proposal_centre_id(db, proposal),
+        field="feedback_id",
+        old_value=None,
+        new_value=feedback.id,
+    )
     db.commit()
     db.refresh(feedback)
     return {"id": feedback.id, "rotation_proposal_id": feedback.rotation_proposal_id}
@@ -1038,6 +1145,17 @@ def upload_feedback(
             )
             created += 1
 
+    audit_service.record_registered(
+        db,
+        action="rotation.feedback_upload",
+        entity_type="rotation_cycle",
+        entity_id=cycle_id,
+        actor_id=current_user.id,
+        centre_id=cycle.centre_id,
+        field="matched",
+        old_value=None,
+        new_value=matched,
+    )
     db.commit()
     return FeedbackUploadResult(
         matched=matched,
@@ -1062,6 +1180,8 @@ def delete_cycle(
     """
     cycle = get_cycle_or_404(db, cycle_id)
     assert_centre_access(access, cycle.centre_id)
+    centre_id = cycle.centre_id
+    cycle_name = cycle.name
     # FK-safe order: lead_feedback -> proposals -> cycle.
     db.execute(
         text(
@@ -1076,6 +1196,17 @@ def delete_cycle(
         {"cid": cycle_id},
     )
     db.execute(text("DELETE FROM rotation_cycle WHERE id = :cid"), {"cid": cycle_id})
+    audit_service.record_registered(
+        db,
+        action="rotation.cycle_delete",
+        entity_type="rotation_cycle",
+        entity_id=cycle_id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="name",
+        old_value=cycle_name,
+        new_value=None,
+    )
     db.commit()
     return {"deleted": True}
 
@@ -1112,6 +1243,17 @@ def start_cycle(
     cycle.opens_at = cycle.opens_at or date.today()
     cycle.updated_by = current_user.id
     db.add(cycle)
+    audit_service.record_registered(
+        db,
+        action="rotation.cycle_start",
+        entity_type="rotation_cycle",
+        entity_id=cycle.id,
+        actor_id=current_user.id,
+        centre_id=cycle.centre_id,
+        field="status",
+        old_value=CycleStatus.DRAFT,
+        new_value=CycleStatus.IN_REVIEW,
+    )
     db.commit()
     db.refresh(cycle)
     summary = build_cycle_summary(db, cycle)
@@ -1168,6 +1310,17 @@ def confirm_cycle(
     cycle.confirmed_at = date.today()
     cycle.updated_by = current_user.id
     db.add(cycle)
+    audit_service.record_registered(
+        db,
+        action="rotation.cycle_confirm",
+        entity_type="rotation_cycle",
+        entity_id=cycle.id,
+        actor_id=current_user.id,
+        centre_id=cycle.centre_id,
+        field="status",
+        old_value=None,
+        new_value=CycleStatus.CONFIRMED,
+    )
     db.commit()
     db.refresh(cycle)
 

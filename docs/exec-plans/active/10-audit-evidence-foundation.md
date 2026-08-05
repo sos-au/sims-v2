@@ -5,22 +5,24 @@ Owner: Lead developer
 Authority: `product-specs/12-audit-history.md`,
 `decisions/018-audit-writer-and-database-enforcement.md`
 Approval evidence: User approved Plan 10 to proceed on 2026-07-31.
-Feature branch: feature/plan10-package-4-audit-explorer
+Feature branch: feature/plan10-domain-audit-capture
 
 Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placement keys. No depend Plan 01 runtime auth Package 2; Plan 01 eat canonical writer before runtime mutations on.
 
-Current slice: Package 4 — bounded audit explorer filters, selective list
-access evidence, and redacted CSV/JSON export with manifest/checksum. Package 5
+Current slice: Core domain audit capture — wire Plan 10 `record_registered` /
+`record_field_changes` at material sangat, sevadar, attendance, waitlist,
+rotation, seva assignment, centre and seva-area mutation sites. Package 5
 (retention, outbox, external journal) remains later. Document/file protected-read
-middleware remains deferred beyond audit list/export.
+middleware and seed-only reference tables remain deferred.
 
 ## Progress
 
 - [x] Package 0: event classes, stable action codes, coverage registry, bounds
 - [x] Package 1: canonical `record_registered` writer, same-transaction fail-closed tests, typed metadata at existing call sites
-- [x] Package 2: existing history convergence (users/sevadar/waitlist/rotation/tour/mfa/QR legacy actions; members/attendance/docs remain deferred)
+- [x] Package 2: existing history convergence (users/sevadar/waitlist/rotation/tour/mfa/QR legacy actions; members/attendance writers now live)
 - [x] Package 3: database append-only enforcement (SQLite/MySQL triggers; maintenance mutation window; grants deferred)
 - [x] Package 4: read evidence and history UX / export (explorer + selective access + redacted export)
+- [x] Domain capture: sangat / sevadar / attendance / waitlist / rotation / seva / centre / seva_area writers
 - [ ] Package 5: retention, outbox and external journal
 
 ## Package 0: Contract and Coverage Registry
@@ -42,9 +44,10 @@ middleware remains deferred beyond audit list/export.
 
 - [x] Map current `AuditLog` rows + domain histories. No invent actor/source facts.
 - [x] Cover remappable users, sevadar, waitlist, rotation, tour, MFA, QR legacy actions — bit by bit.
-- [x] Use explicit `legacy_unknown` where evidence incomplete (e.g. sangat/update).
+- [x] Use explicit `legacy_unknown` where evidence incomplete (e.g. historical sangat/update).
 - [x] Reconcile row counts, linked subjects, timestamps before retire or supersede old history.
-- [ ] Members, attendance, documents/cards beyond QR remain deferred (no invented writers).
+- [x] Live writers for sangat, sevadar lifecycle, attendance, waitlist, rotation and reference create/update.
+- [ ] Documents/cards beyond QR remain deferred (no invented writers). Soft-delete/merge member APIs remain absent.
 
 ## Package 3: Database Enforcement
 
@@ -60,6 +63,17 @@ middleware remains deferred beyond audit list/export.
 - [x] Selective access evidence for investigative list queries and all exports (`audit.log.list` / `audit.log.export`).
 - [x] Redacted CSV/JSON evidence export with manifest + SHA-256 checksum headers.
 - [ ] Document/file protected-read middleware remains deferred (registry GAP).
+
+## Domain Capture (this slice)
+
+- [x] Sangat create/update/family/photo + waitlist ensure/remove side effects.
+- [x] Sevadar create/register + scalar update + sub-resource replace summary.
+- [x] Sevadar attendance record/checkout; sangat attendance create/update.
+- [x] Waitlist create/update/contact; rotation cycle/proposal/feedback lifecycle.
+- [x] Seva assignment create/update; centre create; seva_area create/update.
+- [x] Seva demand remains covered (create/update/soft_delete).
+- [ ] Suburbs/postcodes/languages/countries/events — no write APIs (seed/migrate only).
+- [ ] Document/certificate type and protected file reads — Plans 08 / document GAP.
 
 ## Package 5: Retention and Integrity
 

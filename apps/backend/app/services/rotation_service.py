@@ -27,6 +27,7 @@ from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
 from app.models.sevadar import Sevadar, SevdarStatus
+from app.services import audit_service
 from app.services.files import photo_url as _photo_url
 
 # ---------------------------------------------------------------------------
@@ -181,6 +182,18 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
         db.add(proposal)
         created_count += 1
 
+    if created_count:
+        audit_service.record_registered(
+            db,
+            action="rotation.proposals_generate",
+            entity_type="rotation_cycle",
+            entity_id=cycle.id,
+            actor_id=created_by,
+            centre_id=cycle.centre_id,
+            field="proposals_created",
+            old_value=None,
+            new_value=created_count,
+        )
     db.commit()
     return created_count
 

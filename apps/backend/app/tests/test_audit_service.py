@@ -120,7 +120,19 @@ def test_action_catalog_has_unique_codes_and_covers_sites() -> None:
     assert gaps
     assert any(e.status is CoverageStatus.DEFERRED for e in gaps)
     assert any(e.status is CoverageStatus.GAP for e in gaps)
-    assert any(e.site.startswith("domain:members") for e in gaps)
+    assert any(e.site == "domain:documents_protected_reads" for e in gaps)
+    assert any(e.site == "domain:reference_seed_only" for e in gaps)
+    for code in (
+        "sangat.create",
+        "sangat.update",
+        "attendance.record",
+        "waitlist.create",
+        "rotation.cycle_create",
+        "centre.create",
+        "seva.create",
+    ):
+        assert code in ACTION_CATALOG
+        assert code in covered
 
 
 def test_record_registered_fills_catalog_metadata(session: Session) -> None:
