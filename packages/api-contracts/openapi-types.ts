@@ -363,6 +363,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/id-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cards */
+        get: operations["list_cards_api_v1_id_cards_get"];
+        put?: never;
+        /** Issue Card */
+        post: operations["issue_card_api_v1_id_cards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Card */
+        get: operations["get_card_api_v1_id_cards__card_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/{card_id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Card */
+        post: operations["replace_card_api_v1_id_cards__card_id__replace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/{card_id}/transition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transition Card */
+        post: operations["transition_card_api_v1_id_cards__card_id__transition_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identifiers/resolve": {
         parameters: {
             query?: never;
@@ -2652,6 +2721,185 @@ export interface components {
             is_sevadar: boolean;
             /** Last Name */
             last_name?: string | null;
+        };
+        /** IdCardCreate */
+        IdCardCreate: {
+            /** Comments */
+            comments?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** @default DRAFT */
+            initial_status: components["schemas"]["IdCardStatus"];
+            /** Qr Credential Id */
+            qr_credential_id?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+        };
+        /** IdCardDetail */
+        IdCardDetail: {
+            /** Card Code */
+            card_code: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Comments */
+            comments?: string | null;
+            /**
+             * Events
+             * @default []
+             */
+            events: components["schemas"]["IdCardEventRead"][];
+            /** Expires At */
+            expires_at?: string | null;
+            /** Handed Over At */
+            handed_over_at?: string | null;
+            handed_to?: components["schemas"]["IdCardHandoverTo"] | null;
+            /** Handover Details */
+            handover_details?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Is Expired
+             * @default false
+             */
+            is_expired: boolean;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Qr Credential Id */
+            qr_credential_id?: string | null;
+            /** Replaced By Id */
+            replaced_by_id?: string | null;
+            /** Replaces Id */
+            replaces_id?: string | null;
+            /** Sevadar First Name */
+            sevadar_first_name?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Sevadar Last Name */
+            sevadar_last_name?: string | null;
+            status: components["schemas"]["IdCardStatus"];
+        };
+        /** IdCardEventRead */
+        IdCardEventRead: {
+            /** Actor User Id */
+            actor_user_id?: string | null;
+            event_type: components["schemas"]["IdCardEventType"];
+            /** Evidence Ref */
+            evidence_ref?: string | null;
+            /** Id */
+            id: string;
+            /** Id Card Id */
+            id_card_id: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Reason */
+            reason?: string | null;
+            source: components["schemas"]["IdCardEventSource"];
+        };
+        /**
+         * IdCardEventSource
+         * @enum {string}
+         */
+        IdCardEventSource: "UI" | "API" | "SYSTEM" | "MIGRATION";
+        /**
+         * IdCardEventType
+         * @enum {string}
+         */
+        IdCardEventType: "ISSUED" | "MARKED_READY" | "MARKED_PRINTED" | "PRINT_FAILED" | "DISTRIBUTION_STARTED" | "HANDED_OVER" | "EXPIRED" | "REVOKED" | "VOIDED" | "RETURNED" | "DAMAGED" | "REPLACED" | "COMMENT";
+        /** IdCardHandoverBody */
+        IdCardHandoverBody: {
+            handed_to: components["schemas"]["IdCardHandoverTo"];
+            /** Handover Details */
+            handover_details?: string | null;
+        };
+        /**
+         * IdCardHandoverTo
+         * @enum {string}
+         */
+        IdCardHandoverTo: "SELF" | "OTHER";
+        /** IdCardListResponse */
+        IdCardListResponse: {
+            /** Items */
+            items: components["schemas"]["IdCardRead"][];
+            /** Total */
+            total: number;
+        };
+        /** IdCardRead */
+        IdCardRead: {
+            /** Card Code */
+            card_code: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Comments */
+            comments?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Handed Over At */
+            handed_over_at?: string | null;
+            handed_to?: components["schemas"]["IdCardHandoverTo"] | null;
+            /** Handover Details */
+            handover_details?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Is Expired
+             * @default false
+             */
+            is_expired: boolean;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Qr Credential Id */
+            qr_credential_id?: string | null;
+            /** Replaced By Id */
+            replaced_by_id?: string | null;
+            /** Replaces Id */
+            replaces_id?: string | null;
+            /** Sevadar First Name */
+            sevadar_first_name?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Sevadar Last Name */
+            sevadar_last_name?: string | null;
+            status: components["schemas"]["IdCardStatus"];
+        };
+        /** IdCardReplaceBody */
+        IdCardReplaceBody: {
+            /** Comments */
+            comments?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+        };
+        /**
+         * IdCardStatus
+         * @enum {string}
+         */
+        IdCardStatus: "DRAFT" | "READY" | "PRINTED" | "PRINT_FAILED" | "DISTRIBUTION_PENDING" | "ACTIVE" | "DAMAGED" | "REVOKED" | "REPLACED" | "EXPIRED" | "RETURNED" | "VOID";
+        /** IdCardTransition */
+        IdCardTransition: {
+            /** Comments */
+            comments?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            handover?: components["schemas"]["IdCardHandoverBody"] | null;
+            /** Reason */
+            reason?: string | null;
+            to_status: components["schemas"]["IdCardStatus"];
         };
         /** IdentifierAliasRead */
         IdentifierAliasRead: {
@@ -5223,6 +5471,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cards_api_v1_id_cards_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                sevadar_id?: string | null;
+                status?: components["schemas"]["IdCardStatus"] | null;
+                expires_before?: string | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_card_api_v1_id_cards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdCardCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_card_api_v1_id_cards__card_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_card_api_v1_id_cards__card_id__replace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IdCardReplaceBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transition_card_api_v1_id_cards__card_id__transition_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdCardTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardDetail"];
                 };
             };
             /** @description Validation Error */

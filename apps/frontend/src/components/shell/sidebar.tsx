@@ -120,6 +120,12 @@ export function Sidebar({
       section: "Admin",
       items: [
         {
+          href: "/id-cards",
+          label: "ID cards",
+          icon: "id",
+          perm: "id_cards.read",
+        },
+        {
           href: "/reports",
           label: "Reports",
           icon: "reports",
@@ -140,6 +146,8 @@ export function Sidebar({
     if (href === "/") return pathname === "/";
     // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
     if (href === "/reports") return pathname === "/reports";
+    if (href === "/id-cards")
+      return pathname === "/id-cards" || pathname.startsWith("/id-cards/");
     return pathname === href || pathname.startsWith(href + "/");
   };
 

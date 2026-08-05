@@ -1,0 +1,540 @@
+"""ID-card register service — issue, transition, list (Plan 08 Package 2a)."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from fastapi import HTTPException, status
+from sqlalchemy import text
+from sqlmodel import Session, col, select
+
+from app.core.time import utc_now
+from app.models.id_card import (
+    LIVE_ID_CARD_STATUSES,
+    IdCard,
+    IdCardCreate,
+    IdCardDetail,
+    IdCardEvent,
+    IdCardEventRead,
+    IdCardEventSource,
+    IdCardEventType,
+    IdCardHandoverTo,
+    IdCardListResponse,
+    IdCardRead,
+    IdCardStatus,
+    IdCardTransition,
+)
+from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
+from app.models.sevadar import Sevadar
+from app.services import audit_service
+from app.services.files import photo_url as _photo_url
+
+ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
+    IdCardStatus.DRAFT: frozenset({IdCardStatus.READY, IdCardStatus.VOID}),
+    IdCardStatus.READY: frozenset({IdCardStatus.PRINTED, IdCardStatus.DRAFT, IdCardStatus.VOID}),
+    IdCardStatus.PRINTED: frozenset(
+        {
+            IdCardStatus.DISTRIBUTION_PENDING,
+            IdCardStatus.PRINT_FAILED,
+            IdCardStatus.VOID,
+        }
+    ),
+    IdCardStatus.PRINT_FAILED: frozenset(
+        {IdCardStatus.READY, IdCardStatus.PRINTED, IdCardStatus.VOID}
+    ),
+    IdCardStatus.DISTRIBUTION_PENDING: frozenset(
+        {IdCardStatus.ACTIVE, IdCardStatus.RETURNED, IdCardStatus.VOID}
+    ),
+    IdCardStatus.ACTIVE: frozenset(
+        {
+            IdCardStatus.REVOKED,
+            IdCardStatus.EXPIRED,
+            IdCardStatus.DAMAGED,
+            IdCardStatus.RETURNED,
+        }
+    ),
+    IdCardStatus.DAMAGED: frozenset({IdCardStatus.REVOKED, IdCardStatus.VOID}),
+    IdCardStatus.RETURNED: frozenset({IdCardStatus.VOID, IdCardStatus.REVOKED}),
+    IdCardStatus.REVOKED: frozenset(),
+    IdCardStatus.REPLACED: frozenset(),
+    IdCardStatus.EXPIRED: frozenset(),
+    IdCardStatus.VOID: frozenset(),
+}
+
+EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
+    IdCardStatus.READY: IdCardEventType.MARKED_READY,
+    IdCardStatus.PRINTED: IdCardEventType.MARKED_PRINTED,
+    IdCardStatus.PRINT_FAILED: IdCardEventType.PRINT_FAILED,
+    IdCardStatus.DISTRIBUTION_PENDING: IdCardEventType.DISTRIBUTION_STARTED,
+    IdCardStatus.ACTIVE: IdCardEventType.HANDED_OVER,
+    IdCardStatus.EXPIRED: IdCardEventType.EXPIRED,
+    IdCardStatus.REVOKED: IdCardEventType.REVOKED,
+    IdCardStatus.VOID: IdCardEventType.VOIDED,
+    IdCardStatus.RETURNED: IdCardEventType.RETURNED,
+    IdCardStatus.DAMAGED: IdCardEventType.DAMAGED,
+    IdCardStatus.REPLACED: IdCardEventType.REPLACED,
+}
+
+REVOKE_STATUSES = frozenset({IdCardStatus.REVOKED, IdCardStatus.VOID, IdCardStatus.REPLACED})
+
+
+def _status(value: IdCardStatus | str) -> IdCardStatus:
+    if isinstance(value, IdCardStatus):
+        return value
+    return IdCardStatus(value)
+
+
+def _is_expired(card: IdCard, *, today: date | None = None) -> bool:
+    if card.expires_at is None:
+        return False
+    return card.expires_at < (today or date.today())
+
+
+def _to_read(
+    db: Session,
+    card: IdCard,
+    *,
+    first_name: str | None = None,
+    last_name: str | None = None,
+    legacy_sevadar_id: int | None = None,
+    photo_file_id: str | None = None,
+) -> IdCardRead:
+    if first_name is None:
+        row = db.execute(
+            text(
+                "SELECT m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
+                "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
+                "WHERE sd.id = :sid"
+            ),
+            {"sid": card.sevadar_id},
+        ).first()
+        if row:
+            first_name, last_name, legacy_sevadar_id, photo_file_id = row
+    return IdCardRead(
+        id=card.id,
+        centre_id=card.centre_id,
+        sevadar_id=card.sevadar_id,
+        card_code=card.card_code,
+        status=_status(card.status),
+        issued_at=card.issued_at,
+        expires_at=card.expires_at,
+        qr_credential_id=card.qr_credential_id,
+        replaced_by_id=card.replaced_by_id,
+        replaces_id=card.replaces_id,
+        handed_over_at=card.handed_over_at,
+        handed_to=card.handed_to,
+        handover_details=card.handover_details,
+        comments=card.comments,
+        sevadar_first_name=first_name,
+        sevadar_last_name=last_name,
+        legacy_sevadar_id=legacy_sevadar_id,
+        photo_url=_photo_url(photo_file_id),
+        is_expired=_is_expired(card),
+    )
+
+
+def _event_read(event: IdCardEvent) -> IdCardEventRead:
+    event_type = event.event_type
+    if not isinstance(event_type, IdCardEventType):
+        event_type = IdCardEventType(event_type)
+    source = event.source
+    if not isinstance(source, IdCardEventSource):
+        source = IdCardEventSource(source)
+    return IdCardEventRead(
+        id=event.id,
+        id_card_id=event.id_card_id,
+        event_type=event_type,
+        actor_user_id=event.actor_user_id,
+        source=source,
+        reason=event.reason,
+        occurred_at=event.occurred_at,
+        evidence_ref=event.evidence_ref,
+    )
+
+
+def _append_event(
+    db: Session,
+    *,
+    card: IdCard,
+    event_type: IdCardEventType,
+    actor_id: str | None,
+    source: IdCardEventSource,
+    reason: str | None = None,
+) -> IdCardEvent:
+    event = IdCardEvent(
+        id_card_id=card.id,
+        centre_id=card.centre_id,
+        event_type=event_type,
+        actor_user_id=actor_id,
+        source=source,
+        reason=reason,
+        occurred_at=utc_now(),
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    db.add(event)
+    return event
+
+
+def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
+    alias = db.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == "sevadar",
+            ExternalIdentifierAlias.entity_uuid == sevadar.id,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.CARD_NUMBER,
+        )
+    ).first()
+    if alias is not None and alias.external_id:
+        return str(alias.external_id)
+    if sevadar.legacy_sevadar_id is not None:
+        return f"IDC-{sevadar.legacy_sevadar_id}"
+    # Fall back to a short stable code from the sevadar id.
+    return f"IDC-{sevadar.id.replace('-', '')[:12].upper()}"
+
+
+def _require_no_live_card(db: Session, sevadar_id: str) -> None:
+    existing = db.exec(select(IdCard).where(IdCard.active_key == sevadar_id)).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Sevadar already has a live ID card ({existing.card_code}).",
+        )
+
+
+def issue_id_card(
+    db: Session,
+    *,
+    body: IdCardCreate,
+    actor_id: str,
+    source: IdCardEventSource = IdCardEventSource.API,
+    commit: bool = True,
+) -> IdCardDetail:
+    if body.initial_status not in {IdCardStatus.DRAFT, IdCardStatus.READY}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="initial_status must be DRAFT or READY.",
+        )
+    sevadar = db.get(Sevadar, body.sevadar_id)
+    if sevadar is None or sevadar.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    centre_row = db.execute(
+        text("SELECT centre_id FROM sangat WHERE id = :sid"),
+        {"sid": sevadar.sangat_id},
+    ).first()
+    if centre_row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    centre_id = centre_row[0]
+    _require_no_live_card(db, sevadar.id)
+
+    if body.qr_credential_id:
+        qr = db.execute(
+            text("SELECT id, sevadar_id, centre_id, status FROM qr_credential WHERE id = :id"),
+            {"id": body.qr_credential_id},
+        ).first()
+        if qr is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="QR credential not found"
+            )
+        if qr[1] != sevadar.id or qr[2] != centre_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="QR credential must belong to the same sevadar and centre.",
+            )
+
+    card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=centre_id)
+    conflict = db.exec(
+        select(IdCard).where(IdCard.centre_id == centre_id, IdCard.card_code == card_code)
+    ).first()
+    if conflict is not None:
+        card_code = f"{card_code}-{utc_now().strftime('%y%m%d%H%M%S')}"
+
+    now = utc_now()
+    card = IdCard(
+        centre_id=centre_id,
+        sevadar_id=sevadar.id,
+        card_code=card_code,
+        status=body.initial_status,
+        issued_at=now,
+        expires_at=body.expires_at,
+        qr_credential_id=body.qr_credential_id,
+        comments=body.comments,
+        active_key=sevadar.id,
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    db.add(card)
+    db.flush()
+    _append_event(
+        db,
+        card=card,
+        event_type=IdCardEventType.ISSUED,
+        actor_id=actor_id,
+        source=source,
+        reason=None,
+    )
+    if body.initial_status == IdCardStatus.READY:
+        _append_event(
+            db,
+            card=card,
+            event_type=IdCardEventType.MARKED_READY,
+            actor_id=actor_id,
+            source=source,
+        )
+    audit_service.record_registered(
+        db,
+        action="id_card.issue",
+        entity_type="id_card",
+        entity_id=card.id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="status",
+        old_value=None,
+        new_value=_status(card.status).value,
+    )
+    if commit:
+        db.commit()
+        db.refresh(card)
+    else:
+        db.flush()
+        db.refresh(card)
+    return get_id_card_detail(db, card.id)
+
+
+def transition_id_card(
+    db: Session,
+    *,
+    card_id: str,
+    body: IdCardTransition,
+    actor_id: str,
+    allow_revoke: bool,
+    source: IdCardEventSource = IdCardEventSource.API,
+) -> IdCardDetail:
+    card = db.get(IdCard, card_id)
+    if card is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
+    to_status = body.to_status
+    current = _status(card.status)
+    allowed = ALLOWED_TRANSITIONS.get(current, frozenset())
+    if to_status not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot transition from {current.value} to {to_status.value}.",
+        )
+    if to_status in REVOKE_STATUSES and not allow_revoke:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="id_cards.revoke is required for this transition.",
+        )
+    if to_status == IdCardStatus.ACTIVE:
+        if body.handover is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="handover is required when activating a card.",
+            )
+        card.handed_to = body.handover.handed_to
+        card.handover_details = body.handover.handover_details
+        card.handed_over_at = utc_now()
+        if (
+            body.handover.handed_to == IdCardHandoverTo.OTHER
+            and not (body.handover.handover_details or "").strip()
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="handover_details required when handed_to is OTHER.",
+            )
+
+    old_status = current
+    card.status = to_status
+    if body.expires_at is not None:
+        card.expires_at = body.expires_at
+    if body.comments is not None:
+        card.comments = body.comments
+    if to_status in LIVE_ID_CARD_STATUSES:
+        card.active_key = card.sevadar_id
+    else:
+        card.active_key = None
+    card.updated_by = actor_id
+    db.add(card)
+
+    event_type = EVENT_FOR_STATUS.get(to_status, IdCardEventType.COMMENT)
+    _append_event(
+        db,
+        card=card,
+        event_type=event_type,
+        actor_id=actor_id,
+        source=source,
+        reason=body.reason,
+    )
+    audit_service.record_registered(
+        db,
+        action="id_card.revoke" if to_status in REVOKE_STATUSES else "id_card.transition",
+        entity_type="id_card",
+        entity_id=card.id,
+        actor_id=actor_id,
+        centre_id=card.centre_id,
+        field="status",
+        old_value=old_status.value,
+        new_value=to_status.value,
+    )
+    db.commit()
+    return get_id_card_detail(db, card.id)
+
+
+def replace_id_card(
+    db: Session,
+    *,
+    card_id: str,
+    actor_id: str,
+    expires_at: date | None = None,
+    comments: str | None = None,
+    source: IdCardEventSource = IdCardEventSource.API,
+) -> IdCardDetail:
+    """Retire the live card as REPLACED and issue a successor."""
+    old = db.get(IdCard, card_id)
+    if old is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
+    if _status(old.status) not in LIVE_ID_CARD_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only a live ID card can be replaced.",
+        )
+    # Clear live key so issue can proceed.
+    old.active_key = None
+    old.status = IdCardStatus.REPLACED
+    old.updated_by = actor_id
+    db.add(old)
+    _append_event(
+        db,
+        card=old,
+        event_type=IdCardEventType.REPLACED,
+        actor_id=actor_id,
+        source=source,
+        reason="replaced",
+    )
+    db.flush()
+    new_detail = issue_id_card(
+        db,
+        body=IdCardCreate(
+            sevadar_id=old.sevadar_id,
+            expires_at=expires_at if expires_at is not None else old.expires_at,
+            comments=comments,
+            qr_credential_id=old.qr_credential_id,
+            initial_status=IdCardStatus.DRAFT,
+        ),
+        actor_id=actor_id,
+        source=source,
+        commit=False,
+    )
+    new_card = db.get(IdCard, new_detail.id)
+    assert new_card is not None
+    new_card.replaces_id = old.id
+    old.replaced_by_id = new_card.id
+    db.add(new_card)
+    db.add(old)
+    audit_service.record_registered(
+        db,
+        action="id_card.revoke",
+        entity_type="id_card",
+        entity_id=old.id,
+        actor_id=actor_id,
+        centre_id=old.centre_id,
+        field="replaced_by_id",
+        old_value=None,
+        new_value=new_card.id,
+    )
+    db.commit()
+    return get_id_card_detail(db, new_card.id)
+
+
+def get_id_card_detail(db: Session, card_id: str) -> IdCardDetail:
+    card = db.get(IdCard, card_id)
+    if card is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
+    base = _to_read(db, card)
+    events = db.exec(
+        select(IdCardEvent)
+        .where(IdCardEvent.id_card_id == card_id)
+        .order_by(col(IdCardEvent.occurred_at).desc())
+        .limit(100)
+    ).all()
+    return IdCardDetail(**base.model_dump(), events=[_event_read(e) for e in events])
+
+
+def list_id_cards(
+    db: Session,
+    *,
+    allowed_centres: set[str] | None,
+    centre_id: str | None = None,
+    sevadar_id: str | None = None,
+    status_filter: IdCardStatus | None = None,
+    expires_before: date | None = None,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> IdCardListResponse:
+    params: dict = {"lim": limit, "off": offset}
+    where = ["1=1"]
+    if centre_id:
+        where.append("c.centre_id = :centre_id")
+        params["centre_id"] = centre_id
+    elif allowed_centres is not None:
+        if not allowed_centres:
+            return IdCardListResponse(total=0, items=[])
+        placeholders = ", ".join(f":c{i}" for i, _ in enumerate(allowed_centres))
+        where.append(f"c.centre_id IN ({placeholders})")
+        for i, cid in enumerate(allowed_centres):
+            params[f"c{i}"] = cid
+    if sevadar_id:
+        where.append("c.sevadar_id = :sevadar_id")
+        params["sevadar_id"] = sevadar_id
+    if status_filter:
+        where.append("c.status = :status")
+        params["status"] = status_filter.value
+    if expires_before:
+        where.append("c.expires_at IS NOT NULL AND c.expires_at < :expires_before")
+        params["expires_before"] = expires_before.isoformat()
+    if q:
+        where.append(
+            "(c.card_code LIKE :q OR m.first_name LIKE :q OR m.last_name LIKE :q "
+            "OR CAST(sd.legacy_sevadar_id AS TEXT) LIKE :q)"
+        )
+        params["q"] = f"%{q.strip()}%"
+
+    where_sql = " AND ".join(where)
+    total = db.execute(
+        text(
+            "SELECT COUNT(*) FROM id_card c "
+            "JOIN sevadar sd ON sd.id = c.sevadar_id "
+            "JOIN sangat m ON m.id = sd.sangat_id "
+            f"WHERE {where_sql}"
+        ),
+        params,
+    ).scalar_one()
+    rows = db.execute(
+        text(
+            "SELECT c.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
+            "FROM id_card c "
+            "JOIN sevadar sd ON sd.id = c.sevadar_id "
+            "JOIN sangat m ON m.id = sd.sangat_id "
+            f"WHERE {where_sql} "
+            "ORDER BY c.issued_at DESC, c.id "
+            "LIMIT :lim OFFSET :off"
+        ),
+        params,
+    ).all()
+    items: list[IdCardRead] = []
+    for row in rows:
+        card = db.get(IdCard, row[0])
+        if card is None:
+            continue
+        items.append(
+            _to_read(
+                db,
+                card,
+                first_name=row[1],
+                last_name=row[2],
+                legacy_sevadar_id=row[3],
+                photo_file_id=row[4],
+            )
+        )
+    return IdCardListResponse(total=int(total), items=items)

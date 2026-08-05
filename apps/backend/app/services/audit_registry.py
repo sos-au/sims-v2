@@ -250,6 +250,24 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Successful induction/WWCC compliance report export",
         ),
         _action(
+            "id_card.issue",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Physical ID card issued into the register",
+        ),
+        _action(
+            "id_card.transition",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Physical ID card status transition",
+        ),
+        _action(
+            "id_card.revoke",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Physical ID card revoked, voided or replaced",
+        ),
+        _action(
             "attendance.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -647,6 +665,21 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.compliance_report:build_compliance_export",
         status=CoverageStatus.COVERED,
         action_codes=("reports.compliance.export",),
+    ),
+    CoverageEntry(
+        site="app.services.id_cards:issue_id_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.issue",),
+    ),
+    CoverageEntry(
+        site="app.services.id_cards:transition_id_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.transition", "id_card.revoke"),
+    ),
+    CoverageEntry(
+        site="app.services.id_cards:replace_id_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.issue", "id_card.revoke"),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:export_attendance_csv",

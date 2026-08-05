@@ -30,6 +30,8 @@ import {
   useSevadar,
   useUploadSangatPhoto,
 } from "@/lib/people-api";
+import { useIssueIdCard, useLiveIdCard } from "@/lib/id-cards-api";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
   useDeleteSevadarDocument,
   useDocumentTypes,
@@ -1678,6 +1680,11 @@ function IdQr({
   const qrRef = React.useRef<HTMLDivElement>(null);
   const regenerate = useRegenerateQrCode(s.id);
   const revert = useRevertQrCode(s.id);
+  const { can } = useCurrentUser();
+  const canReadCards = can("id_cards.read");
+  const canWriteCards = can("id_cards.write");
+  const { live, isLoading: cardLoading } = useLiveIdCard(s.id, canReadCards);
+  const issue = useIssueIdCard();
   // The sevadar's real check-in token — opaque, not a deep-link, so scanning
   // it can't be used to browse to the profile directly.
   const qrValue = s.qr_code ?? "";
@@ -1711,6 +1718,28 @@ function IdQr({
     });
   }
 
+  function handleIssue() {
+    issue.mutate(
+      { sevadar_id: s.id, initial_status: "DRAFT" },
+      {
+        onSuccess: () => toast.success("ID card issued into the register"),
+        onError: () =>
+          toast.error("Could not issue ID card (live card may already exist)"),
+      },
+    );
+  }
+
+  const statusLabel = live
+    ? live.is_expired
+      ? `${live.status} · expired date`
+      : live.status
+    : canReadCards
+      ? cardLoading
+        ? "…"
+        : "No card"
+      : "—";
+  const badgeKind = live?.status === "ACTIVE" ? "ok" : live ? "indigo" : "gray";
+
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
       <Section title="ID Card">
@@ -1737,8 +1766,8 @@ function IdQr({
                 RSSB Australia · Sevadar
               </div>
             </div>
-            <Badge kind="gray">
-              <Icon name="id" /> ID Active
+            <Badge kind={badgeKind}>
+              <Icon name="id" /> {statusLabel}
             </Badge>
           </div>
           <div className="row" style={{ gap: 14, padding: "6px 18px 20px" }}>
@@ -1752,13 +1781,41 @@ function IdQr({
                   marginTop: 3,
                 }}
               >
-                {s.id.slice(0, 8)}
+                {live?.card_code ?? s.id.slice(0, 8)}
               </div>
               <div style={{ fontSize: 12, color: "oklch(0.8 0.02 274)" }}>
                 {centreName} · {s.current_seva?.category ?? "Sevadar"}
               </div>
             </div>
           </div>
+        </div>
+        <div
+          className="row"
+          style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}
+        >
+          {live && canReadCards && (
+            <Link
+              className="btn btn-ghost btn-sm"
+              href={`/id-cards/${live.id}`}
+            >
+              Open register entry
+            </Link>
+          )}
+          {!live && canWriteCards && (
+            <button
+              className="btn btn-primary btn-sm"
+              type="button"
+              onClick={handleIssue}
+              disabled={issue.isPending || cardLoading}
+            >
+              {issue.isPending ? "Issuing…" : "Issue ID card"}
+            </button>
+          )}
+          {canReadCards && (
+            <Link className="btn btn-ghost btn-sm" href="/id-cards">
+              All ID cards
+            </Link>
+          )}
         </div>
       </Section>
       <Section title="QR code">

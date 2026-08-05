@@ -19,9 +19,17 @@ access.
 - Legacy evidence supplied by product owner: partial A4 mail-merge PDF output
   with known UX issues.
 - Implemented today: authenticated centre-scoped access for member profile-photo
-  files and sevadar documents. Still specified but not implemented in the
-  canonical v2 flow: ID-card register, BADGY XLSX output, production-ready A4
-  mail-merge PDF output, versioned templates and server PDF provenance.
+  files and sevadar documents.
+- Implemented today (Plan 08 Package 2a / Decision 021 first schema slice):
+  physical ID-card register (`id_card` + `id_card_event`) with issue, expiry,
+  status transitions, distribution/handover and replace; centre-scoped register
+  UI and sevadar ID & QR live status (PAR-014). Validity is derived from status
+  (one live card per sevadar via `active_key`); `PRINTED` is an explicit operator
+  action.
+- Still specified but not implemented in the canonical v2 flow: BADGY XLSX
+  output, production-ready A4 mail-merge PDF output, batch selection/print
+  attempts/manifests (PAR-015 / Package 2b), versioned templates and server PDF
+  provenance.
 - Future enhancement: optional Apple Wallet and Google Wallet ID-card distribution
   channel is tracked in [Plan 19](../exec-plans/active/19-mobile-wallet-id-cards.md)
   and is not required for v1 physical-card parity.

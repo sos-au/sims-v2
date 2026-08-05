@@ -79,6 +79,9 @@ PERMISSIONS: dict[str, str] = {
     "reports.allocation.export": "Export the seva demand vs allocated variance CSV",
     "reports.compliance.read": "View induction and certificate/WWCC compliance report",
     "reports.compliance.export": "Export induction and certificate/WWCC compliance CSV",
+    "id_cards.read": "View the physical ID-card register",
+    "id_cards.write": "Issue and update physical ID cards (distribution/handover)",
+    "id_cards.revoke": "Revoke, void or replace physical ID cards",
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
 }
@@ -100,6 +103,7 @@ _CENTRE_ADMIN_MODULES = {
     "reports",
     "tour",
     "qr_credential",
+    "id_cards",
 }
 
 
@@ -122,6 +126,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "attendance.export",
     "rotation.export",
     "sangat_attendance.export",
+    "id_cards.revoke",
     "tour.manage",
 }
 
@@ -143,6 +148,8 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "seva_demand.write",
         "reports.allocation.read",
         "reports.compliance.read",
+        "id_cards.read",
+        "id_cards.write",
     }
 )
 
