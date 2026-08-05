@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import UTC, datetime
 
 import pytest
 from sqlmodel import Session, select
 
+from app.api.routes.audit import _stable_snapshot_at
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
@@ -68,6 +70,16 @@ def test_is_investigative_list_selective() -> None:
     assert is_investigative_list(AuditQueryFilters(entity_type="user")) is False
     assert is_investigative_list(AuditQueryFilters(entity_id="abc")) is True
     assert is_investigative_list(AuditQueryFilters(correlation_id="r1")) is True
+
+
+def test_audit_snapshot_uses_completed_database_second() -> None:
+    now = datetime(2026, 8, 6, 12, 0, 5, 900_000, tzinfo=UTC)
+    expected = datetime(2026, 8, 6, 12, 0, 4, tzinfo=UTC)
+
+    assert _stable_snapshot_at(None, now, second_precision=True) == expected
+    assert _stable_snapshot_at(now, now, second_precision=True) == expected
+    assert _stable_snapshot_at(expected, now, second_precision=True) == expected
+    assert _stable_snapshot_at(None, now, second_precision=False) == now
 
 
 def test_list_filters_and_investigative_access_evidence(session: Session, client) -> None:

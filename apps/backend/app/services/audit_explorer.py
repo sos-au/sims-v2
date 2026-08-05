@@ -8,7 +8,7 @@ import io
 import json
 import unicodedata
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -189,9 +189,11 @@ def query_audit_rows(
     if offset < 0 or offset > 100_000:
         raise ValueError("offset must be between 0 and 100000")
     where_sql, params = build_where(filters, scoped=scoped)
-    snapshot_at = snapshot_at or utc_now()
+    snapshot_at = as_utc(snapshot_at or utc_now())
+    if db.get_bind().dialect.name == "mysql" and snapshot_at.microsecond:
+        snapshot_at = snapshot_at.replace(microsecond=0) - timedelta(seconds=1)
     snapshot_where = f"{where_sql} AND a.created_at <= :snapshot_at"
-    snapshot_bind = as_utc(snapshot_at).replace(tzinfo=None)
+    snapshot_bind = snapshot_at.replace(tzinfo=None)
     query_params = {**params, "snapshot_at": snapshot_bind}
     total = db.execute(
         text(f"SELECT COUNT(*) FROM audit_log a WHERE {snapshot_where}"), query_params

@@ -137,6 +137,20 @@ def _scope_digest(centre_id: str | None) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
 
 
+def _stable_snapshot_at(
+    requested: datetime | None,
+    now: datetime,
+    *,
+    second_precision: bool,
+) -> datetime:
+    bounded = min(as_utc(requested or now), as_utc(now))
+    if not second_precision:
+        return bounded
+    if requested is None or bounded.microsecond:
+        return bounded.replace(microsecond=0) - timedelta(seconds=1)
+    return bounded
+
+
 def _persisted_centre_id(db: SessionDep, centre_id: str | None) -> str | None:
     if centre_id is None or db.get(Centre, centre_id) is not None:
         return centre_id
@@ -208,11 +222,22 @@ def list_audit_log(
         )
         raise
     if scoped is not None and not scoped:
-        return AuditLogListResponse(total=0, items=[], snapshot_at=utc_now())
+        return AuditLogListResponse(
+            total=0,
+            items=[],
+            snapshot_at=_stable_snapshot_at(
+                None,
+                utc_now(),
+                second_precision=db.get_bind().dialect.name == "mysql",
+            ),
+        )
 
     now = utc_now()
-    requested_snapshot = as_utc(query.snapshot_at) if query.snapshot_at else now
-    snapshot_at = min(requested_snapshot, now)
+    snapshot_at = _stable_snapshot_at(
+        query.snapshot_at,
+        now,
+        second_precision=db.get_bind().dialect.name == "mysql",
+    )
 
     filters = _filters(
         entity_type=query.entity_type,
