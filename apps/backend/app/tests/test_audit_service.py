@@ -62,6 +62,19 @@ def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
     assert row.action == "user.credential_change"
 
 
+def test_record_event_requires_authenticated_actor(session: Session) -> None:
+    with pytest.raises(ValueError, match="requires actor_id"):
+        record_event(
+            session,
+            AuditEvent(
+                entity_type="user",
+                entity_id="user-1",
+                action="user.credential_change",
+                actor_id=None,
+            ),
+        )
+
+
 def test_audit_redacts_qr_and_token_fields() -> None:
     assert redact_value("qr_code", "qr-secret") == "[REDACTED]"
     assert redact_value("previous_qr_code", "old-secret") == "[REDACTED]"

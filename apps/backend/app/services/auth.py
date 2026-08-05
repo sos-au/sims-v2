@@ -31,6 +31,7 @@ from app.models.role_enum import (
 )
 from app.models.role_enum import Role as RoleEnum
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
+from app.services.audit_service import record_registered
 
 
 @dataclass(frozen=True)
@@ -157,7 +158,13 @@ def get_user_roles_and_permissions(
 # ---------------------------------------------------------------------------
 
 
-def grant_national_admin(db: Session, user: User, *, commit: bool = True) -> bool:
+def grant_national_admin(
+    db: Session,
+    user: User,
+    *,
+    actor_id: str | None = None,
+    commit: bool = True,
+) -> bool:
     """Grant NATIONAL_ADMIN (centre_id NULL, no expiry) to *user*.
 
     Idempotent and safe: only grants when the user currently has **zero** role
@@ -183,17 +190,34 @@ def grant_national_admin(db: Session, user: User, *, commit: bool = True) -> boo
             granted_by=None,
         )
     )
+    if actor_id is not None:
+        record_registered(
+            db,
+            action="user.role_grant",
+            entity_type="user",
+            entity_id=user.id,
+            actor_id=actor_id,
+            field="role",
+            new_value=role.name,
+            reason="bootstrap",
+        )
     if commit:
         db.commit()
     return True
 
 
-def maybe_bootstrap_admin(db: Session, user: User, *, commit: bool = True) -> bool:
+def maybe_bootstrap_admin(
+    db: Session,
+    user: User,
+    *,
+    actor_id: str | None = None,
+    commit: bool = True,
+) -> bool:
     """Auto-grant NATIONAL_ADMIN for configured bootstrap usernames."""
     usernames = settings.bootstrap_admin_usernames_list
     if not usernames or user.username.lower() not in usernames:
         return False
-    return grant_national_admin(db, user, commit=commit)
+    return grant_national_admin(db, user, actor_id=actor_id, commit=commit)
 
 
 # ---------------------------------------------------------------------------

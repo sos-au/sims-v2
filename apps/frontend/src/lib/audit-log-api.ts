@@ -19,6 +19,7 @@ export interface AuditLogParams {
   correlationId?: string;
   limit?: number;
   offset?: number;
+  enabled?: boolean;
 }
 
 function toQueryParams(params: AuditLogParams) {
@@ -46,6 +47,7 @@ export function useAuditLog(params: AuditLogParams) {
     correlationId,
     limit = 100,
     offset = 0,
+    enabled = true,
   } = params;
   return useQuery({
     queryKey: [
@@ -60,6 +62,7 @@ export function useAuditLog(params: AuditLogParams) {
       limit,
       offset,
     ],
+    enabled,
     queryFn: async () => {
       const { data } = await api.get<AuditLogListResponse>(
         "/api/v1/audit-log",
