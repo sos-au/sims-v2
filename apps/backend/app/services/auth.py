@@ -157,13 +157,14 @@ def get_user_roles_and_permissions(
 # ---------------------------------------------------------------------------
 
 
-def grant_national_admin(db: Session, user: User) -> bool:
+def grant_national_admin(db: Session, user: User, *, commit: bool = True) -> bool:
     """Grant NATIONAL_ADMIN (centre_id NULL, no expiry) to *user*.
 
     Idempotent and safe: only grants when the user currently has **zero** role
     assignments, so an existing admin / expired / already-scoped user is never
     re-granted (and no duplicate rows accrue). Returns True iff a grant was made.
-    The caller need not commit — this commits its own insert.
+    ``commit=False`` lets a caller include grant and user creation in one
+    transaction.
     """
     existing = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).first()
     if existing is not None:
@@ -182,16 +183,17 @@ def grant_national_admin(db: Session, user: User) -> bool:
             granted_by=None,
         )
     )
-    db.commit()
+    if commit:
+        db.commit()
     return True
 
 
-def maybe_bootstrap_admin(db: Session, user: User) -> bool:
+def maybe_bootstrap_admin(db: Session, user: User, *, commit: bool = True) -> bool:
     """Auto-grant NATIONAL_ADMIN for configured bootstrap usernames."""
     usernames = settings.bootstrap_admin_usernames_list
     if not usernames or user.username.lower() not in usernames:
         return False
-    return grant_national_admin(db, user)
+    return grant_national_admin(db, user, commit=commit)
 
 
 # ---------------------------------------------------------------------------

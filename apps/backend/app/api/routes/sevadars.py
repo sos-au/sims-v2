@@ -1072,6 +1072,21 @@ def update_sevadar(
             suburb=str(data["suburb"]),
             actor_id=current_user.id,
         )
+    resource_counts_before: dict[str, int] = {}
+    for field, table in (
+        ("skill_ids", "sevadar_skill"),
+        ("language_ids", "sevadar_language"),
+        ("certificates", "sevadar_certificate"),
+        ("emergency_contacts", "emergency_contact"),
+    ):
+        if data.get(field) is not None:
+            resource_counts_before[field] = int(
+                db.execute(
+                    text(f"SELECT COUNT(*) FROM {table} WHERE sevadar_id = :sid"),
+                    {"sid": sd.id},
+                ).scalar()
+                or 0
+            )
 
     # Sevadar scalar fields
     if "status" in data and data["status"]:
@@ -1232,6 +1247,32 @@ def update_sevadar(
             old_value=None,
             new_value=data["suburb"],
         )
+
+    for field, table in (
+        ("skill_ids", "sevadar_skill"),
+        ("language_ids", "sevadar_language"),
+        ("certificates", "sevadar_certificate"),
+        ("emergency_contacts", "emergency_contact"),
+    ):
+        if field in resource_counts_before:
+            after_count = int(
+                db.execute(
+                    text(f"SELECT COUNT(*) FROM {table} WHERE sevadar_id = :sid"),
+                    {"sid": sd.id},
+                ).scalar()
+                or 0
+            )
+            audit_service.record_registered(
+                db,
+                action="sevadar.update",
+                entity_type="sevadar",
+                entity_id=sd.id,
+                actor_id=current_user.id,
+                centre_id=centre_id,
+                field=field,
+                old_value=f"count:{resource_counts_before[field]}",
+                new_value=f"count:{after_count}",
+            )
 
     audit_service.record_field_changes(
         db,

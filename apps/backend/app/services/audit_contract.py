@@ -47,6 +47,7 @@ _REDACTED_FIELDS = frozenset(
     }
 )
 _REDACTION_POLICIES = frozenset({"default-v1", "security-v2"})
+_REASON_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 
 
 @dataclass(frozen=True)
@@ -107,25 +108,5 @@ def redact_value(field: str | None, value: Any) -> str | None:
 def redact_reason(reason: str | None) -> str | None:
     if reason is None:
         return None
-    normalised = _normalise_name(reason)
-    if any(
-        term in normalised
-        for term in (
-            "password",
-            "token",
-            "secret",
-            "credential",
-            "qr",
-            "api_key",
-            "api_secret",
-            "session_id",
-            "request_body",
-            "raw_document",
-            "raw_payload",
-            "file_content",
-            "private_key",
-            "raw_",
-        )
-    ):
-        return "[REDACTED]"
-    return reason[:500]
+    value = reason.strip().lower()
+    return value if _REASON_CODE.fullmatch(value) else "[REDACTED]"

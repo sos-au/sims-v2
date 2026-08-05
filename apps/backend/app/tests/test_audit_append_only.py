@@ -103,7 +103,7 @@ def test_insert_via_writer_still_works(migrated_session: Session) -> None:
         action="mfa.enrol",
         entity_type="mfa_factor",
         entity_id="factor-ao",
-        actor_id=None,
+        actor_id="actor-ao",
         field="totp",
         new_value="confirmed",
     )

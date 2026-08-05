@@ -25,6 +25,16 @@ middleware and seed-only reference tables remain deferred.
 - [x] Domain capture: sangat / sevadar / attendance / waitlist / rotation / seva / centre / seva_area writers
 - [ ] Package 5: retention, outbox and external journal
 
+2026-08-05 review state: Package 4 implementation is under hardening review after
+Plan 10 merged to `main`. Package 5, document/file protected reads and hosted MySQL
+app-role grants remain explicit open boundaries.
+
+2026-08-05 hardening scope: audit query parameters now use bounded Pydantic models;
+list/export denials are recorded; pagination has a capped offset and stable ID
+tie-breaker; CSV cells are formula-neutralised; export manifests report matched and
+truncated results; user creation, rotation deletion/bulk status and sevadar resource
+replacement now emit evidence; audit filter indexes are added in migration `0064`.
+
 ## Package 0: Contract and Coverage Registry
 
 - [x] Define event classes: domain change, config, security decision, access activity, system/import activity.

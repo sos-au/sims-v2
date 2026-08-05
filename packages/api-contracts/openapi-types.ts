@@ -4937,7 +4937,6 @@ export interface operations {
     export_audit_log_api_v1_audit_log_export_get: {
         parameters: {
             query?: {
-                format?: string;
                 entity_type?: string | null;
                 entity_id?: string | null;
                 centre_id?: string | null;
@@ -4946,6 +4945,8 @@ export interface operations {
                 source?: string | null;
                 correlation_id?: string | null;
                 limit?: number;
+                offset?: number;
+                format?: "csv" | "json";
             };
             header?: never;
             path?: never;

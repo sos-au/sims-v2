@@ -22,6 +22,7 @@ AUDIT_ACTION_MAX_LEN = 40
 AUDIT_MAX_FIELDS_PER_MUTATION = 50
 AUDIT_LIST_DEFAULT_LIMIT = 100
 AUDIT_LIST_MAX_LIMIT = 500
+AUDIT_LIST_MAX_OFFSET = 100_000
 
 
 class AuditRetentionClass(str, Enum):
@@ -98,6 +99,13 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             redaction_policy="security-v2",
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Admin reset of a local credential",
+        ),
+        _action(
+            "user.create",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Create a local user principal",
         ),
         _action(
             "user.role_grant",
@@ -182,6 +190,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             "rotation.proposal_status",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Rotation proposal status change",
+        ),
+        _action(
+            "rotation.proposal_delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Delete a waitlist rotation proposal",
+        ),
+        _action(
+            "rotation.proposal_bulk_status",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Bulk rotation proposal status change",
         ),
         _action(
             "tour.cycle_transition",
@@ -487,6 +505,13 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Update seva area taxonomy node",
         ),
+        _action(
+            "audit.log.list.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied audit evidence list attempt",
+        ),
     )
 }
 
@@ -496,6 +521,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.users:admin_reset_password",
         status=CoverageStatus.COVERED,
         action_codes=("user.password_reset",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.users:create_user",
+        status=CoverageStatus.COVERED,
+        action_codes=("user.create",),
     ),
     CoverageEntry(
         site="app.api.routes.users:grant_role",
@@ -618,6 +648,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("rotation.feedback_upload",),
     ),
     CoverageEntry(
+        site="app.api.routes.rotation:finalise_all_proposals",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.proposal_bulk_status",),
+    ),
+    CoverageEntry(
         site="app.api.routes.tour:transition_cycle",
         status=CoverageStatus.COVERED,
         action_codes=("tour.cycle_transition",),
@@ -687,6 +722,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("attendance.export",),
     ),
     CoverageEntry(
+        site="app.api.routes.rotation:rotation_exports",
+        status=CoverageStatus.COVERED,
+        action_codes=("rotation.export",),
+    ),
+    CoverageEntry(
         site="app.api.routes.sangat_attendance:export_sangat_attendance_csv",
         status=CoverageStatus.COVERED,
         action_codes=("sangat_attendance.export",),
@@ -695,6 +735,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.rotation:_record_rotation_export",
         status=CoverageStatus.COVERED,
         action_codes=("rotation.export",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.users:admin_reset_password_denied",
+        status=CoverageStatus.COVERED,
+        action_codes=("user.password_reset.denied",),
     ),
     CoverageEntry(
         site="app.services.audit_history_convergence:converge_audit_history",
@@ -711,7 +756,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         site="app.api.routes.audit:list_audit_log",
         status=CoverageStatus.COVERED,
-        action_codes=("audit.log.list",),
+        action_codes=("audit.log.list", "audit.log.list.denied"),
     ),
     CoverageEntry(
         site="app.api.routes.audit:export_audit_log",
