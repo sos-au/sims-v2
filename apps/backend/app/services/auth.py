@@ -194,7 +194,7 @@ def grant_national_admin(
     )
     record_registered(
         db,
-        action="user.role_grant",
+        action="user.role_grant.system" if actor_id == "system" else "user.role_grant",
         entity_type="user",
         entity_id=user.id,
         actor_id=actor_id,

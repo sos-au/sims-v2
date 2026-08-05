@@ -13,7 +13,8 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
-from sqlmodel import select
+from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import (
     CurrentAccess,
@@ -22,9 +23,8 @@ from app.api.deps import (
     allowed_centre_ids_for_permission,
 )
 from app.core.time import utc_now
-from app.models.audit_log import AuditLog, AuditLogListResponse
+from app.models.audit_log import AuditDenialCoalesce, AuditLogListResponse
 from app.models.centre import Centre
-from app.models.user import User
 from app.services.audit_explorer import (
     AuditQueryFilters,
     export_audit_evidence,
@@ -100,30 +100,31 @@ def _record_denied_access(
     new_value: str,
     coalesce_key: str,
 ) -> None:
-    db.exec(select(User.id).where(User.id == actor_id).with_for_update()).first()
-    recent_cutoff = utc_now() - timedelta(minutes=1)
-    recent = db.exec(
-        select(AuditLog.id)
-        .where(
-            AuditLog.action == action,
-            AuditLog.created_by == actor_id,
-            AuditLog.created_at >= recent_cutoff,
-            AuditLog.correlation_id == coalesce_key,
+    now = utc_now()
+    bucket = now.replace(second=0, microsecond=0).isoformat()
+    gate_key = f"{bucket}:{action}:{actor_id}:{coalesce_key}"
+    db.execute(
+        delete(AuditDenialCoalesce).where(
+            AuditDenialCoalesce.recorded_at < now - timedelta(minutes=2)
         )
-        .limit(1)
-    ).first()
-    if recent is None:
-        record_registered(
-            db,
-            action=action,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            actor_id=actor_id,
-            centre_id=centre_id,
-            field=field,
-            new_value=new_value,
-            correlation_id=coalesce_key,
-        )
+    )
+    db.add(AuditDenialCoalesce(key=gate_key, recorded_at=now))
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        return
+    record_registered(
+        db,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field=field,
+        new_value=new_value,
+        correlation_id=coalesce_key,
+    )
     db.commit()
 
 
