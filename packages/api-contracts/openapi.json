@@ -1208,6 +1208,7 @@
       "CertEdit": {
         "properties": {
           "certificate_type_id": {
+            "maxLength": 36,
             "title": "Certificate Type Id",
             "type": "string"
           },
@@ -1225,6 +1226,7 @@
           "id_number": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -2082,12 +2084,14 @@
             "type": "boolean"
           },
           "name": {
+            "maxLength": 255,
             "title": "Name",
             "type": "string"
           },
           "notes": {
             "anyOf": [
               {
+                "maxLength": 500,
                 "type": "string"
               },
               {
@@ -2099,6 +2103,7 @@
           "phone": {
             "anyOf": [
               {
+                "maxLength": 20,
                 "type": "string"
               },
               {
@@ -2110,6 +2115,7 @@
           "relationship": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {

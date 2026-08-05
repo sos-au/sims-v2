@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import SQLModel, select
+from sqlmodel import Field, SQLModel, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -84,6 +84,7 @@ _SEVADAR_RESOURCE_SPECS = (
 )
 _RESOURCE_DIGEST_BATCH_SIZE = 500
 _RESOURCE_DIGEST_MAX_ROWS = 10_000
+_RESOURCE_DIGEST_TOTAL_MAX_ROWS = 10_000
 _RESOURCE_DIGEST_KEY = hmac.new(
     settings.SECRET_KEY.encode("utf-8"),
     b"sims-audit-resource-digest-v1",
@@ -254,17 +255,33 @@ class SevadarDetail(SQLModel):
 
 
 class CertEdit(SQLModel):
-    certificate_type_id: str
-    id_number: Optional[str] = None
+    certificate_type_id: str = Field(max_length=36)
+    id_number: Optional[str] = Field(default=None, max_length=255)
     expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
 
 
 class EmergencyContactEdit(SQLModel):
-    name: str
-    phone: Optional[str] = None
-    relationship: Optional[str] = None
+    name: str = Field(max_length=255)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    relationship: Optional[str] = Field(default=None, max_length=100)
     is_primary: bool = False
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
+def _validate_resource_collections(data: Any) -> Any:
+    if not isinstance(data, dict):
+        return data
+    total = 0
+    for field, _, _ in _SEVADAR_RESOURCE_SPECS:
+        value = data.get(field)
+        if value is None or not isinstance(value, list):
+            continue
+        total += len(value)
+        if len(value) > _RESOURCE_DIGEST_MAX_ROWS:
+            raise ValueError("Resource collection is too large to audit safely.")
+    if total > _RESOURCE_DIGEST_TOTAL_MAX_ROWS:
+        raise ValueError("Resource collections are too large to audit safely.")
+    return data
 
 
 class SevadarUpdate(SQLModel):
@@ -307,11 +324,7 @@ class SevadarUpdate(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
-        data = reject_retired_availability_payload(data)
-        for field, _, _ in _SEVADAR_RESOURCE_SPECS:
-            if data.get(field) is not None and len(data[field]) > _RESOURCE_DIGEST_MAX_ROWS:
-                raise ValueError("Resource collection is too large to audit safely.")
-        return data
+        return _validate_resource_collections(reject_retired_availability_payload(data))
 
 
 class SevadarRegister(SQLModel):
@@ -358,11 +371,7 @@ class SevadarRegister(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
-        data = reject_retired_availability_payload(data)
-        for field, _, _ in _SEVADAR_RESOURCE_SPECS:
-            if data.get(field) is not None and len(data[field]) > _RESOURCE_DIGEST_MAX_ROWS:
-                raise ValueError("Resource collection is too large to audit safely.")
-        return data
+        return _validate_resource_collections(reject_retired_availability_payload(data))
 
 
 # ---------------------------------------------------------------------------
@@ -1073,12 +1082,6 @@ def update_sevadar(
     _assert_qr_write_access(access, centre_id)
 
     data = body.model_dump(exclude_unset=True)
-    for field, _, _ in _SEVADAR_RESOURCE_SPECS:
-        if data.get(field) is not None and len(data[field]) > _RESOURCE_DIGEST_MAX_ROWS:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Resource collection is too large to audit safely.",
-            )
 
     # Snapshot the "before" value of every scalar field this request touches,
     # so we can log a clean before/after audit row per changed field once the

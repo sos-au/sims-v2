@@ -6,7 +6,9 @@ generate-proposals endpoint).  Run inside the container:
     docker compose exec -T -e PYTHONPATH=/app -w /app app python scripts/seed_demo_cycle.py
 """
 
+import os
 from datetime import date
+from pathlib import Path
 
 from sqlmodel import Session, select
 
@@ -14,6 +16,7 @@ from sqlmodel import Session, select
 import app.models  # noqa: F401 — registers all table classes with SQLAlchemy
 from app.core.config import settings
 from app.core.database import engine
+from app.core.sqlite import is_sqlite_url
 from app.models.centre import Centre
 from app.models.rotation import CycleStatus, RotationCycle
 from app.models.seva_area import SevaArea
@@ -32,8 +35,25 @@ SEED_USER_ID = "seed-script"
 
 if settings.APP_ENV == "production":
     raise RuntimeError("refusing to seed demo data in production")
+if os.getenv("SIMS_ALLOW_DEMO_SEED") != "1":
+    raise RuntimeError("set SIMS_ALLOW_DEMO_SEED=1 to enable demo seeding")
+if not is_sqlite_url(settings.DB_URL) or Path(settings.DB_URL).name not in {
+    "sims-dev.db",
+    "test-sims.db",
+}:
+    raise RuntimeError("demo seeding requires approved disposable SQLite database")
 
 with Session(engine) as db:
+    centre = db.exec(select(Centre).where(Centre.code == CENTRE_CODE)).first()
+    if centre is None:
+        raise RuntimeError(f"Centre with code={CENTRE_CODE!r} not found in database")
+
+    category = db.exec(
+        select(SevaArea).where(SevaArea.name == CATEGORY_NAME, SevaArea.depth == 0)
+    ).first()
+    if category is None:
+        raise RuntimeError(f"Seva area category {CATEGORY_NAME!r} (depth=0) not found")
+
     seed_user = db.get(User, SEED_USER_ID)
     if seed_user is None:
         db.add(User(id=SEED_USER_ID, username=SEED_USER_ID))
@@ -49,16 +69,6 @@ with Session(engine) as db:
             source=AuditSource.SYSTEM,
         )
         db.commit()
-
-    centre = db.exec(select(Centre).where(Centre.code == CENTRE_CODE)).first()
-    if centre is None:
-        raise RuntimeError(f"Centre with code={CENTRE_CODE!r} not found in database")
-
-    category = db.exec(
-        select(SevaArea).where(SevaArea.name == CATEGORY_NAME, SevaArea.depth == 0)
-    ).first()
-    if category is None:
-        raise RuntimeError(f"Seva area category {CATEGORY_NAME!r} (depth=0) not found")
 
     # Get or create cycle
     cycle = db.exec(
