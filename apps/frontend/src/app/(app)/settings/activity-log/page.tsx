@@ -53,12 +53,41 @@ const ACTION_LABEL: Record<string, string> = {
   "user.role_grant.system": "Role granted by provisioning",
   "user.role_revoke": "Role revoked",
   "user.credential_change": "Credential changed",
+  "sangat.create": "Sangat person created",
+  "sangat.update": "Sangat person updated",
+  "sangat.family_assign": "Sangat family assigned",
+  "sangat.photo_set": "Sangat photo set",
+  "sangat.photo_clear": "Sangat photo cleared",
+  "family.create": "Family created",
+  "family.update": "Family updated",
+  "sevadar.create": "Sevadar created",
+  "sevadar.register": "Sevadar registered",
+  "sevadar.subresource_update": "Sevadar details updated",
   "sevadar.update": "Sevadar updated",
+  "attendance.record": "Attendance recorded",
+  "attendance.checkout": "Attendance checked out",
+  "sangat_attendance.create": "Sangat attendance recorded",
+  "sangat_attendance.update": "Sangat attendance updated",
+  "waitlist.create": "Waitlist entry created",
+  "waitlist.update": "Waitlist entry updated",
+  "waitlist.contact_attempt": "Waitlist contact logged",
+  "waitlist.remove": "Waitlist entry removed",
   "waitlist.status_update": "Waitlist status",
   "rotation.proposal_action": "Rotation action",
   "rotation.proposal_status": "Rotation status",
   "rotation.proposal_delete": "Rotation proposal deleted",
   "rotation.proposal_bulk_status": "Rotation proposals finalised",
+  "rotation.cycle_create": "Rotation cycle created",
+  "rotation.cycle_start": "Rotation cycle started",
+  "rotation.cycle_confirm": "Rotation cycle confirmed",
+  "rotation.cycle_delete": "Rotation cycle deleted",
+  "rotation.proposals_generate": "Rotation proposals generated",
+  "rotation.proposal_add": "Rotation proposal added",
+  "rotation.intake_waitlist": "Waitlist proposals imported",
+  "rotation.finalise_all": "Rotation proposals finalised",
+  "rotation.proposal_update": "Rotation proposal updated",
+  "rotation.feedback_submit": "Rotation feedback submitted",
+  "rotation.feedback_upload": "Rotation feedback uploaded",
   "tour.cycle_transition": "Tour transition",
   "tour.eoi_key_rotate": "EOI key rotated",
   "mfa.enrol": "MFA enrolled",
@@ -76,12 +105,21 @@ const ACTION_LABEL: Record<string, string> = {
   "reports.allocation.export": "Allocation exported",
   "reports.allocation.export.denied": "Allocation export denied",
   "reports.allocation.export.failed": "Allocation export failed",
+  "reports.compliance.export": "Compliance report exported",
+  "id_card.issue": "ID card issued",
+  "id_card.transition": "ID card status changed",
+  "id_card.revoke": "ID card revoked",
   "attendance.export": "Attendance exported",
   "rotation.export": "Rotation exported",
   "sangat_attendance.export": "Sangat attendance exported",
   "seva_demand.create": "Seva demand created",
   "seva_demand.update": "Seva demand updated",
   "seva_demand.soft_delete": "Seva demand deleted",
+  "seva.create": "Seva created",
+  "seva.update": "Seva updated",
+  "centre.create": "Centre created",
+  "seva_area.create": "Seva area created",
+  "seva_area.update": "Seva area updated",
 };
 
 const SOURCES = [
@@ -145,14 +183,17 @@ export default function ActivityLogPage() {
   const [action, setAction] = React.useState("");
   const [source, setSource] = React.useState("");
   const [correlationId, setCorrelationId] = React.useState("");
-  const [paging, setPaging] = React.useState({ key: "", offset: 0 });
+  const [paging, setPaging] = React.useState<{
+    key: string;
+    offset: number;
+    snapshotAt?: string;
+  }>({ key: "", offset: 0 });
   const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = React.useState<string | null>(null);
 
   const filterKey = `${centreId ?? ""}:${entityType}:${entityId}:${eventClass}:${action}:${source}:${correlationId}`;
   const offset = paging.key === filterKey ? paging.offset : 0;
-  const setOffset = (next: number) =>
-    setPaging({ key: filterKey, offset: next });
+  const snapshotAt = paging.key === filterKey ? paging.snapshotAt : undefined;
 
   const { data, isError, isLoading } = useAuditLog({
     centreId,
@@ -164,8 +205,17 @@ export default function ActivityLogPage() {
     correlationId: correlationId || undefined,
     limit: PAGE_SIZE,
     offset,
+    snapshotAt,
     enabled: !meLoading && can("audit.read"),
   });
+
+  const setOffset = (next: number) =>
+    setPaging((current) => ({
+      key: filterKey,
+      offset: next,
+      snapshotAt:
+        current.key === filterKey ? current.snapshotAt : data?.snapshot_at,
+    }));
 
   if (meLoading) return null;
 

@@ -2103,6 +2103,11 @@ export interface components {
         AuditLogListResponse: {
             /** Items */
             items: components["schemas"]["AuditLogRead"][];
+            /**
+             * Snapshot At
+             * Format: date-time
+             */
+            snapshot_at: string;
             /** Total */
             total: number;
         };
@@ -4907,6 +4912,7 @@ export interface operations {
                 correlation_id?: string | null;
                 limit?: number;
                 offset?: number;
+                snapshot_at?: string | null;
             };
             header?: never;
             path?: never;

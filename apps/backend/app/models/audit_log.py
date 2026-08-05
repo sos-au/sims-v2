@@ -76,3 +76,4 @@ class AuditLogRead(SQLModel):
 class AuditLogListResponse(SQLModel):
     total: int
     items: list[AuditLogRead]
+    snapshot_at: datetime

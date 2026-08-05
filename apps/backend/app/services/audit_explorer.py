@@ -79,6 +79,7 @@ def freeze_filter_scope(
     scoped_centres: set[str] | None,
     limit: int,
     offset: int = 0,
+    snapshot_at: datetime | None = None,
     export_format: str | None = None,
 ) -> dict[str, Any]:
     if scoped_centres is None:
@@ -96,6 +97,7 @@ def freeze_filter_scope(
         "centre_ids": centres,
         "limit": limit,
         "offset": offset,
+        "snapshot_at": snapshot_at.isoformat() if snapshot_at else None,
         "format": export_format,
     }
 
@@ -177,19 +179,25 @@ def query_audit_rows(
     scoped: set[str] | None,
     limit: int,
     offset: int = 0,
+    snapshot_at: datetime | None = None,
 ) -> tuple[int, list[Any]]:
     if limit < 1 or limit > AUDIT_LIST_MAX_LIMIT:
         raise ValueError(f"limit must be between 1 and {AUDIT_LIST_MAX_LIMIT}")
     if offset < 0 or offset > 100_000:
         raise ValueError("offset must be between 0 and 100000")
     where_sql, params = build_where(filters, scoped=scoped)
-    total = db.execute(text(f"SELECT COUNT(*) FROM audit_log a WHERE {where_sql}"), params).scalar()
+    snapshot_at = snapshot_at or utc_now()
+    snapshot_where = f"{where_sql} AND a.created_at <= :snapshot_at"
+    query_params = {**params, "snapshot_at": snapshot_at}
+    total = db.execute(
+        text(f"SELECT COUNT(*) FROM audit_log a WHERE {snapshot_where}"), query_params
+    ).scalar()
     rows = db.execute(
         text(
-            f"{select_sql(db)} WHERE {where_sql} "
+            f"{select_sql(db)} WHERE {snapshot_where} "
             "ORDER BY a.created_at DESC, a.id DESC LIMIT :lim OFFSET :off"
         ),
-        {**params, "lim": limit, "off": offset},
+        {**query_params, "lim": limit, "off": offset},
     ).all()
     return int(total or 0), list(rows)
 
@@ -208,10 +216,17 @@ def record_list_access(
     total: int,
     limit: int,
     offset: int,
+    snapshot_at: datetime,
 ) -> None:
     if not is_investigative_list(filters):
         return
-    scope = freeze_filter_scope(filters, scoped_centres=scoped, limit=limit, offset=offset)
+    scope = freeze_filter_scope(
+        filters,
+        scoped_centres=scoped,
+        limit=limit,
+        offset=offset,
+        snapshot_at=snapshot_at,
+    )
     digest = filter_scope_digest(scope)
     audit_service.record_registered(
         db,
@@ -312,9 +327,17 @@ def export_audit_evidence(
         filters,
         scoped_centres=scoped,
         limit=limit,
+        snapshot_at=generated_at,
         export_format=export_format,
     )
-    total, rows = query_audit_rows(db, filters=filters, scoped=scoped, limit=limit, offset=0)
+    total, rows = query_audit_rows(
+        db,
+        filters=filters,
+        scoped=scoped,
+        limit=limit,
+        offset=0,
+        snapshot_at=generated_at,
+    )
     items = [row_to_read(row) for row in rows]
     draft_manifest = {
         "generation_id": generation_id,

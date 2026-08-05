@@ -677,6 +677,11 @@
             "title": "Items",
             "type": "array"
           },
+          "snapshot_at": {
+            "format": "date-time",
+            "title": "Snapshot At",
+            "type": "string"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -684,7 +689,8 @@
         },
         "required": [
           "total",
-          "items"
+          "items",
+          "snapshot_at"
         ],
         "title": "AuditLogListResponse",
         "type": "object"
@@ -10500,6 +10506,23 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "snapshot_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot At"
             }
           }
         ],

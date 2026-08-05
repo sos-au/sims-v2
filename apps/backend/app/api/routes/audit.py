@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -55,6 +55,7 @@ class AuditFilterQuery(BaseModel):
 class AuditListQuery(AuditFilterQuery):
     limit: int = Field(default=AUDIT_LIST_DEFAULT_LIMIT, ge=1, le=AUDIT_LIST_MAX_LIMIT)
     offset: int = Field(default=0, ge=0, le=AUDIT_LIST_MAX_OFFSET)
+    snapshot_at: datetime | None = None
 
 
 class AuditExportQuery(AuditFilterQuery):
@@ -204,7 +205,10 @@ def list_audit_log(
         )
         raise
     if scoped is not None and not scoped:
-        return AuditLogListResponse(total=0, items=[])
+        return AuditLogListResponse(total=0, items=[], snapshot_at=utc_now())
+
+    now = utc_now()
+    snapshot_at = min(query.snapshot_at or now, now)
 
     filters = _filters(
         entity_type=query.entity_type,
@@ -216,7 +220,12 @@ def list_audit_log(
         correlation_id=query.correlation_id,
     )
     total, rows = query_audit_rows(
-        db, filters=filters, scoped=scoped, limit=query.limit, offset=query.offset
+        db,
+        filters=filters,
+        scoped=scoped,
+        limit=query.limit,
+        offset=query.offset,
+        snapshot_at=snapshot_at,
     )
     record_list_access(
         db,
@@ -226,8 +235,13 @@ def list_audit_log(
         total=total,
         limit=query.limit,
         offset=query.offset,
+        snapshot_at=snapshot_at,
     )
-    return AuditLogListResponse(total=total, items=[row_to_read(r) for r in rows])
+    return AuditLogListResponse(
+        total=total,
+        items=[row_to_read(r) for r in rows],
+        snapshot_at=snapshot_at,
+    )
 
 
 @router.get(

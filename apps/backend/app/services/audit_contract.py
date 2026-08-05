@@ -66,6 +66,9 @@ _ALLOWED_REASON_CODES = frozenset(
         "reports.allocation.export",
         "restored_previous",
         "role_update",
+        "sangat_off_waitlist",
+        "sangat_on_waitlist",
+        "sangat_on_waitlist_revive",
         "totp_assurance",
     }
 )
