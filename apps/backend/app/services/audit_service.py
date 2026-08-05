@@ -138,16 +138,23 @@ def record_event(db: Session, event: AuditEvent) -> None:
             if placement.expires_at is not None and placement.expires_at <= now:
                 continue
             role = db.get(RoleModel, placement.role_id)
-            if role and role.name in {"NATIONAL_ADMIN", "NATIONAL_VIEWER"}:
+            if role and role.is_national:
                 authorised = True
                 break
-            candidate = placement.centre_id
+            candidate = event.centre_id
+            visited: set[str] = set()
+            placement_centres = {placement.centre_id}
+            depth = 0
             while candidate is not None:
-                if candidate == event.centre_id:
+                if candidate in visited or depth >= 32:
+                    break
+                visited.add(candidate)
+                if candidate in placement_centres:
                     authorised = True
                     break
                 centre = db.get(Centre, candidate)
                 candidate = centre.parent_centre_id if centre else None
+                depth += 1
             if authorised:
                 break
         if not authorised:

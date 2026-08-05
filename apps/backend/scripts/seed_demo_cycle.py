@@ -86,6 +86,17 @@ with Session(engine) as db:
     ).first()
     if placement is None:
         db.add(UserCentreRole(user_id=SEED_USER_ID, role_id=role.id, centre_id=centre.id))
+        audit_service.record_registered(
+            db,
+            action="user.role_grant.system",
+            entity_type="user",
+            entity_id=SEED_USER_ID,
+            actor_id="system",
+            centre_id=centre.id,
+            field="role",
+            new_value=role.name,
+            source=AuditSource.SYSTEM,
+        )
         db.commit()
 
     # Get or create cycle

@@ -36,6 +36,13 @@ def _add_actor(session: Session, actor_id: str) -> None:
     session.flush()
 
 
+def _add_scoped_actor(session: Session, actor_id: str, centre_id: str) -> None:
+    session.add(User(id=actor_id, username=actor_id))
+    role = session.exec(select(RoleModel).where(RoleModel.name == "CENTRE_ADMIN")).one()
+    session.add(UserCentreRole(user_id=actor_id, role_id=role.id, centre_id=centre_id))
+    session.flush()
+
+
 def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
     _add_actor(session, "admin-1")
     record_event(
@@ -200,6 +207,95 @@ def test_mutation_and_audit_commit_together(session: Session) -> None:
 
     assert session.get(Centre, centre.id) is not None
     assert session.exec(select(AuditLog).where(AuditLog.action == "sevadar.update")).one()
+
+
+def test_scoped_actor_can_write_descendant_centre_event(session: Session) -> None:
+    parent = Centre(name="Parent Centre", code="PAR")
+    session.add(parent)
+    session.flush()
+    child = Centre(name="Child Centre", code="CHI", parent_centre_id=parent.id)
+    session.add(child)
+    session.flush()
+    _add_scoped_actor(session, "parent-actor", parent.id)
+
+    record_registered(
+        session,
+        action="sevadar.update",
+        entity_type="sevadar",
+        entity_id="sd-child",
+        actor_id="parent-actor",
+        centre_id=child.id,
+        field="status",
+        new_value="ACTIVE",
+    )
+
+
+def test_scoped_actor_cannot_write_ancestor_centre_event(session: Session) -> None:
+    parent = Centre(name="Parent Centre", code="PAR")
+    session.add(parent)
+    session.flush()
+    child = Centre(name="Child Centre", code="CHI", parent_centre_id=parent.id)
+    session.add(child)
+    session.flush()
+    _add_scoped_actor(session, "child-actor", child.id)
+
+    with pytest.raises(ValueError, match="outside the requested centre"):
+        record_registered(
+            session,
+            action="sevadar.update",
+            entity_type="sevadar",
+            entity_id="sd-parent",
+            actor_id="child-actor",
+            centre_id=parent.id,
+            field="status",
+            new_value="ACTIVE",
+        )
+
+
+def test_scoped_actor_centre_cycle_terminates(session: Session) -> None:
+    first = Centre(name="Cycle One", code="C1")
+    second = Centre(name="Cycle Two", code="C2")
+    unrelated = Centre(name="Unrelated", code="C3")
+    session.add_all([first, second, unrelated])
+    session.flush()
+    first.parent_centre_id = second.id
+    second.parent_centre_id = first.id
+    session.flush()
+    _add_scoped_actor(session, "cycle-actor", unrelated.id)
+
+    with pytest.raises(ValueError, match="outside the requested centre"):
+        record_registered(
+            session,
+            action="sevadar.update",
+            entity_type="sevadar",
+            entity_id="sd-cycle",
+            actor_id="cycle-actor",
+            centre_id=first.id,
+            field="status",
+            new_value="ACTIVE",
+        )
+
+
+def test_national_flag_grants_cross_centre_audit_scope(session: Session) -> None:
+    centre = Centre(name="National Scope", code="NAS")
+    session.add(centre)
+    actor = User(id="flag-national", username="flag-national")
+    role = RoleModel(name="CUSTOM_NATIONAL", is_national=True)
+    session.add_all([actor, role])
+    session.flush()
+    session.add(UserCentreRole(user_id=actor.id, role_id=role.id, centre_id=None))
+    session.flush()
+
+    record_registered(
+        session,
+        action="sevadar.update",
+        entity_type="sevadar",
+        entity_id="sd-national",
+        actor_id=actor.id,
+        centre_id=centre.id,
+        field="status",
+        new_value="ACTIVE",
+    )
 
 
 def test_writer_failure_rolls_back_mutation(session: Session) -> None:
