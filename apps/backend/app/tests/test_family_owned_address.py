@@ -312,15 +312,30 @@ def test_family_migration_uses_one_address_row(tmp_path: Path) -> None:
 
         existing_family = Family(centre_id=centre.id, suburb="Existing", state=None, postcode=None)
         existing_member = _make_sangat(session, centre.id, "ExistingMember")
+        existing_member_later = _make_sangat(session, centre.id, "ExistingMemberLater")
         session.add(existing_family)
         session.flush()
         session.add(FamilySangat(family_id=existing_family.id, sangat_id=existing_member.id))
+        session.add(FamilySangat(family_id=existing_family.id, sangat_id=existing_member_later.id))
         session.add(
             SangatAddress(
                 sangat_id=existing_member.id,
                 suburb="Existing suburb",
                 state="VIC",
                 postcode="3053",
+                created_at=datetime(2020, 1, 3, tzinfo=timezone.utc),
+                updated_at=datetime(2020, 1, 3, tzinfo=timezone.utc),
+                is_primary=True,
+            )
+        )
+        session.add(
+            SangatAddress(
+                sangat_id=existing_member_later.id,
+                suburb="Later suburb",
+                state="NSW",
+                postcode="2000",
+                created_at=datetime(2020, 1, 4, tzinfo=timezone.utc),
+                updated_at=datetime(2020, 1, 4, tzinfo=timezone.utc),
                 is_primary=True,
             )
         )

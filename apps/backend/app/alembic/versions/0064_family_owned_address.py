@@ -18,25 +18,33 @@ branch_labels = None
 depends_on = None
 
 
+def _trimmed(column: str) -> str:
+    """Normalise common SQL whitespace before treating a value as present."""
+    return (
+        f"NULLIF(TRIM(REPLACE(REPLACE(REPLACE(COALESCE({column}, ''), CHAR(9), ' '), "
+        f"CHAR(10), ' '), CHAR(13), ' ')), '')"
+    )
+
+
 def upgrade() -> None:
     conn = op.get_bind()
     orphans = (
         conn.execute(
             sa.text(
-                """
+                f"""
             SELECT m.id, m.centre_id, m.created_by,
-                   NULLIF(TRIM(a.suburb), '') AS suburb,
-                   NULLIF(TRIM(a.state), '') AS state,
-                   NULLIF(TRIM(a.postcode), '') AS postcode
+                   {_trimmed("a.suburb")} AS suburb,
+                   {_trimmed("a.state")} AS state,
+                   {_trimmed("a.postcode")} AS postcode
             FROM sangat m
             LEFT JOIN sangat_address a ON a.id = (
               SELECT candidate.id
               FROM sangat_address candidate
               WHERE candidate.sangat_id = m.id AND candidate.is_primary = 1
               ORDER BY
-                CASE WHEN NULLIF(TRIM(candidate.suburb), '') IS NOT NULL
-                       OR NULLIF(TRIM(candidate.state), '') IS NOT NULL
-                       OR NULLIF(TRIM(candidate.postcode), '') IS NOT NULL
+                CASE WHEN {_trimmed("candidate.suburb")} IS NOT NULL
+                       OR {_trimmed("candidate.state")} IS NOT NULL
+                       OR {_trimmed("candidate.postcode")} IS NOT NULL
                      THEN 0 ELSE 1 END,
                 candidate.created_at, candidate.id
               LIMIT 1
@@ -100,31 +108,31 @@ def upgrade() -> None:
     # Prefer family suburb when family.suburb is null but person address has one.
     conn.execute(
         sa.text(
-            """
+            f"""
             UPDATE family
             SET suburb = (
-              SELECT NULLIF(TRIM(candidate.suburb), '')
+              SELECT {_trimmed("candidate.suburb")}
               FROM family_sangat candidate_link
               JOIN sangat_address candidate ON candidate.sangat_id = candidate_link.sangat_id
               WHERE candidate_link.family_id = family.id AND candidate.is_primary = 1
               ORDER BY
-                CASE WHEN NULLIF(TRIM(candidate.suburb), '') IS NOT NULL
-                       OR NULLIF(TRIM(candidate.state), '') IS NOT NULL
-                       OR NULLIF(TRIM(candidate.postcode), '') IS NOT NULL
+                CASE WHEN {_trimmed("candidate.suburb")} IS NOT NULL
+                       OR {_trimmed("candidate.state")} IS NOT NULL
+                       OR {_trimmed("candidate.postcode")} IS NOT NULL
                      THEN 0 ELSE 1 END,
                 candidate.created_at, candidate.id
               LIMIT 1
             )
-            WHERE (suburb IS NULL OR TRIM(suburb) = '')
+            WHERE {_trimmed("suburb")} IS NULL
             """
         )
     )
     family_addresses = (
         conn.execute(
             sa.text(
-                """
-            SELECT f.id, NULLIF(TRIM(a.state), '') AS state,
-                   NULLIF(TRIM(a.postcode), '') AS postcode
+                f"""
+            SELECT f.id, {_trimmed("a.state")} AS state,
+                   {_trimmed("a.postcode")} AS postcode
             FROM family f
             JOIN sangat_address a ON a.id = (
               SELECT candidate.id
@@ -132,15 +140,14 @@ def upgrade() -> None:
               JOIN sangat_address candidate ON candidate.sangat_id = candidate_link.sangat_id
               WHERE candidate_link.family_id = f.id AND candidate.is_primary = 1
               ORDER BY
-                CASE WHEN NULLIF(TRIM(candidate.suburb), '') IS NOT NULL
-                       OR NULLIF(TRIM(candidate.state), '') IS NOT NULL
-                       OR NULLIF(TRIM(candidate.postcode), '') IS NOT NULL
+                CASE WHEN {_trimmed("candidate.suburb")} IS NOT NULL
+                       OR {_trimmed("candidate.state")} IS NOT NULL
+                       OR {_trimmed("candidate.postcode")} IS NOT NULL
                      THEN 0 ELSE 1 END,
                 candidate.created_at, candidate.id
               LIMIT 1
             )
-            WHERE (f.state IS NULL OR TRIM(f.state) = ''
-                   OR f.postcode IS NULL OR TRIM(f.postcode) = '')
+            WHERE ({_trimmed("f.state")} IS NULL OR {_trimmed("f.postcode")} IS NULL)
             """
             )
         )
@@ -150,8 +157,8 @@ def upgrade() -> None:
     for row in family_addresses:
         conn.execute(
             sa.text(
-                "UPDATE family SET state = COALESCE(NULLIF(TRIM(state), ''), :state), "
-                "postcode = COALESCE(NULLIF(TRIM(postcode), ''), :postcode) WHERE id = :id"
+                f"UPDATE family SET state = COALESCE({_trimmed('state')}, :state), "
+                f"postcode = COALESCE({_trimmed('postcode')}, :postcode) WHERE id = :id"
             ),
             dict(row),
         )
