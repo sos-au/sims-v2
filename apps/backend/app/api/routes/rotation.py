@@ -626,6 +626,18 @@ def delete_proposal(
                 "Only from-waitlist proposals can be removed this way — use Discontinue instead."
             ),
         )
+    proposal_centre_id = _proposal_centre_id(db, proposal)
+    audit_service.record_registered(
+        db,
+        action="rotation.proposal_delete",
+        entity_type="rotation_proposal",
+        entity_id=proposal.id,
+        actor_id=current_user.id,
+        centre_id=proposal_centre_id,
+        field="deleted",
+        old_value=proposal.status,
+        new_value="deleted",
+    )
     db.execute(
         text("DELETE FROM rotation_lead_feedback WHERE rotation_proposal_id = :pid"),
         {"pid": proposal_id},
@@ -712,6 +724,17 @@ def finalise_all_proposals(
         proposal.confirmed_at = now
         proposal.updated_by = current_user.id
         db.add(proposal)
+    audit_service.record_registered(
+        db,
+        action="rotation.proposal_bulk_status",
+        entity_type="rotation_cycle",
+        entity_id=cycle.id,
+        actor_id=current_user.id,
+        centre_id=cycle.centre_id,
+        field="proposal_status",
+        old_value="DRAFT",
+        new_value=f"CONFIRMED count:{len(drafts)}",
+    )
     db.commit()
 
     return FinaliseAllResponse(

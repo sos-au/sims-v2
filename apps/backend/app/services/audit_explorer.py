@@ -67,6 +67,8 @@ class AuditExportResult:
     classification: str
     filter_scope: dict[str, Any]
     row_count: int
+    matched_row_count: int
+    truncated: bool
     manifest: dict[str, Any]
 
 
@@ -175,11 +177,16 @@ def query_audit_rows(
     limit: int,
     offset: int = 0,
 ) -> tuple[int, list[Any]]:
+    if limit < 1 or limit > AUDIT_LIST_MAX_LIMIT:
+        raise ValueError(f"limit must be between 1 and {AUDIT_LIST_MAX_LIMIT}")
+    if offset < 0 or offset > 100_000:
+        raise ValueError("offset must be between 0 and 100000")
     where_sql, params = build_where(filters, scoped=scoped)
     total = db.execute(text(f"SELECT COUNT(*) FROM audit_log a WHERE {where_sql}"), params).scalar()
     rows = db.execute(
         text(
-            f"{select_sql(db)} WHERE {where_sql} ORDER BY a.created_at DESC LIMIT :lim OFFSET :off"
+            f"{select_sql(db)} WHERE {where_sql} "
+            "ORDER BY a.created_at DESC, a.id DESC LIMIT :lim OFFSET :off"
         ),
         {**params, "lim": limit, "off": offset},
     ).all()
@@ -234,28 +241,36 @@ def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
     for item in items:
         writer.writerow(
             [
-                item.id,
+                csv_neutralise(item.id),
                 item.created_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
                 if item.created_at.tzinfo
                 else item.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                item.entity_type,
-                item.entity_id,
-                item.action,
-                item.event_class,
-                item.source,
-                item.field or "",
-                item.old_value or "",
-                item.new_value or "",
-                item.reason or "",
-                item.correlation_id or "",
-                item.subject_version if item.subject_version is not None else "",
-                item.redaction_policy,
-                item.centre_id or "",
-                item.actor_name or "",
-                item.schema_version,
+                csv_neutralise(item.entity_type),
+                csv_neutralise(item.entity_id),
+                csv_neutralise(item.action),
+                csv_neutralise(item.event_class),
+                csv_neutralise(item.source),
+                csv_neutralise(item.field or ""),
+                csv_neutralise(item.old_value or ""),
+                csv_neutralise(item.new_value or ""),
+                csv_neutralise(item.reason or ""),
+                csv_neutralise(item.correlation_id or ""),
+                csv_neutralise(item.subject_version if item.subject_version is not None else ""),
+                csv_neutralise(item.redaction_policy),
+                csv_neutralise(item.centre_id or ""),
+                csv_neutralise(item.actor_name or ""),
+                csv_neutralise(item.schema_version),
             ]
         )
     return buf.getvalue().encode("utf-8")
+
+
+def csv_neutralise(value: object) -> str:
+    """Prefix formula-like cells so spreadsheet apps treat them as text."""
+    text_value = "" if value is None else str(value)
+    if text_value.startswith(("=", "+", "-", "@")):
+        return "'" + text_value
+    return text_value
 
 
 def render_json(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
@@ -288,7 +303,7 @@ def export_audit_evidence(
         limit=limit,
         export_format=export_format,
     )
-    _total, rows = query_audit_rows(db, filters=filters, scoped=scoped, limit=limit, offset=0)
+    total, rows = query_audit_rows(db, filters=filters, scoped=scoped, limit=limit, offset=0)
     items = [row_to_read(row) for row in rows]
     draft_manifest = {
         "generation_id": generation_id,
@@ -296,6 +311,8 @@ def export_audit_evidence(
         "classification": CLASSIFICATION,
         "filter_scope": filter_scope,
         "row_count": len(items),
+        "matched_row_count": total,
+        "truncated": total > len(items),
         "format": export_format,
         "redaction": "read-time redact_value/redact_reason",
     }
@@ -325,6 +342,7 @@ def export_audit_evidence(
         field="checksum",
         old_value=filter_scope_digest(filter_scope),
         new_value=checksum,
+        reason="audit_evidence_export",
     )
     db.commit()
 
@@ -338,5 +356,7 @@ def export_audit_evidence(
         classification=CLASSIFICATION,
         filter_scope=filter_scope,
         row_count=len(items),
+        matched_row_count=total,
+        truncated=total > len(items),
         manifest=manifest,
     )

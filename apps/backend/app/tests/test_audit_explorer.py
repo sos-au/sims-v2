@@ -161,7 +161,7 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
         action="user.password_reset",
         entity_type="user",
         entity_id="u-secret",
-        actor_id=None,
+        actor_id="actor-1",
         field="password",
         old_value="plaintext-secret",
         new_value="also-secret",
@@ -178,3 +178,27 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
     assert b"[REDACTED]" in result.body
     assert b"plaintext-secret" not in result.body
     assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()
+
+
+def test_export_csv_neutralises_formula_cells(session: Session) -> None:
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id="factor-formula",
+        actor_id="actor-1",
+        field="note",
+        new_value="=1+1",
+    )
+    session.commit()
+
+    result = export_audit_evidence(
+        session,
+        actor_id="actor-1",
+        filters=AuditQueryFilters(entity_id="factor-formula"),
+        scoped=None,
+        export_format="csv",
+        limit=10,
+    )
+
+    assert b"'=1+1" in result.body

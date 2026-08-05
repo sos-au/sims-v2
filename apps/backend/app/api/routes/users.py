@@ -120,6 +120,7 @@ def create_user(
             email=body.email,
             first_name=body.first_name,
             last_name=body.last_name,
+            commit=False,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -136,8 +137,18 @@ def create_user(
                 granted_by=current_user.id,
             )
         )
-        db.commit()
         assigned_default_role = default_role
+    audit_service.record_registered(
+        db,
+        action="user.create",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=current_user.id,
+        field="username",
+        old_value=None,
+        new_value=user.username,
+    )
+    db.commit()
     return UserCreateResponse(
         id=user.id,
         username=user.username,

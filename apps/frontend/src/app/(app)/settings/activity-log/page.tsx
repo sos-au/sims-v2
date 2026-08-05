@@ -65,9 +65,16 @@ const ACTION_LABEL: Record<string, string> = {
   "audit.log.list": "Audit list access",
   "audit.log.export": "Audit exported",
   "audit.log.export.denied": "Audit export denied",
+  "audit.log.list.denied": "Audit list denied",
   "reports.allocation.export": "Allocation exported",
   "reports.allocation.export.denied": "Allocation export denied",
+  "reports.allocation.export.failed": "Allocation export failed",
+  "attendance.export": "Attendance exported",
+  "rotation.export": "Rotation exported",
+  "sangat_attendance.export": "Sangat attendance exported",
 };
+
+const SOURCES = ["", "API", "IMPORT", "SYSTEM", "MIGRATION", "SUPPORT"];
 
 const PAGE_SIZE = 50;
 
@@ -116,11 +123,14 @@ export default function ActivityLogPage() {
   const [entityType, setEntityType] = React.useState("");
   const [entityId, setEntityId] = React.useState("");
   const [eventClass, setEventClass] = React.useState("");
+  const [action, setAction] = React.useState("");
+  const [source, setSource] = React.useState("");
+  const [correlationId, setCorrelationId] = React.useState("");
   const [paging, setPaging] = React.useState({ key: "", offset: 0 });
   const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = React.useState<string | null>(null);
 
-  const filterKey = `${centreId ?? ""}:${entityType}:${entityId}:${eventClass}`;
+  const filterKey = `${centreId ?? ""}:${entityType}:${entityId}:${eventClass}:${action}:${source}:${correlationId}`;
   const offset = paging.key === filterKey ? paging.offset : 0;
   const setOffset = (next: number) =>
     setPaging({ key: filterKey, offset: next });
@@ -130,6 +140,9 @@ export default function ActivityLogPage() {
     entityType,
     entityId: entityId || undefined,
     eventClass: eventClass || undefined,
+    action: action || undefined,
+    source: source || undefined,
+    correlationId: correlationId || undefined,
     limit: PAGE_SIZE,
     offset,
   });
@@ -171,6 +184,9 @@ export default function ActivityLogPage() {
         entityType,
         entityId: entityId || undefined,
         eventClass: eventClass || undefined,
+        action: action || undefined,
+        source: source || undefined,
+        correlationId: correlationId || undefined,
         format,
         limit: 500,
       });
@@ -247,12 +263,43 @@ export default function ActivityLogPage() {
               </option>
             ))}
           </select>
+          <select
+            style={inputStyle}
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+          >
+            <option value="">All actions</option>
+            {Object.entries(ACTION_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            style={inputStyle}
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          >
+            <option value="">All sources</option>
+            {SOURCES.filter(Boolean).map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
           <input
             type="text"
             placeholder="Filter by entity ID"
             style={{ ...inputStyle, width: 260 }}
             value={entityId}
             onChange={(e) => setEntityId(e.target.value)}
+          />
+          <input
+            type="text"
+            placeholder="Filter by correlation ID"
+            style={{ ...inputStyle, width: 260 }}
+            value={correlationId}
+            onChange={(e) => setCorrelationId(e.target.value)}
           />
           <span className="faint" style={{ fontSize: 12 }}>
             {total} event{total === 1 ? "" : "s"}

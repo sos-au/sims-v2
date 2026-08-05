@@ -43,7 +43,7 @@ def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
             old_value="secret-token",
             new_value="new-secret-token",
             correlation_id="request-1",
-            reason="role update",
+            reason="role_update",
             subject_version=4,
         ),
     )
@@ -58,7 +58,7 @@ def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
     assert row.correlation_id == "request-1"
     assert row.subject_version == 4
     assert row.redaction_policy == "security-v2"
-    assert row.reason == "role update"
+    assert row.reason == "role_update"
     assert row.action == "user.credential_change"
 
 
@@ -72,6 +72,7 @@ def test_audit_redacts_qr_and_token_fields() -> None:
     assert redact_reason("password=bad") == "[REDACTED]"
     assert redact_reason("qr-code=bad") == "[REDACTED]"
     assert redact_reason("requestBody=secret") == "[REDACTED]"
+    assert redact_reason("operator note with PII") == "[REDACTED]"
 
 
 def test_audit_event_rejects_unknown_redaction_policy() -> None:

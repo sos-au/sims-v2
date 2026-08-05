@@ -15,6 +15,7 @@ from app.models.audit_log import AuditLog
 from app.services.audit_contract import AuditEvent, AuditSource, redact_reason, redact_value
 from app.services.audit_registry import (
     AUDIT_MAX_FIELDS_PER_MUTATION,
+    AuditActorRule,
     require_action,
 )
 
@@ -48,6 +49,8 @@ def record_registered(
 ) -> None:
     """Insert one catalog-backed audit event. Does not commit."""
     spec = require_action(action)
+    if spec.actor_rule is AuditActorRule.AUTHENTICATED_PRINCIPAL and not actor_id:
+        raise ValueError(f"authenticated audit action requires actor_id: {action}")
     record_event(
         db,
         AuditEvent(
