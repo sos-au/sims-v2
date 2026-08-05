@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session
 
+from app.services.audit_append_only import assert_audit_log_mutable
 from app.services.audit_contract import AuditEventClass
 from app.services.audit_registry import ACTION_CATALOG, get_action
 
@@ -129,6 +130,7 @@ def apply_convergence_to_row(
 
 def converge_audit_history(db: Session) -> AuditHistoryReconcileReport:
     """Remap unambiguous legacy actions in-place. Does not invent actor/source."""
+    assert_audit_log_mutable(db)
     rows = db.execute(
         text(
             "SELECT id, entity_type, entity_id, action, field, event_class, "

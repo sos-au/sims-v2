@@ -12,6 +12,7 @@ from sqlalchemy import event, text
 from sqlmodel import Session, create_engine
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.services.audit_append_only import audit_log_mutation_window
 from app.services.audit_history_convergence import (
     CONVERGED_SCHEMA_VERSION,
     assert_reconcile_invariants,
@@ -84,7 +85,8 @@ def test_converge_and_reconcile_preserves_row_count(migrated_session: Session) -
     assert before.total_rows == 4
     assert before.legacy_unknown_rows == 4
 
-    report = converge_audit_history(session)
+    with audit_log_mutation_window(session.connection()):
+        report = converge_audit_history(session)
     session.commit()
     assert_reconcile_invariants(report)
     assert report.total_rows == 4

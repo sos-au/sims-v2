@@ -46,6 +46,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
+from app.services.audit_append_only import audit_log_mutation_window
 from app.services.identifiers import create_external_alias, ensure_human_references
 from app.services.qr_credentials import digest_token, legacy_card_number
 
@@ -249,7 +250,8 @@ def main():
     validate_legacy_qr_tokens(lite)
 
     with engine.begin() as conn:
-        conn.execute(text("UPDATE audit_log SET centre_id = NULL WHERE centre_id IS NOT NULL"))
+        with audit_log_mutation_window(conn):
+            conn.execute(text("UPDATE audit_log SET centre_id = NULL WHERE centre_id IS NOT NULL"))
         for t in WIPE_ORDER:
             conn.execute(text(f"DELETE FROM {t}"))
 
