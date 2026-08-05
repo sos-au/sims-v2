@@ -304,6 +304,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Physical ID card revoked, voided or replaced",
         ),
         _action(
+            "id_card.paper_print.render",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Paper Print (PDF) batch rendered without marking cards printed",
+        ),
+        _action(
             "attendance.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -743,6 +749,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.id_cards:replace_id_card",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.issue", "id_card.revoke"),
+    ),
+    CoverageEntry(
+        site="app.services.id_card_paper_print:render_paper_print",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.paper_print.render",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:export_attendance_csv",

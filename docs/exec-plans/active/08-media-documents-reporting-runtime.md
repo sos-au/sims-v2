@@ -54,6 +54,7 @@ retention.
 | 2026-07-27 | Remove alerts, auth/SSO, LAN HTTPS, release work. | Other plans own those. | Plan 08 touch protected artefact pipeline only. |
 | 2026-07-27 | Plan 08 owns card/media domain tables. | Kill migration overlap with Plans 15/12. | Other plans consume this handoff. |
 | 2026-07-29 | Initial release uses local disk and a 4:5 headshot master. | Local laptop/server deployments do not need hosted storage or malware scanning before release. | Azure/S3, hosted scanning and retention automation remain later milestones; centre-specific card fields stay configurable. |
+| 2026-08-05 | Name Package 2b formats Paper Print (PDF) and Badgy Print (XLSX); keep ownership in Plan 08. | Product supplied legacy PDF + Badgy sample; Plan 22 blocked on Decision 027. | PAR-015 proceeds as 2b after 2a; Spec 23 stays Draft. |
 
 ## Non-goals
 
@@ -113,8 +114,33 @@ Shipped: `id_card` / `id_card_event`, issue → distribution → ACTIVE handover
 expiry flag, revoke/void/replace, permissions `id_cards.read|write|revoke`,
 register list/detail UI and sevadar ID & QR live status. Migration
 `0066_id_card_register`. Tests: `app/tests/test_id_cards_register.py`.
-Defers batch tables, BADGY/A4 print adapters, print-attempt and distribution
-manifest (Package 2b / PAR-015 / Plan 22).
+Defers batch tables, print adapters, print-attempt and distribution manifest to
+Package 2b (PAR-015). Plan 22 does **not** own this baseline.
+
+#### Package 2b-paper (done / PAR-015 partial): Paper Print (PDF)
+
+Shipped: `id_card_batch` / `id_card_batch_item` (migration `0067`), candidate
+filter (no live card), Paper Print PDF generator ported from
+`idcard-generation` layout (photo 800×1000 `card_print` derivative preference,
+QR ≈ `IMG_SIZE_MM` with v1 error-correction settings),
+`GET /id-cards/print-candidates`, `POST /id-cards/paper-print` (streamed PDF;
+issues DRAFT cards + refreshes QR; does not mark `PRINTED`), UI `/id-cards/print`.
+Tests: `app/tests/test_id_card_paper_print.py`.
+
+#### Package 2b-badgy (next / PAR-015 remainder): Badgy Print (XLSX)
+
+Prerequisite: 2b-paper. Same eligibility filter and batch model; add Badgy
+workstation ZIP + XLSX adapter from approved sample columns; print-result and
+distribution manifest remain follow-on. Authority stays Decision 021 / Spec 05.
+
+Evidence inputs:
+- XLSX sample: `20260414_cards-to-be-printed_07-reprint.xlsx` columns
+  `Text1,Text2,Image1,Barcode1,Text3,Text5,Text4`.
+- Gap: product-owner “old Badgy SQL query” was referenced but not supplied;
+  reconstruct from sample + joins unless attached later.
+
+Non-goals: PVC attendance gate, request queue, temporary-card handoff,
+duplex/A3 (Plan 22 after Decision 027 Accepted).
 
 ### Package 3: PDF Provenance and Reports
 

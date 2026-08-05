@@ -6,6 +6,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -24,8 +25,11 @@ from app.models.id_card import (
     IdCardListResponse,
     IdCardStatus,
     IdCardTransition,
+    PaperPrintCandidateList,
+    PaperPrintRequest,
 )
 from app.models.sevadar import Sevadar
+from app.services import id_card_paper_print
 from app.services import id_cards as id_card_service
 
 router = APIRouter(prefix="/id-cards", tags=["id-cards"])
@@ -44,6 +48,69 @@ class IdCardListFilters(BaseModel):
     q: str | None = None
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
+
+
+class PaperPrintCandidateFilters(BaseModel):
+    centre_id: str
+    q: str | None = None
+    limit: int = Field(default=100, ge=1, le=500)
+    offset: int = Field(default=0, ge=0)
+
+
+@router.get(
+    "/print-candidates",
+    response_model=PaperPrintCandidateList,
+    dependencies=[Depends(require_permission("id_cards.read"))],
+)
+def list_print_candidates(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    filters: Annotated[PaperPrintCandidateFilters, Depends()],
+) -> PaperPrintCandidateList:
+    assert_centre_access(access, filters.centre_id)
+    return id_card_paper_print.list_paper_print_candidates(
+        db,
+        centre_id=filters.centre_id,
+        q=filters.q,
+        limit=filters.limit,
+        offset=filters.offset,
+    )
+
+
+@router.post(
+    "/paper-print",
+    dependencies=[Depends(require_permission("id_cards.write"))],
+)
+def paper_print(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: PaperPrintRequest,
+) -> StreamingResponse:
+    """Stream Paper Print (PDF). Issues DRAFT register cards; does not mark PRINTED."""
+    assert_centre_access(access, body.centre_id)
+    result = id_card_paper_print.render_paper_print(
+        db,
+        centre_id=body.centre_id,
+        sevadar_ids=body.sevadar_ids,
+        actor_id=current_user.id,
+        require_photo=body.require_photo,
+    )
+    headers = {
+        "Content-Disposition": f'attachment; filename="{result.filename}"',
+        "X-Id-Card-Batch-Id": result.batch.id,
+        "X-Id-Card-Batch-Number": result.batch.batch_number,
+        "X-Id-Card-Output-Checksum": result.batch.output_checksum or "",
+        "X-Id-Card-Item-Count": str(result.batch.item_count),
+        "X-Id-Card-Skipped-Missing-Photo": str(result.skipped_missing_photo),
+    }
+    return StreamingResponse(
+        iter([result.pdf_bytes]),
+        media_type="application/pdf",
+        headers=headers,
+    )
 
 
 @router.get(

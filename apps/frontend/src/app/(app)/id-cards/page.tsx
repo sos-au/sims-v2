@@ -114,6 +114,11 @@ export default function IdCardsPage() {
             distribution and handover (PAR-014).
           </p>
         </div>
+        <Can permission="id_cards.write">
+          <Link className="btn btn-primary" href="/id-cards/print">
+            Paper Print (PDF)
+          </Link>
+        </Can>
       </div>
 
       <div
