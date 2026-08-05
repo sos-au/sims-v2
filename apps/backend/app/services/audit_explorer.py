@@ -189,9 +189,7 @@ def query_audit_rows(
     if offset < 0 or offset > 100_000:
         raise ValueError("offset must be between 0 and 100000")
     where_sql, params = build_where(filters, scoped=scoped)
-    snapshot_at = as_utc(snapshot_at or utc_now())
-    if db.get_bind().dialect.name == "mysql" and snapshot_at.microsecond:
-        snapshot_at = snapshot_at.replace(microsecond=0) - timedelta(seconds=1)
+    snapshot_at = _database_snapshot_at(db, snapshot_at or utc_now())
     snapshot_where = f"{where_sql} AND a.created_at <= :snapshot_at"
     snapshot_bind = snapshot_at.replace(tzinfo=None)
     query_params = {**params, "snapshot_at": snapshot_bind}
@@ -206,6 +204,13 @@ def query_audit_rows(
         {**query_params, "lim": limit, "off": offset},
     ).all()
     return int(total or 0), list(rows)
+
+
+def _database_snapshot_at(db: Session, value: datetime) -> datetime:
+    snapshot_at = as_utc(value)
+    if db.get_bind().dialect.name == "mysql" and snapshot_at.microsecond:
+        return snapshot_at.replace(microsecond=0) - timedelta(seconds=1)
+    return snapshot_at
 
 
 def is_investigative_list(filters: AuditQueryFilters) -> bool:
@@ -328,7 +333,7 @@ def export_audit_evidence(
         raise ValueError(f"limit must be between 1 and {AUDIT_LIST_MAX_LIMIT}")
 
     generation_id = new_uuid()
-    generated_at = utc_now()
+    generated_at = _database_snapshot_at(db, utc_now())
     filter_scope = freeze_filter_scope(
         filters,
         scoped_centres=scoped,
