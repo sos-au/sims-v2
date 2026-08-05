@@ -23,6 +23,7 @@ from app.api.deps import (
 from app.core.time import utc_now
 from app.models.audit_log import AuditLog, AuditLogListResponse
 from app.models.centre import Centre
+from app.models.user import User
 from app.services.audit_explorer import (
     AuditQueryFilters,
     export_audit_evidence,
@@ -96,6 +97,7 @@ def _record_denied_access(
     field: str,
     new_value: str,
 ) -> None:
+    db.exec(select(User.id).where(User.id == actor_id).with_for_update()).first()
     recent_cutoff = utc_now() - timedelta(minutes=1)
     recent = db.exec(
         select(AuditLog.id)

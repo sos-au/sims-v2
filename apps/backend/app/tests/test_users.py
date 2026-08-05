@@ -211,7 +211,7 @@ def test_grant_national_admin_is_idempotent(session):
     from app.services.auth import grant_national_admin
 
     user = _make_user(session, "idem")
-    assert grant_national_admin(session, user) is True
+    assert grant_national_admin(session, user, actor_id=user.id) is True
     assert grant_national_admin(session, user) is False
     ucrs = session.exec(select(UserCentreRole).where(UserCentreRole.user_id == user.id)).all()
     assert len(ucrs) == 1

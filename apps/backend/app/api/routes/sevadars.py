@@ -1287,6 +1287,8 @@ def update_sevadar(
             )
             after_digest = _resource_digest(db, table=table, columns=columns, sevadar_id=sd.id)
             before_count, before_digest = resource_before[field]
+            if before_count == after_count and before_digest == after_digest:
+                continue
             audit_service.record_registered(
                 db,
                 action="sevadar.update",
