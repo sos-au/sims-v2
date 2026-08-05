@@ -6,6 +6,15 @@ from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _has_repeated_block(value: str) -> bool:
+    for block_length in range(1, len(value) // 2 + 1):
+        if len(value) % block_length == 0:
+            repetitions = len(value) // block_length
+            if value == value[:block_length] * repetitions:
+                return True
+    return False
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -32,6 +41,7 @@ class Settings(BaseSettings):
             secret != self.SECRET_KEY
             or len(secret) < 32
             or len(set(secret)) < 16
+            or _has_repeated_block(secret)
             or secret in {"", "change-me", "test-only"}
         ):
             raise ValueError("SECRET_KEY must be a unique 32-character production secret")

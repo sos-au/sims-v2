@@ -86,7 +86,7 @@ def test_test_database_guard_accepts_runner_temp_path(tmp_path: Path, monkeypatc
 @pytest.mark.runtime
 def test_production_secret_requires_diverse_characters():
     with pytest.raises(ValueError, match="unique 32-character production secret"):
-        Settings(APP_ENV="production", SECRET_KEY="a" * 16 + "b" * 16)
+        Settings(APP_ENV="production", SECRET_KEY="abcdefghijklmnop" * 2)
 
 
 @pytest.mark.integration
