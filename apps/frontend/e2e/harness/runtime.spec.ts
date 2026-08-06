@@ -190,6 +190,15 @@ harness.describe("generic browser runtime harness", () => {
       expect(response.ok()).toBe(true);
       const results = (await response.json()) as FamilyResponse[];
       expect(results.some((item) => item.id === family.id)).toBe(true);
+      expect(
+        results.every((item) =>
+          item.sangats.some(
+            (itemMember) =>
+              itemMember.first_name === searchTerm ||
+              itemMember.last_name === searchTerm,
+          ),
+        ),
+      ).toBe(true);
       const familySelect = page.getByLabel("Family selection", { exact: true });
       await familySelect.selectOption(family.id);
       await expect(familySelect).toHaveValue(family.id);

@@ -35,6 +35,7 @@ function fmtPhone(p?: string | null) {
 
 type View = "sangats" | "households";
 const PAGE_SIZE = 50;
+const FAMILY_SEARCH_LIMIT = 50;
 
 const GENDER_OPTS = [
   { value: "M", label: "Male" },
@@ -89,6 +90,7 @@ export default function SangatPage() {
   const { data: families } = useFamilies({
     centreId,
     search: view === "households" ? debounced : undefined,
+    limit: view === "households" && debounced ? FAMILY_SEARCH_LIMIT : undefined,
   });
 
   const total = sangats?.total ?? 0;
@@ -448,7 +450,7 @@ export default function SangatPage() {
           />
         </>
       ) : (
-        <Households families={families} />
+        <Households families={families} search={debounced} />
       )}
     </div>
   );
@@ -456,8 +458,10 @@ export default function SangatPage() {
 
 function Households({
   families,
+  search,
 }: {
   families: import("@/lib/api-types").FamilyItem[] | undefined;
+  search: string;
 }) {
   if (!families || families.length === 0) {
     return (
@@ -474,6 +478,15 @@ function Households({
         gap: 14,
       }}
     >
+      {search && families.length >= FAMILY_SEARCH_LIMIT && (
+        <p
+          className="faint"
+          style={{ fontSize: 12.5, margin: 0, gridColumn: "1 / -1" }}
+        >
+          Showing first {FAMILY_SEARCH_LIMIT} households. Refine search for
+          more.
+        </p>
+      )}
       {families.map((f) => {
         const surname =
           f.sangats.find((m) => m.last_name)?.last_name ?? "Family";
