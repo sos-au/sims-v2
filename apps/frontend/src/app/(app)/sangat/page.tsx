@@ -17,6 +17,7 @@ import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { SuburbInput } from "@/components/suburb-input";
 import {
+  downloadFamilyListCsv,
   downloadSangatListCsv,
   useFamilies,
   useSangats,
@@ -85,7 +86,10 @@ export default function SangatPage() {
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   });
-  const { data: families } = useFamilies({ centreId });
+  const { data: families } = useFamilies({
+    centreId,
+    search: view === "households" ? debounced : undefined,
+  });
 
   const total = sangats?.total ?? 0;
   const [downloading, setDownloading] = React.useState(false);
@@ -93,17 +97,26 @@ export default function SangatPage() {
   async function handleDownloadCsv() {
     setDownloading(true);
     try {
-      await withTotpStepUp(() =>
-        downloadSangatListCsv({
-          centreId,
-          search: debounced || undefined,
-          filter,
-          gender: gender || undefined,
-          status: status || undefined,
-          suburb: suburb || undefined,
-          onWaitlist: onWaitlist === "" ? null : onWaitlist === "true",
-        }),
-      );
+      if (view === "households") {
+        await withTotpStepUp(() =>
+          downloadFamilyListCsv({
+            centreId,
+            search: debounced || undefined,
+          }),
+        );
+      } else {
+        await withTotpStepUp(() =>
+          downloadSangatListCsv({
+            centreId,
+            search: debounced || undefined,
+            filter,
+            gender: gender || undefined,
+            status: status || undefined,
+            suburb: suburb || undefined,
+            onWaitlist: onWaitlist === "" ? null : onWaitlist === "true",
+          }),
+        );
+      }
     } finally {
       setDownloading(false);
     }
@@ -121,16 +134,29 @@ export default function SangatPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
-          <Can permission="sangat.export" centreId={centreId}>
-            <button
-              type="button"
-              className="btn"
-              onClick={handleDownloadCsv}
-              disabled={downloading || view !== "sangats"}
-            >
-              {downloading ? "Downloading…" : "Download CSV"}
-            </button>
-          </Can>
+          {view === "households" ? (
+            <Can permission="family.export" centreId={centreId}>
+              <button
+                type="button"
+                className="btn"
+                onClick={handleDownloadCsv}
+                disabled={downloading}
+              >
+                {downloading ? "Downloading…" : "Download CSV"}
+              </button>
+            </Can>
+          ) : (
+            <Can permission="sangat.export" centreId={centreId}>
+              <button
+                type="button"
+                className="btn"
+                onClick={handleDownloadCsv}
+                disabled={downloading}
+              >
+                {downloading ? "Downloading…" : "Download CSV"}
+              </button>
+            </Can>
+          )}
           <Can permission="sangat.write">
             <Link className="btn btn-primary" href="/sangat/new">
               <Icon name="plus" /> Add sangat person
