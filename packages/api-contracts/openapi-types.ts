@@ -671,6 +671,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/seva": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Seva Report */
+        get: operations["get_seva_report_api_v1_reports_seva_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/seva/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Seva Report */
+        get: operations["export_seva_report_api_v1_reports_seva_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rotation/categories": {
         parameters: {
             query?: never;
@@ -3970,6 +4004,87 @@ export interface components {
             /** Sub Area */
             sub_area?: string | null;
         };
+        /** SevaReportCertificateCell */
+        SevaReportCertificateCell: {
+            /** Expiry Date */
+            expiry_date?: string | null;
+            /** Id Number */
+            id_number?: string | null;
+        };
+        /** SevaReportResponse */
+        SevaReportResponse: {
+            /** Certificate Columns */
+            certificate_columns: string[];
+            /** Rows */
+            rows: components["schemas"]["SevaReportRow"][];
+            summary: components["schemas"]["SevaReportSummary"];
+        };
+        /** SevaReportRow */
+        SevaReportRow: {
+            /** Area Id */
+            area_id?: string | null;
+            /** Area Name */
+            area_name: string;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Centre Name */
+            centre_name: string;
+            /** Certificates */
+            certificates: {
+                [key: string]: components["schemas"]["SevaReportCertificateCell"];
+            };
+            /** Email */
+            email?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** In Seva Since */
+            in_seva_since: string;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Role */
+            role: string;
+            /** Sangat Id */
+            sangat_id: string;
+            /** Serial No */
+            serial_no: number;
+            /** Seva Id */
+            seva_id: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Start Date */
+            start_date?: string | null;
+            /** Sub Area Id */
+            sub_area_id?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+            /** Team Name */
+            team_name: string;
+            /** Title */
+            title?: string | null;
+        };
+        /** SevaReportSummary */
+        SevaReportSummary: {
+            /** Area Id */
+            area_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Centre Id */
+            centre_id?: string | null;
+            /** Event Id */
+            event_id?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Row Count */
+            row_count: number;
+            /** Sub Area Id */
+            sub_area_id?: string | null;
+        };
         /**
          * SevaRole
          * @enum {string}
@@ -6376,6 +6491,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComplianceReportSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_seva_report_api_v1_reports_seva_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                category_id?: string | null;
+                area_id?: string | null;
+                sub_area_id?: string | null;
+                role?: ("SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD") | null;
+                event_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevaReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_seva_report_api_v1_reports_seva_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                category_id?: string | null;
+                area_id?: string | null;
+                sub_area_id?: string | null;
+                role?: ("SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD") | null;
+                event_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV seva report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */

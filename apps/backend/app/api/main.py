@@ -15,6 +15,7 @@ from app.api.routes import (
     reports_allocation,
     reports_attendance,
     reports_compliance,
+    reports_seva,
     rotation,
     sangat,
     sangat_attendance,
@@ -44,6 +45,7 @@ api_router.include_router(seva_demand.router)
 api_router.include_router(reports_allocation.router)
 api_router.include_router(reports_attendance.router)
 api_router.include_router(reports_compliance.router)
+api_router.include_router(reports_seva.router)
 api_router.include_router(users.router)
 api_router.include_router(waitlist.router)
 api_router.include_router(rotation.router)

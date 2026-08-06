@@ -14,7 +14,8 @@ export default function ReportsHubPage() {
   const hasAnyReport =
     can("reports.allocation.read") ||
     can("reports.compliance.read") ||
-    can("reports.attendance.read");
+    can("reports.attendance.read") ||
+    can("reports.seva.read");
 
   if (isLoading) {
     return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
@@ -67,6 +68,45 @@ export default function ReportsHubPage() {
                   >
                     Distinct attendance days with contact, status, card ID and
                     seva area columns, plus CSV export.
+                  </span>
+                </span>
+              </Link>
+            </li>
+          </Can>
+          <Can permission="reports.seva.read">
+            <li>
+              <Link
+                href="/reports/seva"
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  padding: "14px 0",
+                  borderBottom: "1px solid var(--line)",
+                  textDecoration: "none",
+                  color: "inherit",
+                }}
+              >
+                <Icon
+                  name="reports"
+                  style={{ width: 18, height: 18, marginTop: 2 }}
+                />
+                <span>
+                  <span
+                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
+                  >
+                    Seva report
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      marginTop: 4,
+                      color: "var(--muted)",
+                      fontSize: 13,
+                    }}
+                  >
+                    Active assignments with category, area, team, role and
+                    dynamic certificate columns.
                   </span>
                 </span>
               </Link>

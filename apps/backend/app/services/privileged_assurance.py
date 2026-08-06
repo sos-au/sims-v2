@@ -18,6 +18,7 @@ PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
         "reports.allocation.export",
         "reports.compliance.export",
         "reports.attendance.export",
+        "reports.seva.export",
         "attendance.export",
         "rotation.export",
         "sangat_attendance.export",
