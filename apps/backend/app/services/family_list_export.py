@@ -114,6 +114,8 @@ def build_family_export_rows(
         params["centre_id"] = centre_id
 
     search_term = (search or "").strip()
+    if len(search_term) > 100:
+        raise ValueError("search must be 100 characters or fewer")
     if search_term:
         token_keys: list[str] = []
         for index, token in enumerate(search_term.split()):
@@ -158,7 +160,9 @@ def build_family_export_rows(
             f"SELECT fm.family_id, m.first_name, m.last_name, "
             f"(sv.id IS NOT NULL) AS is_sv "
             f"FROM family_sangat fm "
-            f"JOIN sangat m ON m.id = fm.sangat_id AND m.deleted_at IS NULL "
+            f"JOIN family f ON f.id = fm.family_id "
+            f"JOIN sangat m ON m.id = fm.sangat_id "
+            f"AND m.deleted_at IS NULL AND m.centre_id = f.centre_id "
             f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id AND sv.deleted_at IS NULL "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"

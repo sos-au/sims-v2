@@ -203,6 +203,7 @@ export default function SangatPage() {
             <Icon name="search" />
             <input
               placeholder="Search name or phone…"
+              maxLength={100}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

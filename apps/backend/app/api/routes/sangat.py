@@ -1469,6 +1469,7 @@ def export_families_csv(
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(
         default=None,
+        max_length=100,
         description="Search by suburb or active family member name",
     ),
     limit: int = Query(default=10000, ge=1, le=10000),

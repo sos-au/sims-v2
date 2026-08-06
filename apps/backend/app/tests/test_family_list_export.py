@@ -5,12 +5,14 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+from datetime import UTC, datetime
 
 import pytest
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.family import FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevdarStatus
@@ -169,6 +171,7 @@ def test_export_denied_without_permission(authz_client, session: Session) -> Non
 
 def test_export_rows_match_active_member_name(authz_client, session: Session) -> None:
     centre = _make_centre(session, "MNM")
+    other_centre = _make_centre(session, "OUT")
     user = _make_user(session, "exp03-member-search")
     _assign(session, user, centre.id)
     family_id = create_family(
@@ -179,6 +182,9 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
         actor_id=user.id,
     )
     member = _make_sangat(session, centre.id, "Asha")
+    deleted = _make_sangat(session, centre.id, "Deleted")
+    deleted.deleted_at = datetime.now(UTC)
+    foreign = _make_sangat(session, other_centre.id, "Foreign")
     link_sangat_to_family(
         session,
         sangat_id=member.id,
@@ -186,10 +192,24 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
         actor_id=user.id,
         centre_id=centre.id,
     )
+    session.add(FamilySangat(family_id=family_id, sangat_id=deleted.id))
+    session.add(FamilySangat(family_id=family_id, sangat_id=foreign.id))
     session.commit()
 
     authz_client.set_user(user)
     resp = authz_client.get(API, params={"centre_id": centre.id, "search": "Asha Person"})
 
     assert resp.status_code == 200, resp.text
-    assert family_id in resp.text
+    rows = [row for row in csv.reader(io.StringIO(resp.text)) if row and not row[0].startswith("#")]
+    header_idx = next(i for i, row in enumerate(rows) if row[0] == "Family ID")
+    assert rows[header_idx + 1] == [
+        family_id,
+        "Elsewhere",
+        "VIC",
+        "",
+        centre.name,
+        "1",
+        "0",
+        "Asha Person",
+        "",
+    ]
