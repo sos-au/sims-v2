@@ -1,0 +1,168 @@
+"""Spec 10 RPT-08 — Attendance register row CSV export."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+from datetime import date, datetime
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.attendance import AttendanceSource, SevadarAttendance
+from app.models.audit_log import AuditLog
+from app.models.centre import Centre
+from app.models.role_enum import Role
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+
+API = "/api/v1/attendance/register/export"
+pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
+
+
+def _make_centre(session: Session, code: str = "ARX") -> Centre:
+    centre = Centre(name=f"Centre {code}", code=code, state="VIC")
+    session.add(centre)
+    session.commit()
+    session.refresh(centre)
+    return centre
+
+
+def _make_user(session: Session, username: str) -> User:
+    user = User(username=username, email=f"{username}@sims.org.au")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENTRE_ADMIN) -> None:
+    role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
+    session.commit()
+
+
+def _make_sevadar(
+    session: Session,
+    centre_id: str,
+    first_name: str,
+    *,
+    legacy_id: int | None = None,
+) -> Sevadar:
+    sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Attendee")
+    session.add(sangat)
+    session.flush()
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevdarStatus.ACTIVE,
+        legacy_sevadar_id=legacy_id,
+    )
+    session.add(sd)
+    session.commit()
+    session.refresh(sd)
+    return sd
+
+
+def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: Session) -> None:
+    centre = _make_centre(session)
+    other = _make_centre(session, "OTH")
+    user = _make_user(session, "rpt08-admin")
+    _assign(session, user, centre.id)
+
+    alpha = _make_sevadar(session, centre.id, "=Asha", legacy_id=701)
+    beta = _make_sevadar(session, centre.id, "Beta", legacy_id=702)
+    other_sd = _make_sevadar(session, other.id, "Other", legacy_id=703)
+
+    day = date(2026, 3, 15)
+    start = datetime(2026, 3, 15, 9, 0, 0)
+    end = datetime(2026, 3, 15, 12, 0, 0)
+    session.add(
+        SevadarAttendance(
+            sevadar_id=alpha.id,
+            business_day=day,
+            event_time=start,
+            event_end_time=end,
+            start_time=start,
+            end_time=end,
+            source=AttendanceSource.MANUAL,
+            manual_reason="+late",
+        )
+    )
+    session.add(
+        SevadarAttendance(
+            sevadar_id=beta.id,
+            business_day=day,
+            event_time=start,
+            start_time=start,
+            source=AttendanceSource.QR,
+        )
+    )
+    session.add(
+        SevadarAttendance(
+            sevadar_id=other_sd.id,
+            business_day=day,
+            event_time=start,
+            start_time=start,
+            source=AttendanceSource.MANUAL,
+        )
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    resp = authz_client.get(
+        API,
+        params={"centre_id": centre.id, "from": "2026-03-01", "to": "2026-03-31"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.content
+    assert resp.headers["X-Checksum-SHA256"] == hashlib.sha256(body).hexdigest()
+    assert resp.headers["X-Classification"] == "TRANSIENT"
+    assert "attendance_register_" in resp.headers.get("Content-Disposition", "")
+
+    text = body.decode("utf-8")
+    reader = csv.reader(io.StringIO(text))
+    all_rows = list(reader)
+    assert all_rows[0][0].startswith("# SIMS")
+    data_rows = [r for r in all_rows if r and not str(r[0]).startswith("#")]
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "Attendance ID")
+    assert data_rows[header_idx][:6] == [
+        "Attendance ID",
+        "Sevadar ID",
+        "Legacy ID",
+        "First Name",
+        "Last Name",
+        "Centre",
+    ]
+    rows = data_rows[header_idx + 1 :]
+    assert len(rows) == 2
+    by_name = {r[3]: r for r in rows}
+    assert by_name["'=Asha"][5] == centre.name
+    assert by_name["'=Asha"][10] == "CLOSED"
+    assert by_name["'=Asha"][11] == "180"
+    assert by_name["'=Asha"][15] == "'+late"
+    assert by_name["Beta"][10] == "OPEN"
+    assert other_sd.id not in {r[1] for r in rows}
+
+    audits = session.exec(
+        select(AuditLog).where(AuditLog.action == "attendance.register.export")
+    ).all()
+    assert len(audits) == 1
+    assert audits[0].new_value is not None
+    assert "'rows': 2" in audits[0].new_value
+
+
+def test_export_denied_without_permission(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "DEN")
+    user = _make_user(session, "rpt08-viewer")
+    _assign(session, user, centre.id, role=Role.VIEWER)
+
+    authz_client.set_user(user)
+    resp = authz_client.get(API, params={"centre_id": centre.id})
+    assert resp.status_code == 403
+    denied = session.exec(
+        select(AuditLog).where(AuditLog.action == "attendance.register.export.denied")
+    ).all()
+    assert len(denied) >= 1

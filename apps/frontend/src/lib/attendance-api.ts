@@ -152,3 +152,33 @@ export async function downloadAttendanceCsv(p: DashboardParams): Promise<void> {
   a.remove();
   window.URL.revokeObjectURL(url);
 }
+
+/** Download attendance register rows (one row per check-in/out; Spec 10 RPT-08). */
+export async function downloadAttendanceRegisterCsv(
+  p: DashboardParams,
+): Promise<void> {
+  const res = await api.get("/api/v1/attendance/register/export", {
+    params: {
+      centre_id: p.centreId,
+      ...(p.from ? { from: p.from } : {}),
+      ...(p.to ? { to: p.to } : {}),
+      ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
+      ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
+      ...(p.category ? { category: p.category } : {}),
+    },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "attendance_register.csv";
+
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}

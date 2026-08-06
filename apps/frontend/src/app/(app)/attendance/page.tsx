@@ -14,6 +14,7 @@ import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
 import {
   downloadAttendanceCsv,
+  downloadAttendanceRegisterCsv,
   useAttendanceDashboard,
 } from "@/lib/attendance-api";
 import type { MonthCount, SevadarCount } from "@/lib/api-types";
@@ -142,6 +143,8 @@ export default function AttendanceDashboardPage() {
   const sevadars = data?.by_sevadar ?? [];
 
   const [downloading, setDownloading] = React.useState(false);
+  const [downloadingRegister, setDownloadingRegister] = React.useState(false);
+
   async function handleDownloadCsv() {
     if (invalidRange) {
       toast.error("Start date must be on or before end date");
@@ -164,6 +167,28 @@ export default function AttendanceDashboardPage() {
     }
   }
 
+  async function handleDownloadRegisterCsv() {
+    if (invalidRange) {
+      toast.error("Start date must be on or before end date");
+      return;
+    }
+    setDownloadingRegister(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadAttendanceRegisterCsv({
+          centreId,
+          from,
+          to,
+          category: category || null,
+        }),
+      );
+    } catch {
+      toast.error("Could not download register CSV");
+    } finally {
+      setDownloadingRegister(false);
+    }
+  }
+
   return (
     <div className="page page-wide fade-in">
       <div className="page-head">
@@ -174,14 +199,24 @@ export default function AttendanceDashboardPage() {
           </p>
         </div>
         <Can permission="attendance.export" centreId={centreId}>
-          <button
-            className="btn btn-ghost"
-            onClick={handleDownloadCsv}
-            disabled={downloading}
-          >
-            <Icon name="download" />{" "}
-            {downloading ? "Downloading…" : "Download CSV"}
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              className="btn btn-ghost"
+              onClick={handleDownloadCsv}
+              disabled={downloading || downloadingRegister}
+            >
+              <Icon name="download" />{" "}
+              {downloading ? "Downloading…" : "Download CSV"}
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={handleDownloadRegisterCsv}
+              disabled={downloading || downloadingRegister}
+            >
+              <Icon name="download" />{" "}
+              {downloadingRegister ? "Downloading…" : "Download register CSV"}
+            </button>
+          </div>
         </Can>
       </div>
 

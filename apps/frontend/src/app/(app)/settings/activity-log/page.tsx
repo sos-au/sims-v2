@@ -126,6 +126,8 @@ const ACTION_LABEL: Record<string, string> = {
   "id_card.transition": "ID card status changed",
   "id_card.revoke": "ID card revoked",
   "attendance.export": "Attendance exported",
+  "attendance.register.export": "Attendance register exported",
+  "attendance.register.export.denied": "Attendance register export denied",
   "rotation.export": "Rotation exported",
   "sangat_attendance.export": "Sangat attendance exported",
   "seva_demand.create": "Seva demand created",

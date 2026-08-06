@@ -64,7 +64,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
   assignment CSV (EXP-05)** on `/sevadars` (`GET /api/v1/seva/export`; permission
   `seva.export`; distinct from RPT-04). **ID-card register CSV (EXP-06)** on
   `/id-cards` (`GET /api/v1/id-cards/export`; permission `id_cards.export`; distinct
-  from Paper Print PDF). Demand planning lives
+  from Paper Print PDF). **Attendance register CSV (RPT-08)** on `/attendance`
+  (`GET /api/v1/attendance/register/export`; permission `attendance.export`;
+  distinct from dashboard month-bucket CSV and RPT-01). Demand planning lives
   at `/allocation` (Spec 06). Sidebar **Reports** lands on the `/reports` hub
   (catalogue includes **Sevadar attendance report**, **Seva report**,
   **Allocation report** and **Induction & WWCC compliance**). Dashboard
@@ -72,12 +74,13 @@ allocated variance report and authorised CSV without mutating demand or assignme
   compliance summary (not static). Paper Print PDF and ID-card register are on
   v2 `main` (PAR-014/015; Spec 05 / Plan 08) — not listed on the `/reports` hub.
   Legacy `/attendance` dashboard month-bucket CSV remains available under
-  `attendance.export` (not the RPT-01 parity surface).
+  `attendance.export` (not the RPT-01 or RPT-08 surface).
 - Spec 10 Plan step 1 inventory (2026-08-06): v1 catalogue vs v2 `main` compared
   below. Open parity gaps remain under PAR-019 / PAR-026; golden fixtures still
   required before retirement. RPT-01 closed 2026-08-06; RPT-04 closed 2026-08-06;
-  EXP-01 closed 2026-08-06; EXP-02 closed 2026-08-06; EXP-03 closed 2026-08-06; EXP-04 closed 2026-08-06;
-  EXP-05 closed 2026-08-06; EXP-06 closed 2026-08-06.
+  RPT-08 closed 2026-08-06; EXP-01 closed 2026-08-06; EXP-02 closed 2026-08-06;
+  EXP-03 closed 2026-08-06; EXP-04 closed 2026-08-06; EXP-05 closed 2026-08-06;
+  EXP-06 closed 2026-08-06. EXP-08 deferred pending Product-named list surfaces.
 - Specified but not implemented: remaining catalogue gaps in
   [v1 catalogue inventory](#v1-catalogue-inventory-plan-step-1), server-generated
   PDF records (Decision 013) and criteria-driven alerts.
@@ -115,7 +118,7 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 | RPT-05 | `AllocationReport` admin — demand vs allocated | UI + CSV + TOTAL | `/reports/allocation` + CSV | Shipped | Decision 029 / Plan 25 slice. Notes column and exact admin chrome may differ; outcome Met/Over/Short + TOTAL present. |
 | RPT-06 | `Sangat_Attendance` admin headcounts (fixed zones) | UI + `csv_export` via `CustomModelAdmin` | `/sangat-attendance` + `GET /api/v1/sangat-attendance/export` | Partial | Zone set aligned; v2 CSV lacks Centre/State/Day/Total Sangat present on v1 list. Flexible zones remain Spec 07 enhance (PAR-016). |
 | RPT-07 | Sevadar profile PDF (`sevamgmt` `export_to_pdf`, xhtml2pdf) | Server PDF | Client jsPDF on sevadar profile | Partial | PAR-018: server provenance / immutable artefact absent (Decision 013 / Plan 08 Pkg 3). |
-| RPT-08 | Attendance Register admin (`Attendance`) | UI + CSV (`export_as_csv`) | Attendance APIs + dashboard; no raw register CSV of check-in/out rows | Partial / Gap | Row-level register export (seva, status, start, end) not shipped. |
+| RPT-08 | Attendance Register admin (`Attendance`) | UI + CSV (`export_as_csv`) | `/attendance` + `GET /api/v1/attendance/register/export` (`attendance_register_*.csv`) | **Shipped** (2026-08-06) | One row per check-in/out. Columns: Attendance/Sevadar/Legacy IDs, names, Centre, Seva Area, Business Day, Start/End, Status (OPEN/CLOSED), Duration, Source, Capture Method, Card Reference, Manual Reason. Filters align with dashboard (centre, from/to, area, sevadar, category). Provenance + TOTP via `attendance.export`. Distinct from dashboard month-bucket CSV and RPT-01. |
 | — | Induction / WWCC compliance as dedicated report | — | `/reports/compliance` + CSV + dashboard summary | Enhancement | Not a named v1-`master` report; v2-only. Does not close PAR-019. |
 
 ### List / admin CSV exports (`CustomModelAdmin.csv_export` and peers)
@@ -129,7 +132,7 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 | EXP-05 | Seva assignment changelist CSV (`SevaAdmin`) | `/sevadars` + `GET /api/v1/seva/export` (`seva_assignment_list.csv`) | **Shipped** (2026-08-06) | Distinct from RPT-04: ACTIVE/CLOSED/INACTIVE (soft-deleted excluded); no cert columns. Columns Seva/Sevadar/Legacy IDs, names, Centre, Category, Area, Sub-area, Role, Status, Start/End, Event, Comments. Filters: centre, category, status, role, seva area, event, search. Provenance + TOTP; `seva.export`. |
 | EXP-06 | ID-card register changelist CSV (`Sevadar_IDCardAdmin`) | `/id-cards` + `GET /api/v1/id-cards/export` (`id_card_list.csv`) | **Shipped** (2026-08-06) | List-aligned filters (centre, status, expires_before, q, sevadar). Columns Card ID/Code, Sevadar/Legacy IDs, names, Centre, Status, Issued/Expires, Is Expired, handover fields, replace links, Comments. Soft-deleted persons excluded. Provenance + TOTP; `id_cards.export`. Distinct from Paper Print PDF. |
 | EXP-07 | Sevadar Availability changelist CSV | Runtime removed | Retired | Decision 028 / Plan 24 — do not rebuild |
-| EXP-08 | Certificates / documents / other `CustomModelAdmin` lists | No generic list CSV | Gap | Bound/permissioned feature exports as needed before retirement |
+| EXP-08 | Certificates / documents / other `CustomModelAdmin` lists | No generic list CSV | Deferred | No Product-named centre-wide certificate/document list UI; compliance CSV covers WWCC ops. Bound feature exports as Product names them. |
 
 ### Explicitly out of v1-`master` catalogue (do not treat as PAR-019 gaps)
 
@@ -153,16 +156,17 @@ counts distinct days per sevadar), dedicated RPT-03 today’s count if Product
 keeps it as a required outcome, server profile PDF (RPT-07 / PAR-018).
 
 **PAR-026 (CSV/list exports) — still open.** Shipped: sevadar attendance report
-CSV (RPT-01), seva report CSV (RPT-04), **sevadar list CSV (EXP-01)**, **sangat
-person list CSV (EXP-02)**, **family list CSV (EXP-03)**, **waitlist CSV (EXP-04)**,
-**seva assignment CSV (EXP-05)**, **ID-card register CSV (EXP-06)**, attendance
-dashboard CSV, sangat-attendance, allocation, compliance CSVs (+ rotation/audit
-as non-parity). **Gaps:** EXP-08 list exports; attendance register row CSV
-(RPT-08).
+CSV (RPT-01), seva report CSV (RPT-04), **attendance register CSV (RPT-08)**,
+**sevadar list CSV (EXP-01)**, **sangat person list CSV (EXP-02)**, **family list
+CSV (EXP-03)**, **waitlist CSV (EXP-04)**, **seva assignment CSV (EXP-05)**,
+**ID-card register CSV (EXP-06)**, attendance dashboard CSV, sangat-attendance,
+allocation, compliance CSVs (+ rotation/audit as non-parity). **Gaps:** EXP-08
+deferred (no Product-named certificate/document list UI; compliance CSV covers
+WWCC ops).
 
-Next after this inventory: continue EXP-08 list CSVs; Plan steps
-2–3 and 8 — selectors, shared CSV safety, and golden fixtures per required ID
-above. Prefer feature-page downloads for list CSVs; add hub entries only where
+Next after this inventory: RPT-02 / RPT-03 / RPT-07 as Product prioritises; Plan
+steps 2–3 and 8 — selectors, shared CSV safety, and golden fixtures per required
+ID above. Prefer feature-page downloads for list CSVs; add hub entries only where
 operators expect a named report.
 
 ## Scope
@@ -319,9 +323,10 @@ operators expect a named report.
 1. [x] Catalogue v1 report queries, PDF outputs and expected golden artefacts
    (inventory table above; golden fixtures remain step 8).
 2. Build policy-filtered report selectors/read models for open RPT-/EXP- gaps
-   (priority: EXP-08 list CSVs; then RPT-02/RPT-03 / RPT-08 as
-   Product prioritises). RPT-01 and RPT-04 shipped 2026-08-06. EXP-01–06 list
-   CSVs shipped 2026-08-06. **Next slice: EXP-08** remaining admin list CSVs as needed.
+   (priority: RPT-02 / RPT-03 / RPT-07 as Product prioritises; EXP-08 when Product
+   names a certificate/document list). RPT-01, RPT-04 and RPT-08 shipped
+   2026-08-06. EXP-01–06 list CSVs shipped 2026-08-06. **Next slice: RPT-02**
+   (or Product-named EXP-08 / RPT-03 / RPT-07).
 3. Add CSV/XLSX service with bounds and formula safety (Plan 08 Package 3
    patterns).
 4. [x] Decision 029 / Plan 25: allocation-gap read model, CSV provenance and
