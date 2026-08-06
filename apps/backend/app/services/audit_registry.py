@@ -738,6 +738,15 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("qr_credential.resolve", "qr_credential.resolve_rejected"),
     ),
     CoverageEntry(
+        site="app.api.routes.qr_credentials:check_in_qr",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "attendance.record",
+            "qr_credential.resolve",
+            "qr_credential.resolve_rejected",
+        ),
+    ),
+    CoverageEntry(
         site="app.api.routes.waitlist:update_waitlist_entry",
         status=CoverageStatus.COVERED,
         action_codes=("waitlist.status_update", "waitlist.update"),

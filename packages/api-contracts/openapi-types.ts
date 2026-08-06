@@ -571,6 +571,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qr-credentials/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check In Qr
+         * @description Resolve, confirm and record one QR attendance event.
+         */
+        post: operations["check_in_qr_api_v1_qr_credentials_check_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qr-credentials/resolve": {
         parameters: {
             query?: never;
@@ -1649,11 +1669,10 @@ export interface paths {
         put?: never;
         /**
          * Record Attendance
-         * @description Record one attendance row for a sevadar (manual entry or QR check-in).
+         * @description Record one manual attendance row for a sevadar.
          *
-         *     ``start_time`` defaults to now. ``seva_area_id`` is left unset unless the
-         *     caller explicitly provides one — attendance is the person's presence, not a
-         *     seva, so we never infer an area from their current seva.
+         *     ``source`` and ``capture_method`` are assigned here, not accepted from the
+         *     request body, so a client cannot claim a card scan.
          */
         post: operations["record_attendance_api_v1_sevadars__sevadar_id__attendance_post"];
         delete?: never;
@@ -2218,7 +2237,7 @@ export interface components {
         AttendanceCaptureMethod: "CARD_SCAN" | "MANUAL_ENTRY" | "IMPORT";
         /**
          * AttendanceCreate
-         * @description Record attendance for a sevadar (manual or QR check-in).
+         * @description Record manual attendance input for a sevadar.
          */
         AttendanceCreate: {
             /** End Time */
@@ -2229,8 +2248,6 @@ export interface components {
             scheduled_time?: string | null;
             /** Seva Area Id */
             seva_area_id?: string | null;
-            /** @default MANUAL */
-            source: components["schemas"]["AttendanceSource"];
             /** Start Time */
             start_time?: string | null;
         };
@@ -3516,6 +3533,15 @@ export interface components {
          * @enum {string}
          */
         ProposalStatus: "DRAFT" | "CONFIRMED";
+        /** QrCredentialCheckInRequest */
+        QrCredentialCheckInRequest: {
+            /** Centre Id */
+            centre_id: string;
+            /** Seva Area Id */
+            seva_area_id?: string | null;
+            /** Token */
+            token: string;
+        };
         /** QrCredentialErrorResponse */
         QrCredentialErrorResponse: {
             /** Detail */
@@ -6404,6 +6430,84 @@ export interface operations {
             };
         };
     };
+    check_in_qr_api_v1_qr_credentials_check_in_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrCredentialCheckInRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRecord"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+        };
+    };
     resolve_qr_api_v1_qr_credentials_resolve_post: {
         parameters: {
             query?: never;
@@ -6426,6 +6530,15 @@ export interface operations {
                     "application/json": components["schemas"]["QrCredentialResolveResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -6444,13 +6557,13 @@ export interface operations {
                     "application/json": components["schemas"]["QrCredentialErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Too Many Requests */

@@ -51,6 +51,12 @@ export type AttendanceListResponse = ApiSchema<"AttendanceListResponse">;
 export type AttendanceCreate = ApiSchema<"AttendanceCreate">;
 export type AttendanceStatus = ApiSchema<"AttendanceTodayStatus">["status"];
 export type AttendanceTodayStatus = ApiSchema<"AttendanceTodayStatus">;
+export type QrCredentialCheckInRequest =
+  ApiSchema<"QrCredentialCheckInRequest">;
+export type QrCredentialResolveRequest =
+  ApiSchema<"QrCredentialResolveRequest">;
+export type QrCredentialResolveResponse =
+  ApiSchema<"QrCredentialResolveResponse">;
 export type MonthCount = ApiSchema<"MonthCount">;
 export type AreaCount = ApiSchema<"AreaCount">;
 export type SevadarCount = ApiSchema<"SevadarCount">;

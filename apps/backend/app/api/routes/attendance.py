@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import (
     CurrentAccess,
@@ -70,6 +71,29 @@ def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
         {"sid": sevadar_id},
     ).first()
     return row[0] if row else None
+
+
+def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
+    """Serialise attendance writes and reject inactive subjects."""
+    dialect = db.get_bind().dialect.name
+    if dialect == "sqlite":
+        db.execute(
+            text("UPDATE sevadar SET updated_at = updated_at WHERE id = :sid"),
+            {"sid": sevadar_id},
+        )
+    lock_clause = " FOR UPDATE" if dialect != "sqlite" else ""
+    row = db.execute(
+        text("SELECT id, status, deleted_at FROM sevadar WHERE id = :sid" + lock_clause),
+        {"sid": sevadar_id},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    if row.status != "ACTIVE" or row.deleted_at is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Sevadar is not active",
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 def _record(row) -> AttendanceRecord:
@@ -223,7 +247,58 @@ def record_attendance(
     sevadar_id: str,
     body: AttendanceCreate,
 ) -> AttendanceRecord:
-    """Record one attendance row for a sevadar (manual entry or QR check-in).
+    """Record one manual attendance row for a sevadar.
+
+    ``source`` and ``capture_method`` are assigned here, not accepted from the
+    request body, so a client cannot claim a card scan.
+    """
+    return _record_attendance(
+        db=db,
+        current_user=current_user,
+        access=access,
+        sevadar_id=sevadar_id,
+        body=body,
+        source=AttendanceSource.MANUAL,
+        capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
+    )
+
+
+def record_qr_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceCreate,
+    card_reference: str,
+) -> AttendanceRecord:
+    """Record one attendance row after server-side QR validation."""
+    return _record_attendance(
+        db=db,
+        current_user=current_user,
+        access=access,
+        sevadar_id=sevadar_id,
+        body=body,
+        source=AttendanceSource.QR,
+        capture_method=AttendanceCaptureMethod.CARD_SCAN,
+        card_reference=card_reference,
+        idempotent=True,
+    )
+
+
+def _record_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceCreate,
+    source: AttendanceSource,
+    capture_method: AttendanceCaptureMethod,
+    card_reference: str | None = None,
+    idempotent: bool = False,
+) -> AttendanceRecord:
+    """Persist one attendance row after route-specific validation.
 
     ``start_time`` defaults to now. ``seva_area_id`` is left unset unless the
     caller explicitly provides one — attendance is the person's presence, not a
@@ -233,6 +308,9 @@ def record_attendance(
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
+    if "attendance.write" not in access.permissions_for(centre):
+        raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
+    lock_active_sevadar(db, sevadar_id)
 
     # Interpret naive input at centre timezone, then persist UTC. Business date
     # remains centre-local so reporting survives date-boundary changes.
@@ -262,13 +340,19 @@ def record_attendance(
     # out before checking in again. Multiple check-in/out cycles a day are fine.
     open_row = db.execute(
         text(
-            "SELECT id FROM sevadar_attendance WHERE sevadar_id = :sid "
+            "SELECT id, card_reference FROM sevadar_attendance WHERE sevadar_id = :sid "
             "AND deleted_at IS NULL AND end_time IS NULL "
             "AND business_day = :business_day LIMIT 1"
         ),
         {"sid": sevadar_id, "business_day": business_day},
     ).first()
     if open_row:
+        if idempotent:
+            # A closed session may start another cycle on same day by design.
+            if open_row.card_reference != card_reference:
+                raise HTTPException(status_code=409, detail="Already checked in — check out first")
+            db.commit()
+            return _attendance_record(db, open_row.id)
         raise HTTPException(status_code=409, detail="Already checked in — check out first")
 
     att = SevadarAttendance(
@@ -277,18 +361,36 @@ def record_attendance(
         scheduled_time=scheduled_time,
         start_time=start_time,
         end_time=end_time,
-        source=AttendanceSource.MANUAL,
-        capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
+        source=source,
+        capture_method=capture_method,
         provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
         recorded_at=utc_now(),
         event_time=event_time,
         event_end_time=event_end_time,
         business_day=business_day,
-        manual_reason=body.manual_reason,
+        card_reference=card_reference,
+        manual_reason=body.manual_reason if source == AttendanceSource.MANUAL else None,
         created_by=current_user.id,
     )
-    db.add(att)
-    db.flush()
+    try:
+        with db.begin_nested():
+            db.add(att)
+            db.flush()
+    except IntegrityError:
+        raced_row = db.execute(
+            text(
+                "SELECT id, card_reference FROM sevadar_attendance WHERE sevadar_id = :sid "
+                "AND deleted_at IS NULL AND end_time IS NULL "
+                "AND business_day = :business_day LIMIT 1"
+            ),
+            {"sid": sevadar_id, "business_day": business_day},
+        ).first()
+        if raced_row is None:
+            raise
+        if idempotent and raced_row.card_reference == card_reference:
+            db.commit()
+            return _attendance_record(db, raced_row.id)
+        raise HTTPException(status_code=409, detail="Already checked in — check out first")
     audit_service.record_registered(
         db,
         action="attendance.record",
@@ -303,7 +405,10 @@ def record_attendance(
     )
     db.commit()
     att_id = att.id  # capture before any lazy refresh
+    return _attendance_record(db, att_id)
 
+
+def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
     row = db.execute(
         text(
             f"""
@@ -318,7 +423,7 @@ def record_attendance(
             WHERE a.id = :id
             """
         ),
-        {"id": att_id},
+        {"id": attendance_id},
     ).first()
     return _record(row)
 
