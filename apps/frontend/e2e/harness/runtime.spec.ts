@@ -131,4 +131,35 @@ harness.describe("generic browser runtime harness", () => {
       expect(accessibility.violations).toEqual([]);
     },
   );
+
+  harness(
+    "new sangat form searches families by member name",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+
+      await page.goto("/sangat/new");
+      await expect(
+        page.getByRole("heading", { name: "Add sangat person" }),
+      ).toBeVisible();
+
+      const familySearch = page.getByLabel("Find existing family");
+      await expect(familySearch).toHaveAttribute("maxlength", "100");
+      const familyResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith("/api/v1/families") &&
+          url.searchParams.get("search") === "Singh"
+        );
+      });
+      await familySearch.fill("Singh");
+      expect((await familyResponse).ok()).toBe(true);
+    },
+  );
 });

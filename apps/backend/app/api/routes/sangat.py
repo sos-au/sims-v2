@@ -1575,7 +1575,11 @@ def list_families(
     current_user: CurrentUser,
     access: CurrentAccess,
     centre_id: Optional[str] = Query(default=None),
-    search: Optional[str] = Query(default=None, description="Search by suburb"),
+    search: Optional[str] = Query(
+        default=None,
+        max_length=100,
+        description="Search by suburb or active family member name",
+    ),
 ) -> list[FamilyItem]:
     """List families with their sangat roster. Ordered by suburb then sangat count."""
     where_parts: list[str] = []
@@ -1590,9 +1594,26 @@ def list_families(
         where_parts.append("f.centre_id IN (" + ",".join(f":{k}" for k in keys) + ")")
         params.update(dict(zip(keys, scoped_ids)))
 
-    if search:
-        where_parts.append("f.suburb LIKE :search")
-        params["search"] = f"%{search}%"
+    search_term = (search or "").strip()
+    search_limit_sql = ""
+    if search_term:
+        token_clauses: list[str] = []
+        for index, token in enumerate(search_term.split()):
+            key = f"search{index}"
+            token_clauses.append(
+                f"(f.suburb LIKE :{key} OR EXISTS ("
+                "SELECT 1 FROM family_sangat fm_search "
+                "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
+                "AND m_search.deleted_at IS NULL "
+                "AND m_search.centre_id = f.centre_id "
+                "WHERE fm_search.family_id = f.id "
+                f"AND (m_search.first_name LIKE :{key} OR m_search.last_name LIKE :{key})"
+                "))"
+            )
+            params[key] = f"%{token}%"
+        where_parts.append("(" + " AND ".join(token_clauses) + ")")
+        search_limit_sql = " LIMIT :family_search_limit"
+        params["family_search_limit"] = 50
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
@@ -1602,6 +1623,7 @@ def list_families(
             f"FROM family f "
             f"{where_sql} "
             f"ORDER BY f.suburb, f.id"
+            f"{search_limit_sql}"
         ),
         params,
     ).all()
@@ -1619,7 +1641,9 @@ def list_families(
             f"m.first_name, m.last_name, "
             f"(sv.id IS NOT NULL) AS is_sv "
             f"FROM family_sangat fm "
-            f"JOIN sangat m ON m.id = fm.sangat_id AND m.deleted_at IS NULL "
+            f"JOIN family f ON f.id = fm.family_id "
+            f"JOIN sangat m ON m.id = fm.sangat_id "
+            f"AND m.deleted_at IS NULL AND m.centre_id = f.centre_id "
             f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id AND sv.deleted_at IS NULL "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
