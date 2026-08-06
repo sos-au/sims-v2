@@ -25,6 +25,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 from app.services.people_search import apply_search
 
 CLASSIFICATION = "TRANSIENT"
@@ -433,6 +434,7 @@ def build_sevadar_list_export(
         search=search,
         limit=limit,
     )
+    mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     body = render_sevadar_list_csv(

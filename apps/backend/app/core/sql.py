@@ -15,6 +15,26 @@ def full_name_expr(first_col: str, last_col: str, db: Session) -> str:
     return f"TRIM(CONCAT(COALESCE({first_col}, ''), ' ', COALESCE({last_col}, '')))"
 
 
+def cast_text_expr(column: str, db: Session) -> str:
+    """Cast a SQL expression to text on supported database dialects."""
+    target = "TEXT" if is_sqlite(db) else "CHAR"
+    return f"CAST({column} AS {target})"
+
+
+def concat_expr(columns: list[str] | tuple[str, ...], db: Session) -> str:
+    """Concatenate SQL expressions without relying on SQLite's ``||`` operator."""
+    if is_sqlite(db):
+        return " || ".join(columns)
+    return f"CONCAT({', '.join(columns)})"
+
+
+def iso_weekday_expr(column: str, db: Session) -> str:
+    """Return ISO weekday number, Monday=1 through Sunday=7."""
+    if is_sqlite(db):
+        return f"((CAST(strftime('%w', {column}) AS INTEGER) + 6) % 7) + 1"
+    return f"(WEEKDAY({column}) + 1)"
+
+
 def duration_minutes_expr(start_col: str, end_col: str, db: Session) -> str:
     if is_sqlite(db):
         return f"CAST((julianday({end_col}) - julianday({start_col})) * 24 * 60 AS INTEGER)"

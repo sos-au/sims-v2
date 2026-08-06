@@ -340,7 +340,9 @@ def list_waitlist(
     is_available: bool | None = Query(default=None, description="Available now"),
     transport_mode: str | None = Query(default=None),
     assigned_caller_id: str | None = Query(default=None, description="Filter by assigned caller"),
-    search: str | None = Query(default=None, description="Search by sangat name or phone (digits)"),
+    search: str | None = Query(
+        default=None, max_length=100, description="Search by sangat name or phone (digits)"
+    ),
     year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
     birth_year: int | None = Query(default=None, description="Filter by sangat year of birth"),
     limit: int = Query(default=50, le=200),
@@ -547,7 +549,9 @@ def export_waitlist_csv(
     is_available: bool | None = Query(default=None, description="Available now"),
     transport_mode: str | None = Query(default=None),
     assigned_caller_id: str | None = Query(default=None, description="Filter by assigned caller"),
-    search: str | None = Query(default=None, description="Search by sangat name or phone (digits)"),
+    search: str | None = Query(
+        default=None, max_length=100, description="Search by sangat name or phone (digits)"
+    ),
     year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
     birth_year: int | None = Query(default=None, description="Filter by sangat year of birth"),
     limit: int = Query(default=10000, ge=1, le=10000),

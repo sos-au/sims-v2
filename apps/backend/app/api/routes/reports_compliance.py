@@ -6,22 +6,26 @@ import json
 from datetime import UTC, date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids_for_permission,
-    require_privileged_permission,
 )
+from app.models.centre import Centre
+from app.services import privileged_assurance
 from app.services.compliance_report import (
     WWCC_CERTIFICATE_CODE,
     ComplianceReportResponse,
     ComplianceReportSummary,
     build_compliance_export,
     build_compliance_report,
+    freeze_filter_scope,
+    record_export_denied,
 )
 
 router = APIRouter(prefix="/reports/compliance", tags=["reports-compliance"])
@@ -31,13 +35,19 @@ CertStatusFilter = Literal["VALID", "EXPIRING", "EXPIRED", "MISSING", "NONE"]
 
 
 class ComplianceReportFilters(BaseModel):
-    centre_id: str | None = None
+    centre_id: str | None = Field(default=None, max_length=36)
     certificate_code: str = Field(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32)
     lead_days: int = Field(default=30, ge=0, le=365)
     induction_status: InductionStatusFilter | None = None
     certificate_status: CertStatusFilter | None = None
     as_of: date | None = None
     limit: int = Field(default=2000, ge=1, le=10000)
+
+
+class ComplianceSummaryFilters(BaseModel):
+    centre_id: str | None = Field(default=None, max_length=36)
+    certificate_code: str = Field(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32)
+    lead_days: int = Field(default=30, ge=0, le=365)
 
 
 @router.get(
@@ -79,20 +89,18 @@ def get_compliance_summary(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    centre_id: str | None = Query(default=None),
-    certificate_code: str = Query(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32),
-    lead_days: int = Query(default=30, ge=0, le=365),
+    filters: Annotated[ComplianceSummaryFilters, Depends()],
 ) -> ComplianceReportSummary:
     """Lightweight summary for dashboard attention cards."""
-    scoped = allowed_centre_ids_for_permission(access, "reports.compliance.read", centre_id)
+    scoped = allowed_centre_ids_for_permission(access, "reports.compliance.read", filters.centre_id)
     allowed = None if scoped is None else set(scoped)
     try:
         report = build_compliance_report(
             db,
             allowed_centres=allowed,
-            centre_id=centre_id,
-            certificate_code=certificate_code,
-            lead_days=lead_days,
+            centre_id=filters.centre_id,
+            certificate_code=filters.certificate_code,
+            lead_days=filters.lead_days,
             limit=10000,
         )
     except ValueError as exc:
@@ -112,18 +120,63 @@ def get_compliance_summary(
             "description": "CSV compliance report",
         }
     },
-    dependencies=[Depends(require_privileged_permission("reports.compliance.export"))],
 )
 def export_compliance_report(
     *,
     db: SessionDep,
     access: CurrentAccess,
+    auth_session: CurrentAuthSession,
     current_user: CurrentUser,
     filters: Annotated[ComplianceReportFilters, Depends()],
 ) -> Response:
-    scoped = allowed_centre_ids_for_permission(
-        access, "reports.compliance.export", filters.centre_id
+    filter_scope = freeze_filter_scope(
+        allowed_centres=None if access.is_national else set(access.centre_ids),
+        centre_id=filters.centre_id,
+        certificate_code=filters.certificate_code,
+        lead_days=filters.lead_days,
+        induction_status=filters.induction_status,
+        certificate_status=filters.certificate_status,
+        as_of=filters.as_of,
+        limit=filters.limit,
     )
+    try:
+        scoped = allowed_centre_ids_for_permission(
+            access, "reports.compliance.export", filters.centre_id
+        )
+    except HTTPException:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=filter_scope,
+            reason="reports.compliance.export",
+        )
+        raise
+    filter_scope["effective_centres"] = sorted(scoped) if scoped is not None else "ALL"
+    if filters.centre_id is not None and db.get(Centre, filters.centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=filter_scope,
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=filters.centre_id,
+            filter_scope=filter_scope,
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
     allowed = None if scoped is None else set(scoped)
     try:
         result = build_compliance_export(

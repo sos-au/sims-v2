@@ -755,7 +755,9 @@ def list_sevadars(
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
-    search: str | None = Query(default=None, description="Search by name or phone (digits)"),
+    search: str | None = Query(
+        default=None, max_length=100, description="Search by name or phone (digits)"
+    ),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> SevadarListResponse:
@@ -939,7 +941,9 @@ def export_sevadars_csv(
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
-    search: str | None = Query(default=None, description="Search by name or phone (digits)"),
+    search: str | None = Query(
+        default=None, max_length=100, description="Search by name or phone (digits)"
+    ),
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
     """Export sevadars matching the list filters (Spec 10 EXP-01)."""
@@ -1038,6 +1042,9 @@ def export_sevadars_csv(
             "X-Classification": result.classification,
             "X-Stream-Expires-At": expires,
             "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+            "Cache-Control": "no-store",
+            "Pragma": "no-cache",
+            "Expires": "0",
         },
     )
 

@@ -21,6 +21,7 @@ from sqlmodel import Session, SQLModel
 from app.models.base import new_uuid
 from app.models.sangat import TitleEnum
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
@@ -191,7 +192,7 @@ def build_seva_report(
         "s.deleted_at IS NULL",
         "sv.deleted_at IS NULL",
         "m.deleted_at IS NULL",
-        "CAST(s.status AS TEXT) = 'ACTIVE'",
+        "s.status = 'ACTIVE'",
     ]
     params: dict[str, Any] = {"lim": limit}
 
@@ -226,7 +227,7 @@ def build_seva_report(
         where.append("s.event_id = :event_id")
         params["event_id"] = event_id
     if role is not None:
-        where.append("CAST(s.role AS TEXT) = :role")
+        where.append("s.role = :role")
         params["role"] = role
     if sub_area_id is not None:
         where.append("s.seva_area_id = :sub_area_id")
@@ -250,7 +251,7 @@ def build_seva_report(
             m.id AS sangat_id,
             m.centre_id AS centre_id,
             c.name AS centre_name,
-            CAST(m.title AS TEXT) AS title,
+            m.title AS title,
             m.first_name AS first_name,
             m.last_name AS last_name,
             f.suburb AS suburb,
@@ -263,7 +264,7 @@ def build_seva_report(
             grand.id AS grand_id,
             grand.name AS grand_name,
             grand.depth AS grand_depth,
-            CAST(s.role AS TEXT) AS role,
+            s.role AS role,
             s.start_date AS start_date,
             sv.seva_continuous_start_date AS seva_since,
             m.mobile AS mobile,
@@ -593,6 +594,7 @@ def build_seva_export(
             event_id=event_id,
             limit=limit,
         )
+        mark_limit_reached(filter_scope, row_count=len(report.rows), limit=limit)
         body = render_seva_report_csv(
             report,
             generation_id=generation_id,

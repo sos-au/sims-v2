@@ -130,6 +130,9 @@ export default function WaitlistPage() {
           birthYear: birthYear ? Number(birthYear) : undefined,
         }),
       );
+      toast.success("Waitlist CSV downloaded");
+    } catch {
+      toast.error("Could not download waitlist CSV");
     } finally {
       setDownloading(false);
     }

@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import json
 from datetime import UTC
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.deps import (
@@ -29,7 +31,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.centre import Centre
-from app.models.seva import Seva
+from app.models.seva import Seva, SevaRole, SevaStatus
 from app.services import privileged_assurance, seva_service
 from app.services.seva_assignment_list_export import (
     build_seva_assignment_list_export,
@@ -39,6 +41,17 @@ from app.services.seva_assignment_list_export import (
 from app.services.seva_service import SevaRecord, SevaUpdateBody
 
 router = APIRouter(prefix="/seva", tags=["seva"])
+
+
+class SevaExportFilters(BaseModel):
+    centre_id: str | None = Field(default=None, max_length=36)
+    category: str | None = Field(default=None, max_length=100)
+    status_filter: SevaStatus | None = Field(default=None, alias="status")
+    role: SevaRole | None = None
+    seva_area_id: str | None = Field(default=None, max_length=36)
+    event_id: str | None = Field(default=None, max_length=36)
+    search: str | None = Field(default=None, max_length=100)
+    limit: int = Field(default=10000, ge=1, le=10000)
 
 
 def _seva_centre_id(db, seva_id: str) -> str | None:
@@ -69,45 +82,36 @@ def export_seva_assignments_csv(
     access: CurrentAccess,
     current_user: CurrentUser,
     auth_session: CurrentAuthSession,
-    centre_id: str | None = Query(default=None),
-    category: str | None = Query(default=None, description="Category name e.g. 'Property'"),
-    status_filter: str | None = Query(
-        default=None, alias="status", description="ACTIVE | INACTIVE | CLOSED"
-    ),
-    role: str | None = Query(default=None, description="Seva role filter"),
-    seva_area_id: str | None = Query(default=None, description="Seva area (or ancestor) id"),
-    event_id: str | None = Query(default=None),
-    search: str | None = Query(default=None, description="Search by sangat name or phone"),
-    limit: int = Query(default=10000, ge=1, le=10000),
+    filters: Annotated[SevaExportFilters, Depends()],
 ) -> Response:
     """Export seva assignments matching filters (Spec 10 EXP-05).
 
     Distinct from RPT-04: includes CLOSED/INACTIVE; no certificate columns.
     """
     filter_kwargs = {
-        "centre_id": centre_id,
-        "category": category,
-        "status": status_filter,
-        "role": role,
-        "seva_area_id": seva_area_id,
-        "event_id": event_id,
-        "search": search,
-        "limit": limit,
+        "centre_id": filters.centre_id,
+        "category": filters.category,
+        "status": filters.status_filter.value if filters.status_filter else None,
+        "role": filters.role.value if filters.role else None,
+        "seva_area_id": filters.seva_area_id,
+        "event_id": filters.event_id,
+        "search": filters.search,
+        "limit": filters.limit,
     }
     try:
-        scoped = allowed_centre_ids_for_permission(access, "seva.export", centre_id)
+        scoped = allowed_centre_ids_for_permission(access, "seva.export", filters.centre_id)
     except HTTPException:
         audit_centres = (
-            {centre_id}
-            if centre_id is not None
+            {filters.centre_id}
+            if filters.centre_id is not None
             else (None if access.is_national else set(access.centre_ids))
         )
         record_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=(
-                centre_id
-                if centre_id is not None and db.get(Centre, centre_id) is not None
+                filters.centre_id
+                if filters.centre_id is not None and db.get(Centre, filters.centre_id) is not None
                 else None
             ),
             filter_scope=freeze_filter_scope(
@@ -118,13 +122,13 @@ def export_seva_assignments_csv(
         )
         raise
 
-    if centre_id is not None and db.get(Centre, centre_id) is None:
+    if filters.centre_id is not None and db.get(Centre, filters.centre_id) is None:
         record_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=None,
             filter_scope=freeze_filter_scope(
-                allowed_centres={centre_id},
+                allowed_centres={filters.centre_id},
                 **filter_kwargs,
             ),
             reason="invalid_centre",
@@ -138,7 +142,7 @@ def export_seva_assignments_csv(
         record_export_denied(
             db,
             actor_id=current_user.id,
-            centre_id=centre_id,
+            centre_id=filters.centre_id,
             filter_scope=freeze_filter_scope(
                 allowed_centres=None if scoped is None else set(scoped),
                 **filter_kwargs,
@@ -156,7 +160,7 @@ def export_seva_assignments_csv(
             db,
             actor_id=current_user.id,
             allowed_centres=allowed,
-            centre_id_for_audit=centre_id,
+            centre_id_for_audit=filters.centre_id,
             **filter_kwargs,
         )
     except ValueError as exc:

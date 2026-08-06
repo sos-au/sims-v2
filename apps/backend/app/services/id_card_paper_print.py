@@ -13,6 +13,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlmodel import Session, col, select
 
+from app.core.sql import cast_text_expr
 from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.file import File
@@ -80,7 +81,7 @@ def list_paper_print_candidates(
     if q:
         where.append(
             "(m.first_name LIKE :q OR m.last_name LIKE :q "
-            "OR CAST(sd.legacy_sevadar_id AS TEXT) LIKE :q)"
+            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q)"
         )
         params["q"] = f"%{q.strip()}%"
     where_sql = " AND ".join(where)

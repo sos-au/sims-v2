@@ -80,6 +80,8 @@ def build_search_clauses(
     params: dict = {}
     if not search:
         return fragments, params
+    if len(search) > 100:
+        raise ValueError("search must be 100 characters or fewer")
 
     for i, token in enumerate(search.split()):
         key = f"{prefix}{i}"

@@ -76,6 +76,15 @@ def test_login_matches_mixed_case_username(client, session):
     assert resp.status_code == 200, resp.text
 
 
+def test_login_rejects_oversized_username_before_throttle(client):
+    resp = client.post(
+        f"{API}/auth/login",
+        json={"username": "x" * 256, "password": PASSWORD},
+    )
+
+    assert resp.status_code == 422
+
+
 def test_create_local_identity_rejects_existing_mixed_case_username(session):
     session.add(User(username="Existing.User"))
     session.commit()

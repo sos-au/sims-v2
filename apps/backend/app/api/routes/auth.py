@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from sqlmodel import SQLModel, select
+from sqlmodel import Field, SQLModel, select
 
 from app.api.deps import CurrentAuthSession, CurrentUser, SessionDep
 from app.core.config import settings
@@ -23,8 +23,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class LoginRequest(SQLModel):
-    username: str
-    password: str
+    username: str = Field(min_length=3, max_length=255)
+    password: str = Field(max_length=1024)
 
 
 class LoginResponse(SQLModel):

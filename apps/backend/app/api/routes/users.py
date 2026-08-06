@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_
 from sqlmodel import SQLModel, select
 
 from app.api.deps import (
@@ -294,14 +295,27 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
     # rotation flows, so anyone who can write those (or read users) may load it.
     dependencies=[Depends(require_permission("user.read", "waitlist.write", "rotation.write"))],
 )
-def list_users(*, db: SessionDep, current_user: CurrentUser) -> list[UserRef]:
+def list_users(*, db: SessionDep, access: CurrentAccess) -> list[UserRef]:
     """Active users as {id, name} — for caller / assignee pickers.
 
     name = first+last, falling back to username when no name is recorded.
     """
-    users = db.exec(
-        select(User).where(User.is_active == True)  # noqa: E712
-    ).all()
+    statement = select(User).where(User.is_active == True)  # noqa: E712
+    if not access.is_national:
+        if not access.centre_ids:
+            return []
+        now = utc_now()
+        statement = (
+            statement.join(UserCentreRole, UserCentreRole.user_id == User.id)
+            .where(
+                UserCentreRole.centre_id.in_(access.centre_ids),
+                UserCentreRole.revoked_at.is_(None),
+                UserCentreRole.valid_from <= now,
+                or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
+            )
+            .distinct()
+        )
+    users = db.exec(statement).all()
     refs: list[UserRef] = []
     for u in users:
         name = " ".join(p for p in (u.first_name, u.last_name) if p).strip()
@@ -345,17 +359,25 @@ def _assignment_view(db: SessionDep, ucr: UserCentreRole) -> UserRoleAssignment:
     dependencies=[Depends(require_permission("user.read", "role.assign"))],
 )
 def get_user_roles(
-    *, db: SessionDep, current_user: CurrentUser, user_id: str
+    *, db: SessionDep, access: CurrentAccess, user_id: str
 ) -> list[UserRoleAssignment]:
     """List a user's role assignments (enriched with role + centre names)."""
     if db.get(User, user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    rows = db.exec(
-        select(UserCentreRole).where(
-            UserCentreRole.user_id == user_id,
-            UserCentreRole.revoked_at.is_(None),
+    statement = select(UserCentreRole).where(
+        UserCentreRole.user_id == user_id,
+        UserCentreRole.revoked_at.is_(None),
+    )
+    if not access.is_national:
+        if not access.centre_ids:
+            return []
+        now = utc_now()
+        statement = statement.where(UserCentreRole.centre_id.in_(access.centre_ids))
+        statement = statement.where(
+            UserCentreRole.valid_from <= now,
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
         )
-    ).all()
+    rows = db.exec(statement).all()
     return [_assignment_view(db, r) for r in rows]
 
 

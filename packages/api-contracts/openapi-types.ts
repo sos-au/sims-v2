@@ -4330,6 +4330,11 @@ export interface components {
          * @enum {string}
          */
         SevaRole: "SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD";
+        /**
+         * SevaStatus
+         * @enum {string}
+         */
+        SevaStatus: "ACTIVE" | "INACTIVE" | "CLOSED";
         /** SevaUpdateBody */
         SevaUpdateBody: {
             /** End Date */
@@ -4388,6 +4393,11 @@ export interface components {
             date_from?: string | null;
             /** Date To */
             date_to?: string | null;
+            /**
+             * Limit Reached
+             * @default false
+             */
+            limit_reached: boolean;
             /** Quarter */
             quarter?: number | null;
             /** Seva Area Id */
@@ -6293,9 +6303,8 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 sevadar_id?: string | null;
-                status?: string | null;
+                status?: components["schemas"]["IdCardStatus"] | null;
                 expires_before?: string | null;
-                /** @description Search name, card code, or legacy id */
                 q?: string | null;
                 limit?: number;
             };
@@ -8497,16 +8506,11 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                /** @description Category name e.g. 'Property' */
                 category?: string | null;
-                /** @description ACTIVE | INACTIVE | CLOSED */
-                status?: string | null;
-                /** @description Seva role filter */
-                role?: string | null;
-                /** @description Seva area (or ancestor) id */
+                status?: components["schemas"]["SevaStatus"] | null;
+                role?: components["schemas"]["SevaRole"] | null;
                 seva_area_id?: string | null;
                 event_id?: string | null;
-                /** @description Search by sangat name or phone */
                 search?: string | null;
                 limit?: number;
             };

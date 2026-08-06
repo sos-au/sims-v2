@@ -286,6 +286,13 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Successful induction/WWCC compliance report export",
         ),
         _action(
+            "reports.compliance.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied induction/WWCC compliance report export attempt",
+        ),
+        _action(
             "reports.attendance.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -708,7 +715,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("user.create.system", "user.role_grant.system"),
     ),
     CoverageEntry(
-        site="app.api.routes.users:grant_role",
+        site="app.api.routes.users:assign_role",
         status=CoverageStatus.COVERED,
         action_codes=("user.role_grant",),
     ),
@@ -852,7 +859,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("tour.eoi_key_rotate",),
     ),
     CoverageEntry(
-        site="app.services.mfa_totp:confirm_enrolment",
+        site="app.services.mfa_totp:confirm_enrol",
         status=CoverageStatus.COVERED,
         action_codes=("mfa.enrol",),
     ),
@@ -888,7 +895,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         site="app.services.compliance_report:build_compliance_export",
         status=CoverageStatus.COVERED,
-        action_codes=("reports.compliance.export",),
+        action_codes=("reports.compliance.export", "reports.compliance.export.denied"),
     ),
     CoverageEntry(
         site="app.services.sevadar_attendance_report:build_sevadar_attendance_export",
@@ -1084,7 +1091,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("sevadar.register",),
     ),
     CoverageEntry(
-        site="app.api.routes.sevadars:update_sevadar_subresources",
+        site="app.api.routes.sevadars:update_sevadar",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.subresource_update",),
         note="Sub-resource replaces on update_sevadar; scalars use sevadar.update",

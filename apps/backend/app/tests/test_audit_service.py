@@ -43,6 +43,18 @@ def _add_scoped_actor(session: Session, actor_id: str, centre_id: str) -> None:
     session.flush()
 
 
+def test_nested_filter_scope_redacts_search_values() -> None:
+    value = redact_value(
+        "filter_scope",
+        {"centre_id": "centre-a", "search": "Alice 0400 123 456", "limit": 100},
+    )
+
+    assert value is not None
+    assert "centre-a" in value
+    assert "Alice" not in value
+    assert "0400" not in value
+
+
 def test_typed_audit_event_redacts_and_bounds_values(session: Session) -> None:
     _add_actor(session, "admin-1")
     record_event(

@@ -25,6 +25,7 @@ from app.models.rotation import RotationCycle, RotationProposal
 from app.models.sangat import GenderEnum, Sangat
 from app.models.waitlist import WaitlistEntry, WaitlistStatus
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 from app.services.people_search import apply_search
 
 CLASSIFICATION = "TRANSIENT"
@@ -171,7 +172,15 @@ def build_waitlist_export_rows(
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
 
-    stmt = select(WaitlistEntry).where(WaitlistEntry.deleted_at.is_(None))
+    stmt = (
+        select(WaitlistEntry)
+        .join(Sangat, Sangat.id == WaitlistEntry.sangat_id)
+        .where(
+            WaitlistEntry.deleted_at.is_(None),
+            Sangat.deleted_at.is_(None),
+            Sangat.centre_id == WaitlistEntry.centre_id,
+        )
+    )
     if allowed_centres is not None:
         if not allowed_centres:
             return []
@@ -200,7 +209,6 @@ def build_waitlist_export_rows(
             WaitlistEntry.sangat_id.in_(select(Sangat.id).where(Sangat.birth_year == birth_year))
         )
     if search:
-        stmt = stmt.join(Sangat, Sangat.id == WaitlistEntry.sangat_id)
         stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])
 
     stmt = stmt.order_by(WaitlistEntry.position).limit(limit)
@@ -427,6 +435,7 @@ def build_waitlist_list_export(
         birth_year=birth_year,
         limit=limit,
     )
+    mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     body = render_waitlist_list_csv(

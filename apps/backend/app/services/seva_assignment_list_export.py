@@ -21,6 +21,7 @@ from sqlmodel import Session, select
 from app.models.base import new_uuid
 from app.models.seva_area import SevaArea
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 from app.services.people_search import build_search_clauses
 
 CLASSIFICATION = "TRANSIENT"
@@ -172,10 +173,10 @@ def build_seva_assignment_export_rows(
         params["centre_id"] = centre_id
 
     if status is not None:
-        where.append("CAST(s.status AS TEXT) = :status")
+        where.append("s.status = :status")
         params["status"] = status
     if role is not None:
-        where.append("CAST(s.role AS TEXT) = :role")
+        where.append("s.role = :role")
         params["role"] = role
     if event_id is not None:
         where.append("s.event_id = :event_id")
@@ -228,8 +229,8 @@ def build_seva_assignment_export_rows(
             grand.id AS grand_id,
             grand.name AS grand_name,
             grand.depth AS grand_depth,
-            CAST(s.role AS TEXT) AS role,
-            CAST(s.status AS TEXT) AS status,
+            s.role AS role,
+            s.status AS status,
             s.start_date AS start_date,
             s.end_date AS end_date,
             e.name AS event_name,
@@ -374,6 +375,7 @@ def build_seva_assignment_list_export(
         search=search,
         limit=limit,
     )
+    mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     body = render_seva_assignment_list_csv(

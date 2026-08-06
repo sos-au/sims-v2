@@ -159,6 +159,7 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>();
   const { centre, centres } = useCentre();
+  const { canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
   const [tab, setTab] = React.useState<Tab>("Overview");
   const [exportingPdf, setExportingPdf] = React.useState(false);
@@ -214,6 +215,7 @@ export default function SevadarProfilePage() {
     centres.find((item) => item.id === s.centre_id)?.timezone ??
     centre?.timezone;
   const name = fullName(s.first_name, s.last_name);
+  const canExportProfile = canInCentre("sevadar.profile.export", s.centre_id);
   const since = s.seva_continuous_start_date
     ? s.seva_continuous_start_date.slice(0, 4)
     : null;
@@ -330,24 +332,28 @@ export default function SevadarProfilePage() {
               </div>
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button
-                className="btn btn-sm"
-                disabled={exportingPdf}
-                onClick={async () => {
-                  setExportingPdf(true);
-                  try {
-                    await withTotpStepUp(() => downloadSevadarProfilePdf(s.id));
-                  } catch {
-                    toast.error("Could not download profile PDF");
-                  } finally {
-                    setExportingPdf(false);
-                  }
-                }}
-                style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
-              >
-                <Icon name="download" style={{ width: 15, height: 15 }} />{" "}
-                {exportingPdf ? "Exporting…" : "PDF"}
-              </button>
+              {canExportProfile && (
+                <button
+                  className="btn btn-sm"
+                  disabled={exportingPdf}
+                  onClick={async () => {
+                    setExportingPdf(true);
+                    try {
+                      await withTotpStepUp(() =>
+                        downloadSevadarProfilePdf(s.id),
+                      );
+                    } catch {
+                      toast.error("Could not download profile PDF");
+                    } finally {
+                      setExportingPdf(false);
+                    }
+                  }}
+                  style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
+                >
+                  <Icon name="download" style={{ width: 15, height: 15 }} />{" "}
+                  {exportingPdf ? "Exporting…" : "PDF"}
+                </button>
+              )}
               <CheckInButton sevadarId={s.id} />
               <Link
                 className="btn btn-sm"
@@ -358,10 +364,18 @@ export default function SevadarProfilePage() {
               </Link>
             </div>
           </div>
-          <div className="tabs" style={{ borderBottom: "none" }}>
+          <div
+            className="tabs"
+            role="tablist"
+            aria-label="Sevadar profile sections"
+            style={{ borderBottom: "none" }}
+          >
             {TABS.map((t) => (
               <button
                 key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
                 onClick={() => setTab(t)}
                 className="tab"
                 style={{

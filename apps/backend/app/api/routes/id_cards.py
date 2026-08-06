@@ -6,7 +6,7 @@ import json
 from datetime import UTC, date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -55,6 +55,15 @@ class IdCardListFilters(BaseModel):
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
+
+
+class IdCardExportFilters(BaseModel):
+    centre_id: str | None = Field(default=None, max_length=36)
+    sevadar_id: str | None = Field(default=None, max_length=36)
+    status: IdCardStatus | None = None
+    expires_before: date | None = None
+    q: str | None = Field(default=None, max_length=100)
+    limit: int = Field(default=10000, ge=1, le=10000)
 
 
 class PaperPrintCandidateFilters(BaseModel):
@@ -119,6 +128,9 @@ def paper_print(
         "X-Id-Card-Output-Checksum": result.batch.output_checksum or "",
         "X-Id-Card-Item-Count": str(result.batch.item_count),
         "X-Id-Card-Skipped-Missing-Photo": str(result.skipped_missing_photo),
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "Expires": "0",
     }
     return StreamingResponse(
         iter([result.pdf_bytes]),
@@ -168,40 +180,35 @@ def export_id_cards_csv(
     access: CurrentAccess,
     current_user: CurrentUser,
     auth_session: CurrentAuthSession,
-    centre_id: str | None = Query(default=None),
-    sevadar_id: str | None = Query(default=None),
-    status_filter: str | None = Query(default=None, alias="status"),
-    expires_before: date | None = Query(default=None),
-    q: str | None = Query(default=None, description="Search name, card code, or legacy id"),
-    limit: int = Query(default=10000, ge=1, le=10000),
+    filters: Annotated[IdCardExportFilters, Depends()],
 ) -> Response:
     """Export ID-card register rows matching list filters (Spec 10 EXP-06)."""
     filter_kwargs = {
-        "centre_id": centre_id,
-        "sevadar_id": sevadar_id,
-        "status": status_filter,
-        "expires_before": expires_before,
-        "q": q,
-        "limit": limit,
+        "centre_id": filters.centre_id,
+        "sevadar_id": filters.sevadar_id,
+        "status": filters.status.value if filters.status else None,
+        "expires_before": filters.expires_before,
+        "q": filters.q,
+        "limit": filters.limit,
     }
     freeze_kwargs = {
         **filter_kwargs,
-        "expires_before": expires_before.isoformat() if expires_before else None,
+        "expires_before": filters.expires_before.isoformat() if filters.expires_before else None,
     }
     try:
-        scoped = allowed_centre_ids_for_permission(access, "id_cards.export", centre_id)
+        scoped = allowed_centre_ids_for_permission(access, "id_cards.export", filters.centre_id)
     except HTTPException:
         audit_centres = (
-            {centre_id}
-            if centre_id is not None
+            {filters.centre_id}
+            if filters.centre_id is not None
             else (None if access.is_national else set(access.centre_ids))
         )
         record_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=(
-                centre_id
-                if centre_id is not None and db.get(Centre, centre_id) is not None
+                filters.centre_id
+                if filters.centre_id is not None and db.get(Centre, filters.centre_id) is not None
                 else None
             ),
             filter_scope=freeze_filter_scope(
@@ -212,13 +219,13 @@ def export_id_cards_csv(
         )
         raise
 
-    if centre_id is not None and db.get(Centre, centre_id) is None:
+    if filters.centre_id is not None and db.get(Centre, filters.centre_id) is None:
         record_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=None,
             filter_scope=freeze_filter_scope(
-                allowed_centres={centre_id},
+                allowed_centres={filters.centre_id},
                 **freeze_kwargs,
             ),
             reason="invalid_centre",
@@ -232,7 +239,7 @@ def export_id_cards_csv(
         record_export_denied(
             db,
             actor_id=current_user.id,
-            centre_id=centre_id,
+            centre_id=filters.centre_id,
             filter_scope=freeze_filter_scope(
                 allowed_centres=None if scoped is None else set(scoped),
                 **freeze_kwargs,
@@ -250,7 +257,7 @@ def export_id_cards_csv(
             db,
             actor_id=current_user.id,
             allowed_centres=allowed,
-            centre_id_for_audit=centre_id,
+            centre_id_for_audit=filters.centre_id,
             **filter_kwargs,
         )
     except ValueError as exc:

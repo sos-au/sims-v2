@@ -22,9 +22,9 @@ const PAGE_SIZE = 50;
 
 export default function IdCardPaperPrintPage() {
   const { centre, centreId } = useCentre();
-  const { can, isLoading: meLoading } = useCurrentUser();
-  const canRead = can("id_cards.read");
-  const canWrite = can("id_cards.write");
+  const { canInCentre, isLoading: meLoading } = useCurrentUser();
+  const canRead = canInCentre("id_cards.read", centreId);
+  const canWrite = canInCentre("id_cards.write", centreId);
 
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
@@ -139,7 +139,7 @@ export default function IdCardPaperPrintPage() {
             reprint.
           </p>
         </div>
-        <Can permission="id_cards.write">
+        <Can permission="id_cards.write" centreId={centreId}>
           <button
             className="btn btn-primary"
             type="button"
