@@ -206,4 +206,33 @@ harness.describe("generic browser runtime harness", () => {
       await expect(familySelect).toHaveValue(family.id);
     },
   );
+
+  harness(
+    "new family save is available when family lookup fails",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+      await page.route("**/api/v1/families**", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: "not-json",
+        }),
+      );
+
+      await page.goto("/sangat/new");
+      await expect(
+        page.getByRole("heading", { name: "Add sangat person" }),
+      ).toBeVisible();
+      await page.getByLabel("First name").fill("Lookup");
+      await page.getByLabel("Suburb").fill("Carlton");
+      await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+    },
+  );
 });

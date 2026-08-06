@@ -217,14 +217,16 @@ export function useFamilies(params: {
     queryKey: ["families", centreId, search ?? "", limit ?? ""],
     enabled: !!centreId,
     queryFn: async () => {
-      const { data } = await api.get<FamilyItem[]>("/api/v1/families", {
+      const { data } = await api.get<unknown>("/api/v1/families", {
         params: {
           centre_id: centreId,
           ...(search ? { search } : {}),
           ...(limit ? { limit } : {}),
         },
       });
-      return data;
+      if (!Array.isArray(data))
+        throw new Error("Invalid family lookup response");
+      return data as FamilyItem[];
     },
   });
 }
