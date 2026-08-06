@@ -1,27 +1,41 @@
 """Seva (assignment) endpoints.
 
-GET    /seva/{id}  — get a single seva record (enriched)
-PATCH  /seva/{id}  — update a seva (serves both "edit" and "finish")
+GET    /seva/export  — assignment changelist CSV (Spec 10 EXP-05)
+GET    /seva/{id}    — get a single seva record (enriched)
+PATCH  /seva/{id}    — update a seva (serves both "edit" and "finish")
 
 Seva are created and listed per-sevadar under
 ``/sevadars/{sevadar_id}/seva`` (see ``sevadars.py``); the nontrivial logic
-lives in ``app/services/seva_service.py``.
+lives in ``app.services.seva_service``.
 
 "Finish" a seva = PATCH with ``{"status": "CLOSED", "end_date": "<date>"}``.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from __future__ import annotations
+
+import json
+from datetime import UTC
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import text
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
 )
+from app.models.centre import Centre
 from app.models.seva import Seva
-from app.services import seva_service
+from app.services import privileged_assurance, seva_service
+from app.services.seva_assignment_list_export import (
+    build_seva_assignment_list_export,
+    freeze_filter_scope,
+    record_export_denied,
+)
 from app.services.seva_service import SevaRecord, SevaUpdateBody
 
 router = APIRouter(prefix="/seva", tags=["seva"])
@@ -38,6 +52,134 @@ def _seva_centre_id(db, seva_id: str) -> str | None:
         {"sid": seva_id},
     ).first()
     return row[0] if row else None
+
+
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV seva assignment changelist export",
+        }
+    },
+)
+def export_seva_assignments_csv(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    centre_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Category name e.g. 'Property'"),
+    status_filter: str | None = Query(
+        default=None, alias="status", description="ACTIVE | INACTIVE | CLOSED"
+    ),
+    role: str | None = Query(default=None, description="Seva role filter"),
+    seva_area_id: str | None = Query(default=None, description="Seva area (or ancestor) id"),
+    event_id: str | None = Query(default=None),
+    search: str | None = Query(default=None, description="Search by sangat name or phone"),
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    """Export seva assignments matching filters (Spec 10 EXP-05).
+
+    Distinct from RPT-04: includes CLOSED/INACTIVE; no certificate columns.
+    """
+    filter_kwargs = {
+        "centre_id": centre_id,
+        "category": category,
+        "status": status_filter,
+        "role": role,
+        "seva_area_id": seva_area_id,
+        "event_id": event_id,
+        "search": search,
+        "limit": limit,
+    }
+    try:
+        scoped = allowed_centre_ids_for_permission(access, "seva.export", centre_id)
+    except HTTPException:
+        audit_centres = (
+            {centre_id}
+            if centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=(
+                centre_id
+                if centre_id is not None and db.get(Centre, centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_filter_scope(
+                allowed_centres=audit_centres,
+                **filter_kwargs,
+            ),
+            reason="seva.export",
+        )
+        raise
+
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_filter_scope(
+                allowed_centres={centre_id},
+                **filter_kwargs,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=freeze_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                **filter_kwargs,
+            ),
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
+
+    allowed = None if scoped is None else set(scoped)
+    try:
+        result = build_seva_assignment_list_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            centre_id_for_audit=centre_id,
+            **filter_kwargs,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
+    )
 
 
 @router.get(

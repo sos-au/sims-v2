@@ -364,6 +364,19 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied waitlist changelist CSV export attempt",
         ),
         _action(
+            "seva.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful seva assignment changelist CSV export",
+        ),
+        _action(
+            "seva.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied seva assignment changelist CSV export attempt",
+        ),
+        _action(
             "reports.seva.export.failed",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -866,6 +879,14 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "waitlist.export",
             "waitlist.export.denied",
+        ),
+    ),
+    CoverageEntry(
+        site="app.services.seva_assignment_list_export:build_seva_assignment_list_export",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "seva.export",
+            "seva.export.denied",
         ),
     ),
     CoverageEntry(

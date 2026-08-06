@@ -60,7 +60,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
   CSV (EXP-02)** on `/sangat` (`GET /api/v1/sangat/export`; permission
   `sangat.export`). **Family list CSV (EXP-03)** on `/sangat` Households
   (`GET /api/v1/families/export`; permission `family.export`). **Waitlist CSV (EXP-04)**
-  on `/waitlist` (`GET /api/v1/waitlist/export`; permission `waitlist.export`). Demand planning lives
+  on `/waitlist` (`GET /api/v1/waitlist/export`; permission `waitlist.export`). **Seva
+  assignment CSV (EXP-05)** on `/sevadars` (`GET /api/v1/seva/export`; permission
+  `seva.export`; distinct from RPT-04). Demand planning lives
   at `/allocation` (Spec 06). Sidebar **Reports** lands on the `/reports` hub
   (catalogue includes **Sevadar attendance report**, **Seva report**,
   **Allocation report** and **Induction & WWCC compliance**). Dashboard
@@ -72,7 +74,8 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Spec 10 Plan step 1 inventory (2026-08-06): v1 catalogue vs v2 `main` compared
   below. Open parity gaps remain under PAR-019 / PAR-026; golden fixtures still
   required before retirement. RPT-01 closed 2026-08-06; RPT-04 closed 2026-08-06;
-  EXP-01 closed 2026-08-06; EXP-02 closed 2026-08-06; EXP-03 closed 2026-08-06; EXP-04 closed 2026-08-06.
+  EXP-01 closed 2026-08-06; EXP-02 closed 2026-08-06; EXP-03 closed 2026-08-06; EXP-04 closed 2026-08-06;
+  EXP-05 closed 2026-08-06.
 - Specified but not implemented: remaining catalogue gaps in
   [v1 catalogue inventory](#v1-catalogue-inventory-plan-step-1), server-generated
   PDF records (Decision 013) and criteria-driven alerts.
@@ -121,7 +124,7 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 | EXP-02 | Person (Sangat) changelist CSV | `/sangat` + `GET /api/v1/sangat/export` (`sangat_list.csv`) | **Shipped** (2026-08-06) | List-aligned filters; columns Sangat ID, First/Last, Gender, Age, Mobile, Email, Status, Centre, Suburb, Family ID, Is Sevadar, Seva Area, Sevadar ID, On waitlist. Provenance + TOTP; `sangat.export`. |
 | EXP-03 | Family changelist CSV | `/sangat` Households + `GET /api/v1/families/export` (`family_list.csv`) | **Shipped** (2026-08-06) | Suburb search filter; columns Family ID, Suburb, State, Postcode, Centre, Sangat/Sevadar counts, Members, Comments. Provenance + TOTP; `family.export`. |
 | EXP-04 | Waitlist changelist CSV | `/waitlist` + `GET /api/v1/waitlist/export` (`waitlist_list.csv`) | **Shipped** (2026-08-06) | List-aligned filters (default excludes REMOVED). Columns Queue #, Entry/Sangat IDs, names, gender, birth year, suburb, centre, status, Wednesday/available, transport, caller, contact tries, added, rotation cycle, notes. Provenance + TOTP; `waitlist.export`. |
-| EXP-05 | Seva assignment changelist CSV (`SevaAdmin`) | No assignment list CSV (distinct from RPT-04) | Gap | PAR-026 |
+| EXP-05 | Seva assignment changelist CSV (`SevaAdmin`) | `/sevadars` + `GET /api/v1/seva/export` (`seva_assignment_list.csv`) | **Shipped** (2026-08-06) | Distinct from RPT-04: ACTIVE/CLOSED/INACTIVE (soft-deleted excluded); no cert columns. Columns Seva/Sevadar/Legacy IDs, names, Centre, Category, Area, Sub-area, Role, Status, Start/End, Event, Comments. Filters: centre, category, status, role, seva area, event, search. Provenance + TOTP; `seva.export`. |
 | EXP-06 | ID-card register changelist CSV (`Sevadar_IDCardAdmin`) | Register UI; no CSV export | Gap | Thin vs Spec 05 print artefacts |
 | EXP-07 | Sevadar Availability changelist CSV | Runtime removed | Retired | Decision 028 / Plan 24 — do not rebuild |
 | EXP-08 | Certificates / documents / other `CustomModelAdmin` lists | No generic list CSV | Gap | Bound/permissioned feature exports as needed before retirement |
@@ -149,11 +152,12 @@ keeps it as a required outcome, server profile PDF (RPT-07 / PAR-018).
 
 **PAR-026 (CSV/list exports) — still open.** Shipped: sevadar attendance report
 CSV (RPT-01), seva report CSV (RPT-04), **sevadar list CSV (EXP-01)**, **sangat
-person list CSV (EXP-02)**, **family list CSV (EXP-03)**, **waitlist CSV (EXP-04)**, attendance dashboard CSV, sangat-attendance,
-allocation, compliance CSVs (+ rotation/audit as non-parity). **Gaps:** EXP-05–06
+person list CSV (EXP-02)**, **family list CSV (EXP-03)**, **waitlist CSV (EXP-04)**,
+**seva assignment CSV (EXP-05)**, attendance dashboard CSV, sangat-attendance,
+allocation, compliance CSVs (+ rotation/audit as non-parity). **Gaps:** EXP-06
 and EXP-08 list exports; attendance register row CSV (RPT-08).
 
-Next after this inventory: continue EXP-05–06 then EXP-08 list CSVs; Plan steps
+Next after this inventory: continue EXP-06 then EXP-08 list CSVs; Plan steps
 2–3 and 8 — selectors, shared CSV safety, and golden fixtures per required ID
 above. Prefer feature-page downloads for list CSVs; add hub entries only where
 operators expect a named report.
@@ -312,9 +316,9 @@ operators expect a named report.
 1. [x] Catalogue v1 report queries, PDF outputs and expected golden artefacts
    (inventory table above; golden fixtures remain step 8).
 2. Build policy-filtered report selectors/read models for open RPT-/EXP- gaps
-   (priority: EXP-05–06 then EXP-08 list CSVs; then RPT-02/RPT-03 / RPT-08 as
-   Product prioritises). RPT-01 and RPT-04 shipped 2026-08-06. EXP-01–04 list
-   CSVs shipped 2026-08-06. **Next slice: EXP-05** seva assignment changelist CSV.
+   (priority: EXP-06 then EXP-08 list CSVs; then RPT-02/RPT-03 / RPT-08 as
+   Product prioritises). RPT-01 and RPT-04 shipped 2026-08-06. EXP-01–05 list
+   CSVs shipped 2026-08-06. **Next slice: EXP-06** ID-card register list CSV.
 3. Add CSV/XLSX service with bounds and formula safety (Plan 08 Package 3
    patterns).
 4. [x] Decision 029 / Plan 25: allocation-gap read model, CSV provenance and
