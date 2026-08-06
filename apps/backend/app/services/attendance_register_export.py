@@ -22,6 +22,7 @@ from sqlmodel import Session
 from app.core.sql import duration_minutes_expr
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
@@ -205,8 +206,8 @@ def build_attendance_register_export_rows(
             COALESCE(att.event_time, att.start_time) AS start_time,
             COALESCE(att.event_end_time, att.end_time) AS end_time,
             {duration} AS dur,
-            CAST(att.source AS TEXT) AS source,
-            CAST(att.capture_method AS TEXT) AS capture_method,
+            att.source AS source,
+            att.capture_method AS capture_method,
             att.card_reference AS card_reference,
             att.manual_reason AS manual_reason
         FROM sevadar_attendance att
@@ -342,6 +343,7 @@ def build_attendance_register_export(
         category=category,
         limit=limit,
     )
+    mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     body = render_attendance_register_csv(

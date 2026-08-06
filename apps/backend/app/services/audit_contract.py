@@ -132,7 +132,31 @@ def redact_value(field: str | None, value: Any) -> str | None:
         or "raw_" in normalised_field
     ):
         return "[REDACTED]"
+    if isinstance(value, (dict, list, tuple)):
+        return str(_redact_structure(value))[:500]
     return str(value)[:500]
+
+
+def _redact_structure(value: Any) -> Any:
+    if isinstance(value, dict):
+        redacted: dict[str, Any] = {}
+        for key, item in value.items():
+            normalised_key = _normalise_name(str(key))
+            if (
+                normalised_key in _REDACTED_FIELDS
+                or normalised_key in {"q", "search", "phone", "mobile", "email", "name"}
+                or any(
+                    part in normalised_key
+                    for part in ("token", "password", "secret", "credential", "qr", "raw_")
+                )
+            ):
+                redacted[str(key)] = "[REDACTED]"
+            else:
+                redacted[str(key)] = _redact_structure(item)
+        return redacted
+    if isinstance(value, (list, tuple)):
+        return [_redact_structure(item) for item in value]
+    return value
 
 
 def redact_reason(reason: str | None) -> str | None:

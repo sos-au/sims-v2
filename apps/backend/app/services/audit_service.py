@@ -24,9 +24,11 @@ from app.services.audit_registry import (
 )
 
 
-def _stringify(value: Any) -> str | None:
+def _stringify(value: Any) -> Any:
     if value is None:
         return None
+    if isinstance(value, (dict, list, tuple)):
+        return value
     # str(SomeStrEnum.SANGAT) renders as "SomeStrEnum.SANGAT", not the value —
     # unwrap explicitly so history reads as "WAITING", not "WaitlistStatus.WAITING".
     if isinstance(value, Enum):

@@ -9,7 +9,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
-from app.core.time import utc_now
+from app.core.sql import cast_text_expr
+from app.core.time import centre_today, utc_now
 from app.models.id_card import (
     LIVE_ID_CARD_STATUSES,
     IdCard,
@@ -114,6 +115,7 @@ def _to_read(
     last_name: str | None = None,
     legacy_sevadar_id: int | None = None,
     photo_file_id: str | None = None,
+    today: date | None = None,
 ) -> IdCardRead:
     if first_name is None:
         row = db.execute(
@@ -145,7 +147,7 @@ def _to_read(
         sevadar_last_name=last_name,
         legacy_sevadar_id=legacy_sevadar_id,
         photo_url=_photo_url(photo_file_id),
-        is_expired=_is_expired(card),
+        is_expired=_is_expired(card, today=today or centre_today(db, card.centre_id)),
     )
 
 
@@ -549,7 +551,7 @@ def list_id_cards(
     offset: int = 0,
 ) -> IdCardListResponse:
     params: dict = {"lim": limit, "off": offset}
-    where = ["1=1"]
+    where = ["sd.deleted_at IS NULL", "m.deleted_at IS NULL"]
     if centre_id:
         where.append("c.centre_id = :centre_id")
         params["centre_id"] = centre_id
@@ -572,7 +574,7 @@ def list_id_cards(
     if q:
         where.append(
             "(c.card_code LIKE :q OR m.first_name LIKE :q OR m.last_name LIKE :q "
-            "OR CAST(sd.legacy_sevadar_id AS TEXT) LIKE :q)"
+            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q)"
         )
         params["q"] = f"%{q.strip()}%"
 
@@ -599,10 +601,15 @@ def list_id_cards(
         params,
     ).all()
     items: list[IdCardRead] = []
+    today_by_centre: dict[str, date] = {}
     for row in rows:
         card = db.get(IdCard, row[0])
         if card is None:
             continue
+        today = today_by_centre.get(card.centre_id)
+        if today is None:
+            today = centre_today(db, card.centre_id)
+            today_by_centre[card.centre_id] = today
         items.append(
             _to_read(
                 db,
@@ -611,6 +618,7 @@ def list_id_cards(
                 last_name=row[2],
                 legacy_sevadar_id=row[3],
                 photo_file_id=row[4],
+                today=today,
             )
         )
     return IdCardListResponse(total=int(total), items=items)

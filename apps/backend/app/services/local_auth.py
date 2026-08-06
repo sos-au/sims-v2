@@ -9,7 +9,8 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import case, func, update
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -230,7 +231,13 @@ def _check_login_rate_limit(db: Session, username: str, *, source_fingerprint: s
             attempt_count=0,
         )
         db.add(row)
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError as exc:
+            db.rollback()
+            row = db.exec(select(LoginThrottle).where(LoginThrottle.throttle_key == key)).first()
+            if row is None:
+                raise RateLimitError("too many login attempts") from exc
 
     if row.locked_until is not None and row.locked_until > now:
         db.commit()
@@ -246,16 +253,39 @@ def _check_login_rate_limit(db: Session, username: str, *, source_fingerprint: s
         row.window_started_at = now
         row.attempt_count = 0
 
+    db.add(row)
+    db.flush()
+
     if row.attempt_count >= MAX_LOGIN_ATTEMPTS:
         row.locked_until = now + timedelta(seconds=LOGIN_WINDOW_SECONDS)
         db.add(row)
         db.commit()
         raise RateLimitError("too many login attempts")
 
-    row.attempt_count += 1
-    if row.attempt_count >= MAX_LOGIN_ATTEMPTS:
-        row.locked_until = now + timedelta(seconds=LOGIN_WINDOW_SECONDS)
-    db.add(row)
+    updated = db.execute(
+        update(LoginThrottle)
+        .where(
+            LoginThrottle.id == row.id,
+            LoginThrottle.locked_until.is_(None),
+            LoginThrottle.attempt_count < MAX_LOGIN_ATTEMPTS,
+        )
+        .values(
+            attempt_count=LoginThrottle.attempt_count + 1,
+            locked_until=case(
+                (
+                    LoginThrottle.attempt_count + 1 >= MAX_LOGIN_ATTEMPTS,
+                    now + timedelta(seconds=LOGIN_WINDOW_SECONDS),
+                ),
+                else_=None,
+            ),
+        )
+    )
+    if updated.rowcount != 1:
+        db.commit()
+        current = db.exec(select(LoginThrottle).where(LoginThrottle.throttle_key == key)).first()
+        if current is None:
+            return
+        raise RateLimitError("too many login attempts")
     db.commit()
 
 

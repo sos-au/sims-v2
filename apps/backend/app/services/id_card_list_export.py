@@ -18,8 +18,11 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session
 
+from app.core.sql import cast_text_expr
+from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
@@ -145,7 +148,7 @@ def build_id_card_export_rows(
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
 
-    today = today or date.today()
+    today_by_centre: dict[str, date] = {}
     where = [
         "sd.deleted_at IS NULL",
         "m.deleted_at IS NULL",
@@ -174,7 +177,7 @@ def build_id_card_export_rows(
     if q:
         where.append(
             "(c.card_code LIKE :q OR m.first_name LIKE :q OR m.last_name LIKE :q "
-            "OR CAST(sd.legacy_sevadar_id AS TEXT) LIKE :q)"
+            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q)"
         )
         params["q"] = f"%{q.strip()}%"
 
@@ -187,6 +190,7 @@ def build_id_card_export_rows(
             sd.legacy_sevadar_id AS legacy_sevadar_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
+            c.centre_id AS centre_id,
             ctr.name AS centre_name,
             c.status AS status,
             c.issued_at AS issued_at,
@@ -209,7 +213,14 @@ def build_id_card_export_rows(
     rows: list[IdCardExportRow] = []
     for r in raw_rows:
         expires = _as_date(r.expires_at)
-        is_expired = "true" if expires is not None and expires < today else "false"
+        if today is not None:
+            effective_today = today
+        else:
+            effective_today = today_by_centre.get(r.centre_id)
+            if effective_today is None:
+                effective_today = centre_today(db, r.centre_id)
+                today_by_centre[r.centre_id] = effective_today
+        is_expired = "true" if expires is not None and expires < effective_today else "false"
         rows.append(
             IdCardExportRow(
                 card_id=r.card_id,
@@ -329,6 +340,7 @@ def build_id_card_list_export(
         q=q,
         limit=limit,
     )
+    mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     body = render_id_card_list_csv(

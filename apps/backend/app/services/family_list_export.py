@@ -21,6 +21,7 @@ from sqlmodel import Session, select
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
@@ -285,6 +286,7 @@ def build_family_list_export(
         search=search,
         limit=limit,
     )
+    mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     body = render_family_list_csv(

@@ -3950,10 +3950,13 @@
       "LoginRequest": {
         "properties": {
           "password": {
+            "maxLength": 1024,
             "title": "Password",
             "type": "string"
           },
           "username": {
+            "maxLength": 255,
+            "minLength": 3,
             "title": "Username",
             "type": "string"
           }
@@ -7298,6 +7301,15 @@
         "title": "SevaRole",
         "type": "string"
       },
+      "SevaStatus": {
+        "enum": [
+          "ACTIVE",
+          "INACTIVE",
+          "CLOSED"
+        ],
+        "title": "SevaStatus",
+        "type": "string"
+      },
       "SevaUpdateBody": {
         "properties": {
           "end_date": {
@@ -7531,6 +7543,11 @@
               }
             ],
             "title": "Date To"
+          },
+          "limit_reached": {
+            "default": false,
+            "title": "Limit Reached",
+            "type": "boolean"
           },
           "quarter": {
             "anyOf": [
@@ -12953,6 +12970,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -12969,6 +12987,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -12985,7 +13004,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/IdCardStatus"
                 },
                 {
                   "type": "null"
@@ -13012,20 +13031,19 @@
             }
           },
           {
-            "description": "Search name, card code, or legacy id",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Search name, card code, or legacy id",
               "title": "Q"
             }
           },
@@ -14356,6 +14374,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -14502,6 +14521,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -14650,6 +14670,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -16021,6 +16042,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -16520,6 +16542,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -17408,6 +17431,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -17418,74 +17442,68 @@
             }
           },
           {
-            "description": "Category name e.g. 'Property'",
             "in": "query",
             "name": "category",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Category name e.g. 'Property'",
               "title": "Category"
             }
           },
           {
-            "description": "ACTIVE | INACTIVE | CLOSED",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/SevaStatus"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "ACTIVE | INACTIVE | CLOSED",
               "title": "Status"
             }
           },
           {
-            "description": "Seva role filter",
             "in": "query",
             "name": "role",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/SevaRole"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Seva role filter",
               "title": "Role"
             }
           },
           {
-            "description": "Seva area (or ancestor) id",
             "in": "query",
             "name": "seva_area_id",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Seva area (or ancestor) id",
               "title": "Seva Area Id"
             }
           },
@@ -17496,6 +17514,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -17506,20 +17525,19 @@
             }
           },
           {
-            "description": "Search by sangat name or phone",
             "in": "query",
             "name": "search",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Search by sangat name or phone",
               "title": "Search"
             }
           },
@@ -17951,6 +17969,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -18232,6 +18251,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -19877,6 +19897,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -20141,6 +20162,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {

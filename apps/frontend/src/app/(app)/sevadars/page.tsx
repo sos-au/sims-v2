@@ -8,6 +8,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import {
@@ -141,6 +142,9 @@ export default function SevadarsPage() {
           search: debounced || undefined,
         }),
       );
+      toast.success("Sevadar CSV downloaded");
+    } catch {
+      toast.error("Could not download sevadar CSV");
     } finally {
       setDownloading(false);
     }
@@ -157,6 +161,9 @@ export default function SevadarsPage() {
           search: debounced || undefined,
         }),
       );
+      toast.success("Seva assignment CSV downloaded");
+    } catch {
+      toast.error("Could not download seva assignment CSV");
     } finally {
       setDownloadingAssignments(false);
     }

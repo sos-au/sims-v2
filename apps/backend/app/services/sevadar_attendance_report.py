@@ -19,8 +19,11 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session, SQLModel
 
+from app.core.sql import concat_expr, iso_weekday_expr
+from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.export_bounds import mark_limit_reached
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
@@ -63,6 +66,7 @@ class SevadarAttendanceReportRow(SQLModel):
 class SevadarAttendanceReportSummary(SQLModel):
     sevadar_count: int
     total_attendance_days: int
+    limit_reached: bool = False
     date_from: date | None = None
     date_to: date | None = None
     year: int | None = None
@@ -157,12 +161,6 @@ def freeze_filter_scope(
     }
 
 
-def _iso_weekday_sql(column: str) -> str:
-    """ISO weekday Mon=1..Sun=7 from a DATE column (SQLite + Postgres-safe via strftime)."""
-    # SQLite strftime('%w') is 0=Sunday..6=Saturday.
-    return f"((CAST(strftime('%w', {column}) AS INTEGER) + 6) % 7) + 1"
-
-
 def build_sevadar_attendance_report(
     db: Session,
     *,
@@ -186,7 +184,12 @@ def build_sevadar_attendance_report(
         date_from=date_from, date_to=date_to, year=year, quarter=quarter
     )
 
-    where = ["att.deleted_at IS NULL", "att.business_day IS NOT NULL", "sv.deleted_at IS NULL"]
+    where = [
+        "att.deleted_at IS NULL",
+        "att.business_day IS NOT NULL",
+        "sv.deleted_at IS NULL",
+        "m.deleted_at IS NULL",
+    ]
     params: dict[str, Any] = {"lim": limit}
 
     if allowed_centres is not None:
@@ -196,6 +199,7 @@ def build_sevadar_attendance_report(
                 summary=SevadarAttendanceReportSummary(
                     sevadar_count=0,
                     total_attendance_days=0,
+                    limit_reached=False,
                     date_from=start,
                     date_to=end,
                     year=year,
@@ -227,7 +231,7 @@ def build_sevadar_attendance_report(
         where.append("att.seva_area_id = :seva_area_id")
         params["seva_area_id"] = seva_area_id
 
-    iso_wd = _iso_weekday_sql("att.business_day")
+    iso_wd = iso_weekday_expr("att.business_day", db)
     if weekday is not None:
         where.append(f"{iso_wd} = :weekday")
         params["weekday"] = weekday
@@ -235,6 +239,10 @@ def build_sevadar_attendance_report(
         where.append(f"{iso_wd} IN (6, 7)")
 
     wsql = " AND ".join(where)
+    full_name_sql = concat_expr(
+        ("COALESCE(m.first_name, '')", "' '", "COALESCE(m.last_name, '')"), db
+    )
+    emergency_name_sql = concat_expr(("ec.name", "': '", "ec.phone"), db)
     # Distinct business days per sevadar, then enrich profile fields.
     sql = f"""
         WITH day_counts AS (
@@ -249,12 +257,12 @@ def build_sevadar_attendance_report(
             dc.sid AS sevadar_id,
             m.id AS sangat_id,
             m.centre_id AS centre_id,
-            TRIM(COALESCE(m.first_name, '') || ' ' || COALESCE(m.last_name, '')) AS sevadar_name,
+            {full_name_sql} AS sevadar_name,
             m.mobile AS phone,
             m.email AS email,
             CASE
                 WHEN ec.name IS NOT NULL AND ec.phone IS NOT NULL
-                    THEN ec.name || ': ' || ec.phone
+                    THEN {emergency_name_sql}
                 WHEN ec.name IS NOT NULL THEN ec.name
                 ELSE NULL
             END AS emergency_contact,
@@ -266,7 +274,7 @@ def build_sevadar_attendance_report(
                 ELSE NULL
             END AS age,
             dc.attendance_count AS attendance_count,
-            CAST(sv.status AS TEXT) AS status,
+            sv.status AS status,
             card.card_code AS card_id
         FROM day_counts dc
         JOIN sevadar sv ON sv.id = dc.sid
@@ -280,7 +288,7 @@ def build_sevadar_attendance_report(
         ORDER BY sevadar_name
         LIMIT :lim
     """
-    params["as_of_year"] = date.today().year
+    params["as_of_year"] = centre_today(db, centre_id).year if centre_id else date.today().year
     rows_raw = db.execute(text(sql), params).all()
 
     sevadar_ids = [r.sevadar_id for r in rows_raw]
@@ -317,6 +325,7 @@ def build_sevadar_attendance_report(
         summary=SevadarAttendanceReportSummary(
             sevadar_count=len(rows),
             total_attendance_days=total_days,
+            limit_reached=len(rows) >= limit,
             date_from=start,
             date_to=end,
             year=year,
@@ -348,7 +357,7 @@ def _active_seva_area_labels(
             parent.depth AS parent_depth,
             grand.name AS grand_name,
             grand.depth AS grand_depth,
-            CAST(s.status AS TEXT) AS seva_status
+            s.status AS seva_status
         FROM seva s
         JOIN seva_area leaf ON leaf.id = s.seva_area_id
         LEFT JOIN seva_area parent ON parent.id = leaf.parent_id
@@ -483,6 +492,7 @@ def build_sevadar_attendance_export(
         seva_area_id=seva_area_id,
         limit=limit,
     )
+    mark_limit_reached(filter_scope, row_count=len(report.rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     body = render_attendance_report_csv(

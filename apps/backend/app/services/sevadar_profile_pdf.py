@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fpdf import FPDF
@@ -132,14 +133,30 @@ def _primary_emergency(
 
 
 def profile_pdf_filename(data: SevadarProfilePdfInput) -> str:
-    name = _full_name(data.first_name, data.last_name)
-    mobile = (data.mobile or "").replace(" ", "")
-    return f"{name}_ {mobile}.pdf"
+    return f"sevadar-{data.sevadar_id}.pdf"
+
+
+def _unicode_font_path() -> Path | None:
+    for candidate in (
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 class _ProfilePDF(FPDF):
     def __init__(self) -> None:
         super().__init__(orientation="P", unit="mm", format="A4")
+        self.profile_font = "Helvetica"
+        font_path = _unicode_font_path()
+        if font_path is not None:
+            self.add_font("SIMSUnicode", "", str(font_path))
+            self.add_font("SIMSUnicode", "B", str(font_path))
+            self.add_font("SIMSUnicode", "I", str(font_path))
+            self.profile_font = "SIMSUnicode"
         self.set_auto_page_break(auto=False)
         self.set_margins(MARGIN, MARGIN, MARGIN)
         self.add_page()
@@ -159,11 +176,11 @@ class _ProfilePDF(FPDF):
             self._y = 18.0
 
     def draw_kv(self, label: str, value: str) -> None:
-        self.set_font("Helvetica", "B", 10)
+        self.set_font(self.profile_font, "B", 10)
         self.set_text_color(*LABEL_GRAY)
         self.set_xy(LABEL_X, self._y)
         self.cell(62, 5, label)
-        self.set_font("Helvetica", "", 10)
+        self.set_font(self.profile_font, "", 10)
         self.set_text_color(*VALUE_BLACK)
         self.set_xy(VALUE_X, self._y)
         line_h = 5.0
@@ -179,7 +196,7 @@ class _ProfilePDF(FPDF):
         self.ensure_space(12)
         self.set_fill_color(*SECTION_BLUE)
         self.ellipse(MARGIN + 1.0, self._y - 2.5, 1.8, 1.8, style="F")
-        self.set_font("Helvetica", "B", 13)
+        self.set_font(self.profile_font, "B", 13)
         self.set_text_color(*SECTION_BLUE)
         self.set_xy(MARGIN + 5.0, self._y)
         self.cell(0, 6, title)
@@ -192,7 +209,7 @@ def _render_seva_table(
     rows: list[ProfileSevaHistoryItem],
 ) -> None:
     pdf.ensure_space(18)
-    pdf.set_font("Helvetica", "B", 10.5)
+    pdf.set_font(pdf.profile_font, "B", 10.5)
     pdf.set_text_color(*SECTION_BLUE)
     pdf.set_xy(MARGIN + 1.0, pdf.cursor_y)
     pdf.cell(0, 5, title)
@@ -204,7 +221,7 @@ def _render_seva_table(
         (MARGIN + 106.0, 35.0, "Start date"),
         (MARGIN + 142.0, 38.0, "End date"),
     ]
-    pdf.set_font("Helvetica", "B", 9)
+    pdf.set_font(pdf.profile_font, "B", 9)
     pdf.set_text_color(*TABLE_HEADER)
     for x, _, label in cols:
         pdf.set_xy(x, pdf.cursor_y)
@@ -214,7 +231,7 @@ def _render_seva_table(
     pdf.line(MARGIN + 1.0, pdf.cursor_y, 210.0 - MARGIN, pdf.cursor_y)
     pdf.cursor_y += 4.0
 
-    pdf.set_font("Helvetica", "", 9.5)
+    pdf.set_font(pdf.profile_font, "", 9.5)
     if not rows:
         pdf.set_text_color(*MUTED_GRAY)
         pdf.set_xy(MARGIN + 1.0, pdf.cursor_y)
@@ -257,7 +274,7 @@ def render_sevadar_profile_pdf(
     pdf = _ProfilePDF()
     name = _full_name(data.first_name, data.last_name)
 
-    pdf.set_font("Helvetica", "B", 17)
+    pdf.set_font(pdf.profile_font, "B", 17)
     pdf.set_text_color(20, 20, 20)
     pdf.set_xy(MARGIN, pdf.cursor_y)
     pdf.cell(0, 8, f"{name} - Sevadar Profile")
@@ -316,7 +333,7 @@ def render_sevadar_profile_pdf(
         f"This document is auto generated from SIMS on "
         f"{local.strftime('%d %B %Y')}, {local.strftime('%I:%M %p').lstrip('0')}."
     )
-    pdf.set_font("Helvetica", "I", 8.5)
+    pdf.set_font(pdf.profile_font, "I", 8.5)
     pdf.set_text_color(*MUTED_GRAY)
     pdf.set_xy(MARGIN, FOOTER_Y)
     pdf.cell(0, 4, footer)

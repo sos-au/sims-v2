@@ -17,6 +17,7 @@ from typing import Literal
 from sqlalchemy import text
 from sqlmodel import Session, SQLModel
 
+from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
 
@@ -112,7 +113,7 @@ def build_compliance_report(
         raise ValueError("lead_days must be >= 0")
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
-    today = as_of or date.today()
+    today = as_of or (centre_today(db, centre_id) if centre_id else date.today())
     code = (certificate_code or WWCC_CERTIFICATE_CODE).strip().upper()
     if not code:
         raise ValueError("certificate_code is required")
@@ -435,6 +436,51 @@ class ComplianceExportResult(SQLModel):
     filter_scope: dict
 
 
+def freeze_filter_scope(
+    *,
+    allowed_centres: set[str] | None,
+    centre_id: str | None,
+    certificate_code: str,
+    lead_days: int,
+    induction_status: str | None,
+    certificate_status: str | None,
+    as_of: date | None,
+    limit: int,
+) -> dict[str, object]:
+    return {
+        "effective_centres": (sorted(allowed_centres) if allowed_centres is not None else "ALL"),
+        "centre_id": centre_id,
+        "certificate_code": certificate_code,
+        "lead_days": lead_days,
+        "induction_status": induction_status,
+        "certificate_status": certificate_status,
+        "as_of": as_of.isoformat() if as_of else None,
+        "limit": limit,
+    }
+
+
+def record_export_denied(
+    db: Session,
+    *,
+    actor_id: str,
+    centre_id: str | None,
+    filter_scope: dict[str, object],
+    reason: str,
+) -> None:
+    audit_service.record_audit(
+        db,
+        action="reports.compliance.export.denied",
+        entity_type="report_export",
+        entity_id=new_uuid(),
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="export",
+        old_value=filter_scope,
+        new_value=reason,
+    )
+    db.commit()
+
+
 def build_compliance_csv(
     report: ComplianceReportResponse,
     *,
@@ -559,16 +605,24 @@ def build_compliance_export(
         as_of=as_of,
         limit=limit,
     )
-    filter_scope = {
-        "centre_id": centre_id,
-        "certificate_code": report.summary.certificate_code,
-        "lead_days": lead_days,
-        "induction_status": induction_status_filter,
-        "certificate_status": certificate_status_filter,
-        "as_of": report.summary.as_of.isoformat(),
-        "limit": limit,
-        "effective_centres": (sorted(allowed_centres) if allowed_centres is not None else "ALL"),
-    }
+    filter_scope = freeze_filter_scope(
+        allowed_centres=allowed_centres,
+        centre_id=centre_id,
+        certificate_code=report.summary.certificate_code,
+        lead_days=lead_days,
+        induction_status=induction_status_filter,
+        certificate_status=certificate_status_filter,
+        as_of=report.summary.as_of,
+        limit=limit,
+    )
+    filter_scope.update(
+        {
+            "induction_row_count": len(report.induction_rows),
+            "induction_limit_reached": len(report.induction_rows) >= limit,
+            "certificate_row_count": len(report.certificate_rows),
+            "certificate_limit_reached": len(report.certificate_rows) >= limit,
+        }
+    )
     body = build_compliance_csv(report, filter_scope=filter_scope)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)

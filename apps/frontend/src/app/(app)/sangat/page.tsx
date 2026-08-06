@@ -8,6 +8,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
@@ -126,6 +127,9 @@ export default function SangatPage() {
           }),
         );
       }
+      toast.success("CSV downloaded");
+    } catch {
+      toast.error("Could not download CSV");
     } finally {
       setDownloading(false);
     }

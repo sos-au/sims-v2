@@ -5,7 +5,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
@@ -52,9 +52,8 @@ function statusKind(
 
 export default function IdCardsPage() {
   const { centre, centreId } = useCentre();
-  const router = useRouter();
-  const { can, isLoading: meLoading } = useCurrentUser();
-  const canRead = can("id_cards.read");
+  const { canInCentre, isLoading: meLoading } = useCurrentUser();
+  const canRead = canInCentre("id_cards.read", centreId);
 
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
@@ -98,6 +97,9 @@ export default function IdCardsPage() {
           expiresBefore: expiresBefore || null,
         }),
       );
+      toast.success("ID-card CSV downloaded");
+    } catch {
+      toast.error("Could not download ID-card CSV");
     } finally {
       setDownloading(false);
     }
@@ -143,7 +145,7 @@ export default function IdCardsPage() {
               {downloading ? "Downloading…" : "Download CSV"}
             </button>
           </Can>
-          <Can permission="id_cards.write">
+          <Can permission="id_cards.write" centreId={centreId}>
             <Link className="btn btn-primary" href="/id-cards/print">
               Paper Print (PDF)
             </Link>
@@ -228,28 +230,29 @@ export default function IdCardsPage() {
                     .filter(Boolean)
                     .join(" ") || "—";
                 return (
-                  <tr
-                    key={c.id}
-                    style={{ cursor: "pointer" }}
-                    onClick={() => router.push(`/id-cards/${c.id}`)}
-                  >
+                  <tr key={c.id}>
                     <td>
-                      <div className="row" style={{ gap: 10 }}>
-                        <Avatar
-                          name={name}
-                          size={32}
-                          square
-                          src={fileUrl(c.photo_url)}
-                        />
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{name}</div>
-                          <div className="faint" style={{ fontSize: 12 }}>
-                            {c.legacy_sevadar_id != null
-                              ? `#${c.legacy_sevadar_id}`
-                              : c.sevadar_id.slice(0, 8)}
+                      <Link
+                        href={`/id-cards/${c.id}`}
+                        style={{ color: "inherit", textDecoration: "none" }}
+                      >
+                        <div className="row" style={{ gap: 10 }}>
+                          <Avatar
+                            name={name}
+                            size={32}
+                            square
+                            src={fileUrl(c.photo_url)}
+                          />
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{name}</div>
+                            <div className="faint" style={{ fontSize: 12 }}>
+                              {c.legacy_sevadar_id != null
+                                ? `#${c.legacy_sevadar_id}`
+                                : c.sevadar_id.slice(0, 8)}
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </Link>
                     </td>
                     <td>
                       <code style={{ fontSize: 12.5 }}>{c.card_code}</code>
@@ -281,7 +284,7 @@ export default function IdCardsPage() {
         onPage={setPage}
       />
 
-      <Can permission="id_cards.write">
+      <Can permission="id_cards.write" centreId={centreId}>
         <p className="faint" style={{ marginTop: 16, fontSize: 12.5 }}>
           Tip: open a{" "}
           <Link href="/sevadars" style={{ color: "var(--accent)" }}>
