@@ -122,7 +122,7 @@ jobs:
           test "$(npm --version)" = "${NPM_VERSION}"
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Verify generated API types
         run: npm run contract:check
@@ -131,6 +131,9 @@ jobs:
         run: |
           npm audit --audit-level=high --json
           npm audit --omit=dev --audit-level=high --json
+
+      - name: Enable frontend package runtime scripts
+        run: npm rebuild
 
       - name: Lint frontend
         run: npm run lint
