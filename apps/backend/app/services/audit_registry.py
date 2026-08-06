@@ -426,6 +426,19 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Successful attendance export",
         ),
         _action(
+            "attendance.register.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful attendance register row CSV export",
+        ),
+        _action(
+            "attendance.register.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied attendance register row CSV export attempt",
+        ),
+        _action(
             "rotation.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -934,6 +947,14 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.attendance:export_attendance_csv",
         status=CoverageStatus.COVERED,
         action_codes=("attendance.export",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_register_export:build_attendance_register_export",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "attendance.register.export",
+            "attendance.register.export.denied",
+        ),
     ),
     CoverageEntry(
         site="app.api.routes.rotation:rotation_exports",

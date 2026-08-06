@@ -12,15 +12,17 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
@@ -48,7 +50,12 @@ from app.models.attendance import (
 )
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.services import audit_service
+from app.services import audit_service, privileged_assurance
+from app.services.attendance_register_export import (
+    build_attendance_register_export,
+    freeze_filter_scope,
+    record_export_denied,
+)
 
 router = APIRouter(prefix="/sevadars", tags=["attendance"])
 
@@ -714,4 +721,128 @@ def export_attendance_csv(
         iter([buf.getvalue()]),
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@dashboard_router.get(
+    "/register/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV attendance register row export",
+        }
+    },
+)
+def export_attendance_register_csv(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    centre_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    seva_area_id: str | None = Query(default=None),
+    sevadar_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Seva category, e.g. 'Property'"),
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    """Export one CSV row per attendance check-in/out (Spec 10 RPT-08).
+
+    Distinct from ``/dashboard/export`` (month buckets) and RPT-01 report CSV.
+    """
+    filter_kwargs = {
+        "centre_id": centre_id,
+        "date_from": date_from,
+        "date_to": date_to,
+        "seva_area_id": seva_area_id,
+        "sevadar_id": sevadar_id,
+        "category": category,
+        "limit": limit,
+    }
+    freeze_kwargs = {
+        "centre_id": centre_id,
+        "date_from": date_from.isoformat() if date_from else None,
+        "date_to": date_to.isoformat() if date_to else None,
+        "seva_area_id": seva_area_id,
+        "sevadar_id": sevadar_id,
+        "category": category,
+        "limit": limit,
+    }
+    try:
+        scoped = allowed_centre_ids_for_permission(access, "attendance.export", centre_id)
+    except HTTPException:
+        audit_centres = (
+            {centre_id}
+            if centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=(
+                centre_id
+                if centre_id is not None and db.get(Centre, centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_filter_scope(
+                allowed_centres=audit_centres,
+                **freeze_kwargs,
+            ),
+            reason="attendance.export",
+        )
+        raise
+
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_filter_scope(
+                allowed_centres={centre_id},
+                **freeze_kwargs,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(status_code=422, detail="centre_id not found")
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=freeze_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                **freeze_kwargs,
+            ),
+            reason="totp_assurance",
+        )
+        raise HTTPException(status_code=403, detail="Requires TOTP step-up")
+
+    allowed = None if scoped is None else set(scoped)
+    try:
+        result = build_attendance_register_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            centre_id_for_audit=centre_id,
+            **filter_kwargs,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
     )
