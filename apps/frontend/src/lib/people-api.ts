@@ -458,3 +458,43 @@ export async function downloadSevadarListCsv(params: {
   a.remove();
   window.URL.revokeObjectURL(url);
 }
+
+/** Download seva assignments matching filters (Spec 10 EXP-05). */
+export async function downloadSevaAssignmentListCsv(params: {
+  centreId?: string | null;
+  category?: string;
+  status?: string;
+  role?: string;
+  sevaAreaId?: string;
+  eventId?: string;
+  search?: string;
+}): Promise<void> {
+  const res = await api.get("/api/v1/seva/export", {
+    params: {
+      centre_id: params.centreId || undefined,
+      category:
+        params.category && params.category !== "All"
+          ? params.category
+          : undefined,
+      status:
+        params.status && params.status !== "All" ? params.status : undefined,
+      role: params.role || undefined,
+      seva_area_id: params.sevaAreaId || undefined,
+      event_id: params.eventId || undefined,
+      search: params.search || undefined,
+    },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "seva_assignment_list.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}

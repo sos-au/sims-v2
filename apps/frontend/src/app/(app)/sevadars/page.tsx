@@ -23,7 +23,11 @@ import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { useSevaAreaGroups } from "@/lib/areas-api";
-import { downloadSevadarListCsv, useSevadars } from "@/lib/people-api";
+import {
+  downloadSevadarListCsv,
+  downloadSevaAssignmentListCsv,
+  useSevadars,
+} from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type { Sevadar } from "@/lib/api-types";
 
@@ -119,6 +123,8 @@ export default function SevadarsPage() {
   const items: Sevadar[] = data?.items ?? [];
   const total = data?.total ?? 0;
   const [downloading, setDownloading] = React.useState(false);
+  const [downloadingAssignments, setDownloadingAssignments] =
+    React.useState(false);
 
   async function handleDownloadCsv() {
     setDownloading(true);
@@ -140,6 +146,22 @@ export default function SevadarsPage() {
     }
   }
 
+  async function handleDownloadAssignmentsCsv() {
+    setDownloadingAssignments(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadSevaAssignmentListCsv({
+          centreId,
+          category: cat,
+          sevaAreaId: sevaAreaId || undefined,
+          search: debounced || undefined,
+        }),
+      );
+    } finally {
+      setDownloadingAssignments(false);
+    }
+  }
+
   return (
     <div className="page page-wide fade-in">
       <div className="page-head">
@@ -157,9 +179,21 @@ export default function SevadarsPage() {
               type="button"
               className="btn"
               onClick={handleDownloadCsv}
-              disabled={downloading}
+              disabled={downloading || downloadingAssignments}
             >
               {downloading ? "Downloading…" : "Download CSV"}
+            </button>
+          </Can>
+          <Can permission="seva.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleDownloadAssignmentsCsv}
+              disabled={downloading || downloadingAssignments}
+            >
+              {downloadingAssignments
+                ? "Downloading…"
+                : "Download assignments CSV"}
             </button>
           </Can>
           <Can permission="sevadar.write">

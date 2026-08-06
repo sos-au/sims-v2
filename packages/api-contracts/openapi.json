@@ -16672,6 +16672,178 @@
         ]
       }
     },
+    "/api/v1/seva/export": {
+      "get": {
+        "description": "Export seva assignments matching filters (Spec 10 EXP-05).\n\nDistinct from RPT-04: includes CLOSED/INACTIVE; no certificate columns.",
+        "operationId": "export_seva_assignments_csv_api_v1_seva_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "description": "Category name e.g. 'Property'",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Category name e.g. 'Property'",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "ACTIVE | INACTIVE | CLOSED",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ACTIVE | INACTIVE | CLOSED",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Seva role filter",
+            "in": "query",
+            "name": "role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Seva role filter",
+              "title": "Role"
+            }
+          },
+          {
+            "description": "Seva area (or ancestor) id",
+            "in": "query",
+            "name": "seva_area_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Seva area (or ancestor) id",
+              "title": "Seva Area Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "description": "Search by sangat name or phone",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search by sangat name or phone",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV seva assignment changelist export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Seva Assignments Csv",
+        "tags": [
+          "seva"
+        ]
+      }
+    },
     "/api/v1/seva/{seva_id}": {
       "get": {
         "description": "Get one seva, enriched with resolved area names + event name.",

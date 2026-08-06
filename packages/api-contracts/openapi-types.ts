@@ -1355,6 +1355,28 @@ export interface paths {
         patch: operations["update_seva_demand_api_v1_seva_demand__demand_id__patch"];
         trace?: never;
     };
+    "/api/v1/seva/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Seva Assignments Csv
+         * @description Export seva assignments matching filters (Spec 10 EXP-05).
+         *
+         *     Distinct from RPT-04: includes CLOSED/INACTIVE; no certificate columns.
+         */
+        get: operations["export_seva_assignments_csv_api_v1_seva_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/seva/{seva_id}": {
         parameters: {
             query?: never;
@@ -8057,6 +8079,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SevaDemandRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_seva_assignments_csv_api_v1_seva_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                /** @description Category name e.g. 'Property' */
+                category?: string | null;
+                /** @description ACTIVE | INACTIVE | CLOSED */
+                status?: string | null;
+                /** @description Seva role filter */
+                role?: string | null;
+                /** @description Seva area (or ancestor) id */
+                seva_area_id?: string | null;
+                event_id?: string | null;
+                /** @description Search by sangat name or phone */
+                search?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV seva assignment changelist export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */
