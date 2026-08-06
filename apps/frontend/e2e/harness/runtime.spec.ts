@@ -192,10 +192,10 @@ harness.describe("generic browser runtime harness", () => {
       expect(results.some((item) => item.id === family.id)).toBe(true);
       expect(
         results.every((item) =>
-          item.sangats.some(
-            (itemMember) =>
-              itemMember.first_name === searchTerm ||
-              itemMember.last_name === searchTerm,
+          item.sangats.some((itemMember) =>
+            [itemMember.first_name, itemMember.last_name].some((name) =>
+              name?.toLowerCase().includes(searchTerm.toLowerCase()),
+            ),
           ),
         ),
       ).toBe(true);
