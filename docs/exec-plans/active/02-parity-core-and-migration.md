@@ -27,7 +27,7 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
   tests, typecheck, build and contract checks; browser harness passed 8 desktop
   and mobile tests; schema-reference, documentation, Compose and dependency
   audit checks passed.
-- Evidence target: candidate commit `3db2e66` on top of `origin/main` `68108bd`.
+- Evidence target: candidate commit `6ad7478` on top of `origin/main` `facc551`.
 - [ ] Family-period history, duplicate review, reconciliation and owner sign-off
   remain open. Plan remains Draft.
 
