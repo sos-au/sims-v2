@@ -14,6 +14,17 @@ interface CurrentUserResponse {
   username: string;
 }
 
+interface FamilyMemberResponse {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+}
+
+interface FamilyResponse {
+  id: string;
+  sangats: FamilyMemberResponse[];
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -144,10 +155,26 @@ harness.describe("generic browser runtime harness", () => {
         window.sessionStorage.setItem("sims.csrfToken", csrfToken);
       }, loginBody.csrf_token);
 
+      const initialFamiliesResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith("/api/v1/families") &&
+          !url.searchParams.has("search")
+        );
+      });
       await page.goto("/sangat/new");
       await expect(
         page.getByRole("heading", { name: "Add sangat person" }),
       ).toBeVisible();
+
+      const initialResponse = await initialFamiliesResponse;
+      const initialFamilies =
+        (await initialResponse.json()) as FamilyResponse[];
+      const family = initialFamilies.find((item) => item.sangats.length > 0);
+      if (!family) throw new Error("Seeded runtime has no family member");
+      const member = family.sangats[0];
+      const searchTerm = member.last_name || member.first_name;
+      if (!searchTerm) throw new Error("Seeded family member has no name");
 
       const familySearch = page.getByLabel("Find existing family");
       await expect(familySearch).toHaveAttribute("maxlength", "100");
@@ -155,11 +182,19 @@ harness.describe("generic browser runtime harness", () => {
         const url = new URL(response.url());
         return (
           url.pathname.endsWith("/api/v1/families") &&
-          url.searchParams.get("search") === "Singh"
+          url.searchParams.get("search") === searchTerm
         );
       });
-      await familySearch.fill("Singh");
-      expect((await familyResponse).ok()).toBe(true);
+      await familySearch.fill(searchTerm);
+      const response = await familyResponse;
+      expect(response.ok()).toBe(true);
+      const results = (await response.json()) as FamilyResponse[];
+      expect(results.some((item) => item.id === family.id)).toBe(true);
+      const familySelect = page.getByLabel("Family selection", { exact: true });
+      await familySelect.selectOption(family.id);
+      await expect(familySelect).toHaveValue(family.id);
+      await expect(familySearch).toHaveValue("");
+      await expect(familySelect).toHaveValue(family.id);
     },
   );
 });

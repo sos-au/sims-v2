@@ -5849,6 +5849,7 @@ export interface operations {
                 centre_id?: string | null;
                 /** @description Search by suburb or active family member name */
                 search?: string | null;
+                limit?: number | null;
             };
             header?: never;
             path?: never;
