@@ -365,6 +365,52 @@ export function useWaitlistCount(): number {
   return data?.total ?? 0;
 }
 
+/** Download waitlist entries matching the current list filters (Spec 10 EXP-04). */
+export async function downloadWaitlistListCsv(params: {
+  centreId?: string | null;
+  search?: string;
+  status?: string;
+  wednesdayAvailable?: boolean | null;
+  isAvailable?: boolean | null;
+  transportMode?: string;
+  assignedCallerId?: string;
+  year?: number;
+  birthYear?: number;
+}): Promise<void> {
+  const res = await api.get("/api/v1/waitlist/export", {
+    params: {
+      centre_id: params.centreId || undefined,
+      ...(params.search ? { search: params.search } : {}),
+      ...(params.status ? { status: params.status } : {}),
+      ...(params.wednesdayAvailable != null
+        ? { wednesday_available: params.wednesdayAvailable }
+        : {}),
+      ...(params.isAvailable != null
+        ? { is_available: params.isAvailable }
+        : {}),
+      ...(params.transportMode ? { transport_mode: params.transportMode } : {}),
+      ...(params.assignedCallerId
+        ? { assigned_caller_id: params.assignedCallerId }
+        : {}),
+      ...(params.year ? { year: params.year } : {}),
+      ...(params.birthYear ? { birth_year: params.birthYear } : {}),
+    },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "waitlist_list.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 /** Download sevadars matching the current list filters (Spec 10 EXP-01). */
 export async function downloadSevadarListCsv(params: {
   centreId?: string | null;

@@ -8,6 +8,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import {
   Avatar,
@@ -19,10 +20,11 @@ import {
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
-import { useWaitlist } from "@/lib/people-api";
+import { downloadWaitlistListCsv, useWaitlist } from "@/lib/people-api";
 import { useBulkAssignCaller, useCallers } from "@/lib/waitlist-api";
 import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { AssignToRotationModal } from "@/components/waitlist/assign-to-rotation-modal";
 
 const PAGE_SIZE = 50;
@@ -110,6 +112,28 @@ export default function WaitlistPage() {
   });
   const list = data?.items ?? [];
   const total = data?.total ?? 0;
+  const [downloading, setDownloading] = React.useState(false);
+
+  async function handleDownloadCsv() {
+    setDownloading(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadWaitlistListCsv({
+          centreId,
+          search: debounced || undefined,
+          status: status || undefined,
+          wednesdayAvailable: wednesday === "" ? null : wednesday === "true",
+          isAvailable: available === "" ? null : available === "true",
+          transportMode: transport || undefined,
+          assignedCallerId: caller || undefined,
+          year: year ? Number(year) : undefined,
+          birthYear: birthYear ? Number(birthYear) : undefined,
+        }),
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   const allSelected = list.length > 0 && list.every((w) => selected.has(w.id));
   const toggleOne = (id: string) =>
@@ -154,6 +178,18 @@ export default function WaitlistPage() {
             Sangat people waiting to be brought into active seva — ordered by
             queue position. People need not be sevadars yet.
           </p>
+        </div>
+        <div className="row" style={{ gap: 10 }}>
+          <Can permission="waitlist.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleDownloadCsv}
+              disabled={downloading}
+            >
+              {downloading ? "Downloading…" : "Download CSV"}
+            </button>
+          </Can>
         </div>
       </div>
 

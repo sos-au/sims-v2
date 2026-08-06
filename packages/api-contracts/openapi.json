@@ -19069,6 +19069,226 @@
         ]
       }
     },
+    "/api/v1/waitlist/export": {
+      "get": {
+        "description": "Export waitlist entries matching the list filters (Spec 10 EXP-04).",
+        "operationId": "export_waitlist_csv_api_v1_waitlist_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "waitlist_type_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Waitlist Type Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wednesday_available",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wednesday Available"
+            }
+          },
+          {
+            "description": "Available now",
+            "in": "query",
+            "name": "is_available",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Available now",
+              "title": "Is Available"
+            }
+          },
+          {
+            "in": "query",
+            "name": "transport_mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Transport Mode"
+            }
+          },
+          {
+            "description": "Filter by assigned caller",
+            "in": "query",
+            "name": "assigned_caller_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by assigned caller",
+              "title": "Assigned Caller Id"
+            }
+          },
+          {
+            "description": "Search by sangat name or phone (digits)",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search by sangat name or phone (digits)",
+              "title": "Search"
+            }
+          },
+          {
+            "description": "Filter by year added to the waitlist",
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by year added to the waitlist",
+              "title": "Year"
+            }
+          },
+          {
+            "description": "Filter by sangat year of birth",
+            "in": "query",
+            "name": "birth_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by sangat year of birth",
+              "title": "Birth Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV waitlist changelist export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Waitlist Csv",
+        "tags": [
+          "waitlist"
+        ]
+      }
+    },
     "/api/v1/waitlist/{entry_id}": {
       "get": {
         "operationId": "get_waitlist_entry_api_v1_waitlist__entry_id__get",

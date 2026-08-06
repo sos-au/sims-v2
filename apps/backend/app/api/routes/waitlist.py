@@ -1,6 +1,7 @@
 """Waitlist endpoints.
 
 GET   /waitlist                       — list waitlist entries enriched with sangat name/gender
+GET   /waitlist/export                — CSV matching list filters (Spec 10 EXP-04)
 POST  /waitlist                       — add a sangat person to a waitlist
 GET   /waitlist/{id}                  — enriched detail (sangat person, caller, contact log)
 PATCH /waitlist/{id}                  — update assigned caller / status
@@ -9,21 +10,26 @@ POST  /waitlist/{id}/contact-attempts — log a contact attempt (Call/SMS/Email/
 
 from __future__ import annotations
 
+import json
+from datetime import UTC
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import extract, text
 from sqlmodel import SQLModel, select
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
 )
 from app.core.time import utc_now
+from app.models.centre import Centre
 from app.models.rotation import RotationCycle, RotationProposal
 from app.models.sangat import GenderEnum, Sangat
 from app.models.waitlist import (
@@ -36,9 +42,14 @@ from app.models.waitlist import (
     WaitlistEntryRead,
     WaitlistStatus,
 )
-from app.services import audit_service
+from app.services import audit_service, privileged_assurance
 from app.services.files import photo_url as _photo_url
 from app.services.people_search import apply_search
+from app.services.waitlist_list_export import (
+    build_waitlist_list_export,
+    freeze_filter_scope,
+    record_export_denied,
+)
 
 router = APIRouter(prefix="/waitlist", tags=["waitlist"])
 
@@ -512,6 +523,135 @@ def list_waitlist(
         )
 
     return WaitlistListResponse(total=total, years=years, birth_years=birth_years, items=items)
+
+
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV waitlist changelist export",
+        }
+    },
+)
+def export_waitlist_csv(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    centre_id: str | None = Query(default=None),
+    waitlist_type_id: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    wednesday_available: bool | None = Query(default=None),
+    is_available: bool | None = Query(default=None, description="Available now"),
+    transport_mode: str | None = Query(default=None),
+    assigned_caller_id: str | None = Query(default=None, description="Filter by assigned caller"),
+    search: str | None = Query(default=None, description="Search by sangat name or phone (digits)"),
+    year: int | None = Query(default=None, description="Filter by year added to the waitlist"),
+    birth_year: int | None = Query(default=None, description="Filter by sangat year of birth"),
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    """Export waitlist entries matching the list filters (Spec 10 EXP-04)."""
+    filter_kwargs = {
+        "centre_id": centre_id,
+        "waitlist_type_id": waitlist_type_id,
+        "status": status_filter,
+        "wednesday_available": wednesday_available,
+        "is_available": is_available,
+        "transport_mode": transport_mode,
+        "assigned_caller_id": assigned_caller_id,
+        "search": search,
+        "year": year,
+        "birth_year": birth_year,
+        "limit": limit,
+    }
+    try:
+        scoped = allowed_centre_ids_for_permission(access, "waitlist.export", centre_id)
+    except HTTPException:
+        audit_centres = (
+            {centre_id}
+            if centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=(
+                centre_id
+                if centre_id is not None and db.get(Centre, centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_filter_scope(
+                allowed_centres=audit_centres,
+                **filter_kwargs,
+            ),
+            reason="waitlist.export",
+        )
+        raise
+
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_filter_scope(
+                allowed_centres={centre_id},
+                **filter_kwargs,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=freeze_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                **filter_kwargs,
+            ),
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
+
+    allowed = None if scoped is None else set(scoped)
+    try:
+        result = build_waitlist_list_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            centre_id_for_audit=centre_id,
+            **filter_kwargs,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
+    )
 
 
 @router.post(

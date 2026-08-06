@@ -1985,6 +1985,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/waitlist/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Waitlist Csv
+         * @description Export waitlist entries matching the list filters (Spec 10 EXP-04).
+         */
+        get: operations["export_waitlist_csv_api_v1_waitlist_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/waitlist/{entry_id}": {
         parameters: {
             query?: never;
@@ -9415,6 +9435,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaitlistEntryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_waitlist_csv_api_v1_waitlist_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                waitlist_type_id?: string | null;
+                status?: string | null;
+                wednesday_available?: boolean | null;
+                /** @description Available now */
+                is_available?: boolean | null;
+                transport_mode?: string | null;
+                /** @description Filter by assigned caller */
+                assigned_caller_id?: string | null;
+                /** @description Search by sangat name or phone (digits) */
+                search?: string | null;
+                /** @description Filter by year added to the waitlist */
+                year?: number | null;
+                /** @description Filter by sangat year of birth */
+                birth_year?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV waitlist changelist export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */

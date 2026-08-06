@@ -351,6 +351,19 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied family/household list CSV export attempt",
         ),
         _action(
+            "waitlist.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful waitlist changelist CSV export",
+        ),
+        _action(
+            "waitlist.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied waitlist changelist CSV export attempt",
+        ),
+        _action(
             "reports.seva.export.failed",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -845,6 +858,14 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "family.export",
             "family.export.denied",
+        ),
+    ),
+    CoverageEntry(
+        site="app.services.waitlist_list_export:build_waitlist_list_export",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "waitlist.export",
+            "waitlist.export.denied",
         ),
     ),
     CoverageEntry(
