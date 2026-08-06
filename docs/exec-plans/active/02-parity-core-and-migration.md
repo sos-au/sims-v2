@@ -16,6 +16,15 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
 4. Events, taxonomy, team staffing requirements and atomic assignment transitions.
 5. Migration reconciliation and owner sign-off.
 
+## Progress
+
+- [x] Decision 031 family ownership is implemented for creation, assignment and
+  read paths. Existing-family selection now searches active member names as well
+  as suburb; regression coverage is in `test_family_owned_address.py` and
+  `family-utils.test.ts`.
+- [ ] Family-period history, duplicate review, reconciliation and owner sign-off
+  remain open. Plan remains Draft.
+
 ## Rules
 
 - Each package starts with parity acceptance tests derived from v1 outcomes.
