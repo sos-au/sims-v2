@@ -14,7 +14,10 @@ Decision 028 is Accepted and AV-04-04 is `RETIREMENT_ACTIVE`
 2. Documents, certificates and ID-card metadata.
 3. QR/token history and attendance resolver.
 4. Sangat attendance zones and bulk roll-call.
-5. Reports, exports and print artefacts.
+5. Reports, exports and print artefacts — Spec 10 Plan step 1 catalogue
+   inventory (2026-08-06) lists open PAR-019 / PAR-026 gaps against Django
+   `origin/master` and v2 `origin/main`; implement remaining RPT-/EXP- IDs and
+   golden fixtures before claiming operational report parity.
 
 ## Package Gates
 

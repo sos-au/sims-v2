@@ -144,7 +144,11 @@ duplex/A3 (Plan 22 after Decision 027 Accepted).
 
 ### Package 3: PDF Provenance and Reports
 
-Prerequisite: Packages 1/2, accepted Decision 013. Allowed:
+Prerequisite: Packages 1/2, accepted Decision 013. Spec 10 Plan step 1 catalogue
+(2026-08-06) lists open RPT-/EXP- IDs on Django `origin/master` ↔ v2
+`origin/main`; this package supplies shared provenance/CSV/PDF runtime those
+gaps consume (especially RPT-07 server profile PDF and formula-safe exports).
+Allowed:
 `apps/frontend/src/app/(app)/reports/page.tsx`; new `app/services/reporting.py`,
 `app/api/routes/reports.py`, renderer/font assets, tests. No alerts/delivery jobs.
 First red: `uv run --env-file .env.test pytest app/tests/test_report_provenance.py -q`

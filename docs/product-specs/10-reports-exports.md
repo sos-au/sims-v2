@@ -53,10 +53,94 @@ allocated variance report and authorised CSV without mutating demand or assignme
   at `/allocation` (Spec 06). Sidebar **Reports** lands on the `/reports` hub
   (catalogue includes **Allocation report** and **Induction & WWCC compliance**).
   Dashboard WWCC/induction attention uses live compliance summary (not static).
-- Specified but not implemented: complete v1 report/export catalogue beyond
-  allocation/compliance, server-generated PDF records and criteria-driven alerts.
+  Paper Print PDF and ID-card register are on v2 `main` (PAR-014/015; Spec 05 /
+  Plan 08) — not listed on the `/reports` hub.
+- Spec 10 Plan step 1 inventory (2026-08-06): v1 catalogue vs v2 `main` compared
+  below. Open parity gaps remain under PAR-019 / PAR-026; golden fixtures still
+  required before retirement.
+- Specified but not implemented: remaining catalogue gaps in
+  [v1 catalogue inventory](#v1-catalogue-inventory-plan-step-1), server-generated
+  PDF records (Decision 013) and criteria-driven alerts.
 - Remaining dashboard fixtures: live-event / allocation cards may still be static
   design placeholders unrelated to certificate expiry.
+
+## v1 catalogue inventory (Plan step 1)
+
+Inventory date: 2026-08-06. Baselines (mainline only — no feature branches):
+
+| Side | Repo | Ref | Commit |
+|---|---|---|---|
+| v1 Django | `sots-au/sims` | `origin/master` (no `main` branch) | `616ecfa6b7396b5a7e05103944e5d9ca24f2a50b` (`v2.5.0`, 2026-03-29) |
+| v2 | `sos-au/sims-v2` | `origin/main` | `8d6c5b4e10e01f9e4320ab9bdc308b46d0406a34` |
+
+Register baseline ID remains `PENDING-FROZEN-DJANGO-BASELINE` until Product/QA
+approve a frozen manifest; this inventory cites `origin/master` as the working
+mainline evidence source. Card PDF/XLSX generators on non-mainline v1 branches
+(e.g. `idcard-generation`) are **out of this catalogue**; v2 Paper Print on
+`main` is tracked under PAR-015 / Spec 05, not as a v1-`master` gap.
+
+Status key: **Shipped** = operational outcome on v2 `main`; **Partial** =
+surface exists but columns/filters/provenance differ; **Gap** = required for
+retirement and missing; **Retired** = Decision 028 (do not rebuild);
+**Enhancement** = v2-only / not a v1-`master` retirement gate.
+
+### Named reports and operational views
+
+| ID | v1 surface (`origin/master`) | Format | v2 `main` surface | Status | Gap / notes |
+|---|---|---|---|---|---|
+| RPT-01 | `AttendanceReport` admin — Sevadar Attendance Report (`reports/admin.py`) | UI + CSV `sevadar_attendance_report.csv` | `/attendance` + `GET /api/v1/dashboard/export` | Partial | v1 CSV: name, phone, email, emergency, suburb, postcode, age, attendance count, status, card ID, seva areas/sub-areas; filters year/quarter/weekday/weekend/area. v2 CSV: Sevadar, Total Sessions, month buckets only. Missing contact/area/status columns and rich filters. |
+| RPT-02 | `/reports/report_list/` — unique daily attendances per sevadar in date range | HTML table | No dedicated report; closest is attendance dashboard totals | Gap | Date-range unique-day ranking UI absent from `/reports` hub. |
+| RPT-03 | `/reports/todays_count/` — checked-in sevadars today | HTML live view | Attendance dashboard “today” status (partial) | Partial | No dedicated today’s-count report equivalent; not on hub. |
+| RPT-04 | `SevaReport` admin — Seva Report with dynamic cert columns | UI + CSV `seva_report.csv` | None | Gap | Required: Title/Name/Centre/Suburb/Category/Area/Team/Role/In seva since/Mobile/Email + per-`add_to_seva_report` cert number/expiry columns. Owns Spec 10 “dynamic certificate columns”. |
+| RPT-05 | `AllocationReport` admin — demand vs allocated | UI + CSV + TOTAL | `/reports/allocation` + CSV | Shipped | Decision 029 / Plan 25 slice. Notes column and exact admin chrome may differ; outcome Met/Over/Short + TOTAL present. |
+| RPT-06 | `Sangat_Attendance` admin headcounts (fixed zones) | UI + `csv_export` via `CustomModelAdmin` | `/sangat-attendance` + `GET /api/v1/sangat-attendance/export` | Partial | Zone set aligned; v2 CSV lacks Centre/State/Day/Total Sangat present on v1 list. Flexible zones remain Spec 07 enhance (PAR-016). |
+| RPT-07 | Sevadar profile PDF (`sevamgmt` `export_to_pdf`, xhtml2pdf) | Server PDF | Client jsPDF on sevadar profile | Partial | PAR-018: server provenance / immutable artefact absent (Decision 013 / Plan 08 Pkg 3). |
+| RPT-08 | Attendance Register admin (`Attendance`) | UI + CSV (`export_as_csv`) | Attendance APIs + dashboard; no raw register CSV of check-in/out rows | Partial / Gap | Row-level register export (seva, status, start, end) not shipped. |
+| — | Induction / WWCC compliance as dedicated report | — | `/reports/compliance` + CSV + dashboard summary | Enhancement | Not a named v1-`master` report; v2-only. Does not close PAR-019. |
+
+### List / admin CSV exports (`CustomModelAdmin.csv_export` and peers)
+
+| ID | v1 list export (`origin/master`) | v2 `main` | Status | Gap / notes |
+|---|---|---|---|---|
+| EXP-01 | Sevadar changelist CSV | No list CSV export | Gap | PAR-026 |
+| EXP-02 | Person (Sangat) changelist CSV | No list CSV export | Gap | PAR-026 |
+| EXP-03 | Family changelist CSV | No list CSV export | Gap | PAR-026 |
+| EXP-04 | Waitlist changelist CSV | No list CSV export | Gap | PAR-026; Spec 08 |
+| EXP-05 | Seva assignment changelist CSV (`SevaAdmin`) | No assignment list CSV (distinct from RPT-04) | Gap | PAR-026 |
+| EXP-06 | ID-card register changelist CSV (`Sevadar_IDCardAdmin`) | Register UI; no CSV export | Gap | Thin vs Spec 05 print artefacts |
+| EXP-07 | Sevadar Availability changelist CSV | Runtime removed | Retired | Decision 028 / Plan 24 — do not rebuild |
+| EXP-08 | Certificates / documents / other `CustomModelAdmin` lists | No generic list CSV | Gap | Bound/permissioned feature exports as needed before retirement |
+
+### Explicitly out of v1-`master` catalogue (do not treat as PAR-019 gaps)
+
+| Item | Why |
+|---|---|
+| Rotation / master-tour XLSX | ENH-011 / Spec 09 — absent from Django `master` |
+| Audit log CSV/JSON | Spec 12 / Plan 10 — v2 security enhancement |
+| Tour EOI Excel | Spec 21 / Plan 13 — Decision 024; not on Django `master` inventory |
+| Recurring contact audience exports | ENH-009 / Spec 22 |
+| Badgy XLSX / fold duplex / PVC gate | Spec 05 / 23; Badgy not on Django `master` |
+| Attendance provenance / intake reports | Spec 07 / Plan 09 — enhancement after base catalogue |
+| Saved report definitions | Spec 10 post-parity |
+
+### Gap summary for PAR-019 / PAR-026
+
+**PAR-019 (operational reports) — still open.** Shipped on hub: allocation,
+compliance (enhancement). Partial off-hub: sevadar attendance export, sangat
+headcount export, today’s attendance. **Gaps blocking retirement:** RPT-02
+(date-range unique attendance list), RPT-04 (Seva Report + dynamic certs),
+richer RPT-01 columns/filters, dedicated RPT-03 today’s count if Product keeps
+it as a required outcome, server profile PDF (RPT-07 / PAR-018).
+
+**PAR-026 (CSV/list exports) — still open.** Shipped: attendance dashboard CSV,
+sangat-attendance CSV, allocation CSV, compliance CSV (+ rotation/audit as
+non-parity). **Gaps:** EXP-01–06 and EXP-08 list exports; RPT-01/RPT-04 CSV
+parity; attendance register row CSV (RPT-08).
+
+Next after this inventory: Plan steps 2–3 and 8 — selectors, shared CSV safety,
+and golden fixtures per required ID above. Prefer adding missing catalogue
+entries to `/reports` hub where operators expect a report (not only feature-page
+downloads).
 
 ## Scope
 
@@ -164,8 +248,12 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - [x] Induction/WWCC compliance report is centre-scoped, permission-tested
   (`reports.compliance.read` / `.export`), and backs live dashboard attention
   counts (no static WWCC placeholder).
-- [ ] Complete v1 report/export catalogue is reviewed and every required output is
-  reproduced against reconciled fixtures before legacy retirement.
+- [x] Plan step 1: v1 report/export catalogue inventoried against Django
+  `origin/master` and v2 `origin/main` (see
+  [v1 catalogue inventory](#v1-catalogue-inventory-plan-step-1)); PAR-019 /
+  PAR-026 gaps marked.
+- [ ] Every required catalogue output (non-Retired, non-Enhancement) is
+  reproduced against reconciled golden fixtures before legacy retirement.
 - [ ] Every export is centre-scoped and permission-tested.
 - [ ] Large outputs stream or fail with a documented limit.
 - [ ] Dashboard contains no unsupported static operational values.
@@ -204,15 +292,19 @@ allocated variance report and authorised CSV without mutating demand or assignme
 
 ## Plan
 
-1. Catalogue v1 report queries, PDF outputs and expected golden artefacts.
-2. Build policy-filtered report selectors/read models.
-3. Add CSV/XLSX service with bounds and formula safety.
-4. Decision 029 / Plan 25: allocation-gap read model, CSV provenance and frontend
-   surface at `/reports/allocation` (hub at `/reports`) consuming Spec 06
+1. [x] Catalogue v1 report queries, PDF outputs and expected golden artefacts
+   (inventory table above; golden fixtures remain step 8).
+2. Build policy-filtered report selectors/read models for open RPT-/EXP- gaps
+   (priority: RPT-04 Seva Report, RPT-01 column/filter parity, RPT-02/RPT-03,
+   EXP-01–06 list CSVs).
+3. Add CSV/XLSX service with bounds and formula safety (Plan 08 Package 3
+   patterns).
+4. [x] Decision 029 / Plan 25: allocation-gap read model, CSV provenance and
+   frontend surface at `/reports/allocation` (hub at `/reports`) consuming Spec 06
    `seva_demand`; first reds in `test_allocation_report.py` and
    `test_allocation_report_export.py`.
 5. Add server PDF/template service, policy classification and immutable generation
-   metadata.
+   metadata (closes RPT-07 / PAR-018).
 6. Add explicit parent/satellite and certificate/document status selectors.
-7. Replace fixtures with live endpoints.
-8. Add golden fixtures, contract tests and browser evidence.
+7. Replace remaining dashboard static fixtures with live endpoints.
+8. Add golden fixtures, contract tests and browser evidence per catalogue ID.
