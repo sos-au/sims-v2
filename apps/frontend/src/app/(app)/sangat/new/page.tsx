@@ -79,6 +79,7 @@ export default function AddSangatPage() {
     data: families = [],
     isFetching: familiesFetching,
     isError: familyLookupError,
+    refetch: retryFamilyLookup,
   } = useFamilies({
     centreId,
     search: familySearch,
@@ -361,10 +362,20 @@ export default function AddSangatPage() {
               placeholder="Search suburb or member name"
             />
           </Field>
-          {familyLookupError && familyMode === "existing" ? (
-            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
-              Existing family lookup failed. Retry before saving.
-            </p>
+          {familyLookupError ? (
+            <div className="row" style={{ gap: 10, alignItems: "center" }}>
+              <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+                Existing family lookup unavailable. You can continue with a new
+                family or retry before selecting an existing family.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void retryFamilyLookup()}
+              >
+                Retry lookup
+              </button>
+            </div>
           ) : null}
           {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
             <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>

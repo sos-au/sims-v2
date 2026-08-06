@@ -22,6 +22,7 @@ interface FamilyMemberResponse {
 
 interface FamilyResponse {
   id: string;
+  suburb: string | null;
   sangats: FamilyMemberResponse[];
 }
 
@@ -164,6 +165,32 @@ harness.describe("generic browser runtime harness", () => {
     ).toBeVisible();
   });
 
+  harness("household search shows loading state", async ({ page }) => {
+    const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+      data: { username, password },
+    });
+    expect(login.ok()).toBe(true);
+    const loginBody = (await login.json()) as { csrf_token: string };
+    await page.addInitScript((csrfToken) => {
+      window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+    }, loginBody.csrf_token);
+
+    await page.goto("/sangat");
+    await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
+    await page.getByRole("button", { name: "Households" }).click();
+    await page.route("**/api/v1/families**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.has("search")) {
+        await new Promise((resolve) => setTimeout(resolve, 750));
+      }
+      await route.continue();
+    });
+    await page
+      .getByPlaceholder("Search name or phone…")
+      .fill("LoadingHousehold");
+    await expect(page.getByText("Loading households…")).toBeVisible();
+  });
+
   harness("household search reports lookup failure", async ({ page }) => {
     const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
       data: { username, password },
@@ -184,10 +211,14 @@ harness.describe("generic browser runtime harness", () => {
         body: "not-json",
       }),
     );
+    const failedResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/v1/families") &&
+        response.url().includes("search=LookupFailure"),
+    );
     await page.getByPlaceholder("Search name or phone…").fill("LookupFailure");
-    await expect(
-      page.getByText("Could not load households. Try again."),
-    ).toBeVisible();
+    expect(await (await failedResponse).text()).toBe("not-json");
+    await expect(page.getByText("Could not load households.")).toBeVisible();
   });
 
   harness(
@@ -222,6 +253,7 @@ harness.describe("generic browser runtime harness", () => {
       const member = family.sangats[0];
       const searchTerm = member.last_name || member.first_name;
       if (!searchTerm) throw new Error("Seeded family member has no name");
+      const searchTermLower = searchTerm.toLowerCase();
 
       const familySearch = page.getByLabel("Find existing family");
       await expect(familySearch).toHaveAttribute("maxlength", "100");
@@ -238,12 +270,14 @@ harness.describe("generic browser runtime harness", () => {
       const results = (await response.json()) as FamilyResponse[];
       expect(results.some((item) => item.id === family.id)).toBe(true);
       expect(
-        results.every((item) =>
-          item.sangats.some((itemMember) =>
-            [itemMember.first_name, itemMember.last_name].some((name) =>
-              name?.toLowerCase().includes(searchTerm.toLowerCase()),
+        results.every(
+          (item) =>
+            item.suburb?.toLowerCase().includes(searchTermLower) ||
+            item.sangats.some((itemMember) =>
+              [itemMember.first_name, itemMember.last_name].some((name) =>
+                name?.toLowerCase().includes(searchTermLower),
+              ),
             ),
-          ),
         ),
       ).toBe(true);
       const familySelect = page.getByLabel("Family selection", { exact: true });
@@ -299,6 +333,9 @@ harness.describe("generic browser runtime harness", () => {
       await page.goto("/sangat/new");
       await expect(
         page.getByRole("heading", { name: "Add sangat person" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Retry lookup" }),
       ).toBeVisible();
       await page.getByLabel("First name").fill("Lookup");
       await page.getByLabel("Suburb").fill("Carlton");

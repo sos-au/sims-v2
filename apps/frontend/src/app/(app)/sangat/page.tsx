@@ -92,6 +92,7 @@ export default function SangatPage() {
     data: families,
     isLoading: familiesLoading,
     isError: familiesError,
+    refetch: refetchFamilies,
   } = useFamilies({
     centreId,
     search: view === "households" ? familySearch : undefined,
@@ -183,7 +184,11 @@ export default function SangatPage() {
           value={total ? total.toLocaleString() : "—"}
         />
         <Stat
-          label={familySearch ? "Households shown" : "Households"}
+          label={
+            view === "households" && familySearch
+              ? "Households shown"
+              : "Households"
+          }
           value={families?.length ?? "—"}
         />
       </div>
@@ -465,6 +470,7 @@ export default function SangatPage() {
           search={familySearch}
           isLoading={familiesLoading}
           isError={familiesError}
+          onRetry={() => void refetchFamilies()}
         />
       )}
     </div>
@@ -476,11 +482,13 @@ function Households({
   search,
   isLoading,
   isError,
+  onRetry,
 }: {
   families: import("@/lib/api-types").FamilyItem[] | undefined;
   search: string;
   isLoading: boolean;
   isError: boolean;
+  onRetry: () => void;
 }) {
   if (isLoading) {
     return (
@@ -492,7 +500,16 @@ function Households({
   if (isError) {
     return (
       <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
-        <span className="faint">Could not load households. Try again.</span>
+        <div className="col" style={{ alignItems: "center", gap: 10 }}>
+          <span className="faint">Could not load households.</span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onRetry}
+          >
+            Try again
+          </button>
+        </div>
       </div>
     );
   }
