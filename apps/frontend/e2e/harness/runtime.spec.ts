@@ -164,6 +164,32 @@ harness.describe("generic browser runtime harness", () => {
     ).toBeVisible();
   });
 
+  harness("household search reports lookup failure", async ({ page }) => {
+    const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+      data: { username, password },
+    });
+    expect(login.ok()).toBe(true);
+    const loginBody = (await login.json()) as { csrf_token: string };
+    await page.addInitScript((csrfToken) => {
+      window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+    }, loginBody.csrf_token);
+
+    await page.goto("/sangat");
+    await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
+    await page.getByRole("button", { name: "Households" }).click();
+    await page.route("**/api/v1/families**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: "not-json",
+      }),
+    );
+    await page.getByPlaceholder("Search name or phone…").fill("LookupFailure");
+    await expect(
+      page.getByText("Could not load households. Try again."),
+    ).toBeVisible();
+  });
+
   harness(
     "new sangat form searches families by member name",
     async ({ page }) => {

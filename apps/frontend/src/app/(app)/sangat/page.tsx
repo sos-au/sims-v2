@@ -88,7 +88,11 @@ export default function SangatPage() {
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   });
-  const { data: families } = useFamilies({
+  const {
+    data: families,
+    isLoading: familiesLoading,
+    isError: familiesError,
+  } = useFamilies({
     centreId,
     search: view === "households" ? familySearch : undefined,
     limit:
@@ -456,7 +460,12 @@ export default function SangatPage() {
           />
         </>
       ) : (
-        <Households families={families} search={familySearch} />
+        <Households
+          families={families}
+          search={familySearch}
+          isLoading={familiesLoading}
+          isError={familiesError}
+        />
       )}
     </div>
   );
@@ -465,10 +474,28 @@ export default function SangatPage() {
 function Households({
   families,
   search,
+  isLoading,
+  isError,
 }: {
   families: import("@/lib/api-types").FamilyItem[] | undefined;
   search: string;
+  isLoading: boolean;
+  isError: boolean;
 }) {
+  if (isLoading) {
+    return (
+      <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+        <span className="faint">Loading households…</span>
+      </div>
+    );
+  }
+  if (isError) {
+    return (
+      <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+        <span className="faint">Could not load households. Try again.</span>
+      </div>
+    );
+  }
   if (!families || families.length === 0) {
     return (
       <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
