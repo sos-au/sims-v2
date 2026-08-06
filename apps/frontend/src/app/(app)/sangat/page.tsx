@@ -178,7 +178,10 @@ export default function SangatPage() {
           label="Sangat people"
           value={total ? total.toLocaleString() : "—"}
         />
-        <Stat label="Households" value={families?.length ?? "—"} />
+        <Stat
+          label={familySearch ? "Households shown" : "Households"}
+          value={families?.length ?? "—"}
+        />
       </div>
 
       {/* toolbar */}
@@ -469,7 +472,11 @@ function Households({
   if (!families || families.length === 0) {
     return (
       <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
-        <span className="faint">No households recorded for this centre.</span>
+        <span className="faint">
+          {search
+            ? "No households match your search."
+            : "No households recorded for this centre."}
+        </span>
       </div>
     );
   }

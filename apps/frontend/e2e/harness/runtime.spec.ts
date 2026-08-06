@@ -143,6 +143,27 @@ harness.describe("generic browser runtime harness", () => {
     },
   );
 
+  harness("household search reports no matches", async ({ page }) => {
+    const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+      data: { username, password },
+    });
+    expect(login.ok()).toBe(true);
+    const loginBody = (await login.json()) as { csrf_token: string };
+    await page.addInitScript((csrfToken) => {
+      window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+    }, loginBody.csrf_token);
+
+    await page.goto("/sangat");
+    await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
+    await page.getByRole("button", { name: "Households" }).click();
+    await page
+      .getByPlaceholder("Search name or phone…")
+      .fill("NoSuchHouseholdMatch");
+    await expect(
+      page.getByText("No households match your search."),
+    ).toBeVisible();
+  });
+
   harness(
     "new sangat form searches families by member name",
     async ({ page }) => {
