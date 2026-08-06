@@ -1,7 +1,7 @@
 """Seed seva report permissions (Spec 10 RPT-04).
 
-Revision ID: 0072_seva_report
-Revises: 0071_attendance_report
+Revision ID: 0073_seva_report
+Revises: 0072_domain_integrity
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ from app.models.role_enum import PERMISSIONS, permission_id
 from app.models.user import Permission, RolePermission
 from app.services.auth import seed_permissions
 
-revision = "0072_seva_report"
-down_revision = "0071_attendance_report"
+revision = "0073_seva_report"
+down_revision = "0072_domain_integrity"
 branch_labels = None
 depends_on = None
 

@@ -71,7 +71,10 @@ def list_paper_print_candidates(
     params: dict = {"centre_id": centre_id, "lim": limit, "off": offset}
     where = [
         "m.centre_id = :centre_id",
+        "m.deleted_at IS NULL",
+        "m.status = 'ACTIVE'",
         "sd.deleted_at IS NULL",
+        "sd.status = 'ACTIVE'",
         "NOT EXISTS (SELECT 1 FROM id_card c WHERE c.active_key = sd.id)",
     ]
     if q:
@@ -120,6 +123,7 @@ def list_paper_print_candidates(
 
 
 def _next_batch_number(db: Session, centre: Centre) -> str:
+    db.exec(select(Centre.id).where(Centre.id == centre.id).with_for_update()).first()
     today = utc_now().strftime("%Y%m%d")
     prefix = f"{centre.code}-ID-{today}-"
     existing = db.exec(

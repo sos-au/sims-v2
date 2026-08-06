@@ -3314,8 +3314,9 @@ export interface components {
             /**
              * Require Photo
              * @default true
+             * @constant
              */
-            require_photo: boolean;
+            require_photo: true;
             /** Sevadar Ids */
             sevadar_ids: string[];
         };
@@ -5883,13 +5884,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description Paper-print ID-card PDF */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/pdf": string;
                 };
             };
             /** @description Validation Error */
@@ -6456,7 +6457,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
                     "text/csv": string;
                 };
             };

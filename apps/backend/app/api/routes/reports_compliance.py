@@ -32,7 +32,7 @@ CertStatusFilter = Literal["VALID", "EXPIRING", "EXPIRED", "MISSING", "NONE"]
 
 class ComplianceReportFilters(BaseModel):
     centre_id: str | None = None
-    certificate_code: str = WWCC_CERTIFICATE_CODE
+    certificate_code: str = Field(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32)
     lead_days: int = Field(default=30, ge=0, le=365)
     induction_status: InductionStatusFilter | None = None
     certificate_status: CertStatusFilter | None = None
@@ -80,7 +80,7 @@ def get_compliance_summary(
     db: SessionDep,
     access: CurrentAccess,
     centre_id: str | None = Query(default=None),
-    certificate_code: str = Query(default=WWCC_CERTIFICATE_CODE),
+    certificate_code: str = Query(default=WWCC_CERTIFICATE_CODE, min_length=1, max_length=32),
     lead_days: int = Query(default=30, ge=0, le=365),
 ) -> ComplianceReportSummary:
     """Lightweight summary for dashboard attention cards."""
@@ -105,6 +105,7 @@ def get_compliance_summary(
 
 @router.get(
     "/export",
+    response_class=Response,
     responses={
         200: {
             "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
@@ -134,6 +135,8 @@ def export_compliance_report(
             lead_days=filters.lead_days,
             induction_status_filter=filters.induction_status,
             certificate_status_filter=filters.certificate_status,
+            as_of=filters.as_of,
+            limit=filters.limit,
         )
     except ValueError as exc:
         raise HTTPException(

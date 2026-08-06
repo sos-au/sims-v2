@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
+from pydantic import model_validator
 from sqlalchemy import Column, String, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -61,7 +62,6 @@ LIVE_ID_CARD_STATUSES: frozenset[IdCardStatus] = frozenset(
         IdCardStatus.DRAFT,
         IdCardStatus.READY,
         IdCardStatus.PRINTED,
-        IdCardStatus.PRINT_FAILED,
         IdCardStatus.DISTRIBUTION_PENDING,
         IdCardStatus.ACTIVE,
         IdCardStatus.DAMAGED,
@@ -85,8 +85,20 @@ class IdCard(AuditBase, table=True):
     qr_credential_id: Optional[str] = Field(
         default=None, foreign_key="qr_credential.id", max_length=36, nullable=True, index=True
     )
-    replaced_by_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
-    replaces_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
+    replaced_by_id: Optional[str] = Field(
+        default=None,
+        foreign_key="id_card.id",
+        max_length=36,
+        nullable=True,
+        index=True,
+    )
+    replaces_id: Optional[str] = Field(
+        default=None,
+        foreign_key="id_card.id",
+        max_length=36,
+        nullable=True,
+        index=True,
+    )
     handed_over_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     handed_to: Optional[IdCardHandoverTo] = Field(
         default=None, sa_column=Column(String(16), nullable=True)
@@ -102,7 +114,13 @@ class IdCardEvent(AuditBase, table=True):
 
     id_card_id: str = Field(foreign_key="id_card.id", max_length=36, nullable=False, index=True)
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
-    batch_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
+    batch_id: Optional[str] = Field(
+        default=None,
+        foreign_key="id_card_batch.id",
+        max_length=36,
+        nullable=True,
+        index=True,
+    )
     event_type: IdCardEventType = Field(sa_column=Column(String(32), nullable=False, index=True))
     actor_user_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
     source: IdCardEventSource = Field(
@@ -120,24 +138,24 @@ class IdCardEvent(AuditBase, table=True):
 
 
 class IdCardCreate(SQLModel):
-    sevadar_id: str
+    sevadar_id: str = Field(min_length=1, max_length=36)
     expires_at: Optional[date] = None
-    comments: Optional[str] = None
-    qr_credential_id: Optional[str] = None
+    comments: Optional[str] = Field(default=None, max_length=2000)
+    qr_credential_id: Optional[str] = Field(default=None, max_length=36)
     initial_status: IdCardStatus = IdCardStatus.DRAFT
 
 
 class IdCardHandoverBody(SQLModel):
     handed_to: IdCardHandoverTo
-    handover_details: Optional[str] = None
+    handover_details: Optional[str] = Field(default=None, max_length=255)
 
 
 class IdCardTransition(SQLModel):
     to_status: IdCardStatus
-    reason: Optional[str] = None
+    reason: Optional[str] = Field(default=None, max_length=500)
     handover: Optional[IdCardHandoverBody] = None
     expires_at: Optional[date] = None
-    comments: Optional[str] = None
+    comments: Optional[str] = Field(default=None, max_length=2000)
 
 
 class IdCardEventRead(SQLModel):
@@ -242,9 +260,15 @@ class PaperPrintCandidateList(SQLModel):
 
 
 class PaperPrintRequest(SQLModel):
-    centre_id: str
-    sevadar_ids: list[str]
-    require_photo: bool = True
+    centre_id: str = Field(min_length=1, max_length=36)
+    sevadar_ids: list[str] = Field(min_length=1, max_length=500)
+    require_photo: Literal[True] = True
+
+    @model_validator(mode="after")
+    def photo_is_required(self) -> "PaperPrintRequest":
+        if not self.require_photo:
+            raise ValueError("Paper print requires a photo for every card.")
+        return self
 
 
 class PaperPrintResultMeta(SQLModel):

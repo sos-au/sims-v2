@@ -171,8 +171,8 @@ class FamilyCreateInline(SQLModel):
         schema_extra={"pattern": r".*\S.*"},
     )
     state: Optional[AustralianState] = None
-    postcode: Optional[str] = None
-    comments: Optional[str] = None
+    postcode: Optional[str] = Field(default=None, max_length=4)
+    comments: Optional[str] = Field(default=None, max_length=2000)
 
     @field_validator("suburb")
     @classmethod
@@ -518,7 +518,7 @@ def list_sangats(
     current_year = date.today().year
 
     # Build WHERE clauses
-    where_parts: list[str] = []
+    where_parts: list[str] = ["m.deleted_at IS NULL"]
     params: dict = {}
 
     # Centre scoping: limit to the centres this user may see.
@@ -566,12 +566,12 @@ def list_sangats(
     # Sevadar filter join clause
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
         where_parts.append("sv.id IS NULL")
     else:
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
@@ -728,7 +728,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     # Sevadar enrichment (sevadar_id + active seva area; age/occupation are sangat-level now)
     sv_row = db.execute(
-        text("SELECT id FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
+        text("SELECT id FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
         {"sid": mid},
     ).first()
     is_sevadar = sv_row is not None
@@ -762,8 +762,9 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             text(
                 "SELECT fm2.sangat_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
                 "FROM family_sangat fm2 "
-                "JOIN sangat m2 ON m2.id = fm2.sangat_id "
+                "JOIN sangat m2 ON m2.id = fm2.sangat_id AND m2.deleted_at IS NULL "
                 "LEFT JOIN sevadar sv2 ON sv2.sangat_id = fm2.sangat_id "
+                "AND sv2.deleted_at IS NULL "
                 "WHERE fm2.family_id = :fid AND fm2.sangat_id != :sid"
             ),
             {"fid": family_id, "sid": mid},
@@ -1188,8 +1189,8 @@ class FamilyAssign(SQLModel):
         schema_extra={"pattern": r".*\S.*"},
     )
     state: Optional[AustralianState] = None
-    postcode: Optional[str] = None
-    comments: Optional[str] = None
+    postcode: Optional[str] = Field(default=None, max_length=4)
+    comments: Optional[str] = Field(default=None, max_length=2000)
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -1353,8 +1354,8 @@ def list_families(
             f"m.first_name, m.last_name, "
             f"(sv.id IS NOT NULL) AS is_sv "
             f"FROM family_sangat fm "
-            f"JOIN sangat m ON m.id = fm.sangat_id "
-            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
+            f"JOIN sangat m ON m.id = fm.sangat_id AND m.deleted_at IS NULL "
+            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id AND sv.deleted_at IS NULL "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
         )

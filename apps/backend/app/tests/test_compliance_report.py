@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import hashlib
+import json
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlmodel import Session, select
@@ -168,3 +170,111 @@ def test_compliance_report_requires_permission(authz_client, session: Session) -
 
     denied = authz_client.get(f"{API}/export", params={"centre_id": centre.id})
     assert denied.status_code in {401, 403}
+
+
+def test_compliance_filters_apply_before_limit_and_ignore_deleted_sevadars(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "ADL")
+    user = _make_user(session, "compliance-filter")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    incomplete = _make_sevadar(session, centre.id, "AIncomplete")
+    completed = _make_sevadar(
+        session,
+        centre.id,
+        "ZComplete",
+        induction_completed=True,
+        induction_completed_at=date.today(),
+    )
+    deleted = _make_sevadar(session, centre.id, "Deleted")
+    deleted.deleted_at = datetime.now(timezone.utc)
+    session.add(deleted)
+
+    certificate_type = CertificateType(
+        centre_id=centre.id,
+        name="Working With Children Certificate",
+        code=WWCC_CERTIFICATE_CODE,
+        requires_expiry=True,
+        show_on_report=True,
+    )
+    session.add(certificate_type)
+    session.flush()
+    session.add_all(
+        [
+            SevadarCertificate(
+                sevadar_id=completed.id,
+                certificate_type_id=certificate_type.id,
+                expiry_date=date.today() + timedelta(days=365),
+            ),
+            SevadarCertificate(
+                sevadar_id=incomplete.id,
+                certificate_type_id=certificate_type.id,
+                expiry_date=date.today() - timedelta(days=1),
+            ),
+        ]
+    )
+    session.commit()
+
+    induction = authz_client.get(
+        API,
+        params={
+            "centre_id": centre.id,
+            "induction_status": "COMPLETE",
+            "limit": 1,
+        },
+    )
+    assert induction.status_code == 200, induction.text
+    assert [row["first_name"] for row in induction.json()["induction_rows"]] == ["ZComplete"]
+    assert induction.json()["summary"]["induction_incomplete"] == 1
+
+    expired = authz_client.get(
+        API,
+        params={
+            "centre_id": centre.id,
+            "certificate_status": "EXPIRED",
+            "limit": 1,
+        },
+    )
+    assert expired.status_code == 200, expired.text
+    assert [row["first_name"] for row in expired.json()["certificate_rows"]] == ["AIncomplete"]
+
+
+def test_certificate_codes_are_unique_per_centre(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "PERM")
+    user = _make_user(session, "certificate-catalogue")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    first = authz_client.post(
+        "/api/v1/certificate-types",
+        json={"centre_id": centre.id, "name": "Working With Children", "code": "wwcc"},
+    )
+    assert first.status_code == 201, first.text
+    duplicate = authz_client.post(
+        "/api/v1/certificate-types",
+        json={"centre_id": centre.id, "name": "Duplicate Code", "code": "WWCC"},
+    )
+    assert duplicate.status_code == 409, duplicate.text
+
+
+def test_compliance_export_has_provenance_and_neutralises_formula_values(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "EXP")
+    user = _make_user(session, "compliance-export")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    _make_sevadar(session, centre.id, "=Formula")
+
+    response = authz_client.get(
+        f"{API}/export",
+        params={"centre_id": centre.id, "as_of": "2026-01-15", "limit": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["X-Checksum-SHA256"] == hashlib.sha256(response.content).hexdigest()
+    scope = json.loads(response.headers["X-Filter-Scope"])
+    assert scope["as_of"] == "2026-01-15"
+    assert scope["effective_centres"] == [centre.id]
+    assert "'=Formula" in response.content.decode("utf-8")

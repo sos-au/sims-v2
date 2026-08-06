@@ -188,6 +188,33 @@ def test_detail_suburb_comes_from_family_not_person_address(authz_client, sessio
     assert detail.json()["suburb"] == "FamilySuburb"
 
 
+def test_deleted_family_members_are_not_rostered(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "BNE")
+    user = _make_user(session, "family-roster")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    active = _make_sangat(session, centre.id, "Visible")
+    deleted = _make_sangat(session, centre.id, "Hidden")
+    deleted.deleted_at = datetime.now(timezone.utc)
+    family = Family(centre_id=centre.id, suburb="Roster")
+    session.add(family)
+    session.flush()
+    session.add_all(
+        [
+            FamilySangat(family_id=family.id, sangat_id=active.id),
+            FamilySangat(family_id=family.id, sangat_id=deleted.id),
+        ]
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    listed = authz_client.get(f"{API}/families", params={"centre_id": centre.id})
+    assert listed.status_code == 200, listed.text
+    roster = next(row for row in listed.json() if row["id"] == family.id)
+    assert [member["id"] for member in roster["sangats"]] == [active.id]
+
+
 def test_assign_family_join_or_create_with_suburb(authz_client, session: Session) -> None:
     centre = _make_centre(session)
     user = _make_user(session)
@@ -370,4 +397,60 @@ def test_family_migration_uses_one_address_row(tmp_path: Path) -> None:
             )
         ).one()
         assert alias.external_id.startswith("FAM-")
+    engine.dispose()
+
+
+def test_family_followup_ignores_deleted_member_address(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'family-deleted-address.db'}"
+    _run_migrations(db_url, "0063_user_mfa_throttle")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+
+    with Session(engine) as session:
+        centre = _make_centre(session, "DEL")
+        deleted = _make_sangat(session, centre.id, "Deleted")
+        active = _make_sangat(session, centre.id, "Active")
+        deleted.deleted_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        family = Family(centre_id=centre.id, suburb=None, state=None, postcode=None)
+        session.add(family)
+        session.flush()
+        session.add_all(
+            [
+                FamilySangat(family_id=family.id, sangat_id=deleted.id),
+                FamilySangat(family_id=family.id, sangat_id=active.id),
+                SangatAddress(
+                    sangat_id=deleted.id,
+                    suburb="Deleted suburb",
+                    state="NSW",
+                    postcode="2000",
+                    is_primary=True,
+                    created_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+                    updated_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
+                ),
+                SangatAddress(
+                    sangat_id=active.id,
+                    suburb="Active suburb",
+                    state="VIC",
+                    postcode="3000",
+                    is_primary=True,
+                    created_at=datetime(2020, 1, 2, tzinfo=timezone.utc),
+                    updated_at=datetime(2020, 1, 2, tzinfo=timezone.utc),
+                ),
+            ]
+        )
+        session.commit()
+        family_id = family.id
+    engine.dispose()
+
+    _run_migrations(db_url)
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with Session(engine) as session:
+        repaired = session.get(Family, family_id)
+        assert repaired is not None
+        assert (repaired.suburb, repaired.state, repaired.postcode) == (
+            "Active suburb",
+            "VIC",
+            "3000",
+        )
     engine.dispose()

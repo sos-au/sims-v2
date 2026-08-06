@@ -15,7 +15,6 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids_for_permission,
-    assert_centre_access,
     require_permission,
 )
 from app.models.id_card import (
@@ -37,22 +36,22 @@ router = APIRouter(prefix="/id-cards", tags=["id-cards"])
 
 class IdCardReplaceBody(BaseModel):
     expires_at: date | None = None
-    comments: str | None = None
+    comments: str | None = Field(default=None, max_length=2000)
 
 
 class IdCardListFilters(BaseModel):
-    centre_id: str | None = None
-    sevadar_id: str | None = None
+    centre_id: str | None = Field(default=None, max_length=36)
+    sevadar_id: str | None = Field(default=None, max_length=36)
     status: IdCardStatus | None = None
     expires_before: date | None = None
-    q: str | None = None
+    q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
 
 
 class PaperPrintCandidateFilters(BaseModel):
-    centre_id: str
-    q: str | None = None
+    centre_id: str = Field(min_length=1, max_length=36)
+    q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
 
@@ -68,7 +67,7 @@ def list_print_candidates(
     access: CurrentAccess,
     filters: Annotated[PaperPrintCandidateFilters, Depends()],
 ) -> PaperPrintCandidateList:
-    assert_centre_access(access, filters.centre_id)
+    allowed_centre_ids_for_permission(access, "id_cards.read", filters.centre_id)
     return id_card_paper_print.list_paper_print_candidates(
         db,
         centre_id=filters.centre_id,
@@ -80,6 +79,13 @@ def list_print_candidates(
 
 @router.post(
     "/paper-print",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "Paper-print ID-card PDF",
+        }
+    },
     dependencies=[Depends(require_permission("id_cards.write"))],
 )
 def paper_print(
@@ -90,13 +96,13 @@ def paper_print(
     body: PaperPrintRequest,
 ) -> StreamingResponse:
     """Stream Paper Print (PDF). Issues DRAFT register cards; does not mark PRINTED."""
-    assert_centre_access(access, body.centre_id)
+    allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
     result = id_card_paper_print.render_paper_print(
         db,
         centre_id=body.centre_id,
         sevadar_ids=body.sevadar_ids,
         actor_id=current_user.id,
-        require_photo=body.require_photo,
+        require_photo=True,
     )
     headers = {
         "Content-Disposition": f'attachment; filename="{result.filename}"',
@@ -156,12 +162,18 @@ def issue_card(
     if sevadar is None or sevadar.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     centre_row = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid"),
+        text("SELECT centre_id, status, deleted_at FROM sangat WHERE id = :sid"),
         {"sid": sevadar.sangat_id},
     ).first()
     if centre_row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    assert_centre_access(access, centre_row[0])
+    allowed_centre_ids_for_permission(access, "id_cards.write", centre_row[0])
+    if centre_row[2] is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    if centre_row[1] != "ACTIVE" or sevadar.status.value != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Only active sevadars may have ID cards"
+        )
     return id_card_service.issue_id_card(
         db,
         body=body,
@@ -182,7 +194,7 @@ def get_card(
     card_id: str,
 ) -> IdCardDetail:
     detail = id_card_service.get_id_card_detail(db, card_id)
-    assert_centre_access(access, detail.centre_id)
+    allowed_centre_ids_for_permission(access, "id_cards.read", detail.centre_id)
     return detail
 
 
@@ -200,8 +212,8 @@ def transition_card(
     body: IdCardTransition,
 ) -> IdCardDetail:
     detail = id_card_service.get_id_card_detail(db, card_id)
-    assert_centre_access(access, detail.centre_id)
-    allow_revoke = "id_cards.revoke" in access.all_permissions
+    allowed_centre_ids_for_permission(access, "id_cards.write", detail.centre_id)
+    allow_revoke = "id_cards.revoke" in access.permissions_for(detail.centre_id)
     return id_card_service.transition_id_card(
         db,
         card_id=card_id,
@@ -227,7 +239,7 @@ def replace_card(
     body: IdCardReplaceBody | None = None,
 ) -> IdCardDetail:
     detail = id_card_service.get_id_card_detail(db, card_id)
-    assert_centre_access(access, detail.centre_id)
+    allowed_centre_ids_for_permission(access, "id_cards.revoke", detail.centre_id)
     payload = body or IdCardReplaceBody()
     return id_card_service.replace_id_card(
         db,
