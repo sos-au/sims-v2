@@ -338,6 +338,19 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied sangat person list CSV export attempt",
         ),
         _action(
+            "family.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful family/household list CSV export",
+        ),
+        _action(
+            "family.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied family/household list CSV export attempt",
+        ),
+        _action(
             "reports.seva.export.failed",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -824,6 +837,14 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "sangat.export",
             "sangat.export.denied",
+        ),
+    ),
+    CoverageEntry(
+        site="app.services.family_list_export:build_family_list_export",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "family.export",
+            "family.export.denied",
         ),
     ),
     CoverageEntry(

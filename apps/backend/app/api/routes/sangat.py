@@ -6,6 +6,7 @@ POST  /sangat             — create a new sangat person (optionally with a prim
 GET   /sangat/{id}        — sangat detail including household
 PATCH /sangat/{id}        — update an existing sangat person's contact / status fields
 GET   /families           — family list with sangat roster
+GET   /families/export    — CSV of families matching list filters (Spec 10 EXP-03)
 """
 
 from __future__ import annotations
@@ -55,6 +56,15 @@ from app.services.family_household import (
     create_family,
     link_sangat_to_family,
     require_family_in_centre,
+)
+from app.services.family_list_export import (
+    build_family_list_export,
+)
+from app.services.family_list_export import (
+    freeze_filter_scope as freeze_family_filter_scope,
+)
+from app.services.family_list_export import (
+    record_export_denied as record_family_export_denied,
 )
 from app.services.files import clear_sangat_photo, set_sangat_photo
 from app.services.files import photo_url as _photo_url
@@ -1439,6 +1449,119 @@ def assign_family(
 # ---------------------------------------------------------------------------
 # GET /families
 # ---------------------------------------------------------------------------
+
+
+@families_router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV family/household list export",
+        }
+    },
+)
+def export_families_csv(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    centre_id: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None, description="Search by suburb"),
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    """Export families matching the list filters (Spec 10 EXP-03)."""
+    filter_kwargs = {
+        "centre_id": centre_id,
+        "search": search,
+        "limit": limit,
+    }
+    try:
+        scoped = allowed_centre_ids_for_permission(access, "family.export", centre_id)
+    except HTTPException:
+        audit_centres = (
+            {centre_id}
+            if centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
+        record_family_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=(
+                centre_id
+                if centre_id is not None and db.get(Centre, centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_family_filter_scope(
+                allowed_centres=audit_centres,
+                **filter_kwargs,
+            ),
+            reason="family.export",
+        )
+        raise
+
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        record_family_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_family_filter_scope(
+                allowed_centres={centre_id},
+                **filter_kwargs,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_family_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=freeze_family_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                **filter_kwargs,
+            ),
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
+
+    allowed = None if scoped is None else set(scoped)
+    try:
+        result = build_family_list_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            centre_id_for_audit=centre_id,
+            **filter_kwargs,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
+    )
 
 
 @families_router.get(

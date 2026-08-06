@@ -176,7 +176,7 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0075_sangat_list_export"
+        assert version == "0076_family_list_export"
         tables = {
             row[0]
             for row in session.execute(
@@ -518,7 +518,7 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0075_sangat_list_export"
+            == "0076_family_list_export"
         )
     engine.dispose()
 
@@ -572,7 +572,7 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0075_sangat_list_export"
+        assert version == "0076_family_list_export"
         assert (
             session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
             == "Pacific/Auckland"

@@ -156,6 +156,31 @@ export async function downloadSangatListCsv(params: {
   window.URL.revokeObjectURL(url);
 }
 
+/** Download families/households matching suburb search (Spec 10 EXP-03). */
+export async function downloadFamilyListCsv(params: {
+  centreId?: string | null;
+  search?: string;
+}): Promise<void> {
+  const res = await api.get("/api/v1/families/export", {
+    params: {
+      centre_id: params.centreId || undefined,
+      ...(params.search ? { search: params.search } : {}),
+    },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename = (match && decodeURIComponent(match[1])) || "family_list.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 /** Assign sangat person to family. Join existing id, or create with suburb. */
 export function useAssignFamily(sangatId: string) {
   const qc = useQueryClient();
