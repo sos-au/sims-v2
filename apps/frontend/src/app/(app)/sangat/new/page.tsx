@@ -87,7 +87,7 @@ export default function AddSangatPage() {
   const familyLookupPending =
     familySearchInput.trim() !== familySearch || familiesFetching;
   const familyOptions =
-    selectedFamily &&
+    selectedFamily?.centre_id === centreId &&
     !families.some((family) => family.id === selectedFamily.id)
       ? [selectedFamily, ...families]
       : families;
@@ -115,31 +115,26 @@ export default function AddSangatPage() {
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
-  React.useEffect(() => {
-    setSelectedFamily(null);
-    setFamilySearchInput("");
-    setFamilySearch("");
-    setForm((current) => ({ ...current, family_mode: "new", family_id: "" }));
-  }, [centreId]);
+  const selectedFamilyForCentre =
+    selectedFamily?.centre_id === centreId ? selectedFamily : null;
+  const familyMode = selectedFamilyForCentre ? form.family_mode : "new";
+  const familyId = selectedFamilyForCentre ? form.family_id : "";
 
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
-    (form.family_mode === "new" ||
-      (!familyLookupPending && !familyLookupError)) &&
-    (form.family_mode === "existing"
-      ? !!form.family_id
-      : !!(form.new_suburb ?? "").trim());
+    (familyMode === "new" || (!familyLookupPending && !familyLookupError)) &&
+    (familyMode === "existing" ? !!familyId : !!(form.new_suburb ?? "").trim());
 
   const onSave = () => {
     if (!centreId) return toast.error("Select a centre first");
-    if (form.family_mode === "existing" && familyLookupError)
+    if (familyMode === "existing" && familyLookupError)
       return toast.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
-    if (form.family_mode === "existing" && !form.family_id)
+    if (familyMode === "existing" && !familyId)
       return toast.error("Select an existing family");
-    if (form.family_mode === "new" && !(form.new_suburb ?? "").trim())
+    if (familyMode === "new" && !(form.new_suburb ?? "").trim())
       return toast.error("Suburb is required for a new family");
 
     const body: SangatCreate = {
@@ -157,8 +152,8 @@ export default function AddSangatPage() {
       birth_year: form.birth_year,
       current_occupation: form.current_occupation,
       on_waitlist: form.on_waitlist,
-      ...(form.family_mode === "existing"
-        ? { family_id: form.family_id }
+      ...(familyMode === "existing"
+        ? { family_id: familyId }
         : { family: { suburb: form.new_suburb.trim() } }),
     };
 
@@ -366,7 +361,7 @@ export default function AddSangatPage() {
               placeholder="Search suburb or member name"
             />
           </Field>
-          {familyLookupError && form.family_mode === "existing" ? (
+          {familyLookupError && familyMode === "existing" ? (
             <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
               Existing family lookup failed. Retry before saving.
             </p>
@@ -382,9 +377,7 @@ export default function AddSangatPage() {
               style={inputStyle}
               aria-label="Family selection"
               disabled={familyLookupPending || familyLookupError}
-              value={
-                form.family_mode === "new" ? "__new__" : form.family_id || ""
-              }
+              value={familyMode === "new" ? "__new__" : familyId}
               onChange={(e) => {
                 if (e.target.value === "__new__") {
                   set("family_mode", "new");
@@ -403,7 +396,7 @@ export default function AddSangatPage() {
               }}
             >
               <option value="__new__">Create new one-person family…</option>
-              <option value="" disabled={form.family_mode === "existing"}>
+              <option value="" disabled={familyMode === "existing"}>
                 Select an existing family…
               </option>
               {familyOptions.map((f) => (
@@ -413,7 +406,7 @@ export default function AddSangatPage() {
               ))}
             </select>
           </Field>
-          {form.family_mode === "new" ? (
+          {familyMode === "new" ? (
             <Field label="Suburb" required>
               <SuburbInput
                 value={form.new_suburb}
