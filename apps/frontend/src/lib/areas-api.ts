@@ -152,9 +152,10 @@ export function useSevaAreaAdminTree() {
 }
 
 /** The (small, fixed) set of event types, for the new-category picker. */
-export function useEventTypes() {
+export function useEventTypes(enabled = true) {
   return useQuery({
     queryKey: ["seva-area-event-types"],
+    enabled,
     staleTime: Infinity,
     queryFn: async () => {
       const { data } = await api.get<EventTypeOption[]>(

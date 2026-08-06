@@ -532,6 +532,22 @@ h2.sec,
   cursor: pointer;
 }
 
+.events-form-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) minmax(160px, 1fr) repeat(
+      2,
+      minmax(130px, 0.8fr)
+    );
+  gap: 12px;
+  align-items: end;
+}
+.events-notes-row {
+  flex-wrap: wrap;
+}
+.events-notes-row > label {
+  flex: 1;
+}
+
 .tabs {
   display: flex;
   gap: 2px;
@@ -960,6 +976,10 @@ h2.sec,
   h1.title,
   .title {
     font-size: 22px;
+  }
+
+  .events-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   /* Wide tables scroll horizontally inside their card (beats inline overflow:hidden). */

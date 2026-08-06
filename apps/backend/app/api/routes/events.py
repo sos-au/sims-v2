@@ -1,0 +1,233 @@
+"""Centre-scoped event administration and active event selectors."""
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlmodel import select
+
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    allowed_centre_ids_for_permission,
+    require_permission,
+)
+from app.models.centre import Centre
+from app.models.sangat_attendance import SangatAttendance
+from app.models.seva import Seva
+from app.models.seva_area import Event, EventCreate, EventRead, EventType, EventUpdate
+from app.models.seva_demand import SevaDemand
+from app.services import audit_service
+
+router = APIRouter(prefix="/events", tags=["events"])
+
+
+def _read_scope(
+    access: CurrentAccess,
+    centre_id: str | None,
+    include_inactive: bool,
+) -> list[str] | None:
+    if include_inactive:
+        return allowed_centre_ids_for_permission(access, "event.read", centre_id)
+
+    scopes: list[str] = []
+    for permission in ("event.read", "sangat_attendance.read"):
+        try:
+            permitted = allowed_centre_ids_for_permission(access, permission, centre_id)
+        except HTTPException:
+            continue
+        if permitted is None:
+            return None
+        scopes.extend(permitted)
+    if scopes:
+        return sorted(set(scopes))
+    return allowed_centre_ids_for_permission(access, "event.read", centre_id)
+
+
+def _event_type_or_404(db: SessionDep, event_type_id: str) -> EventType:
+    event_type = db.get(EventType, event_type_id)
+    if event_type is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event type not found")
+    if not event_type.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Event type is inactive",
+        )
+    return event_type
+
+
+def _validate_update_dates(event: Event, updates: dict) -> None:
+    start_date = updates.get("start_date", event.start_date)
+    end_date = updates.get("end_date", event.end_date)
+    if start_date is not None and end_date is not None and end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Event end date must not be before start date",
+        )
+
+
+@router.get(
+    "",
+    response_model=list[EventRead],
+    dependencies=[Depends(require_permission("event.read", "sangat_attendance.read"))],
+)
+def list_events(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: str | None = Query(default=None),
+    event_type: str | None = Query(default=None, description="Filter by event type code"),
+    include_inactive: bool = Query(default=False),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=100_000),
+) -> list[EventRead]:
+    del current_user
+    centre_ids = _read_scope(access, centre_id, include_inactive)
+    if centre_ids is not None and not centre_ids:
+        return []
+
+    stmt = select(Event)
+    if centre_ids is not None:
+        stmt = stmt.where(Event.centre_id.in_(centre_ids))
+    if not include_inactive:
+        stmt = stmt.where(Event.is_active == True)  # noqa: E712
+    if event_type is not None:
+        selected_type = db.exec(select(EventType).where(EventType.code == event_type)).first()
+        if selected_type is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Event type with code '{event_type}' not found",
+            )
+        stmt = stmt.where(Event.event_type_id == selected_type.id)
+    events = db.exec(
+        stmt.order_by(Event.start_date, Event.name, Event.id).offset(offset).limit(limit)
+    ).all()
+    return [EventRead.model_validate(event, from_attributes=True) for event in events]
+
+
+@router.get(
+    "/{event_id}",
+    response_model=EventRead,
+    dependencies=[Depends(require_permission("event.read"))],
+)
+def get_event(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, event_id: str
+) -> EventRead:
+    del current_user
+    event = db.get(Event, event_id)
+    if event is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    allowed_centre_ids_for_permission(access, "event.read", event.centre_id)
+    return EventRead.model_validate(event, from_attributes=True)
+
+
+@router.post(
+    "",
+    response_model=EventRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("event.write"))],
+)
+def create_event(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: EventCreate
+) -> EventRead:
+    allowed_centre_ids_for_permission(access, "event.write", body.centre_id)
+    centre = db.get(Centre, body.centre_id)
+    if centre is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+    if not centre.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Centre is inactive"
+        )
+    _event_type_or_404(db, body.event_type_id)
+
+    event = Event(
+        **body.model_dump(),
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(event)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="event.create",
+        entity_type="event",
+        entity_id=event.id,
+        actor_id=current_user.id,
+        centre_id=event.centre_id,
+        field="name",
+        new_value=event.name,
+    )
+    db.commit()
+    db.refresh(event)
+    return EventRead.model_validate(event, from_attributes=True)
+
+
+@router.patch(
+    "/{event_id}",
+    response_model=EventRead,
+    dependencies=[Depends(require_permission("event.write"))],
+)
+def update_event(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    event_id: str,
+    body: EventUpdate,
+) -> EventRead:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    allowed_centre_ids_for_permission(access, "event.write", event.centre_id)
+    updates = body.model_dump(exclude_unset=True)
+    _validate_update_dates(event, updates)
+    if "event_type_id" in updates:
+        _event_type_or_404(db, updates["event_type_id"])
+        if updates["event_type_id"] != event.event_type_id:
+            has_assignments = db.exec(select(Seva.id).where(Seva.event_id == event.id)).first()
+            has_demand = db.exec(
+                select(SevaDemand.id).where(SevaDemand.event_id == event.id)
+            ).first()
+            has_attendance = db.exec(
+                select(SangatAttendance.id).where(SangatAttendance.event_id == event.id)
+            ).first()
+            if has_assignments is not None or has_demand is not None or has_attendance is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Event type cannot change after attendance, seva or demand records exist"
+                    ),
+                )
+
+    before = {
+        "event_type_id": event.event_type_id,
+        "name": event.name,
+        "start_date": event.start_date,
+        "end_date": event.end_date,
+        "is_active": event.is_active,
+        "notes": event.notes,
+    }
+    for field, value in updates.items():
+        setattr(event, field, value)
+    event.updated_by = current_user.id
+    db.add(event)
+    after = {
+        "event_type_id": event.event_type_id,
+        "name": event.name,
+        "start_date": event.start_date,
+        "end_date": event.end_date,
+        "is_active": event.is_active,
+        "notes": event.notes,
+    }
+    audit_service.record_field_changes(
+        db,
+        entity_type="event",
+        entity_id=event.id,
+        actor_id=current_user.id,
+        centre_id=event.centre_id,
+        before=before,
+        after=after,
+        action="event.update",
+    )
+    db.commit()
+    db.refresh(event)
+    return EventRead.model_validate(event, from_attributes=True)

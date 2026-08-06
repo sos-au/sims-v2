@@ -29,7 +29,7 @@ export function useSangatEvents(centreId: string | null) {
     enabled: !!centreId,
     queryFn: async () => {
       const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
-        params: { centre_id: centreId, event_type: "REGS" },
+        params: { centre_id: centreId, event_type: "REGS", limit: 500 },
       });
       return data;
     },

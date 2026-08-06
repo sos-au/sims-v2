@@ -11,6 +11,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from alembic.util.exc import CommandError
 from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
@@ -20,6 +22,8 @@ from app.cli import CliError, assert_disposable_sqlite, assert_test_database, ma
 from app.core.config import Settings
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.tests.conftest import _run_migrations, pytest_sessionfinish
+
+CURRENT_MIGRATION_HEAD = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()[0]
 
 
 @pytest.mark.integration
@@ -176,7 +180,7 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0081_attendance_open_session_unique"
+        assert version == CURRENT_MIGRATION_HEAD
         tables = {
             row[0]
             for row in session.execute(
@@ -518,7 +522,7 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0081_attendance_open_session_unique"
+            == CURRENT_MIGRATION_HEAD
         )
     engine.dispose()
 
@@ -572,7 +576,7 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0081_attendance_open_session_unique"
+        assert version == CURRENT_MIGRATION_HEAD
         assert (
             session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
             == "Pacific/Auckland"

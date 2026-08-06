@@ -33,6 +33,7 @@ const ENTITY_TYPES = [
   { value: "mfa_factor", label: "MFA factors" },
   { value: "tour_cycle", label: "Tour cycles" },
   { value: "audit_log_export", label: "Audit exports" },
+  { value: "event", label: "Events" },
 ];
 
 const EVENT_CLASSES = [
@@ -138,6 +139,8 @@ const ACTION_LABEL: Record<string, string> = {
   "centre.create": "Centre created",
   "seva_area.create": "Seva area created",
   "seva_area.update": "Seva area updated",
+  "event.create": "Event created",
+  "event.update": "Event updated",
 };
 
 const SOURCES = [

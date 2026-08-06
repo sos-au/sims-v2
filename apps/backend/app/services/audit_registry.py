@@ -666,6 +666,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Update seva area taxonomy node",
         ),
         _action(
+            "event.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create centre event",
+        ),
+        _action(
+            "event.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update or deactivate centre event",
+        ),
+        _action(
             "audit.log.list.denied",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
@@ -1124,6 +1134,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         status=CoverageStatus.COVERED,
         action_codes=("seva_area.update",),
     ),
+    CoverageEntry(
+        site="app.api.routes.events:create_event",
+        status=CoverageStatus.COVERED,
+        action_codes=("event.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.events:update_event",
+        status=CoverageStatus.COVERED,
+        action_codes=("event.update",),
+    ),
     # Remaining deferred / gap inventory
     CoverageEntry(
         site="domain:documents_protected_reads",
@@ -1141,7 +1161,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="domain:reference_seed_only",
         status=CoverageStatus.DEFERRED,
         action_codes=(),
-        note="Suburbs/postcodes/languages/countries/events have no write APIs (seed/migrate only)",
+        note="Suburbs/postcodes/languages/countries have no write APIs (seed/migrate only)",
     ),
 )
 
