@@ -158,6 +158,65 @@ def test_compliance_report_induction_and_wwcc(authz_client, session: Session) ->
     assert summary_only.json()["certificate_expired"] == 1
 
 
+def test_compliance_report_filters_by_certificate_code(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "BNE")
+    user = _make_user(session, "compliance-multi-cert")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    today = date.today()
+    sevadar = _make_sevadar(session, centre.id, "Driver", induction_completed=True)
+
+    wwcc = CertificateType(
+        centre_id=centre.id,
+        name="Working With Children",
+        code=WWCC_CERTIFICATE_CODE,
+        requires_expiry=True,
+    )
+    driver = CertificateType(
+        centre_id=centre.id,
+        name="Drivers Licence",
+        code="DRIVER",
+        requires_expiry=True,
+    )
+    session.add_all([wwcc, driver])
+    session.flush()
+    session.add(
+        SevadarCertificate(
+            sevadar_id=sevadar.id,
+            certificate_type_id=wwcc.id,
+            expiry_date=today + timedelta(days=90),
+        )
+    )
+    session.add(
+        SevadarCertificate(
+            sevadar_id=sevadar.id,
+            certificate_type_id=driver.id,
+            expiry_date=today - timedelta(days=1),
+        )
+    )
+    session.commit()
+
+    driver_report = authz_client.get(
+        API,
+        params={"centre_id": centre.id, "certificate_code": "DRIVER"},
+    )
+    assert driver_report.status_code == 200, driver_report.text
+    driver_body = driver_report.json()
+    assert driver_body["summary"]["certificate_code"] == "DRIVER"
+    assert driver_body["summary"]["certificate_expired"] == 1
+    assert len(driver_body["certificate_rows"]) == 1
+    assert driver_body["certificate_rows"][0]["status"] == "EXPIRED"
+    assert driver_body["certificate_rows"][0]["certificate_type_code"] == "DRIVER"
+
+    wwcc_report = authz_client.get(
+        API,
+        params={"centre_id": centre.id, "certificate_code": "WWCC"},
+    )
+    assert wwcc_report.status_code == 200, wwcc_report.text
+    assert wwcc_report.json()["summary"]["certificate_valid"] == 1
+
+
 def test_compliance_report_requires_permission(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SYD")
     user = _make_user(session, "viewer-only")

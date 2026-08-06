@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Induction + WWCC/certificate compliance report API (Spec 10).
+ * Induction + certificate compliance report API (Spec 10).
  */
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";

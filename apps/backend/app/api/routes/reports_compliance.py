@@ -1,4 +1,4 @@
-"""Induction + WWCC/certificate compliance report routes (Spec 10)."""
+"""Induction + certificate compliance report routes (Spec 10)."""
 
 from __future__ import annotations
 

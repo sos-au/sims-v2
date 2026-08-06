@@ -173,7 +173,7 @@ export default function ReportsHubPage() {
                   <span
                     style={{ display: "block", fontWeight: 600, fontSize: 14 }}
                   >
-                    Induction &amp; WWCC compliance
+                    Induction &amp; certificate compliance
                   </span>
                   <span
                     style={{
@@ -183,8 +183,8 @@ export default function ReportsHubPage() {
                       fontSize: 13,
                     }}
                   >
-                    Induction completion dates and Working With Children
-                    certificate expiry (expired, expiring, missing).
+                    Induction completion dates and certificate expiry (expired,
+                    expiring, missing) for any centre certificate type.
                   </span>
                 </span>
               </Link>
