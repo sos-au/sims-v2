@@ -12099,20 +12099,21 @@
             }
           },
           {
-            "description": "Search by suburb",
+            "description": "Search by suburb or active family member name",
             "in": "query",
             "name": "search",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Search by suburb",
+              "description": "Search by suburb or active family member name",
               "title": "Search"
             }
           }
