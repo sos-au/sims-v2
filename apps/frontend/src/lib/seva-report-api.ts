@@ -39,6 +39,8 @@ export interface SevaReportRow {
 
 export interface SevaReportSummary {
   row_count: number;
+  total_count: number;
+  truncated: boolean;
   centre_id: string | null;
   category_id: string | null;
   area_id: string | null;
