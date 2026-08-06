@@ -165,3 +165,31 @@ def test_export_denied_without_permission(authz_client, session: Session) -> Non
     assert resp.status_code == 403
     denied = session.exec(select(AuditLog).where(AuditLog.action == "family.export.denied")).all()
     assert len(denied) >= 1
+
+
+def test_export_rows_match_active_member_name(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "MNM")
+    user = _make_user(session, "exp03-member-search")
+    _assign(session, user, centre.id)
+    family_id = create_family(
+        session,
+        centre_id=centre.id,
+        suburb="Elsewhere",
+        state="VIC",
+        actor_id=user.id,
+    )
+    member = _make_sangat(session, centre.id, "Asha")
+    link_sangat_to_family(
+        session,
+        sangat_id=member.id,
+        family_id=family_id,
+        actor_id=user.id,
+        centre_id=centre.id,
+    )
+    session.commit()
+
+    authz_client.set_user(user)
+    resp = authz_client.get(API, params={"centre_id": centre.id, "search": "Asha Person"})
+
+    assert resp.status_code == 200, resp.text
+    assert family_id in resp.text

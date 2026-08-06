@@ -118,15 +118,15 @@ export default function AddSangatPage() {
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
-    !familyLookupPending &&
-    !familyLookupError &&
+    (form.family_mode === "new" ||
+      (!familyLookupPending && !familyLookupError)) &&
     (form.family_mode === "existing"
       ? !!form.family_id
       : !!(form.new_suburb ?? "").trim());
 
   const onSave = () => {
     if (!centreId) return toast.error("Select a centre first");
-    if (familyLookupError)
+    if (form.family_mode === "existing" && familyLookupError)
       return toast.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
@@ -359,7 +359,7 @@ export default function AddSangatPage() {
               placeholder="Search suburb or member name"
             />
           </Field>
-          {familyLookupError ? (
+          {familyLookupError && form.family_mode === "existing" ? (
             <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
               Existing family lookup failed. Retry before saving.
             </p>

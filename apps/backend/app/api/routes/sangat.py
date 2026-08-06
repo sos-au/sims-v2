@@ -1467,7 +1467,10 @@ def export_families_csv(
     current_user: CurrentUser,
     auth_session: CurrentAuthSession,
     centre_id: Optional[str] = Query(default=None),
-    search: Optional[str] = Query(default=None, description="Search by suburb"),
+    search: Optional[str] = Query(
+        default=None,
+        description="Search by suburb or active family member name",
+    ),
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
     """Export families matching the list filters (Spec 10 EXP-03)."""

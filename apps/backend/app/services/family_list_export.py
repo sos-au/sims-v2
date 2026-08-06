@@ -113,9 +113,28 @@ def build_family_export_rows(
         where_parts.append("f.centre_id = :centre_id")
         params["centre_id"] = centre_id
 
-    if search:
-        where_parts.append("f.suburb LIKE :search")
-        params["search"] = f"%{search}%"
+    search_term = (search or "").strip()
+    if search_term:
+        token_keys: list[str] = []
+        for index, token in enumerate(search_term.split()):
+            key = f"search{index}"
+            token_keys.append(key)
+            params[key] = f"%{token}%"
+        suburb_match = " AND ".join(f"f.suburb LIKE :{key}" for key in token_keys)
+        member_match = " AND ".join(
+            f"(m_search.first_name LIKE :{key} OR m_search.last_name LIKE :{key})"
+            for key in token_keys
+        )
+        where_parts.append(
+            f"(({suburb_match}) OR EXISTS ("
+            "SELECT 1 FROM family_sangat fm_search "
+            "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
+            "AND m_search.deleted_at IS NULL "
+            "AND m_search.centre_id = f.centre_id "
+            "WHERE fm_search.family_id = f.id "
+            f"AND {member_match}"
+            "))"
+        )
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
     family_rows = db.execute(

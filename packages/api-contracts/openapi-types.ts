@@ -5859,7 +5859,7 @@ export interface operations {
         parameters: {
             query?: {
                 centre_id?: string | null;
-                /** @description Search by suburb */
+                /** @description Search by suburb or active family member name */
                 search?: string | null;
                 limit?: number;
             };
