@@ -5,6 +5,8 @@ alwaysApply: true
 
 # Run CI before push
 
+Follow `REPO_GOVERNANCE.md` for branch, commit, PR, merge and cleanup steps.
+
 Before any `git push`, run the checks from `.github/workflows/app-ci.yml` (or the
 active plan's Validation section if the user explicitly narrows scope). Do not
 push if checks fail; fix, re-run, then push.
