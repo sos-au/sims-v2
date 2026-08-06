@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
-from datetime import date
+import json
+from datetime import UTC, date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids_for_permission,
     require_permission,
 )
+from app.models.centre import Centre
 from app.models.id_card import (
     IdCardCreate,
     IdCardDetail,
@@ -28,8 +31,13 @@ from app.models.id_card import (
     PaperPrintRequest,
 )
 from app.models.sevadar import Sevadar
-from app.services import id_card_paper_print
+from app.services import id_card_paper_print, privileged_assurance
 from app.services import id_cards as id_card_service
+from app.services.id_card_list_export import (
+    build_id_card_list_export,
+    freeze_filter_scope,
+    record_export_denied,
+)
 
 router = APIRouter(prefix="/id-cards", tags=["id-cards"])
 
@@ -142,6 +150,129 @@ def list_cards(
         q=filters.q,
         limit=filters.limit,
         offset=filters.offset,
+    )
+
+
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV ID-card register changelist export",
+        }
+    },
+)
+def export_id_cards_csv(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    centre_id: str | None = Query(default=None),
+    sevadar_id: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    expires_before: date | None = Query(default=None),
+    q: str | None = Query(default=None, description="Search name, card code, or legacy id"),
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    """Export ID-card register rows matching list filters (Spec 10 EXP-06)."""
+    filter_kwargs = {
+        "centre_id": centre_id,
+        "sevadar_id": sevadar_id,
+        "status": status_filter,
+        "expires_before": expires_before,
+        "q": q,
+        "limit": limit,
+    }
+    freeze_kwargs = {
+        **filter_kwargs,
+        "expires_before": expires_before.isoformat() if expires_before else None,
+    }
+    try:
+        scoped = allowed_centre_ids_for_permission(access, "id_cards.export", centre_id)
+    except HTTPException:
+        audit_centres = (
+            {centre_id}
+            if centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=(
+                centre_id
+                if centre_id is not None and db.get(Centre, centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_filter_scope(
+                allowed_centres=audit_centres,
+                **freeze_kwargs,
+            ),
+            reason="id_cards.export",
+        )
+        raise
+
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_filter_scope(
+                allowed_centres={centre_id},
+                **freeze_kwargs,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=freeze_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                **freeze_kwargs,
+            ),
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
+
+    allowed = None if scoped is None else set(scoped)
+    try:
+        result = build_id_card_list_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            centre_id_for_audit=centre_id,
+            **filter_kwargs,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
     )
 
 
