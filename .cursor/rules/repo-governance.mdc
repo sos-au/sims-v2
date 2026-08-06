@@ -1,0 +1,10 @@
+---
+description: Enforce repository feature branch, commit, PR, merge and cleanup workflow
+alwaysApply: true
+---
+
+# Repository governance
+
+Read `REPO_GOVERNANCE.md` before code or git work. If local `AGENTS.md` exists, follow its project rules too. Follow full flow: inspect and fetch first; use feature branches; keep atomic Conventional Commits; run local gates before push; push once; create and review PR; merge only after hosted checks and independent review pass; update `main`; delete merged local/remote branches and worktrees; preserve unrelated user files.
+
+Never commit or push directly to `main`. Never force-push, rewrite published history, bypass CI, or delete unmerged work.
