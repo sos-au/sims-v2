@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Induction + WWCC compliance report — centre-scoped overdue/expiring view + CSV.
+ * Induction + certificate compliance report — centre-scoped overdue/expiring view + CSV.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -10,12 +10,15 @@ import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
+import { useCertificateTypes } from "@/lib/certificate-types-api";
 import {
   downloadComplianceCsv,
   useComplianceReport,
 } from "@/lib/compliance-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { formatDisplayDate } from "@/lib/utils";
+
+const DEFAULT_CERTIFICATE_CODE = "WWCC";
 
 const CERT_STATUSES = [
   "",
@@ -48,12 +51,39 @@ export default function ComplianceReportPage() {
   const canRead = can("reports.compliance.read");
 
   const [leadDays, setLeadDays] = React.useState(30);
+  const [certificateCode, setCertificateCode] = React.useState(
+    DEFAULT_CERTIFICATE_CODE,
+  );
   const [inductionStatus, setInductionStatus] = React.useState("");
   const [certificateStatus, setCertificateStatus] = React.useState("");
   const [exporting, setExporting] = React.useState(false);
 
+  const { data: certTypes = [] } = useCertificateTypes(centreId);
+  const codedCertTypes = React.useMemo(
+    () => certTypes.filter((t) => t.is_active && t.code),
+    [certTypes],
+  );
+
+  const resolvedCertificateCode = React.useMemo(() => {
+    if (codedCertTypes.length === 0) {
+      return certificateCode || DEFAULT_CERTIFICATE_CODE;
+    }
+    if (codedCertTypes.some((t) => t.code === certificateCode)) {
+      return certificateCode;
+    }
+    const wwcc = codedCertTypes.find(
+      (t) => t.code === DEFAULT_CERTIFICATE_CODE,
+    );
+    return wwcc?.code ?? codedCertTypes[0].code ?? DEFAULT_CERTIFICATE_CODE;
+  }, [certificateCode, codedCertTypes]);
+
+  const selectedCertType = codedCertTypes.find(
+    (t) => t.code === resolvedCertificateCode,
+  );
+
   const filters = {
     centreId,
+    certificateCode: resolvedCertificateCode,
     leadDays,
     inductionStatus: inductionStatus || null,
     certificateStatus: certificateStatus || null,
@@ -92,6 +122,10 @@ export default function ComplianceReportPage() {
   }
 
   const summary = data?.summary;
+  const certificateLabel =
+    selectedCertType?.name ??
+    summary?.certificate_code ??
+    resolvedCertificateCode;
   const inductionRows = data?.induction_rows ?? [];
   const certificateRows = data?.certificate_rows ?? [];
 
@@ -113,11 +147,11 @@ export default function ComplianceReportPage() {
             </Link>
           </div>
           <h1 style={{ fontSize: 22, margin: 0 }}>
-            Induction &amp; WWCC compliance
+            Induction &amp; certificate compliance
           </h1>
           <p style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 13 }}>
-            {centre?.name ?? "Centre"} — induction completion and Working With
-            Children certificate expiry (code WWCC).
+            {centre?.name ?? "Centre"} — induction completion and certificate
+            expiry for the selected certificate type (matched by stable code).
           </p>
         </div>
         <Can permission="reports.compliance.export">
@@ -135,6 +169,27 @@ export default function ComplianceReportPage() {
         className="row"
         style={{ gap: 12, flexWrap: "wrap", marginBottom: 16 }}
       >
+        <Field label="Certificate type">
+          <select
+            style={{ ...inputStyle, minWidth: 220 }}
+            value={resolvedCertificateCode}
+            onChange={(e) => setCertificateCode(e.target.value)}
+            disabled={codedCertTypes.length === 0}
+          >
+            {codedCertTypes.length === 0 ? (
+              <option value={resolvedCertificateCode}>
+                No coded certificate types
+              </option>
+            ) : (
+              codedCertTypes.map((t) => (
+                <option key={t.id} value={t.code ?? ""}>
+                  {t.name}
+                  {t.code ? ` (${t.code})` : ""}
+                </option>
+              ))
+            )}
+          </select>
+        </Field>
         <Field label="Lead days">
           <input
             type="number"
@@ -187,21 +242,24 @@ export default function ComplianceReportPage() {
             danger
           />
           <SummaryChip
-            label="WWCC expired"
+            label={`${certificateLabel} expired`}
             value={summary.certificate_expired}
             danger
           />
           <SummaryChip
-            label="WWCC expiring"
+            label={`${certificateLabel} expiring`}
             value={summary.certificate_expiring}
             warn
           />
           <SummaryChip
-            label="WWCC missing"
+            label={`${certificateLabel} missing`}
             value={summary.certificate_missing}
             danger
           />
-          <SummaryChip label="WWCC valid" value={summary.certificate_valid} />
+          <SummaryChip
+            label={`${certificateLabel} valid`}
+            value={summary.certificate_valid}
+          />
         </div>
       )}
 
@@ -257,7 +315,7 @@ export default function ComplianceReportPage() {
       </div>
 
       <h2 style={{ fontSize: 15, margin: "8px 0 10px" }}>
-        Certificates ({summary?.certificate_code ?? "WWCC"})
+        Certificates ({summary?.certificate_code ?? resolvedCertificateCode})
       </h2>
       <div className="card" style={{ overflow: "auto" }}>
         <table className="table" style={{ width: "100%", fontSize: 13 }}>

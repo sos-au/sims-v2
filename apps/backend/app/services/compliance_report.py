@@ -1,7 +1,8 @@
-"""Induction + certificate (WWCC) compliance report read model.
+"""Induction + certificate compliance report read model.
 
 Centre-scoped recomputed report (Spec 10). Certificate matching uses stable
-``certificate_type.code`` (Spec 14) — never display-name matching.
+``certificate_type.code`` (Spec 14) — never display-name matching. The report
+accepts any centre certificate type code (default ``WWCC``).
 """
 
 from __future__ import annotations
