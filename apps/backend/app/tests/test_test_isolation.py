@@ -181,7 +181,7 @@ def test_database_configuration_reads_environment_before_import(tmp_path: Path):
 @pytest.mark.runtime
 def test_env_test_loads_before_database_import():
     backend_root = Path(__file__).resolve().parents[2]
-    uv_path = shutil.which("uv")
+    uv_path = os.environ.get("UV") or shutil.which("uv")
     assert uv_path is not None, "uv executable required for .env.test loading probe"
     result = subprocess.run(
         [
