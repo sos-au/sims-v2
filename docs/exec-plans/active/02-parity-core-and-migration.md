@@ -22,6 +22,12 @@ Authority: `parity/v1-v2-register.md`, `product-specs/03-community-members-famil
   read paths. Existing-family selection now searches active member names as well
   as suburb; regression coverage is in `test_family_owned_address.py` and
   `family-utils.test.ts`.
+- Verification evidence (2026-08-06): disposable `.env.test` run passed 345
+  backend tests at 70.49% coverage; frontend passed 11 unit and 4 component
+  tests, typecheck, build and contract checks; browser harness passed 8 desktop
+  and mobile tests; schema-reference, documentation, Compose and dependency
+  audit checks passed.
+- Evidence target: candidate commit `64e95a3` on top of `origin/main` `bcc77ae`.
 - [ ] Family-period history, duplicate review, reconciliation and owner sign-off
   remain open. Plan remains Draft.
 
