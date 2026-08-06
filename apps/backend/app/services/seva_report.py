@@ -25,6 +25,8 @@ from app.services import audit_service
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
 CLASSIFICATION = "TRANSIENT"
+MAX_REPORT_LIMIT = 10_000
+MAX_CERTIFICATE_COLUMNS = 100
 
 BASE_CSV_COLUMNS = (
     "S.No",
@@ -75,6 +77,8 @@ class SevaReportRow(SQLModel):
 
 class SevaReportSummary(SQLModel):
     row_count: int
+    total_count: int
+    truncated: bool
     centre_id: str | None = None
     category_id: str | None = None
     area_id: str | None = None
@@ -180,9 +184,13 @@ def build_seva_report(
     event_id: str | None = None,
     limit: int = 2000,
 ) -> SevaReportResponse:
+    if limit < 1 or limit > MAX_REPORT_LIMIT:
+        raise ValueError(f"limit must be between 1 and {MAX_REPORT_LIMIT}.")
+
     where = [
         "s.deleted_at IS NULL",
         "sv.deleted_at IS NULL",
+        "m.deleted_at IS NULL",
         "CAST(s.status AS TEXT) = 'ACTIVE'",
     ]
     params: dict[str, Any] = {"lim": limit}
@@ -194,6 +202,8 @@ def build_seva_report(
                 certificate_columns=[],
                 summary=SevaReportSummary(
                     row_count=0,
+                    total_count=0,
+                    truncated=False,
                     centre_id=centre_id,
                     category_id=category_id,
                     area_id=area_id,
@@ -221,10 +231,10 @@ def build_seva_report(
     if sub_area_id is not None:
         where.append("s.seva_area_id = :sub_area_id")
         params["sub_area_id"] = sub_area_id
-    elif area_id is not None:
+    if area_id is not None:
         where.append("(leaf.id = :area_id OR leaf.parent_id = :area_id)")
         params["area_id"] = area_id
-    elif category_id is not None:
+    if category_id is not None:
         where.append(
             "(leaf.id = :category_id OR leaf.parent_id = :category_id "
             "OR parent.parent_id = :category_id OR grand.id = :category_id)"
@@ -234,6 +244,7 @@ def build_seva_report(
     wsql = " AND ".join(where)
     sql = f"""
         SELECT
+            COUNT(*) OVER() AS total_count,
             s.id AS seva_id,
             sv.id AS sevadar_id,
             m.id AS sangat_id,
@@ -242,7 +253,7 @@ def build_seva_report(
             CAST(m.title AS TEXT) AS title,
             m.first_name AS first_name,
             m.last_name AS last_name,
-            addr.suburb AS suburb,
+            f.suburb AS suburb,
             leaf.id AS leaf_id,
             leaf.name AS leaf_name,
             leaf.depth AS leaf_depth,
@@ -254,6 +265,7 @@ def build_seva_report(
             grand.depth AS grand_depth,
             CAST(s.role AS TEXT) AS role,
             s.start_date AS start_date,
+            sv.seva_continuous_start_date AS seva_since,
             m.mobile AS mobile,
             m.email AS email
         FROM seva s
@@ -263,16 +275,19 @@ def build_seva_report(
         JOIN seva_area leaf ON leaf.id = s.seva_area_id
         LEFT JOIN seva_area parent ON parent.id = leaf.parent_id
         LEFT JOIN seva_area grand ON grand.id = parent.parent_id
-        LEFT JOIN sangat_address addr
-            ON addr.sangat_id = m.id AND addr.is_primary = 1
+        LEFT JOIN family_sangat fm ON fm.sangat_id = m.id
+        LEFT JOIN family f ON f.id = fm.family_id
         WHERE {wsql}
-        ORDER BY c.name, grand.name, parent.name, leaf.name, m.first_name, m.last_name
+        ORDER BY c.name, grand.name, parent.name, leaf.name,
+                 m.first_name, m.last_name, m.id, s.id
         LIMIT :lim
     """
     raw_rows = db.execute(text(sql), params).all()
 
+    total_count = int(raw_rows[0].total_count) if raw_rows else 0
     sevadar_ids = sorted({r.sevadar_id for r in raw_rows})
-    cert_map, cert_columns = _certificates_for_report(db, sevadar_ids)
+    centre_ids = sorted({r.centre_id for r in raw_rows})
+    cert_map, cert_columns = _certificates_for_report(db, sevadar_ids, centre_ids)
 
     rows: list[SevaReportRow] = []
     for idx, r in enumerate(raw_rows, start=1):
@@ -297,7 +312,7 @@ def build_seva_report(
                 sub_area_id=sub_id,
                 team_name=team_name,
                 role=str(r.role) if r.role is not None else "",
-                in_seva_since=format_in_seva_since(r.start_date),
+                in_seva_since=format_in_seva_since(r.seva_since or r.start_date),
                 start_date=_as_date(r.start_date),
                 mobile=r.mobile,
                 email=r.email,
@@ -313,6 +328,8 @@ def build_seva_report(
         certificate_columns=cert_columns,
         summary=SevaReportSummary(
             row_count=len(rows),
+            total_count=total_count,
+            truncated=total_count > len(rows),
             centre_id=centre_id,
             category_id=category_id,
             area_id=area_id,
@@ -355,40 +372,84 @@ def _taxonomy_labels(r: Any) -> tuple[str, str, str, str | None, str | None, str
 
 
 def _certificates_for_report(
-    db: Session, sevadar_ids: list[str]
+    db: Session, sevadar_ids: list[str], centre_ids: list[str]
 ) -> tuple[dict[str, dict[str, SevaReportCertificateCell]], list[str]]:
-    if not sevadar_ids:
+    if not sevadar_ids or not centre_ids:
         return {}, []
-    placeholders = []
+    sevadar_placeholders = []
+    centre_placeholders = []
     params: dict[str, Any] = {}
     for i, sid in enumerate(sevadar_ids):
         key = f"s{i}"
-        placeholders.append(f":{key}")
+        sevadar_placeholders.append(f":{key}")
         params[key] = sid
-    sql = f"""
-        SELECT
-            sc.sevadar_id AS sevadar_id,
-            ct.name AS cert_name,
-            sc.id_number AS id_number,
-            sc.expiry_date AS expiry_date
-        FROM sevadar_certificate sc
-        JOIN certificate_type ct ON ct.id = sc.certificate_type_id
-        WHERE sc.sevadar_id IN ({", ".join(placeholders)})
-          AND ct.show_on_report = 1
-          AND ct.is_active = 1
-        ORDER BY ct.name, sc.expiry_date DESC
-    """
+    for i, cid in enumerate(centre_ids):
+        key = f"c{i}"
+        centre_placeholders.append(f":{key}")
+        params[key] = cid
+
+    type_rows = db.execute(
+        text(
+            f"""
+            SELECT ct.id AS certificate_type_id, ct.name AS cert_name
+            FROM certificate_type ct
+            WHERE ct.centre_id IN ({", ".join(centre_placeholders)})
+              AND ct.show_on_report = 1
+              AND ct.is_active = 1
+            ORDER BY ct.name, ct.id
+            """
+        ),
+        params,
+    ).all()
+    if len(type_rows) > MAX_CERTIFICATE_COLUMNS:
+        raise ValueError(
+            f"Too many active certificate columns ({len(type_rows)} > {MAX_CERTIFICATE_COLUMNS})."
+        )
+
+    type_placeholders = []
+    for i, row in enumerate(type_rows):
+        key = f"t{i}"
+        type_placeholders.append(f":{key}")
+        params[key] = row.certificate_type_id
+    columns = sorted({row.cert_name for row in type_rows})
     cert_map: dict[str, dict[str, SevaReportCertificateCell]] = {sid: {} for sid in sevadar_ids}
-    columns: set[str] = set()
+    if not type_placeholders:
+        return cert_map, columns
+
+    sql = f"""
+        SELECT sevadar_id, cert_name, id_number, expiry_date
+        FROM (
+            SELECT
+                sc.sevadar_id AS sevadar_id,
+                ct.name AS cert_name,
+                sc.id_number AS id_number,
+                sc.expiry_date AS expiry_date,
+                ROW_NUMBER() OVER (
+                    PARTITION BY sc.sevadar_id, ct.id
+                    ORDER BY
+                        CASE WHEN sc.expiry_date IS NULL THEN 1 ELSE 0 END,
+                        sc.expiry_date DESC,
+                        sc.created_at DESC,
+                        sc.id DESC
+                ) AS row_number
+            FROM sevadar_certificate sc
+            JOIN sevadar sv ON sv.id = sc.sevadar_id
+            JOIN sangat m ON m.id = sv.sangat_id
+            JOIN certificate_type ct ON ct.id = sc.certificate_type_id
+            WHERE sc.sevadar_id IN ({", ".join(sevadar_placeholders)})
+              AND m.centre_id IN ({", ".join(centre_placeholders)})
+              AND ct.id IN ({", ".join(type_placeholders)})
+        ) ranked
+        WHERE row_number = 1
+        ORDER BY cert_name, sevadar_id
+    """
     for r in db.execute(text(sql), params).all():
-        columns.add(r.cert_name)
-        # Keep first (latest expiry) per sevadar + cert name
         if r.cert_name not in cert_map[r.sevadar_id]:
             cert_map[r.sevadar_id][r.cert_name] = SevaReportCertificateCell(
                 id_number=r.id_number,
                 expiry_date=_as_date(r.expiry_date),
             )
-    return cert_map, sorted(columns)
+    return cert_map, columns
 
 
 def render_seva_report_csv(
@@ -405,10 +466,13 @@ def render_seva_report_csv(
     writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
     writer.writerow(["# classification", CLASSIFICATION])
     writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# row_count", report.summary.row_count])
+    writer.writerow(["# total_count", report.summary.total_count])
+    writer.writerow(["# truncated", str(report.summary.truncated).lower()])
     writer.writerow([])
 
     centres = sorted({row.centre_name for row in report.rows if row.centre_name})
-    writer.writerow(["Centre", ", ".join(centres)])
+    writer.writerow(["Centre", csv_neutralise(", ".join(centres))])
     writer.writerow(["Date", generated_at.astimezone(UTC).strftime("%d-%m-%Y %H:%M")])
     writer.writerow([])
 
@@ -416,7 +480,7 @@ def render_seva_report_csv(
     for cert in report.certificate_columns:
         header.append(cert)
         header.append(f"{cert} Expiry")
-    writer.writerow(header)
+    writer.writerow([csv_neutralise(value) for value in header])
 
     for row in report.rows:
         cells: list[Any] = [
@@ -464,6 +528,27 @@ def record_export_denied(
     db.commit()
 
 
+def record_export_failed(
+    db: Session,
+    *,
+    actor_id: str,
+    centre_id: str | None,
+    filter_scope: dict[str, Any],
+) -> None:
+    audit_service.record_audit(
+        db,
+        entity_type="seva_report_export",
+        entity_id=new_uuid(),
+        action="reports.seva.export.failed",
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="generation",
+        old_value=filter_scope,
+        new_value="failed",
+    )
+    db.commit()
+
+
 def build_seva_export(
     db: Session,
     *,
@@ -478,6 +563,9 @@ def build_seva_export(
     limit: int = 2000,
     centre_id_for_audit: str | None = None,
 ) -> SevaExportResult:
+    generation_id = new_uuid()
+    generated_at = datetime.now(UTC)
+    stream_expires_at = generated_at + STREAM_TTL
     filter_scope = freeze_filter_scope(
         allowed_centres=allowed_centres,
         centre_id=centre_id,
@@ -488,26 +576,39 @@ def build_seva_export(
         event_id=event_id,
         limit=limit,
     )
-    report = build_seva_report(
-        db,
-        allowed_centres=allowed_centres,
-        centre_id=centre_id,
-        category_id=category_id,
-        area_id=area_id,
-        sub_area_id=sub_area_id,
-        role=role,
-        event_id=event_id,
-        limit=limit,
-    )
-    generation_id = new_uuid()
-    generated_at = datetime.now(UTC)
-    body = render_seva_report_csv(
-        report,
-        generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
-    )
-    checksum = hashlib.sha256(body).hexdigest()
+    filter_scope = {
+        **filter_scope,
+        "generated_at": generated_at.astimezone(UTC).isoformat(),
+        "stream_expires_at": stream_expires_at.astimezone(UTC).isoformat(),
+    }
+    try:
+        report = build_seva_report(
+            db,
+            allowed_centres=allowed_centres,
+            centre_id=centre_id,
+            category_id=category_id,
+            area_id=area_id,
+            sub_area_id=sub_area_id,
+            role=role,
+            event_id=event_id,
+            limit=limit,
+        )
+        body = render_seva_report_csv(
+            report,
+            generation_id=generation_id,
+            generated_at=generated_at,
+            filter_scope=filter_scope,
+        )
+        checksum = hashlib.sha256(body).hexdigest()
+    except Exception:
+        db.rollback()
+        record_export_failed(
+            db,
+            actor_id=actor_id,
+            centre_id=centre_id_for_audit,
+            filter_scope=filter_scope,
+        )
+        raise
     filename = "seva_report.csv"
 
     audit_service.record_audit(
@@ -521,9 +622,12 @@ def build_seva_export(
         old_value=filter_scope,
         new_value={
             "rows": len(report.rows),
+            "total_rows": report.summary.total_count,
+            "truncated": report.summary.truncated,
             "checksum_sha256": checksum,
             "classification": CLASSIFICATION,
             "certificate_columns": report.certificate_columns,
+            "stream_expires_at": stream_expires_at.astimezone(UTC).isoformat(),
         },
     )
     db.commit()
@@ -532,7 +636,7 @@ def build_seva_export(
         body=body,
         generation_id=generation_id,
         generated_at=generated_at,
-        stream_expires_at=generated_at + STREAM_TTL,
+        stream_expires_at=stream_expires_at,
         checksum_sha256=checksum,
         classification=CLASSIFICATION,
         filter_scope=filter_scope,

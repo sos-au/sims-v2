@@ -5,13 +5,14 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import Sangat, SangatAddress, TitleEnum
 from app.models.seva import Seva, SevaRole, SevaStatus
@@ -19,6 +20,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.services import seva_report as seva_report_service
 
 API = "/api/v1/reports/seva"
 EXPORT = f"{API}/export"
@@ -112,6 +114,11 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     session.flush()
 
     sd = _make_sevadar(session, centre.id, "Asha")
+    sd.seva_continuous_start_date = date(2020, 3, 1)
+    family = Family(centre_id=centre.id, suburb="Richmond")
+    session.add(family)
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=sd.sangat_id))
     session.add(
         Seva(
             sevadar_id=sd.id,
@@ -146,7 +153,13 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
         code="INT",
         show_on_report=False,
     )
-    session.add_all([wwcc, hidden])
+    empty = CertificateType(
+        centre_id=centre.id,
+        name="First Aid",
+        code="FA",
+        show_on_report=True,
+    )
+    session.add_all([wwcc, hidden, empty])
     session.flush()
     session.add(
         SevadarCertificate(
@@ -171,24 +184,25 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["summary"]["row_count"] == 1
-    assert body["certificate_columns"] == ["Working With Children"]
+    assert body["certificate_columns"] == ["First Aid", "Working With Children"]
     row = body["rows"][0]
     assert row["serial_no"] == 1
     assert row["title"] == "Mr"
     assert row["first_name"] == "Asha"
     assert row["last_name"] == "Worker"
-    assert row["suburb"] == "Footscray"
+    assert row["suburb"] == "Richmond"
     assert row["category_name"].upper() == "PROPERTY"
     assert row["area_name"].upper() == "KITCHEN"
     assert row["team_name"] == "Dishwash"
     assert row["role"] == "LEAD"
-    assert row["in_seva_since"] == "15 January 2024"
+    assert row["in_seva_since"] == "1 March 2020"
     assert row["mobile"] == "0400123456"
     assert row["email"] == "worker@example.com"
     certs = row["certificates"]
     assert certs["Working With Children"]["id_number"] == "WWCC-99"
     assert certs["Working With Children"]["expiry_date"] == "2027-06-01"
     assert "Internal Only" not in certs
+    assert certs["First Aid"] == {"id_number": None, "expiry_date": None}
 
 
 def test_seva_report_filters_category_area_role(authz_client, session: Session) -> None:
@@ -240,6 +254,52 @@ def test_seva_report_filters_category_area_role(authz_client, session: Session) 
     by_cat = authz_client.get(API, params={"centre_id": centre.id, "category_id": cat.id})
     assert by_cat.status_code == 200
     assert by_cat.json()["summary"]["row_count"] == 2
+
+    wrong_cat = SevaArea(event_type_id=et.id, name="Other", code="CAT.OTHER", depth=0)
+    session.add(wrong_cat)
+    session.commit()
+    combined = authz_client.get(
+        API,
+        params={
+            "centre_id": centre.id,
+            "category_id": wrong_cat.id,
+            "area_id": area.id,
+            "sub_area_id": leaf.id,
+        },
+    )
+    assert combined.status_code == 200
+    assert combined.json()["summary"]["row_count"] == 0
+
+    capped = authz_client.get(API, params={"centre_id": centre.id, "limit": 1})
+    assert capped.status_code == 200
+    assert capped.json()["summary"] == {
+        "row_count": 1,
+        "total_count": 2,
+        "truncated": True,
+        "centre_id": centre.id,
+        "category_id": None,
+        "area_id": None,
+        "sub_area_id": None,
+        "role": None,
+        "event_id": None,
+    }
+
+    deleted = _make_sevadar(session, centre.id, "Deleted")
+    deleted_sangat = session.get(Sangat, deleted.sangat_id)
+    assert deleted_sangat is not None
+    deleted_sangat.deleted_at = datetime.now(UTC)
+    session.add(
+        Seva(
+            sevadar_id=deleted.id,
+            event_id=event.id,
+            seva_area_id=leaf.id,
+            status=SevaStatus.ACTIVE,
+        )
+    )
+    session.commit()
+    after_delete = authz_client.get(API, params={"centre_id": centre.id})
+    assert after_delete.status_code == 200
+    assert after_delete.json()["summary"]["total_count"] == 2
 
 
 def test_export_dynamic_csv_checksum_and_formula_safety(authz_client, session: Session) -> None:
@@ -346,3 +406,30 @@ def test_export_denied_without_export_perm(authz_client, session: Session) -> No
         select(AuditLog).where(AuditLog.action == "reports.seva.export.denied")
     ).all()
     assert len(audits) >= 1
+
+
+def test_export_generation_failure_is_audited(session: Session, monkeypatch) -> None:
+    centre = _make_centre(session, "FAIL")
+    user = _make_user(session, "seva-fail")
+    _assign(session, user, centre.id)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("render failed")
+
+    monkeypatch.setattr(seva_report_service, "build_seva_report", fail)
+    with pytest.raises(RuntimeError, match="render failed"):
+        seva_report_service.build_seva_export(
+            session,
+            actor_id=user.id,
+            allowed_centres={centre.id},
+            centre_id=centre.id,
+            centre_id_for_audit=centre.id,
+        )
+
+    audits = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "reports.seva.export.failed",
+            AuditLog.created_by == user.id,
+        )
+    ).all()
+    assert len(audits) == 1

@@ -31,6 +31,12 @@ the operational authority after backfill.
 
 - Create sangat requires either `family_id` (join) or inline family create with
   non-empty `suburb`.
+- Creating a sangat starts with a first-class household choice: search and
+  select an existing family by its members' names (including sevadars), or
+  keep the default new-household path to create a one-person family with the
+  required suburb.
+- The API remains explicit and must receive either `family_id` or inline
+  family data; it must not infer a household from a name match.
 - Assign/move family: join existing, or create new with required suburb. Leaving
   a person with no family is forbidden.
 - Family suburb edit via dedicated PATCH is deferred; operators may create a new
