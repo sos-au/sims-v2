@@ -1,6 +1,6 @@
 # Events administration
 
-Status: Active
+Status: Completed
 Owner: Lead developer
 Approvers: Product, Centre Operations, Security, QA
 Authority: [Spec 06](../../product-specs/06-events-seva-taxonomy-assignments.md), [Decision 019](../../decisions/019-schema-foundation-before-production.md), [parity register](../../parity/v1-v2-register.md)
@@ -38,7 +38,7 @@ using the same active-event selector and remain centre-scoped.
 - [x] API, permission migration, audit registry and contracts implemented.
 - [x] Frontend page, navigation and focused tests implemented.
 - [x] Full local QA and independent diff review complete.
-- [ ] PR, merge, post-merge CI and branch cleanup complete.
+- [x] PR, merge, post-merge CI and branch cleanup complete.
 
 ## Decision log
 
@@ -55,8 +55,17 @@ using the same active-event selector and remain centre-scoped.
 - Frontend contract check, ESLint, TypeScript, tests, Prettier and build.
 - Review generated contracts and two-centre permission isolation before push.
 
+## Final evidence
+
+- Feature commit: `3923ae2`.
+- Pull request: [#109](https://github.com/sos-au/sims-v2/pull/109), merged with merge commit `946dc0e`.
+- Pre-merge hosted checks: backend, frontend, repository and browser-runtime passed.
+- Post-merge hosted run `31098387825`: all four jobs passed, including browser runtime.
+- Local backend suite: `367 passed`; frontend tests, lint, typecheck, formatting, contract
+  check and production build passed.
+- Primary `main` matches `origin/main`; merged feature branch and worktree removed.
+
 ## Recovery
 
 Permission seeding is additive. Route removal leaves existing events and consumers
-intact. If UI validation fails, unmount `/settings/events` without changing event rows;
-restore by reverting the feature commit only before merge.
+intact. If UI validation fails, unmount `/settings/events` without changing event rows.
