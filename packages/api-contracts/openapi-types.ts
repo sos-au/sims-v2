@@ -1422,6 +1422,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sevadars/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Sevadars Csv
+         * @description Export sevadars matching the list filters (Spec 10 EXP-01).
+         */
+        get: operations["export_sevadars_csv_api_v1_sevadars_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sevadars/language-catalog": {
         parameters: {
             query?: never;
@@ -8175,6 +8195,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_sevadars_csv_api_v1_sevadars_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                /** @description Category name e.g. 'Satsang' */
+                category?: string | null;
+                status?: string | null;
+                /** @description M | F | O | U */
+                gender?: string | null;
+                /** @description Filter on is_initiated */
+                initiated?: boolean | null;
+                /** @description Filter on verified */
+                verified?: boolean | null;
+                /** @description Filter to sevadars with an active seva in this seva area */
+                seva_area_id?: string | null;
+                /** @description Search by name or phone (digits) */
+                search?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV sevadar list export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */

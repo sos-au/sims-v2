@@ -1,6 +1,7 @@
 """Sevadar endpoints.
 
 GET   /sevadars                  — paginated sevadar list
+GET   /sevadars/export           — CSV of sevadars matching list filters (Spec 10 EXP-01)
 POST  /sevadars                  — register a sangat person as a sevadar (issues QR)
 GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
 GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
@@ -14,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import date
+from datetime import UTC, date
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -25,20 +26,23 @@ from sqlmodel import Field, SQLModel, select
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
     require_privileged_permission,
 )
 from app.core.config import settings
 from app.models.base import new_uuid
+from app.models.centre import Centre
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
-from app.services import audit_service, seva_service
+from app.services import audit_service, privileged_assurance, seva_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.family_household import (
     create_family,
@@ -58,6 +62,11 @@ from app.services.qr_credentials import (
     restore_previous_qr_credential,
 )
 from app.services.seva_service import SevaCreateBody, SevaRecord
+from app.services.sevadar_list_export import (
+    build_sevadar_list_export,
+    freeze_filter_scope,
+    record_export_denied,
+)
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 
@@ -847,6 +856,133 @@ def list_sevadars(
         )
 
     return SevadarListResponse(total=total, items=items)
+
+
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV sevadar list export",
+        }
+    },
+)
+def export_sevadars_csv(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    centre_id: str | None = Query(default=None),
+    category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
+    status_filter: str | None = Query(default=None, alias="status"),
+    gender: str | None = Query(default=None, description="M | F | O | U"),
+    initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
+    verified: bool | None = Query(default=None, description="Filter on verified"),
+    seva_area_id: str | None = Query(
+        default=None, description="Filter to sevadars with an active seva in this seva area"
+    ),
+    search: str | None = Query(default=None, description="Search by name or phone (digits)"),
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    """Export sevadars matching the list filters (Spec 10 EXP-01)."""
+    filter_kwargs = {
+        "centre_id": centre_id,
+        "category": category,
+        "status": status_filter,
+        "gender": gender,
+        "initiated": initiated,
+        "verified": verified,
+        "seva_area_id": seva_area_id,
+        "search": search,
+        "limit": limit,
+    }
+    try:
+        scoped = allowed_centre_ids_for_permission(access, "sevadar.export", centre_id)
+    except HTTPException:
+        audit_centres = (
+            {centre_id}
+            if centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=(
+                centre_id
+                if centre_id is not None and db.get(Centre, centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_filter_scope(
+                allowed_centres=audit_centres,
+                **filter_kwargs,
+            ),
+            reason="sevadar.export",
+        )
+        raise
+
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_filter_scope(
+                allowed_centres={centre_id},
+                **filter_kwargs,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=freeze_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                **filter_kwargs,
+            ),
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
+
+    allowed = None if scoped is None else set(scoped)
+    try:
+        result = build_sevadar_list_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            centre_id_for_audit=centre_id,
+            **filter_kwargs,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
+    )
 
 
 @router.post(

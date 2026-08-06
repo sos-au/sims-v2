@@ -110,6 +110,8 @@ const ACTION_LABEL: Record<string, string> = {
   "reports.attendance.export.denied": "Attendance report export denied",
   "reports.seva.export": "Seva report exported",
   "reports.seva.export.denied": "Seva report export denied",
+  "sevadar.export": "Sevadar list exported",
+  "sevadar.export.denied": "Sevadar list export denied",
   "id_card.issue": "ID card issued",
   "id_card.transition": "ID card status changed",
   "id_card.revoke": "ID card revoked",

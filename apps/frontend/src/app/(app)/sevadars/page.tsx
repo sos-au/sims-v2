@@ -23,7 +23,8 @@ import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { useSevaAreaGroups } from "@/lib/areas-api";
-import { useSevadars } from "@/lib/people-api";
+import { downloadSevadarListCsv, useSevadars } from "@/lib/people-api";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type { Sevadar } from "@/lib/api-types";
 
 const CATEGORIES = [
@@ -117,6 +118,27 @@ export default function SevadarsPage() {
   });
   const items: Sevadar[] = data?.items ?? [];
   const total = data?.total ?? 0;
+  const [downloading, setDownloading] = React.useState(false);
+
+  async function handleDownloadCsv() {
+    setDownloading(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadSevadarListCsv({
+          centreId,
+          category: cat,
+          status,
+          gender: gender || undefined,
+          initiated: initiated === "" ? null : initiated === "true",
+          verified: verified === "" ? null : verified === "true",
+          sevaAreaId: sevaAreaId || undefined,
+          search: debounced || undefined,
+        }),
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <div className="page page-wide fade-in">
@@ -130,6 +152,16 @@ export default function SevadarsPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
+          <Can permission="sevadar.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleDownloadCsv}
+              disabled={downloading}
+            >
+              {downloading ? "Downloading…" : "Download CSV"}
+            </button>
+          </Can>
           <Can permission="sevadar.write">
             <Link className="btn btn-primary" href="/sevadars/new">
               <Icon name="plus" /> Add sevadar

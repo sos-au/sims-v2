@@ -1,0 +1,471 @@
+"""Spec 10 EXP-01 — Sevadar changelist CSV export.
+
+List-aligned filters on ``/sevadars``; provenance CSV + TOTP via
+``sevadar.export`` (never implied by ``sevadar.read``).
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import text
+from sqlmodel import Session, select
+
+from app.models.base import new_uuid
+from app.models.centre import Centre
+from app.models.sangat import GenderEnum, Sangat
+from app.models.seva import Seva, SevaStatus
+from app.models.seva_area import EventType, SevaArea
+from app.models.sevadar import Sevadar
+from app.services import audit_service
+from app.services.people_search import apply_search
+
+CLASSIFICATION = "TRANSIENT"
+STREAM_TTL = timedelta(minutes=15)
+_FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
+
+EXCLUDED_AREA_NAMES = {"Attendance Register"}
+EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
+
+CSV_COLUMNS = [
+    "Legacy ID",
+    "First Name",
+    "Last Name",
+    "Gender",
+    "Mobile",
+    "Email",
+    "Status",
+    "Role",
+    "Centre",
+    "Category",
+    "Seva Area",
+    "Sub-area",
+    "In seva since",
+    "Initiated",
+    "Verified",
+    "Sevadar ID",
+]
+
+
+def csv_neutralise(value: Any) -> str:
+    if value is None:
+        return ""
+    text_value = str(value)
+    if _FORMULA_PREFIX.match(text_value):
+        return f"'{text_value}"
+    return text_value
+
+
+@dataclass(frozen=True)
+class SevadarExportRow:
+    legacy_sevadar_id: int | None
+    first_name: str | None
+    last_name: str | None
+    gender: str | None
+    mobile: str | None
+    email: str | None
+    status: str
+    role: str | None
+    centre_name: str
+    category: str | None
+    area: str | None
+    sub_area: str | None
+    in_seva_since: str | None
+    initiated: bool
+    verified: bool
+    sevadar_id: str
+
+
+@dataclass(frozen=True)
+class SevadarExportResult:
+    body: bytes
+    generation_id: str
+    generated_at: datetime
+    stream_expires_at: datetime
+    checksum_sha256: str
+    classification: str
+    filter_scope: dict[str, Any]
+    filename: str
+    row_count: int
+
+
+def freeze_filter_scope(
+    *,
+    allowed_centres: set[str] | None,
+    centre_id: str | None,
+    category: str | None,
+    status: str | None,
+    gender: str | None,
+    initiated: bool | None,
+    verified: bool | None,
+    seva_area_id: str | None,
+    search: str | None,
+    limit: int,
+) -> dict[str, Any]:
+    return {
+        "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
+        "centre_id": centre_id,
+        "category": category,
+        "status": status,
+        "gender": gender,
+        "initiated": initiated,
+        "verified": verified,
+        "seva_area_id": seva_area_id,
+        "search": search,
+        "limit": limit,
+    }
+
+
+def _resolve_area_names(
+    db: Session, area_id: str | None
+) -> tuple[str | None, str | None, str | None]:
+    if area_id is None:
+        return None, None, None
+    leaf = db.get(SevaArea, area_id)
+    if leaf is None:
+        return None, None, None
+    if leaf.depth == 2:
+        area_node = db.get(SevaArea, leaf.parent_id)
+        category_node = db.get(SevaArea, area_node.parent_id) if area_node else None
+        return (
+            category_node.name if category_node else None,
+            area_node.name if area_node else None,
+            leaf.name,
+        )
+    if leaf.depth == 1:
+        parent = db.get(SevaArea, leaf.parent_id)
+        return (parent.name if parent else None, leaf.name, None)
+    return leaf.name, None, None
+
+
+def _get_active_seva_for_sevadar(
+    db: Session,
+    sevadar_id: str,
+    category_root_ids: set[str] | None,
+    exclude_event_type_ids: set[str],
+) -> tuple[str | None, str | None]:
+    """Return (seva_area_id, role) for the most recent operational active seva."""
+    stmt = (
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id, Seva.status == SevaStatus.ACTIVE)
+        .order_by(Seva.start_date.desc())
+    )
+    for seva in db.exec(stmt).all():
+        node = db.get(SevaArea, seva.seva_area_id)
+        if node is None:
+            continue
+        if node.name in EXCLUDED_AREA_NAMES:
+            continue
+        if node.event_type_id in exclude_event_type_ids:
+            continue
+        current = node
+        while current.parent_id is not None:
+            parent = db.get(SevaArea, current.parent_id)
+            if parent is None:
+                break
+            current = parent
+        root_id = current.id
+        if category_root_ids is None or root_id in category_root_ids:
+            role = seva.role.value if seva.role is not None else None
+            return seva.seva_area_id, role
+    return None, None
+
+
+def build_sevadar_export_rows(
+    db: Session,
+    *,
+    allowed_centres: set[str] | None,
+    centre_id: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    gender: str | None = None,
+    initiated: bool | None = None,
+    verified: bool | None = None,
+    seva_area_id: str | None = None,
+    search: str | None = None,
+    limit: int = 10000,
+) -> list[SevadarExportRow]:
+    if limit < 1 or limit > 10000:
+        raise ValueError("limit must be between 1 and 10000")
+
+    exclude_event_type_ids = {
+        et.id
+        for et in db.exec(
+            select(EventType).where(EventType.code.in_(list(EXCLUDED_EVENT_TYPE_CODES)))
+        ).all()
+    }
+
+    category_root_ids: set[str] | None = None
+    category_leaf_ids: set[str] | None = None
+    if category is not None:
+        roots = db.exec(
+            select(SevaArea.id).where(SevaArea.name == category, SevaArea.depth == 0)
+        ).all()
+        if not roots:
+            return []
+        category_root_ids = set(roots)
+        area_ids = db.exec(
+            select(SevaArea.id).where(SevaArea.parent_id.in_(list(category_root_ids)))
+        ).all()
+        leaf_ids_list = (
+            db.exec(select(SevaArea.id).where(SevaArea.parent_id.in_(list(area_ids)))).all()
+            if area_ids
+            else []
+        )
+        category_leaf_ids = set(leaf_ids_list) | set(area_ids)
+
+    stmt = select(Sevadar).join(Sangat, Sangat.id == Sevadar.sangat_id)
+
+    if allowed_centres is not None:
+        if not allowed_centres:
+            return []
+        stmt = stmt.where(Sangat.centre_id.in_(list(allowed_centres)))
+    elif centre_id is not None:
+        stmt = stmt.where(Sangat.centre_id == centre_id)
+
+    if status is not None:
+        stmt = stmt.where(Sevadar.status == status)
+    if gender is not None:
+        stmt = stmt.where(Sangat.gender == gender)
+    if initiated is not None:
+        stmt = stmt.where(Sevadar.is_initiated == initiated)
+    if verified is not None:
+        stmt = stmt.where(Sevadar.verified == verified)
+
+    stmt = apply_search(stmt, search, numeric_id_col="sevadar.legacy_sevadar_id")
+
+    if category_leaf_ids is not None:
+        stmt = stmt.where(
+            select(Seva.id)
+            .where(Seva.sevadar_id == Sevadar.id)
+            .where(Seva.status == SevaStatus.ACTIVE)
+            .where(Seva.seva_area_id.in_(list(category_leaf_ids)))
+            .exists()
+        )
+    if seva_area_id:
+        stmt = stmt.where(
+            select(Seva.id)
+            .where(Seva.sevadar_id == Sevadar.id)
+            .where(Seva.status == SevaStatus.ACTIVE)
+            .where(Seva.seva_area_id == seva_area_id)
+            .exists()
+        )
+
+    stmt = stmt.order_by(Sangat.first_name, Sangat.last_name).limit(limit)
+    sevadars = list(db.exec(stmt).all())
+    if not sevadars:
+        return []
+
+    sangat_ids = [sd.sangat_id for sd in sevadars]
+    placeholders = ",".join(f":s{i}" for i in range(len(sangat_ids)))
+    params = {f"s{i}": sid for i, sid in enumerate(sangat_ids)}
+    sangat_rows = db.execute(
+        text(
+            f"SELECT id, first_name, last_name, gender, centre_id, mobile, email "
+            f"FROM sangat WHERE id IN ({placeholders})"
+        ),
+        params,
+    ).all()
+    sangat_info = {
+        row[0]: {
+            "first_name": row[1],
+            "last_name": row[2],
+            "gender": row[3],
+            "centre_id": row[4],
+            "mobile": row[5],
+            "email": row[6],
+        }
+        for row in sangat_rows
+    }
+
+    centre_ids = {info["centre_id"] for info in sangat_info.values() if info["centre_id"]}
+    centres = {
+        c.id: c.name for c in db.exec(select(Centre).where(Centre.id.in_(list(centre_ids)))).all()
+    }
+
+    rows: list[SevadarExportRow] = []
+    for sd in sevadars:
+        info = sangat_info.get(sd.sangat_id)
+        if info is None:
+            continue
+        try:
+            gender_val = GenderEnum(info["gender"]).value if info["gender"] else None
+        except ValueError:
+            gender_val = str(info["gender"]) if info["gender"] else None
+        area_id, role = _get_active_seva_for_sevadar(
+            db, sd.id, category_root_ids, exclude_event_type_ids
+        )
+        category_name, area_name, sub_area = _resolve_area_names(db, area_id)
+        rows.append(
+            SevadarExportRow(
+                legacy_sevadar_id=sd.legacy_sevadar_id,
+                first_name=info["first_name"],
+                last_name=info["last_name"],
+                gender=gender_val,
+                mobile=info["mobile"],
+                email=info["email"],
+                status=sd.status.value,
+                role=role,
+                centre_name=centres.get(info["centre_id"], info["centre_id"] or ""),
+                category=category_name,
+                area=area_name,
+                sub_area=sub_area,
+                in_seva_since=(
+                    sd.seva_continuous_start_date.isoformat()
+                    if sd.seva_continuous_start_date
+                    else None
+                ),
+                initiated=bool(sd.is_initiated),
+                verified=bool(sd.verified),
+                sevadar_id=sd.id,
+            )
+        )
+    return rows
+
+
+def render_sevadar_list_csv(
+    rows: list[SevadarExportRow],
+    *,
+    generation_id: str,
+    generated_at: datetime,
+    filter_scope: dict[str, Any],
+) -> bytes:
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf)
+    writer.writerow(["# SIMS sevadar list export"])
+    writer.writerow(["# generation_id", generation_id])
+    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
+    writer.writerow(["# classification", CLASSIFICATION])
+    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow([])
+    writer.writerow(CSV_COLUMNS)
+    for row in rows:
+        writer.writerow(
+            [
+                csv_neutralise(row.legacy_sevadar_id if row.legacy_sevadar_id is not None else ""),
+                csv_neutralise(row.first_name),
+                csv_neutralise(row.last_name),
+                csv_neutralise(row.gender),
+                csv_neutralise(row.mobile),
+                csv_neutralise(row.email),
+                csv_neutralise(row.status),
+                csv_neutralise(row.role),
+                csv_neutralise(row.centre_name),
+                csv_neutralise(row.category),
+                csv_neutralise(row.area),
+                csv_neutralise(row.sub_area),
+                csv_neutralise(row.in_seva_since),
+                "Yes" if row.initiated else "No",
+                "Yes" if row.verified else "No",
+                csv_neutralise(row.sevadar_id),
+            ]
+        )
+    return buf.getvalue().encode("utf-8")
+
+
+def record_export_denied(
+    db: Session,
+    *,
+    actor_id: str,
+    centre_id: str | None,
+    filter_scope: dict[str, Any],
+    reason: str,
+) -> None:
+    audit_service.record_audit(
+        db,
+        entity_type="sevadar_list_export",
+        entity_id=new_uuid(),
+        action="sevadar.export.denied",
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="export",
+        old_value=filter_scope,
+        new_value=reason,
+    )
+    db.commit()
+
+
+def build_sevadar_list_export(
+    db: Session,
+    *,
+    actor_id: str,
+    allowed_centres: set[str] | None,
+    centre_id: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    gender: str | None = None,
+    initiated: bool | None = None,
+    verified: bool | None = None,
+    seva_area_id: str | None = None,
+    search: str | None = None,
+    limit: int = 10000,
+    centre_id_for_audit: str | None = None,
+) -> SevadarExportResult:
+    filter_scope = freeze_filter_scope(
+        allowed_centres=allowed_centres,
+        centre_id=centre_id,
+        category=category,
+        status=status,
+        gender=gender,
+        initiated=initiated,
+        verified=verified,
+        seva_area_id=seva_area_id,
+        search=search,
+        limit=limit,
+    )
+    rows = build_sevadar_export_rows(
+        db,
+        allowed_centres=allowed_centres,
+        centre_id=centre_id,
+        category=category,
+        status=status,
+        gender=gender,
+        initiated=initiated,
+        verified=verified,
+        seva_area_id=seva_area_id,
+        search=search,
+        limit=limit,
+    )
+    generation_id = new_uuid()
+    generated_at = datetime.now(UTC)
+    body = render_sevadar_list_csv(
+        rows,
+        generation_id=generation_id,
+        generated_at=generated_at,
+        filter_scope=filter_scope,
+    )
+    checksum = hashlib.sha256(body).hexdigest()
+    audit_service.record_audit(
+        db,
+        entity_type="sevadar_list_export",
+        entity_id=generation_id,
+        action="sevadar.export",
+        actor_id=actor_id,
+        centre_id=centre_id_for_audit,
+        field="export",
+        old_value=filter_scope,
+        new_value={
+            "rows": len(rows),
+            "checksum_sha256": checksum,
+            "classification": CLASSIFICATION,
+        },
+    )
+    db.commit()
+    return SevadarExportResult(
+        body=body,
+        generation_id=generation_id,
+        generated_at=generated_at,
+        stream_expires_at=generated_at + STREAM_TTL,
+        checksum_sha256=checksum,
+        classification=CLASSIFICATION,
+        filter_scope=filter_scope,
+        filename="sevadar_list.csv",
+        row_count=len(rows),
+    )
