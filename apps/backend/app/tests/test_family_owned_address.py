@@ -163,6 +163,65 @@ def test_create_sangat_joins_existing_family(authz_client, session: Session) -> 
     assert alias.external_id.startswith("FAM-")
 
 
+def test_family_search_matches_active_member_name(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "SEARCH")
+    user = _make_user(session, "family-search")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    family = Family(centre_id=centre.id, suburb="Preston", state="VIC")
+    member = _make_sangat(session, centre.id, "Asha")
+    member.last_name = "Singh"
+    session.add(family)
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=member.id))
+    false_match_family = Family(centre_id=centre.id, suburb="Carlton", state="VIC")
+    false_match_a = _make_sangat(session, centre.id, "Asha")
+    false_match_a.last_name = "Khan"
+    false_match_b = _make_sangat(session, centre.id, "Other")
+    false_match_b.last_name = "Singh"
+    session.add(false_match_family)
+    session.flush()
+    session.add_all(
+        [
+            FamilySangat(family_id=false_match_family.id, sangat_id=false_match_a.id),
+            FamilySangat(family_id=false_match_family.id, sangat_id=false_match_b.id),
+        ]
+    )
+    deleted_member = _make_sangat(session, centre.id, "Hidden")
+    deleted_member.last_name = "Singh"
+    deleted_member.deleted_at = datetime.now(timezone.utc)
+    session.add(FamilySangat(family_id=family.id, sangat_id=deleted_member.id))
+    foreign_centre = _make_centre(session, "FOREIGN")
+    foreign_member = _make_sangat(session, foreign_centre.id, "Foreign")
+    session.add(FamilySangat(family_id=family.id, sangat_id=foreign_member.id))
+    session.commit()
+
+    response = authz_client.get(
+        f"{API}/families",
+        params={"centre_id": centre.id, "search": "Asha Singh"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [item["id"] for item in body] == [family.id]
+    assert body[0]["sangats"][0]["first_name"] == "Asha"
+    assert [member["first_name"] for member in body[0]["sangats"]] == ["Asha"]
+
+    no_match = authz_client.get(
+        f"{API}/families",
+        params={"centre_id": centre.id, "search": "Not A Member"},
+    )
+    assert no_match.status_code == 200
+    assert no_match.json() == []
+
+    foreign_match = authz_client.get(
+        f"{API}/families",
+        params={"centre_id": centre.id, "search": "Foreign"},
+    )
+    assert foreign_match.status_code == 200
+    assert foreign_match.json() == []
+
+
 def test_detail_suburb_comes_from_family_not_person_address(authz_client, session: Session) -> None:
     centre = _make_centre(session)
     user = _make_user(session)

@@ -35,6 +35,7 @@ function fmtPhone(p?: string | null) {
 
 type View = "sangats" | "households";
 const PAGE_SIZE = 50;
+const FAMILY_SEARCH_LIMIT = 50;
 
 const GENDER_OPTS = [
   { value: "M", label: "Male" },
@@ -65,6 +66,7 @@ export default function SangatPage() {
   const [suburb, setSuburb] = React.useState("");
   const [onWaitlist, setOnWaitlist] = React.useState("");
   const [page, setPage] = React.useState(0);
+  const familySearch = debounced.trim();
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 300);
@@ -86,9 +88,16 @@ export default function SangatPage() {
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   });
-  const { data: families } = useFamilies({
+  const {
+    data: families,
+    isLoading: familiesLoading,
+    isError: familiesError,
+    refetch: refetchFamilies,
+  } = useFamilies({
     centreId,
-    search: view === "households" ? debounced : undefined,
+    search: view === "households" ? familySearch : undefined,
+    limit:
+      view === "households" && familySearch ? FAMILY_SEARCH_LIMIT : undefined,
   });
 
   const total = sangats?.total ?? 0;
@@ -101,7 +110,7 @@ export default function SangatPage() {
         await withTotpStepUp(() =>
           downloadFamilyListCsv({
             centreId,
-            search: debounced || undefined,
+            search: familySearch || undefined,
           }),
         );
       } else {
@@ -174,7 +183,14 @@ export default function SangatPage() {
           label="Sangat people"
           value={total ? total.toLocaleString() : "—"}
         />
-        <Stat label="Households" value={families?.length ?? "—"} />
+        <Stat
+          label={
+            view === "households" && familySearch
+              ? "Households shown"
+              : "Households"
+          }
+          value={families?.length ?? "—"}
+        />
       </div>
 
       {/* toolbar */}
@@ -201,6 +217,7 @@ export default function SangatPage() {
             <Icon name="search" />
             <input
               placeholder="Search name or phone…"
+              maxLength={100}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -448,7 +465,13 @@ export default function SangatPage() {
           />
         </>
       ) : (
-        <Households families={families} />
+        <Households
+          families={families}
+          search={familySearch}
+          isLoading={familiesLoading}
+          isError={familiesError}
+          onRetry={() => void refetchFamilies()}
+        />
       )}
     </div>
   );
@@ -456,13 +479,48 @@ export default function SangatPage() {
 
 function Households({
   families,
+  search,
+  isLoading,
+  isError,
+  onRetry,
 }: {
   families: import("@/lib/api-types").FamilyItem[] | undefined;
+  search: string;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
 }) {
+  if (isLoading) {
+    return (
+      <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+        <span className="faint">Loading households…</span>
+      </div>
+    );
+  }
+  if (isError) {
+    return (
+      <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+        <div className="col" style={{ alignItems: "center", gap: 10 }}>
+          <span className="faint">Could not load households.</span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onRetry}
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (!families || families.length === 0) {
     return (
       <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
-        <span className="faint">No households recorded for this centre.</span>
+        <span className="faint">
+          {search
+            ? "No households match your search."
+            : "No households recorded for this centre."}
+        </span>
       </div>
     );
   }
@@ -474,6 +532,15 @@ function Households({
         gap: 14,
       }}
     >
+      {search && families.length >= FAMILY_SEARCH_LIMIT && (
+        <p
+          className="faint"
+          style={{ fontSize: 12.5, margin: 0, gridColumn: "1 / -1" }}
+        >
+          Showing first {FAMILY_SEARCH_LIMIT} households. Refine search for
+          more.
+        </p>
+      )}
       {families.map((f) => {
         const surname =
           f.sangats.find((m) => m.last_name)?.last_name ?? "Family";

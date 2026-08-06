@@ -16,7 +16,13 @@ import {
   useFamilies,
   type SangatCreate,
 } from "@/lib/sangat-api";
-import type { ContactPreference, Gender, Title } from "@/lib/api-types";
+import { familyOptionLabel } from "@/lib/family-utils";
+import type {
+  ContactPreference,
+  FamilyItem,
+  Gender,
+  Title,
+} from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -52,12 +58,40 @@ function Field({
 }
 
 type FamilyMode = "existing" | "new";
+const FAMILY_OPTION_LIMIT = 50;
 
 export default function AddSangatPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
   const create = useCreateSangat();
-  const { data: families = [] } = useFamilies({ centreId });
+  const [familySearchInput, setFamilySearchInput] = React.useState("");
+  const [familySearch, setFamilySearch] = React.useState("");
+  const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
+    null,
+  );
+  React.useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setFamilySearch(familySearchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [familySearchInput]);
+  const {
+    data: families = [],
+    isFetching: familiesFetching,
+    isError: familyLookupError,
+    refetch: retryFamilyLookup,
+  } = useFamilies({
+    centreId,
+    search: familySearch,
+    limit: FAMILY_OPTION_LIMIT,
+  });
+  const familyLookupPending =
+    familySearchInput.trim() !== familySearch || familiesFetching;
+  const familyOptions =
+    selectedFamily?.centre_id === centreId &&
+    !families.some((family) => family.id === selectedFamily.id)
+      ? [selectedFamily, ...families]
+      : families;
 
   const [form, setForm] = React.useState<
     Omit<SangatCreate, "family_id" | "family"> & {
@@ -82,20 +116,26 @@ export default function AddSangatPage() {
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
+  const selectedFamilyForCentre =
+    selectedFamily?.centre_id === centreId ? selectedFamily : null;
+  const familyMode = selectedFamilyForCentre ? form.family_mode : "new";
+  const familyId = selectedFamilyForCentre ? form.family_id : "";
+
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
-    (form.family_mode === "existing"
-      ? !!form.family_id
-      : !!(form.new_suburb ?? "").trim());
+    (familyMode === "new" || (!familyLookupPending && !familyLookupError)) &&
+    (familyMode === "existing" ? !!familyId : !!(form.new_suburb ?? "").trim());
 
   const onSave = () => {
     if (!centreId) return toast.error("Select a centre first");
+    if (familyMode === "existing" && familyLookupError)
+      return toast.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
-    if (form.family_mode === "existing" && !form.family_id)
+    if (familyMode === "existing" && !familyId)
       return toast.error("Select an existing family");
-    if (form.family_mode === "new" && !(form.new_suburb ?? "").trim())
+    if (familyMode === "new" && !(form.new_suburb ?? "").trim())
       return toast.error("Suburb is required for a new family");
 
     const body: SangatCreate = {
@@ -113,8 +153,8 @@ export default function AddSangatPage() {
       birth_year: form.birth_year,
       current_occupation: form.current_occupation,
       on_waitlist: form.on_waitlist,
-      ...(form.family_mode === "existing"
-        ? { family_id: form.family_id }
+      ...(familyMode === "existing"
+        ? { family_id: familyId }
         : { family: { suburb: form.new_suburb.trim() } }),
     };
 
@@ -306,35 +346,78 @@ export default function AddSangatPage() {
           }}
         >
           <div style={{ fontSize: 13, fontWeight: 700 }}>Household</div>
+          <Field label="Find existing family">
+            <input
+              style={inputStyle}
+              maxLength={100}
+              value={familySearchInput}
+              onChange={(e) => {
+                setFamilySearchInput(e.target.value);
+                if (form.family_mode === "existing") {
+                  set("family_mode", "new");
+                  set("family_id", "");
+                  setSelectedFamily(null);
+                }
+              }}
+              placeholder="Search suburb or member name"
+            />
+          </Field>
+          {familyLookupError ? (
+            <div className="row" style={{ gap: 10, alignItems: "center" }}>
+              <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+                Existing family lookup unavailable. You can continue with a new
+                family or retry before selecting an existing family.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void retryFamilyLookup()}
+              >
+                Retry lookup
+              </button>
+            </div>
+          ) : null}
+          {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
+            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+              Showing first {FAMILY_OPTION_LIMIT} families. Refine search for
+              more.
+            </p>
+          ) : null}
           <Field label="Family" required>
             <select
               style={inputStyle}
-              value={
-                form.family_mode === "new" ? "__new__" : form.family_id || ""
-              }
+              aria-label="Family selection"
+              disabled={familyLookupPending || familyLookupError}
+              value={familyMode === "new" ? "__new__" : familyId}
               onChange={(e) => {
                 if (e.target.value === "__new__") {
                   set("family_mode", "new");
                   set("family_id", "");
+                  setSelectedFamily(null);
                 } else {
                   set("family_mode", "existing");
                   set("family_id", e.target.value);
+                  setSelectedFamily(
+                    families.find((family) => family.id === e.target.value) ??
+                      null,
+                  );
+                  setFamilySearchInput("");
+                  setFamilySearch("");
                 }
               }}
             >
-              <option value="__new__">Create new family…</option>
-              <option value="" disabled={form.family_mode === "existing"}>
+              <option value="__new__">Create new one-person family…</option>
+              <option value="" disabled={familyMode === "existing"}>
                 Select an existing family…
               </option>
-              {families.map((f) => (
+              {familyOptions.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {(f.suburb || "No suburb") +
-                    ` · ${f.sangat_count} member(s) · ${f.id.slice(0, 8)}`}
+                  {familyOptionLabel(f)}
                 </option>
               ))}
             </select>
           </Field>
-          {form.family_mode === "new" ? (
+          {familyMode === "new" ? (
             <Field label="Suburb" required>
               <SuburbInput
                 value={form.new_suburb}
