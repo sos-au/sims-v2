@@ -286,6 +286,19 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Successful induction/WWCC compliance report export",
         ),
         _action(
+            "reports.attendance.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful sevadar attendance report export",
+        ),
+        _action(
+            "reports.attendance.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied sevadar attendance report export attempt",
+        ),
+        _action(
             "id_card.issue",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             retention_class=AuditRetentionClass.OPERATIONAL_V1,
@@ -734,6 +747,14 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.compliance_report:build_compliance_export",
         status=CoverageStatus.COVERED,
         action_codes=("reports.compliance.export",),
+    ),
+    CoverageEntry(
+        site="app.services.sevadar_attendance_report:build_sevadar_attendance_export",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "reports.attendance.export",
+            "reports.attendance.export.denied",
+        ),
     ),
     CoverageEntry(
         site="app.services.id_cards:issue_id_card",

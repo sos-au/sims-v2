@@ -106,6 +106,8 @@ const ACTION_LABEL: Record<string, string> = {
   "reports.allocation.export.denied": "Allocation export denied",
   "reports.allocation.export.failed": "Allocation export failed",
   "reports.compliance.export": "Compliance report exported",
+  "reports.attendance.export": "Attendance report exported",
+  "reports.attendance.export.denied": "Attendance report export denied",
   "id_card.issue": "ID card issued",
   "id_card.transition": "ID card status changed",
   "id_card.revoke": "ID card revoked",

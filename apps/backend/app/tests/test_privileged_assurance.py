@@ -28,6 +28,7 @@ def test_privileged_matrix_covers_user_role_and_export():
     assert permission_requires_totp("role.assign")
     assert permission_requires_totp("reports.allocation.export")
     assert permission_requires_totp("reports.compliance.export")
+    assert permission_requires_totp("reports.attendance.export")
     assert permission_requires_totp("attendance.export")
     assert permission_requires_totp("rotation.export")
     assert permission_requires_totp("sangat_attendance.export")

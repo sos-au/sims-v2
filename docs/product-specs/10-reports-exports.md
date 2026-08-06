@@ -45,19 +45,24 @@ allocated variance report and authorised CSV without mutating demand or assignme
 
 ## Implementation Status
 
-- Implemented today: limited attendance/Sangat exports and partial dashboard
-  reads; Decision 029 allocation-gap report at frontend `/reports/allocation`
+- Implemented today: limited Sangat exports and partial dashboard reads; Decision
+  029 allocation-gap report at frontend `/reports/allocation`
   (API `/api/v1/reports/allocation` + CSV export with footer TOTAL). Induction and
   WWCC/certificate compliance report at `/reports/compliance` (API
-  `/api/v1/reports/compliance` + `/summary` + CSV export). Demand planning lives
+  `/api/v1/reports/compliance` + `/summary` + CSV export). **Sevadar attendance
+  report (RPT-01)** at `/reports/attendance` (API `/api/v1/reports/attendance` +
+  CSV export with v1 columns and year/quarter/weekday/weekend/area filters;
+  permissions `reports.attendance.read` / `.export`). Demand planning lives
   at `/allocation` (Spec 06). Sidebar **Reports** lands on the `/reports` hub
-  (catalogue includes **Allocation report** and **Induction & WWCC compliance**).
-  Dashboard WWCC/induction attention uses live compliance summary (not static).
-  Paper Print PDF and ID-card register are on v2 `main` (PAR-014/015; Spec 05 /
-  Plan 08) — not listed on the `/reports` hub.
+  (catalogue includes **Sevadar attendance report**, **Allocation report** and
+  **Induction & WWCC compliance**). Dashboard WWCC/induction attention uses live
+  compliance summary (not static). Paper Print PDF and ID-card register are on
+  v2 `main` (PAR-014/015; Spec 05 / Plan 08) — not listed on the `/reports` hub.
+  Legacy `/attendance` dashboard month-bucket CSV remains available under
+  `attendance.export` (not the RPT-01 parity surface).
 - Spec 10 Plan step 1 inventory (2026-08-06): v1 catalogue vs v2 `main` compared
   below. Open parity gaps remain under PAR-019 / PAR-026; golden fixtures still
-  required before retirement.
+  required before retirement. RPT-01 closed 2026-08-06.
 - Specified but not implemented: remaining catalogue gaps in
   [v1 catalogue inventory](#v1-catalogue-inventory-plan-step-1), server-generated
   PDF records (Decision 013) and criteria-driven alerts.
@@ -88,7 +93,7 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 
 | ID | v1 surface (`origin/master`) | Format | v2 `main` surface | Status | Gap / notes |
 |---|---|---|---|---|---|
-| RPT-01 | `AttendanceReport` admin — Sevadar Attendance Report (`reports/admin.py`) | UI + CSV `sevadar_attendance_report.csv` | `/attendance` + `GET /api/v1/dashboard/export` | Partial | v1 CSV: name, phone, email, emergency, suburb, postcode, age, attendance count, status, card ID, seva areas/sub-areas; filters year/quarter/weekday/weekend/area. v2 CSV: Sevadar, Total Sessions, month buckets only. Missing contact/area/status columns and rich filters. |
+| RPT-01 | `AttendanceReport` admin — Sevadar Attendance Report (`reports/admin.py`) | UI + CSV `sevadar_attendance_report.csv` | `/reports/attendance` + `GET /api/v1/reports/attendance` (+ `/export`) | **Shipped** (2026-08-06) | v1 columns (name, phone, email, emergency, suburb, postcode, age, attendance count, status, card ID, seva areas/sub-areas) and filters (date range, year, quarter, weekday ISO 1–7, weekend, seva area). Distinct `business_day` counts. Provenance CSV + TOTP export. Legacy `/attendance` dashboard month-bucket CSV remains separate. |
 | RPT-02 | `/reports/report_list/` — unique daily attendances per sevadar in date range | HTML table | No dedicated report; closest is attendance dashboard totals | Gap | Date-range unique-day ranking UI absent from `/reports` hub. |
 | RPT-03 | `/reports/todays_count/` — checked-in sevadars today | HTML live view | Attendance dashboard “today” status (partial) | Partial | No dedicated today’s-count report equivalent; not on hub. |
 | RPT-04 | `SevaReport` admin — Seva Report with dynamic cert columns | UI + CSV `seva_report.csv` | None | Gap | Required: Title/Name/Centre/Suburb/Category/Area/Team/Role/In seva since/Mobile/Email + per-`add_to_seva_report` cert number/expiry columns. Owns Spec 10 “dynamic certificate columns”. |
@@ -125,17 +130,17 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 
 ### Gap summary for PAR-019 / PAR-026
 
-**PAR-019 (operational reports) — still open.** Shipped on hub: allocation,
-compliance (enhancement). Partial off-hub: sevadar attendance export, sangat
-headcount export, today’s attendance. **Gaps blocking retirement:** RPT-02
-(date-range unique attendance list), RPT-04 (Seva Report + dynamic certs),
-richer RPT-01 columns/filters, dedicated RPT-03 today’s count if Product keeps
-it as a required outcome, server profile PDF (RPT-07 / PAR-018).
+**PAR-019 (operational reports) — still open.** Shipped on hub: sevadar
+attendance (RPT-01), allocation, compliance (enhancement). Partial off-hub:
+sangat headcount export, today’s attendance. **Gaps blocking retirement:** RPT-02
+(date-range unique attendance list UI — note RPT-01 already counts distinct days
+per sevadar), RPT-04 (Seva Report + dynamic certs), dedicated RPT-03 today’s count
+if Product keeps it as a required outcome, server profile PDF (RPT-07 / PAR-018).
 
-**PAR-026 (CSV/list exports) — still open.** Shipped: attendance dashboard CSV,
-sangat-attendance CSV, allocation CSV, compliance CSV (+ rotation/audit as
-non-parity). **Gaps:** EXP-01–06 and EXP-08 list exports; RPT-01/RPT-04 CSV
-parity; attendance register row CSV (RPT-08).
+**PAR-026 (CSV/list exports) — still open.** Shipped: sevadar attendance report
+CSV (RPT-01), attendance dashboard CSV, sangat-attendance, allocation, compliance
+CSVs (+ rotation/audit as non-parity). **Gaps:** EXP-01–06 and EXP-08 list
+exports; RPT-04 CSV parity; attendance register row CSV (RPT-08).
 
 Next after this inventory: Plan steps 2–3 and 8 — selectors, shared CSV safety,
 and golden fixtures per required ID above. Prefer adding missing catalogue
@@ -295,8 +300,8 @@ downloads).
 1. [x] Catalogue v1 report queries, PDF outputs and expected golden artefacts
    (inventory table above; golden fixtures remain step 8).
 2. Build policy-filtered report selectors/read models for open RPT-/EXP- gaps
-   (priority: RPT-04 Seva Report, RPT-01 column/filter parity, RPT-02/RPT-03,
-   EXP-01–06 list CSVs).
+   (priority: RPT-04 Seva Report, RPT-02/RPT-03, EXP-01–06 list CSVs).
+   RPT-01 sevadar attendance report shipped 2026-08-06.
 3. Add CSV/XLSX service with bounds and formula safety (Plan 08 Package 3
    patterns).
 4. [x] Decision 029 / Plan 25: allocation-gap read model, CSV provenance and
