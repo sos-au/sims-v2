@@ -583,6 +583,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sevadar Attendance Report */
+        get: operations["get_sevadar_attendance_report_api_v1_reports_attendance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/attendance/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Sevadar Attendance Report */
+        get: operations["export_sevadar_attendance_report_api_v1_reports_attendance_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/compliance": {
         parameters: {
             query?: never;
@@ -3953,6 +3987,66 @@ export interface components {
             /** Status */
             status?: string | null;
         };
+        /** SevadarAttendanceReportResponse */
+        SevadarAttendanceReportResponse: {
+            /** Rows */
+            rows: components["schemas"]["SevadarAttendanceReportRow"][];
+            summary: components["schemas"]["SevadarAttendanceReportSummary"];
+        };
+        /** SevadarAttendanceReportRow */
+        SevadarAttendanceReportRow: {
+            /** Age */
+            age?: number | null;
+            /** Attendance Count */
+            attendance_count: number;
+            /** Card Id */
+            card_id?: string | null;
+            /** Centre Id */
+            centre_id: string;
+            /** Email */
+            email?: string | null;
+            /** Emergency Contact */
+            emergency_contact?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Postcode */
+            postcode?: string | null;
+            /** Sangat Id */
+            sangat_id: string;
+            /** Seva Areas */
+            seva_areas: string;
+            /** Seva Sub Areas */
+            seva_sub_areas: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Sevadar Name */
+            sevadar_name: string;
+            /** Status */
+            status: string;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /** SevadarAttendanceReportSummary */
+        SevadarAttendanceReportSummary: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /** Quarter */
+            quarter?: number | null;
+            /** Seva Area Id */
+            seva_area_id?: string | null;
+            /** Sevadar Count */
+            sevadar_count: number;
+            /** Total Attendance Days */
+            total_attendance_days: number;
+            /** Weekday */
+            weekday?: number | null;
+            /** Weekend */
+            weekend?: boolean | null;
+            /** Year */
+            year?: number | null;
+        };
         /** SevadarCount */
         SevadarCount: {
             /**
@@ -6088,6 +6182,85 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description CSV allocation report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sevadar_attendance_report_api_v1_reports_attendance_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                year?: number | null;
+                quarter?: number | null;
+                weekday?: number | null;
+                weekend?: boolean | null;
+                seva_area_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevadarAttendanceReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_sevadar_attendance_report_api_v1_reports_attendance_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                year?: number | null;
+                quarter?: number | null;
+                weekday?: number | null;
+                weekend?: boolean | null;
+                seva_area_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV sevadar attendance report */
             200: {
                 headers: {
                     [name: string]: unknown;
