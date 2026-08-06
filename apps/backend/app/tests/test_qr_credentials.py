@@ -177,7 +177,7 @@ def test_qr_resolver_requires_centre_scope_and_does_not_leak_tokens(authz_client
         f"{API}/qr-credentials/resolve?token={issued.token}",
         json={"token": issued.token, "centre_id": centre.id},
     )
-    assert query_token.status_code == 422
+    assert query_token.status_code == 400
     assert query_token.headers["cache-control"] == "no-store"
 
     invalid = authz_client.post(
@@ -186,6 +186,38 @@ def test_qr_resolver_requires_centre_scope_and_does_not_leak_tokens(authz_client
     )
     assert invalid.status_code == 404
     assert invalid.headers["cache-control"] == "no-store"
+
+
+def test_qr_check_in_records_card_scan_and_rejects_replay(authz_client, session):
+    centre = _make_centre(session, "MEL-CHECKIN")
+    sevadar = _make_sevadar(session, centre.id)
+    issued = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "qr-check-in", centre.id)
+    authz_client.set_user(user)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": issued.token, "centre_id": centre.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+    assert checked_in.headers["cache-control"] == "no-store"
+    assert checked_in.json()["sevadar_id"] == sevadar.id
+    assert checked_in.json()["source"] == "QR"
+    assert checked_in.json()["capture_method"] == "CARD_SCAN"
+    assert checked_in.json()["card_reference"]
+
+    replay = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": issued.token, "centre_id": centre.id},
+    )
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["id"] == checked_in.json()["id"]
 
 
 def test_qr_lifecycle_routes_return_only_new_tokens(authz_client, session):

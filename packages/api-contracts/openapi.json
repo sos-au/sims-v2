@@ -225,7 +225,7 @@
         "type": "string"
       },
       "AttendanceCreate": {
-        "description": "Record attendance for a sevadar (manual or QR check-in).",
+        "description": "Record manual attendance input for a sevadar.",
         "properties": {
           "end_time": {
             "anyOf": [
@@ -273,10 +273,6 @@
               }
             ],
             "title": "Seva Area Id"
-          },
-          "source": {
-            "$ref": "#/components/schemas/AttendanceSource",
-            "default": "MANUAL"
           },
           "start_time": {
             "anyOf": [
@@ -4366,6 +4362,40 @@
         ],
         "title": "ProposalStatus",
         "type": "string"
+      },
+      "QrCredentialCheckInRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "seva_area_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seva Area Id"
+          },
+          "token": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "centre_id"
+        ],
+        "title": "QrCredentialCheckInRequest",
+        "type": "object"
       },
       "QrCredentialErrorResponse": {
         "properties": {
@@ -13139,6 +13169,98 @@
         ]
       }
     },
+    "/api/v1/qr-credentials/check-in": {
+      "post": {
+        "description": "Resolve, confirm and record one QR attendance event.",
+        "operationId": "check_in_qr_api_v1_qr_credentials_check_in_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrCredentialCheckInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Check In Qr",
+        "tags": [
+          "qr-credentials"
+        ]
+      }
+    },
     "/api/v1/qr-credentials/resolve": {
       "post": {
         "description": "Resolve an opaque or legacy token without returning profile data.",
@@ -13164,6 +13286,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "403": {
             "content": {
               "application/json": {
@@ -13188,11 +13320,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Validation Error"
           },
           "429": {
             "content": {
@@ -18118,7 +18250,7 @@
         ]
       },
       "post": {
-        "description": "Record one attendance row for a sevadar (manual entry or QR check-in).\n\n``start_time`` defaults to now. ``seva_area_id`` is left unset unless the\ncaller explicitly provides one \u2014 attendance is the person's presence, not a\nseva, so we never infer an area from their current seva.",
+        "description": "Record one manual attendance row for a sevadar.\n\n``source`` and ``capture_method`` are assigned here, not accepted from the\nrequest body, so a client cannot claim a card scan.",
         "operationId": "record_attendance_api_v1_sevadars__sevadar_id__attendance_post",
         "parameters": [
           {

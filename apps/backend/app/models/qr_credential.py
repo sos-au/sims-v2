@@ -88,6 +88,12 @@ class QrCredentialResolveResponse(SQLModel):
     expires_at: Optional[datetime] = None
 
 
+class QrCredentialCheckInRequest(SQLModel):
+    token: str = Field(min_length=1, max_length=512)
+    centre_id: str = Field(min_length=1, max_length=36)
+    seva_area_id: Optional[str] = Field(default=None, max_length=36)
+
+
 class QrCredentialRevokeRequest(SQLModel):
     reason: QrCredentialRevokeReason
 

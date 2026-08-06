@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
+import { QrCheckIn } from "@/components/attendance/qr-check-in";
 import { useCentre } from "@/components/centre-context";
 import {
   downloadAttendanceCsv,
@@ -219,6 +220,12 @@ export default function AttendanceDashboardPage() {
           </div>
         </Can>
       </div>
+
+      <Can permission="attendance.write" centreId={centreId}>
+        <Can permission="sevadar.read" centreId={centreId}>
+          <QrCheckIn key={centreId ?? "no-centre"} />
+        </Can>
+      </Can>
 
       {/* filters */}
       <div className="card card-pad" style={{ marginBottom: 18 }}>

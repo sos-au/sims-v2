@@ -53,6 +53,8 @@ _ALLOWED_REASON_CODES = frozenset(
         "audit_evidence_export",
         "bootstrap",
         "card_retired",
+        "check_in_failed",
+        "check_in_rejected",
         "call",
         "compromised",
         "default_role",

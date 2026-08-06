@@ -13,6 +13,9 @@ import type {
   AttendanceListResponse,
   AttendanceRecord,
   AttendanceTodayStatus,
+  QrCredentialCheckInRequest,
+  QrCredentialResolveRequest,
+  QrCredentialResolveResponse,
 } from "@/lib/api-types";
 
 export function useAttendance(
@@ -78,6 +81,36 @@ export function useCheckoutAttendance(sevadarId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["attendance", sevadarId] });
       qc.invalidateQueries({ queryKey: ["attendance-today", sevadarId] });
+    },
+  });
+}
+
+export function useResolveQrCredential() {
+  return useMutation({
+    mutationFn: async (body: QrCredentialResolveRequest) => {
+      const { data } = await api.post<QrCredentialResolveResponse>(
+        "/api/v1/qr-credentials/resolve",
+        body,
+      );
+      return data;
+    },
+  });
+}
+
+export function useQrCheckIn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: QrCredentialCheckInRequest) => {
+      const { data } = await api.post<AttendanceRecord>(
+        "/api/v1/qr-credentials/check-in",
+        body,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["attendance"] });
+      qc.invalidateQueries({ queryKey: ["attendance-today"] });
+      qc.invalidateQueries({ queryKey: ["attendance-dashboard"] });
     },
   });
 }

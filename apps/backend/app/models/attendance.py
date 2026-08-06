@@ -39,6 +39,8 @@ class AttendanceProvenanceConfidence(str, Enum):
 
 class SevadarAttendance(AuditBase, table=True):
     __tablename__ = "sevadar_attendance"
+    # Open-session uniqueness is migration-managed because MySQL needs a
+    # generated key while SQLite/PostgreSQL use a partial index.
     __table_args__ = (Index("ix_sevadar_attendance_business_day", "business_day"),)
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
@@ -117,12 +119,11 @@ class AttendanceListResponse(SQLModel):
 
 
 class AttendanceCreate(SQLModel):
-    """Record attendance for a sevadar (manual or QR check-in)."""
+    """Record manual attendance input for a sevadar."""
 
     start_time: Optional[datetime] = None  # defaults to now() server-side
     end_time: Optional[datetime] = None
     scheduled_time: Optional[datetime] = None
-    source: AttendanceSource = AttendanceSource.MANUAL
     seva_area_id: Optional[str] = None
     manual_reason: Optional[str] = Field(default=None, max_length=500)
 

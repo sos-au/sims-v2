@@ -123,7 +123,7 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
       });
     else
       checkIn.mutate(
-        { source: "MANUAL" },
+        {},
         {
           onSuccess: () => toast.success("Checked in"),
           onError: (e: unknown) =>
@@ -1148,7 +1148,7 @@ function AddByDate({
       return;
     }
     record.mutate(
-      { source: "MANUAL", start_time: `${d}T12:00:00` },
+      { start_time: `${d}T12:00:00` },
       {
         onSuccess: () => {
           toast.success("Attendance added");

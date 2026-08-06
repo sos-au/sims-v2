@@ -13,7 +13,7 @@ Authority/spec: [Spec 16](../../product-specs/16-user-facing-identifiers.md),
 [Decision 020](../../decisions/020-legacy-identifiers-and-compact-file-locators.md)
 Scope label: migration/security
 Approval evidence: User approved Plan 15 on 2026-07-29; authority gates resolved on 2026-07-30 and identifier/QR handoffs remain centre-policy gated.
-Feature branch: `feature/plan15-qr-credentials`
+Feature branch: `feat/plan15-qr-checkin`
 
 ## Purpose
 
@@ -41,12 +41,15 @@ As at 2026-08-05, branch implementation includes:
   `sevadar.qr_code` storage is removed after migration.
 - `POST /api/v1/qr-credentials/resolve`: authenticated, centre-scoped resolver with
   no-store responses and redacted access audit events.
+- `POST /api/v1/qr-credentials/check-in`: resolves and confirms a token before
+  recording server-owned `QR` / `CARD_SCAN` attendance, with open-session replay
+  protection.
 - Existing issue/regenerate/revert routes return raw tokens only on issuance; GET
   responses do not retrieve stored bearer tokens.
 
-Local evidence: full backend suite (233 tests), Ruff, formatting, mypy, API contract,
-docs/schema validation and frontend contract/type/test/build checks pass. Independent
-QA, existing-card/browser evidence, migration reconciliation and Plans 07/08/12
+Local evidence: focused backend QR/provenance/authorisation tests, Ruff, formatting,
+API contract and frontend contract/type/lint/test checks pass. Independent QA,
+existing-card/browser evidence, migration reconciliation and Plans 07/08/12
 handoffs remain open. Plan 15 stays `active/`.
 
 ## Discoveries

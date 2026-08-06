@@ -354,15 +354,17 @@ def resolve_qr_credential(
     centre_id: str,
     actor_id: str | None = None,
     now: datetime | None = None,
+    lock: bool = False,
 ) -> QrCredential | None:
     """Resolve one active credential within requested centre policy."""
     current = _aware(now or utc_now())
-    credential = db.exec(
-        select(QrCredential).where(
-            QrCredential.centre_id == centre_id,
-            QrCredential.token_digest == digest_token(token),
-        )
-    ).first()
+    statement = select(QrCredential).where(
+        QrCredential.centre_id == centre_id,
+        QrCredential.token_digest == digest_token(token),
+    )
+    if lock:
+        statement = statement.with_for_update()
+    credential = db.exec(statement).first()
     if credential is None or credential.status != QrCredentialStatus.ACTIVE:
         return None
     if _aware(credential.issued_at) > current:
