@@ -25,11 +25,13 @@ import {
 } from "@/components/primitives";
 import { fileUrl } from "@/lib/api";
 import {
+  downloadSevadarProfilePdf,
   useRegenerateQrCode,
   useRevertQrCode,
   useSevadar,
   useUploadSangatPhoto,
 } from "@/lib/people-api";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { useIssueIdCard, useLiveIdCard } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
@@ -47,7 +49,6 @@ import {
 } from "@/lib/attendance-api";
 import {
   formatDisplayDate,
-  formatDisplayDateLong,
   formatDisplayTime,
   getTodayIsoDate,
 } from "@/lib/utils";
@@ -63,7 +64,6 @@ import type {
   CertStatus,
   EmergencyContact,
   SevadarDetail,
-  SevaHistoryItem,
   SevaRecord,
 } from "@/lib/api-types";
 
@@ -102,194 +102,6 @@ function statusBadge(s: string) {
       {label}
     </Badge>
   );
-}
-
-/** Build + download a Sevadar Profile PDF (client-side), matching the SIMS sheet. */
-async function exportSevadarPdf(s: SevadarDetail, timeZone?: string) {
-  const { jsPDF } = await import("jspdf");
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const W = doc.internal.pageSize.getWidth();
-  const H = doc.internal.pageSize.getHeight();
-  const M = 44;
-  const name = fullName(s.first_name, s.last_name) || "Sevadar";
-  let y = 56;
-
-  const ensure = (need: number) => {
-    if (y + need > H - 48) {
-      doc.addPage();
-      y = 54;
-    }
-  };
-  const fmt = (iso: string | null | undefined) =>
-    formatDisplayDateLong(iso, timeZone) ?? "";
-  const ROLE_LABEL: Record<string, string> = {
-    SEVADAR: "Sevadar",
-    LEAD: "Head Sevadar",
-    ASSISTANT_COORDINATOR: "Second Incharge",
-    COORDINATOR: "Coordinator",
-  };
-  const team = (h: SevaHistoryItem) =>
-    [h.category, h.area].filter(Boolean).join(" - ") || "—";
-  const phone = (p: string | null | undefined) => {
-    const d = (p ?? "").replace(/\D/g, "");
-    return d.length === 10
-      ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`
-      : p || "—";
-  };
-  const STATE: Record<string, string> = {
-    VIC: "Victoria",
-    NSW: "New South Wales",
-    QLD: "Queensland",
-    SA: "South Australia",
-    WA: "Western Australia",
-    TAS: "Tasmania",
-    NT: "Northern Territory",
-    ACT: "Australian Capital Territory",
-  };
-
-  // Title + rule
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(17);
-  doc.setTextColor(20, 20, 20);
-  doc.text(`${name} - Sevadar Profile`, M, y);
-  y += 9;
-  doc.setDrawColor(31, 56, 100);
-  doc.setLineWidth(1.4);
-  doc.line(M, y, W - M, y);
-  doc.setLineWidth(0.5);
-  y += 26;
-
-  const section = (t: string) => {
-    ensure(34);
-    doc.setFillColor(31, 56, 100);
-    doc.circle(M + 4, y - 3.5, 2.6, "F");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.setTextColor(31, 56, 100);
-    doc.text(t, M + 14, y);
-    y += 19;
-  };
-  const kv = (k: string, v: string) => {
-    const lines = doc.splitTextToSize(v || "—", W - 2 * M - 195) as string[];
-    ensure(15 * lines.length + 3);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(95, 95, 95);
-    doc.text(k, M + 4, y);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(25, 25, 25);
-    doc.text(lines, M + 195, y);
-    y += 15 * lines.length + 3;
-  };
-
-  const age = s.birth_year
-    ? Number(getTodayIsoDate(timeZone).slice(0, 4)) - s.birth_year
-    : null;
-  const ec =
-    (s.emergency_contacts ?? []).find((c) => c.is_primary) ??
-    (s.emergency_contacts ?? [])[0];
-
-  section("Personal Information");
-  kv("Contact Number:", phone(s.mobile));
-  kv("Email:", s.email ?? "—");
-  kv(
-    "Suburb:",
-    [s.suburb, s.state ? (STATE[s.state] ?? s.state) : null]
-      .filter(Boolean)
-      .join(" - ") || "—",
-  );
-  kv("Centre:", s.centre_name ?? "—");
-  kv("Age:", age != null ? String(age) : "—");
-  kv("Languages:", (s.languages ?? []).join(", ") || "—");
-  kv(
-    "Emergency Contact:",
-    ec ? `${ec.name}${ec.phone ? " - " + phone(ec.phone) : ""}` : "—",
-  );
-  y += 12;
-
-  section("Work Experience");
-  kv("Occupation:", s.current_occupation ?? "—");
-  kv("Relevant Work Experience (Yrs):", "None");
-  kv(
-    "Certificates:",
-    (s.certificates ?? []).map((c) => c.name).join(", ") || "—",
-  );
-  y += 12;
-
-  section("Seva History");
-  const COLS = [
-    { x: M + 4, w: 205, label: "Assigned team" },
-    { x: M + 213, w: 88, label: "Role" },
-    { x: M + 305, w: 98, label: "Start date" },
-    { x: M + 405, w: 100, label: "End date" },
-  ];
-  const table = (title: string, rows: SevaHistoryItem[]) => {
-    ensure(46);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10.5);
-    doc.setTextColor(31, 56, 100);
-    doc.text(title, M + 4, y);
-    y += 15;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.setTextColor(110, 110, 110);
-    COLS.forEach((c) => doc.text(c.label, c.x, y));
-    y += 5;
-    doc.setDrawColor(205, 205, 205);
-    doc.line(M + 4, y, W - M, y);
-    y += 12;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.5);
-    if (rows.length === 0) {
-      doc.setTextColor(150, 150, 150);
-      doc.text("None", M + 4, y);
-      y += 16;
-      return;
-    }
-    const sorted = [...rows].sort((a, b) =>
-      (a.start_date ?? "").localeCompare(b.start_date ?? ""),
-    );
-    for (const h of sorted) {
-      const cells = [
-        team(h),
-        ROLE_LABEL[h.role ?? ""] ?? h.role ?? "—",
-        fmt(h.start_date),
-        h.end_date ? fmt(h.end_date) : "till date",
-      ];
-      const wrapped = cells.map(
-        (t, i) => doc.splitTextToSize(t, COLS[i].w) as string[],
-      );
-      const lineN = Math.max(...wrapped.map((w2) => w2.length));
-      ensure(lineN * 12 + 6);
-      doc.setTextColor(30, 30, 30);
-      wrapped.forEach((w2, i) => doc.text(w2, COLS[i].x, y));
-      y += lineN * 12 + 5;
-    }
-    y += 10;
-  };
-  const hist = s.seva_history ?? [];
-  table(
-    "Current seva",
-    hist.filter((h) => h.status === "ACTIVE"),
-  );
-  table(
-    "Previous seva",
-    hist.filter((h) => h.status !== "ACTIVE"),
-  );
-
-  const now = new Date();
-  const fdate = formatDisplayDateLong(now.toISOString(), timeZone) ?? "";
-  const ftime = formatDisplayTime(now.toISOString(), timeZone) ?? "";
-  doc.setFont("helvetica", "italic");
-  doc.setFontSize(8.5);
-  doc.setTextColor(150, 150, 150);
-  doc.text(
-    `This document is auto generated from SIMS on ${fdate}, ${ftime}.`,
-    M,
-    H - 30,
-  );
-
-  doc.save(`${name}_ ${(s.mobile ?? "").replace(/\s+/g, "")}.pdf`);
 }
 
 /**
@@ -349,6 +161,7 @@ export default function SevadarProfilePage() {
   const { centre, centres } = useCentre();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
   const [tab, setTab] = React.useState<Tab>("Overview");
+  const [exportingPdf, setExportingPdf] = React.useState(false);
 
   // Context-aware back link: pages that link here (e.g. the waitlist detail) can
   // pass ?from=<path>&fromLabel=<text> so "back" returns where the user came from.
@@ -519,10 +332,21 @@ export default function SevadarProfilePage() {
             <div className="row" style={{ gap: 8 }}>
               <button
                 className="btn btn-sm"
-                onClick={() => exportSevadarPdf(s, displayTimeZone)}
+                disabled={exportingPdf}
+                onClick={async () => {
+                  setExportingPdf(true);
+                  try {
+                    await withTotpStepUp(() => downloadSevadarProfilePdf(s.id));
+                  } catch {
+                    toast.error("Could not download profile PDF");
+                  } finally {
+                    setExportingPdf(false);
+                  }
+                }}
                 style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
               >
-                <Icon name="download" style={{ width: 15, height: 15 }} /> PDF
+                <Icon name="download" style={{ width: 15, height: 15 }} />{" "}
+                {exportingPdf ? "Exporting…" : "PDF"}
               </button>
               <CheckInButton sevadarId={s.id} />
               <Link

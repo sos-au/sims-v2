@@ -459,6 +459,27 @@ export async function downloadSevadarListCsv(params: {
   window.URL.revokeObjectURL(url);
 }
 
+/** Download server-generated sevadar profile PDF (Spec 10 RPT-07). */
+export async function downloadSevadarProfilePdf(
+  sevadarId: string,
+): Promise<void> {
+  const res = await api.get(`/api/v1/sevadars/${sevadarId}/profile/export`, {
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "sevadar_profile.pdf";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 /** Download seva assignments matching filters (Spec 10 EXP-05). */
 export async function downloadSevaAssignmentListCsv(params: {
   centreId?: string | null;

@@ -117,7 +117,7 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 | RPT-04 | `SevaReport` admin — Seva Report with dynamic cert columns | UI + CSV `seva_report.csv` | `/reports/seva` + `GET /api/v1/reports/seva` (+ `/export`) | **Shipped** (2026-08-06) | ACTIVE assignments only. Columns: S.No, Title, First/Last, Centre, Suburb, Category, Seva Area, Team, Role, In seva since, Mobile, Email + dynamic cert number/expiry for `certificate_type.show_on_report` (v1 `add_to_seva_report`). Filters: centre, category, area, sub-area, role, event. |
 | RPT-05 | `AllocationReport` admin — demand vs allocated | UI + CSV + TOTAL | `/reports/allocation` + CSV | Shipped | Decision 029 / Plan 25 slice. Notes column and exact admin chrome may differ; outcome Met/Over/Short + TOTAL present. |
 | RPT-06 | `Sangat_Attendance` admin headcounts (fixed zones) | UI + `csv_export` via `CustomModelAdmin` | `/sangat-attendance` + `GET /api/v1/sangat-attendance/export` | Partial | Zone set aligned; v2 CSV lacks Centre/State/Day/Total Sangat present on v1 list. Flexible zones remain Spec 07 enhance (PAR-016). |
-| RPT-07 | Sevadar profile PDF (`sevamgmt` `export_to_pdf`, xhtml2pdf) | Server PDF | Client jsPDF on sevadar profile | Partial | PAR-018: server provenance / immutable artefact absent (Decision 013 / Plan 08 Pkg 3). |
+| RPT-07 | Sevadar profile PDF (`sevamgmt` `export_to_pdf`, xhtml2pdf) | Server PDF | `/sevadars/{id}` + `GET /api/v1/sevadars/{id}/profile/export` | **Shipped** (2026-08-06) | fpdf2 server PDF mirroring profile sections (personal, work, seva history). Provenance headers + TOTP via `sevadar.profile.export`. TRANSIENT stream (Decision 013 RECORD persistence deferred to Plan 08 Pkg 3). Replaces client jsPDF. |
 | RPT-08 | Attendance Register admin (`Attendance`) | UI + CSV (`export_as_csv`) | `/attendance` + `GET /api/v1/attendance/register/export` (`attendance_register_*.csv`) | **Shipped** (2026-08-06) | One row per check-in/out. Columns: Attendance/Sevadar/Legacy IDs, names, Centre, Seva Area, Business Day, Start/End, Status (OPEN/CLOSED), Duration, Source, Capture Method, Card Reference, Manual Reason. Filters align with dashboard (centre, from/to, area, sevadar, category). Provenance + TOTP via `attendance.export`. Distinct from dashboard month-bucket CSV and RPT-01. |
 | — | Induction / WWCC compliance as dedicated report | — | `/reports/compliance` + CSV + dashboard summary | Enhancement | Not a named v1-`master` report; v2-only. Does not close PAR-019. |
 
@@ -153,7 +153,8 @@ attendance (RPT-01), seva report (RPT-04), allocation, compliance (enhancement).
 Partial off-hub: sangat headcount export, today’s attendance. **Gaps blocking
 retirement:** RPT-02 (date-range unique attendance list UI — note RPT-01 already
 counts distinct days per sevadar), dedicated RPT-03 today’s count if Product
-keeps it as a required outcome, server profile PDF (RPT-07 / PAR-018).
+keeps it as a required outcome. **RPT-07** server profile PDF shipped 2026-08-06;
+PAR-018 RECORD persistence remains Plan 08 Pkg 3.
 
 **PAR-026 (CSV/list exports) — still open.** Shipped: sevadar attendance report
 CSV (RPT-01), seva report CSV (RPT-04), **attendance register CSV (RPT-08)**,
@@ -164,7 +165,7 @@ allocation, compliance CSVs (+ rotation/audit as non-parity). **Gaps:** EXP-08
 deferred (no Product-named certificate/document list UI; compliance CSV covers
 WWCC ops).
 
-Next after this inventory: RPT-02 / RPT-03 / RPT-07 as Product prioritises; Plan
+Next after this inventory: RPT-02 / RPT-03 as Product prioritises; Plan
 steps 2–3 and 8 — selectors, shared CSV safety, and golden fixtures per required
 ID above. Prefer feature-page downloads for list CSVs; add hub entries only where
 operators expect a named report.
@@ -323,18 +324,19 @@ operators expect a named report.
 1. [x] Catalogue v1 report queries, PDF outputs and expected golden artefacts
    (inventory table above; golden fixtures remain step 8).
 2. Build policy-filtered report selectors/read models for open RPT-/EXP- gaps
-   (priority: RPT-02 / RPT-03 / RPT-07 as Product prioritises; EXP-08 when Product
-   names a certificate/document list). RPT-01, RPT-04 and RPT-08 shipped
+   (priority: RPT-02 / RPT-03 as Product prioritises; EXP-08 when Product
+   names a certificate/document list). RPT-01, RPT-04, RPT-07 and RPT-08 shipped
    2026-08-06. EXP-01–06 list CSVs shipped 2026-08-06. **Next slice: RPT-02**
-   (or Product-named EXP-08 / RPT-03 / RPT-07).
+   (or Product-named EXP-08 / RPT-03).
 3. Add CSV/XLSX service with bounds and formula safety (Plan 08 Package 3
    patterns).
 4. [x] Decision 029 / Plan 25: allocation-gap read model, CSV provenance and
    frontend surface at `/reports/allocation` (hub at `/reports`) consuming Spec 06
    `seva_demand`; first reds in `test_allocation_report.py` and
    `test_allocation_report_export.py`.
-5. Add server PDF/template service, policy classification and immutable generation
-   metadata (closes RPT-07 / PAR-018).
+5. [x] Server PDF for sevadar profile (RPT-07) with TRANSIENT provenance headers;
+   shared RECORD template runtime and immutable artefact (full PAR-018) remain Plan
+   08 Package 3.
 6. Add explicit parent/satellite and certificate/document status selectors.
 7. Replace remaining dashboard static fixtures with live endpoints.
 8. Add golden fixtures, contract tests and browser evidence per catalogue ID.
