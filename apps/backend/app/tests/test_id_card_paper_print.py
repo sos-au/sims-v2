@@ -166,3 +166,34 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     remaining = {c["sevadar_id"] for c in listed.json()["items"]}
     assert with_photo.id not in remaining
     assert no_photo.id in remaining
+
+
+def test_paper_print_cannot_bypass_photo_requirement(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "BNE")
+    user = _make_user(session, "paper-photo-required")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    no_photo = _make_sevadar_with_photo(session, centre.id, "NoPhoto", with_photo=False)
+
+    response = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [no_photo.id], "require_photo": False},
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_centre_scoped_write_permission_cannot_cross_centres(
+    authz_client, session: Session
+) -> None:
+    assigned = _make_centre(session, "PERM")
+    other = _make_centre(session, "OTHER")
+    user = _make_user(session, "paper-scope")
+    _assign(session, user, assigned.id, Role.NATIONAL_VIEWER)
+    _assign(session, user, assigned.id, Role.CENTRE_ADMIN)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": other.id, "sevadar_ids": ["not-in-scope"]},
+    )
+    assert response.status_code == 403, response.text

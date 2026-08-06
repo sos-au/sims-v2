@@ -16,13 +16,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import bindparam, text
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
-    assert_centre_access,
+    allowed_centre_ids_for_permission,
     require_permission,
 )
 from app.models.sevadar import (
@@ -105,26 +106,39 @@ def create_certificate_type(
     access: CurrentAccess,
     body: CertificateTypeCreate,
 ) -> CertificateTypeRead:
-    assert_centre_access(access, body.centre_id)
+    allowed_centre_ids_for_permission(access, "certificate_type.manage", body.centre_id)
+    code = body.code.strip().upper() if body.code and body.code.strip() else None
     existing = db.execute(
         text("SELECT id FROM certificate_type WHERE name = :n AND centre_id = :cid"),
         {"n": body.name, "cid": body.centre_id},
     ).first()
+    if existing is None and code is not None:
+        existing = db.execute(
+            text("SELECT id FROM certificate_type WHERE centre_id = :cid AND UPPER(code) = :code"),
+            {"cid": body.centre_id, "code": code},
+        ).first()
     if existing:
         raise HTTPException(
-            status_code=409, detail="A certificate type with this name already exists"
+            status_code=409, detail="A certificate type with this name or code already exists"
         )
     ct = CertificateType(
         centre_id=body.centre_id,
         name=body.name,
-        code=(body.code.strip().upper() if body.code and body.code.strip() else None),
+        code=code,
         requires_id_number=body.requires_id_number,
         requires_expiry=body.requires_expiry,
         show_on_report=body.show_on_report,
         created_by=current_user.id,
     )
     db.add(ct)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A certificate type with this code already exists.",
+        ) from exc
     db.refresh(ct)
     return _to_read(ct)
 
@@ -147,15 +161,35 @@ def update_certificate_type(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Certificate type not found"
         )
-    assert_centre_access(access, ct.centre_id)
+    allowed_centre_ids_for_permission(access, "certificate_type.manage", ct.centre_id)
     data = body.model_dump(exclude_unset=True)
     if "code" in data and data["code"] is not None:
         raw = str(data["code"]).strip()
         data["code"] = raw.upper() if raw else None
+    if data.get("code") is not None:
+        conflict = db.execute(
+            text(
+                "SELECT id FROM certificate_type "
+                "WHERE centre_id = :cid AND UPPER(code) = :code AND id != :id"
+            ),
+            {"cid": ct.centre_id, "code": data["code"], "id": ct.id},
+        ).first()
+        if conflict is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A certificate type with this code already exists.",
+            )
     for field, value in data.items():
         setattr(ct, field, value)
     ct.updated_by = current_user.id
     db.add(ct)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A certificate type with this code already exists.",
+        ) from exc
     db.refresh(ct)
     return _to_read(ct)

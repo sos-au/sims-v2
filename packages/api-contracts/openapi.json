@@ -1286,12 +1286,16 @@
       "CertificateTypeCreate": {
         "properties": {
           "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
             "title": "Centre Id",
             "type": "string"
           },
           "code": {
             "anyOf": [
               {
+                "maxLength": 32,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -1301,6 +1305,8 @@
             "title": "Code"
           },
           "name": {
+            "maxLength": 100,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -1386,6 +1392,8 @@
           "code": {
             "anyOf": [
               {
+                "maxLength": 32,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -1408,6 +1416,8 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -2323,6 +2333,7 @@
           "comments": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2347,6 +2358,7 @@
           "postcode": {
             "anyOf": [
               {
+                "maxLength": 4,
                 "type": "string"
               },
               {
@@ -2388,6 +2400,7 @@
           "comments": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2399,6 +2412,7 @@
           "postcode": {
             "anyOf": [
               {
+                "maxLength": 4,
                 "type": "string"
               },
               {
@@ -2695,6 +2709,7 @@
           "comments": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2722,6 +2737,7 @@
           "qr_credential_id": {
             "anyOf": [
               {
+                "maxLength": 36,
                 "type": "string"
               },
               {
@@ -2731,6 +2747,8 @@
             "title": "Qr Credential Id"
           },
           "sevadar_id": {
+            "maxLength": 36,
+            "minLength": 1,
             "title": "Sevadar Id",
             "type": "string"
           }
@@ -3027,6 +3045,7 @@
           "handover_details": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -3252,6 +3271,7 @@
           "comments": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -3299,6 +3319,7 @@
           "comments": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -3332,6 +3353,7 @@
           "reason": {
             "anyOf": [
               {
+                "maxLength": 500,
                 "type": "string"
               },
               {
@@ -4218,10 +4240,13 @@
       "PaperPrintRequest": {
         "properties": {
           "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
             "title": "Centre Id",
             "type": "string"
           },
           "require_photo": {
+            "const": true,
             "default": true,
             "title": "Require Photo",
             "type": "boolean"
@@ -4230,6 +4255,8 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 500,
+            "minItems": 1,
             "title": "Sevadar Ids",
             "type": "array"
           }
@@ -11603,6 +11630,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -11619,6 +11647,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 36,
                   "type": "string"
                 },
                 {
@@ -11668,6 +11697,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -11785,11 +11815,14 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Paper-print ID-card PDF"
           },
           "422": {
             "content": {
@@ -11817,6 +11850,8 @@
             "name": "centre_id",
             "required": true,
             "schema": {
+              "maxLength": 36,
+              "minLength": 1,
               "title": "Centre Id",
               "type": "string"
             }
@@ -11828,6 +11863,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 100,
                   "type": "string"
                 },
                 {
@@ -12591,6 +12627,8 @@
             "required": false,
             "schema": {
               "default": "WWCC",
+              "maxLength": 32,
+              "minLength": 1,
               "title": "Certificate Code",
               "type": "string"
             }
@@ -12735,6 +12773,8 @@
             "required": false,
             "schema": {
               "default": "WWCC",
+              "maxLength": 32,
+              "minLength": 1,
               "title": "Certificate Code",
               "type": "string"
             }
@@ -12828,9 +12868,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -12884,6 +12921,8 @@
             "required": false,
             "schema": {
               "default": "WWCC",
+              "maxLength": 32,
+              "minLength": 1,
               "title": "Certificate Code",
               "type": "string"
             }
