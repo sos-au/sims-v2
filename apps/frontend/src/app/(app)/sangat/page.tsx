@@ -66,6 +66,7 @@ export default function SangatPage() {
   const [suburb, setSuburb] = React.useState("");
   const [onWaitlist, setOnWaitlist] = React.useState("");
   const [page, setPage] = React.useState(0);
+  const familySearch = debounced.trim();
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 300);
@@ -89,8 +90,9 @@ export default function SangatPage() {
   });
   const { data: families } = useFamilies({
     centreId,
-    search: view === "households" ? debounced : undefined,
-    limit: view === "households" && debounced ? FAMILY_SEARCH_LIMIT : undefined,
+    search: view === "households" ? familySearch : undefined,
+    limit:
+      view === "households" && familySearch ? FAMILY_SEARCH_LIMIT : undefined,
   });
 
   const total = sangats?.total ?? 0;
@@ -103,7 +105,7 @@ export default function SangatPage() {
         await withTotpStepUp(() =>
           downloadFamilyListCsv({
             centreId,
-            search: debounced || undefined,
+            search: familySearch || undefined,
           }),
         );
       } else {
@@ -451,7 +453,7 @@ export default function SangatPage() {
           />
         </>
       ) : (
-        <Households families={families} search={debounced} />
+        <Households families={families} search={familySearch} />
       )}
     </div>
   );

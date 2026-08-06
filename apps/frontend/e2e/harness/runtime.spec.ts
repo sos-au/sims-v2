@@ -204,6 +204,29 @@ harness.describe("generic browser runtime harness", () => {
       await expect(familySelect).toHaveValue(family.id);
       await expect(familySearch).toHaveValue("");
       await expect(familySelect).toHaveValue(family.id);
+
+      await page.route("**/api/v1/sangat", async (route) => {
+        if (route.request().method() !== "POST") {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({ id: "test-sangat" }),
+        });
+      });
+      const createRequest = page.waitForRequest(
+        (request) =>
+          request.url().endsWith("/api/v1/sangat") &&
+          request.method() === "POST",
+      );
+      await page.getByLabel("First name").fill("New");
+      await page.getByRole("button", { name: "Save" }).click();
+      const payload = (await createRequest).postDataJSON() as {
+        family_id?: string;
+      };
+      expect(payload.family_id).toBe(family.id);
     },
   );
 
