@@ -13,6 +13,7 @@ from app.api.routes import (
     identifiers,
     qr_credentials,
     reports_allocation,
+    reports_attendance,
     reports_compliance,
     rotation,
     sangat,
@@ -41,6 +42,7 @@ api_router.include_router(seva_areas.router)
 api_router.include_router(seva.router)
 api_router.include_router(seva_demand.router)
 api_router.include_router(reports_allocation.router)
+api_router.include_router(reports_attendance.router)
 api_router.include_router(reports_compliance.router)
 api_router.include_router(users.router)
 api_router.include_router(waitlist.router)

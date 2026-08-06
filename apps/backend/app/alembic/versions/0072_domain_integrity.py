@@ -1,7 +1,7 @@
 """Reconcile certificate, family and physical-card domain integrity.
 
-Revision ID: 0071_domain_integrity
-Revises: 0070_audit_and_paper_merge
+Revision ID: 0072_domain_integrity
+Revises: 0071_attendance_report
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0071_domain_integrity"
-down_revision = "0070_audit_and_paper_merge"
+revision = "0072_domain_integrity"
+down_revision = "0071_attendance_report"
 branch_labels = None
 depends_on = None
 

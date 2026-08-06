@@ -12,7 +12,9 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 export default function ReportsHubPage() {
   const { isLoading, can } = useCurrentUser();
   const hasAnyReport =
-    can("reports.allocation.read") || can("reports.compliance.read");
+    can("reports.allocation.read") ||
+    can("reports.compliance.read") ||
+    can("reports.attendance.read");
 
   if (isLoading) {
     return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
@@ -31,6 +33,45 @@ export default function ReportsHubPage() {
         </p>
       ) : (
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          <Can permission="reports.attendance.read">
+            <li>
+              <Link
+                href="/reports/attendance"
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  padding: "14px 0",
+                  borderBottom: "1px solid var(--line)",
+                  textDecoration: "none",
+                  color: "inherit",
+                }}
+              >
+                <Icon
+                  name="reports"
+                  style={{ width: 18, height: 18, marginTop: 2 }}
+                />
+                <span>
+                  <span
+                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
+                  >
+                    Sevadar attendance report
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      marginTop: 4,
+                      color: "var(--muted)",
+                      fontSize: 13,
+                    }}
+                  >
+                    Distinct attendance days with contact, status, card ID and
+                    seva area columns, plus CSV export.
+                  </span>
+                </span>
+              </Link>
+            </li>
+          </Can>
           <Can permission="reports.allocation.read">
             <li>
               <Link
