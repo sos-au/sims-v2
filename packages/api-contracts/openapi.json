@@ -16926,6 +16926,196 @@
         ]
       }
     },
+    "/api/v1/sevadars/export": {
+      "get": {
+        "description": "Export sevadars matching the list filters (Spec 10 EXP-01).",
+        "operationId": "export_sevadars_csv_api_v1_sevadars_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "description": "Category name e.g. 'Satsang'",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Category name e.g. 'Satsang'",
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "M | F | O | U",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "M | F | O | U",
+              "title": "Gender"
+            }
+          },
+          {
+            "description": "Filter on is_initiated",
+            "in": "query",
+            "name": "initiated",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter on is_initiated",
+              "title": "Initiated"
+            }
+          },
+          {
+            "description": "Filter on verified",
+            "in": "query",
+            "name": "verified",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter on verified",
+              "title": "Verified"
+            }
+          },
+          {
+            "description": "Filter to sevadars with an active seva in this seva area",
+            "in": "query",
+            "name": "seva_area_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to sevadars with an active seva in this seva area",
+              "title": "Seva Area Id"
+            }
+          },
+          {
+            "description": "Search by name or phone (digits)",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search by name or phone (digits)",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV sevadar list export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Sevadars Csv",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
     "/api/v1/sevadars/language-catalog": {
       "get": {
         "description": "All active languages, for the edit-form picker.",

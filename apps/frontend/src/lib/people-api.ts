@@ -364,3 +364,51 @@ export function useWaitlistCount(): number {
   const { data } = useWaitlist({ centreId, limit: 1 });
   return data?.total ?? 0;
 }
+
+/** Download sevadars matching the current list filters (Spec 10 EXP-01). */
+export async function downloadSevadarListCsv(params: {
+  centreId?: string | null;
+  category?: string;
+  status?: string;
+  gender?: string;
+  initiated?: boolean | null;
+  verified?: boolean | null;
+  sevaAreaId?: string;
+  search?: string;
+}): Promise<void> {
+  const res = await api.get("/api/v1/sevadars/export", {
+    params: {
+      centre_id: params.centreId || undefined,
+      category:
+        params.category && params.category !== "All"
+          ? params.category
+          : undefined,
+      status:
+        params.status && params.status !== "All" ? params.status : undefined,
+      gender: params.gender || undefined,
+      initiated:
+        params.initiated === null || params.initiated === undefined
+          ? undefined
+          : params.initiated,
+      verified:
+        params.verified === null || params.verified === undefined
+          ? undefined
+          : params.verified,
+      seva_area_id: params.sevaAreaId || undefined,
+      search: params.search || undefined,
+    },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "sevadar_list.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}

@@ -312,6 +312,19 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied seva assignment report export attempt",
         ),
         _action(
+            "sevadar.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful sevadar list CSV export",
+        ),
+        _action(
+            "sevadar.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied sevadar list CSV export attempt",
+        ),
+        _action(
             "id_card.issue",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             retention_class=AuditRetentionClass.OPERATIONAL_V1,
@@ -775,6 +788,14 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "reports.seva.export",
             "reports.seva.export.denied",
+        ),
+    ),
+    CoverageEntry(
+        site="app.services.sevadar_list_export:build_sevadar_list_export",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "sevadar.export",
+            "sevadar.export.denied",
         ),
     ),
     CoverageEntry(
