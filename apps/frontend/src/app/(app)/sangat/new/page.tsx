@@ -17,7 +17,12 @@ import {
   type SangatCreate,
 } from "@/lib/sangat-api";
 import { familyOptionLabel } from "@/lib/family-utils";
-import type { ContactPreference, Gender, Title } from "@/lib/api-types";
+import type {
+  ContactPreference,
+  FamilyItem,
+  Gender,
+  Title,
+} from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -53,6 +58,7 @@ function Field({
 }
 
 type FamilyMode = "existing" | "new";
+const FAMILY_OPTION_LIMIT = 50;
 
 export default function AddSangatPage() {
   const router = useRouter();
@@ -60,6 +66,9 @@ export default function AddSangatPage() {
   const create = useCreateSangat();
   const [familySearchInput, setFamilySearchInput] = React.useState("");
   const [familySearch, setFamilySearch] = React.useState("");
+  const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
+    null,
+  );
   React.useEffect(() => {
     const timeout = window.setTimeout(() => {
       setFamilySearch(familySearchInput.trim());
@@ -73,9 +82,15 @@ export default function AddSangatPage() {
   } = useFamilies({
     centreId,
     search: familySearch,
+    limit: FAMILY_OPTION_LIMIT,
   });
   const familyLookupPending =
     familySearchInput.trim() !== familySearch || familiesFetching;
+  const familyOptions =
+    selectedFamily &&
+    !families.some((family) => family.id === selectedFamily.id)
+      ? [selectedFamily, ...families]
+      : families;
 
   const [form, setForm] = React.useState<
     Omit<SangatCreate, "family_id" | "family"> & {
@@ -103,6 +118,7 @@ export default function AddSangatPage() {
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
+    !familyLookupPending &&
     !(familyLookupError && familySearch) &&
     (form.family_mode === "existing"
       ? !!form.family_id
@@ -337,20 +353,28 @@ export default function AddSangatPage() {
                 if (form.family_mode === "existing") {
                   set("family_mode", "new");
                   set("family_id", "");
+                  setSelectedFamily(null);
                 }
               }}
               placeholder="Search suburb or member name"
             />
           </Field>
-          {familyLookupError && familySearch ? (
+          {familyLookupError ? (
             <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
-              Family search failed. Clear search and try again, or use a new
-              family.
+              Existing family lookup failed. Clear search and try again, or use
+              a new family.
+            </p>
+          ) : null}
+          {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
+            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+              Showing first {FAMILY_OPTION_LIMIT} families. Refine search for
+              more.
             </p>
           ) : null}
           <Field label="Family" required>
             <select
               style={inputStyle}
+              aria-label="Family selection"
               disabled={familyLookupPending || familyLookupError}
               value={
                 form.family_mode === "new" ? "__new__" : form.family_id || ""
@@ -359,9 +383,14 @@ export default function AddSangatPage() {
                 if (e.target.value === "__new__") {
                   set("family_mode", "new");
                   set("family_id", "");
+                  setSelectedFamily(null);
                 } else {
                   set("family_mode", "existing");
                   set("family_id", e.target.value);
+                  setSelectedFamily(
+                    families.find((family) => family.id === e.target.value) ??
+                      null,
+                  );
                   setFamilySearchInput("");
                   setFamilySearch("");
                 }
@@ -371,7 +400,7 @@ export default function AddSangatPage() {
               <option value="" disabled={form.family_mode === "existing"}>
                 Select an existing family…
               </option>
-              {families.map((f) => (
+              {familyOptions.map((f) => (
                 <option key={f.id} value={f.id}>
                   {familyOptionLabel(f)}
                 </option>

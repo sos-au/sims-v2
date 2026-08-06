@@ -1580,6 +1580,7 @@ def list_families(
         max_length=100,
         description="Search by suburb or active family member name",
     ),
+    limit: Optional[int] = Query(default=None, ge=1, le=200),
 ) -> list[FamilyItem]:
     """List families with their sangat roster. Ordered by suburb then sangat count."""
     where_parts: list[str] = []
@@ -1597,23 +1598,31 @@ def list_families(
     search_term = (search or "").strip()
     search_limit_sql = ""
     if search_term:
-        token_clauses: list[str] = []
+        token_keys: list[str] = []
         for index, token in enumerate(search_term.split()):
             key = f"search{index}"
-            token_clauses.append(
-                f"(f.suburb LIKE :{key} OR EXISTS ("
-                "SELECT 1 FROM family_sangat fm_search "
-                "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-                "AND m_search.deleted_at IS NULL "
-                "AND m_search.centre_id = f.centre_id "
-                "WHERE fm_search.family_id = f.id "
-                f"AND (m_search.first_name LIKE :{key} OR m_search.last_name LIKE :{key})"
-                "))"
-            )
+            token_keys.append(key)
             params[key] = f"%{token}%"
-        where_parts.append("(" + " AND ".join(token_clauses) + ")")
-        search_limit_sql = " LIMIT :family_search_limit"
-        params["family_search_limit"] = 50
+        suburb_match = " AND ".join(f"f.suburb LIKE :{key}" for key in token_keys)
+        member_match = " AND ".join(
+            f"(m_search.first_name LIKE :{key} OR m_search.last_name LIKE :{key})"
+            for key in token_keys
+        )
+        where_parts.append(
+            f"(({suburb_match}) OR EXISTS ("
+            "SELECT 1 FROM family_sangat fm_search "
+            "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
+            "AND m_search.deleted_at IS NULL "
+            "AND m_search.centre_id = f.centre_id "
+            "WHERE fm_search.family_id = f.id "
+            f"AND {member_match}"
+            "))"
+        )
+
+    family_limit = limit if limit is not None else (50 if search_term else None)
+    if family_limit is not None:
+        search_limit_sql = " LIMIT :family_limit"
+        params["family_limit"] = family_limit
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
