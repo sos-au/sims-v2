@@ -7,9 +7,11 @@ alwaysApply: true
 
 Follow `REPO_GOVERNANCE.md` for branch, commit, PR, merge and cleanup steps.
 
-Before any `git push`, run the checks from `.github/workflows/app-ci.yml` (or the
-active plan's Validation section if the user explicitly narrows scope). Do not
-push if checks fail; fix, re-run, then push.
+Before any `git push`, merge latest `origin/main` and resolve conflicts
+(see `.cursor/rules/merge-main-before-push.mdc`), then run the checks from
+`.github/workflows/app-ci.yml` (or the active plan's Validation section if the
+user explicitly narrows scope). Do not push if checks fail; fix, re-run, then
+push.
 
 Match CI toolchain versions when possible (`PYTHON_VERSION`, `UV_VERSION`,
 `NODE_VERSION`, `NPM_VERSION` in `app-ci.yml`). Frontend on this machine needs

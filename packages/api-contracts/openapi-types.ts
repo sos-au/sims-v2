@@ -1144,6 +1144,26 @@ export interface paths {
         patch: operations["update_sangat_attendance_api_v1_sangat_attendance__entry_id__patch"];
         trace?: never;
     };
+    "/api/v1/sangat/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Sangats Csv
+         * @description Export sangat people matching the list filters (Spec 10 EXP-02).
+         */
+        get: operations["export_sangats_csv_api_v1_sangat_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sangat/{sangat_id}": {
         parameters: {
             query?: never;
@@ -7463,6 +7483,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_sangats_csv_api_v1_sangat_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                search?: string | null;
+                /** @description all | sevadars | non_sevadars */
+                filter?: string | null;
+                /** @description M | F | O | U */
+                gender?: string | null;
+                status?: string | null;
+                /** @description Exact suburb (family address) */
+                suburb?: string | null;
+                /** @description Has an active waitlist entry */
+                on_waitlist?: boolean | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV sangat person list export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
+                };
             };
             /** @description Validation Error */
             422: {

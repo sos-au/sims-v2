@@ -16,7 +16,13 @@ import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { SuburbInput } from "@/components/suburb-input";
-import { useFamilies, useSangats, type SangatFilter } from "@/lib/sangat-api";
+import {
+  downloadSangatListCsv,
+  useFamilies,
+  useSangats,
+  type SangatFilter,
+} from "@/lib/sangat-api";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 function fmtPhone(p?: string | null) {
   if (!p) return "—";
@@ -82,6 +88,26 @@ export default function SangatPage() {
   const { data: families } = useFamilies({ centreId });
 
   const total = sangats?.total ?? 0;
+  const [downloading, setDownloading] = React.useState(false);
+
+  async function handleDownloadCsv() {
+    setDownloading(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadSangatListCsv({
+          centreId,
+          search: debounced || undefined,
+          filter,
+          gender: gender || undefined,
+          status: status || undefined,
+          suburb: suburb || undefined,
+          onWaitlist: onWaitlist === "" ? null : onWaitlist === "true",
+        }),
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <div className="page page-wide fade-in">
@@ -95,6 +121,16 @@ export default function SangatPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
+          <Can permission="sangat.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleDownloadCsv}
+              disabled={downloading || view !== "sangats"}
+            >
+              {downloading ? "Downloading…" : "Download CSV"}
+            </button>
+          </Can>
           <Can permission="sangat.write">
             <Link className="btn btn-primary" href="/sangat/new">
               <Icon name="plus" /> Add sangat person

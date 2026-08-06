@@ -1,0 +1,22 @@
+---
+description: Fetch main, merge, and resolve conflicts before every git push
+alwaysApply: true
+---
+
+# Merge main before push
+
+Before any `git push` on a feature branch:
+
+1. `git fetch origin main`
+2. Merge `origin/main` into the current branch (`git merge origin/main`)
+3. If there are conflicts, resolve them completely (no conflict markers left),
+   re-run relevant tests / local CI gates, then create the merge commit
+4. Only then push
+
+Do not push a branch that is behind `origin/main` with unresolved or unmerged
+divergence. If the merge is clean, still push the merge commit (or confirm the
+branch already contains `origin/main`) so the remote PR stays conflict-free.
+
+Typical hotspots after parallel work: alembic revision ids / `down_revision`,
+`test_test_isolation.py` head assertions, `audit_registry.py` action lists,
+OpenAPI / contract artefacts. Renumber migrations rather than leaving two heads.
