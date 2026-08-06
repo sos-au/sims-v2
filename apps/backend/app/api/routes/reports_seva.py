@@ -36,12 +36,12 @@ SevaRoleFilter = Literal["SEVADAR", "COORDINATOR", "ASSISTANT_COORDINATOR", "LEA
 
 
 class SevaReportFilters(BaseModel):
-    centre_id: str | None = None
-    category_id: str | None = None
-    area_id: str | None = None
-    sub_area_id: str | None = None
+    centre_id: str | None = Field(default=None, max_length=36)
+    category_id: str | None = Field(default=None, max_length=36)
+    area_id: str | None = Field(default=None, max_length=36)
+    sub_area_id: str | None = Field(default=None, max_length=36)
     role: SevaRoleFilter | None = None
-    event_id: str | None = None
+    event_id: str | None = Field(default=None, max_length=36)
     limit: int = Field(default=2000, ge=1, le=10000)
 
 
@@ -106,11 +106,7 @@ def export_seva_report(
         record_export_denied(
             db,
             actor_id=current_user.id,
-            centre_id=(
-                filters.centre_id
-                if filters.centre_id is not None and db.get(Centre, filters.centre_id) is not None
-                else None
-            ),
+            centre_id=None,
             filter_scope=freeze_filter_scope(
                 allowed_centres=audit_centres,
                 **_build_kwargs(filters),

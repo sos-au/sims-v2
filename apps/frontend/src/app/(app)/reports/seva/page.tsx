@@ -134,10 +134,18 @@ export default function SevaReportPage() {
 
       {summary && (
         <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>
-          {summary.row_count} assignment{summary.row_count === 1 ? "" : "s"}
+          {summary.truncated
+            ? `${summary.row_count} of ${summary.total_count}`
+            : summary.row_count}{" "}
+          assignment{summary.row_count === 1 ? "" : "s"}
           {certCols.length
             ? ` · ${certCols.length} certificate column${certCols.length === 1 ? "" : "s"}`
             : null}
+        </p>
+      )}
+      {summary?.truncated && (
+        <p style={{ color: "var(--muted)", fontSize: 13, marginBottom: 12 }}>
+          Report is limited to first {summary.row_count} assignments.
         </p>
       )}
 

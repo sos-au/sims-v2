@@ -4084,6 +4084,10 @@ export interface components {
             row_count: number;
             /** Sub Area Id */
             sub_area_id?: string | null;
+            /** Total Count */
+            total_count: number;
+            /** Truncated */
+            truncated: boolean;
         };
         /**
          * SevaRole
