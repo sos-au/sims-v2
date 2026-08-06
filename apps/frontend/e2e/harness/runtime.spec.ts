@@ -14,6 +14,18 @@ interface CurrentUserResponse {
   username: string;
 }
 
+interface FamilyMemberResponse {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+}
+
+interface FamilyResponse {
+  id: string;
+  suburb: string | null;
+  sangats: FamilyMemberResponse[];
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -129,6 +141,205 @@ harness.describe("generic browser runtime harness", () => {
         .include(".content")
         .analyze();
       expect(accessibility.violations).toEqual([]);
+    },
+  );
+
+  harness("household search reports no matches", async ({ page }) => {
+    const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+      data: { username, password },
+    });
+    expect(login.ok()).toBe(true);
+    const loginBody = (await login.json()) as { csrf_token: string };
+    await page.addInitScript((csrfToken) => {
+      window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+    }, loginBody.csrf_token);
+
+    await page.goto("/sangat");
+    await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
+    await page.getByRole("button", { name: "Households" }).click();
+    await page
+      .getByPlaceholder("Search name or phone…")
+      .fill("NoSuchHouseholdMatch");
+    await expect(
+      page.getByText("No households match your search."),
+    ).toBeVisible();
+  });
+
+  harness("household search shows loading state", async ({ page }) => {
+    const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+      data: { username, password },
+    });
+    expect(login.ok()).toBe(true);
+    const loginBody = (await login.json()) as { csrf_token: string };
+    await page.addInitScript((csrfToken) => {
+      window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+    }, loginBody.csrf_token);
+
+    await page.goto("/sangat");
+    await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
+    await page.getByRole("button", { name: "Households" }).click();
+    await page.route("**/api/v1/families**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.has("search")) {
+        await new Promise((resolve) => setTimeout(resolve, 750));
+      }
+      await route.continue();
+    });
+    await page
+      .getByPlaceholder("Search name or phone…")
+      .fill("LoadingHousehold");
+    await expect(page.getByText("Loading households…")).toBeVisible();
+  });
+
+  harness("household search reports lookup failure", async ({ page }) => {
+    const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+      data: { username, password },
+    });
+    expect(login.ok()).toBe(true);
+    const loginBody = (await login.json()) as { csrf_token: string };
+    await page.addInitScript((csrfToken) => {
+      window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+    }, loginBody.csrf_token);
+
+    await page.goto("/sangat");
+    await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
+    await page.getByRole("button", { name: "Households" }).click();
+    await page.route("**/api/v1/families**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: "not-json",
+      }),
+    );
+    const failedResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/v1/families") &&
+        response.url().includes("search=LookupFailure"),
+    );
+    await page.getByPlaceholder("Search name or phone…").fill("LookupFailure");
+    expect(await (await failedResponse).text()).toBe("not-json");
+    await expect(page.getByText("Could not load households.")).toBeVisible();
+  });
+
+  harness(
+    "new sangat form searches families by member name",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+
+      const initialFamiliesResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith("/api/v1/families") &&
+          !url.searchParams.has("search")
+        );
+      });
+      await page.goto("/sangat/new");
+      await expect(
+        page.getByRole("heading", { name: "Add sangat person" }),
+      ).toBeVisible();
+
+      const initialResponse = await initialFamiliesResponse;
+      const initialFamilies =
+        (await initialResponse.json()) as FamilyResponse[];
+      const family = initialFamilies.find((item) => item.sangats.length > 0);
+      if (!family) throw new Error("Seeded runtime has no family member");
+      const member = family.sangats[0];
+      const searchTerm = member.last_name || member.first_name;
+      if (!searchTerm) throw new Error("Seeded family member has no name");
+      const searchTermLower = searchTerm.toLowerCase();
+
+      const familySearch = page.getByLabel("Find existing family");
+      await expect(familySearch).toHaveAttribute("maxlength", "100");
+      const familyResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith("/api/v1/families") &&
+          url.searchParams.get("search") === searchTerm
+        );
+      });
+      await familySearch.fill(searchTerm);
+      const response = await familyResponse;
+      expect(response.ok()).toBe(true);
+      const results = (await response.json()) as FamilyResponse[];
+      expect(results.some((item) => item.id === family.id)).toBe(true);
+      expect(
+        results.every(
+          (item) =>
+            item.suburb?.toLowerCase().includes(searchTermLower) ||
+            item.sangats.some((itemMember) =>
+              [itemMember.first_name, itemMember.last_name].some((name) =>
+                name?.toLowerCase().includes(searchTermLower),
+              ),
+            ),
+        ),
+      ).toBe(true);
+      const familySelect = page.getByLabel("Family selection", { exact: true });
+      await familySelect.selectOption(family.id);
+      await expect(familySelect).toHaveValue(family.id);
+      await expect(familySearch).toHaveValue("");
+      await expect(familySelect).toHaveValue(family.id);
+
+      await page.route("**/api/v1/sangat", async (route) => {
+        if (route.request().method() !== "POST") {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({ id: "test-sangat" }),
+        });
+      });
+      const createRequest = page.waitForRequest(
+        (request) =>
+          request.url().endsWith("/api/v1/sangat") &&
+          request.method() === "POST",
+      );
+      await page.getByLabel("First name").fill("New");
+      await page.getByRole("button", { name: "Save" }).click();
+      const payload = (await createRequest).postDataJSON() as {
+        family_id?: string;
+      };
+      expect(payload.family_id).toBe(family.id);
+    },
+  );
+
+  harness(
+    "new family save is available when family lookup fails",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+      await page.route("**/api/v1/families**", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: "not-json",
+        }),
+      );
+
+      await page.goto("/sangat/new");
+      await expect(
+        page.getByRole("heading", { name: "Add sangat person" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Retry lookup" }),
+      ).toBeVisible();
+      await page.getByLabel("First name").fill("Lookup");
+      await page.getByLabel("Suburb").fill("Carlton");
+      await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
     },
   );
 });

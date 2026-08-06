@@ -210,16 +210,23 @@ export function useAssignFamily(sangatId: string) {
 export function useFamilies(params: {
   centreId: string | null;
   search?: string;
+  limit?: number;
 }) {
-  const { centreId, search } = params;
+  const { centreId, search, limit } = params;
   return useQuery({
-    queryKey: ["families", centreId, search ?? ""],
+    queryKey: ["families", centreId, search ?? "", limit ?? ""],
     enabled: !!centreId,
     queryFn: async () => {
-      const { data } = await api.get<FamilyItem[]>("/api/v1/families", {
-        params: { centre_id: centreId, ...(search ? { search } : {}) },
+      const { data } = await api.get<unknown>("/api/v1/families", {
+        params: {
+          centre_id: centreId,
+          ...(search ? { search } : {}),
+          ...(limit ? { limit } : {}),
+        },
       });
-      return data;
+      if (!Array.isArray(data))
+        throw new Error("Invalid family lookup response");
+      return data as FamilyItem[];
     },
   });
 }
