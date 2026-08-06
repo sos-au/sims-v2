@@ -80,7 +80,6 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     assert body["is_expired"] is False
     assert any(e["event_type"] == "ISSUED" for e in body["events"])
     assert any(e["event_type"] == "MARKED_READY" for e in body["events"])
-
     listed = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": sd.id})
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 1
@@ -171,3 +170,19 @@ def test_revoke_requires_permission(authz_client, session: Session) -> None:
     assert revoked.status_code == 200, revoked.text
     assert revoked.json()["status"] == "REVOKED"
     assert revoked.json()["status"] == IdCardStatus.REVOKED.value
+
+
+def test_exceptional_transition_requires_reason(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "ADL")
+    user = _make_user(session, "idcard-reason")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sd = _make_sevadar(session, centre.id, "Reason")
+
+    issued = authz_client.post(API, json={"sevadar_id": sd.id, "initial_status": "DRAFT"})
+    assert issued.status_code == 201, issued.text
+    denied = authz_client.post(
+        f"{API}/{issued.json()['id']}/transition",
+        json={"to_status": "VOID"},
+    )
+    assert denied.status_code == 422, denied.text

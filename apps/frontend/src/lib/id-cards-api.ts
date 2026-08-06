@@ -10,9 +10,18 @@ import type {
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
+  PaperPrintCandidateList,
+  PaperPrintRequest,
 } from "@/lib/api-types";
 
-export type { IdCardDetail, IdCardListResponse, IdCardRead, IdCardStatus };
+export type {
+  IdCardDetail,
+  IdCardListResponse,
+  IdCardRead,
+  IdCardStatus,
+  PaperPrintCandidateList,
+  PaperPrintRequest,
+};
 
 export interface IdCardFilters {
   centreId?: string | null;
@@ -152,21 +161,6 @@ export function useReplaceIdCard(cardId: string) {
   });
 }
 
-export interface PaperPrintCandidate {
-  sevadar_id: string;
-  first_name?: string | null;
-  last_name?: string | null;
-  legacy_sevadar_id?: number | null;
-  photo_url?: string | null;
-  has_photo: boolean;
-  has_active_qr: boolean;
-}
-
-export interface PaperPrintCandidateList {
-  total: number;
-  items: PaperPrintCandidate[];
-}
-
 export function usePaperPrintCandidates(
   p: {
     centreId: string | null;
@@ -202,11 +196,7 @@ export function usePaperPrintCandidates(
   });
 }
 
-export async function downloadPaperPrintPdf(body: {
-  centre_id: string;
-  sevadar_ids: string[];
-  require_photo?: boolean;
-}): Promise<{
+export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
   itemCount: number;
   skippedMissingPhoto: number;
   filename: string;

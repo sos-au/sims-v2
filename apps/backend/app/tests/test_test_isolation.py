@@ -93,13 +93,90 @@ def test_production_secret_requires_diverse_characters():
 def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
     db_url = f"sqlite:///{tmp_path / 'paper-print-upgrade.db'}"
     _run_migrations(db_url, "0067_id_card_paper_print")
+    now = datetime(2026, 1, 1)
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO centre (id, name, code, is_active, created_at, updated_at) "
+                "VALUES ('centre-card', 'Card Centre', 'CARD', 1, :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO sangat "
+                "(id, centre_id, status, contact_preference, created_at, updated_at) "
+                "VALUES ('sangat-card', 'centre-card', 'ACTIVE', 'UNSPECIFIED', :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO sevadar "
+                "(id, sangat_id, status, induction_completed, verified, created_at, updated_at) "
+                "VALUES ('sevadar-card', 'sangat-card', 'ACTIVE', 0, 0, :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO id_card "
+                "(id, centre_id, sevadar_id, card_code, status, issued_at, active_key, "
+                "created_at, updated_at) "
+                "VALUES ('card-1', 'centre-card', 'sevadar-card', 'IDC-1', 'DRAFT', :now, "
+                "'sevadar-card', :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO id_card_batch "
+                "(id, centre_id, batch_number, status, output_format, item_count, warning_count, "
+                "created_at, updated_at) "
+                "VALUES ('batch-1', 'centre-card', 'CARD-ID-20260101-001', 'OUTPUT_GENERATED', "
+                "'PAPER_PDF', 1, 0, :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO id_card_batch "
+                "(id, centre_id, batch_number, status, output_format, item_count, warning_count, "
+                "created_at, updated_at) "
+                "VALUES ('batch-2', 'centre-card', 'CARD-ID-20260101-001', 'OUTPUT_GENERATED', "
+                "'PAPER_PDF', 0, 0, :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO id_card_event "
+                "(id, id_card_id, centre_id, batch_id, event_type, source, occurred_at, "
+                "created_at, updated_at) "
+                "VALUES ('event-1', 'card-1', 'centre-card', 'batch-1', 'ISSUED', 'API', "
+                ":now, :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO id_card_batch_item "
+                "(id, batch_id, card_id, sevadar_id, print_order, validation_state, "
+                "created_at, updated_at) "
+                "VALUES ('item-1', 'batch-1', 'card-1', 'sevadar-card', 1, 'OK', :now, :now)"
+            ),
+            {"now": now},
+        )
+    engine.dispose()
     _run_migrations(db_url)
 
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0071_attendance_report"
+        assert version == "0072_domain_integrity"
         tables = {
             row[0]
             for row in session.execute(
@@ -107,6 +184,21 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
             ).all()
         }
         assert {"id_card_batch", "audit_log"} <= tables
+        batch_numbers = (
+            session.execute(text("SELECT batch_number FROM id_card_batch ORDER BY id"))
+            .scalars()
+            .all()
+        )
+        assert len(batch_numbers) == len(set(batch_numbers))
+        foreign_keys = session.execute(text("PRAGMA foreign_key_list(id_card_event)")).all()
+        assert any(row[2] == "id_card_batch" for row in foreign_keys)
+        triggers = {
+            row[0]
+            for row in session.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+            ).all()
+        }
+        assert "trg_id_card_event_no_update" in triggers
     engine.dispose()
 
 
@@ -426,7 +518,7 @@ def test_identifier_migration_preserves_populated_centre_references(tmp_path: Pa
         )
         assert (
             session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            == "0071_attendance_report"
+            == "0072_domain_integrity"
         )
     engine.dispose()
 
@@ -480,7 +572,7 @@ def test_site_scope_migration_recovers_partial_sqlite_state(tmp_path: Path):
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "0071_attendance_report"
+        assert version == "0072_domain_integrity"
         assert (
             session.execute(text("SELECT timezone FROM centre WHERE id = 'centre-1'")).scalar_one()
             == "Pacific/Auckland"

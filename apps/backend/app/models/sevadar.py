@@ -6,6 +6,7 @@ from enum import Enum
 from typing import Optional
 
 from pydantic import ConfigDict
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.time import UTCDateTime
@@ -96,6 +97,9 @@ class SevadarLanguage(AuditBase, table=True):
 
 class CertificateType(AuditBase, table=True):
     __tablename__ = "certificate_type"
+    __table_args__ = (
+        UniqueConstraint("centre_id", "code", name="uq_certificate_type_centre_code"),
+    )
 
     # Each centre manages its own catalog — same name can exist per centre.
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
@@ -126,17 +130,17 @@ class SevadarCertificate(AuditBase, table=True):
 
 
 class CertificateTypeCreate(SQLModel):
-    centre_id: str
-    name: str
-    code: Optional[str] = None
+    centre_id: str = Field(min_length=1, max_length=36)
+    name: str = Field(min_length=1, max_length=100)
+    code: Optional[str] = Field(default=None, min_length=1, max_length=32)
     requires_id_number: bool = False
     requires_expiry: bool = False
     show_on_report: bool = False
 
 
 class CertificateTypeUpdate(SQLModel):
-    name: Optional[str] = None
-    code: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    code: Optional[str] = Field(default=None, min_length=1, max_length=32)
     requires_id_number: Optional[bool] = None
     requires_expiry: Optional[bool] = None
     show_on_report: Optional[bool] = None

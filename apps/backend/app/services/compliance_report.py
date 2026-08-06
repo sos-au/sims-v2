@@ -115,6 +115,8 @@ def build_compliance_report(
     code = (certificate_code or WWCC_CERTIFICATE_CODE).strip().upper()
     if not code:
         raise ValueError("certificate_code is required")
+    if len(code) > 32:
+        raise ValueError("certificate_code must be at most 32 characters")
 
     centre_ids = _resolve_centres(allowed_centres, centre_id)
     induction_rows = _induction_rows(
@@ -132,15 +134,22 @@ def build_compliance_report(
         status_filter=certificate_status_filter,
         limit=limit,
     )
+    counts = _summary_counts(
+        db,
+        centre_ids=centre_ids,
+        certificate_code=code,
+        lead_days=lead_days,
+        today=today,
+    )
     summary = ComplianceReportSummary(
-        induction_incomplete=sum(1 for r in induction_rows if r.status == "INCOMPLETE"),
-        induction_complete_no_date=sum(1 for r in induction_rows if r.status == "COMPLETE_NO_DATE"),
-        induction_complete=sum(1 for r in induction_rows if r.status == "COMPLETE"),
-        certificate_expired=sum(1 for r in certificate_rows if r.status == "EXPIRED"),
-        certificate_expiring=sum(1 for r in certificate_rows if r.status == "EXPIRING"),
-        certificate_valid=sum(1 for r in certificate_rows if r.status == "VALID"),
-        certificate_missing=sum(1 for r in certificate_rows if r.status == "MISSING"),
-        certificate_none=sum(1 for r in certificate_rows if r.status == "NONE"),
+        induction_incomplete=counts["induction_incomplete"],
+        induction_complete_no_date=counts["induction_complete_no_date"],
+        induction_complete=counts["induction_complete"],
+        certificate_expired=counts["certificate_expired"],
+        certificate_expiring=counts["certificate_expiring"],
+        certificate_valid=counts["certificate_valid"],
+        certificate_missing=counts["certificate_missing"],
+        certificate_none=counts["certificate_none"],
         lead_days=lead_days,
         certificate_code=code,
         as_of=today,
@@ -170,12 +179,18 @@ def _induction_rows(
     if centre_ids is not None and len(centre_ids) == 0:
         return []
     params: dict = {"lim": limit}
-    where = ["m.deleted_at IS NULL", "sd.status = 'ACTIVE'"]
+    where = ["m.deleted_at IS NULL", "sd.deleted_at IS NULL", "sd.status = 'ACTIVE'"]
     if centre_ids is not None:
         placeholders = ", ".join(f":c{i}" for i, _ in enumerate(centre_ids))
         where.append(f"m.centre_id IN ({placeholders})")
         for i, cid in enumerate(centre_ids):
             params[f"c{i}"] = cid
+    if status_filter == "INCOMPLETE":
+        where.append("sd.induction_completed = 0")
+    elif status_filter == "COMPLETE_NO_DATE":
+        where.extend(["sd.induction_completed = 1", "sd.induction_completed_at IS NULL"])
+    elif status_filter == "COMPLETE":
+        where.extend(["sd.induction_completed = 1", "sd.induction_completed_at IS NOT NULL"])
     rows = db.execute(
         text(
             "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
@@ -195,8 +210,6 @@ def _induction_rows(
         if isinstance(completed_at, str):
             completed_at = date.fromisoformat(completed_at[:10])
         status = induction_status(completed=completed, completed_at=completed_at)
-        if status_filter is not None and status != status_filter:
-            continue
         out.append(
             ComplianceInductionRow(
                 sevadar_id=row[0],
@@ -226,12 +239,13 @@ def _certificate_rows(
     if centre_ids is not None and len(centre_ids) == 0:
         return []
     params: dict = {"lim": limit, "code": certificate_code}
-    where = ["m.deleted_at IS NULL", "sd.status = 'ACTIVE'"]
+    where = ["m.deleted_at IS NULL", "sd.deleted_at IS NULL", "sd.status = 'ACTIVE'"]
     if centre_ids is not None:
         placeholders = ", ".join(f":c{i}" for i, _ in enumerate(centre_ids))
         where.append(f"m.centre_id IN ({placeholders})")
         for i, cid in enumerate(centre_ids):
             params[f"c{i}"] = cid
+    _add_certificate_status_filter(where, params, status_filter, today, lead_days)
 
     # One row per active sevadar for the centre's certificate type with this code.
     rows = db.execute(
@@ -270,8 +284,6 @@ def _certificate_rows(
             days = None
         else:
             status, days = cert_expiry_status(expiry, today=today, lead_days=lead_days)
-        if status_filter is not None and status != status_filter:
-            continue
         out.append(
             ComplianceCertificateRow(
                 sevadar_id=row[0],
@@ -292,6 +304,125 @@ def _certificate_rows(
     return out
 
 
+def _add_certificate_status_filter(
+    where: list[str],
+    params: dict,
+    status_filter: CertExpiryStatus | None,
+    today: date,
+    lead_days: int,
+) -> None:
+    if status_filter == "MISSING":
+        where.append("(ct.id IS NULL OR sc.id IS NULL)")
+    elif status_filter == "NONE":
+        where.extend(["ct.id IS NOT NULL", "sc.id IS NOT NULL", "sc.expiry_date IS NULL"])
+    elif status_filter == "EXPIRED":
+        where.extend(["sc.id IS NOT NULL", "sc.expiry_date < :status_today"])
+        params["status_today"] = today.isoformat()
+    elif status_filter == "EXPIRING":
+        where.extend(
+            [
+                "sc.id IS NOT NULL",
+                "sc.expiry_date >= :status_today",
+                "sc.expiry_date <= :status_until",
+            ]
+        )
+        params["status_today"] = today.isoformat()
+        params["status_until"] = (today + timedelta(days=lead_days)).isoformat()
+    elif status_filter == "VALID":
+        where.extend(["sc.id IS NOT NULL", "sc.expiry_date > :status_until"])
+        params["status_until"] = (today + timedelta(days=lead_days)).isoformat()
+
+
+def _summary_counts(
+    db: Session,
+    *,
+    centre_ids: set[str] | None,
+    certificate_code: str,
+    lead_days: int,
+    today: date,
+) -> dict[str, int]:
+    if centre_ids is not None and not centre_ids:
+        return {
+            "induction_incomplete": 0,
+            "induction_complete_no_date": 0,
+            "induction_complete": 0,
+            "certificate_expired": 0,
+            "certificate_expiring": 0,
+            "certificate_valid": 0,
+            "certificate_missing": 0,
+            "certificate_none": 0,
+        }
+
+    centre_where = ""
+    params: dict[str, object] = {"code": certificate_code}
+    if centre_ids is not None:
+        placeholders = ", ".join(f":summary_c{i}" for i, _ in enumerate(centre_ids))
+        centre_where = f" AND m.centre_id IN ({placeholders})"
+        params.update({f"summary_c{i}": cid for i, cid in enumerate(centre_ids)})
+
+    induction = db.execute(
+        text(
+            "SELECT "
+            "SUM(CASE WHEN sd.induction_completed = 0 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN sd.induction_completed = 1 "
+            "AND sd.induction_completed_at IS NULL THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN sd.induction_completed = 1 "
+            "AND sd.induction_completed_at IS NOT NULL THEN 1 ELSE 0 END) "
+            "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
+            "WHERE m.deleted_at IS NULL AND sd.deleted_at IS NULL AND sd.status = 'ACTIVE'"
+            f"{centre_where}"
+        ),
+        params,
+    ).first()
+
+    cert_params = dict(params)
+    cert_params.update(
+        {
+            "summary_today": today.isoformat(),
+            "summary_until": (today + timedelta(days=lead_days)).isoformat(),
+        }
+    )
+    certificates = db.execute(
+        text(
+            "WITH selected AS ("
+            "SELECT ct.id AS ct_id, sc.id AS sc_id, sc.expiry_date "
+            "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
+            "LEFT JOIN certificate_type ct ON ct.centre_id = m.centre_id "
+            "AND UPPER(ct.code) = :code AND ct.is_active = 1 "
+            "LEFT JOIN sevadar_certificate sc ON sc.id = ("
+            "SELECT sc2.id FROM sevadar_certificate sc2 "
+            "WHERE sc2.sevadar_id = sd.id AND sc2.certificate_type_id = ct.id "
+            "ORDER BY (sc2.expiry_date IS NULL), sc2.expiry_date DESC, sc2.created_at DESC "
+            "LIMIT 1) "
+            "WHERE m.deleted_at IS NULL AND sd.deleted_at IS NULL AND sd.status = 'ACTIVE'"
+            f"{centre_where}) "
+            "SELECT "
+            "SUM(CASE WHEN ct_id IS NULL OR sc_id IS NULL THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN ct_id IS NOT NULL AND sc_id IS NOT NULL "
+            "AND expiry_date IS NULL THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN sc_id IS NOT NULL AND expiry_date < :summary_today THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN sc_id IS NOT NULL AND expiry_date >= :summary_today "
+            "AND expiry_date <= :summary_until THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN sc_id IS NOT NULL AND expiry_date > :summary_until THEN 1 ELSE 0 END) "
+            "FROM selected"
+        ),
+        cert_params,
+    ).first()
+    if induction is None or certificates is None:
+        raise RuntimeError("Compliance summary query returned no row")
+
+    return {
+        "induction_incomplete": int(induction[0] or 0),
+        "induction_complete_no_date": int(induction[1] or 0),
+        "induction_complete": int(induction[2] or 0),
+        "certificate_missing": int(certificates[0] or 0),
+        "certificate_none": int(certificates[1] or 0),
+        "certificate_expired": int(certificates[2] or 0),
+        "certificate_expiring": int(certificates[3] or 0),
+        "certificate_valid": int(certificates[4] or 0),
+    }
+
+
 class ComplianceExportResult(SQLModel):
     body: bytes
     filename: str
@@ -310,7 +441,11 @@ def build_compliance_csv(
 ) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(
+
+    def write_row(values: list[object]) -> None:
+        writer.writerow([_safe_csv_value(value) for value in values])
+
+    write_row(
         [
             "section",
             "sevadar_id",
@@ -330,7 +465,7 @@ def build_compliance_csv(
         ]
     )
     for row in report.induction_rows:
-        writer.writerow(
+        write_row(
             [
                 "induction",
                 row.sevadar_id,
@@ -350,7 +485,7 @@ def build_compliance_csv(
             ]
         )
     for cert_row in report.certificate_rows:
-        writer.writerow(
+        write_row(
             [
                 "certificate",
                 cert_row.sevadar_id,
@@ -369,8 +504,12 @@ def build_compliance_csv(
                 cert_row.days_until_expiry if cert_row.days_until_expiry is not None else "",
             ]
         )
-    writer.writerow([])
-    writer.writerow(["summary_key", "value"])
+    write_row([])
+    write_row(["filter_scope_key", "value"])
+    for key, value in sorted(filter_scope.items()):
+        write_row([key, value])
+    write_row([])
+    write_row(["summary_key", "value"])
     s = report.summary
     for key, value in (
         ("as_of", s.as_of.isoformat()),
@@ -385,8 +524,14 @@ def build_compliance_csv(
         ("certificate_missing", s.certificate_missing),
         ("certificate_none", s.certificate_none),
     ):
-        writer.writerow([key, value])
+        write_row([key, value])
     return buf.getvalue().encode("utf-8")
+
+
+def _safe_csv_value(value: object) -> object:
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return f"'{value}"
+    return value
 
 
 def build_compliance_export(
@@ -399,6 +544,8 @@ def build_compliance_export(
     lead_days: int,
     induction_status_filter: InductionStatus | None,
     certificate_status_filter: CertExpiryStatus | None,
+    as_of: date | None = None,
+    limit: int = 2000,
 ) -> ComplianceExportResult:
     report = build_compliance_report(
         db,
@@ -408,6 +555,8 @@ def build_compliance_export(
         lead_days=lead_days,
         induction_status_filter=induction_status_filter,
         certificate_status_filter=certificate_status_filter,
+        as_of=as_of,
+        limit=limit,
     )
     filter_scope = {
         "centre_id": centre_id,
@@ -415,6 +564,9 @@ def build_compliance_export(
         "lead_days": lead_days,
         "induction_status": induction_status_filter,
         "certificate_status": certificate_status_filter,
+        "as_of": report.summary.as_of.isoformat(),
+        "limit": limit,
+        "effective_centres": (sorted(allowed_centres) if allowed_centres is not None else "ALL"),
     }
     body = build_compliance_csv(report, filter_scope=filter_scope)
     generation_id = new_uuid()
