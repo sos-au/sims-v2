@@ -15684,6 +15684,177 @@
         ]
       }
     },
+    "/api/v1/sangat/export": {
+      "get": {
+        "description": "Export sangat people matching the list filters (Spec 10 EXP-02).",
+        "operationId": "export_sangats_csv_api_v1_sangat_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "description": "all | sevadars | non_sevadars",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "all",
+              "description": "all | sevadars | non_sevadars",
+              "title": "Filter"
+            }
+          },
+          {
+            "description": "M | F | O | U",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "M | F | O | U",
+              "title": "Gender"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Exact suburb (family address)",
+            "in": "query",
+            "name": "suburb",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact suburb (family address)",
+              "title": "Suburb"
+            }
+          },
+          {
+            "description": "Has an active waitlist entry",
+            "in": "query",
+            "name": "on_waitlist",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Has an active waitlist entry",
+              "title": "On Waitlist"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV sangat person list export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Sangats Csv",
+        "tags": [
+          "sangat"
+        ]
+      }
+    },
     "/api/v1/sangat/{sangat_id}": {
       "get": {
         "description": "Get one sangat person with full contact info and household.",

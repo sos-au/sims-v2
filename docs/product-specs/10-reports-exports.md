@@ -56,7 +56,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
   `/reports/seva` (API `/api/v1/reports/seva` + CSV with dynamic
   `certificate_type.show_on_report` columns; permissions `reports.seva.read` /
   `.export`). **Sevadar list CSV (EXP-01)** on `/sevadars` (`GET
-  /api/v1/sevadars/export`; permission `sevadar.export`). Demand planning lives
+  /api/v1/sevadars/export`; permission `sevadar.export`). **Sangat person list
+  CSV (EXP-02)** on `/sangat` (`GET /api/v1/sangat/export`; permission
+  `sangat.export`). Demand planning lives
   at `/allocation` (Spec 06). Sidebar **Reports** lands on the `/reports` hub
   (catalogue includes **Sevadar attendance report**, **Seva report**,
   **Allocation report** and **Induction & WWCC compliance**). Dashboard
@@ -68,7 +70,7 @@ allocated variance report and authorised CSV without mutating demand or assignme
 - Spec 10 Plan step 1 inventory (2026-08-06): v1 catalogue vs v2 `main` compared
   below. Open parity gaps remain under PAR-019 / PAR-026; golden fixtures still
   required before retirement. RPT-01 closed 2026-08-06; RPT-04 closed 2026-08-06;
-  EXP-01 closed 2026-08-06.
+  EXP-01 closed 2026-08-06; EXP-02 closed 2026-08-06.
 - Specified but not implemented: remaining catalogue gaps in
   [v1 catalogue inventory](#v1-catalogue-inventory-plan-step-1), server-generated
   PDF records (Decision 013) and criteria-driven alerts.
@@ -114,7 +116,7 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 | ID | v1 list export (`origin/master`) | v2 `main` | Status | Gap / notes |
 |---|---|---|---|---|
 | EXP-01 | Sevadar changelist CSV | `/sevadars` + `GET /api/v1/sevadars/export` (`sevadar_list.csv`) | **Shipped** (2026-08-06) | List-aligned filters; columns Legacy ID, First/Last, Gender, Mobile, Email, Status, Role, Centre, Category, Seva Area, Sub-area, In seva since, Initiated, Verified, Sevadar ID. Provenance + TOTP; `sevadar.export`. |
-| EXP-02 | Person (Sangat) changelist CSV | No list CSV export | Gap | PAR-026 |
+| EXP-02 | Person (Sangat) changelist CSV | `/sangat` + `GET /api/v1/sangat/export` (`sangat_list.csv`) | **Shipped** (2026-08-06) | List-aligned filters; columns Sangat ID, First/Last, Gender, Age, Mobile, Email, Status, Centre, Suburb, Family ID, Is Sevadar, Seva Area, Sevadar ID, On waitlist. Provenance + TOTP; `sangat.export`. |
 | EXP-03 | Family changelist CSV | No list CSV export | Gap | PAR-026 |
 | EXP-04 | Waitlist changelist CSV | No list CSV export | Gap | PAR-026; Spec 08 |
 | EXP-05 | Seva assignment changelist CSV (`SevaAdmin`) | No assignment list CSV (distinct from RPT-04) | Gap | PAR-026 |
@@ -144,12 +146,12 @@ counts distinct days per sevadar), dedicated RPT-03 today’s count if Product
 keeps it as a required outcome, server profile PDF (RPT-07 / PAR-018).
 
 **PAR-026 (CSV/list exports) — still open.** Shipped: sevadar attendance report
-CSV (RPT-01), seva report CSV (RPT-04), **sevadar list CSV (EXP-01)**, attendance
-dashboard CSV, sangat-attendance, allocation, compliance CSVs (+ rotation/audit
-as non-parity). **Gaps:** EXP-02–06 and EXP-08 list exports; attendance register
-row CSV (RPT-08).
+CSV (RPT-01), seva report CSV (RPT-04), **sevadar list CSV (EXP-01)**, **sangat
+person list CSV (EXP-02)**, attendance dashboard CSV, sangat-attendance,
+allocation, compliance CSVs (+ rotation/audit as non-parity). **Gaps:** EXP-03–06
+and EXP-08 list exports; attendance register row CSV (RPT-08).
 
-Next after this inventory: continue EXP-02–06 then EXP-08 list CSVs; Plan steps
+Next after this inventory: continue EXP-03–06 then EXP-08 list CSVs; Plan steps
 2–3 and 8 — selectors, shared CSV safety, and golden fixtures per required ID
 above. Prefer feature-page downloads for list CSVs; add hub entries only where
 operators expect a named report.
@@ -308,10 +310,11 @@ operators expect a named report.
 1. [x] Catalogue v1 report queries, PDF outputs and expected golden artefacts
    (inventory table above; golden fixtures remain step 8).
 2. Build policy-filtered report selectors/read models for open RPT-/EXP- gaps
-   (priority: EXP-02–06 then EXP-08 list CSVs; then RPT-02/RPT-03 / RPT-08 as
+   (priority: EXP-03–06 then EXP-08 list CSVs; then RPT-02/RPT-03 / RPT-08 as
    Product prioritises). RPT-01 and RPT-04 shipped 2026-08-06. **EXP-01** sevadar
-   list CSV shipped 2026-08-06 (`/sevadars` export, `sevadar.export`).
-   **Next slice: EXP-02** person/sangat changelist CSV.
+   list CSV shipped 2026-08-06. **EXP-02** sangat person list CSV shipped
+   2026-08-06 (`/sangat` export, `sangat.export`). **Next slice: EXP-03** family
+   changelist CSV.
 3. Add CSV/XLSX service with bounds and formula safety (Plan 08 Package 3
    patterns).
 4. [x] Decision 029 / Plan 25: allocation-gap read model, CSV provenance and

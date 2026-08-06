@@ -1,6 +1,7 @@
 """Sangat endpoints — sangat read + write views.
 
 GET   /sangat             — paginated sangat list with sevadar and family enrichment
+GET   /sangat/export      — CSV of sangat people matching list filters (Spec 10 EXP-02)
 POST  /sangat             — create a new sangat person (optionally with a primary address)
 GET   /sangat/{id}        — sangat detail including household
 PATCH /sangat/{id}        — update an existing sangat person's contact / status fields
@@ -9,26 +10,39 @@ GET   /families           — family list with sangat roster
 
 from __future__ import annotations
 
-from datetime import date
+import json
+from datetime import UTC, date
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import ConfigDict, field_validator, model_validator
 from sqlalchemy import text
 from sqlmodel import Field, SQLModel
 
 from app.api.deps import (
     CurrentAccess,
+    CurrentAuthSession,
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
 )
 from app.core.config import settings
 from app.core.time import centre_today, utc_now_naive
 from app.models.base import new_uuid
-from app.models.centre import AustralianState
+from app.models.centre import AustralianState, Centre
 from app.models.sangat import (
     ContactPreference,
     GenderEnum,
@@ -36,7 +50,7 @@ from app.models.sangat import (
     SangatStatus,
     TitleEnum,
 )
-from app.services import audit_service
+from app.services import audit_service, privileged_assurance
 from app.services.family_household import (
     create_family,
     link_sangat_to_family,
@@ -46,6 +60,11 @@ from app.services.files import clear_sangat_photo, set_sangat_photo
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import allocate_human_reference_for_request
 from app.services.people_search import build_search_clauses
+from app.services.sangat_list_export import (
+    build_sangat_list_export,
+    freeze_filter_scope,
+    record_export_denied,
+)
 
 router = APIRouter(prefix="/sangat", tags=["sangat"])
 
@@ -668,6 +687,129 @@ def list_sangats(
         )
 
     return SangatListResponse(total=total, items=items)
+
+
+@router.get(
+    "/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV sangat person list export",
+        }
+    },
+)
+def export_sangats_csv(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    centre_id: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
+    gender: Optional[str] = Query(default=None, description="M | F | O | U"),
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    suburb: Optional[str] = Query(default=None, description="Exact suburb (family address)"),
+    on_waitlist: Optional[bool] = Query(default=None, description="Has an active waitlist entry"),
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    """Export sangat people matching the list filters (Spec 10 EXP-02)."""
+    filter_kwargs = {
+        "centre_id": centre_id,
+        "search": search,
+        "filter": filter,
+        "gender": gender,
+        "status": status_filter,
+        "suburb": suburb,
+        "on_waitlist": on_waitlist,
+        "limit": limit,
+    }
+    try:
+        scoped = allowed_centre_ids_for_permission(access, "sangat.export", centre_id)
+    except HTTPException:
+        audit_centres = (
+            {centre_id}
+            if centre_id is not None
+            else (None if access.is_national else set(access.centre_ids))
+        )
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=(
+                centre_id
+                if centre_id is not None and db.get(Centre, centre_id) is not None
+                else None
+            ),
+            filter_scope=freeze_filter_scope(
+                allowed_centres=audit_centres,
+                **filter_kwargs,
+            ),
+            reason="sangat.export",
+        )
+        raise
+
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=None,
+            filter_scope=freeze_filter_scope(
+                allowed_centres={centre_id},
+                **filter_kwargs,
+            ),
+            reason="invalid_centre",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="centre_id not found.",
+        )
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=freeze_filter_scope(
+                allowed_centres=None if scoped is None else set(scoped),
+                **filter_kwargs,
+            ),
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
+
+    allowed = None if scoped is None else set(scoped)
+    try:
+        result = build_sangat_list_export(
+            db,
+            actor_id=current_user.id,
+            allowed_centres=allowed,
+            centre_id_for_audit=centre_id,
+            **filter_kwargs,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
+    )
 
 
 # ---------------------------------------------------------------------------

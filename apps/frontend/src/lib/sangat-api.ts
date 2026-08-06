@@ -119,6 +119,43 @@ export function useSangats(params: {
   });
 }
 
+/** Download sangat people matching the current list filters (Spec 10 EXP-02). */
+export async function downloadSangatListCsv(params: {
+  centreId?: string | null;
+  search?: string;
+  filter?: SangatFilter;
+  gender?: string;
+  status?: string;
+  suburb?: string;
+  onWaitlist?: boolean | null;
+}): Promise<void> {
+  const res = await api.get("/api/v1/sangat/export", {
+    params: {
+      centre_id: params.centreId || undefined,
+      ...(params.search ? { search: params.search } : {}),
+      ...(params.filter && params.filter !== "all"
+        ? { filter: params.filter }
+        : {}),
+      ...(params.gender ? { gender: params.gender } : {}),
+      ...(params.status ? { status: params.status } : {}),
+      ...(params.suburb ? { suburb: params.suburb } : {}),
+      ...(params.onWaitlist != null ? { on_waitlist: params.onWaitlist } : {}),
+    },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename = (match && decodeURIComponent(match[1])) || "sangat_list.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 /** Assign sangat person to family. Join existing id, or create with suburb. */
 export function useAssignFamily(sangatId: string) {
   const qc = useQueryClient();
