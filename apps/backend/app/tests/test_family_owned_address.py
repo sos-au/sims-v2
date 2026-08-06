@@ -175,6 +175,19 @@ def test_family_search_matches_active_member_name(authz_client, session: Session
     session.add(family)
     session.flush()
     session.add(FamilySangat(family_id=family.id, sangat_id=member.id))
+    false_match_family = Family(centre_id=centre.id, suburb="Carlton", state="VIC")
+    false_match_a = _make_sangat(session, centre.id, "Asha")
+    false_match_a.last_name = "Khan"
+    false_match_b = _make_sangat(session, centre.id, "Other")
+    false_match_b.last_name = "Singh"
+    session.add(false_match_family)
+    session.flush()
+    session.add_all(
+        [
+            FamilySangat(family_id=false_match_family.id, sangat_id=false_match_a.id),
+            FamilySangat(family_id=false_match_family.id, sangat_id=false_match_b.id),
+        ]
+    )
     deleted_member = _make_sangat(session, centre.id, "Hidden")
     deleted_member.last_name = "Singh"
     deleted_member.deleted_at = datetime.now(timezone.utc)
