@@ -120,6 +120,8 @@ const ACTION_LABEL: Record<string, string> = {
   "waitlist.export.denied": "Waitlist export denied",
   "seva.export": "Seva assignments exported",
   "seva.export.denied": "Seva assignment export denied",
+  "id_cards.export": "ID-card register exported",
+  "id_cards.export.denied": "ID-card register export denied",
   "id_card.issue": "ID card issued",
   "id_card.transition": "ID card status changed",
   "id_card.revoke": "ID card revoked",

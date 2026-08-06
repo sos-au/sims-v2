@@ -221,3 +221,35 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
     filename: decodeURIComponent(filename),
   };
 }
+
+/** Download ID-card register rows matching list filters (Spec 10 EXP-06). */
+export async function downloadIdCardListCsv(params: {
+  centreId?: string | null;
+  sevadarId?: string | null;
+  status?: string | null;
+  expiresBefore?: string | null;
+  q?: string | null;
+}): Promise<void> {
+  const res = await api.get("/api/v1/id-cards/export", {
+    params: {
+      centre_id: params.centreId || undefined,
+      sevadar_id: params.sevadarId || undefined,
+      status: params.status || undefined,
+      expires_before: params.expiresBefore || undefined,
+      q: params.q || undefined,
+    },
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "id_card_list.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}

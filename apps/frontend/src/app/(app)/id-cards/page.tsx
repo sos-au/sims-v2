@@ -10,10 +10,11 @@ import { Can } from "@/components/can";
 import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
-import { useIdCards } from "@/lib/id-cards-api";
+import { downloadIdCardListCsv, useIdCards } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 const PAGE_SIZE = 50;
 
@@ -60,6 +61,7 @@ export default function IdCardsPage() {
   const [status, setStatus] = React.useState("");
   const [expiresBefore, setExpiresBefore] = React.useState("");
   const [page, setPage] = React.useState(0);
+  const [downloading, setDownloading] = React.useState(false);
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
@@ -84,6 +86,22 @@ export default function IdCardsPage() {
     },
     canRead && !!centreId,
   );
+
+  async function handleDownloadCsv() {
+    setDownloading(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadIdCardListCsv({
+          centreId,
+          q: debounced || null,
+          status: status || null,
+          expiresBefore: expiresBefore || null,
+        }),
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   if (meLoading) {
     return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
@@ -114,11 +132,23 @@ export default function IdCardsPage() {
             distribution and handover (PAR-014).
           </p>
         </div>
-        <Can permission="id_cards.write">
-          <Link className="btn btn-primary" href="/id-cards/print">
-            Paper Print (PDF)
-          </Link>
-        </Can>
+        <div className="row" style={{ gap: 10 }}>
+          <Can permission="id_cards.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleDownloadCsv}
+              disabled={downloading}
+            >
+              {downloading ? "Downloading…" : "Download CSV"}
+            </button>
+          </Can>
+          <Can permission="id_cards.write">
+            <Link className="btn btn-primary" href="/id-cards/print">
+              Paper Print (PDF)
+            </Link>
+          </Can>
+        </div>
       </div>
 
       <div

@@ -27,6 +27,7 @@ PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
         "attendance.export",
         "rotation.export",
         "sangat_attendance.export",
+        "id_cards.export",
         "qr_credential.write",
     }
 )
