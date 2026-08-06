@@ -335,17 +335,33 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Events For Centre
-         * @description Active events for a centre, for the event picker (usually just one: "Regular Satsang").
-         */
-        get: operations["list_events_for_centre_api_v1_events_get"];
+        /** List Events */
+        get: operations["list_events_api_v1_events_get"];
+        put?: never;
+        /** Create Event */
+        post: operations["create_event_api_v1_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Event */
+        get: operations["get_event_api_v1_events__event_id__get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Event */
+        patch: operations["update_event_api_v1_events__event_id__patch"];
         trace?: never;
     };
     "/api/v1/families": {
@@ -2868,6 +2884,21 @@ export interface components {
             /** Relationship */
             relationship?: string | null;
         };
+        /** EventCreate */
+        EventCreate: {
+            /** Centre Id */
+            centre_id: string;
+            /** End Date */
+            end_date?: string | null;
+            /** Event Type Id */
+            event_type_id: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+        };
         /** EventRead */
         EventRead: {
             /** Centre Id */
@@ -2895,6 +2926,21 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** EventUpdate */
+        EventUpdate: {
+            /** End Date */
+            end_date?: string | null;
+            /** Event Type Id */
+            event_type_id?: string;
+            /** Is Active */
+            is_active?: boolean;
+            /** Name */
+            name?: string;
+            /** Notes */
+            notes?: string | null;
+            /** Start Date */
+            start_date?: string | null;
         };
         /**
          * FamilyAssign
@@ -5937,12 +5983,15 @@ export interface operations {
             };
         };
     };
-    list_events_for_centre_api_v1_events_get: {
+    list_events_api_v1_events_get: {
         parameters: {
-            query: {
-                centre_id: string;
-                /** @description Filter by event_type code */
+            query?: {
+                centre_id?: string | null;
+                /** @description Filter by event type code */
                 event_type?: string | null;
+                include_inactive?: boolean;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -5957,6 +6006,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_event_api_v1_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_event_api_v1_events__event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_event_api_v1_events__event_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRead"];
                 };
             };
             /** @description Validation Error */

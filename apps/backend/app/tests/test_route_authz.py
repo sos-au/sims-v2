@@ -34,6 +34,7 @@ GROUP_ENDPOINTS = [
     f"{API}/families",
     f"{API}/sevadars",
     f"{API}/seva-areas",
+    f"{API}/events",
     f"{API}/waitlist",
     f"{API}/rotation/cycles",
     f"{API}/users",

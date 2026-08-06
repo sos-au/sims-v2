@@ -6,9 +6,19 @@
  */
 import Link from "next/link";
 import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
-const CARDS = [
+interface SettingsCard {
+  href: string;
+  icon: string;
+  title: string;
+  desc: string;
+  perm: string | null;
+  centreScoped?: boolean;
+}
+
+const CARDS: SettingsCard[] = [
   {
     href: "/settings/security",
     icon: "settings",
@@ -51,14 +61,27 @@ const CARDS = [
     desc: "The shared category, area and sub-area taxonomy used by every centre.",
     perm: "seva_area.manage",
   },
+  {
+    href: "/settings/events",
+    icon: "calendar",
+    title: "Events",
+    desc: "Create and schedule the events used by attendance and seva planning.",
+    perm: "event.read",
+    centreScoped: true,
+  },
 ];
 
 export default function SettingsPage() {
-  const { can, isLoading } = useCurrentUser();
+  const { can, canInCentre, isLoading } = useCurrentUser();
+  const { centreId } = useCentre();
 
   if (isLoading) return null;
 
-  const visible = CARDS.filter((c) => c.perm === null || can(c.perm));
+  const visible = CARDS.filter(
+    (card) =>
+      card.perm === null ||
+      (card.centreScoped ? canInCentre(card.perm, centreId) : can(card.perm)),
+  );
 
   return (
     <div className="page fade-in">

@@ -21,7 +21,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-007 | Weekday availability | Genuine v1 capability confirmed in Decision 028; [`database-schema-draft-202606.md`](../archive/database-schema-draft-202606.md#sevadar_availability) records historical table shape; v2 runtime drop is merged, while frozen Django revision/workflow, row/hash verification and communication remain pending | Retire from v2; no Django-to-v2 migration or new v2 development. Final status waits for current-main QA and disposal evidence | `04-sevadar-lifecycle.md`, `../decisions/028-retire-availability.md` |
 | PAR-008 | Event/seva taxonomy | Hierarchical Seva Areas implemented | Enhance | `06-events-seva-taxonomy-assignments.md` |
 | PAR-009 | Seva assignments | Person-first create/edit/finish exists; atomic move/replace, date/status enforcement and vacancy impact are missing | Enhance with team-wise transition | `06-events-seva-taxonomy-assignments.md` |
-| PAR-010 | Events administration | Data exists; full CRUD/UI incomplete | Keep | `06-events-seva-taxonomy-assignments.md` |
+| PAR-010 | Events administration | Centre-scoped event CRUD, date validation, audit evidence and `/settings/events` administration UI implemented; active event consumers retain bounded selectors | Keep | `06-events-seva-taxonomy-assignments.md` |
 | PAR-011 | Manual attendance | Implemented and redesigned; provenance, retrospective policy and audit controls incomplete | Enhance | `07-attendance-qr.md` |
 | PAR-012 | QR check-in/out flow | Missing as operational flow | Keep | `07-attendance-qr.md` |
 | PAR-013 | QR generation/reset | Generation/reset/revert exists; multi-level history and operational check-in incomplete | Enhance | `07-attendance-qr.md` |

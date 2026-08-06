@@ -1,6 +1,5 @@
 """Sangat attendance endpoints — aggregate congregation headcounts.
 
-GET   /events?centre_id=            — active events for a centre (drives the picker)
 GET   /sangat-attendance            — list entries (filter by centre_id / date range)
 POST  /sangat-attendance            — record one day's headcount for an event
 PATCH /sangat-attendance/{id}       — edit an entry
@@ -25,7 +24,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
 
 from app.api.deps import (
     CurrentAccess,
@@ -46,42 +44,10 @@ from app.models.sangat_attendance import (
     SangatAttendanceRecord,
     SangatAttendanceUpdate,
 )
-from app.models.seva_area import Event, EventRead, EventType
+from app.models.seva_area import Event
 from app.services import audit_service
 
 router = APIRouter(tags=["sangat-attendance"])
-
-
-@router.get(
-    "/events",
-    response_model=list[EventRead],
-    dependencies=[Depends(require_permission("sangat_attendance.read"))],
-)
-def list_events_for_centre(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    centre_id: str,
-    event_type: str | None = Query(default=None, description="Filter by event_type code"),
-) -> list[EventRead]:
-    """Active events for a centre, for the event picker (usually just one: "Regular Satsang")."""
-    assert_centre_access(access, centre_id)
-    if "sangat_attendance.read" not in access.permissions_for(centre_id):
-        raise HTTPException(
-            status_code=403,
-            detail="Requires permission: sangat_attendance.read",
-        )
-    stmt = select(Event).where(Event.centre_id == centre_id, Event.is_active == True)  # noqa: E712
-    if event_type is not None:
-        et = db.exec(select(EventType).where(EventType.code == event_type)).first()
-        if et is None:
-            raise HTTPException(
-                status_code=404, detail=f"EventType with code '{event_type}' not found"
-            )
-        stmt = stmt.where(Event.event_type_id == et.id)
-    events = db.exec(stmt.order_by(Event.name)).all()
-    return [EventRead.model_validate(e, from_attributes=True) for e in events]
 
 
 def _record(row) -> SangatAttendanceRecord:

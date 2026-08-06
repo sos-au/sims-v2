@@ -97,7 +97,7 @@ export function useReportEvents(centreId: string | null) {
     enabled: !!centreId,
     queryFn: async () => {
       const { data } = await api.get<ReportEvent[]>("/api/v1/events", {
-        params: { centre_id: centreId },
+        params: { centre_id: centreId, limit: 500 },
       });
       return data;
     },
