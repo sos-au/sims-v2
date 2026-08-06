@@ -31,6 +31,7 @@ def test_privileged_matrix_covers_user_role_and_export():
     assert permission_requires_totp("reports.attendance.export")
     assert permission_requires_totp("reports.seva.export")
     assert permission_requires_totp("sevadar.export")
+    assert permission_requires_totp("sevadar.profile.export")
     assert permission_requires_totp("sangat.export")
     assert permission_requires_totp("family.export")
     assert permission_requires_totp("waitlist.export")

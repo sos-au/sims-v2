@@ -3,7 +3,7 @@
 GET   /sevadars                  — paginated sevadar list
 GET   /sevadars/export           — CSV of sevadars matching list filters (Spec 10 EXP-01)
 POST  /sevadars                  — register a sangat person as a sevadar (issues QR)
-GET   /sevadars/{id}             — get a single sevadar record (includes skills + certificates)
+GET   /sevadars/{id}/profile/export — server PDF profile sheet (Spec 10 RPT-07)
 GET   /sevadars/{id}/seva        — list the sevadar's seva (newest first), for the management view
 POST  /sevadars/{id}/seva        — add a new ACTIVE seva
 POST  /sevadars/{id}/qr-code/regenerate — issue a new check-in QR token (old one becomes revertible)
@@ -36,6 +36,7 @@ from app.api.deps import (
     require_privileged_permission,
 )
 from app.core.config import settings
+from app.core.time import centre_timezone, centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
@@ -65,7 +66,24 @@ from app.services.seva_service import SevaCreateBody, SevaRecord
 from app.services.sevadar_list_export import (
     build_sevadar_list_export,
     freeze_filter_scope,
-    record_export_denied,
+)
+from app.services.sevadar_list_export import (
+    record_export_denied as record_sevadar_list_export_denied,
+)
+from app.services.sevadar_profile_export import (
+    build_sevadar_profile_export,
+)
+from app.services.sevadar_profile_export import (
+    freeze_filter_scope as freeze_profile_filter_scope,
+)
+from app.services.sevadar_profile_export import (
+    record_export_denied as record_profile_export_denied,
+)
+from app.services.sevadar_profile_pdf import (
+    ProfileCertItem,
+    ProfileEmergencyContact,
+    ProfileSevaHistoryItem,
+    SevadarProfilePdfInput,
 )
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
@@ -674,6 +692,45 @@ def _get_seva_history_for_sevadar(db, sevadar_id: str) -> list["SevaHistoryItem"
     return items
 
 
+def _detail_to_profile_pdf_input(
+    detail: SevadarDetail, *, reference_year: int
+) -> SevadarProfilePdfInput:
+    return SevadarProfilePdfInput(
+        sevadar_id=detail.id,
+        first_name=detail.first_name,
+        last_name=detail.last_name,
+        mobile=detail.mobile,
+        email=detail.email,
+        suburb=detail.suburb,
+        state=detail.state,
+        centre_name=detail.centre_name,
+        birth_year=detail.birth_year,
+        languages=list(detail.languages),
+        certificates=[ProfileCertItem(name=c.name) for c in detail.certificates],
+        emergency_contacts=[
+            ProfileEmergencyContact(
+                name=c.name,
+                phone=c.phone,
+                is_primary=c.is_primary,
+            )
+            for c in detail.emergency_contacts
+        ],
+        current_occupation=detail.current_occupation,
+        seva_history=[
+            ProfileSevaHistoryItem(
+                category=h.category,
+                area=h.area,
+                role=h.role,
+                status=h.status,
+                start_date=h.start_date,
+                end_date=h.end_date,
+            )
+            for h in detail.seva_history
+        ],
+        reference_year=reference_year,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -905,7 +962,7 @@ def export_sevadars_csv(
             if centre_id is not None
             else (None if access.is_national else set(access.centre_ids))
         )
-        record_export_denied(
+        record_sevadar_list_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=(
@@ -922,7 +979,7 @@ def export_sevadars_csv(
         raise
 
     if centre_id is not None and db.get(Centre, centre_id) is None:
-        record_export_denied(
+        record_sevadar_list_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=None,
@@ -938,7 +995,7 @@ def export_sevadars_csv(
         )
 
     if not privileged_assurance.has_totp_assurance(auth_session):
-        record_export_denied(
+        record_sevadar_list_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=centre_id,
@@ -1118,6 +1175,87 @@ def _missing_required_documents(db, sevadar_id: str, centre_id: str) -> list[str
         {"sid": sevadar_id, "cid": centre_id},
     ).all()
     return [r[0] for r in rows]
+
+
+@router.get(
+    "/{sevadar_id}/profile/export",
+    responses={
+        200: {
+            "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "Sevadar profile PDF export",
+        }
+    },
+)
+def export_sevadar_profile_pdf(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+    sevadar_id: str,
+) -> Response:
+    """Export a sevadar profile sheet as PDF (Spec 10 RPT-07)."""
+    sd = db.get(Sevadar, sevadar_id)
+    if sd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    filter_scope = freeze_profile_filter_scope(sevadar_id=sevadar_id)
+    try:
+        allowed_centre_ids_for_permission(access, "sevadar.profile.export", centre_id)
+    except HTTPException:
+        record_profile_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=filter_scope,
+            reason="sevadar.profile.export",
+        )
+        raise
+
+    if not privileged_assurance.has_totp_assurance(auth_session):
+        record_profile_export_denied(
+            db,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            filter_scope=filter_scope,
+            reason="totp_assurance",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires TOTP step-up",
+        )
+
+    detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+    assert centre_id is not None
+    profile = _detail_to_profile_pdf_input(
+        detail,
+        reference_year=centre_today(db, centre_id).year,
+    )
+    display_tz = centre_timezone(db, centre_id)
+    result = build_sevadar_profile_export(
+        db,
+        actor_id=current_user.id,
+        profile=profile,
+        centre_id_for_audit=centre_id,
+        display_timezone=display_tz,
+    )
+
+    generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Response(
+        content=result.body,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Checksum-SHA256": result.checksum_sha256,
+            "X-Generated-At": generated,
+            "X-Generation-Id": result.generation_id,
+            "X-Classification": result.classification,
+            "X-Stream-Expires-At": expires,
+            "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
+        },
+    )
 
 
 @router.get(

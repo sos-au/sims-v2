@@ -18404,6 +18404,53 @@
         ]
       }
     },
+    "/api/v1/sevadars/{sevadar_id}/profile/export": {
+      "get": {
+        "description": "Export a sevadar profile sheet as PDF (Spec 10 RPT-07).",
+        "operationId": "export_sevadar_profile_pdf_api_v1_sevadars__sevadar_id__profile_export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Sevadar profile PDF export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Sevadar Profile Pdf",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
     "/api/v1/sevadars/{sevadar_id}/qr-code/regenerate": {
       "post": {
         "description": "Issue a new QR token and retain one digest-backed replacement for revert.",
