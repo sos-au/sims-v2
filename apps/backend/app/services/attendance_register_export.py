@@ -28,6 +28,10 @@ from app.services.identifiers import current_human_references, display_reference
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
+_INTERNAL_UUID_GLOBAL = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
 
 CSV_COLUMNS = [
     "Attendance ID",
@@ -56,6 +60,12 @@ def csv_neutralise(value: Any) -> str:
     if _FORMULA_PREFIX.match(text_value):
         return f"'{text_value}"
     return text_value
+
+
+def _safe_card_reference(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _INTERNAL_UUID_GLOBAL.sub("Internal reference", value)
 
 
 def _as_iso_utc(value: datetime | str | None) -> str:
@@ -243,7 +253,7 @@ def build_attendance_register_export_rows(
                 duration_minutes=str(int(r.dur)) if r.dur is not None else "",
                 source=str(r.source) if r.source is not None else "",
                 capture_method=str(r.capture_method) if r.capture_method is not None else "",
-                card_reference=r.card_reference,
+                card_reference=_safe_card_reference(r.card_reference),
                 manual_reason=r.manual_reason,
             )
         )

@@ -1086,16 +1086,27 @@ class FeedbackUploadResult(SQLModel):
 
 
 def _feedback_roster_indexes(roster: list[Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    by_reference = {
-        reference.lower(): row
-        for row in roster
-        for reference in (
+    by_reference: dict[str, Any] = {}
+    by_prefix: dict[str, Any] = {}
+    ambiguous: set[str] = set()
+    for row in roster:
+        keys = [
             row.human_ref,
             f"#{row.legacy_sevadar_id}" if row.legacy_sevadar_id is not None else None,
-        )
-        if reference
-    }
-    by_prefix = {str(row.mid)[:8].lower(): row for row in roster}
+            str(row.mid)[:8],
+        ]
+        for key in keys:
+            if not key:
+                continue
+            normalised = key.lower()
+            if normalised in ambiguous:
+                continue
+            index = by_prefix if key == str(row.mid)[:8] else by_reference
+            if normalised in index:
+                index.pop(normalised, None)
+                ambiguous.add(normalised)
+            else:
+                index[normalised] = row
     return by_reference, by_prefix
 
 
@@ -1176,7 +1187,7 @@ def upload_feedback(
         )
         if prop is None and not sid and name_key not in duplicate_names:
             prop = by_name.get(name_key)
-        if prop is None and not sid and name_key not in duplicate_names and row_number.isdigit():
+        if prop is None and not sid and row_number.isdigit():
             prop = by_number.get(row_number)
         if prop is None:
             label = " ".join(p for p in (row.get("first"), row.get("last")) if p)

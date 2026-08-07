@@ -29,6 +29,10 @@ from app.services.identifiers import current_human_references, display_reference
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
+_INTERNAL_UUID_GLOBAL = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
 
 CSV_COLUMNS = [
     "Card ID",
@@ -58,6 +62,12 @@ def csv_neutralise(value: Any) -> str:
     if _FORMULA_PREFIX.match(text_value):
         return f"'{text_value}"
     return text_value
+
+
+def _safe_card_identifier(value: str | None) -> str:
+    if not value:
+        return ""
+    return _INTERNAL_UUID_GLOBAL.sub("Internal reference", value)
 
 
 def _as_date(value: date | datetime | str | None) -> date | None:
@@ -238,7 +248,7 @@ def build_id_card_export_rows(
         is_expired = "true" if expires is not None and expires < effective_today else "false"
         rows.append(
             IdCardExportRow(
-                card_id=r.card_id,
+                card_id=_safe_card_identifier(r.card_id),
                 card_code=display_card_code(
                     r.card_code or "",
                     human_reference=sevadar_refs.get(r.sevadar_id),
@@ -256,8 +266,8 @@ def build_id_card_export_rows(
                 handed_over_at=_as_iso_utc(r.handed_over_at),
                 handed_to=str(r.handed_to) if r.handed_to is not None else "",
                 handover_details=r.handover_details,
-                replaces_id=r.replaces_id or "",
-                replaced_by_id=r.replaced_by_id or "",
+                replaces_id=_safe_card_identifier(r.replaces_id),
+                replaced_by_id=_safe_card_identifier(r.replaced_by_id),
                 comments=r.comments,
             )
         )

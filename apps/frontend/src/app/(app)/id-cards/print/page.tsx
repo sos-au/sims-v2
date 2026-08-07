@@ -159,7 +159,7 @@ export default function IdCardPaperPrintPage() {
         <Field label="Search">
           <input
             style={{ ...inputStyle, minWidth: 220 }}
-            placeholder="Name or legacy id…"
+            placeholder="Name, human reference or legacy ID…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
