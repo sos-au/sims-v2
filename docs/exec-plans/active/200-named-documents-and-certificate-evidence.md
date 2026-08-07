@@ -61,7 +61,10 @@ Required before Active (met):
       replace `document_url` authority (no coexist dual path) (2026-08-07).
 - [x] Product approved this plan (Draft → Approved) on 2026-08-07.
 - [x] Status set Active; feature branch + Package 1 first-red recorded.
-- [ ] Packages 1–3 done with migration/browser/audit evidence.
+- [x] Package 1 done (merged PR #112): slots, codes, ingest, checklist/waiver.
+- [x] Package 2 implemented on feat/plan200-package2-certificate-evidence
+      (certificate `file_id`, evidence upload/serve, drop `document_url`).
+- [ ] Package 3 done with migration/browser/audit evidence.
 - [ ] Independent QA, rerun, handoff done.
 - [ ] Parity register: PAR-006 / PAR-017 / ENH-005 updated with evidence.
 

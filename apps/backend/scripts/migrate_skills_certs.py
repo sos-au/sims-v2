@@ -188,17 +188,14 @@ with engine.begin() as conn:
             except ValueError:
                 expiry_date = None
 
-        # document_url: blank string -> NULL
-        document_url = r["document"]
-        if document_url is not None:
-            document_url = document_url.strip() or None
-
+        # Legacy document path/URL is not imported into v2 File store (Plan 200:
+        # File-first only; operators re-upload scans).
         conn.execute(
             text(
                 "INSERT INTO sevadar_certificate "
-                "(id, sevadar_id, certificate_type_id, id_number, expiry_date, document_url, "
+                "(id, sevadar_id, certificate_type_id, id_number, expiry_date, file_id, "
                 "created_at, updated_at) "
-                "VALUES (:id, :sid, :ctid, :id_num, :exp_dt, :doc, NOW(), NOW())"
+                "VALUES (:id, :sid, :ctid, :id_num, :exp_dt, NULL, NOW(), NOW())"
             ),
             {
                 "id": new_uuid(),
@@ -206,7 +203,6 @@ with engine.begin() as conn:
                 "ctid": ct_uuid,
                 "id_num": id_number,
                 "exp_dt": expiry_date,
-                "doc": document_url,
             },
         )
         certs_inserted += 1

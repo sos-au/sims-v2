@@ -543,6 +543,21 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Delete or retire a sevadar named document",
         ),
         _action(
+            "sevadar.certificate_evidence_upload",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Upload protected certificate scan evidence",
+        ),
+        _action(
+            "sevadar.certificate_evidence_replace",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Replace protected certificate scan evidence",
+        ),
+        _action(
+            "sevadar.certificate_evidence_delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Delete protected certificate scan evidence",
+        ),
+        _action(
             "family.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create family household with address",
@@ -1116,6 +1131,19 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("sevadar.document_delete",),
     ),
     CoverageEntry(
+        site="app.api.routes.sevadars:upload_certificate_evidence",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "sevadar.certificate_evidence_upload",
+            "sevadar.certificate_evidence_replace",
+        ),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:delete_certificate_evidence",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.certificate_evidence_delete",),
+    ),
+    CoverageEntry(
         site="app.api.routes.sevadars:create_sevadar",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.create",),
@@ -1189,9 +1217,19 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     # Remaining deferred / gap inventory
     CoverageEntry(
         site="domain:documents_protected_reads",
-        status=CoverageStatus.GAP,
-        action_codes=(),
-        note="Protected file/document read evidence remains Plan 08 Package residual",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "sevadar.certificate_evidence_upload",
+            "sevadar.certificate_evidence_replace",
+            "sevadar.certificate_evidence_delete",
+            "sevadar.document_upload",
+            "sevadar.document_replace",
+            "sevadar.document_delete",
+        ),
+        note=(
+            "Plan 200: upload/replace/delete audited; GET /files/{id} enforces "
+            "centre + permission for document and certificate scans"
+        ),
     ),
     CoverageEntry(
         site="domain:cards_qr_lifecycle",

@@ -1740,6 +1740,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sevadars/{sevadar_id}/certificates/{certificate_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Certificate Evidence
+         * @description Upload or replace a protected certificate scan (Plan 200 Package 2).
+         */
+        post: operations["upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post"];
+        /** Delete Certificate Evidence */
+        delete: operations["delete_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sevadars/{sevadar_id}/document-checklist": {
         parameters: {
             query?: never;
@@ -2495,6 +2516,11 @@ export interface components {
          * @enum {string}
          */
         AustralianState: "NSW" | "VIC" | "WA" | "SA" | "QLD" | "ACT" | "TAS" | "NT";
+        /** Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post */
+        Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post: {
+            /** File */
+            file: string;
+        };
         /** Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post */
         Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post: {
             /** File */
@@ -2625,14 +2651,36 @@ export interface components {
         };
         /** CertItem */
         CertItem: {
+            /** Certificate Type Id */
+            certificate_type_id: string;
             /** Expiry Date */
             expiry_date?: string | null;
+            /** File Id */
+            file_id?: string | null;
+            /**
+             * Has Evidence
+             * @default false
+             */
+            has_evidence: boolean;
+            /** Id */
+            id: string;
             /** Id Number */
             id_number?: string | null;
             /** Name */
             name: string;
             /** Status */
             status: string;
+        };
+        /** CertificateEvidenceRead */
+        CertificateEvidenceRead: {
+            /** Certificate Id */
+            certificate_id: string;
+            /** File Id */
+            file_id: string;
+            /** Original Filename */
+            original_filename?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
         };
         /** CertificateTypeCreate */
         CertificateTypeCreate: {
@@ -9214,6 +9262,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceTodayStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                certificate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateEvidenceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                certificate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
