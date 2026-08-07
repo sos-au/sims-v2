@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date
 
 from fastapi import HTTPException, status
@@ -220,8 +221,13 @@ def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
         return str(alias.external_id)
     if sevadar.legacy_sevadar_id is not None:
         return f"IDC-{sevadar.legacy_sevadar_id}"
-    # Fall back to a short stable code from the sevadar id.
-    return f"IDC-{sevadar.id.replace('-', '')[:12].upper()}"
+    human_ref = current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar.id]).get(
+        sevadar.id
+    )
+    if human_ref:
+        return f"IDC-{human_ref}"
+    digest = hashlib.sha256(sevadar.id.encode("utf-8")).hexdigest()[:12].upper()
+    return f"IDC-{digest}"
 
 
 def _require_no_live_card(db: Session, sevadar_id: str) -> None:

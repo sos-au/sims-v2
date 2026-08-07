@@ -688,6 +688,14 @@ def current_human_references(
     return {alias.entity_uuid: alias.external_id for alias in aliases}
 
 
+def display_reference(human_reference: str | None, legacy_id: int | str | None = None) -> str:
+    if human_reference:
+        return human_reference
+    if legacy_id is not None:
+        return f"#{legacy_id}"
+    return "Internal reference"
+
+
 def create_external_alias(
     db: Session,
     *,

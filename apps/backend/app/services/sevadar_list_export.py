@@ -26,6 +26,7 @@ from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import apply_search
 
 CLASSIFICATION = "TRANSIENT"
@@ -263,6 +264,9 @@ def build_sevadar_export_rows(
     sevadars = list(db.exec(stmt).all())
     if not sevadars:
         return []
+    sevadar_refs = current_human_references(
+        db, entity_type="sevadar", entity_uuids=[sd.id for sd in sevadars]
+    )
 
     sangat_ids = [sd.sangat_id for sd in sevadars]
     placeholders = ",".join(f":s{i}" for i in range(len(sangat_ids)))
@@ -325,7 +329,7 @@ def build_sevadar_export_rows(
                 ),
                 initiated=bool(sd.is_initiated),
                 verified=bool(sd.verified),
-                sevadar_id=sd.id,
+                sevadar_id=display_reference(sevadar_refs.get(sd.id), sd.legacy_sevadar_id),
             )
         )
     return rows

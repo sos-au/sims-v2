@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
 
 CLASSIFICATION = "TRANSIENT"
@@ -273,6 +274,17 @@ def build_sangat_export_rows(
         sid_params,
     ).all()
     sangat_family = {r[0]: (r[1], r[2]) for r in fam_rows}
+    sangat_refs = current_human_references(db, entity_type="sangat", entity_uuids=sangat_ids)
+    family_refs = current_human_references(
+        db,
+        entity_type="family",
+        entity_uuids=[family_id for family_id, _ in sangat_family.values()],
+    )
+    sevadar_refs = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[r[9] for r in sangat_rows if r[9] is not None],
+    )
 
     wl_rows = db.execute(
         text(
@@ -307,7 +319,7 @@ def build_sangat_export_rows(
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids) if is_sevadar else None
         rows.append(
             SangatExportRow(
-                sangat_id=sid,
+                sangat_id=display_reference(sangat_refs.get(sid)),
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender_raw,
@@ -317,10 +329,10 @@ def build_sangat_export_rows(
                 status=sangat_status,
                 centre_name=centres.get(centre_id_row, centre_id_row or ""),
                 suburb=fam[1] if fam else None,
-                family_id=fam[0] if fam else None,
+                family_id=display_reference(family_refs.get(fam[0])) if fam else None,
                 is_sevadar=is_sevadar,
                 seva_area=seva_area,
-                sevadar_id=sevadar_id,
+                sevadar_id=display_reference(sevadar_refs.get(sevadar_id)) if sevadar_id else None,
                 on_waitlist=sid in on_waitlist_ids,
             )
         )

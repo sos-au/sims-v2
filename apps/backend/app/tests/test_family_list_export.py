@@ -141,7 +141,8 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     ]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 1
-    assert rows[0][0] == family_id
+    assert rows[0][0] == "Internal reference"
+    assert family_id not in text
     assert rows[0][1] == "'=Footscray"
     assert rows[0][4] == centre.name
     assert rows[0][5] == "2"
@@ -203,7 +204,7 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
     rows = [row for row in csv.reader(io.StringIO(resp.text)) if row and not row[0].startswith("#")]
     header_idx = next(i for i, row in enumerate(rows) if row[0] == "Family ID")
     assert rows[header_idx + 1] == [
-        family_id,
+        "Internal reference",
         "Elsewhere",
         "VIC",
         "",

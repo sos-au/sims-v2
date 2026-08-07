@@ -57,6 +57,7 @@ from app.services.files import photo_url as _photo_url
 from app.services.identifiers import (
     allocate_human_reference_for_request,
     current_human_references,
+    display_reference,
 )
 from app.services.people_search import apply_search
 from app.services.qr_credentials import (
@@ -760,7 +761,7 @@ def _detail_to_profile_pdf_input(
     detail: SevadarDetail, *, reference_year: int
 ) -> SevadarProfilePdfInput:
     return SevadarProfilePdfInput(
-        sevadar_id=detail.id,
+        sevadar_id=display_reference(detail.human_ref, detail.legacy_sevadar_id),
         first_name=detail.first_name,
         last_name=detail.last_name,
         mobile=detail.mobile,

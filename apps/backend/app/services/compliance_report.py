@@ -20,6 +20,7 @@ from sqlmodel import Session, SQLModel
 from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.identifiers import current_human_references, display_reference
 
 WWCC_CERTIFICATE_CODE = "WWCC"
 DEFAULT_LEAD_DAYS = 30
@@ -485,6 +486,7 @@ def build_compliance_csv(
     report: ComplianceReportResponse,
     *,
     filter_scope: dict,
+    human_references: dict[tuple[str, str], str] | None = None,
 ) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
@@ -515,8 +517,13 @@ def build_compliance_csv(
         write_row(
             [
                 "induction",
-                row.sevadar_id,
-                row.sangat_id,
+                display_reference(
+                    human_references.get(("sevadar", row.sevadar_id)) if human_references else None,
+                    row.legacy_sevadar_id,
+                ),
+                display_reference(
+                    human_references.get(("sangat", row.sangat_id)) if human_references else None
+                ),
                 row.centre_id,
                 row.first_name or "",
                 row.last_name or "",
@@ -535,8 +542,17 @@ def build_compliance_csv(
         write_row(
             [
                 "certificate",
-                cert_row.sevadar_id,
-                cert_row.sangat_id,
+                display_reference(
+                    human_references.get(("sevadar", cert_row.sevadar_id))
+                    if human_references
+                    else None,
+                    cert_row.legacy_sevadar_id,
+                ),
+                display_reference(
+                    human_references.get(("sangat", cert_row.sangat_id))
+                    if human_references
+                    else None
+                ),
                 cert_row.centre_id,
                 cert_row.first_name or "",
                 cert_row.last_name or "",
@@ -623,7 +639,30 @@ def build_compliance_export(
             "certificate_limit_reached": len(report.certificate_rows) >= limit,
         }
     )
-    body = build_compliance_csv(report, filter_scope=filter_scope)
+    human_references: dict[tuple[str, str], str] = {}
+    for entity_type, entity_ids in (
+        (
+            "sevadar",
+            [row.sevadar_id for row in report.induction_rows]
+            + [row.sevadar_id for row in report.certificate_rows],
+        ),
+        (
+            "sangat",
+            [row.sangat_id for row in report.induction_rows]
+            + [row.sangat_id for row in report.certificate_rows],
+        ),
+    ):
+        human_references.update(
+            {
+                (entity_type, entity_id): reference
+                for entity_id, reference in current_human_references(
+                    db, entity_type=entity_type, entity_uuids=entity_ids
+                ).items()
+            }
+        )
+    body = build_compliance_csv(
+        report, filter_scope=filter_scope, human_references=human_references
+    )
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)
     checksum = hashlib.sha256(body).hexdigest()

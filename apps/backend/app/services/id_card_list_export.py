@@ -23,6 +23,7 @@ from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
@@ -210,6 +211,9 @@ def build_id_card_export_rows(
         LIMIT :lim
     """
     raw_rows = db.execute(text(sql), params).all()
+    sevadar_refs = current_human_references(
+        db, entity_type="sevadar", entity_uuids=[r.sevadar_id for r in raw_rows]
+    )
     rows: list[IdCardExportRow] = []
     for r in raw_rows:
         expires = _as_date(r.expires_at)
@@ -225,7 +229,7 @@ def build_id_card_export_rows(
             IdCardExportRow(
                 card_id=r.card_id,
                 card_code=r.card_code or "",
-                sevadar_id=r.sevadar_id,
+                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.legacy_sevadar_id),
                 legacy_sevadar_id=r.legacy_sevadar_id,
                 first_name=r.first_name,
                 last_name=r.last_name,

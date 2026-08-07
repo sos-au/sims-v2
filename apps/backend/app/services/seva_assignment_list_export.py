@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.seva_area import SevaArea
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
 
 CLASSIFICATION = "TRANSIENT"
@@ -249,6 +250,9 @@ def build_seva_assignment_export_rows(
         LIMIT :lim
     """
     raw_rows = db.execute(text(sql), params).all()
+    sevadar_refs = current_human_references(
+        db, entity_type="sevadar", entity_uuids=[r.sevadar_id for r in raw_rows]
+    )
     rows: list[SevaAssignmentExportRow] = []
     for r in raw_rows:
         category_name, area_name, sub_area = _taxonomy_labels(r)
@@ -257,7 +261,7 @@ def build_seva_assignment_export_rows(
         rows.append(
             SevaAssignmentExportRow(
                 seva_id=r.seva_id,
-                sevadar_id=r.sevadar_id,
+                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.legacy_sevadar_id),
                 legacy_sevadar_id=r.legacy_sevadar_id,
                 first_name=r.first_name,
                 last_name=r.last_name,

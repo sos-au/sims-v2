@@ -916,7 +916,8 @@ def download_feedback_form(
         "SELECT sd.id sevadar_id, sd.legacy_sevadar_id, alias.external_id human_ref, "
         "m.title title, m.first_name fn, m.last_name ln "
         "FROM rotation_proposal p "
-        "JOIN sangat m ON m.id = p.sangat_id AND m.deleted_at IS NULL "
+        "JOIN sangat m ON m.id = p.sangat_id "
+        "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
         "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
         "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
         "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
@@ -1131,7 +1132,7 @@ def upload_feedback(
             "alias.external_id human_ref, sd.legacy_sevadar_id, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
-            "AND m.deleted_at IS NULL "
+            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
             "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
             "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
             "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
@@ -1155,7 +1156,7 @@ def upload_feedback(
         prop = by_reference.get((row.get("sid") or "").strip().lower()) if row.get("sid") else None
         if prop is None and row.get("sid"):
             prop = by_prefix.get(row["sid"].strip().lower())
-        if prop is None:
+        if prop is None and not row.get("sid"):
             prop = by_name.get(
                 ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())
             )
