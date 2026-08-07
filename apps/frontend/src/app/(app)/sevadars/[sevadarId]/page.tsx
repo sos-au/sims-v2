@@ -1584,9 +1584,19 @@ function IdQr({
   const canWriteCards = can("id_cards.write");
   const { live, isLoading: cardLoading } = useLiveIdCard(s.id, canReadCards);
   const issue = useIssueIdCard();
-  // The sevadar's real check-in token — opaque, not a deep-link, so scanning
-  // it can't be used to browse to the profile directly.
-  const qrValue = s.qr_code ?? "";
+  const [appOrigin, setAppOrigin] = React.useState("");
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setAppOrigin(window.location.origin);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const qrValue =
+    s.qr_code && appOrigin
+      ? `${appOrigin}/check-in?token=${encodeURIComponent(s.qr_code)}`
+      : "";
 
   function downloadQr() {
     const canvas = qrRef.current?.querySelector("canvas");
@@ -1756,7 +1766,7 @@ function IdQr({
             </div>
           )}
           <div className="faint" style={{ fontSize: 12.5 }}>
-            Scan at events for instant check-in
+            Scan to open secure check-in preview
           </div>
           <div
             className="row"

@@ -11,4 +11,10 @@ describe("extractQrToken", () => {
       extractQrToken("https://sims.example.test/card?token=legacy%3A1"),
     ).toBe("legacy:1");
   });
+
+  it("extracts tokens from check-in deep links", () => {
+    expect(
+      extractQrToken("https://sims.example.test/check-in?token=opaque-token"),
+    ).toBe("opaque-token");
+  });
 });

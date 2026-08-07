@@ -57,6 +57,12 @@ export type QrCredentialResolveRequest =
   ApiSchema<"QrCredentialResolveRequest">;
 export type QrCredentialResolveResponse =
   ApiSchema<"QrCredentialResolveResponse">;
+export type QrCredentialPreviewRequest =
+  ApiSchema<"QrCredentialPreviewRequest">;
+export type QrCheckInPreviewResponse = ApiSchema<"QrCheckInPreviewResponse">;
+export type CheckInGateRead = ApiSchema<"CheckInGateRead">;
+export type CheckInRuleRead = ApiSchema<"CheckInRuleRead">;
+export type CheckInRuleUpsert = ApiSchema<"CheckInRuleUpsert">;
 export type MonthCount = ApiSchema<"MonthCount">;
 export type AreaCount = ApiSchema<"AreaCount">;
 export type SevadarCount = ApiSchema<"SevadarCount">;

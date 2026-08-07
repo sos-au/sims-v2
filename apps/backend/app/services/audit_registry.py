@@ -188,11 +188,23 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Accepted QR token resolution",
         ),
         _action(
+            "qr_credential.preview",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Accepted token-only QR check-in preview",
+        ),
+        _action(
             "qr_credential.resolve_rejected",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             redaction_policy="security-v2",
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Rejected QR token resolution",
+        ),
+        _action(
+            "check_in_policy.upsert",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update centre check-in gate policy",
         ),
         _action(
             "waitlist.status_update",

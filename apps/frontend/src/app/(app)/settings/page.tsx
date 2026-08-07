@@ -69,6 +69,14 @@ const CARDS: SettingsCard[] = [
     perm: "event.read",
     centreScoped: true,
   },
+  {
+    href: "/settings/check-in",
+    icon: "id",
+    title: "Check-in policy",
+    desc: "Set certificate and Tour gates for attendance check-in.",
+    perm: "check_in_policy.manage",
+    centreScoped: true,
+  },
 ];
 
 export default function SettingsPage() {

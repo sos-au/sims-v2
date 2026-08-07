@@ -55,6 +55,7 @@ PERMISSIONS: dict[str, str] = {
     "sevadar.profile.export": "Export a sevadar profile PDF",
     "seva.export": "Export the seva assignment changelist CSV",
     "qr_credential.write": "Issue, replace and revoke QR credentials",
+    "check_in_policy.manage": "Configure centre check-in gates",
     "attendance.read": "View sevadar attendance",
     "attendance.write": "Record and edit sevadar attendance",
     "attendance.delete": "Delete attendance records",
@@ -117,6 +118,7 @@ _CENTRE_ADMIN_MODULES = {
     "reports",
     "tour",
     "qr_credential",
+    "check_in_policy",
     "id_cards",
 }
 
@@ -135,6 +137,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "audit.read",
     "document_type.manage",
     "certificate_type.manage",
+    "check_in_policy.manage",
     "reports.allocation.export",
     "reports.compliance.export",
     "reports.attendance.export",

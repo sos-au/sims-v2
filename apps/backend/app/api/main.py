@@ -8,6 +8,7 @@ from app.api.routes import (
     auth,
     centres,
     certificate_types,
+    check_in_policy,
     events,
     files,
     id_cards,
@@ -60,4 +61,5 @@ api_router.include_router(sangat_attendance.router)
 api_router.include_router(audit.router)
 api_router.include_router(sevadar_documents.router)
 api_router.include_router(certificate_types.router)
+api_router.include_router(check_in_policy.router)
 api_router.include_router(tour.router)
