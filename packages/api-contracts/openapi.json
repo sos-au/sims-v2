@@ -847,6 +847,20 @@
         "title": "AustralianState",
         "type": "string"
       },
+      "Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post",
+        "type": "object"
+      },
       "Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post": {
         "properties": {
           "file": {
@@ -1253,6 +1267,10 @@
       },
       "CertItem": {
         "properties": {
+          "certificate_type_id": {
+            "title": "Certificate Type Id",
+            "type": "string"
+          },
           "expiry_date": {
             "anyOf": [
               {
@@ -1263,6 +1281,26 @@
               }
             ],
             "title": "Expiry Date"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "has_evidence": {
+            "default": false,
+            "title": "Has Evidence",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
           },
           "id_number": {
             "anyOf": [
@@ -1285,10 +1323,52 @@
           }
         },
         "required": [
+          "id",
+          "certificate_type_id",
           "name",
           "status"
         ],
         "title": "CertItem",
+        "type": "object"
+      },
+      "CertificateEvidenceRead": {
+        "properties": {
+          "certificate_id": {
+            "title": "Certificate Id",
+            "type": "string"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "original_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Filename"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          }
+        },
+        "required": [
+          "certificate_id",
+          "file_id"
+        ],
+        "title": "CertificateEvidenceRead",
         "type": "object"
       },
       "CertificateTypeCreate": {
@@ -18916,6 +18996,119 @@
         "summary": "Attendance Today",
         "tags": [
           "attendance"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/certificates/{certificate_id}/evidence": {
+      "delete": {
+        "operationId": "delete_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "certificate_id",
+            "required": true,
+            "schema": {
+              "title": "Certificate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Certificate Evidence Api V1 Sevadars  Sevadar Id  Certificates  Certificate Id  Evidence Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Certificate Evidence",
+        "tags": [
+          "sevadars"
+        ]
+      },
+      "post": {
+        "description": "Upload or replace a protected certificate scan (Plan 200 Package 2).",
+        "operationId": "upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "certificate_id",
+            "required": true,
+            "schema": {
+              "title": "Certificate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateEvidenceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Certificate Evidence",
+        "tags": [
+          "sevadars"
         ]
       }
     },

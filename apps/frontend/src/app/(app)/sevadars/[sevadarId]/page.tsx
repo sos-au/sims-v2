@@ -40,6 +40,7 @@ import {
   useSevadarDocuments,
   useUploadSevadarDocument,
 } from "@/lib/sevadar-documents-api";
+import { useUploadCertificateEvidence } from "@/lib/certificate-evidence-api";
 import { useSevaList } from "@/lib/seva-api";
 import {
   useAttendance,
@@ -412,6 +413,7 @@ export default function SevadarProfilePage() {
         )}
         {tab === "Certs & Languages" && (
           <CertsLangs
+            sevadarId={s.id}
             languages={s.languages ?? []}
             certificates={s.certificates ?? []}
           />
@@ -774,12 +776,19 @@ const CERT_BADGE: Record<
 };
 
 function CertsLangs({
+  sevadarId,
   languages,
   certificates,
 }: {
+  sevadarId: string;
   languages: string[];
   certificates: CertItem[];
 }) {
+  const uploadEvidence = useUploadCertificateEvidence(sevadarId);
+  const fileInputRefs = React.useRef<Record<string, HTMLInputElement | null>>(
+    {},
+  );
+
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
       <Section title="Languages">
@@ -812,9 +821,10 @@ function CertsLangs({
             {certificates.map((c, i) => {
               const badge = CERT_BADGE[c.status];
               const expiry = formatDisplayDate(c.expiry_date);
+              const scanHref = c.file_id ? `/api/v1/files/${c.file_id}` : null;
               return (
                 <div
-                  key={c.name + i}
+                  key={c.id ?? c.name + i}
                   className="card card-pad"
                   style={{ padding: "13px 15px" }}
                 >
@@ -838,6 +848,60 @@ function CertsLangs({
                       >
                         {c.id_number ? `No. ${c.id_number}` : "No reference"}
                         {expiry ? ` · expires ${expiry}` : ""}
+                        {c.has_evidence ? " · scan on file" : " · no scan"}
+                      </div>
+                      <div
+                        className="row"
+                        style={{ gap: 10, marginTop: 8, flexWrap: "wrap" }}
+                      >
+                        {scanHref ? (
+                          <a
+                            href={scanHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ fontSize: 12 }}
+                          >
+                            View scan
+                          </a>
+                        ) : null}
+                        {c.id ? (
+                          <>
+                            <input
+                              ref={(el) => {
+                                fileInputRefs.current[c.id] = el;
+                              }}
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                              style={{ display: "none" }}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                uploadEvidence.mutate(
+                                  { certificateId: c.id, file },
+                                  {
+                                    onSuccess: () =>
+                                      toast.success(
+                                        "Certificate scan uploaded",
+                                      ),
+                                    onError: () =>
+                                      toast.error("Could not upload scan"),
+                                  },
+                                );
+                                e.target.value = "";
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={uploadEvidence.isPending}
+                              onClick={() =>
+                                fileInputRefs.current[c.id]?.click()
+                              }
+                            >
+                              {c.has_evidence ? "Replace scan" : "Upload scan"}
+                            </button>
+                          </>
+                        ) : null}
                       </div>
                     </div>
                     <Badge kind={badge.kind}>{badge.label}</Badge>

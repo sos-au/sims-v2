@@ -18,7 +18,7 @@ import json
 from datetime import UTC, date
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from pydantic import model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -42,7 +42,7 @@ from app.models.centre import Centre
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
-from app.models.sevadar import Sevadar, SevdarCreate, SevdarRead, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarCertificate, SevdarCreate, SevdarRead, SevdarStatus
 from app.services import audit_service, privileged_assurance, seva_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.family_household import (
@@ -52,6 +52,7 @@ from app.services.family_household import (
     link_sangat_to_family,
     set_family_suburb_for_sangat,
 )
+from app.services.files import ingest_document, soft_delete_file
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import allocate_human_reference_for_request
 from app.services.people_search import apply_search
@@ -191,10 +192,14 @@ class CatalogItem(SQLModel):
 
 
 class CertItem(SQLModel):
+    id: str
+    certificate_type_id: str
     name: str
     id_number: Optional[str] = None
     expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
     status: str  # "VALID" | "EXPIRING" | "EXPIRED" | "NONE"
+    file_id: Optional[str] = None
+    has_evidence: bool = False
 
 
 class EmergencyContactItem(SQLModel):
@@ -616,48 +621,100 @@ def _cert_status(expiry_date: Optional[date]) -> str:
     return "VALID"
 
 
+def _replace_sevadar_certificates(
+    db,
+    *,
+    sevadar_id: str,
+    certificates: list[dict[str, Any]],
+    actor_id: str | None,
+) -> None:
+    """Replace certificate metadata rows while preserving protected evidence files."""
+    existing_rows = db.execute(
+        text(
+            "SELECT certificate_type_id, file_id FROM sevadar_certificate WHERE sevadar_id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    preserved: dict[str, str] = {}
+    for type_id, file_id in existing_rows:
+        if file_id and type_id not in preserved:
+            preserved[type_id] = file_id
+
+    keep_types = {
+        str(c["certificate_type_id"]) for c in certificates if c.get("certificate_type_id")
+    }
+    for type_id, file_id in list(preserved.items()):
+        if type_id not in keep_types:
+            soft_delete_file(db, file_id, actor_id)
+            preserved.pop(type_id, None)
+
+    db.execute(text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sevadar_id})
+    for c in certificates:
+        type_id = str(c["certificate_type_id"])
+        db.execute(
+            text(
+                "INSERT INTO sevadar_certificate (id, sevadar_id, "
+                "certificate_type_id, id_number, expiry_date, file_id, created_at, updated_at) "
+                "VALUES (:id, :sid, :ctid, :idn, :exp, :fid, CURRENT_TIMESTAMP, "
+                "CURRENT_TIMESTAMP)"
+            ),
+            {
+                "id": new_uuid(),
+                "sid": sevadar_id,
+                "ctid": type_id,
+                "idn": c.get("id_number") or None,
+                "exp": c.get("expiry_date") or None,
+                "fid": preserved.get(type_id),
+            },
+        )
+
+
 def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
-    """Return certificates for the sevadar, de-duped by cert type keeping latest expiry."""
+    """Return certificates for the sevadar (one row per certificate type, latest expiry)."""
     rows = db.execute(
         text(
-            "SELECT ct.name, sc.id_number, sc.expiry_date "
+            "SELECT sc.id, sc.certificate_type_id, ct.name, sc.id_number, sc.expiry_date, "
+            "sc.file_id, f.deleted_at "
             "FROM sevadar_certificate sc "
             "JOIN certificate_type ct ON ct.id = sc.certificate_type_id "
+            "LEFT JOIN file f ON f.id = sc.file_id "
             "WHERE sc.sevadar_id = :sid"
         ),
         {"sid": sevadar_id},
     ).all()
 
-    # De-dupe by name: keep the row with the latest expiry_date.
-    # None expiry sorts AFTER real dates so a real expiry always wins over None.
-    best: dict[str, tuple] = {}  # name -> (id_number, expiry_date)
+    # De-dupe by type id: keep the row with the latest expiry_date.
+    best: dict[str, tuple] = {}
     for row in rows:
-        cert_name, id_number, expiry_raw = row[0], row[1], row[2]
+        cert_id, type_id, cert_name, id_number, expiry_raw, file_id, file_deleted = row
         expiry: Optional[date] = None
         if expiry_raw:
             try:
                 expiry = date.fromisoformat(str(expiry_raw)[:10])
             except ValueError:
                 expiry = None
-
-        if cert_name not in best:
-            best[cert_name] = (id_number, expiry)
+        active_file = file_id if file_id and file_deleted is None else None
+        candidate = (cert_id, type_id, cert_name, id_number, expiry, active_file)
+        if type_id not in best:
+            best[type_id] = candidate
         else:
-            existing_expiry = best[cert_name][1]
-            # Prefer the row with a real (non-None) expiry; among two real
-            # expiry dates, prefer the later one.
+            existing_expiry = best[type_id][4]
             if expiry is not None and (existing_expiry is None or expiry > existing_expiry):
-                best[cert_name] = (id_number, expiry)
+                best[type_id] = candidate
 
     result: list[CertItem] = []
-    for cert_name in sorted(best):
-        id_number, expiry = best[cert_name]
+    for type_id in sorted(best, key=lambda tid: best[tid][2]):
+        cert_id, type_id, cert_name, id_number, expiry, active_file = best[type_id]
         result.append(
             CertItem(
+                id=cert_id,
+                certificate_type_id=type_id,
                 name=cert_name,
                 id_number=id_number or None,
                 expiry_date=expiry.isoformat() if expiry else None,
                 status=_cert_status(expiry),
+                file_id=active_file,
+                has_evidence=active_file is not None,
             )
         )
     return result
@@ -1582,23 +1639,12 @@ def update_sevadar(
             )
 
     if data.get("certificates") is not None:
-        db.execute(text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sd.id})
-        for c in data["certificates"]:
-            db.execute(
-                text(
-                    "INSERT INTO sevadar_certificate (id, sevadar_id, "
-                    "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
-                    "VALUES (:id, :sid, :ctid, :idn, :exp, CURRENT_TIMESTAMP, "
-                    "CURRENT_TIMESTAMP)"
-                ),
-                {
-                    "id": new_uuid(),
-                    "sid": sd.id,
-                    "ctid": c["certificate_type_id"],
-                    "idn": c.get("id_number") or None,
-                    "exp": c.get("expiry_date") or None,
-                },
-            )
+        _replace_sevadar_certificates(
+            db,
+            sevadar_id=sd.id,
+            certificates=list(data["certificates"]),
+            actor_id=current_user.id,
+        )
 
     if data.get("emergency_contacts") is not None:
         db.execute(text("DELETE FROM emergency_contact WHERE sevadar_id = :sid"), {"sid": sd.id})
@@ -2012,22 +2058,12 @@ def register_sevadar(
             )
 
     if body.certificates:
-        for c in body.certificates:
-            db.execute(
-                text(
-                    "INSERT INTO sevadar_certificate (id, sevadar_id, "
-                    "certificate_type_id, id_number, expiry_date, created_at, updated_at) "
-                    "VALUES (:id, :sid, :ctid, :idn, :exp, CURRENT_TIMESTAMP, "
-                    "CURRENT_TIMESTAMP)"
-                ),
-                {
-                    "id": new_uuid(),
-                    "sid": sd.id,
-                    "ctid": c.certificate_type_id,
-                    "idn": c.id_number or None,
-                    "exp": c.expiry_date or None,
-                },
-            )
+        _replace_sevadar_certificates(
+            db,
+            sevadar_id=sd.id,
+            certificates=[c.model_dump() for c in body.certificates],
+            actor_id=current_user.id,
+        )
 
     if body.emergency_contacts:
         for ec in body.emergency_contacts:
@@ -2120,3 +2156,129 @@ def create_sevadar_seva(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
     return seva_service.create_seva_for_sevadar(db, sevadar_id, body, current_user.id)
+
+
+class CertificateEvidenceRead(SQLModel):
+    certificate_id: str
+    file_id: str
+    original_filename: Optional[str] = None
+    size_bytes: Optional[int] = None
+
+
+@router.post(
+    "/{sevadar_id}/certificates/{certificate_id}/evidence",
+    response_model=CertificateEvidenceRead,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def upload_certificate_evidence(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    certificate_id: str,
+    file: UploadFile = File(...),
+) -> CertificateEvidenceRead:
+    """Upload or replace a protected certificate scan (Plan 200 Package 2)."""
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    if centre_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, centre_id)
+
+    cert = db.get(SevadarCertificate, certificate_id)
+    if cert is None or cert.sevadar_id != sevadar_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")
+
+    type_row = db.execute(
+        text("SELECT name FROM certificate_type WHERE id = :id"),
+        {"id": cert.certificate_type_id},
+    ).first()
+    if type_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Certificate type not found"
+        )
+
+    raw = file.file.read()
+    stored = ingest_document(
+        db,
+        entity_type="sevadar",
+        entity_id=sevadar_id,
+        document_type="certificate",
+        raw=raw,
+        original_filename=file.filename,
+        created_by=current_user.id,
+    )
+    old_file_id = cert.file_id
+    replaced = bool(old_file_id)
+    cert.file_id = stored.id
+    cert.updated_by = current_user.id
+    db.add(cert)
+    audit_service.record_registered(
+        db,
+        action=(
+            "sevadar.certificate_evidence_replace"
+            if replaced
+            else "sevadar.certificate_evidence_upload"
+        ),
+        entity_type="sevadar_certificate",
+        entity_id=cert.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="file_id",
+        old_value=old_file_id,
+        new_value=stored.id,
+    )
+    db.commit()
+    db.refresh(cert)
+    if old_file_id and old_file_id != stored.id:
+        soft_delete_file(db, old_file_id, current_user.id)
+
+    return CertificateEvidenceRead(
+        certificate_id=cert.id,
+        file_id=stored.id,
+        original_filename=stored.original_filename,
+        size_bytes=stored.size_bytes,
+    )
+
+
+@router.delete(
+    "/{sevadar_id}/certificates/{certificate_id}/evidence",
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def delete_certificate_evidence(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    certificate_id: str,
+) -> dict:
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    if centre_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, centre_id)
+
+    cert = db.get(SevadarCertificate, certificate_id)
+    if cert is None or cert.sevadar_id != sevadar_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")
+    if not cert.file_id:
+        return {"deleted": False}
+
+    old_file_id = cert.file_id
+    cert.file_id = None
+    cert.updated_by = current_user.id
+    db.add(cert)
+    audit_service.record_registered(
+        db,
+        action="sevadar.certificate_evidence_delete",
+        entity_type="sevadar_certificate",
+        entity_id=cert.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="file_id",
+        old_value=old_file_id,
+        new_value=None,
+    )
+    db.commit()
+    soft_delete_file(db, old_file_id, current_user.id)
+    return {"deleted": True}
