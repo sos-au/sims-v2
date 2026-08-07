@@ -2485,6 +2485,8 @@ export interface components {
             created_at: string;
             /** Entity Id */
             entity_id: string;
+            /** Entity Reference */
+            entity_reference?: string | null;
             /** Entity Type */
             entity_type: string;
             /** Event Class */
@@ -3104,6 +3106,8 @@ export interface components {
         FamilyItem: {
             /** Centre Id */
             centre_id?: string | null;
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /** Postcode */
@@ -3125,6 +3129,8 @@ export interface components {
         FamilySangatItem: {
             /** First Name */
             first_name?: string | null;
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /** Is Sevadar */
@@ -3178,6 +3184,8 @@ export interface components {
         HouseholdSangat: {
             /** First Name */
             first_name?: string | null;
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /** Is Sevadar */
@@ -3242,6 +3250,8 @@ export interface components {
             replaces_id?: string | null;
             /** Sevadar First Name */
             sevadar_first_name?: string | null;
+            /** Sevadar Human Ref */
+            sevadar_human_ref?: string | null;
             /** Sevadar Id */
             sevadar_id: string;
             /** Sevadar Last Name */
@@ -3335,6 +3345,8 @@ export interface components {
             replaces_id?: string | null;
             /** Sevadar First Name */
             sevadar_first_name?: string | null;
+            /** Sevadar Human Ref */
+            sevadar_human_ref?: string | null;
             /** Sevadar Id */
             sevadar_id: string;
             /** Sevadar Last Name */
@@ -3636,6 +3648,8 @@ export interface components {
             legacy_sevadar_id?: number | null;
             /** Photo Url */
             photo_url?: string | null;
+            /** Sevadar Human Ref */
+            sevadar_human_ref?: string | null;
             /** Sevadar Id */
             sevadar_id: string;
         };
@@ -4092,6 +4106,8 @@ export interface components {
              * @default []
              */
             household: components["schemas"]["HouseholdSangat"][];
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /** Is Sevadar */
@@ -4111,6 +4127,8 @@ export interface components {
             photo_url?: string | null;
             /** Seva Area */
             seva_area?: string | null;
+            /** Sevadar Human Ref */
+            sevadar_human_ref?: string | null;
             /** Sevadar Id */
             sevadar_id?: string | null;
             /** Status */
@@ -4134,6 +4152,8 @@ export interface components {
             first_name?: string | null;
             /** Gender */
             gender?: string | null;
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /** Is Sevadar */
@@ -4580,6 +4600,8 @@ export interface components {
              * @default false
              */
             has_previous_qr_code: boolean;
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /**
@@ -4622,6 +4644,8 @@ export interface components {
             qr_credential_id?: string | null;
             /** Role */
             role?: string | null;
+            /** Sangat Human Ref */
+            sangat_human_ref?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Seva Continuous Start Date */
@@ -4745,6 +4769,8 @@ export interface components {
             /** First Name */
             first_name: string | null;
             gender: components["schemas"]["GenderEnum"] | null;
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /** Last Name */
@@ -4757,6 +4783,8 @@ export interface components {
             photo_url?: string | null;
             /** Role */
             role?: string | null;
+            /** Sangat Human Ref */
+            sangat_human_ref?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Seva Continuous Start Date */
@@ -4943,6 +4971,8 @@ export interface components {
             current_occupation: string | null;
             /** General Comments */
             general_comments: string | null;
+            /** Human Ref */
+            human_ref?: string | null;
             /** Id */
             id: string;
             /** Induction Completed */
@@ -4963,6 +4993,8 @@ export interface components {
             qr_credential_id?: string | null;
             /** Relevant Experience Yrs */
             relevant_experience_yrs: string | null;
+            /** Sangat Human Ref */
+            sangat_human_ref?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Seva Continuous Start Date */

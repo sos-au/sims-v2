@@ -320,7 +320,7 @@ export default function SangatProfilePage() {
                     <option value="">Select a family…</option>
                     {families?.map((f) => (
                       <option key={f.id} value={f.id}>
-                        {f.id.slice(0, 8)}… ·{" "}
+                        {f.human_ref ?? "—"} ·{" "}
                         {f.sangats
                           .map((mm) => mm.first_name)
                           .filter(Boolean)

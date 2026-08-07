@@ -9,10 +9,12 @@ read path is SQLite-safe with empty data.
 from __future__ import annotations
 
 import io
+from types import SimpleNamespace
 
 import pytest
 from sqlmodel import Session, select
 
+from app.api.routes.rotation import _feedback_roster_indexes
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
@@ -22,6 +24,7 @@ from app.models.sangat import Sangat, SangatStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.files import soft_delete_file
 
 API = "/api/v1"
@@ -388,6 +391,38 @@ def test_rotation_proposal_rejects_sangat_from_other_centre(authz_client, sessio
     )
 
     assert response.status_code == 409
+
+
+def test_feedback_roster_keeps_legacy_uuid_prefix_matching() -> None:
+    row = SimpleNamespace(
+        mid="0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21",
+        human_ref="SVD-MEL-000001",
+        legacy_sevadar_id=None,
+    )
+
+    by_reference, by_prefix = _feedback_roster_indexes([row])
+
+    assert by_reference["svd-mel-000001"] is row
+    assert by_prefix["0198d9f7"] is row
+
+
+def test_feedback_sheet_round_trip_preserves_public_identifier() -> None:
+    workbook = build_feedback_workbook(
+        [
+            {
+                "title": None,
+                "first_name": "Asha",
+                "last_name": "Singh",
+                "sevadar_id": "SVD-MEL-000001",
+            }
+        ],
+        "Satsang",
+    )
+
+    parsed = parse_feedback_workbook(workbook.getvalue())
+
+    assert parsed[0]["row_number"] == "1"
+    assert parsed[0]["sid"] == "SVD-MEL-000001"
 
 
 def test_rotation_proposal_board_returns_typed_response(authz_client, session):

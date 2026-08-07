@@ -112,13 +112,13 @@ def _person_name_sql(dialect: str, alias: str = "m") -> str:
             f"COALESCE({alias}.preferred_name, '') || ' ' || "
             f"COALESCE({alias}.first_name, '') || ' ' || COALESCE({alias}.last_name, '')"
         )
-    return f"COALESCE(NULLIF(TRIM({full_name}), ''), {alias}.id)"
+    return f"COALESCE(NULLIF(TRIM({full_name}), ''), 'Unnamed person')"
 
 
 def _family_name_sql(dialect: str) -> str:
     if dialect == "mysql":
-        return "CONCAT('Family ', SUBSTR(f.id, 1, 8))"
-    return "'Family ' || SUBSTR(f.id, 1, 8)"
+        return "'Family household'"
+    return "'Family household'"
 
 
 def _search_aliases(
@@ -659,6 +659,41 @@ def ensure_human_references(db: Session, *, writer_id: str, created_by: str | No
                 if before is None:
                     created += 1
     return created
+
+
+def current_human_references(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_uuids: list[str],
+) -> dict[str, str]:
+    """Return current human references without exposing internal IDs."""
+    _validate_entity_type(entity_type)
+    unique_ids = list(dict.fromkeys(entity_uuids))
+    if not unique_ids:
+        return {}
+    now = utc_now()
+    aliases = db.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == entity_type,
+            ExternalIdentifierAlias.entity_uuid.in_(unique_ids),
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_from <= now,
+            or_(
+                ExternalIdentifierAlias.valid_to.is_(None),
+                ExternalIdentifierAlias.valid_to > now,
+            ),
+        )
+    ).all()
+    return {alias.entity_uuid: alias.external_id for alias in aliases}
+
+
+def display_reference(human_reference: str | None, legacy_id: int | str | None = None) -> str:
+    if human_reference:
+        return human_reference
+    if legacy_id is not None:
+        return f"#{legacy_id}"
+    return "Internal reference"
 
 
 def create_external_alias(

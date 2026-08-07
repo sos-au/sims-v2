@@ -26,6 +26,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.waitlist import WaitlistEntry, WaitlistStatus
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import apply_search
 
 CLASSIFICATION = "TRANSIENT"
@@ -217,6 +218,7 @@ def build_waitlist_export_rows(
         return []
 
     entry_sangat_ids = [e.sangat_id for e in entries]
+    sangat_refs = current_human_references(db, entity_type="sangat", entity_uuids=entry_sangat_ids)
     placeholders = ",".join(f":s{i}" for i in range(len(entry_sangat_ids)))
     sid_params = {f"s{i}": sid for i, sid in enumerate(entry_sangat_ids)}
     mrows = db.execute(
@@ -301,7 +303,7 @@ def build_waitlist_export_rows(
             WaitlistExportRow(
                 queue_no=queue_no,
                 entry_id=entry.id,
-                sangat_id=entry.sangat_id,
+                sangat_id=display_reference(sangat_refs.get(entry.sangat_id)),
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender,

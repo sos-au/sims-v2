@@ -40,6 +40,7 @@ from app.services.id_card_paper_pdf import (
     generate_paper_print_pdf_bytes,
     return_address_for_centre,
 )
+from app.services.identifiers import current_human_references
 from app.services.qr_credentials import issue_qr_credential
 from app.storage import get_storage
 
@@ -81,7 +82,14 @@ def list_paper_print_candidates(
     if q:
         where.append(
             "(m.first_name LIKE :q OR m.last_name LIKE :q "
-            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q)"
+            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q OR EXISTS ("
+            "SELECT 1 FROM external_identifier_alias alias "
+            "WHERE alias.entity_type = 'sevadar' "
+            "AND alias.entity_uuid = sd.id "
+            "AND alias.identifier_type = 'HUMAN_REF' "
+            "AND alias.valid_from <= CURRENT_TIMESTAMP "
+            "AND (alias.valid_to IS NULL OR alias.valid_to > CURRENT_TIMESTAMP) "
+            "AND alias.external_id LIKE :q))"
         )
         params["q"] = f"%{q.strip()}%"
     where_sql = " AND ".join(where)
@@ -108,9 +116,15 @@ def list_paper_print_candidates(
         ),
         params,
     ).all()
+    sevadar_refs = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[row[0] for row in rows],
+    )
     items = [
         PaperPrintCandidate(
             sevadar_id=row[0],
+            sevadar_human_ref=sevadar_refs.get(row[0]),
             first_name=row[1],
             last_name=row[2],
             legacy_sevadar_id=row[3],
@@ -249,10 +263,17 @@ def render_paper_print(
             )
         live = db.exec(select(IdCard).where(IdCard.active_key == sevadar_id)).first()
         if live is not None:
+            live_code = id_card_service.display_card_code(
+                live.card_code,
+                human_reference=current_human_references(
+                    db, entity_type="sevadar", entity_uuids=[sevadar.id]
+                ).get(sevadar.id),
+                legacy_id=sevadar.legacy_sevadar_id,
+            )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"Sevadar already has a live ID card ({live.card_code}). "
+                    f"Sevadar already has a live ID card ({live_code}). "
                     "Revoke, void or replace it before reprinting."
                 ),
             )

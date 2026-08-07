@@ -51,6 +51,7 @@ class FamilySangat(AuditBase, table=True):
 
 class FamilySangatItem(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     is_sevadar: bool
@@ -59,6 +60,7 @@ class FamilySangatItem(SQLModel):
 
 class FamilyItem(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     suburb: Optional[str] = None
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None

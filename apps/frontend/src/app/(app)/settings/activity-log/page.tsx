@@ -11,6 +11,7 @@ import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { downloadAuditExport, useAuditLog } from "@/lib/audit-log-api";
+import { displayCorrelation, redactInternalUuid } from "@/lib/audit-display";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
@@ -192,7 +193,7 @@ function formatAuditValue(
   if (DATE_FIELDS.has(field ?? "")) {
     return formatDisplayDate(value.slice(0, 10), timeZone) ?? value;
   }
-  return value;
+  return redactInternalUuid(value) ?? "—";
 }
 
 export default function ActivityLogPage() {
@@ -465,7 +466,7 @@ export default function ActivityLogPage() {
                 </td>
                 <td>
                   {it.entity_type}{" "}
-                  <span className="faint">{it.entity_id.slice(0, 8)}</span>
+                  <span className="faint">{it.entity_reference ?? "—"}</span>
                 </td>
                 <td>{ACTION_LABEL[it.action] ?? it.action}</td>
                 <td className="faint">{it.event_class}</td>
@@ -479,7 +480,7 @@ export default function ActivityLogPage() {
                 </td>
                 <td className="faint">{it.reason ?? "—"}</td>
                 <td className="faint">
-                  {it.correlation_id ? it.correlation_id.slice(0, 12) : "—"}
+                  {displayCorrelation(it.correlation_id)}
                 </td>
                 <td>{it.actor_name || "—"}</td>
               </tr>

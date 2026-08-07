@@ -54,7 +54,11 @@ from app.services.family_household import (
 )
 from app.services.files import ingest_document, soft_delete_file
 from app.services.files import photo_url as _photo_url
-from app.services.identifiers import allocate_human_reference_for_request
+from app.services.identifiers import (
+    allocate_human_reference_for_request,
+    current_human_references,
+    display_reference,
+)
 from app.services.people_search import apply_search
 from app.services.qr_credentials import (
     QrCredentialNotFound,
@@ -224,7 +228,9 @@ class SevaHistoryItem(SQLModel):
 
 class SevadarListItem(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     sangat_id: str
+    sangat_human_ref: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
     first_name: Optional[str]
     last_name: Optional[str]
@@ -245,7 +251,9 @@ class SevadarListResponse(SQLModel):
 
 class SevadarDetail(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     sangat_id: str
+    sangat_human_ref: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -753,7 +761,7 @@ def _detail_to_profile_pdf_input(
     detail: SevadarDetail, *, reference_year: int
 ) -> SevadarProfilePdfInput:
     return SevadarProfilePdfInput(
-        sevadar_id=detail.id,
+        sevadar_id=display_reference(detail.human_ref, detail.legacy_sevadar_id),
         first_name=detail.first_name,
         last_name=detail.last_name,
         mobile=detail.mobile,
@@ -915,10 +923,20 @@ def list_sevadars(
     # Paginate (order by the displayed name — first then last)
     stmt = stmt.order_by(Sangat.first_name, Sangat.last_name).offset(offset).limit(limit)
     sevadars = db.exec(stmt).all()
+    sevadar_refs = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[sd.id for sd in sevadars],
+    )
 
     # Build lookup of sangat_id -> (first_name, last_name, gender, centre_id)
     # Use raw SQL to avoid enum deserialization issues with legacy 'title' values.
     sangat_ids = [sd.sangat_id for sd in sevadars]
+    sangat_refs = current_human_references(
+        db,
+        entity_type="sangat",
+        entity_uuids=sangat_ids,
+    )
     sangat_info: dict[str, tuple] = {}
     if sangat_ids:
         placeholders = ",".join(f"'{sid}'" for sid in sangat_ids)
@@ -952,7 +970,9 @@ def list_sevadars(
         items.append(
             SevadarListItem(
                 id=sd.id,
+                human_ref=sevadar_refs.get(sd.id),
                 sangat_id=sd.sangat_id,
+                sangat_human_ref=sangat_refs.get(sd.sangat_id),
                 legacy_sevadar_id=sd.legacy_sevadar_id,
                 first_name=first_name,
                 last_name=last_name,
@@ -1177,6 +1197,16 @@ def create_sevadar(
     db.commit()
     db.refresh(sd)
     result = SevdarRead.model_validate(sd, from_attributes=True)
+    result.human_ref = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[sd.id],
+    ).get(sd.id)
+    result.sangat_human_ref = current_human_references(
+        db,
+        entity_type="sangat",
+        entity_uuids=[sd.sangat_id],
+    ).get(sd.sangat_id)
     result.qr_code = issued.token
     result.qr_credential_id = issued.credential.id
     response.headers["Cache-Control"] = "no-store"
@@ -1405,7 +1435,17 @@ def get_sevadar(
 
     return SevadarDetail(
         id=sd.id,
+        human_ref=current_human_references(
+            db,
+            entity_type="sevadar",
+            entity_uuids=[sd.id],
+        ).get(sd.id),
         sangat_id=sd.sangat_id,
+        sangat_human_ref=current_human_references(
+            db,
+            entity_type="sangat",
+            entity_uuids=[sd.sangat_id],
+        ).get(sd.sangat_id),
         legacy_sevadar_id=sd.legacy_sevadar_id,
         first_name=first_name,
         last_name=last_name,

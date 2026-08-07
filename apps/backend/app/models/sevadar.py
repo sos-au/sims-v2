@@ -211,7 +211,9 @@ class SevdarCreate(SQLModel):
 
 class SevdarRead(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     sangat_id: str
+    sangat_human_ref: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
     status: SevdarStatus
     birth_year: Optional[int]

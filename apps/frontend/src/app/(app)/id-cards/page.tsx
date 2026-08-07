@@ -15,6 +15,7 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { displayReference } from "@/lib/id-display";
 
 const PAGE_SIZE = 50;
 
@@ -246,9 +247,10 @@ export default function IdCardsPage() {
                           <div>
                             <div style={{ fontWeight: 600 }}>{name}</div>
                             <div className="faint" style={{ fontSize: 12 }}>
-                              {c.legacy_sevadar_id != null
-                                ? `#${c.legacy_sevadar_id}`
-                                : c.sevadar_id.slice(0, 8)}
+                              {displayReference(
+                                c.sevadar_human_ref,
+                                c.legacy_sevadar_id,
+                              )}
                             </div>
                           </div>
                         </div>

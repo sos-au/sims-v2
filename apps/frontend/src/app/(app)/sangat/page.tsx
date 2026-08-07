@@ -406,7 +406,7 @@ export default function SangatPage() {
                               <GenderTag g={m.gender} />
                             </div>
                             <div className="faint" style={{ fontSize: 12 }}>
-                              {m.age ? `${m.age} yrs` : m.id.slice(0, 8)}
+                              {m.age ? `${m.age} yrs` : (m.human_ref ?? "—")}
                             </div>
                           </div>
                         </div>

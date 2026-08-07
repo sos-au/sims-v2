@@ -7,6 +7,7 @@ describe("familyOptionLabel", () => {
     expect(
       familyOptionLabel({
         id: "family-1",
+        human_ref: "FAM-MEL-000001",
         suburb: "Preston",
         sangat_count: 2,
         sevadar_count: 1,
@@ -25,18 +26,19 @@ describe("familyOptionLabel", () => {
           },
         ],
       }),
-    ).toBe("Asha Singh, Raj · Preston · 2 member(s) · family-1");
+    ).toBe("Asha Singh, Raj · Preston · 2 member(s) · FAM-MEL-000001");
   });
 
   it("uses safe labels when family has no names or suburb", () => {
     expect(
       familyOptionLabel({
         id: "family-2",
+        human_ref: "FAM-MEL-000002",
         suburb: null,
         sangat_count: 0,
         sevadar_count: 0,
         sangats: [],
       }),
-    ).toBe("Unnamed family · No suburb · 0 member(s) · family-2");
+    ).toBe("Unnamed family · No suburb · 0 member(s) · FAM-MEL-000002");
   });
 });

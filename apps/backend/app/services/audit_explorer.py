@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -21,6 +22,7 @@ from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.audit_contract import redact_reason, redact_value
 from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
+from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "INTERNAL_AUDIT_EVIDENCE"
 EXPORT_FORMATS = frozenset({"csv", "json"})
@@ -43,6 +45,10 @@ CSV_COLUMNS = (
     "centre_id",
     "actor_name",
     "schema_version",
+)
+_INTERNAL_UUID_GLOBAL = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
 )
 
 
@@ -140,26 +146,86 @@ def build_where(
     return " AND ".join(where), params
 
 
-def row_to_read(row: Any) -> AuditLogRead:
+def entity_references_for_rows(db: Session, rows: list[Any]) -> dict[tuple[str, str], str]:
+    references: dict[tuple[str, str], str] = {}
+    for entity_type in ("sangat", "family", "sevadar"):
+        entity_ids = list({row.entity_id for row in rows if row.entity_type == entity_type})
+        references.update(
+            {
+                (entity_type, entity_id): reference
+                for entity_id, reference in current_human_references(
+                    db,
+                    entity_type=entity_type,
+                    entity_uuids=entity_ids,
+                ).items()
+            }
+        )
+
+    missing_sevadar_ids = [
+        row.entity_id
+        for row in rows
+        if row.entity_type == "sevadar" and (row.entity_type, row.entity_id) not in references
+    ]
+    if missing_sevadar_ids:
+        placeholders = ", ".join(f":sid{index}" for index in range(len(missing_sevadar_ids)))
+        legacy_rows = db.execute(
+            text(f"SELECT id, legacy_sevadar_id FROM sevadar WHERE id IN ({placeholders})"),
+            {f"sid{index}": value for index, value in enumerate(missing_sevadar_ids)},
+        ).all()
+        references.update(
+            {("sevadar", row[0]): f"#{row[1]}" for row in legacy_rows if row[1] is not None}
+        )
+    return references
+
+
+def row_to_read(
+    row: Any,
+    *,
+    entity_reference: str | None = None,
+    redact_entity_id: bool = False,
+) -> AuditLogRead:
     return AuditLogRead(
         id=row.id,
         entity_type=row.entity_type,
-        entity_id=row.entity_id,
+        entity_id=(
+            _redact_internal_uuid(entity_reference or row.entity_id)
+            if redact_entity_id
+            else row.entity_id
+        ),
+        entity_reference=entity_reference,
         action=row.action,
         event_class=row.event_class,
         source=row.source,
         schema_version=row.schema_version,
         field=row.field,
-        old_value=redact_value(row.field, row.old_value),
-        new_value=redact_value(row.field, row.new_value),
-        correlation_id=row.correlation_id,
-        reason=redact_reason(row.reason),
+        old_value=_redact_internal_uuid(redact_value(row.field, row.old_value)),
+        new_value=_redact_internal_uuid(redact_value(row.field, row.new_value)),
+        correlation_id=_redact_internal_uuid(row.correlation_id, replacement="Internal trace"),
+        reason=_redact_internal_uuid(redact_reason(row.reason)),
         subject_version=row.subject_version,
         redaction_policy=row.redaction_policy,
         centre_id=row.centre_id,
         actor_name=(row.actor_name or None),
         created_at=row.created_at,
     )
+
+
+def _redact_internal_uuid(
+    value: str | None, *, replacement: str = "Internal reference"
+) -> str | None:
+    if value is None:
+        return None
+    return _INTERNAL_UUID_GLOBAL.sub(replacement, value)
+
+
+def _redact_export_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return _redact_internal_uuid(value)
+    if isinstance(value, list):
+        return [_redact_export_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_export_value(item) for key, item in value.items()}
+    return value
 
 
 def select_sql(db: Session) -> str:
@@ -334,12 +400,14 @@ def export_audit_evidence(
 
     generation_id = new_uuid()
     generated_at = _database_snapshot_at(db, utc_now())
-    filter_scope = freeze_filter_scope(
-        filters,
-        scoped_centres=scoped,
-        limit=limit,
-        snapshot_at=generated_at,
-        export_format=export_format,
+    filter_scope = _redact_export_value(
+        freeze_filter_scope(
+            filters,
+            scoped_centres=scoped,
+            limit=limit,
+            snapshot_at=generated_at,
+            export_format=export_format,
+        )
     )
     total, rows = query_audit_rows(
         db,
@@ -349,7 +417,15 @@ def export_audit_evidence(
         offset=0,
         snapshot_at=generated_at,
     )
-    items = [row_to_read(row) for row in rows]
+    entity_references = entity_references_for_rows(db, rows)
+    items = [
+        row_to_read(
+            row,
+            entity_reference=entity_references.get((row.entity_type, row.entity_id)),
+            redact_entity_id=True,
+        )
+        for row in rows
+    ]
     draft_manifest = {
         "generation_id": generation_id,
         "generated_at": generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

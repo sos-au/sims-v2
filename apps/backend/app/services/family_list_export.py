@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
@@ -154,6 +155,7 @@ def build_family_export_rows(
         return []
 
     family_ids = [r[0] for r in family_rows]
+    family_refs = current_human_references(db, entity_type="family", entity_uuids=family_ids)
     placeholders = ",".join(f":f{i}" for i in range(len(family_ids)))
     fid_params = {f"f{i}": fid for i, fid in enumerate(family_ids)}
     sangat_rows = db.execute(
@@ -194,7 +196,7 @@ def build_family_export_rows(
         members = members_map.get(fid, [])
         rows.append(
             FamilyExportRow(
-                family_id=fid,
+                family_id=display_reference(family_refs.get(fid)),
                 suburb=suburb,
                 state=state_raw,
                 postcode=postcode,

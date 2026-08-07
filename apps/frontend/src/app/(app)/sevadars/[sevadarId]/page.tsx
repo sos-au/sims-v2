@@ -32,6 +32,7 @@ import {
   useUploadSangatPhoto,
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { displayReference } from "@/lib/id-display";
 import { useIssueIdCard, useLiveIdCard } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
@@ -306,13 +307,9 @@ export default function SevadarProfilePage() {
                   flexWrap: "wrap",
                 }}
               >
-                <span>{s.id.slice(0, 8)}</span>
-                {s.legacy_sevadar_id != null && (
-                  <>
-                    <span>·</span>
-                    <span title="Old sevadar ID">#{s.legacy_sevadar_id}</span>
-                  </>
-                )}
+                <span>
+                  {displayReference(s.human_ref, s.legacy_sevadar_id)}
+                </span>
                 {s.current_seva && (
                   <>
                     <span>·</span>
@@ -602,7 +599,7 @@ function Overview({
                     Sangat person
                   </div>
                   <div className="faint" style={{ fontSize: 12 }}>
-                    Sangat ID {s.sangat_id.slice(0, 8)}
+                    Sangat ID {s.sangat_human_ref ?? "—"}
                   </div>
                 </div>
               </div>
@@ -1596,7 +1593,7 @@ function IdQr({
     if (!canvas) return;
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/png");
-    a.download = `sevadar-${s.id.slice(0, 8)}-qr.png`;
+    a.download = `sevadar-${displayReference(s.human_ref, s.legacy_sevadar_id)}-qr.png`;
     a.click();
   }
 
@@ -1683,7 +1680,8 @@ function IdQr({
                   marginTop: 3,
                 }}
               >
-                {live?.card_code ?? s.id.slice(0, 8)}
+                {live?.card_code ??
+                  displayReference(s.human_ref, s.legacy_sevadar_id)}
               </div>
               <div style={{ fontSize: 12, color: "oklch(0.8 0.02 274)" }}>
                 {centreName} · {s.current_seva?.category ?? "Sevadar"}

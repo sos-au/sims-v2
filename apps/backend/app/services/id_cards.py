@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from datetime import date
 
 from fastapi import HTTPException, status
@@ -9,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
-from app.core.sql import cast_text_expr
+from app.core.sql import cast_text_expr, concat_expr
 from app.core.time import centre_today, utc_now
 from app.models.id_card import (
     LIVE_ID_CARD_STATUSES,
@@ -30,6 +32,7 @@ from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
+from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     issue_qr_credential,
@@ -67,6 +70,7 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.EXPIRED: frozenset(),
     IdCardStatus.VOID: frozenset(),
 }
+_LEGACY_UUID_CARD_CODE = re.compile(r"^IDC-[0-9a-f]{12}(?:-[0-9a-f]{12})?$", re.IGNORECASE)
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.READY: IdCardEventType.MARKED_READY,
@@ -107,6 +111,21 @@ def _is_expired(card: IdCard, *, today: date | None = None) -> bool:
     return card.expires_at < (today or date.today())
 
 
+def display_card_code(
+    card_code: str,
+    *,
+    human_reference: str | None = None,
+    legacy_id: int | None = None,
+) -> str:
+    if not _LEGACY_UUID_CARD_CODE.fullmatch(card_code):
+        return card_code
+    if human_reference:
+        return f"IDC-{human_reference}"
+    if legacy_id is not None:
+        return f"IDC-{legacy_id}"
+    return "IDC-INTERNAL"
+
+
 def _to_read(
     db: Session,
     card: IdCard,
@@ -114,6 +133,7 @@ def _to_read(
     first_name: str | None = None,
     last_name: str | None = None,
     legacy_sevadar_id: int | None = None,
+    sevadar_human_ref: str | None = None,
     photo_file_id: str | None = None,
     today: date | None = None,
 ) -> IdCardRead:
@@ -128,11 +148,22 @@ def _to_read(
         ).first()
         if row:
             first_name, last_name, legacy_sevadar_id, photo_file_id = row
+    if sevadar_human_ref is None:
+        sevadar_human_ref = current_human_references(
+            db,
+            entity_type="sevadar",
+            entity_uuids=[card.sevadar_id],
+        ).get(card.sevadar_id)
     return IdCardRead(
         id=card.id,
         centre_id=card.centre_id,
         sevadar_id=card.sevadar_id,
-        card_code=card.card_code,
+        sevadar_human_ref=sevadar_human_ref,
+        card_code=display_card_code(
+            card.card_code,
+            human_reference=sevadar_human_ref,
+            legacy_id=legacy_sevadar_id,
+        ),
         status=_status(card.status),
         issued_at=card.issued_at,
         expires_at=card.expires_at,
@@ -211,8 +242,13 @@ def _resolve_card_code(db: Session, *, sevadar: Sevadar, centre_id: str) -> str:
         return str(alias.external_id)
     if sevadar.legacy_sevadar_id is not None:
         return f"IDC-{sevadar.legacy_sevadar_id}"
-    # Fall back to a short stable code from the sevadar id.
-    return f"IDC-{sevadar.id.replace('-', '')[:12].upper()}"
+    human_ref = current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar.id]).get(
+        sevadar.id
+    )
+    if human_ref:
+        return f"IDC-{human_ref}"
+    digest = hashlib.sha256(sevadar.id.encode("utf-8")).hexdigest()[:12].upper()
+    return f"IDC-X{digest}"
 
 
 def _require_no_live_card(db: Session, sevadar_id: str) -> None:
@@ -222,7 +258,7 @@ def _require_no_live_card(db: Session, sevadar_id: str) -> None:
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Sevadar already has a live ID card ({existing.card_code}).",
+            detail="Sevadar already has a live ID card.",
         )
 
 
@@ -572,9 +608,19 @@ def list_id_cards(
         where.append("c.expires_at IS NOT NULL AND c.expires_at < :expires_before")
         params["expires_before"] = expires_before.isoformat()
     if q:
+        human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
+        legacy_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.legacy_sevadar_id", db)], db)
         where.append(
             "(c.card_code LIKE :q OR m.first_name LIKE :q OR m.last_name LIKE :q "
-            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q)"
+            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q "
+            f"OR {legacy_card_code} LIKE :q OR EXISTS ("
+            "SELECT 1 FROM external_identifier_alias alias "
+            "WHERE alias.entity_type = 'sevadar' "
+            "AND alias.entity_uuid = c.sevadar_id "
+            "AND alias.identifier_type = 'HUMAN_REF' "
+            "AND alias.valid_from <= CURRENT_TIMESTAMP "
+            "AND (alias.valid_to IS NULL OR alias.valid_to > CURRENT_TIMESTAMP) "
+            f"AND {human_card_code} LIKE :q))"
         )
         params["q"] = f"%{q.strip()}%"
 
@@ -590,7 +636,7 @@ def list_id_cards(
     ).scalar_one()
     rows = db.execute(
         text(
-            "SELECT c.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
+            "SELECT c.id, sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
             "FROM id_card c "
             "JOIN sevadar sd ON sd.id = c.sevadar_id "
             "JOIN sangat m ON m.id = sd.sangat_id "
@@ -601,6 +647,11 @@ def list_id_cards(
         params,
     ).all()
     items: list[IdCardRead] = []
+    sevadar_refs = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[row[1] for row in rows],
+    )
     today_by_centre: dict[str, date] = {}
     for row in rows:
         card = db.get(IdCard, row[0])
@@ -614,10 +665,11 @@ def list_id_cards(
             _to_read(
                 db,
                 card,
-                first_name=row[1],
-                last_name=row[2],
-                legacy_sevadar_id=row[3],
-                photo_file_id=row[4],
+                first_name=row[2],
+                last_name=row[3],
+                legacy_sevadar_id=row[4],
+                photo_file_id=row[5],
+                sevadar_human_ref=sevadar_refs.get(row[1]),
                 today=today,
             )
         )

@@ -333,9 +333,7 @@ export default function RotationBoardPage() {
       {/* header */}
       <div className="page-head" style={{ marginBottom: 18 }}>
         <div>
-          <div className="eyebrow">
-            {centre?.name} · Rotation cycle {cycle.id.slice(0, 8)}
-          </div>
+          <div className="eyebrow">{centre?.name} · Rotation cycle</div>
           <h1 className="title">{cycle.name}</h1>
           <p className="subtitle">
             {cycle.status} · opened {formatDisplayDate(cycle.opens_at) ?? "—"} ·

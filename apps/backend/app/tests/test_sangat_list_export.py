@@ -128,7 +128,8 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     ]
     rows = data_rows[header_idx + 1 :]
     assert len(rows) == 1
-    assert rows[0][0] == alpha.id
+    assert rows[0][0] == "Internal reference"
+    assert alpha.id not in text
     assert rows[0][1] == "'=Asha"
     assert rows[0][6] == "'+x@ex.com"
     assert rows[0][8] == centre.name

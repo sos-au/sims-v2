@@ -913,17 +913,32 @@ def download_feedback_form(
             area_name = a[0]
 
     q = (
-        "SELECT p.sangat_id mid, m.title title, m.first_name fn, m.last_name ln "
-        "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
+        "SELECT sd.id sevadar_id, sd.legacy_sevadar_id, alias.external_id human_ref, "
+        "m.title title, m.first_name fn, m.last_name ln "
+        "FROM rotation_proposal p "
+        "JOIN sangat m ON m.id = p.sangat_id "
+        "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
+        "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
+        "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
+        "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
+        "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
+        "AND alias.valid_from <= CURRENT_TIMESTAMP "
+        "AND (alias.valid_to IS NULL OR alias.valid_to > CURRENT_TIMESTAMP) "
         "WHERE p.rotation_cycle_id = :cid"
     )
     params: dict = {"cid": cycle_id}
     if seva_area_id:
         q += " AND p.current_seva_area_id = :area"
         params["area"] = seva_area_id
-    q += " ORDER BY m.first_name, m.last_name"
+    q += " ORDER BY m.first_name, m.last_name, p.id"
     rows = [
-        {"title": r.title, "first_name": r.fn, "last_name": r.ln, "sevadar_id": str(r.mid)[:8]}
+        {
+            "title": r.title,
+            "first_name": r.fn,
+            "last_name": r.ln,
+            "sevadar_id": r.human_ref
+            or (f"#{r.legacy_sevadar_id}" if r.legacy_sevadar_id is not None else "—"),
+        }
         for r in db.execute(text(q), params).all()
     ]
 
@@ -1070,6 +1085,31 @@ class FeedbackUploadResult(SQLModel):
     unmatched_names: list[str] = []
 
 
+def _feedback_roster_indexes(roster: list[Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    by_reference: dict[str, Any] = {}
+    by_prefix: dict[str, Any] = {}
+    ambiguous: set[str] = set()
+    for row in roster:
+        keys = [
+            row.human_ref,
+            f"#{row.legacy_sevadar_id}" if row.legacy_sevadar_id is not None else None,
+            str(row.mid)[:8],
+        ]
+        for key in keys:
+            if not key:
+                continue
+            normalised = key.lower()
+            if normalised in ambiguous:
+                continue
+            index = by_prefix if key == str(row.mid)[:8] else by_reference
+            if normalised in index:
+                index.pop(normalised, None)
+                ambiguous.add(normalised)
+            else:
+                index[normalised] = row
+    return by_reference, by_prefix
+
+
 @router.post(
     "/cycles/{cycle_id}/feedback/upload",
     dependencies=[Depends(require_permission("rotation.write"))],
@@ -1100,14 +1140,32 @@ def upload_feedback(
     roster = db.execute(
         text(
             "SELECT p.id pid, p.sangat_id mid, p.current_seva_area_id area, "
+            "alias.external_id human_ref, sd.legacy_sevadar_id, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
-            "WHERE p.rotation_cycle_id = :cid"
+            "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
+            "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
+            "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
+            "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
+            "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
+            "AND alias.valid_from <= CURRENT_TIMESTAMP "
+            "AND (alias.valid_to IS NULL OR alias.valid_to > CURRENT_TIMESTAMP) "
+            "WHERE p.rotation_cycle_id = :cid "
+            "ORDER BY m.first_name, m.last_name, p.id"
         ),
         {"cid": cycle_id},
     ).all()
-    by_prefix = {str(r.mid)[:8].lower(): r for r in roster}
-    by_name = {((r.fn or ""), (r.ln or "")): r for r in roster}
+    by_reference, by_prefix = _feedback_roster_indexes(roster)
+    by_name: dict[tuple[str, str], Any] = {}
+    duplicate_names: set[tuple[str, str]] = set()
+    for roster_row in roster:
+        name_key = ((roster_row.fn or ""), (roster_row.ln or ""))
+        if name_key in by_name:
+            duplicate_names.add(name_key)
+            by_name.pop(name_key, None)
+        elif name_key not in duplicate_names:
+            by_name[name_key] = roster_row
+    by_number = {str(index + 1): row for index, row in enumerate(roster)}
 
     matched = created = updated = 0
     unmatched_names: list[str] = []
@@ -1116,15 +1174,24 @@ def upload_feedback(
     for row in parsed:
         if not row["fields"]:
             continue  # nothing filled in for this sevadar
-        prop = by_prefix.get((row.get("sid") or "").strip().lower()) if row.get("sid") else None
+        row_number = (row.get("row_number") or "").strip()
+        sid = (row.get("sid") or "").strip()
+        if sid in {"—", "-"}:
+            sid = ""
+        prop = by_reference.get(sid.lower()) if sid else None
+        if prop is None and sid:
+            prop = by_prefix.get(sid.lower())
+        name_key = (
+            (row.get("first") or "").strip().lower(),
+            (row.get("last") or "").strip().lower(),
+        )
+        if prop is None and not sid and name_key not in duplicate_names:
+            prop = by_name.get(name_key)
+        if prop is None and not sid and row_number.isdigit():
+            prop = by_number.get(row_number)
         if prop is None:
-            prop = by_name.get(
-                ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())
-            )
-        if prop is None:
-            label = " ".join(p for p in (row.get("first"), row.get("last")) if p) or (
-                row.get("sid") or "?"
-            )
+            label = " ".join(p for p in (row.get("first"), row.get("last")) if p)
+            label = label or "Unmatched feedback row"
             unmatched_names.append(label)
             continue
 

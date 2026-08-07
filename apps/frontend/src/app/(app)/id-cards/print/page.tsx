@@ -17,6 +17,7 @@ import {
 } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { fileUrl } from "@/lib/api";
+import { displayReference } from "@/lib/id-display";
 
 const PAGE_SIZE = 50;
 
@@ -158,7 +159,7 @@ export default function IdCardPaperPrintPage() {
         <Field label="Search">
           <input
             style={{ ...inputStyle, minWidth: 220 }}
-            placeholder="Name or legacy id…"
+            placeholder="Name, human reference or legacy ID…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -228,9 +229,10 @@ export default function IdCardPaperPrintPage() {
                         <div>
                           <div style={{ fontWeight: 600 }}>{name}</div>
                           <div className="faint" style={{ fontSize: 12 }}>
-                            {c.legacy_sevadar_id != null
-                              ? `#${c.legacy_sevadar_id}`
-                              : c.sevadar_id.slice(0, 8)}
+                            {displayReference(
+                              c.sevadar_human_ref,
+                              c.legacy_sevadar_id,
+                            )}
                           </div>
                         </div>
                       </div>

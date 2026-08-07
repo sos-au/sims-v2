@@ -23,10 +23,15 @@ from app.core.sql import duration_minutes_expr
 from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
+_INTERNAL_UUID_GLOBAL = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
 
 CSV_COLUMNS = [
     "Attendance ID",
@@ -55,6 +60,12 @@ def csv_neutralise(value: Any) -> str:
     if _FORMULA_PREFIX.match(text_value):
         return f"'{text_value}"
     return text_value
+
+
+def _safe_card_reference(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _INTERNAL_UUID_GLOBAL.sub("Internal reference", value)
 
 
 def _as_iso_utc(value: datetime | str | None) -> str:
@@ -220,13 +231,16 @@ def build_attendance_register_export_rows(
         LIMIT :lim
     """
     raw_rows = db.execute(text(sql), params).all()
+    sevadar_refs = current_human_references(
+        db, entity_type="sevadar", entity_uuids=[r.sevadar_id for r in raw_rows]
+    )
     rows: list[AttendanceRegisterExportRow] = []
     for r in raw_rows:
         end = _as_iso_utc(r.end_time)
         rows.append(
             AttendanceRegisterExportRow(
                 attendance_id=r.attendance_id,
-                sevadar_id=r.sevadar_id,
+                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.legacy_sevadar_id),
                 legacy_sevadar_id=r.legacy_sevadar_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
@@ -239,7 +253,7 @@ def build_attendance_register_export_rows(
                 duration_minutes=str(int(r.dur)) if r.dur is not None else "",
                 source=str(r.source) if r.source is not None else "",
                 capture_method=str(r.capture_method) if r.capture_method is not None else "",
-                card_reference=r.card_reference,
+                card_reference=_safe_card_reference(r.card_reference),
                 manual_reason=r.manual_reason,
             )
         )
@@ -343,6 +357,12 @@ def build_attendance_register_export(
         category=category,
         limit=limit,
     )
+    if sevadar_id:
+        filter_scope["sevadar_id"] = display_reference(
+            current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar_id]).get(
+                sevadar_id
+            )
+        )
     mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)

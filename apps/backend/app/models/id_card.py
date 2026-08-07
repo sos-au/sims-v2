@@ -173,6 +173,7 @@ class IdCardRead(SQLModel):
     id: str
     centre_id: str
     sevadar_id: str
+    sevadar_human_ref: Optional[str] = None
     card_code: str
     status: IdCardStatus
     issued_at: datetime
@@ -246,6 +247,7 @@ class IdCardBatchItem(AuditBase, table=True):
 
 class PaperPrintCandidate(SQLModel):
     sevadar_id: str
+    sevadar_human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None

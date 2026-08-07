@@ -31,6 +31,7 @@ import {
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type { Sevadar } from "@/lib/api-types";
+import { displayReference } from "@/lib/id-display";
 
 const CATEGORIES = [
   "All",
@@ -414,9 +415,7 @@ export default function SevadarsPage() {
                           )}
                         </div>
                         <div className="faint" style={{ fontSize: 12 }}>
-                          {s.id.slice(0, 8)}
-                          {s.legacy_sevadar_id != null &&
-                            ` · #${s.legacy_sevadar_id}`}
+                          {displayReference(s.human_ref, s.legacy_sevadar_id)}
                         </div>
                       </div>
                     </div>

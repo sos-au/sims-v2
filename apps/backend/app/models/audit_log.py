@@ -57,6 +57,7 @@ class AuditLogRead(SQLModel):
     id: str
     entity_type: str
     entity_id: str
+    entity_reference: Optional[str] = None
     action: str
     event_class: str
     source: str
