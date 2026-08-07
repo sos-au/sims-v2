@@ -672,11 +672,13 @@ def current_human_references(
     unique_ids = list(dict.fromkeys(entity_uuids))
     if not unique_ids:
         return {}
+    now = utc_now()
     aliases = db.exec(
         select(ExternalIdentifierAlias).where(
             ExternalIdentifierAlias.entity_type == entity_type,
             ExternalIdentifierAlias.entity_uuid.in_(unique_ids),
             ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_from <= now,
             ExternalIdentifierAlias.valid_to.is_(None),
         )
     ).all()

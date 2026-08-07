@@ -8,6 +8,14 @@ describe("audit display values", () => {
     );
   });
 
+  it("redacts UUIDs nested inside audit values", () => {
+    expect(
+      redactInternalUuid(
+        '{"family_id":"0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21"}',
+      ),
+    ).toBe('{"family_id":"Internal reference"}');
+  });
+
   it("keeps safe values visible", () => {
     expect(redactInternalUuid("SGT-MEL-000001")).toBe("SGT-MEL-000001");
   });

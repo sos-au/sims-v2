@@ -917,9 +917,10 @@ def download_feedback_form(
         "m.title title, m.first_name fn, m.last_name ln "
         "FROM rotation_proposal p "
         "JOIN sangat m ON m.id = p.sangat_id "
-        "LEFT JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
+        "LEFT JOIN sevadar sd ON sd.sangat_id = p.sangat_id AND sd.deleted_at IS NULL "
         "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
         "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
+        "AND alias.valid_from <= CURRENT_TIMESTAMP "
         "AND alias.valid_to IS NULL "
         "WHERE p.rotation_cycle_id = :cid"
     )
@@ -1129,9 +1130,10 @@ def upload_feedback(
             "alias.external_id human_ref, sd.legacy_sevadar_id, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
-            "LEFT JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
+            "LEFT JOIN sevadar sd ON sd.sangat_id = p.sangat_id AND sd.deleted_at IS NULL "
             "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
             "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
+            "AND alias.valid_from <= CURRENT_TIMESTAMP "
             "AND alias.valid_to IS NULL "
             "WHERE p.rotation_cycle_id = :cid"
         ),
