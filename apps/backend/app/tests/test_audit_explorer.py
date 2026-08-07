@@ -289,6 +289,35 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
     assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()
 
 
+def test_export_redacts_internal_uuid_entity_references(session: Session) -> None:
+    _add_actor(session)
+    internal_id = "123e4567-e89b-12d3-a456-426614174000"
+    record_registered(
+        session,
+        action="mfa.enrol",
+        entity_type="mfa_factor",
+        entity_id=internal_id,
+        actor_id="actor-1",
+        field="note",
+        new_value=f"linked:{internal_id}",
+        correlation_id=f"trace:{internal_id}",
+    )
+    session.commit()
+
+    result = export_audit_evidence(
+        session,
+        actor_id="actor-1",
+        filters=AuditQueryFilters(entity_id=internal_id),
+        scoped=None,
+        export_format="json",
+        limit=10,
+    )
+
+    assert internal_id.encode() not in result.body
+    assert b"Internal reference" in result.body
+    assert b"Internal trace" in result.body
+
+
 def test_export_csv_neutralises_formula_cells(session: Session) -> None:
     _add_actor(session)
     record_registered(
