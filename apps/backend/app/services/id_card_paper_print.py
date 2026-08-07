@@ -256,10 +256,17 @@ def render_paper_print(
             )
         live = db.exec(select(IdCard).where(IdCard.active_key == sevadar_id)).first()
         if live is not None:
+            live_code = id_card_service.display_card_code(
+                live.card_code,
+                human_reference=current_human_references(
+                    db, entity_type="sevadar", entity_uuids=[sevadar.id]
+                ).get(sevadar.id),
+                legacy_id=sevadar.legacy_sevadar_id,
+            )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"Sevadar already has a live ID card ({live.card_code}). "
+                    f"Sevadar already has a live ID card ({live_code}). "
                     "Revoke, void or replace it before reprinting."
                 ),
             )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import date
 
 from fastapi import HTTPException, status
@@ -69,6 +70,7 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.EXPIRED: frozenset(),
     IdCardStatus.VOID: frozenset(),
 }
+_LEGACY_UUID_CARD_CODE = re.compile(r"^IDC-[0-9a-f]{12}(?:-[0-9a-f]{12})?$", re.IGNORECASE)
 
 EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.READY: IdCardEventType.MARKED_READY,
@@ -109,6 +111,21 @@ def _is_expired(card: IdCard, *, today: date | None = None) -> bool:
     return card.expires_at < (today or date.today())
 
 
+def display_card_code(
+    card_code: str,
+    *,
+    human_reference: str | None = None,
+    legacy_id: int | None = None,
+) -> str:
+    if not _LEGACY_UUID_CARD_CODE.fullmatch(card_code):
+        return card_code
+    if human_reference:
+        return f"IDC-{human_reference}"
+    if legacy_id is not None:
+        return f"IDC-{legacy_id}"
+    return "IDC-INTERNAL"
+
+
 def _to_read(
     db: Session,
     card: IdCard,
@@ -142,7 +159,11 @@ def _to_read(
         centre_id=card.centre_id,
         sevadar_id=card.sevadar_id,
         sevadar_human_ref=sevadar_human_ref,
-        card_code=card.card_code,
+        card_code=display_card_code(
+            card.card_code,
+            human_reference=sevadar_human_ref,
+            legacy_id=legacy_sevadar_id,
+        ),
         status=_status(card.status),
         issued_at=card.issued_at,
         expires_at=card.expires_at,
@@ -237,7 +258,7 @@ def _require_no_live_card(db: Session, sevadar_id: str) -> None:
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Sevadar already has a live ID card ({existing.card_code}).",
+            detail=f"Sevadar already has a live ID card ({display_card_code(existing.card_code)}).",
         )
 
 

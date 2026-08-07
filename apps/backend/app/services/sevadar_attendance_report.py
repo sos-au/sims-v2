@@ -24,6 +24,8 @@ from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.id_cards import display_card_code
+from app.services.identifiers import current_human_references
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
 STREAM_TTL = timedelta(hours=1)
@@ -275,6 +277,7 @@ def build_sevadar_attendance_report(
             END AS age,
             dc.attendance_count AS attendance_count,
             sv.status AS status,
+            sv.legacy_sevadar_id AS legacy_sevadar_id,
             card.card_code AS card_id
         FROM day_counts dc
         JOIN sevadar sv ON sv.id = dc.sid
@@ -292,6 +295,7 @@ def build_sevadar_attendance_report(
     rows_raw = db.execute(text(sql), params).all()
 
     sevadar_ids = [r.sevadar_id for r in rows_raw]
+    sevadar_refs = current_human_references(db, entity_type="sevadar", entity_uuids=sevadar_ids)
     areas_by_sev = _active_seva_area_labels(db, sevadar_ids)
 
     rows: list[SevadarAttendanceReportRow] = []
@@ -314,7 +318,11 @@ def build_sevadar_attendance_report(
                 age=int(r.age) if r.age is not None else None,
                 attendance_count=count,
                 status=str(r.status) if r.status is not None else "",
-                card_id=r.card_id,
+                card_id=display_card_code(
+                    r.card_id or "",
+                    human_reference=sevadar_refs.get(r.sevadar_id),
+                    legacy_id=r.legacy_sevadar_id,
+                ),
                 seva_areas="; ".join(area_labels),
                 seva_sub_areas="; ".join(sub_labels),
             )
