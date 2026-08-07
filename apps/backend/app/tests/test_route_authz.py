@@ -421,6 +421,7 @@ def test_feedback_sheet_round_trip_preserves_public_identifier() -> None:
 
     parsed = parse_feedback_workbook(workbook.getvalue())
 
+    assert parsed[0]["row_number"] == "1"
     assert parsed[0]["sid"] == "SVD-MEL-000001"
 
 

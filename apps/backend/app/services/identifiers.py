@@ -112,13 +112,13 @@ def _person_name_sql(dialect: str, alias: str = "m") -> str:
             f"COALESCE({alias}.preferred_name, '') || ' ' || "
             f"COALESCE({alias}.first_name, '') || ' ' || COALESCE({alias}.last_name, '')"
         )
-    return f"COALESCE(NULLIF(TRIM({full_name}), ''), {alias}.id)"
+    return f"COALESCE(NULLIF(TRIM({full_name}), ''), 'Unnamed person')"
 
 
 def _family_name_sql(dialect: str) -> str:
     if dialect == "mysql":
-        return "CONCAT('Family ', SUBSTR(f.id, 1, 8))"
-    return "'Family ' || SUBSTR(f.id, 1, 8)"
+        return "'Family household'"
+    return "'Family household'"
 
 
 def _search_aliases(

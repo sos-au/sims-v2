@@ -45,7 +45,12 @@ _FIELD_COLS: dict[str, tuple[str, str]] = {
     "any leave planned over next 6 months?": ("bool", "leave_planned"),
     "comments": ("text", "comments"),
 }
-_ID_COLS = {"first name": "first", "last name": "last", "sevadar id": "sid"}
+_ID_COLS = {
+    "s.no.": "row_number",
+    "first name": "first",
+    "last name": "last",
+    "sevadar id": "sid",
+}
 
 
 def _norm(v: Any) -> str:
@@ -205,7 +210,7 @@ def parse_feedback_workbook(content: bytes) -> list[dict]:
     for row in grid[header_idx + 1 :]:
         if row is None:
             continue
-        ident = {"first": None, "last": None, "sid": None}
+        ident = {"row_number": None, "first": None, "last": None, "sid": None}
         for ci, role in id_at.items():
             v = row[ci] if ci < len(row) else None
             ident[role] = str(v).strip() if v is not None else None

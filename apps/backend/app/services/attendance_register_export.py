@@ -347,6 +347,12 @@ def build_attendance_register_export(
         category=category,
         limit=limit,
     )
+    if sevadar_id:
+        filter_scope["sevadar_id"] = display_reference(
+            current_human_references(db, entity_type="sevadar", entity_uuids=[sevadar_id]).get(
+                sevadar_id
+            )
+        )
     mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
     generated_at = datetime.now(UTC)

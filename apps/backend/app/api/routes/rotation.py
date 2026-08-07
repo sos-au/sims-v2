@@ -1145,6 +1145,7 @@ def upload_feedback(
     ).all()
     by_reference, by_prefix = _feedback_roster_indexes(roster)
     by_name = {((r.fn or ""), (r.ln or "")): r for r in roster}
+    by_number = {str(index + 1): row for index, row in enumerate(roster)}
 
     matched = created = updated = 0
     unmatched_names: list[str] = []
@@ -1153,10 +1154,13 @@ def upload_feedback(
     for row in parsed:
         if not row["fields"]:
             continue  # nothing filled in for this sevadar
+        row_number = (row.get("row_number") or "").strip()
+        prop = by_number.get(row_number) if row_number.isdigit() else None
         sid = (row.get("sid") or "").strip()
         if sid in {"—", "-"}:
             sid = ""
-        prop = by_reference.get(sid.lower()) if sid else None
+        if prop is None:
+            prop = by_reference.get(sid.lower()) if sid else None
         if prop is None and sid:
             prop = by_prefix.get(sid.lower())
         if prop is None and not sid:

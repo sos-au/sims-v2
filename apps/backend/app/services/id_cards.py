@@ -258,7 +258,7 @@ def _require_no_live_card(db: Session, sevadar_id: str) -> None:
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Sevadar already has a live ID card ({display_card_code(existing.card_code)}).",
+            detail="Sevadar already has a live ID card.",
         )
 
 
