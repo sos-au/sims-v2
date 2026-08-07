@@ -274,7 +274,13 @@ def test_sangat_creation_allocates_human_reference(authz_client, session):
     )
 
     assert response.status_code == 201, response.text
-    sangat_id = response.json()["id"]
+    body = response.json()
+    sangat_id = body["id"]
+    assert body["human_ref"] == "SGT-CNS-000001"
+    assert body["family_label"] == "FAM-CNS-000001"
+    listed = authz_client.get(f"{API}/sangat", params={"centre_id": centre.id})
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["items"][0]["human_ref"] == body["human_ref"]
     alias = session.exec(
         select(ExternalIdentifierAlias).where(
             ExternalIdentifierAlias.entity_type == "sangat",

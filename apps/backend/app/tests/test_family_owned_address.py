@@ -151,6 +151,8 @@ def test_create_sangat_joins_existing_family(authz_client, session: Session) -> 
     family_list = authz_client.get(f"{API}/families", params={"centre_id": centre.id})
     assert family_list.status_code == 200, family_list.text
     listed = next(item for item in family_list.json() if item["id"] == family.id)
+    assert listed["human_ref"].startswith("FAM-")
+    assert listed["sangats"][0]["human_ref"].startswith("SGT-")
     assert listed["state"] == "VIC"
     assert listed["postcode"] == "3072"
     alias = session.exec(

@@ -30,6 +30,7 @@ from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
+from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     issue_qr_credential,
@@ -114,6 +115,7 @@ def _to_read(
     first_name: str | None = None,
     last_name: str | None = None,
     legacy_sevadar_id: int | None = None,
+    sevadar_human_ref: str | None = None,
     photo_file_id: str | None = None,
     today: date | None = None,
 ) -> IdCardRead:
@@ -128,10 +130,17 @@ def _to_read(
         ).first()
         if row:
             first_name, last_name, legacy_sevadar_id, photo_file_id = row
+    if sevadar_human_ref is None:
+        sevadar_human_ref = current_human_references(
+            db,
+            entity_type="sevadar",
+            entity_uuids=[card.sevadar_id],
+        ).get(card.sevadar_id)
     return IdCardRead(
         id=card.id,
         centre_id=card.centre_id,
         sevadar_id=card.sevadar_id,
+        sevadar_human_ref=sevadar_human_ref,
         card_code=card.card_code,
         status=_status(card.status),
         issued_at=card.issued_at,
@@ -590,7 +599,7 @@ def list_id_cards(
     ).scalar_one()
     rows = db.execute(
         text(
-            "SELECT c.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
+            "SELECT c.id, sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
             "FROM id_card c "
             "JOIN sevadar sd ON sd.id = c.sevadar_id "
             "JOIN sangat m ON m.id = sd.sangat_id "
@@ -601,6 +610,11 @@ def list_id_cards(
         params,
     ).all()
     items: list[IdCardRead] = []
+    sevadar_refs = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[row[1] for row in rows],
+    )
     today_by_centre: dict[str, date] = {}
     for row in rows:
         card = db.get(IdCard, row[0])
@@ -614,10 +628,11 @@ def list_id_cards(
             _to_read(
                 db,
                 card,
-                first_name=row[1],
-                last_name=row[2],
-                legacy_sevadar_id=row[3],
-                photo_file_id=row[4],
+                first_name=row[2],
+                last_name=row[3],
+                legacy_sevadar_id=row[4],
+                photo_file_id=row[5],
+                sevadar_human_ref=sevadar_refs.get(row[1]),
                 today=today,
             )
         )

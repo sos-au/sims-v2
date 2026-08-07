@@ -68,7 +68,10 @@ from app.services.family_list_export import (
 )
 from app.services.files import clear_sangat_photo, set_sangat_photo
 from app.services.files import photo_url as _photo_url
-from app.services.identifiers import allocate_human_reference_for_request
+from app.services.identifiers import (
+    allocate_human_reference_for_request,
+    current_human_references,
+)
 from app.services.people_search import build_search_clauses
 from app.services.sangat_list_export import (
     build_sangat_list_export,
@@ -85,6 +88,7 @@ router = APIRouter(prefix="/sangat", tags=["sangat"])
 
 class SangatListItem(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     gender: Optional[str] = None  # "M" | "F" | "O" | "U" | null
@@ -95,7 +99,7 @@ class SangatListItem(SQLModel):
     sevadar_id: Optional[str] = None
     seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
-    family_label: Optional[str] = None  # the family's UUID (its identity)
+    family_label: Optional[str] = None  # the family's canonical human reference
     age: Optional[int] = None  # current year - sangat.birth_year
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
 
@@ -107,6 +111,7 @@ class SangatListResponse(SQLModel):
 
 class HouseholdSangat(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     is_sevadar: bool
@@ -114,6 +119,7 @@ class HouseholdSangat(SQLModel):
 
 class SangatDetail(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[str] = None
@@ -130,6 +136,7 @@ class SangatDetail(SQLModel):
     current_occupation: Optional[str] = None
     is_sevadar: bool
     sevadar_id: Optional[str] = None
+    sevadar_human_ref: Optional[str] = None
     seva_area: Optional[str] = None
     family_id: Optional[str] = None
     family_label: Optional[str] = None
@@ -289,6 +296,7 @@ families_router = APIRouter(prefix="/families", tags=["families"])
 
 class FamilySangatItem(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     is_sevadar: bool
@@ -297,6 +305,7 @@ class FamilySangatItem(SQLModel):
 
 class FamilyItem(SQLModel):
     id: str
+    human_ref: Optional[str] = None
     suburb: Optional[str] = None
     state: Optional[AustralianState] = None
     postcode: Optional[str] = None
@@ -639,6 +648,11 @@ def list_sangats(
         return SangatListResponse(total=total, items=[])
 
     sangat_ids = [r[0] for r in sangat_rows]
+    sangat_refs = current_human_references(
+        db,
+        entity_type="sangat",
+        entity_uuids=sangat_ids,
+    )
 
     # Batch-load family membership + household suburb for all returned sangat people
     placeholders = ",".join(f"'{sid}'" for sid in sangat_ids)
@@ -653,6 +667,11 @@ def list_sangats(
     sangat_family: dict[str, tuple] = {}  # sangat_id -> (family_id, family_suburb)
     for r in fam_rows:
         sangat_family[r[0]] = (r[1], r[2])
+    family_refs = current_human_references(
+        db,
+        entity_type="family",
+        entity_uuids=[value[0] for value in sangat_family.values()],
+    )
 
     # Batch-load current photo file id for all returned sangat people
     photo_rows = db.execute(
@@ -674,12 +693,13 @@ def list_sangats(
 
         fam_data = sangat_family.get(sid)
         family_id = fam_data[0] if fam_data else None
-        family_label = family_id  # family identity is its UUID, not a surname
+        family_label = family_refs.get(family_id)
         suburb = fam_data[1] if fam_data else None
 
         items.append(
             SangatListItem(
                 id=sid,
+                human_ref=sangat_refs.get(sid),
                 first_name=first_name,
                 last_name=last_name,
                 gender=gender_raw,
@@ -906,7 +926,11 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     if fam_row:
         family_id = fam_row[0]
-        family_label = family_id  # family identity is its UUID, not a surname
+        family_label = current_human_references(
+            db,
+            entity_type="family",
+            entity_uuids=[family_id],
+        ).get(family_id)
         suburb = fam_row[1]
 
         # Household = other sangat people in same family
@@ -921,18 +945,40 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             ),
             {"fid": family_id, "sid": mid},
         ).all()
+        household_refs = current_human_references(
+            db,
+            entity_type="sangat",
+            entity_uuids=[hr[0] for hr in hh_rows],
+        )
         for hr in hh_rows:
             household.append(
                 HouseholdSangat(
                     id=hr[0],
+                    human_ref=household_refs.get(hr[0]),
                     first_name=hr[1],
                     last_name=hr[2],
                     is_sevadar=bool(hr[3]),
                 )
             )
 
+    sangat_ref = current_human_references(
+        db,
+        entity_type="sangat",
+        entity_uuids=[mid],
+    ).get(mid)
+    sevadar_ref = (
+        current_human_references(
+            db,
+            entity_type="sevadar",
+            entity_uuids=[sevadar_id],
+        ).get(sevadar_id)
+        if sevadar_id
+        else None
+    )
+
     return SangatDetail(
         id=mid,
+        human_ref=sangat_ref,
         first_name=first_name,
         last_name=last_name,
         title=title,
@@ -949,6 +995,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         current_occupation=current_occupation,
         is_sevadar=is_sevadar,
         sevadar_id=sevadar_id,
+        sevadar_human_ref=sevadar_ref,
         seva_area=seva_area,
         family_id=family_id,
         family_label=family_label,
@@ -1645,6 +1692,11 @@ def list_families(
         return []
 
     family_ids = [r[0] for r in family_rows]
+    family_refs = current_human_references(
+        db,
+        entity_type="family",
+        entity_uuids=family_ids,
+    )
     placeholders = ",".join(f"'{fid}'" for fid in family_ids)
 
     # Batch-load all family_sangat rows with sangat name + sevadar flag
@@ -1662,6 +1714,11 @@ def list_families(
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
         )
     ).all()
+    sangat_refs = current_human_references(
+        db,
+        entity_type="sangat",
+        entity_uuids=[row[1] for row in sangat_rows],
+    )
 
     # Group by family_id
     family_sangats_map: dict[str, list] = {fid: [] for fid in family_ids}
@@ -1690,6 +1747,7 @@ def list_families(
             sangat_list.append(
                 FamilySangatItem(
                     id=sangat_id,
+                    human_ref=sangat_refs.get(sangat_id),
                     first_name=first_name,
                     last_name=last_name,
                     is_sevadar=is_sv_bool,
@@ -1700,6 +1758,7 @@ def list_families(
         result.append(
             FamilyItem(
                 id=fid,
+                human_ref=family_refs.get(fid),
                 suburb=suburb,
                 state=state,
                 postcode=postcode,

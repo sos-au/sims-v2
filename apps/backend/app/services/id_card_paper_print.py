@@ -40,6 +40,7 @@ from app.services.id_card_paper_pdf import (
     generate_paper_print_pdf_bytes,
     return_address_for_centre,
 )
+from app.services.identifiers import current_human_references
 from app.services.qr_credentials import issue_qr_credential
 from app.storage import get_storage
 
@@ -108,9 +109,15 @@ def list_paper_print_candidates(
         ),
         params,
     ).all()
+    sevadar_refs = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[row[0] for row in rows],
+    )
     items = [
         PaperPrintCandidate(
             sevadar_id=row[0],
+            sevadar_human_ref=sevadar_refs.get(row[0]),
             first_name=row[1],
             last_name=row[2],
             legacy_sevadar_id=row[3],

@@ -913,8 +913,14 @@ def download_feedback_form(
             area_name = a[0]
 
     q = (
-        "SELECT p.sangat_id mid, m.title title, m.first_name fn, m.last_name ln "
-        "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
+        "SELECT sd.id sevadar_id, sd.legacy_sevadar_id, alias.external_id human_ref, "
+        "m.title title, m.first_name fn, m.last_name ln "
+        "FROM rotation_proposal p "
+        "JOIN sangat m ON m.id = p.sangat_id "
+        "LEFT JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
+        "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
+        "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
+        "AND alias.valid_to IS NULL "
         "WHERE p.rotation_cycle_id = :cid"
     )
     params: dict = {"cid": cycle_id}
@@ -923,7 +929,13 @@ def download_feedback_form(
         params["area"] = seva_area_id
     q += " ORDER BY m.first_name, m.last_name"
     rows = [
-        {"title": r.title, "first_name": r.fn, "last_name": r.ln, "sevadar_id": str(r.mid)[:8]}
+        {
+            "title": r.title,
+            "first_name": r.fn,
+            "last_name": r.ln,
+            "sevadar_id": r.human_ref
+            or (f"#{r.legacy_sevadar_id}" if r.legacy_sevadar_id is not None else "—"),
+        }
         for r in db.execute(text(q), params).all()
     ]
 
@@ -1100,13 +1112,26 @@ def upload_feedback(
     roster = db.execute(
         text(
             "SELECT p.id pid, p.sangat_id mid, p.current_seva_area_id area, "
+            "alias.external_id human_ref, sd.legacy_sevadar_id, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
+            "LEFT JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
+            "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
+            "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
+            "AND alias.valid_to IS NULL "
             "WHERE p.rotation_cycle_id = :cid"
         ),
         {"cid": cycle_id},
     ).all()
-    by_prefix = {str(r.mid)[:8].lower(): r for r in roster}
+    by_reference = {
+        reference.lower(): row
+        for row in roster
+        for reference in (
+            row.human_ref,
+            f"#{row.legacy_sevadar_id}" if row.legacy_sevadar_id is not None else None,
+        )
+        if reference
+    }
     by_name = {((r.fn or ""), (r.ln or "")): r for r in roster}
 
     matched = created = updated = 0
@@ -1116,7 +1141,7 @@ def upload_feedback(
     for row in parsed:
         if not row["fields"]:
             continue  # nothing filled in for this sevadar
-        prop = by_prefix.get((row.get("sid") or "").strip().lower()) if row.get("sid") else None
+        prop = by_reference.get((row.get("sid") or "").strip().lower()) if row.get("sid") else None
         if prop is None:
             prop = by_name.get(
                 ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())

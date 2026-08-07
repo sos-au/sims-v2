@@ -72,7 +72,7 @@ export function FeedbackPanel({
               fontWeight: 600,
             }}
           >
-            Proposal {p.id.slice(0, 8)}
+            Proposal
           </span>
           <div className="row" style={{ gap: 8 }}>
             {p.sevadar_id && (

@@ -9,5 +9,6 @@ export function familyOptionLabel(family: FamilyItem): string {
     .join(", ");
   const household = memberNames || "Unnamed family";
   const suburb = family.suburb || "No suburb";
-  return `${household} · ${suburb} · ${family.sangat_count} member(s) · ${family.id.slice(0, 8)}`;
+  const reference = family.human_ref ? ` · ${family.human_ref}` : "";
+  return `${household} · ${suburb} · ${family.sangat_count} member(s)${reference}`;
 }

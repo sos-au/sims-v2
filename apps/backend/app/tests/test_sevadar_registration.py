@@ -70,6 +70,8 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert created["middle_name"] == "Kaur"
     assert created["contact_preference"] == "NO"
     assert created["comments"] == "Call after 6 pm"
+    assert created["human_ref"].startswith("SVD-MEL-")
+    assert created["sangat_human_ref"].startswith("SGT-MEL-")
     assert len(created["qr_code"]) >= 32
     assert created["qr_credential_id"]
 
@@ -81,6 +83,11 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert data["middle_name"] == "Kaur"
     assert data["contact_preference"] == "NO"
     assert data["comments"] == "Call after 6 pm"
+    assert data["human_ref"] == created["human_ref"]
+    assert data["sangat_human_ref"] == created["sangat_human_ref"]
+    listed = authz_client.get(f"{API}/sevadars", params={"centre_id": centre.id})
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["items"][0]["human_ref"] == created["human_ref"]
     assert data["qr_code"] is None
     assert data["qr_credential_id"] == created["qr_credential_id"]
 

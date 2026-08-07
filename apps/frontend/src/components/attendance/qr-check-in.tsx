@@ -11,6 +11,7 @@ import type {
   AttendanceRecord,
   QrCredentialResolveResponse,
 } from "@/lib/api-types";
+import { displayReference } from "@/lib/id-display";
 
 type Barcode = { rawValue?: string };
 type BarcodeDetectorInstance = {
@@ -40,14 +41,21 @@ function sevadarName(
         first_name?: string | null;
         middle_name?: string | null;
         last_name?: string | null;
+        human_ref?: string | null;
+        legacy_sevadar_id?: number | null;
       }
     | undefined,
-  id: string,
 ): string {
   const name = [sevadar?.first_name, sevadar?.middle_name, sevadar?.last_name]
     .filter(Boolean)
     .join(" ");
-  return name || `Sevadar ${id.slice(0, 8)}`;
+  return (
+    name ||
+    `Sevadar ${displayReference(
+      sevadar?.human_ref,
+      sevadar?.legacy_sevadar_id,
+    )}`
+  );
 }
 
 function formatRecordedAt(value: string, timeZone?: string | null): string {
@@ -275,7 +283,7 @@ export function QrCheckIn() {
             return;
           }
           setCheckedIn(record);
-          setCheckedInName(sevadarName(sevadar.data, record.sevadar_id));
+          setCheckedInName(sevadarName(sevadar.data));
           setResolved(null);
           setResolvedToken("");
           setToken("");
@@ -359,7 +367,7 @@ export function QrCheckIn() {
                 QR credential verified
               </div>
               <strong style={{ display: "block", marginTop: 4 }}>
-                {sevadarName(sevadar.data, resolved.sevadar_id)}
+                {sevadarName(sevadar.data)}
               </strong>
               {sevadar.isPending && (
                 <span

@@ -349,7 +349,7 @@ function EditSangatForm({
           Current family:{" "}
           {sangat.family_id ? (
             <code style={{ fontSize: 12, color: "var(--ink)" }}>
-              {sangat.family_id}
+              {sangat.family_label ?? "—"}
               {sangat.suburb ? ` · ${sangat.suburb}` : ""}
             </code>
           ) : (
@@ -368,7 +368,7 @@ function EditSangatForm({
             <option value="">Select an existing family…</option>
             {families?.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.id.slice(0, 8)}… ·{" "}
+                {f.human_ref ?? "—"} ·{" "}
                 {f.sangats
                   .map((mm) => mm.first_name)
                   .filter(Boolean)

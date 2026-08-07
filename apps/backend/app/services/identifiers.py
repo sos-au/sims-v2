@@ -661,6 +661,28 @@ def ensure_human_references(db: Session, *, writer_id: str, created_by: str | No
     return created
 
 
+def current_human_references(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_uuids: list[str],
+) -> dict[str, str]:
+    """Return current human references without exposing internal IDs."""
+    _validate_entity_type(entity_type)
+    unique_ids = list(dict.fromkeys(entity_uuids))
+    if not unique_ids:
+        return {}
+    aliases = db.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == entity_type,
+            ExternalIdentifierAlias.entity_uuid.in_(unique_ids),
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_to.is_(None),
+        )
+    ).all()
+    return {alias.entity_uuid: alias.external_id for alias in aliases}
+
+
 def create_external_alias(
     db: Session,
     *,

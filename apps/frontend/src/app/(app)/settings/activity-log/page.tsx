@@ -463,10 +463,7 @@ export default function ActivityLogPage() {
                   {formatDisplayDateTime(it.created_at, centre?.timezone) ??
                     "—"}
                 </td>
-                <td>
-                  {it.entity_type}{" "}
-                  <span className="faint">{it.entity_id.slice(0, 8)}</span>
-                </td>
+                <td>{it.entity_type}</td>
                 <td>{ACTION_LABEL[it.action] ?? it.action}</td>
                 <td className="faint">{it.event_class}</td>
                 <td className="faint">{it.source}</td>
@@ -478,9 +475,7 @@ export default function ActivityLogPage() {
                   {formatAuditValue(it.field, it.new_value, centre?.timezone)}
                 </td>
                 <td className="faint">{it.reason ?? "—"}</td>
-                <td className="faint">
-                  {it.correlation_id ? it.correlation_id.slice(0, 12) : "—"}
-                </td>
+                <td className="faint">—</td>
                 <td>{it.actor_name || "—"}</td>
               </tr>
             ))}

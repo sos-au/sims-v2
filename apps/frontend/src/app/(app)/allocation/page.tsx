@@ -285,7 +285,7 @@ export default function AllocationDemandPage() {
                   style={{ borderBottom: "1px solid var(--line)" }}
                 >
                   <td style={{ padding: "8px 6px" }}>
-                    {ev?.name ?? d.event_id.slice(0, 8)}
+                    {ev?.name ?? "Unknown event"}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
                     {d.category_name ?? leaf?.categoryName ?? "—"}
@@ -294,9 +294,7 @@ export default function AllocationDemandPage() {
                     {d.area_name ?? leaf?.areaName ?? "—"}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
-                    {d.sub_area_name ??
-                      leaf?.leafName ??
-                      d.seva_area_id.slice(0, 8)}
+                    {d.sub_area_name ?? leaf?.leafName ?? "—"}
                   </td>
                   <td style={{ padding: "8px 6px" }}>
                     {editing ? (
