@@ -318,10 +318,14 @@ def build_sevadar_attendance_report(
                 age=int(r.age) if r.age is not None else None,
                 attendance_count=count,
                 status=str(r.status) if r.status is not None else "",
-                card_id=display_card_code(
-                    r.card_id or "",
-                    human_reference=sevadar_refs.get(r.sevadar_id),
-                    legacy_id=r.legacy_sevadar_id,
+                card_id=(
+                    display_card_code(
+                        r.card_id,
+                        human_reference=sevadar_refs.get(r.sevadar_id),
+                        legacy_id=r.legacy_sevadar_id,
+                    )
+                    if r.card_id
+                    else None
                 ),
                 seva_areas="; ".join(area_labels),
                 seva_sub_areas="; ".join(sub_labels),

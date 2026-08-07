@@ -930,7 +930,7 @@ def download_feedback_form(
     if seva_area_id:
         q += " AND p.current_seva_area_id = :area"
         params["area"] = seva_area_id
-    q += " ORDER BY m.first_name, m.last_name"
+    q += " ORDER BY m.first_name, m.last_name, p.id"
     rows = [
         {
             "title": r.title,
@@ -1139,12 +1139,21 @@ def upload_feedback(
             "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
             "AND alias.valid_from <= CURRENT_TIMESTAMP "
             "AND (alias.valid_to IS NULL OR alias.valid_to > CURRENT_TIMESTAMP) "
-            "WHERE p.rotation_cycle_id = :cid"
+            "WHERE p.rotation_cycle_id = :cid "
+            "ORDER BY m.first_name, m.last_name, p.id"
         ),
         {"cid": cycle_id},
     ).all()
     by_reference, by_prefix = _feedback_roster_indexes(roster)
-    by_name = {((r.fn or ""), (r.ln or "")): r for r in roster}
+    by_name: dict[tuple[str, str], Any] = {}
+    duplicate_names: set[tuple[str, str]] = set()
+    for roster_row in roster:
+        name_key = ((roster_row.fn or ""), (roster_row.ln or ""))
+        if name_key in by_name:
+            duplicate_names.add(name_key)
+            by_name.pop(name_key, None)
+        elif name_key not in duplicate_names:
+            by_name[name_key] = roster_row
     by_number = {str(index + 1): row for index, row in enumerate(roster)}
 
     matched = created = updated = 0
@@ -1161,11 +1170,13 @@ def upload_feedback(
         prop = by_reference.get(sid.lower()) if sid else None
         if prop is None and sid:
             prop = by_prefix.get(sid.lower())
-        if prop is None and not sid:
-            prop = by_name.get(
-                ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())
-            )
-        if prop is None and not sid and row_number.isdigit():
+        name_key = (
+            (row.get("first") or "").strip().lower(),
+            (row.get("last") or "").strip().lower(),
+        )
+        if prop is None and not sid and name_key not in duplicate_names:
+            prop = by_name.get(name_key)
+        if prop is None and not sid and name_key not in duplicate_names and row_number.isdigit():
             prop = by_number.get(row_number)
         if prop is None:
             label = " ".join(p for p in (row.get("first"), row.get("last")) if p)

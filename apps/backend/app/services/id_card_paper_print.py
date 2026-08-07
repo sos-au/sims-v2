@@ -82,7 +82,14 @@ def list_paper_print_candidates(
     if q:
         where.append(
             "(m.first_name LIKE :q OR m.last_name LIKE :q "
-            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q)"
+            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q OR EXISTS ("
+            "SELECT 1 FROM external_identifier_alias alias "
+            "WHERE alias.entity_type = 'sevadar' "
+            "AND alias.entity_uuid = sd.id "
+            "AND alias.identifier_type = 'HUMAN_REF' "
+            "AND alias.valid_from <= CURRENT_TIMESTAMP "
+            "AND (alias.valid_to IS NULL OR alias.valid_to > CURRENT_TIMESTAMP) "
+            "AND alias.external_id LIKE :q))"
         )
         params["q"] = f"%{q.strip()}%"
     where_sql = " AND ".join(where)
