@@ -52,10 +52,27 @@ access.
   and is not required for v1 physical-card parity.
 - Remaining gap: document-specific access rules for future file types beyond
   member profile photos and sevadar documents are not yet implemented.
+- Remaining Spec 05 document/certificate gaps (owned by
+  [Plan 200](../exec-plans/active/200-named-documents-and-certificate-evidence.md),
+  Approved — implementation after Active + first-red):
+  - Centre-configurable named requirements beyond simple `is_required`
+    (expiry/review/waiver/check-in applicability) — ENH-005.
+  - Document slot/version replacement without unexplained active duplicates —
+    PAR-017 remainder.
+  - Stronger MIME/size/page ingest validation for documents.
+  - Certificate scans as protected `File` uploads via `file_id` only (same
+    pattern as sevadar documents; deprecate `document_url`, no dual-path
+    coexist) — PAR-006 (Product 2026-08-07).
+  - Protected document/certificate read audit evidence.
 
 ## Scope
 
 - Document type catalogue with allowed MIME types, size, page and expiry rules.
+  Catalogue model (Product 2026-08-07 / Plan 200): **admin-configured per
+  centre**, with **optional stable `code`** for APIs and cross-centre reporting —
+  not a hard-coded national enum. Platform/recommended codes may be seeded as
+  data and extended later; centre-local types may omit codes. Multi-centre
+  rollups use shared/reportable codes only.
 - Centre-level certificate/document requirement configuration: required/optional,
   expiry, review, waiver and event/check-in applicability rules without code change.
 - Member, family and sevadar document relationships.
@@ -224,19 +241,33 @@ access.
 
 ## Plan
 
-1. Add typed document metadata, storage interfaces and backend capability tests.
+Owning plans: [08](../exec-plans/active/08-media-documents-reporting-runtime.md)
+(headshots, ID-card batches/print, report provenance);
+[200](../exec-plans/active/200-named-documents-and-certificate-evidence.md)
+(named documents, certificate evidence — Approved);
+[22](../exec-plans/active/22-card-eligibility-and-paper-printing.md) (PVC/paper
+profiles after Decision 027); [19](../exec-plans/active/19-mobile-wallet-id-cards.md)
+(optional wallet).
+
+1. Add typed document metadata, storage interfaces and backend capability tests
+   (foundation shipped; Plan 200 extends versions/requirements).
 2. Add byte-level validation, transactional finalisation, checksums and
-   policy-bounded cleanup.
+   policy-bounded cleanup (Plan 200 Package 1).
 3. Add type-specific compression/derivative policy and malware/content scanning
-   decision points.
-4. Add certificate/document requirements and expiry query service.
-5. Define common card data contract and template field allowlist.
-6. Add card template versioning, approvals, render service and batch export.
+   decision points (Plan 200 / later Plan 08 hosted milestones).
+4. Add certificate/document requirements and expiry query service (Plan 200).
+5. Define common card data contract and template field allowlist (Plan 08 / 021).
+6. Add card template versioning, approvals, render service and batch export
+   (Plan 08 Package 2).
 7. Add immutable output revisions, `RECORD`/`TRANSIENT` policy, supersession,
-   retention cleanup and explicit print-result/retry workflow.
-8. Add BADGY XLSX adapter after sample-template mapping review.
+   retention cleanup and explicit print-result/retry workflow (Plan 08 Package 3 /
+   Decision 013).
+8. Add BADGY XLSX adapter after sample-template mapping review
+   (Plan 08 Package 2b-badgy).
 9. Review the supplied legacy mail-merge PDF flow, capture its data contract and
-   UX defects, then implement the corrected A4 PDF adapter.
-10. Add card/token lifecycle and legacy-token resolution.
+   UX defects, then implement the corrected A4 PDF adapter
+   (Plan 08 Package 2b-paper — Paper Print shipped; residual UX polish as needed).
+10. Add card/token lifecycle and legacy-token resolution (Plan 08 Package 2a /
+    Plan 15).
 11. Test access, retention/cleanup, recovery, audit, storage parity and centre
-    boundaries.
+    boundaries (all owning plans).

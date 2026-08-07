@@ -1169,14 +1169,17 @@ def cert_type_catalog(
 
 
 def _missing_required_documents(db, sevadar_id: str, centre_id: str) -> list[str]:
-    """Names of active, required document types (in the sevadar's own centre) with no upload."""
+    """Names of active required types with no current upload or waiver."""
     rows = db.execute(
         text(
             "SELECT dt.name FROM sevadar_document_type dt "
             "WHERE dt.is_required = 1 AND dt.is_active = 1 AND dt.centre_id = :cid "
             "AND NOT EXISTS ("
-            "  SELECT 1 FROM sevadar_document sd JOIN file f ON f.id = sd.file_id "
-            "  WHERE sd.document_type_id = dt.id AND sd.sevadar_id = :sid AND f.deleted_at IS NULL"
+            "  SELECT 1 FROM sevadar_document sd "
+            "  LEFT JOIN file f ON f.id = sd.file_id "
+            "  WHERE sd.document_type_id = dt.id AND sd.sevadar_id = :sid "
+            "  AND sd.superseded_at IS NULL "
+            "  AND (sd.waived_at IS NOT NULL OR (sd.file_id IS NOT NULL AND f.deleted_at IS NULL))"
             ") ORDER BY dt.name"
         ),
         {"sid": sevadar_id, "cid": centre_id},

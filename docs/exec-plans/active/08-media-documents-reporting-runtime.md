@@ -35,8 +35,9 @@ retention.
 
 - Document/file routes exist. Canonical 800x1000 headshot contract and normalised
   operator crop request now apply to new uploads; named derivatives are emitted.
-  Bounded legacy backfill command is available; execution evidence, card batch and
-  report workflows remain open.
+  Bounded legacy backfill command is available; card batch and report workflows
+  remain open. Named document versioning, centre requirement rules beyond
+  `is_required`, and certificate protected uploads moved to Plan 200 (2026-08-06).
 - Plan 15 owns identifier aliases/QR credentials. Plan 10 owns audit writer/journal.
 - Decision 010 accepted with pinned 800x1000 v1 headshot dimensions.
 
@@ -55,6 +56,7 @@ retention.
 | 2026-07-27 | Plan 08 owns card/media domain tables. | Kill migration overlap with Plans 15/12. | Other plans consume this handoff. |
 | 2026-07-29 | Initial release uses local disk and a 4:5 headshot master. | Local laptop/server deployments do not need hosted storage or malware scanning before release. | Azure/S3, hosted scanning and retention automation remain later milestones; centre-specific card fields stay configurable. |
 | 2026-08-05 | Name Package 2b formats Paper Print (PDF) and Badgy Print (XLSX); keep ownership in Plan 08. | Product supplied legacy PDF + Badgy sample; Plan 22 blocked on Decision 027. | PAR-015 proceeds as 2b after 2a; Spec 23 stays Draft. |
+| 2026-08-06 | Hand Spec 05 named-document requirements, document-version lifecycle, certificate protected uploads and protected-read evidence to [Plan 200](200-named-documents-and-certificate-evidence.md). | Package 2 delivered ID-card register/print; `test_document_versions.py` and ENH-005 never shipped under Plan 08. | Plan 08 keeps headshots, ID-card batches/print and report provenance; Plan 200 owns PAR-006 / PAR-017 document remainder / ENH-005. |
 
 ## Non-goals
 
@@ -67,9 +69,11 @@ retention.
 
 - Consume Plan 01 authenticated principal/site context, Plan 15 alias/QR resolver,
   Plan 10 append-only audit interface. Do not redefine their tables/services.
-- Plan 08 owns `media_asset`, document-version, card-batch/item/output, generated-
-  artefact models/migrations. Plan 12 adds cross-cutting integrity constraints only
-  after this schema handoff.
+- Plan 08 owns `media_asset`, card-batch/item/output, generated-artefact
+  models/migrations. Document-version / named-requirement / certificate-evidence
+  schema is owned by [Plan 200](200-named-documents-and-certificate-evidence.md)
+  after the Package 1 storage contract. Plan 12 adds cross-cutting integrity
+  constraints only after domain schema handoff.
 - Every route: Pydantic request/response models, centre policy, bounded sizes.
 - Canonical master/derivatives, immutable generated output, checksums, timezone-aware
   UTC provenance and policy-bounded retention = server authority. Frontend state
@@ -95,18 +99,22 @@ auth, identifier/QR, audit-writer code. First red:
 
 ### Package 2: Documents and ID-Card Batches
 
-Prerequisite: Package 1 storage contract, Plan 15 alias/QR handoff. Allowed current
-paths: `app/models/sevadar_document.py`, `app/api/routes/sevadar_documents.py`,
-read-only inventory `app/alembic/versions/0025_sevadar_documents.py` and
-`app/alembic/versions/0026_document_type_perm.py`,
-`apps/frontend/src/lib/sevadar-documents-api.ts`; new `app/models/id_card.py`,
-`app/services/id_cards.py`, `app/api/routes/id_cards.py`, card UI/tests, new
-forward migration only. Never rewrite existing revisions.
-No-touch: QR credential/token-history and audit journal tables. First red:
-`uv run --env-file .env.test pytest app/tests/test_document_versions.py
-app/tests/test_id_card_batches.py -q` fails version, 500-item cap, replay, partial-
-print, cross-centre cases. Handoff: schema/API/client diff, immutable output/
-manifest hashes, print/rollback evidence.
+Prerequisite: Package 1 storage contract, Plan 15 alias/QR handoff.
+
+**Ownership split (2026-08-06):** named document requirements, document
+slot/version lifecycle, certificate protected uploads and document/certificate
+protected-read audit evidence moved to
+[Plan 200](200-named-documents-and-certificate-evidence.md). Plan 08 Package 2
+retains ID-card register and print adapters only. Existing sevadar document upload
+foundation (centre types, `is_required`, basic ingest) remains the Package 1
+storage consumer Plan 200 extends — do not regress those routes under Plan 08.
+
+Historical first-red referenced `test_document_versions.py`; that file was never
+shipped here. Allowed current paths for remaining Package 2 work: new/updated
+`app/models/id_card.py`, `app/services/id_cards.py`, `app/api/routes/id_cards.py`,
+card UI/tests, forward migrations only. Never rewrite existing revisions.
+No-touch: QR credential/token-history, audit journal tables, and Plan 200
+document/certificate schema once Active.
 
 #### Package 2a (done): physical-card register only
 
