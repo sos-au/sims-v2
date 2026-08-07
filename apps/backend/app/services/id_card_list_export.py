@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session
 
-from app.core.sql import cast_text_expr
+from app.core.sql import cast_text_expr, concat_expr
 from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
@@ -177,9 +177,19 @@ def build_id_card_export_rows(
         where.append("c.expires_at IS NOT NULL AND c.expires_at < :expires_before")
         params["expires_before"] = expires_before.isoformat()
     if q:
+        human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
+        legacy_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.legacy_sevadar_id", db)], db)
         where.append(
             "(c.card_code LIKE :q OR m.first_name LIKE :q OR m.last_name LIKE :q "
-            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q)"
+            f"OR {cast_text_expr('sd.legacy_sevadar_id', db)} LIKE :q "
+            f"OR {legacy_card_code} LIKE :q OR EXISTS ("
+            "SELECT 1 FROM external_identifier_alias alias "
+            "WHERE alias.entity_type = 'sevadar' "
+            "AND alias.entity_uuid = c.sevadar_id "
+            "AND alias.identifier_type = 'HUMAN_REF' "
+            "AND alias.valid_from <= CURRENT_TIMESTAMP "
+            "AND (alias.valid_to IS NULL OR alias.valid_to > CURRENT_TIMESTAMP) "
+            f"AND {human_card_code} LIKE :q))"
         )
         params["q"] = f"%{q.strip()}%"
 

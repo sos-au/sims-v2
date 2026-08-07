@@ -1155,18 +1155,18 @@ def upload_feedback(
         if not row["fields"]:
             continue  # nothing filled in for this sevadar
         row_number = (row.get("row_number") or "").strip()
-        prop = by_number.get(row_number) if row_number.isdigit() else None
         sid = (row.get("sid") or "").strip()
         if sid in {"—", "-"}:
             sid = ""
-        if prop is None:
-            prop = by_reference.get(sid.lower()) if sid else None
+        prop = by_reference.get(sid.lower()) if sid else None
         if prop is None and sid:
             prop = by_prefix.get(sid.lower())
         if prop is None and not sid:
             prop = by_name.get(
                 ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())
             )
+        if prop is None and not sid and row_number.isdigit():
+            prop = by_number.get(row_number)
         if prop is None:
             label = " ".join(p for p in (row.get("first"), row.get("last")) if p)
             label = label or "Unmatched feedback row"
