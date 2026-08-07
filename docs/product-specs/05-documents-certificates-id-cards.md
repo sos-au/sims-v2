@@ -54,16 +54,18 @@ access.
   member profile photos and sevadar documents are not yet implemented.
 - Remaining Spec 05 document/certificate gaps (owned by
   [Plan 200](../exec-plans/active/200-named-documents-and-certificate-evidence.md),
-  Approved — implementation after Active + first-red):
+  Active — Packages 1–2 shipped; Package 3 presentation names in flight):
   - Centre-configurable named requirements beyond simple `is_required`
-    (expiry/review/waiver/check-in applicability) — ENH-005.
-  - Document slot/version replacement without unexplained active duplicates —
-    PAR-017 remainder.
-  - Stronger MIME/size/page ingest validation for documents.
-  - Certificate scans as protected `File` uploads via `file_id` only (same
-    pattern as sevadar documents; deprecate `document_url`, no dual-path
-    coexist) — PAR-006 (Product 2026-08-07).
-  - Protected document/certificate read audit evidence.
+    (expiry/review/waiver shipped in Package 1; check-in applicability still
+    open if Product expands) — ENH-005.
+  - Document slot/version replacement — Package 1.
+  - Stronger MIME/size/page ingest validation — Package 1.
+  - Certificate scans as protected `File` uploads via `file_id` only — Package 2
+    (PAR-006).
+  - Protected document/certificate mutation audit + serve authz — Packages 1–2.
+  - Presentation download names
+    `SVD-{number}-{typecode}-v{NN}.{ext}` on single-file download — Package 3.
+    Document/certificate bulk zip export deferred (Product 2026-08-07).
 
 ## Scope
 
@@ -88,6 +90,12 @@ access.
   full `file_uuid` remains the database identity.
 - Optional compact storage locator keeps the full file UUID in metadata while
   avoiding long object names; original filenames never determine addressing.
+- Presentation filenames
+  `SVD-{number}-{typecode}-v{NN}.{ext}` (e.g. `SVD-0123-wwcc-v02.pdf`; no
+  centre namespace) applied on authenticated single-file download for documents
+  and certificate evidence. Filtered bulk zip of docs/certs is deferred;
+  photo/QR packaging remains Decision 021 / Badgy (Plan 200 Package 3 /
+  Product 2026-08-07).
 - MIME sniffing, bounded size validation, checksum and optional type-specific
   compression on ingest.
 - Versioned card templates with preview, field visibility, paper/layout settings,

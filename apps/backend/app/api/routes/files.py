@@ -4,6 +4,10 @@ GET /files/{id} streams a stored blob through the app (works identically for
 every storage backend). Profile photos require the authenticated user's centre
 scope; same-origin ``<img src>`` requests carry the local session cookie. Today
 sangat profile photos, sevadar documents and certificate scans are served.
+
+Sevadar document and certificate evidence downloads use Plan 200 presentation
+filenames (``SVD-{number}-{typecode}-v{NN}.{ext}``) via Content-Disposition.
+Profile photos stay ``inline`` without a presentation name.
 """
 
 from __future__ import annotations
@@ -16,6 +20,10 @@ from starlette.background import BackgroundTask
 from app.api.deps import CurrentAccess, SessionDep, assert_centre_access
 from app.models.file import File
 from app.services.files import open_file
+from app.services.presentation_filenames import (
+    content_disposition_attachment,
+    resolve_sevadar_evidence_filename,
+)
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -79,15 +87,21 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
     assert_centre_access(access, owner_centre)
 
     stream, content_type = open_file(f)
+    headers = {
+        # Private + long-lived: the URL is immutable (UUID), a new photo gets a
+        # new id, so caching is safe and avatars don't re-fetch every render.
+        "Cache-Control": "private, max-age=86400",
+        "Content-Disposition": "inline",
+        "ETag": f'"{f.checksum or f.id}"',
+    }
+    if f.entity_type == "sevadar":
+        presentation = resolve_sevadar_evidence_filename(db, f)
+        if presentation:
+            headers["Content-Disposition"] = content_disposition_attachment(presentation)
+
     return StreamingResponse(
         stream,
         media_type=content_type,
         background=BackgroundTask(stream.close),
-        headers={
-            # Private + long-lived: the URL is immutable (UUID), a new photo gets a
-            # new id, so caching is safe and avatars don't re-fetch every render.
-            "Cache-Control": "private, max-age=86400",
-            "Content-Disposition": "inline",
-            "ETag": f'"{f.checksum or f.id}"',
-        },
+        headers=headers,
     )
