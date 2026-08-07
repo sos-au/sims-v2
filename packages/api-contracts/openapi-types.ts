@@ -2485,6 +2485,8 @@ export interface components {
             created_at: string;
             /** Entity Id */
             entity_id: string;
+            /** Entity Reference */
+            entity_reference?: string | null;
             /** Entity Type */
             entity_type: string;
             /** Event Class */

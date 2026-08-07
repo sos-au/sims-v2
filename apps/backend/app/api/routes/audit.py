@@ -27,6 +27,7 @@ from app.models.audit_log import AuditDenialCoalesce, AuditLogListResponse
 from app.models.centre import Centre
 from app.services.audit_explorer import (
     AuditQueryFilters,
+    entity_references_for_rows,
     export_audit_evidence,
     query_audit_rows,
     record_list_access,
@@ -266,9 +267,16 @@ def list_audit_log(
         offset=query.offset,
         snapshot_at=snapshot_at,
     )
+    entity_references = entity_references_for_rows(db, rows)
     return AuditLogListResponse(
         total=total,
-        items=[row_to_read(r) for r in rows],
+        items=[
+            row_to_read(
+                row,
+                entity_reference=entity_references.get((row.entity_type, row.entity_id)),
+            )
+            for row in rows
+        ],
         snapshot_at=snapshot_at,
     )
 

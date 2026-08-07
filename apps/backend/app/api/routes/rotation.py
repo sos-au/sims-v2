@@ -1082,6 +1082,20 @@ class FeedbackUploadResult(SQLModel):
     unmatched_names: list[str] = []
 
 
+def _feedback_roster_indexes(roster: list[Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    by_reference = {
+        reference.lower(): row
+        for row in roster
+        for reference in (
+            row.human_ref,
+            f"#{row.legacy_sevadar_id}" if row.legacy_sevadar_id is not None else None,
+        )
+        if reference
+    }
+    by_prefix = {str(row.mid)[:8].lower(): row for row in roster}
+    return by_reference, by_prefix
+
+
 @router.post(
     "/cycles/{cycle_id}/feedback/upload",
     dependencies=[Depends(require_permission("rotation.write"))],
@@ -1123,15 +1137,7 @@ def upload_feedback(
         ),
         {"cid": cycle_id},
     ).all()
-    by_reference = {
-        reference.lower(): row
-        for row in roster
-        for reference in (
-            row.human_ref,
-            f"#{row.legacy_sevadar_id}" if row.legacy_sevadar_id is not None else None,
-        )
-        if reference
-    }
+    by_reference, by_prefix = _feedback_roster_indexes(roster)
     by_name = {((r.fn or ""), (r.ln or "")): r for r in roster}
 
     matched = created = updated = 0
@@ -1142,6 +1148,8 @@ def upload_feedback(
         if not row["fields"]:
             continue  # nothing filled in for this sevadar
         prop = by_reference.get((row.get("sid") or "").strip().lower()) if row.get("sid") else None
+        if prop is None and row.get("sid"):
+            prop = by_prefix.get(row["sid"].strip().lower())
         if prop is None:
             prop = by_name.get(
                 ((row.get("first") or "").strip().lower(), (row.get("last") or "").strip().lower())

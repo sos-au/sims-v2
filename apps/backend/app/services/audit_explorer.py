@@ -21,6 +21,7 @@ from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.audit_contract import redact_reason, redact_value
 from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
+from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "INTERNAL_AUDIT_EVIDENCE"
 EXPORT_FORMATS = frozenset({"csv", "json"})
@@ -140,11 +141,44 @@ def build_where(
     return " AND ".join(where), params
 
 
-def row_to_read(row: Any) -> AuditLogRead:
+def entity_references_for_rows(db: Session, rows: list[Any]) -> dict[tuple[str, str], str]:
+    references: dict[tuple[str, str], str] = {}
+    for entity_type in ("sangat", "family", "sevadar"):
+        entity_ids = list({row.entity_id for row in rows if row.entity_type == entity_type})
+        references.update(
+            {
+                (entity_type, entity_id): reference
+                for entity_id, reference in current_human_references(
+                    db,
+                    entity_type=entity_type,
+                    entity_uuids=entity_ids,
+                ).items()
+            }
+        )
+
+    missing_sevadar_ids = [
+        row.entity_id
+        for row in rows
+        if row.entity_type == "sevadar" and (row.entity_type, row.entity_id) not in references
+    ]
+    if missing_sevadar_ids:
+        placeholders = ", ".join(f":sid{index}" for index in range(len(missing_sevadar_ids)))
+        legacy_rows = db.execute(
+            text(f"SELECT id, legacy_sevadar_id FROM sevadar WHERE id IN ({placeholders})"),
+            {f"sid{index}": value for index, value in enumerate(missing_sevadar_ids)},
+        ).all()
+        references.update(
+            {("sevadar", row[0]): f"#{row[1]}" for row in legacy_rows if row[1] is not None}
+        )
+    return references
+
+
+def row_to_read(row: Any, *, entity_reference: str | None = None) -> AuditLogRead:
     return AuditLogRead(
         id=row.id,
         entity_type=row.entity_type,
         entity_id=row.entity_id,
+        entity_reference=entity_reference,
         action=row.action,
         event_class=row.event_class,
         source=row.source,

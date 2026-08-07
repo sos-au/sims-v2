@@ -9,10 +9,12 @@ read path is SQLite-safe with empty data.
 from __future__ import annotations
 
 import io
+from types import SimpleNamespace
 
 import pytest
 from sqlmodel import Session, select
 
+from app.api.routes.rotation import _feedback_roster_indexes
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
@@ -388,6 +390,19 @@ def test_rotation_proposal_rejects_sangat_from_other_centre(authz_client, sessio
     )
 
     assert response.status_code == 409
+
+
+def test_feedback_roster_keeps_legacy_uuid_prefix_matching() -> None:
+    row = SimpleNamespace(
+        mid="0198d9f7-6f3d-7c30-b4d3-8f6c3b8f5a21",
+        human_ref="SVD-MEL-000001",
+        legacy_sevadar_id=None,
+    )
+
+    by_reference, by_prefix = _feedback_roster_indexes([row])
+
+    assert by_reference["svd-mel-000001"] is row
+    assert by_prefix["0198d9f7"] is row
 
 
 def test_rotation_proposal_board_returns_typed_response(authz_client, session):

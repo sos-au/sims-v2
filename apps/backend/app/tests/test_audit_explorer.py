@@ -12,7 +12,9 @@ from sqlmodel import Session, select
 from app.api.routes.audit import _stable_snapshot_at
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.identifier_alias import IdentifierType
 from app.models.role_enum import Role
+from app.models.sangat import Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.audit_explorer import (
@@ -22,6 +24,7 @@ from app.services.audit_explorer import (
     is_investigative_list,
 )
 from app.services.audit_service import record_registered
+from app.services.identifiers import create_external_alias
 from app.services.local_auth import ensure_local_credential
 
 API = "/api/v1"
@@ -131,6 +134,47 @@ def test_list_filters_and_investigative_access_evidence(session: Session, client
     list_audits = session.exec(select(AuditLog).where(AuditLog.action == "audit.log.list")).all()
     assert len(list_audits) == 1
     assert list_audits[0].event_class == "ACCESS_ACTIVITY"
+
+
+def test_list_returns_safe_entity_reference(session: Session, client) -> None:
+    centre = Centre(name="Reference Centre", code="REF", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(centre_id=centre.id, first_name="Reference")
+    session.add(sangat)
+    session.flush()
+    create_external_alias(
+        session,
+        source_system="sims",
+        namespace="SGT-REF",
+        identifier_type=IdentifierType.HUMAN_REF,
+        entity_type="sangat",
+        external_id="SGT-REF-000001",
+        site_scope=centre.id,
+        entity_uuid=sangat.id,
+    )
+    admin = _make_user(session, "audit.reference.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    record_registered(
+        session,
+        action="sangat.update",
+        entity_type="sangat",
+        entity_id=sangat.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+    )
+    session.commit()
+
+    csrf = _login(client, admin.username)
+    response = client.get(
+        f"{API}/audit-log",
+        params={"entity_type": "sangat"},
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    assert response.status_code == 200, response.text
+    item = next(row for row in response.json()["items"] if row["entity_id"] == sangat.id)
+    assert item["entity_reference"] == "SGT-REF-000001"
 
 
 def test_export_csv_json_checksum_and_access_evidence(session: Session, client) -> None:

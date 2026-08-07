@@ -739,6 +739,17 @@
             "title": "Entity Id",
             "type": "string"
           },
+          "entity_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Reference"
+          },
           "entity_type": {
             "title": "Entity Type",
             "type": "string"
