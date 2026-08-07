@@ -679,7 +679,10 @@ def current_human_references(
             ExternalIdentifierAlias.entity_uuid.in_(unique_ids),
             ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
             ExternalIdentifierAlias.valid_from <= now,
-            ExternalIdentifierAlias.valid_to.is_(None),
+            or_(
+                ExternalIdentifierAlias.valid_to.is_(None),
+                ExternalIdentifierAlias.valid_to > now,
+            ),
         )
     ).all()
     return {alias.entity_uuid: alias.external_id for alias in aliases}
