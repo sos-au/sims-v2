@@ -96,11 +96,32 @@ def check_resolution_rate_limit(
         text(
             "SELECT COUNT(*) FROM audit_log "
             "WHERE entity_type = 'qr_credential' "
-            "AND action IN ('qr_credential.resolve', 'qr_credential.resolve_rejected') "
+            "AND action IN ('qr_credential.preview', 'qr_credential.resolve', "
+            "'qr_credential.resolve_rejected') "
             "AND created_by = :actor_id AND centre_id = :centre_id "
             "AND created_at > :window_start"
         ),
         {"actor_id": actor_id, "centre_id": centre_id, "window_start": window_start},
+    ).scalar_one()
+    if attempts >= RESOLUTION_MAX_REQUESTS:
+        raise QrCredentialError("Too many QR resolution attempts")
+
+
+def check_actor_resolution_rate_limit(
+    db: Session, *, actor_id: str, now: datetime | None = None
+) -> None:
+    """Limit token-only preview attempts before token centre is known."""
+    current = _aware(now or utc_now())
+    window_start = current - timedelta(seconds=RESOLUTION_WINDOW_SECONDS)
+    attempts = db.execute(
+        text(
+            "SELECT COUNT(*) FROM audit_log "
+            "WHERE entity_type = 'qr_credential' "
+            "AND action IN ('qr_credential.preview', 'qr_credential.resolve', "
+            "'qr_credential.resolve_rejected') "
+            "AND created_by = :actor_id AND created_at > :window_start"
+        ),
+        {"actor_id": actor_id, "window_start": window_start},
     ).scalar_one()
     if attempts >= RESOLUTION_MAX_REQUESTS:
         raise QrCredentialError("Too many QR resolution attempts")

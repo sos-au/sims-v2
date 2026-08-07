@@ -188,6 +188,41 @@ def test_qr_resolver_requires_centre_scope_and_does_not_leak_tokens(authz_client
     assert invalid.headers["cache-control"] == "no-store"
 
 
+def test_qr_preview_discovers_centre_and_returns_gate_checklist(authz_client, session):
+    centre = _make_centre(session, "ADL-PREVIEW")
+    sevadar = _make_sevadar(session, centre.id)
+    issued = issue_qr_credential(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        actor_id="test-actor",
+    )
+    session.commit()
+    user = _make_user(session, "qr-preview", centre.id)
+    authz_client.set_user(user)
+
+    preview = authz_client.post(
+        f"{API}/qr-credentials/preview",
+        json={"token": issued.token},
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.headers["cache-control"] == "no-store"
+    assert preview.json()["centre_id"] == centre.id
+    assert preview.json()["person"]["display_name"] == "QR"
+    assert preview.json()["gates"][0]["code"] == "CENTRE_POLICY"
+    assert "token" not in preview.json()
+
+    invalid = authz_client.post(
+        f"{API}/qr-credentials/preview",
+        json={"token": "not-a-real-preview-token"},
+    )
+    assert invalid.status_code == 404
+    rejected = session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).all()
+    assert rejected
+
+
 def test_qr_check_in_records_card_scan_and_rejects_replay(authz_client, session):
     centre = _make_centre(session, "MEL-CHECKIN")
     sevadar = _make_sevadar(session, centre.id)

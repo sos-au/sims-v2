@@ -328,6 +328,24 @@ export interface paths {
         patch: operations["update_certificate_type_api_v1_certificate_types__type_id__patch"];
         trace?: never;
     };
+    "/api/v1/check-in-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Check In Rules */
+        get: operations["list_check_in_rules_api_v1_check_in_rules_get"];
+        /** Upsert Check In Rule */
+        put: operations["upsert_check_in_rule_api_v1_check_in_rules_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -601,6 +619,26 @@ export interface paths {
          * @description Resolve, confirm and record one QR attendance event.
          */
         post: operations["check_in_qr_api_v1_qr_credentials_check_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qr-credentials/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Qr
+         * @description Resolve a token-only deep link into the authorised check-in preview.
+         */
+        post: operations["preview_qr_api_v1_qr_credentials_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2742,6 +2780,79 @@ export interface components {
             /** Show On Report */
             show_on_report?: boolean | null;
         };
+        /** CheckInGateRead */
+        CheckInGateRead: {
+            /**
+             * Blocks Check In
+             * @default false
+             */
+            blocks_check_in: boolean;
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+            /** Label */
+            label: string;
+            status: components["schemas"]["CheckInGateStatus"];
+        };
+        /**
+         * CheckInGateStatus
+         * @enum {string}
+         */
+        CheckInGateStatus: "PASS" | "BLOCKED" | "INFO";
+        /** CheckInPersonRead */
+        CheckInPersonRead: {
+            /** Display Name */
+            display_name: string;
+            /** Human Ref */
+            human_ref?: string | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Photo Url */
+            photo_url?: string | null;
+        };
+        /** CheckInRuleRead */
+        CheckInRuleRead: {
+            /** Centre Id */
+            centre_id: string;
+            /** Certificate Type Code */
+            certificate_type_code?: string | null;
+            /** Certificate Type Id */
+            certificate_type_id?: string | null;
+            /** Certificate Type Name */
+            certificate_type_name?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Id */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            rule_type: components["schemas"]["CheckInRuleType"];
+        };
+        /**
+         * CheckInRuleType
+         * @enum {string}
+         */
+        CheckInRuleType: "REQUIRED_CERTIFICATE" | "REQUIRED_TOUR_ASSIGNMENT";
+        /** CheckInRuleUpsert */
+        CheckInRuleUpsert: {
+            /** Centre Id */
+            centre_id: string;
+            /** Certificate Type Id */
+            certificate_type_id?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            rule_type: components["schemas"]["CheckInRuleType"];
+        };
         /** ComplianceCertificateRow */
         ComplianceCertificateRow: {
             /** Centre Id */
@@ -3705,6 +3816,26 @@ export interface components {
          * @enum {string}
          */
         ProposalStatus: "DRAFT" | "CONFIRMED";
+        /** QrCheckInPreviewResponse */
+        QrCheckInPreviewResponse: {
+            /** Attendance Status */
+            attendance_status: string;
+            /** Can Check In */
+            can_check_in: boolean;
+            /** Centre Id */
+            centre_id: string;
+            /** Centre Timezone */
+            centre_timezone: string;
+            /** Credential Expires At */
+            credential_expires_at?: string | null;
+            /** Credential Kind */
+            credential_kind: string;
+            /** Gates */
+            gates: components["schemas"]["CheckInGateRead"][];
+            person: components["schemas"]["CheckInPersonRead"];
+            /** Pool Seva */
+            pool_seva?: string | null;
+        };
         /** QrCredentialCheckInRequest */
         QrCredentialCheckInRequest: {
             /** Centre Id */
@@ -3724,6 +3855,11 @@ export interface components {
          * @enum {string}
          */
         QrCredentialKind: "OPAQUE" | "LEGACY";
+        /** QrCredentialPreviewRequest */
+        QrCredentialPreviewRequest: {
+            /** Token */
+            token: string;
+        };
         /** QrCredentialResolveRequest */
         QrCredentialResolveRequest: {
             /** Centre Id */
@@ -6167,6 +6303,71 @@ export interface operations {
             };
         };
     };
+    list_check_in_rules_api_v1_check_in_rules_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInRuleRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_check_in_rule_api_v1_check_in_rules_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckInRuleUpsert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInRuleRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_events_api_v1_events_get: {
         parameters: {
             query?: {
@@ -6812,6 +7013,75 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_qr_api_v1_qr_credentials_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrCredentialPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCheckInPreviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCredentialErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

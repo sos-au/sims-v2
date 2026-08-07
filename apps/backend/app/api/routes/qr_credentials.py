@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -14,25 +14,100 @@ from app.api.deps import (
     require_privileged_permission,
 )
 from app.api.routes.attendance import lock_active_sevadar, record_qr_attendance
+from app.core.time import centre_timezone, centre_today
 from app.models.attendance import AttendanceCreate, AttendanceRecord
+from app.models.check_in import (
+    CheckInPersonRead,
+    QrCheckInPreviewResponse,
+)
 from app.models.qr_credential import (
+    QrCredential,
     QrCredentialCheckInRequest,
     QrCredentialErrorResponse,
+    QrCredentialPreviewRequest,
     QrCredentialResolveRequest,
     QrCredentialResolveResponse,
     QrCredentialRevokeRequest,
     QrCredentialRevokeResponse,
 )
 from app.services.audit_service import record_registered
+from app.services.check_in_policy import evaluate_check_in_gates
+from app.services.files import photo_url
+from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
     QrCredentialError,
     QrCredentialNotFound,
+    check_actor_resolution_rate_limit,
     check_resolution_rate_limit,
+    digest_token,
     resolve_qr_credential,
     revoke_qr_credentials,
 )
 
 router = APIRouter(prefix="/qr-credentials", tags=["qr-credentials"])
+
+
+def _preview_credential(
+    db: Session, *, token: str, access: CurrentAccess, actor_id: str
+) -> QrCredential | None:
+    candidates = db.exec(
+        select(QrCredential).where(QrCredential.token_digest == digest_token(token))
+    ).all()
+    for candidate in candidates:
+        if not access.can_access_centre(candidate.centre_id):
+            continue
+        if "sevadar.read" not in access.permissions_for(candidate.centre_id):
+            continue
+        credential = resolve_qr_credential(
+            db,
+            token=token,
+            centre_id=candidate.centre_id,
+            actor_id=actor_id,
+        )
+        if credential is not None:
+            return credential
+    return None
+
+
+def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
+    row = db.execute(
+        text(
+            "SELECT s.legacy_sevadar_id, m.first_name, m.last_name, m.preferred_name, "
+            "m.photo_file_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
+            "WHERE s.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    preferred = (row.preferred_name or "").strip()
+    name = preferred or " ".join(part for part in (row.first_name, row.last_name) if part).strip()
+    references = current_human_references(
+        db,
+        entity_type="sevadar",
+        entity_uuids=[sevadar_id],
+    )
+    return CheckInPersonRead(
+        display_name=name or "Unnamed sevadar",
+        human_ref=references.get(sevadar_id),
+        legacy_sevadar_id=row.legacy_sevadar_id,
+        photo_url=photo_url(row.photo_file_id),
+    )
+
+
+def _attendance_status(db: Session, *, sevadar_id: str, centre_id: str) -> str:
+    today = centre_today(db, centre_id)
+    row = db.execute(
+        text(
+            "SELECT end_time FROM sevadar_attendance "
+            "WHERE sevadar_id = :sid AND business_day = :today AND deleted_at IS NULL "
+            "ORDER BY event_time DESC LIMIT 1"
+        ),
+        {"sid": sevadar_id, "today": today},
+    ).first()
+    if row is None:
+        return "NONE"
+    return "CHECKED_IN" if row.end_time is None else "CHECKED_OUT"
 
 
 def _centre_for_sevadar(db: Session, sevadar_id: str) -> str | None:
@@ -51,23 +126,28 @@ def _record_resolution(
     db: Session,
     *,
     credential_id: str | None,
-    centre_id: str,
+    centre_id: str | None,
     actor_id: str,
     token: str,
     accepted: bool,
     reason: str | None = None,
+    action: str | None = None,
 ) -> None:
-    record_registered(
-        db,
-        action=("qr_credential.resolve" if accepted else "qr_credential.resolve_rejected"),
-        entity_type="qr_credential",
-        entity_id=credential_id or "unresolved",
-        actor_id=actor_id,
-        centre_id=centre_id,
-        field="token",
-        new_value=token,
-        reason=reason or ("accepted" if accepted else "rejected"),
-    )
+    audit_kwargs = {
+        "entity_type": "qr_credential",
+        "entity_id": credential_id or "unresolved",
+        "actor_id": actor_id,
+        "centre_id": centre_id,
+        "field": "token",
+        "new_value": token,
+        "reason": reason or ("accepted" if accepted else "rejected"),
+    }
+    if action is not None:
+        record_registered(db, action=action, **audit_kwargs)
+    elif accepted:
+        record_registered(db, action="qr_credential.resolve", **audit_kwargs)
+    else:
+        record_registered(db, action="qr_credential.resolve_rejected", **audit_kwargs)
 
 
 @router.post(
@@ -160,6 +240,107 @@ def resolve_qr(
 
 
 @router.post(
+    "/preview",
+    response_model=QrCheckInPreviewResponse,
+    responses={
+        400: {"model": QrCredentialErrorResponse},
+        403: {"model": QrCredentialErrorResponse},
+        404: {"model": QrCredentialErrorResponse},
+        429: {"model": QrCredentialErrorResponse},
+    },
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def preview_qr(
+    *,
+    request: Request,
+    response: Response,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    body: QrCredentialPreviewRequest,
+) -> QrCheckInPreviewResponse:
+    """Resolve a token-only deep link into the authorised check-in preview."""
+    response.headers["Cache-Control"] = "no-store"
+    if request.query_params:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="QR tokens must be sent in the request body",
+            headers={"Cache-Control": "no-store"},
+        )
+    try:
+        check_actor_resolution_rate_limit(db, actor_id=current_user.id)
+    except QrCredentialError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+            headers={"Cache-Control": "no-store"},
+        ) from exc
+    credential = _preview_credential(
+        db,
+        token=body.token,
+        access=access,
+        actor_id=current_user.id,
+    )
+    if credential is None:
+        _record_resolution(
+            db,
+            credential_id=None,
+            centre_id=None,
+            actor_id=current_user.id,
+            token=body.token,
+            accepted=False,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="QR credential not found",
+            headers={"Cache-Control": "no-store"},
+        )
+    try:
+        check_resolution_rate_limit(
+            db,
+            actor_id=current_user.id,
+            centre_id=credential.centre_id,
+        )
+    except QrCredentialError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+            headers={"Cache-Control": "no-store"},
+        ) from exc
+    gates, pool_seva = evaluate_check_in_gates(
+        db,
+        centre_id=credential.centre_id,
+        sevadar_id=credential.sevadar_id,
+    )
+    _record_resolution(
+        db,
+        credential_id=credential.id,
+        centre_id=credential.centre_id,
+        actor_id=current_user.id,
+        token=body.token,
+        accepted=True,
+        action="qr_credential.preview",
+    )
+    db.commit()
+    return QrCheckInPreviewResponse(
+        person=_preview_person(db, credential.sevadar_id),
+        centre_id=credential.centre_id,
+        credential_kind=credential.kind,
+        credential_expires_at=credential.expires_at,
+        attendance_status=_attendance_status(
+            db,
+            sevadar_id=credential.sevadar_id,
+            centre_id=credential.centre_id,
+        ),
+        gates=gates,
+        can_check_in=not any(gate.blocks_check_in for gate in gates),
+        pool_seva=pool_seva,
+        centre_timezone=centre_timezone(db, credential.centre_id).key,
+    )
+
+
+@router.post(
     "/check-in",
     response_model=AttendanceRecord,
     status_code=status.HTTP_201_CREATED,
@@ -168,6 +349,7 @@ def resolve_qr(
         403: {"model": QrCredentialErrorResponse},
         404: {"model": QrCredentialErrorResponse},
         409: {"model": QrCredentialErrorResponse},
+        422: {"model": QrCredentialErrorResponse},
         429: {"model": QrCredentialErrorResponse},
     },
     dependencies=[Depends(require_permission("attendance.write"))],

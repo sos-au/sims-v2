@@ -57,6 +57,7 @@ from app.services.attendance_register_export import (
     freeze_filter_scope,
     record_export_denied,
 )
+from app.services.check_in_policy import assert_check_in_allowed
 
 router = APIRouter(prefix="/sevadars", tags=["attendance"])
 
@@ -310,6 +311,7 @@ def _record_attendance(
     assert_centre_access(access, centre)
     if "attendance.write" not in access.permissions_for(centre):
         raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
+    assert_check_in_allowed(db, centre_id=centre, sevadar_id=sevadar_id)
     lock_active_sevadar(db, sevadar_id)
 
     # Interpret naive input at centre timezone, then persist UTC. Business date

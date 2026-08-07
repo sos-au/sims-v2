@@ -80,6 +80,10 @@ class QrCredentialResolveRequest(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
 
 
+class QrCredentialPreviewRequest(SQLModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
 class QrCredentialResolveResponse(SQLModel):
     credential_id: str
     sevadar_id: str

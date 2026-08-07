@@ -13,7 +13,9 @@ import type {
   AttendanceListResponse,
   AttendanceRecord,
   AttendanceTodayStatus,
+  QrCheckInPreviewResponse,
   QrCredentialCheckInRequest,
+  QrCredentialPreviewRequest,
   QrCredentialResolveRequest,
   QrCredentialResolveResponse,
 } from "@/lib/api-types";
@@ -90,6 +92,18 @@ export function useResolveQrCredential() {
     mutationFn: async (body: QrCredentialResolveRequest) => {
       const { data } = await api.post<QrCredentialResolveResponse>(
         "/api/v1/qr-credentials/resolve",
+        body,
+      );
+      return data;
+    },
+  });
+}
+
+export function usePreviewQrCredential() {
+  return useMutation({
+    mutationFn: async (body: QrCredentialPreviewRequest) => {
+      const { data } = await api.post<QrCheckInPreviewResponse>(
+        "/api/v1/qr-credentials/preview",
         body,
       );
       return data;

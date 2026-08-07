@@ -1562,6 +1562,245 @@
         "title": "CertificateTypeUpdate",
         "type": "object"
       },
+      "CheckInGateRead": {
+        "properties": {
+          "blocks_check_in": {
+            "default": false,
+            "title": "Blocks Check In",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckInGateStatus"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "status",
+          "detail"
+        ],
+        "title": "CheckInGateRead",
+        "type": "object"
+      },
+      "CheckInGateStatus": {
+        "enum": [
+          "PASS",
+          "BLOCKED",
+          "INFO"
+        ],
+        "title": "CheckInGateStatus",
+        "type": "string"
+      },
+      "CheckInPersonRead": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "human_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Ref"
+          },
+          "legacy_sevadar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Sevadar Id"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "CheckInPersonRead",
+        "type": "object"
+      },
+      "CheckInRuleRead": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "certificate_type_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Code"
+          },
+          "certificate_type_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Id"
+          },
+          "certificate_type_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Name"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "rule_type": {
+            "$ref": "#/components/schemas/CheckInRuleType"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "rule_type",
+          "is_active"
+        ],
+        "title": "CheckInRuleRead",
+        "type": "object"
+      },
+      "CheckInRuleType": {
+        "enum": [
+          "REQUIRED_CERTIFICATE",
+          "REQUIRED_TOUR_ASSIGNMENT"
+        ],
+        "title": "CheckInRuleType",
+        "type": "string"
+      },
+      "CheckInRuleUpsert": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "certificate_type_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificate Type Id"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "rule_type": {
+            "$ref": "#/components/schemas/CheckInRuleType"
+          }
+        },
+        "required": [
+          "centre_id",
+          "rule_type"
+        ],
+        "title": "CheckInRuleUpsert",
+        "type": "object"
+      },
       "ComplianceCertificateRow": {
         "properties": {
           "centre_id": {
@@ -4743,6 +4982,74 @@
         "title": "ProposalStatus",
         "type": "string"
       },
+      "QrCheckInPreviewResponse": {
+        "properties": {
+          "attendance_status": {
+            "title": "Attendance Status",
+            "type": "string"
+          },
+          "can_check_in": {
+            "title": "Can Check In",
+            "type": "boolean"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "centre_timezone": {
+            "title": "Centre Timezone",
+            "type": "string"
+          },
+          "credential_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Expires At"
+          },
+          "credential_kind": {
+            "title": "Credential Kind",
+            "type": "string"
+          },
+          "gates": {
+            "items": {
+              "$ref": "#/components/schemas/CheckInGateRead"
+            },
+            "title": "Gates",
+            "type": "array"
+          },
+          "person": {
+            "$ref": "#/components/schemas/CheckInPersonRead"
+          },
+          "pool_seva": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Seva"
+          }
+        },
+        "required": [
+          "person",
+          "centre_id",
+          "credential_kind",
+          "attendance_status",
+          "gates",
+          "can_check_in",
+          "centre_timezone"
+        ],
+        "title": "QrCheckInPreviewResponse",
+        "type": "object"
+      },
       "QrCredentialCheckInRequest": {
         "properties": {
           "centre_id": {
@@ -4797,6 +5104,21 @@
         ],
         "title": "QrCredentialKind",
         "type": "string"
+      },
+      "QrCredentialPreviewRequest": {
+        "properties": {
+          "token": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "QrCredentialPreviewRequest",
+        "type": "object"
       },
       "QrCredentialResolveRequest": {
         "properties": {
@@ -12806,6 +13128,103 @@
         ]
       }
     },
+    "/api/v1/check-in-rules": {
+      "get": {
+        "operationId": "list_check_in_rules_api_v1_check_in_rules_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "title": "Centre Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CheckInRuleRead"
+                  },
+                  "title": "Response List Check In Rules Api V1 Check In Rules Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Check In Rules",
+        "tags": [
+          "check-in-policy"
+        ]
+      },
+      "put": {
+        "operationId": "upsert_check_in_rule_api_v1_check_in_rules_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInRuleUpsert"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInRuleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upsert Check In Rule",
+        "tags": [
+          "check-in-policy"
+        ]
+      }
+    },
     "/api/v1/events": {
       "get": {
         "operationId": "list_events_api_v1_events_get",
@@ -14024,6 +14443,88 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Check In Qr",
+        "tags": [
+          "qr-credentials"
+        ]
+      }
+    },
+    "/api/v1/qr-credentials/preview": {
+      "post": {
+        "description": "Resolve a token-only deep link into the authorised check-in preview.",
+        "operationId": "preview_qr_api_v1_qr_credentials_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrCredentialPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCheckInPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCredentialErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
@@ -14041,7 +14542,7 @@
             "description": "Too Many Requests"
           }
         },
-        "summary": "Check In Qr",
+        "summary": "Preview Qr",
         "tags": [
           "qr-credentials"
         ]
