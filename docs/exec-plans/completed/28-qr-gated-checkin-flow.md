@@ -1,6 +1,6 @@
 # QR gated check-in flow
 
-Status: Active
+Status: Completed
 Owner: Lead developer
 Approvers: Product, Security, Centre Operations, QA
 Date: 2026-08-07
@@ -143,7 +143,18 @@ re-evaluates all gates inside same transaction.
 - Browser runtime harness for mobile and desktop deep-link flows.
 - Repository docs/schema/Compose checks.
 
+## Completion evidence
+
+- PR: [#117](https://github.com/sos-au/sims-v2/pull/117)
+- Merge commit: `10924de`
+- Post-merge CI: [run 31194128843](https://github.com/sos-au/sims-v2/actions/runs/31194128843)
+  passed backend, frontend, browser-runtime and repository jobs.
+- Local backend: 395 tests passed, Ruff check, Ruff format check and mypy passed.
+- Local frontend: unit/component tests, lint, typecheck, Prettier and production
+  build passed.
+- API contract export and generated TypeScript contract passed drift checks.
+
 ## Handoff
 
-Keep Plan 07 active. Move this plan to `completed/` only after implementation,
-independent review, hosted checks and post-merge CI pass.
+Plan 07 remains active. Plan 13 remains active for Tour EOI and allocation
+workflows.
