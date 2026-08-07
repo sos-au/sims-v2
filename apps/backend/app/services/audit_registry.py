@@ -523,6 +523,26 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Clear sangat profile photo",
         ),
         _action(
+            "sevadar.document_upload",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Upload a sevadar named document",
+        ),
+        _action(
+            "sevadar.document_replace",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Replace a sevadar named document slot",
+        ),
+        _action(
+            "sevadar.document_waive",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Waive a sevadar named document requirement",
+        ),
+        _action(
+            "sevadar.document_delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Delete or retire a sevadar named document",
+        ),
+        _action(
             "family.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create family household with address",
@@ -1079,6 +1099,21 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.sangat:delete_sangat_photo",
         status=CoverageStatus.COVERED,
         action_codes=("sangat.photo_clear",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadar_documents:upload_sevadar_document",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.document_upload", "sevadar.document_replace"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadar_documents:waive_sevadar_document",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.document_waive",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadar_documents:delete_sevadar_document",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.document_delete",),
     ),
     CoverageEntry(
         site="app.api.routes.sevadars:create_sevadar",

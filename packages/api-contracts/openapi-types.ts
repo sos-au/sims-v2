@@ -1740,6 +1740,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sevadars/{sevadar_id}/document-checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sevadar Document Checklist */
+        get: operations["sevadar_document_checklist_api_v1_sevadars__sevadar_id__document_checklist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sevadars/{sevadar_id}/documents": {
         parameters: {
             query?: never;
@@ -1752,6 +1769,23 @@ export interface paths {
         put?: never;
         /** Upload Sevadar Document */
         post: operations["upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/documents/waive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Waive Sevadar Document */
+        post: operations["waive_sevadar_document_api_v1_sevadars__sevadar_id__documents_waive_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2497,6 +2531,8 @@ export interface components {
             document_date?: string | null;
             /** Document Type Id */
             document_type_id: string;
+            /** Expiry Date */
+            expiry_date?: string | null;
             /** File */
             file: string;
         };
@@ -2848,6 +2884,34 @@ export interface components {
              * @default 0
              */
             total_proposals: number;
+        };
+        /** DocumentChecklistItem */
+        DocumentChecklistItem: {
+            /** Document Id */
+            document_id?: string | null;
+            /** Document Type Code */
+            document_type_code?: string | null;
+            /** Document Type Id */
+            document_type_id: string;
+            /** Document Type Name */
+            document_type_name: string;
+            /** Expiry Date */
+            expiry_date?: string | null;
+            /** Is Required */
+            is_required: boolean;
+            /** Next Action */
+            next_action: string;
+            /** Requires Expiry */
+            requires_expiry: boolean;
+            /** Status */
+            status: string;
+        };
+        /** DocumentWaiverCreate */
+        DocumentWaiverCreate: {
+            /** Document Type Id */
+            document_type_id: string;
+            /** Waiver Note */
+            waiver_note: string;
         };
         /** EmergencyContactEdit */
         EmergencyContactEdit: {
@@ -4548,8 +4612,10 @@ export interface components {
             document_type_id: string;
             /** Document Type Name */
             document_type_name: string;
+            /** Expiry Date */
+            expiry_date?: string | null;
             /** File Id */
-            file_id: string;
+            file_id?: string | null;
             /** Id */
             id: string;
             /** Original Filename */
@@ -4557,14 +4623,25 @@ export interface components {
             /** Sevadar Id */
             sevadar_id: string;
             /** Size Bytes */
-            size_bytes: number;
+            size_bytes?: number | null;
             /** Uploaded At */
             uploaded_at: string;
+            /** Waived At */
+            waived_at?: string | null;
+            /** Waiver Note */
+            waiver_note?: string | null;
         };
         /** SevadarDocumentTypeCreate */
         SevadarDocumentTypeCreate: {
+            /**
+             * Allows Multiple
+             * @default false
+             */
+            allows_multiple: boolean;
             /** Centre Id */
             centre_id: string;
+            /** Code */
+            code?: string | null;
             /**
              * Is Required
              * @default false
@@ -4572,11 +4649,20 @@ export interface components {
             is_required: boolean;
             /** Name */
             name: string;
+            /**
+             * Requires Expiry
+             * @default false
+             */
+            requires_expiry: boolean;
         };
         /** SevadarDocumentTypeRead */
         SevadarDocumentTypeRead: {
+            /** Allows Multiple */
+            allows_multiple: boolean;
             /** Centre Id */
             centre_id: string;
+            /** Code */
+            code?: string | null;
             /** Id */
             id: string;
             /** Is Active */
@@ -4585,15 +4671,23 @@ export interface components {
             is_required: boolean;
             /** Name */
             name: string;
+            /** Requires Expiry */
+            requires_expiry: boolean;
         };
         /** SevadarDocumentTypeUpdate */
         SevadarDocumentTypeUpdate: {
+            /** Allows Multiple */
+            allows_multiple?: boolean | null;
+            /** Code */
+            code?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Is Required */
             is_required?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Requires Expiry */
+            requires_expiry?: boolean | null;
         };
         /** SevadarListItem */
         SevadarListItem: {
@@ -9133,6 +9227,37 @@ export interface operations {
             };
         };
     };
+    sevadar_document_checklist_api_v1_sevadars__sevadar_id__document_checklist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChecklistItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sevadar_documents_api_v1_sevadars__sevadar_id__documents_get: {
         parameters: {
             query?: never;
@@ -9176,6 +9301,41 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevadarDocumentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    waive_sevadar_document_api_v1_sevadars__sevadar_id__documents_waive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentWaiverCreate"];
             };
         };
         responses: {

@@ -209,6 +209,40 @@ _EXT_CONTENT_TYPE = {
     "jpeg": "image/jpeg",
     "png": "image/png",
 }
+# Spec 05 / Plan 200: reject oversized multi-page scans by default.
+MAX_DOCUMENT_PDF_PAGES = 50
+
+_MAGIC_SIGNATURES: tuple[tuple[bytes, str, frozenset[str]], ...] = (
+    (b"%PDF", "application/pdf", frozenset({"pdf"})),
+    (b"\xff\xd8\xff", "image/jpeg", frozenset({"jpg", "jpeg"})),
+    (b"\x89PNG\r\n\x1a\n", "image/png", frozenset({"png"})),
+    (b"\xd0\xcf\x11\xe0", "application/msword", frozenset({"doc"})),
+    (
+        b"PK\x03\x04",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        frozenset({"docx"}),
+    ),
+)
+
+
+def _sniff_document_content_type(raw: bytes) -> str | None:
+    for magic, content_type, _exts in _MAGIC_SIGNATURES:
+        if raw.startswith(magic):
+            if content_type.endswith("document") or magic == b"PK\x03\x04":
+                # DOCX is a ZIP; require the Word document part when claimed later.
+                return content_type
+            return content_type
+    return None
+
+
+def _count_pdf_pages(raw: bytes) -> int:
+    """Count PDF page objects without an external PDF library.
+
+    Matches ``/Type /Page`` (not ``/Pages``). Sufficient for ingest bounds.
+    """
+    import re
+
+    return len(re.findall(rb"/Type\s*/Page(?!\s*s)\b", raw))
 
 
 def ingest_document(
@@ -221,9 +255,11 @@ def ingest_document(
     original_filename: str | None,
     created_by: str | None,
 ) -> File:
-    """Store a general document (PDF/Word/scan) — unlike ingest_image, this does
-    not re-encode the bytes (a PDF can't be normalized the way an image can), so
-    validation is limited to a size cap and an extension allowlist."""
+    """Store a general document (PDF/Word/scan).
+
+    Validates size, extension allowlist, MIME sniff from bytes, and PDF page
+    bounds. Does not re-encode (unlike images).
+    """
     max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
     if len(raw) > max_bytes:
         raise HTTPException(
@@ -240,7 +276,49 @@ def ingest_document(
             status_code=400,
             detail="Unsupported file type — use PDF, Word, JPG or PNG.",
         )
-    content_type = _EXT_CONTENT_TYPE[ext]
+    expected_type = _EXT_CONTENT_TYPE[ext]
+    sniffed = _sniff_document_content_type(raw)
+    if sniffed is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not determine file content type from bytes.",
+        )
+    # JPEG/PNG/PDF must match extension. DOC vs DOCX: magic distinguishes OLE vs ZIP.
+    if ext in {"pdf", "jpg", "jpeg", "png"}:
+        if sniffed != expected_type:
+            raise HTTPException(
+                status_code=400,
+                detail="File content type does not match the file extension.",
+            )
+    elif ext == "doc":
+        if not raw.startswith(b"\xd0\xcf\x11\xe0"):
+            raise HTTPException(
+                status_code=400,
+                detail="File content type does not match the file extension.",
+            )
+    elif ext == "docx":
+        if not raw.startswith(b"PK\x03\x04"):
+            raise HTTPException(
+                status_code=400,
+                detail="File content type does not match the file extension.",
+            )
+        # Lightweight OOXML check — reject arbitrary ZIPs named .docx.
+        if b"word/" not in raw[:8192] and b"word/" not in raw:
+            raise HTTPException(
+                status_code=400,
+                detail="File content type does not match the file extension.",
+            )
+
+    content_type = expected_type
+    if content_type == "application/pdf":
+        pages = _count_pdf_pages(raw)
+        if pages > MAX_DOCUMENT_PDF_PAGES:
+            raise HTTPException(
+                status_code=400,
+                detail=(f"PDF has too many pages ({pages}); maximum is {MAX_DOCUMENT_PDF_PAGES}."),
+            )
+        if pages < 1:
+            raise HTTPException(status_code=400, detail="PDF has no readable pages.")
 
     file_id = new_uuid()
     key = f"{entity_id}/{document_type}/{file_id}.{ext}"

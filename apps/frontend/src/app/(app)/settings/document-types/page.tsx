@@ -35,7 +35,9 @@ export default function DocumentTypesPage() {
   const { data: types = [], isLoading } = useDocumentTypes(centreId, true);
   const create = useCreateDocumentType();
   const [name, setName] = React.useState("");
+  const [code, setCode] = React.useState("");
   const [isRequired, setIsRequired] = React.useState(false);
+  const [requiresExpiry, setRequiresExpiry] = React.useState(false);
 
   if (meLoading) return null;
 
@@ -64,12 +66,21 @@ export default function DocumentTypesPage() {
     e.preventDefault();
     if (!name.trim() || !centreId) return;
     create.mutate(
-      { centre_id: centreId, name: name.trim(), is_required: isRequired },
+      {
+        centre_id: centreId,
+        name: name.trim(),
+        code: code.trim() || null,
+        is_required: isRequired,
+        requires_expiry: requiresExpiry,
+        allows_multiple: false,
+      },
       {
         onSuccess: () => {
           toast.success("Document type added");
           setName("");
+          setCode("");
           setIsRequired(false);
+          setRequiresExpiry(false);
         },
         onError: (err: unknown) => {
           const detail = (err as { response?: { data?: { detail?: string } } })
@@ -108,6 +119,13 @@ export default function DocumentTypesPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+          <input
+            type="text"
+            placeholder="Code (optional)"
+            style={{ ...inputStyle, width: 140 }}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
           <label className="row" style={{ gap: 6, fontSize: 13 }}>
             <input
               type="checkbox"
@@ -115,6 +133,14 @@ export default function DocumentTypesPage() {
               onChange={(e) => setIsRequired(e.target.checked)}
             />
             Required
+          </label>
+          <label className="row" style={{ gap: 6, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={requiresExpiry}
+              onChange={(e) => setRequiresExpiry(e.target.checked)}
+            />
+            Requires expiry
           </label>
           <button
             className="btn btn-primary"
@@ -131,7 +157,9 @@ export default function DocumentTypesPage() {
           <thead>
             <tr>
               <th>Name</th>
+              <th>Code</th>
               <th>Required</th>
+              <th>Expiry</th>
               <th>Active</th>
               <th />
             </tr>
@@ -139,14 +167,14 @@ export default function DocumentTypesPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={4} className="faint" style={{ padding: 16 }}>
+                <td colSpan={6} className="faint" style={{ padding: 16 }}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && types.length === 0 && (
               <tr>
-                <td colSpan={4} className="faint" style={{ padding: 16 }}>
+                <td colSpan={6} className="faint" style={{ padding: 16 }}>
                   No document types yet.
                 </td>
               </tr>
@@ -164,13 +192,27 @@ export default function DocumentTypesPage() {
 function DocumentTypeRow({
   type,
 }: {
-  type: { id: string; name: string; is_required: boolean; is_active: boolean };
+  type: {
+    id: string;
+    name: string;
+    code?: string | null;
+    is_required: boolean;
+    requires_expiry?: boolean;
+    is_active: boolean;
+  };
 }) {
   const update = useUpdateDocumentType(type.id);
 
   function toggleRequired() {
     update.mutate(
       { is_required: !type.is_required },
+      { onError: () => toast.error("Could not update") },
+    );
+  }
+
+  function toggleExpiry() {
+    update.mutate(
+      { requires_expiry: !type.requires_expiry },
       { onError: () => toast.error("Could not update") },
     );
   }
@@ -189,6 +231,9 @@ function DocumentTypeRow({
   return (
     <tr>
       <td style={{ fontWeight: 600 }}>{type.name}</td>
+      <td className="faint" style={{ fontFamily: "monospace", fontSize: 12 }}>
+        {type.code || "—"}
+      </td>
       <td>
         <button
           className="btn btn-ghost btn-sm"
@@ -196,6 +241,15 @@ function DocumentTypeRow({
           disabled={update.isPending}
         >
           {type.is_required ? "Required" : "Optional"}
+        </button>
+      </td>
+      <td>
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={toggleExpiry}
+          disabled={update.isPending}
+        >
+          {type.requires_expiry ? "Expiry on" : "Expiry off"}
         </button>
       </td>
       <td>

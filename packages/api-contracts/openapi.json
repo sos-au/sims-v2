@@ -921,6 +921,18 @@
             "title": "Document Type Id",
             "type": "string"
           },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
           "file": {
             "contentMediaType": "application/octet-stream",
             "title": "File",
@@ -2081,6 +2093,96 @@
           "status"
         ],
         "title": "CycleSummary",
+        "type": "object"
+      },
+      "DocumentChecklistItem": {
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "document_type_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type Code"
+          },
+          "document_type_id": {
+            "title": "Document Type Id",
+            "type": "string"
+          },
+          "document_type_name": {
+            "title": "Document Type Name",
+            "type": "string"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "is_required": {
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "next_action": {
+            "title": "Next Action",
+            "type": "string"
+          },
+          "requires_expiry": {
+            "title": "Requires Expiry",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_type_id",
+          "document_type_name",
+          "is_required",
+          "requires_expiry",
+          "status",
+          "next_action"
+        ],
+        "title": "DocumentChecklistItem",
+        "type": "object"
+      },
+      "DocumentWaiverCreate": {
+        "properties": {
+          "document_type_id": {
+            "title": "Document Type Id",
+            "type": "string"
+          },
+          "waiver_note": {
+            "title": "Waiver Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_type_id",
+          "waiver_note"
+        ],
+        "title": "DocumentWaiverCreate",
         "type": "object"
       },
       "EmergencyContactEdit": {
@@ -8059,9 +8161,28 @@
             "title": "Document Type Name",
             "type": "string"
           },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
           "file_id": {
-            "title": "File Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
           },
           "id": {
             "title": "Id",
@@ -8083,12 +8204,41 @@
             "type": "string"
           },
           "size_bytes": {
-            "title": "Size Bytes",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
           },
           "uploaded_at": {
             "title": "Uploaded At",
             "type": "string"
+          },
+          "waived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waived At"
+          },
+          "waiver_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiver Note"
           }
         },
         "required": [
@@ -8096,8 +8246,6 @@
           "sevadar_id",
           "document_type_id",
           "document_type_name",
-          "file_id",
-          "size_bytes",
           "uploaded_at"
         ],
         "title": "SevadarDocumentRead",
@@ -8105,9 +8253,25 @@
       },
       "SevadarDocumentTypeCreate": {
         "properties": {
+          "allows_multiple": {
+            "default": false,
+            "title": "Allows Multiple",
+            "type": "boolean"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "is_required": {
             "default": false,
@@ -8117,6 +8281,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "requires_expiry": {
+            "default": false,
+            "title": "Requires Expiry",
+            "type": "boolean"
           }
         },
         "required": [
@@ -8128,9 +8297,24 @@
       },
       "SevadarDocumentTypeRead": {
         "properties": {
+          "allows_multiple": {
+            "title": "Allows Multiple",
+            "type": "boolean"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "id": {
             "title": "Id",
@@ -8147,6 +8331,10 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "requires_expiry": {
+            "title": "Requires Expiry",
+            "type": "boolean"
           }
         },
         "required": [
@@ -8154,6 +8342,8 @@
           "centre_id",
           "name",
           "is_required",
+          "allows_multiple",
+          "requires_expiry",
           "is_active"
         ],
         "title": "SevadarDocumentTypeRead",
@@ -8161,6 +8351,28 @@
       },
       "SevadarDocumentTypeUpdate": {
         "properties": {
+          "allows_multiple": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allows Multiple"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -8193,6 +8405,17 @@
               }
             ],
             "title": "Name"
+          },
+          "requires_expiry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Expiry"
           }
         },
         "title": "SevadarDocumentTypeUpdate",
@@ -18696,6 +18919,52 @@
         ]
       }
     },
+    "/api/v1/sevadars/{sevadar_id}/document-checklist": {
+      "get": {
+        "operationId": "sevadar_document_checklist_api_v1_sevadars__sevadar_id__document_checklist_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentChecklistItem"
+                  },
+                  "title": "Response Sevadar Document Checklist Api V1 Sevadars  Sevadar Id  Document Checklist Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sevadar Document Checklist",
+        "tags": [
+          "sevadar-documents"
+        ]
+      }
+    },
     "/api/v1/sevadars/{sevadar_id}/documents": {
       "get": {
         "operationId": "list_sevadar_documents_api_v1_sevadars__sevadar_id__documents_get",
@@ -18787,6 +19056,58 @@
           }
         },
         "summary": "Upload Sevadar Document",
+        "tags": [
+          "sevadar-documents"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/documents/waive": {
+      "post": {
+        "operationId": "waive_sevadar_document_api_v1_sevadars__sevadar_id__documents_waive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentWaiverCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SevadarDocumentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Waive Sevadar Document",
         "tags": [
           "sevadar-documents"
         ]

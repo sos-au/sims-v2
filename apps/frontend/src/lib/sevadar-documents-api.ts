@@ -97,6 +97,9 @@ export function useUploadSevadarDocument(sevadarId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["sevadar-documents", sevadarId] });
+      qc.invalidateQueries({
+        queryKey: ["sevadar-document-checklist", sevadarId],
+      });
       qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
     },
   });
@@ -110,7 +113,33 @@ export function useDeleteSevadarDocument(sevadarId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["sevadar-documents", sevadarId] });
+      qc.invalidateQueries({
+        queryKey: ["sevadar-document-checklist", sevadarId],
+      });
       qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
+    },
+  });
+}
+
+export function useSevadarDocumentChecklist(sevadarId: string | undefined) {
+  return useQuery({
+    queryKey: ["sevadar-document-checklist", sevadarId],
+    enabled: !!sevadarId,
+    queryFn: async () => {
+      const { data } = await api.get<
+        Array<{
+          document_type_id: string;
+          document_type_name: string;
+          document_type_code?: string | null;
+          is_required: boolean;
+          requires_expiry: boolean;
+          status: string;
+          document_id?: string | null;
+          expiry_date?: string | null;
+          next_action: string;
+        }>
+      >(`/api/v1/sevadars/${sevadarId}/document-checklist`);
+      return data;
     },
   });
 }
