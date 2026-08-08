@@ -24,6 +24,7 @@ import {
   useSangats,
   type SangatFilter,
 } from "@/lib/sangat-api";
+import { familyFriendlyName, householdDisplayLabel } from "@/lib/family-utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 function fmtPhone(p?: string | null) {
@@ -412,13 +413,19 @@ export default function SangatPage() {
                         </div>
                       </td>
                       <td>
-                        {m.family_label ? (
-                          <span style={{ color: "var(--ink-soft)" }}>
-                            {m.family_label}
-                          </span>
-                        ) : (
-                          <span className="faint">—</span>
-                        )}
+                        {(() => {
+                          const household = householdDisplayLabel({
+                            surname: m.last_name,
+                            humanRef: m.family_label,
+                          });
+                          return household ? (
+                            <span style={{ color: "var(--ink-soft)" }}>
+                              {household}
+                            </span>
+                          ) : (
+                            <span className="faint">—</span>
+                          );
+                        })()}
                       </td>
                       <td>
                         {m.is_sevadar ? (
@@ -546,12 +553,12 @@ function Households({
         </p>
       )}
       {families.map((f) => {
-        const surname =
-          f.sangats.find((m) => m.last_name)?.last_name ?? "Family";
+        const surname = f.sangats.find((m) => m.last_name)?.last_name ?? null;
+        const title = familyFriendlyName(surname);
         return (
           <div key={f.id} className="card card-pad">
             <div className="row" style={{ gap: 12, marginBottom: 12 }}>
-              <Avatar name={surname} size={40} square />
+              <Avatar name={title} size={40} square />
               <div className="grow" style={{ flex: 1, minWidth: 0 }}>
                 <div
                   style={{
@@ -560,9 +567,10 @@ function Households({
                     color: "var(--ink)",
                   }}
                 >
-                  {surname} family
+                  {title}
                 </div>
                 <div className="faint" style={{ fontSize: 12 }}>
+                  {f.human_ref ? `${f.human_ref} · ` : ""}
                   {f.sangat_count} sangat person
                   {f.sangat_count === 1 ? "" : "s"}
                   {f.suburb ? ` · ${f.suburb}` : ""}

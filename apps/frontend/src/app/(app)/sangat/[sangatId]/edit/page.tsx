@@ -25,6 +25,11 @@ import type {
   SangatDetail,
   Title,
 } from "@/lib/api-types";
+import {
+  familyOptionLabel,
+  householdDisplayLabel,
+  surnameFromMembers,
+} from "@/lib/family-utils";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -120,6 +125,14 @@ function EditSangatForm({
   const set = <K extends keyof SangatUpdate>(k: K, v: SangatUpdate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
+  const householdLabel = householdDisplayLabel({
+    surname: surnameFromMembers([
+      { last_name: form.last_name ?? sangat.last_name },
+      ...sangat.household,
+    ]),
+    humanRef: sangat.family_label,
+  });
+
   const onSave = () => {
     update.mutate(form, {
       onSuccess: () => {
@@ -143,8 +156,9 @@ function EditSangatForm({
         <div>
           <div className="eyebrow">Edit sangat person</div>
           <h1 className="title">
-            {[form.first_name, form.last_name].filter(Boolean).join(" ") ||
-              "Sangat"}
+            {[form.first_name, form.middle_name, form.last_name]
+              .filter(Boolean)
+              .join(" ") || "Sangat"}
           </h1>
         </div>
       </div>
@@ -348,10 +362,12 @@ function EditSangatForm({
         <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
           Current family:{" "}
           {sangat.family_id ? (
-            <code style={{ fontSize: 12, color: "var(--ink)" }}>
-              {sangat.family_label ?? "—"}
+            <span
+              style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}
+            >
+              {householdLabel ?? "—"}
               {sangat.suburb ? ` · ${sangat.suburb}` : ""}
-            </code>
+            </span>
           ) : (
             <span>None (assign required)</span>
           )}
@@ -368,13 +384,7 @@ function EditSangatForm({
             <option value="">Select an existing family…</option>
             {families?.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.human_ref ?? "—"} ·{" "}
-                {f.sangats
-                  .map((mm) => mm.first_name)
-                  .filter(Boolean)
-                  .join(", ") ||
-                  f.suburb ||
-                  "empty"}
+                {familyOptionLabel(f)}
               </option>
             ))}
           </select>

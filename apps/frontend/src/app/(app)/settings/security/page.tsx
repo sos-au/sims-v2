@@ -6,6 +6,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { beginMfaEnrol, confirmMfaEnrol, fetchMfaStatus } from "@/lib/mfa-api";
@@ -38,7 +39,7 @@ export default function SecuritySettingsPage() {
       setSecret(began.secret);
       setOtpauthUri(began.otpauth_uri);
       setCode("");
-      toast.success("Scan the secret in your authenticator app");
+      toast.success("Scan the QR code in your authenticator app");
     } catch (error) {
       const detail = (error as { response?: { data?: { detail?: string } } })
         ?.response?.data?.detail;
@@ -133,10 +134,36 @@ export default function SecuritySettingsPage() {
         {secret && (
           <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
             <p style={{ fontSize: 14 }}>
-              Add this account in your authenticator app using the secret below
-              (or the otpauth URI).
+              Scan this QR code with your authenticator app. If scanning is not
+              available, enter the secret manually.
             </p>
+            {otpauthUri ? (
+              <div
+                style={{
+                  width: 200,
+                  height: 200,
+                  margin: "4px 0",
+                  padding: 10,
+                  borderRadius: 10,
+                  border: "1px solid var(--line)",
+                  background: "white",
+                }}
+                aria-label="Authenticator enrolment QR code"
+              >
+                <QRCodeCanvas
+                  value={otpauthUri}
+                  size={512}
+                  level="M"
+                  marginSize={2}
+                  style={{ width: 180, height: 180 }}
+                />
+              </div>
+            ) : null}
+            <label className="text-sm font-medium" htmlFor="enrol-secret">
+              Manual secret
+            </label>
             <code
+              id="enrol-secret"
               style={{
                 display: "block",
                 padding: 10,
@@ -148,20 +175,6 @@ export default function SecuritySettingsPage() {
             >
               {secret}
             </code>
-            {otpauthUri && (
-              <code
-                style={{
-                  display: "block",
-                  padding: 10,
-                  borderRadius: 8,
-                  background: "var(--muted, #f1f5f9)",
-                  wordBreak: "break-all",
-                  fontSize: 12,
-                }}
-              >
-                {otpauthUri}
-              </code>
-            )}
             <label className="text-sm font-medium" htmlFor="confirm-code">
               Confirmation code
             </label>
