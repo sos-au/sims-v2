@@ -24,10 +24,7 @@ import {
   useSangats,
   type SangatFilter,
 } from "@/lib/sangat-api";
-import {
-  familyFriendlyName,
-  householdDisplayLabel,
-} from "@/lib/family-utils";
+import { familyFriendlyName, householdDisplayLabel } from "@/lib/family-utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 function fmtPhone(p?: string | null) {
@@ -556,8 +553,7 @@ function Households({
         </p>
       )}
       {families.map((f) => {
-        const surname =
-          f.sangats.find((m) => m.last_name)?.last_name ?? null;
+        const surname = f.sangats.find((m) => m.last_name)?.last_name ?? null;
         const title = familyFriendlyName(surname);
         return (
           <div key={f.id} className="card card-pad">

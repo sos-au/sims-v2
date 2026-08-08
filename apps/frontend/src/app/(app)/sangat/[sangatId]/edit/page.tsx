@@ -362,7 +362,9 @@ function EditSangatForm({
         <div className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
           Current family:{" "}
           {sangat.family_id ? (
-            <span style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}>
+            <span
+              style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 600 }}
+            >
               {householdLabel ?? "—"}
               {sangat.suburb ? ` · ${sangat.suburb}` : ""}
             </span>

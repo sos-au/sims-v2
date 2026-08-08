@@ -205,10 +205,7 @@ export default function AddSangatPage() {
               style={inputStyle}
               value={form.title ?? ""}
               onChange={(e) =>
-                set(
-                  "title",
-                  (e.target.value || undefined) as Title | undefined,
-                )
+                set("title", (e.target.value || undefined) as Title | undefined)
               }
             >
               <option value="">—</option>

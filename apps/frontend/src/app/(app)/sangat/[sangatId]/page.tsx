@@ -112,10 +112,7 @@ export default function SangatProfilePage() {
 
   const name = fullName(m.first_name, m.last_name, m.middle_name);
   const householdLabel = householdDisplayLabel({
-    surname: surnameFromMembers([
-      { last_name: m.last_name },
-      ...m.household,
-    ]),
+    surname: surnameFromMembers([{ last_name: m.last_name }, ...m.household]),
     humanRef: m.family_label,
   });
 

@@ -1,9 +1,7 @@
 import type { FamilyItem } from "@/lib/api-types";
 
 /** Friendly household title derived from a surname (Households tab style). */
-export function familyFriendlyName(
-  surname: string | null | undefined,
-): string {
+export function familyFriendlyName(surname: string | null | undefined): string {
   const trimmed = (surname ?? "").trim();
   return trimmed ? `${trimmed} family` : "Unnamed family";
 }
