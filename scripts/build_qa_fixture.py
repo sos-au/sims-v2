@@ -46,6 +46,24 @@ def expected_row_counts() -> dict[str, int]:
     centres = read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
     users = read_fixture(FIXTURE_ROOT / "demo" / "users.json")
     operational = read_fixture(FIXTURE_ROOT / "demo" / "operational.json")
+    synthetic = read_fixture(FIXTURE_ROOT / "demo" / "synthetic_profiles.json")
+    for section in ("sangats", "families", "sevadars"):
+        operational.setdefault(section, []).extend(synthetic[section])
+    operational["expected_counts"] = operational_expected_counts(operational)
+    legacy = read_fixture(FIXTURE_ROOT / "reference" / "legacy_configuration.json")
+    legacy_event_types = {row["type_code"] for row in legacy["events"]} | {
+        row["event_type_id"] for row in legacy["seva_area_details"]
+    }
+    legacy_seva_areas = (
+        len({(row["event_type_id"], row["category_id"]) for row in legacy["seva_area_details"]})
+        + len(
+            {
+                (row["event_type_id"], row["category_id"], row["seva_area_id"])
+                for row in legacy["seva_area_details"]
+            }
+        )
+        + len({row["id"] for row in legacy["seva_area_details"]})
+    )
     counts = {
         "centre": len(centres["centres"]),
         "dev_fixture_marker": 1,
@@ -55,7 +73,35 @@ def expected_row_counts() -> dict[str, int]:
         "user_centre_role": user_role_count(users),
     }
     counts.update(operational["expected_counts"])
+    counts["event"] += len(legacy["events"])
+    counts["event_type"] += len(legacy_event_types)
+    counts["seva_area"] += legacy_seva_areas
+    counts["legacy_configuration_code"] = len(legacy["codes"])
+    counts["skill"] = len(legacy["skills"])
+    counts["certificate_type"] = len(legacy["certificates"]) * len(centres["centres"])
+    counts["sevadar_document_type"] = len(legacy["documents"]) * len(centres["centres"])
     return dict(sorted(counts.items()))
+
+
+def operational_expected_counts(payload: dict) -> dict[str, int]:
+    seva_area_rows = payload.get("seva_areas", [])
+    default_leaves = sum(1 for row in seva_area_rows if row.get("parent_key"))
+    return {
+        "event": len(payload.get("events", [])),
+        "event_type": len(payload.get("event_types", [])),
+        "family": len(payload.get("families", [])),
+        "family_sangat": sum(len(row.get("sangats", [])) for row in payload.get("families", [])),
+        "sangat": len(payload.get("sangats", [])),
+        "sangat_address": len(payload.get("sangats", [])),
+        "rotation_cycle": len(payload.get("rotation_cycles", [])),
+        "rotation_proposal": len(payload.get("rotation_proposals", [])),
+        "seva": len(payload.get("seva_assignments", [])),
+        "seva_area": len(seva_area_rows) + default_leaves,
+        "sevadar": len(payload.get("sevadars", [])),
+        "waitlist_contact_attempt": len(payload.get("waitlist_contact_attempts", [])),
+        "waitlist_entry": len(payload.get("waitlist_entries", [])),
+        "waitlist_type": len(payload.get("waitlist_types", [])),
+    }
 
 
 def user_role_count(payload: dict) -> int:
