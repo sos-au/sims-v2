@@ -12,7 +12,13 @@ from app.models.check_in import CheckInRule  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.family import Family, FamilySangat  # noqa: F401
 from app.models.file import File  # noqa: F401
-from app.models.id_card import IdCard, IdCardBatch, IdCardBatchItem, IdCardEvent  # noqa: F401
+from app.models.id_card import (  # noqa: F401
+    IdCard,
+    IdCardBatch,
+    IdCardBatchItem,
+    IdCardEvent,
+    IdCardTemplate,
+)
 from app.models.identifier_alias import (  # noqa: F401
     ExternalIdentifierAlias,
     IdentifierNamespace,

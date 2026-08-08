@@ -3915,6 +3915,162 @@
         "title": "IdCardStatus",
         "type": "string"
       },
+      "IdCardTemplateCreate": {
+        "properties": {
+          "badgy_barcode_template": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Badgy Barcode Template",
+            "type": "string"
+          },
+          "badgy_local_root": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Badgy Local Root",
+            "type": "string"
+          },
+          "card_id_column": {
+            "default": "Text5",
+            "enum": [
+              "Text4",
+              "Text5"
+            ],
+            "title": "Card Id Column",
+            "type": "string"
+          },
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "return_address_label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Return Address Label",
+            "type": "string"
+          },
+          "sos_label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Sos Label",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "centre_id",
+          "version",
+          "sos_label",
+          "return_address_label",
+          "badgy_barcode_template",
+          "badgy_local_root"
+        ],
+        "title": "IdCardTemplateCreate",
+        "type": "object"
+      },
+      "IdCardTemplateRead": {
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "badgy_barcode_template": {
+            "title": "Badgy Barcode Template",
+            "type": "string"
+          },
+          "badgy_local_root": {
+            "title": "Badgy Local Root",
+            "type": "string"
+          },
+          "card_id_column": {
+            "title": "Card Id Column",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_approved": {
+            "title": "Is Approved",
+            "type": "boolean"
+          },
+          "owner_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner User Id"
+          },
+          "return_address_label": {
+            "title": "Return Address Label",
+            "type": "string"
+          },
+          "sos_label": {
+            "title": "Sos Label",
+            "type": "string"
+          },
+          "template_key": {
+            "title": "Template Key",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "template_key",
+          "version",
+          "sos_label",
+          "return_address_label",
+          "badgy_barcode_template",
+          "badgy_local_root",
+          "card_id_column",
+          "is_approved",
+          "is_active"
+        ],
+        "title": "IdCardTemplateRead",
+        "type": "object"
+      },
       "IdCardTransition": {
         "properties": {
           "comments": {
@@ -4854,6 +5010,18 @@
       },
       "PaperPrintRequest": {
         "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
           "centre_id": {
             "maxLength": 36,
             "minLength": 1,
@@ -13856,6 +14024,83 @@
         ]
       }
     },
+    "/api/v1/id-cards/badgy-print": {
+      "post": {
+        "description": "Download a Badgy workstation package without marking cards printed.",
+        "operationId": "badgy_print_api_v1_id_cards_badgy_print_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperPrintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Badgy workstation ZIP containing XLSX and card photos",
+            "headers": {
+              "X-Id-Card-Batch-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Id-Card-Batch-Number": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Id-Card-Item-Count": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Id-Card-Output-Checksum": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Id-Card-Package-Password": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Id-Card-Skipped-Missing-Photo": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Centre or sevadar not found"
+          },
+          "409": {
+            "description": "Centre scope or live-card conflict"
+          },
+          "413": {
+            "description": "Selected photo data exceeds the batch limit"
+          },
+          "422": {
+            "description": "Invalid selection or missing approved template data"
+          }
+        },
+        "summary": "Badgy Print",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
     "/api/v1/id-cards/export": {
       "get": {
         "description": "Export ID-card register rows matching list filters (Spec 10 EXP-06).",
@@ -14112,6 +14357,135 @@
           }
         },
         "summary": "List Print Candidates",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
+    "/api/v1/id-cards/templates": {
+      "get": {
+        "operationId": "list_id_card_templates_api_v1_id_cards_templates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "title": "Centre Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdCardTemplateRead"
+                  },
+                  "title": "Response List Id Card Templates Api V1 Id Cards Templates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Id Card Templates",
+        "tags": [
+          "id-cards"
+        ]
+      },
+      "post": {
+        "operationId": "create_id_card_template_api_v1_id_cards_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdCardTemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdCardTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Id Card Template",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
+    "/api/v1/id-cards/templates/{template_id}/approve": {
+      "post": {
+        "operationId": "approve_id_card_template_api_v1_id_cards_templates__template_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdCardTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Id Card Template",
         "tags": [
           "id-cards"
         ]

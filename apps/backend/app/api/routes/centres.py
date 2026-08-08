@@ -17,7 +17,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.centre import Centre, CentreCreate, CentreRead
-from app.services import audit_service
+from app.services import audit_service, id_card_paper_print
 
 router = APIRouter(prefix="/centres", tags=["centres"])
 
@@ -53,6 +53,11 @@ def create_centre(*, db: SessionDep, current_user: CurrentUser, body: CentreCrea
     centre = Centre(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
     db.add(centre)
     db.flush()
+    id_card_paper_print.create_default_template(
+        db,
+        centre_id=centre.id,
+        actor_id=current_user.id,
+    )
     audit_service.record_registered(
         db,
         action="centre.create",

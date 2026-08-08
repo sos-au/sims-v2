@@ -26,16 +26,23 @@ access.
   UI and sevadar ID & QR live status (PAR-014). Validity is derived from status
   (one live card per sevadar via `active_key`); `PRINTED` is an explicit operator
   action.
-- Implemented today (Plan 08 Package 2b-paper / PAR-015 partial): **Paper Print
-  (PDF)** — A4 multi-card layout ported from `sims` `idcard-generation`
-  (`sevamgmt/idcards/pdf_generator.py` geometry, photo/QR sizes); eligible
-  filter is sevadars with no live register card; render issues DRAFT cards,
-  refreshes opaque QR into the PDF, streams download, records
-  `id_card_batch` / items + checksum; does **not** mark `PRINTED`. UI:
-  `/id-cards/print`. Migration `0067_id_card_paper_print`.
-- Still specified but not implemented: **Badgy Print (XLSX)** workstation ZIP,
-  explicit print-result attempts, distribution manifests, and dual-format shared
-  preflight polish (remainder of PAR-015 / Package 2b-badgy):
+- Implemented today (Plan 08 Package 2b-paper / PAR-015): **Paper Print (PDF)** —
+  A4 multi-card output uses approved centre-scoped templates, the canonical 4:5
+  headshot derivative, opaque QR data, centre return address and configurable
+  SOS label. Render issues DRAFT cards, streams the PDF, records
+  `id_card_batch` / items + checksum, and does **not** mark `PRINTED`. UI:
+  `/id-cards/print`; template versions use centre-scoped
+  `GET/POST /id-cards/templates` plus separate approval.
+  Migration `0067_id_card_paper_print` plus template migration `0087`.
+- Implemented today (Plan 08 Package 2b-badgy / PAR-015): **Badgy Print (XLSX)**
+  workstation ZIP contains the approved sample columns, package-local photo
+  derivatives, checksum manifest and extraction instructions. The archive binds
+  each image to its batch item and template version; `Image1` never contains a
+  server media path. Paper and Badgy can reuse one persisted batch snapshot.
+  UI: `/id-cards/print`.
+- Still specified but not implemented: explicit print-result attempts,
+  distribution manifests, and dual-format shared preflight polish (follow-on
+  remainder of PAR-015 / Package 2b):
   - Sample columns `Text1`, `Text2`, `Image1`, `Barcode1`, `Text3`, `Text5`,
     `Text4` (evidence: `20260414_cards-to-be-printed_07-reprint.xlsx`). Map
     `Image1` to Decision 021 package-local paths, not legacy UNC paths.

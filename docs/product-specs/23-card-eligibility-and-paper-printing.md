@@ -20,8 +20,8 @@ paper sheets without manual per-profile attendance checks.
 
 ## Authority
 
-- Decision 027 is `Review`; this spec **cannot** advance to `Approved` and Plan 22
-  **cannot** become Active until Decision 027 is Accepted by named approvers.
+- Decision 027 is `Accepted`; this spec remains `Draft` until its separate
+  approval evidence is complete.
 - Spec 05 and Plan 08 own permanent card/batch/output persistence and generation
   orchestration, including baseline **Paper Print (PDF)** and **Badgy Print
   (XLSX)** (Package 2b / PAR-015). This spec and Plan 22 own request eligibility,
@@ -31,7 +31,7 @@ paper sheets without manual per-profile attendance checks.
   subjects/cards.
 - Product evidence received 2026-08-05 (legacy `idcard-generation` PDF, Badgy
   sample XLSX, Decision 021) is sufficient to pin Package 2b adapters under Spec
-  05; it is **not** sufficient to Accept Decision 027 or Approve this spec.
+  05; it is not, by itself, sufficient to Approve this spec.
 
 ## Implementation Status
 

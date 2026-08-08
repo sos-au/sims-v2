@@ -1,8 +1,7 @@
-"""Paper Print (PDF) layout — ported from sims `idcard-generation` pdf_generator.
+"""Paper Print (PDF) renderer.
 
-Geometry, photo/QR sizes and fonts match v1 `sevamgmt/idcards/pdf_generator.py`.
-Centre name is taken from the centre record (v1 hardcoded \"Sydney\").
-QR payload is the opaque credential token (Decision 006), not a member id.
+Only physical card geometry is retained from the legacy layout. Card content is
+provided by the approved centre-scoped template and batch snapshot.
 """
 
 from __future__ import annotations
@@ -22,32 +21,18 @@ except ImportError:  # pragma: no cover
     RenderStyle = None  # type: ignore[misc, assignment]
 
 # ---------------------------------------------------------------------------
-# Fonts (from v1 reference_id_fonts + pdfplumber inspection)
+# Renderer constants
 # ---------------------------------------------------------------------------
 BASE_FONT_FAMILY = "Helvetica"
-
-ARIAL_REG_PATHS = [
-    "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf",
+UNICODE_FONT_PATHS = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/Library/Fonts/Arial Unicode.ttf",
+    "/System/Library/Fonts/Supplemental/Verdana.ttf",
     "C:/Windows/Fonts/arial.ttf",
-    os.path.expanduser("~/Library/Fonts/Arial.ttf"),
-]
-
-ARIAL_BOLD_PATHS = [
-    "/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf",
-    "/usr/share/fonts/truetype/msttcorefonts/arialbd.ttf",
-    "C:/Windows/Fonts/arialbd.ttf",
-    os.path.expanduser("~/Library/Fonts/Arial Bold.ttf"),
-]
-
-CALIBRI_BOLD_PATHS = [
-    "/usr/share/fonts/truetype/msttcorefonts/calibrib.ttf",
-    "C:/Windows/Fonts/calibrib.ttf",
-    os.path.expanduser("~/Library/Fonts/Calibri Bold.ttf"),
-]
+)
 
 # ---------------------------------------------------------------------------
-# Layout constants (mm) — keep in lockstep with v1
+# Approved physical card geometry (mm)
 # ---------------------------------------------------------------------------
 PT_MM = 25.4 / 72
 
@@ -67,8 +52,8 @@ CENTRE_Y = (42.71 - 6.06) * PT_MM - 3.0
 CENTRE_CELL_H = (58.67 - 42.71) * PT_MM
 
 NAME_X = (98.9 - 26.04) * PT_MM - NUDGE_MM
-NAME_Y = (153.57 - 6.06 - 10) * PT_MM
 NAME_CELL_W = (323.93 - 98.9) * PT_MM
+NAME_CELL_H = 5.0
 
 CARD_ID_X = (400.5 - 26.04) * PT_MM - NUDGE_MM
 
@@ -79,7 +64,8 @@ QR_X = (182.9 - 26.04) * PT_MM
 QR_Y = (70.9 - 6.06) * PT_MM - 3.0
 
 PHOTO_W_MM = IMG_SIZE_MM + 1.0
-PHOTO_H_MM = IMG_SIZE_MM + 1.0
+PHOTO_H_MM = PHOTO_W_MM * 5 / 4
+NAME_Y = min(PHOTO_Y + PHOTO_H_MM + 0.5, CARD_H - NAME_CELL_H - 0.5)
 
 RETBOX_X = (323.93 - 26.04) * PT_MM - 5.0
 RETBOX_Y = (98.9 - 6.06) * PT_MM - 6.0
@@ -92,13 +78,7 @@ RETBOX_LINE_H = (RETBOX_H - 2 * RETBOX_TOP_PAD) / 3
 
 BORDER_GRAY = (166, 166, 166)
 
-DEFAULT_RETURN_ADDR = [
-    "If lost/found, please return to:",
-    "1530 Elizabeth Drive",
-    "Cecil Park NSW 2178",
-]
-
-# QR generation parameters from v1 generate_id_master / pdf_generator
+# Stable QR rendering parameters for card output.
 QR_VERSION = 1
 QR_BOX_SIZE = 10
 QR_BORDER = 5
@@ -125,7 +105,7 @@ def _ensure_bytes(pdf_data: object) -> bytes:
 
 
 def _generate_qr_image(token: str, dest_path: Path) -> None:
-    """Encode the opaque QR token as JPEG (v1 size/error-correction settings)."""
+    """Encode opaque QR token as JPEG for card output."""
     qr = qrcode.QRCode(
         version=QR_VERSION,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
@@ -148,33 +128,18 @@ class IDCardPDF(FPDF):
         self._font_body = BASE_FONT_FAMILY
         self._font_bold = BASE_FONT_FAMILY
         self._addr_font_bold = BASE_FONT_FAMILY
-
-        for path in ARIAL_REG_PATHS:
-            if path and os.path.isfile(path):
-                try:
-                    self.add_font("ArialRef", "", path)
-                    self._font_body = "ArialRef"
-                    break
-                except Exception:
-                    pass
-
-        for path in ARIAL_BOLD_PATHS:
-            if path and os.path.isfile(path):
-                try:
-                    self.add_font("ArialRef", "B", path)
-                    self._font_bold = "ArialRef"
-                    break
-                except Exception:
-                    pass
-
-        for path in CALIBRI_BOLD_PATHS:
-            if path and os.path.isfile(path):
-                try:
-                    self.add_font("CalibRef", "B", path)
-                    self._addr_font_bold = "CalibRef"
-                    break
-                except Exception:
-                    pass
+        for path in UNICODE_FONT_PATHS:
+            if not os.path.isfile(path):
+                continue
+            try:
+                self.add_font("CardUnicode", "", path)
+                self.add_font("CardUnicode", "B", path)
+            except Exception:
+                continue
+            self._font_body = "CardUnicode"
+            self._font_bold = "CardUnicode"
+            self._addr_font_bold = "CardUnicode"
+            break
 
     def draw_page_grid(self) -> None:
         self.set_draw_color(*BORDER_GRAY)
@@ -186,6 +151,26 @@ class IDCardPDF(FPDF):
             y = MARGIN_T + i * CARD_H
             self.line(MARGIN_L, y, MARGIN_L + block_w, y)
 
+    def _set_fitted_font(
+        self,
+        family: str,
+        style: str,
+        text: str,
+        *,
+        max_width: float,
+        size: float,
+        minimum: float,
+    ) -> None:
+        fitted = size
+        while fitted > minimum:
+            self.set_font(family, style, fitted)
+            if self.get_string_width(text) <= max_width:
+                return
+            fitted -= 0.5
+        self.set_font(family, style, minimum)
+        if self.get_string_width(text) > max_width:
+            raise ValueError("Card template text does not fit the approved geometry.")
+
     def draw_card(
         self,
         cx: float,
@@ -194,28 +179,62 @@ class IDCardPDF(FPDF):
         card_code: str,
         name: str,
         centre_name: str,
+        sos_label: str,
         qr_path: str,
         photo_path: str,
         return_addr: list[str],
     ) -> None:
-        display_centre = (centre_name or "").strip() or "Centre"
+        display_centre = centre_name.strip()
+        display_sos = sos_label.strip()
+        if not display_centre:
+            raise ValueError("Centre name is required by the card template.")
+        if not display_sos:
+            raise ValueError("SOS label is required by the card template.")
 
-        self.set_font(self._font_body, "", 14.04)
+        self._set_fitted_font(
+            self._font_body,
+            "",
+            display_centre,
+            max_width=48,
+            size=14.04,
+            minimum=8,
+        )
         centre_w = self.get_string_width(display_centre)
         centre_center_x = cx + CENTRE_NAME_X + centre_w / 2
 
-        self.set_font(self._font_bold, "B", 18.0)
+        self._set_fitted_font(
+            self._font_bold,
+            "B",
+            display_sos,
+            max_width=RETBOX_X - CENTRE_NAME_X - 4,
+            size=18.0,
+            minimum=10,
+        )
         self.set_text_color(0, 0, 0)
-        sos_w = self.get_string_width("SOS")
+        sos_w = self.get_string_width(display_sos)
         sos_left_nudge_mm = 1.05
         self.set_xy(centre_center_x - sos_w / 2 - sos_left_nudge_mm, cy + HEADER_Y)
-        self.cell(sos_w + 2, 7, "SOS")
+        self.cell(sos_w + 2, 7, display_sos)
 
-        self.set_font(self._font_bold, "B", 15.04)
+        self._set_fitted_font(
+            self._font_bold,
+            "B",
+            card_code,
+            max_width=CARD_W - CARD_ID_X - 2,
+            size=15.04,
+            minimum=8,
+        )
         self.set_xy(cx + CARD_ID_X, cy + HEADER_Y - 1.0)
         self.cell(40, 7, card_code, align="L")
 
-        self.set_font(self._font_body, "", 14.04)
+        self._set_fitted_font(
+            self._font_body,
+            "",
+            display_centre,
+            max_width=48,
+            size=14.04,
+            minimum=8,
+        )
         self.set_xy(cx + CENTRE_NAME_X, cy + CENTRE_Y)
         self.cell(50, CENTRE_CELL_H, display_centre)
 
@@ -225,6 +244,7 @@ class IDCardPDF(FPDF):
             cy + PHOTO_Y,
             "No Photo",
             draw_box=True,
+            required=True,
             w=PHOTO_W_MM,
             h=PHOTO_H_MM,
         )
@@ -246,17 +266,31 @@ class IDCardPDF(FPDF):
         else:
             self.rect(rx, ry, RETBOX_W, RETBOX_H)
 
-        self.set_font(self._addr_font_bold, "B", 10.04)
         self.set_text_color(0, 0, 0)
         text_y = cy + RETBOX_Y + RETBOX_TOP_PAD
         for j, line in enumerate(return_addr):
+            self._set_fitted_font(
+                self._addr_font_bold,
+                "B",
+                line,
+                max_width=RETBOX_W - 2,
+                size=10.04,
+                minimum=6,
+            )
             self.set_xy(cx + RETBOX_X, text_y + j * RETBOX_LINE_H)
             self.cell(RETBOX_W, RETBOX_LINE_H, line, align="C")
 
-        self.set_font(self._font_bold, "B", 14.04)
+        self._set_fitted_font(
+            self._font_bold,
+            "B",
+            name,
+            max_width=NAME_CELL_W,
+            size=14.04,
+            minimum=8,
+        )
         self.set_text_color(0, 0, 0)
         self.set_xy(cx + NAME_X, cy + NAME_Y)
-        self.cell(NAME_CELL_W, 6, name, align="L")
+        self.cell(NAME_CELL_W, NAME_CELL_H, name, align="L")
 
     def _place_image(
         self,
@@ -266,6 +300,7 @@ class IDCardPDF(FPDF):
         placeholder_label: str,
         *,
         draw_box: bool = True,
+        required: bool = False,
         w: float | None = None,
         h: float | None = None,
     ) -> None:
@@ -281,8 +316,11 @@ class IDCardPDF(FPDF):
             try:
                 self.image(path, x, y, w, h)
                 return
-            except Exception:
-                pass
+            except Exception as exc:
+                if required:
+                    raise ValueError("Required card image could not be rendered.") from exc
+        elif required:
+            raise ValueError("Required card image is missing.")
 
         self.set_fill_color(230, 230, 230)
         self.rect(x, y, w, h, "DF")
@@ -298,20 +336,24 @@ class IDCardPDF(FPDF):
 
 def return_address_for_centre(
     *,
+    label: str,
     street_address: str | None,
     suburb: str | None,
     state: str | None,
     postcode: str | None,
 ) -> list[str]:
+    label_s = label.strip()
     street = (street_address or "").strip()
     suburb_s = (suburb or "").strip()
     state_s = (state or "").strip()
     post = (postcode or "").strip()
+    if not label_s:
+        raise ValueError("Return-address label is not configured.")
     if not street and not suburb_s:
-        return list(DEFAULT_RETURN_ADDR)
-    line3 = " ".join(p for p in (suburb_s, state_s, post) if p).strip()
-    lines = ["If lost/found, please return to:", street or suburb_s]
-    if line3 and line3 != street:
+        raise ValueError("Centre return address is not configured.")
+    lines = [label_s, street or suburb_s]
+    line3 = " ".join(p for p in ((suburb_s, state_s, post) if street else (state_s, post)) if p)
+    if line3:
         lines.append(line3)
     while len(lines) < 3:
         lines.append("")
@@ -321,12 +363,17 @@ def return_address_for_centre(
 def generate_paper_print_pdf_bytes(
     cards: list[PaperCardRenderInput],
     *,
-    return_address_lines: list[str] | None = None,
+    return_address_lines: list[str],
+    sos_label: str,
 ) -> bytes:
     """Generate A4 Paper Print PDF (5 cards/page). Does not mutate card status."""
     if not cards:
         raise ValueError("No cards provided")
-    addr = return_address_lines or list(DEFAULT_RETURN_ADDR)
+    addr = [line.strip() for line in return_address_lines[:3]]
+    if len(addr) != 3 or not any(addr):
+        raise ValueError("Three return-address lines are required by the card template.")
+    if not sos_label.strip():
+        raise ValueError("SOS label is required by the card template.")
 
     pdf = IDCardPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=False)
@@ -365,6 +412,7 @@ def generate_paper_print_pdf_bytes(
                 card_code=card.card_code,
                 name=card.sevadar_name,
                 centre_name=card.centre_name,
+                sos_label=sos_label,
                 qr_path=qr_path,
                 photo_path=photo_path,
                 return_addr=addr,

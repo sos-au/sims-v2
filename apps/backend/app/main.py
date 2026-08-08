@@ -93,6 +93,15 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[
+        "Content-Disposition",
+        "X-Id-Card-Batch-Id",
+        "X-Id-Card-Batch-Number",
+        "X-Id-Card-Output-Checksum",
+        "X-Id-Card-Item-Count",
+        "X-Id-Card-Skipped-Missing-Photo",
+        "X-Id-Card-Package-Password",
+    ],
 )
 
 # ---------------------------------------------------------------------------

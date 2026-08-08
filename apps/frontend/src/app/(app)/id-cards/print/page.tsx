@@ -12,6 +12,7 @@ import { Avatar, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import {
+  downloadBadgyPackage,
   downloadPaperPrintPdf,
   usePaperPrintCandidates,
 } from "@/lib/id-cards-api";
@@ -31,7 +32,11 @@ export default function IdCardPaperPrintPage() {
   const [debounced, setDebounced] = React.useState("");
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [printing, setPrinting] = React.useState(false);
+  const [batchId, setBatchId] = React.useState<string | null>(null);
+  const [badgyPassword, setBadgyPassword] = React.useState<string | null>(null);
+  const [printing, setPrinting] = React.useState<"paper" | "badgy" | null>(
+    null,
+  );
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
@@ -44,6 +49,8 @@ export default function IdCardPaperPrintPage() {
     setPrevKey(filterKey);
     setPage(0);
     setSelected(new Set());
+    setBatchId(null);
+    setBadgyPassword(null);
   }
 
   const { data, isLoading, isError, refetch } = usePaperPrintCandidates(
@@ -60,6 +67,13 @@ export default function IdCardPaperPrintPage() {
   const total = data?.total ?? 0;
 
   function toggle(id: string) {
+    setBadgyPassword(null);
+    if (batchId) {
+      setBatchId(null);
+      setSelected(selected.has(id) ? new Set() : new Set([id]));
+      return;
+    }
+    setBatchId(null);
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -69,8 +83,15 @@ export default function IdCardPaperPrintPage() {
   }
 
   function togglePage() {
+    setBadgyPassword(null);
+    setBatchId(null);
     const ids = items.map((i) => i.sevadar_id);
     const allOn = ids.length > 0 && ids.every((id) => selected.has(id));
+    if (batchId) {
+      setBatchId(null);
+      setSelected(allOn ? new Set() : new Set(ids));
+      return;
+    }
     setSelected((prev) => {
       const next = new Set(prev);
       if (allOn) ids.forEach((id) => next.delete(id));
@@ -79,29 +100,39 @@ export default function IdCardPaperPrintPage() {
     });
   }
 
-  async function onPrint() {
+  async function onPrint(format: "paper" | "badgy") {
     if (!centreId || selected.size === 0) return;
-    setPrinting(true);
+    setPrinting(format);
     try {
-      const meta = await downloadPaperPrintPdf({
+      const body = {
         centre_id: centreId,
         sevadar_ids: Array.from(selected),
-        require_photo: true,
-      });
+        ...(batchId ? { batch_id: batchId } : {}),
+        require_photo: true as const,
+      };
+      const meta =
+        format === "paper"
+          ? { ...(await downloadPaperPrintPdf(body)), packagePassword: "" }
+          : await downloadBadgyPackage(body);
       toast.success(
         `Downloaded ${meta.filename} (${meta.itemCount} card${meta.itemCount === 1 ? "" : "s"})` +
           (meta.skippedMissingPhoto
             ? ` · skipped ${meta.skippedMissingPhoto} without photo`
             : ""),
       );
-      setSelected(new Set());
+      setBatchId(meta.batchId || null);
+      if (format === "badgy" && meta.packagePassword) {
+        setBadgyPassword(meta.packagePassword);
+      } else {
+        setBadgyPassword(null);
+      }
       void refetch();
     } catch {
       toast.error(
-        "Paper print failed — check photos, permissions, or existing live cards",
+        `${format === "paper" ? "Paper" : "Badgy"} print failed — check photos, permissions, or existing live cards`,
       );
     } finally {
-      setPrinting(false);
+      setPrinting(null);
     }
   }
 
@@ -144,13 +175,31 @@ export default function IdCardPaperPrintPage() {
           <button
             className="btn btn-primary"
             type="button"
-            disabled={!canWrite || printing || selected.size === 0}
-            onClick={onPrint}
+            disabled={!canWrite || printing !== null || selected.size === 0}
+            onClick={() => onPrint("paper")}
           >
-            {printing ? "Generating…" : `Download PDF (${selected.size})`}
+            {printing === "paper"
+              ? "Generating…"
+              : `Download PDF (${selected.size})`}
+          </button>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            disabled={!canWrite || printing !== null || selected.size === 0}
+            onClick={() => onPrint("badgy")}
+          >
+            {printing === "badgy"
+              ? "Generating…"
+              : `Download Badgy ZIP (${selected.size})`}
           </button>
         </Can>
       </div>
+
+      {badgyPassword && (
+        <p className="faint" style={{ margin: "0 0 16px", fontSize: 13 }}>
+          Badgy ZIP password: <code>{badgyPassword}</code>
+        </p>
+      )}
 
       <div
         className="row"

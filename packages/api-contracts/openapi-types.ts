@@ -457,6 +457,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/id-cards/badgy-print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Badgy Print
+         * @description Download a Badgy workstation package without marking cards printed.
+         */
+        post: operations["badgy_print_api_v1_id_cards_badgy_print_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/id-cards/export": {
         parameters: {
             query?: never;
@@ -508,6 +528,41 @@ export interface paths {
         get: operations["list_print_candidates_api_v1_id_cards_print_candidates_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Id Card Templates */
+        get: operations["list_id_card_templates_api_v1_id_cards_templates_get"];
+        put?: never;
+        /** Create Id Card Template */
+        post: operations["create_id_card_template_api_v1_id_cards_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/templates/{template_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Id Card Template */
+        post: operations["approve_id_card_template_api_v1_id_cards_templates__template_id__approve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3476,6 +3531,58 @@ export interface components {
          * @enum {string}
          */
         IdCardStatus: "DRAFT" | "READY" | "PRINTED" | "PRINT_FAILED" | "DISTRIBUTION_PENDING" | "ACTIVE" | "DAMAGED" | "REVOKED" | "REPLACED" | "EXPIRED" | "RETURNED" | "VOID";
+        /** IdCardTemplateCreate */
+        IdCardTemplateCreate: {
+            /** Badgy Barcode Template */
+            badgy_barcode_template: string;
+            /** Badgy Local Root */
+            badgy_local_root: string;
+            /**
+             * Card Id Column
+             * @default Text5
+             * @enum {string}
+             */
+            card_id_column: "Text4" | "Text5";
+            /** Centre Id */
+            centre_id: string;
+            /** Return Address Label */
+            return_address_label: string;
+            /** Sos Label */
+            sos_label: string;
+            /** Version */
+            version: string;
+        };
+        /** IdCardTemplateRead */
+        IdCardTemplateRead: {
+            /** Approved At */
+            approved_at?: string | null;
+            /** Approved By */
+            approved_by?: string | null;
+            /** Badgy Barcode Template */
+            badgy_barcode_template: string;
+            /** Badgy Local Root */
+            badgy_local_root: string;
+            /** Card Id Column */
+            card_id_column: string;
+            /** Centre Id */
+            centre_id: string;
+            /** Id */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Is Approved */
+            is_approved: boolean;
+            /** Owner User Id */
+            owner_user_id?: string | null;
+            /** Return Address Label */
+            return_address_label: string;
+            /** Sos Label */
+            sos_label: string;
+            /** Template Key */
+            template_key: string;
+            /** Version */
+            version: string;
+        };
         /** IdCardTransition */
         IdCardTransition: {
             /** Comments */
@@ -3773,6 +3880,8 @@ export interface components {
         };
         /** PaperPrintRequest */
         PaperPrintRequest: {
+            /** Batch Id */
+            batch_id?: string | null;
             /** Centre Id */
             centre_id: string;
             /**
@@ -6673,6 +6782,64 @@ export interface operations {
             };
         };
     };
+    badgy_print_api_v1_id_cards_badgy_print_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description Badgy workstation ZIP containing XLSX and card photos */
+            200: {
+                headers: {
+                    "X-Id-Card-Batch-Id"?: string;
+                    "X-Id-Card-Batch-Number"?: string;
+                    "X-Id-Card-Item-Count"?: number;
+                    "X-Id-Card-Output-Checksum"?: string;
+                    "X-Id-Card-Package-Password"?: string;
+                    "X-Id-Card-Skipped-Missing-Photo"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Centre or sevadar not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Centre scope or live-card conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Selected photo data exceeds the batch limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid selection or missing approved template data */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     export_id_cards_csv_api_v1_id_cards_export_get: {
         parameters: {
             query?: {
@@ -6764,6 +6931,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaperPrintCandidateList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_id_card_templates_api_v1_id_cards_templates_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardTemplateRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_id_card_template_api_v1_id_cards_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdCardTemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardTemplateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_id_card_template_api_v1_id_cards_templates__template_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardTemplateRead"];
                 };
             };
             /** @description Validation Error */

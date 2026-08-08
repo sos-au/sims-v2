@@ -1,5 +1,6 @@
 """Centre model — represents a physical RSSB centre/satsang location."""
 
+import re
 from enum import Enum
 from typing import Any, Optional
 
@@ -38,6 +39,15 @@ _STATE_TIMEZONES = {
 }
 
 
+def _normalise_centre_code(value: str) -> str:
+    normalised = value.strip().upper()
+    if not normalised:
+        raise ValueError("Centre code must not be empty")
+    if not re.fullmatch(r"[A-Z0-9_-]{1,10}", normalised):
+        raise ValueError("Centre code must contain only letters, numbers, hyphens or underscores")
+    return normalised
+
+
 class Centre(AuditBase, table=True):
     __tablename__ = "centre"
     __table_args__ = (CheckConstraint("code = UPPER(code)", name="ck_centre_code_upper"),)
@@ -65,10 +75,7 @@ class Centre(AuditBase, table=True):
     @field_validator("code")
     @classmethod
     def normalise_code(cls, value: str) -> str:
-        normalised = value.strip().upper()
-        if not normalised:
-            raise ValueError("Centre code must not be empty")
-        return normalised
+        return _normalise_centre_code(value)
 
 
 # ---------------------------------------------------------------------------
@@ -87,6 +94,11 @@ class CentreCreate(SQLModel):
     suburb: Optional[str] = None
     postcode: Optional[str] = None
     notes: Optional[str] = None
+
+    @field_validator("code")
+    @classmethod
+    def normalise_code(cls, value: str) -> str:
+        return _normalise_centre_code(value)
 
     def __init__(self, **data: Any) -> None:
         if "timezone" not in data and data.get("state") is not None:
