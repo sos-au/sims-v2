@@ -305,8 +305,9 @@ export const ACTION_ORDER = ["KEEP", "ROTATE", "NEW", "DISCONTINUE"] as const;
 export function fullName(
   first: string | null | undefined,
   last: string | null | undefined,
+  middle?: string | null | undefined,
 ): string {
-  return [first, last].filter(Boolean).join(" ") || "Unknown";
+  return [first, middle, last].filter(Boolean).join(" ") || "Unknown";
 }
 
 /** Map the seva role enum to the labels used on the ground. */
