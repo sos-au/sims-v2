@@ -7,7 +7,7 @@
     "purpose": "additional demo profiles"
   },
   "sangats": [
-    {"key":"synthetic-01","centre_code":"MEL","first_name":"Harpreet","last_name":"Kaur","preferred_name":"Harpreet","gender":"M","birth_year":1981,"current_occupation":"Operations analyst","mobile":"+61491570020","email":"harpreet.kaur@example.invalid","contact_preference":"YES","comments":"Synthetic demo profile 01.","address":{"suburb":"Preston","state":"VIC","postcode":"3072"}},
+    {"key":"synthetic-01","centre_code":"ADL","first_name":"Harpreet","last_name":"Kaur","preferred_name":"Harpreet","gender":"M","birth_year":1981,"current_occupation":"Operations analyst","mobile":"+61491570020","email":"harpreet.kaur@example.invalid","contact_preference":"YES","comments":"Synthetic demo profile 01.","address":{"suburb":"Glenelg","state":"SA","postcode":"5045"}},
     {"key":"synthetic-02","centre_code":"MEL","first_name":"Manpreet","last_name":"Singh","preferred_name":"Manpreet","gender":"F","birth_year":1982,"current_occupation":"Project coordinator","mobile":"+61491570021","email":"manpreet.singh@example.invalid","contact_preference":"YES","comments":"Synthetic demo profile 02.","address":{"suburb":"Reservoir","state":"VIC","postcode":"3073"}},
     {"key":"synthetic-03","centre_code":"MEL","first_name":"Simran","last_name":"Bedi","preferred_name":"Simran","gender":"O","birth_year":1983,"current_occupation":"Customer support officer","mobile":"+61491570022","email":"simran.bedi@example.invalid","contact_preference":"UNSPECIFIED","comments":"Synthetic demo profile 03.","address":{"suburb":"Coburg","state":"VIC","postcode":"3058"}},
     {"key":"synthetic-04","centre_code":"MEL","first_name":"Rohan","last_name":"Mehta","preferred_name":"Rohan","gender":"U","birth_year":1984,"current_occupation":"Logistics supervisor","mobile":"+61491570023","email":"rohan.mehta@example.invalid","contact_preference":"YES","comments":"Synthetic demo profile 04.","address":{"suburb":"Brunswick","state":"VIC","postcode":"3056"}},
@@ -39,7 +39,7 @@
     {"key":"synthetic-30","centre_code":"DRW","first_name":"Divya","last_name":"Menon","preferred_name":"Divya","gender":"F","birth_year":1982,"current_occupation":"Operations analyst","mobile":"+61491570049","email":"divya.menon@example.invalid","contact_preference":"YES","comments":"Synthetic demo profile 30.","address":{"suburb":"Wanguri","state":"NT","postcode":"0810"}}
   ],
   "families": [
-    {"key":"synthetic-01-family","centre_code":"MEL","suburb":"Preston","state":"VIC","postcode":"3072","comments":"Synthetic demo family 01.","sangats":[{"sangat_key":"synthetic-01","relationship":"SELF"}]},
+    {"key":"synthetic-01-family","centre_code":"ADL","suburb":"Glenelg","state":"SA","postcode":"5045","comments":"Synthetic demo family 01.","sangats":[{"sangat_key":"synthetic-01","relationship":"SELF"}]},
     {"key":"synthetic-02-family","centre_code":"MEL","suburb":"Reservoir","state":"VIC","postcode":"3073","comments":"Synthetic demo family 02.","sangats":[{"sangat_key":"synthetic-02","relationship":"SELF"}]},
     {"key":"synthetic-03-family","centre_code":"MEL","suburb":"Coburg","state":"VIC","postcode":"3058","comments":"Synthetic demo family 03.","sangats":[{"sangat_key":"synthetic-03","relationship":"SELF"}]},
     {"key":"synthetic-04-family","centre_code":"MEL","suburb":"Brunswick","state":"VIC","postcode":"3056","comments":"Synthetic demo family 04.","sangats":[{"sangat_key":"synthetic-04","relationship":"SELF"}]},

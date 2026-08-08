@@ -154,6 +154,12 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     assert len(session.exec(select(Sevadar)).all()) == 34
     assert session.exec(select(Sangat).where(Sangat.email == "divya.menon@example.invalid")).one()
     assert (
+        session.exec(select(Sangat).where(Sangat.centre_id == fixture_id("centre", "adelaide")))
+        .one()
+        .email
+        == "harpreet.kaur@example.invalid"
+    )
+    assert (
         session.exec(select(Sevadar).where(Sevadar.legacy_sevadar_id == 9130)).one().status.value
         == "BLOCKED"
     )
