@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "seed_version": "2026.07.29",
+  "seed_version": "2026.08.08",
   "centres": [
     {
       "key": "melbourne",
@@ -44,6 +44,15 @@
       "suburb": "Darwin",
       "postcode": "0800",
       "notes": "Satellite site maintained in the Sydney centre database."
+    },
+    {
+      "key": "adelaide",
+      "name": "Adelaide Centre",
+      "code": "ADL",
+      "state": "SA",
+      "suburb": "Adelaide",
+      "postcode": "5000",
+      "notes": "Centre name imported from legacy non-person configuration."
     }
   ]
 }

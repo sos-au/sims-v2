@@ -23,6 +23,7 @@ from app.models.identifier_alias import (  # noqa: F401
     ExternalIdentifierAlias,
     IdentifierNamespace,
 )
+from app.models.legacy_configuration import LegacyConfigurationCode  # noqa: F401
 from app.models.login_throttle import LoginThrottle  # noqa: F401
 from app.models.mfa import MfaFactor, MfaRecoveryCode  # noqa: F401
 from app.models.qr_credential import QrCredential  # noqa: F401

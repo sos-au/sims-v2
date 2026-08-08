@@ -13,12 +13,14 @@ from app.fixtures import FIXTURE_MARKER, fixture_id, seed_demo_data, seed_refere
 from app.models.centre import Centre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
+from app.models.legacy_configuration import LegacyConfigurationCode
 from app.models.role_enum import Role
 from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
 from app.models.sangat import Sangat, SangatAddress
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar
+from app.models.sevadar import CertificateType, Sevadar, Skill
+from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.models.waitlist import WaitlistContactAttempt, WaitlistEntry, WaitlistType
@@ -31,9 +33,10 @@ def test_reference_seed_is_idempotent(session: Session):
     second = seed_reference_data(session)
 
     centres = session.exec(select(Centre).order_by(Centre.code)).all()
-    assert first == second == {"centres": 5}
-    assert [centre.code for centre in centres] == ["DRW", "HBA", "LST", "MEL", "SYD"]
+    assert first == second == {"centres": 6}
+    assert [centre.code for centre in centres] == ["ADL", "DRW", "HBA", "LST", "MEL", "SYD"]
     assert [centre.id for centre in centres] == [
+        fixture_id("centre", "adelaide"),
         fixture_id("centre", "darwin-satellite"),
         fixture_id("centre", "hobart-satellite"),
         fixture_id("centre", "launceston-satellite"),
@@ -119,12 +122,41 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
         "waitlist_entry": len(session.exec(select(WaitlistEntry)).all()),
         "waitlist_type": len(session.exec(select(WaitlistType)).all()),
     }
+    legacy = fixtures._read_fixture(
+        fixtures.FIXTURE_ROOT / "reference" / "legacy_configuration.json"
+    )
+    legacy_event_type_codes = {row["type_code"] for row in legacy["events"]} | {
+        row["event_type_id"] for row in legacy["seva_area_details"]
+    }
+    legacy_area_count = (
+        len({(row["event_type_id"], row["category_id"]) for row in legacy["seva_area_details"]})
+        + len(
+            {
+                (row["event_type_id"], row["category_id"], row["seva_area_id"])
+                for row in legacy["seva_area_details"]
+            }
+        )
+        + len({row["id"] for row in legacy["seva_area_details"]})
+    )
+    legacy_additions = {
+        "event": len(legacy["events"]),
+        "event_type": len(legacy_event_type_codes),
+        "seva_area": legacy_area_count,
+    }
     for table, count in model_counts.items():
-        assert count == expected[table]
+        assert count == expected[table] + legacy_additions.get(table, 0)
     assert session.exec(select(WaitlistType).where(WaitlistType.code == "SATSANG")).one()
 
     centre_codes = {centre.code for centre in session.exec(select(Centre)).all()}
     assert {"MEL", "SYD", "HBA", "LST", "DRW"}.issubset(centre_codes)
+    assert "ADL" in centre_codes
+    assert len(session.exec(select(Sangat)).all()) == 39
+    assert len(session.exec(select(Sevadar)).all()) == 34
+    assert session.exec(select(Sangat).where(Sangat.email == "divya.menon@example.invalid")).one()
+    assert (
+        session.exec(select(Sevadar).where(Sevadar.legacy_sevadar_id == 9130)).one().status.value
+        == "BLOCKED"
+    )
 
     sangat_by_email = {sangat.email: sangat for sangat in session.exec(select(Sangat)).all()}
     assert sangat_by_email["mira.bedi@example.invalid"].current_occupation == "Operations analyst"
@@ -151,6 +183,27 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     assert all(sangat.mobile and sangat.mobile.startswith("+61491570") for sangat in sangats)
 
 
+def test_reference_seed_imports_legacy_non_person_configuration(session: Session):
+    seed_reference_data(session)
+    payload = fixtures._read_fixture(
+        fixtures.FIXTURE_ROOT / "reference" / "legacy_configuration.json"
+    )
+
+    assert len(session.exec(select(LegacyConfigurationCode)).all()) == len(payload["codes"])
+    assert len(session.exec(select(Skill)).all()) == len(payload["skills"])
+    assert len(session.exec(select(CertificateType)).all()) == len(payload["certificates"]) * 6
+    assert len(session.exec(select(SevadarDocumentType)).all()) == len(payload["documents"]) * 6
+    assert session.exec(select(Centre).where(Centre.code == "ADL")).one().name == "Adelaide Centre"
+    assert session.exec(select(EventType).where(EventType.code == "LEGACY-MASTR")).one()
+    assert session.exec(select(Event).where(Event.name == "Regular Satsang Melbourne")).one()
+    historical_event = session.exec(
+        select(Event).where(Event.name == "Master Tour Sydney 1996")
+    ).one()
+    assert not historical_event.is_active
+    assert session.exec(select(Skill).where(Skill.code == "ADM")).one().category == "Administration"
+    assert session.exec(select(SevaArea).where(SevaArea.name == "Administration")).first()
+
+
 def test_operational_fixture_contact_policy_rejects_source_like_values():
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
     payload["sangats"][0]["email"] = "person@example.com"
@@ -163,6 +216,14 @@ def test_operational_fixture_contact_policy_rejects_source_like_values():
 
     with pytest.raises(ValueError, match="reserved"):
         fixtures.validate_operational_fixture_payload(payload)
+
+
+def test_additional_profiles_reject_unexpected_fields():
+    payload = fixtures._read_fixture(fixtures.SYNTHETIC_PROFILES_FIXTURE)
+    payload["sangats"][0]["source_name"] = "Imported"
+
+    with pytest.raises(ValueError, match="unexpected fields"):
+        fixtures._validate_synthetic_profile_payload(payload)
 
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
     payload["sangats"][0]["mobile"] = "+61491570001"
@@ -252,3 +313,10 @@ def test_cli_rejects_demo_seed_in_production(monkeypatch, capsys):
 
     assert main(["seed", "demo"]) == 1
     assert "refusing to seed demo data in production" in capsys.readouterr().out
+
+
+def test_seed_functions_reject_production_environment(session, monkeypatch):
+    monkeypatch.setattr(fixtures.settings, "APP_ENV", "production")
+
+    with pytest.raises(RuntimeError, match="not allowed in production"):
+        seed_reference_data(session)
