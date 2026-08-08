@@ -4,7 +4,8 @@ Status: Accepted
 Date: 2026-07-27
 Owner: Lead developer
 Approvers: Product, Centre Operations, Security, QA
-Related: Decision 013; Decision 027 (Review proposed enhancement)
+Related: Decision 013; Decision 027 (Accepted enhancement)
+Amended by: Decision 027 (Accepted 2026-08-08)
 Approval evidence: User approved on 2026-07-31, including placeholder and BADGY
 package clarifications below.
 
@@ -181,8 +182,8 @@ manifest entries are bounded explicitly.
 
 - Final BADGY output is one protected ZIP per batch revision. It contains only the
   selected card image derivatives, `badgy-import.xlsx`, a checksum manifest and
-  short extraction instructions. It must not expose server media paths, storage
-  keys or unrelated profiles.
+  short extraction instructions. ZIP uses an operator-delivered password and must
+  not expose server media paths, storage keys or unrelated profiles.
 - Each approved template defines a fixed local extraction root, initially
   `C:\SIMS-CardPrint`. The XLSX `Image1` values use
   `C:\SIMS-CardPrint\<batch-id>\images\<item-id>.jpg`; operators extract the ZIP

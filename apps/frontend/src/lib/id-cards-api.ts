@@ -197,6 +197,7 @@ export function usePaperPrintCandidates(
 }
 
 export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
+  batchId: string;
   itemCount: number;
   skippedMissingPhoto: number;
   filename: string;
@@ -214,11 +215,42 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
   a.click();
   URL.revokeObjectURL(url);
   return {
+    batchId: res.headers["x-id-card-batch-id"] ?? "",
     itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
     skippedMissingPhoto: Number(
       res.headers["x-id-card-skipped-missing-photo"] ?? 0,
     ),
     filename: decodeURIComponent(filename),
+  };
+}
+
+export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
+  batchId: string;
+  itemCount: number;
+  skippedMissingPhoto: number;
+  filename: string;
+  packagePassword: string;
+}> {
+  const res = await api.post("/api/v1/id-cards/badgy-print", body, {
+    responseType: "blob",
+  });
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename = match?.[1] ?? "badgy-print.zip";
+  const url = URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = decodeURIComponent(filename);
+  a.click();
+  URL.revokeObjectURL(url);
+  return {
+    batchId: res.headers["x-id-card-batch-id"] ?? "",
+    itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
+    skippedMissingPhoto: Number(
+      res.headers["x-id-card-skipped-missing-photo"] ?? 0,
+    ),
+    filename: decodeURIComponent(filename),
+    packagePassword: res.headers["x-id-card-package-password"] ?? "",
   };
 }
 

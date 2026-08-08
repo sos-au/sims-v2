@@ -452,6 +452,30 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Paper Print (PDF) batch rendered without marking cards printed",
         ),
         _action(
+            "id_card.badgy_print.render",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Badgy workstation package rendered without marking cards printed",
+        ),
+        _action(
+            "id_card.badgy_print.download",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Badgy workstation package downloaded",
+        ),
+        _action(
+            "id_card.template.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Centre-scoped ID-card template version created",
+        ),
+        _action(
+            "id_card.template.approve",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Centre-scoped ID-card template version approved",
+        ),
+        _action(
             "attendance.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -1036,6 +1060,26 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.id_card_paper_print:render_paper_print",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.paper_print.render",),
+    ),
+    CoverageEntry(
+        site="app.services.id_card_badgy:render_badgy_print",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.badgy_print.render",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.id_cards:badgy_print",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.badgy_print.download",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.id_cards:create_id_card_template",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.template.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.id_cards:approve_id_card_template",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.template.approve",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:export_attendance_csv",

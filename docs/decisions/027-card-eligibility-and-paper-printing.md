@@ -1,12 +1,13 @@
 # Decision 027: Card Eligibility and Paper Printing
 
-Status: Review
+Status: Accepted
 Date: 2026-08-01
 Owner: Lead developer
 Approvers: Centre Operations, Card Operations, Product, Privacy, Security, Finance, QA
 Related: Decisions 013, 021 and 022
-Amends: Decision 021 after this decision is Accepted
-Approval evidence: Pending named approver review.
+Amends: Decision 021
+Approval evidence: User approved Decision 027 on 2026-08-08. Decision 021 now
+records the reciprocal amended-by link.
 
 ## Decision Requested
 

@@ -19,6 +19,7 @@ from app.models.base import AuditBase
 from app.models.centre import AustralianState, Centre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
+from app.models.id_card import IdCardTemplate
 from app.models.identifier_alias import IdentifierType
 from app.models.qr_credential import (
     QrCredential,
@@ -57,6 +58,7 @@ from app.models.waitlist import (
     WaitlistType,
 )
 from app.services.auth import seed_rbac
+from app.services.id_card_paper_print import create_default_template
 from app.services.identifiers import create_external_alias, ensure_human_references
 from app.services.local_auth import (
     LOCAL_ISSUER,
@@ -331,6 +333,17 @@ def seed_reference_data(session: Session) -> dict[str, int]:
         centre.created_at = FIXTURE_CREATED_AT
         centre.updated_at = FIXTURE_CREATED_AT
         session.add(centre)
+        if (
+            session.exec(
+                select(IdCardTemplate).where(
+                    IdCardTemplate.centre_id == centre_id,
+                    IdCardTemplate.template_key == "PERMANENT",
+                    IdCardTemplate.version == "v1",
+                )
+            ).first()
+            is None
+        ):
+            create_default_template(session, centre_id=centre_id, actor_id=FIXTURE_MARKER)
         count += 1
     session.commit()
     return {"centres": count}

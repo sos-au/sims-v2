@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from enum import Enum
 from typing import Literal, Optional
 
 from pydantic import model_validator
-from sqlalchemy import Column, String, UniqueConstraint
+from sqlalchemy import Column, ForeignKeyConstraint, String, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime
@@ -212,12 +213,95 @@ class IdCardOutputFormat(str, Enum):
     BADGY_XLSX = "BADGY_XLSX"
 
 
-class IdCardBatch(AuditBase, table=True):
-    """Decision 021 batch row — Paper Print slice stores checksum only (streamed PDF)."""
+class IdCardTemplate(AuditBase, table=True):
+    """Approved centre-scoped data contract shared by card output adapters."""
 
-    __tablename__ = "id_card_batch"
+    __tablename__ = "id_card_template"
+    __table_args__ = (
+        UniqueConstraint(
+            "centre_id",
+            "template_key",
+            "version",
+            name="uq_id_card_template_centre_key_version",
+        ),
+        UniqueConstraint("id", "centre_id", name="uq_id_card_template_id_centre"),
+    )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    template_key: str = Field(max_length=64, nullable=False, index=True)
+    version: str = Field(max_length=32, nullable=False)
+    sos_label: str = Field(max_length=64, nullable=False)
+    return_address_label: str = Field(max_length=128, nullable=False)
+    badgy_barcode_template: str = Field(max_length=255, nullable=False)
+    badgy_local_root: str = Field(max_length=255, nullable=False)
+    card_id_column: str = Field(max_length=16, nullable=False)
+    is_approved: bool = Field(default=False, nullable=False, index=True)
+    is_active: bool = Field(default=True, nullable=False, index=True)
+    owner_user_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
+    approved_by: Optional[str] = Field(default=None, max_length=36, nullable=True)
+    approved_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+
+
+class IdCardTemplateCreate(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    version: str = Field(min_length=2, max_length=32)
+    sos_label: str = Field(min_length=1, max_length=64)
+    return_address_label: str = Field(min_length=1, max_length=128)
+    badgy_barcode_template: str = Field(min_length=1, max_length=255)
+    badgy_local_root: str = Field(min_length=1, max_length=255)
+    card_id_column: Literal["Text4", "Text5"] = "Text5"
+
+    @model_validator(mode="after")
+    def validate_barcode_template(self) -> "IdCardTemplateCreate":
+        if not re.fullmatch(r"v[0-9]+", self.version):
+            raise ValueError("version must use v followed by digits, such as v2.")
+        if not self.sos_label.strip() or not self.return_address_label.strip():
+            raise ValueError("sos_label and return_address_label must not be blank.")
+        template = self.badgy_barcode_template
+        without_token = template.replace("{token}", "")
+        if template.count("{token}") != 1 or re.search(r"[{}]", without_token):
+            raise ValueError("badgy_barcode_template must contain one {token} placeholder.")
+        return self
+
+
+class IdCardTemplateRead(SQLModel):
+    id: str
+    centre_id: str
+    template_key: str
+    version: str
+    sos_label: str
+    return_address_label: str
+    badgy_barcode_template: str
+    badgy_local_root: str
+    card_id_column: str
+    is_approved: bool
+    is_active: bool
+    owner_user_id: Optional[str] = None
+    approved_by: Optional[str] = None
+    approved_at: Optional[datetime] = None
+
+
+class IdCardBatch(AuditBase, table=True):
+    """Decision 021 batch row shared by Paper and Badgy output adapters."""
+
+    __tablename__ = "id_card_batch"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["template_id", "centre_id"],
+            ["id_card_template.id", "id_card_template.centre_id"],
+            name="fk_id_card_batch_template_centre",
+        ),
+    )
+
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    template_id: Optional[str] = Field(
+        default=None,
+        max_length=36,
+        nullable=True,
+        index=True,
+    )
+    template_version: Optional[str] = Field(default=None, max_length=32, nullable=True)
+    template_hash: Optional[str] = Field(default=None, max_length=64, nullable=True)
     batch_number: str = Field(max_length=64, nullable=False, index=True)
     status: IdCardBatchStatus = Field(
         default=IdCardBatchStatus.DRAFT,
@@ -231,6 +315,10 @@ class IdCardBatch(AuditBase, table=True):
     warning_count: int = Field(default=0, nullable=False)
     output_checksum: Optional[str] = Field(default=None, max_length=64, nullable=True)
     selection_snapshot_hash: Optional[str] = Field(default=None, max_length=64, nullable=True)
+    selection_snapshot: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True),
+    )
 
 
 class IdCardBatchItem(AuditBase, table=True):
@@ -243,6 +331,7 @@ class IdCardBatchItem(AuditBase, table=True):
     print_order: int = Field(nullable=False)
     validation_state: str = Field(default="OK", max_length=32, nullable=False)
     exclusion_reason: Optional[str] = Field(default=None, max_length=255, nullable=True)
+    qr_token_ciphertext: Optional[str] = Field(default=None, max_length=512, nullable=True)
 
 
 class PaperPrintCandidate(SQLModel):
@@ -264,6 +353,7 @@ class PaperPrintCandidateList(SQLModel):
 class PaperPrintRequest(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
     sevadar_ids: list[str] = Field(min_length=1, max_length=500)
+    batch_id: Optional[str] = Field(default=None, max_length=36)
     require_photo: Literal[True] = True
 
     @model_validator(mode="after")

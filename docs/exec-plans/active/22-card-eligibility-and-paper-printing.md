@@ -1,13 +1,14 @@
 # Card Eligibility and Paper Printing
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Centre Operations, Card Operations, Product, Privacy, Security, Finance, QA
 Date: 2026-08-01
 Authority/spec: [Spec 23](../../product-specs/23-card-eligibility-and-paper-printing.md),
 [Decision 027](../../decisions/027-card-eligibility-and-paper-printing.md)
 Scope label: enhancement
-Approval evidence:
+Approval evidence: User approved Decision 027 on 2026-08-08. Spec 23 remains a
+separate approval gate for final acceptance.
 Feature branch:
 
 ## Purpose
@@ -19,25 +20,25 @@ Print (PDF) or Badgy Print (XLSX) — those remain Plan 08 Package 2b / PAR-015.
 
 ## Progress
 
-- [ ] Decision 027 accepted; Specs 05/07/23 approved.
-- [ ] Plan 08 Package 2b card batch/PDF/Badgy handoff accepted; Plan 07
-  temporary-card and Plan 09 tested attendance-criteria selector handoffs accepted.
+- [x] Decision 027 accepted; Specs 05/07 approved. Spec 23 approval remains open.
+- [x] Plan 08 Package 2b card batch/PDF/Badgy handoff accepted; Plan 07
+  temporary-card and Plan 09 tested attendance-criteria selector handoffs remain
+  open for enhancement packages.
 - [ ] Centre policy, permissions, costs and A4/A3 golden geometry approved.
 - [ ] Packages 1-3 complete with physical/browser evidence.
 - [ ] Independent QA and rerun complete.
 
 ## Gate (2026-08-05)
 
-Implementation under this plan is **blocked**. Decision 027 remains `Review`.
-Spec 23 forbids Approved status until Acceptance. Named product request for
-Paper/Badgy downloads maps to Plan 08 Package 2b, not this plan. Do not set
-Status Active or invent Decision 027 acceptance from PDF/XLSX samples alone.
+Implementation under this plan is no longer blocked by Decision 027. Spec 23
+still forbids final Approved status until its separate acceptance. Named product
+request for Paper/Badgy downloads remains owned by Plan 08 Package 2b, not this
+plan.
 
-Required before Active:
-1. Decision 027 Accepted (+ reciprocal Amended-by on Decision 021).
-2. Spec 23 Approved.
-3. Plan 08 Package 2b shipped (batch + Paper/Badgy baseline).
-4. Plan 07 temporary-card and Plan 09 attendance-selector handoffs available for
+Required before final acceptance:
+1. Spec 23 Approved.
+2. Plan 08 Package 2b shipped (batch + Paper/Badgy baseline).
+3. Plan 07 temporary-card and Plan 09 attendance-selector handoffs available for
    Package 1 eligibility work.
 
 ## Decision Log
@@ -46,7 +47,7 @@ Required before Active:
 |---|---|---|---|
 | 2026-08-01 | Attendance gate applies only when centre explicitly enables PVC policy. | Thresholds differ and current baseline has no gate. | Default preserves approved Decision 021 behaviour. |
 | 2026-08-01 | Duplex output requires calibrated printer profile. | Driver flip/margin behaviour differs. | No generic unverified duplex PDF. |
-| 2026-08-05 | Baseline Paper Print (PDF) and Badgy Print (XLSX) stay Plan 08 Package 2b. | Spec 23/Plan 22 require Decision 027; samples approve Spec 05 adapters only. | Plan 22 remains Draft/blocked; no false Active. |
+| 2026-08-08 | Decision 027 accepted by Product Owner. | Centre policy and calibrated output work may proceed under this plan; Spec 23 remains a separate gate. | Plan 22 is Active; baseline Paper/Badgy remains Plan 08. |
 
 ## Non-goals
 

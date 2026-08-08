@@ -96,6 +96,8 @@ PERMISSIONS: dict[str, str] = {
     "id_cards.write": "Issue and update physical ID cards (distribution/handover)",
     "id_cards.revoke": "Revoke, void or replace physical ID cards",
     "id_cards.export": "Export the physical ID-card register CSV",
+    "id_cards.template.write": "Create centre-scoped ID-card template versions",
+    "id_cards.template.approve": "Approve centre-scoped ID-card template versions",
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
 }
@@ -153,6 +155,8 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "sangat_attendance.export",
     "id_cards.revoke",
     "id_cards.export",
+    "id_cards.template.write",
+    "id_cards.template.approve",
     "tour.manage",
 }
 

@@ -187,7 +187,23 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
                 text("SELECT name FROM sqlite_master WHERE type = 'table'")
             ).all()
         }
-        assert {"id_card_batch", "audit_log"} <= tables
+        assert {"id_card_batch", "id_card_template", "audit_log"} <= tables
+        template = session.execute(
+            text(
+                "SELECT template_key, version, sos_label, return_address_label, "
+                "badgy_barcode_template, badgy_local_root, card_id_column "
+                "FROM id_card_template WHERE centre_id = 'centre-card'"
+            )
+        ).one()
+        assert template == (
+            "PERMANENT",
+            "v1",
+            "SOS",
+            "If lost/found, please return to:",
+            "{token}",
+            r"C:\SIMS-CardPrint",
+            "Text5",
+        )
         batch_numbers = (
             session.execute(text("SELECT batch_number FROM id_card_batch ORDER BY id"))
             .scalars()

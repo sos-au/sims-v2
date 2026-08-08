@@ -10,6 +10,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import select
 
 from app.api.deps import (
     CurrentAccess,
@@ -19,6 +21,7 @@ from app.api.deps import (
     allowed_centre_ids_for_permission,
     require_permission,
 )
+from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.id_card import (
     IdCardCreate,
@@ -26,12 +29,15 @@ from app.models.id_card import (
     IdCardEventSource,
     IdCardListResponse,
     IdCardStatus,
+    IdCardTemplate,
+    IdCardTemplateCreate,
+    IdCardTemplateRead,
     IdCardTransition,
     PaperPrintCandidateList,
     PaperPrintRequest,
 )
 from app.models.sevadar import Sevadar
-from app.services import id_card_paper_print, privileged_assurance
+from app.services import audit_service, id_card_badgy, id_card_paper_print, privileged_assurance
 from app.services import id_cards as id_card_service
 from app.services.id_card_list_export import (
     build_id_card_list_export,
@@ -71,6 +77,161 @@ class PaperPrintCandidateFilters(BaseModel):
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
+
+
+class IdCardTemplateFilters(BaseModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+
+
+@router.get(
+    "/templates",
+    response_model=list[IdCardTemplateRead],
+    dependencies=[Depends(require_permission("id_cards.read"))],
+)
+def list_id_card_templates(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    filters: Annotated[IdCardTemplateFilters, Depends()],
+) -> list[IdCardTemplateRead]:
+    allowed_centre_ids_for_permission(access, "id_cards.read", filters.centre_id)
+    templates = db.exec(
+        select(IdCardTemplate)
+        .where(IdCardTemplate.centre_id == filters.centre_id)
+        .order_by(IdCardTemplate.version)
+    ).all()
+    return [
+        IdCardTemplateRead.model_validate(template, from_attributes=True) for template in templates
+    ]
+
+
+@router.post(
+    "/templates",
+    response_model=IdCardTemplateRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("id_cards.template.write"))],
+)
+def create_id_card_template(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: IdCardTemplateCreate,
+) -> IdCardTemplateRead:
+    allowed_centre_ids_for_permission(access, "id_cards.template.write", body.centre_id)
+    if db.get(Centre, body.centre_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+    try:
+        id_card_badgy.validate_local_root(body.badgy_local_root)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    existing = db.exec(
+        select(IdCardTemplate).where(
+            IdCardTemplate.centre_id == body.centre_id,
+            IdCardTemplate.template_key == "PERMANENT",
+            IdCardTemplate.version == body.version,
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="ID-card template version already exists for this centre.",
+        )
+    template = IdCardTemplate(
+        centre_id=body.centre_id,
+        template_key="PERMANENT",
+        version=body.version,
+        sos_label=body.sos_label,
+        return_address_label=body.return_address_label,
+        badgy_barcode_template=body.badgy_barcode_template,
+        badgy_local_root=body.badgy_local_root,
+        card_id_column=body.card_id_column,
+        is_approved=False,
+        is_active=True,
+        owner_user_id=current_user.id,
+        created_by=current_user.id,
+        updated_by=current_user.id,
+    )
+    db.add(template)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="ID-card template version already exists for this centre.",
+        ) from exc
+    audit_service.record_registered(
+        db,
+        action="id_card.template.create",
+        entity_type="id_card_template",
+        entity_id=template.id,
+        actor_id=current_user.id,
+        centre_id=body.centre_id,
+        field="version",
+        old_value=None,
+        new_value={
+            "version": template.version,
+            "template_hash": id_card_paper_print.template_snapshot_hash(template),
+        },
+    )
+    db.commit()
+    db.refresh(template)
+    return IdCardTemplateRead.model_validate(template, from_attributes=True)
+
+
+@router.post(
+    "/templates/{template_id}/approve",
+    response_model=IdCardTemplateRead,
+    dependencies=[Depends(require_permission("id_cards.template.approve"))],
+)
+def approve_id_card_template(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    template_id: str,
+) -> IdCardTemplateRead:
+    template = db.get(IdCardTemplate, template_id)
+    if template is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    allowed_centre_ids_for_permission(access, "id_cards.template.approve", template.centre_id)
+    if template.is_approved:
+        return IdCardTemplateRead.model_validate(template, from_attributes=True)
+    if not template.sos_label.strip() or not template.return_address_label.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Template labels must not be blank.",
+        )
+    try:
+        id_card_badgy.validate_local_root(template.badgy_local_root)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    template.is_approved = True
+    template.approved_by = current_user.id
+    template.approved_at = utc_now()
+    template.updated_by = current_user.id
+    db.add(template)
+    audit_service.record_registered(
+        db,
+        action="id_card.template.approve",
+        entity_type="id_card_template",
+        entity_id=template.id,
+        actor_id=current_user.id,
+        centre_id=template.centre_id,
+        field="is_approved",
+        old_value=False,
+        new_value=True,
+    )
+    db.commit()
+    db.refresh(template)
+    return IdCardTemplateRead.model_validate(template, from_attributes=True)
 
 
 @router.get(
@@ -120,6 +281,7 @@ def paper_print(
         sevadar_ids=body.sevadar_ids,
         actor_id=current_user.id,
         require_photo=True,
+        batch_id=body.batch_id,
     )
     headers = {
         "Content-Disposition": f'attachment; filename="{result.filename}"',
@@ -136,6 +298,82 @@ def paper_print(
         iter([result.pdf_bytes]),
         media_type="application/pdf",
         headers=headers,
+    )
+
+
+@router.post(
+    "/badgy-print",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "Badgy workstation ZIP containing XLSX and card photos",
+            "headers": {
+                "X-Id-Card-Batch-Id": {"schema": {"type": "string"}},
+                "X-Id-Card-Batch-Number": {"schema": {"type": "string"}},
+                "X-Id-Card-Output-Checksum": {"schema": {"type": "string"}},
+                "X-Id-Card-Item-Count": {"schema": {"type": "integer"}},
+                "X-Id-Card-Skipped-Missing-Photo": {"schema": {"type": "integer"}},
+                "X-Id-Card-Package-Password": {"schema": {"type": "string"}},
+            },
+        },
+        404: {"description": "Centre or sevadar not found"},
+        409: {"description": "Centre scope or live-card conflict"},
+        413: {"description": "Selected photo data exceeds the batch limit"},
+        422: {"description": "Invalid selection or missing approved template data"},
+    },
+    dependencies=[Depends(require_permission("id_cards.write"))],
+)
+def badgy_print(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: PaperPrintRequest,
+) -> Response:
+    """Download a Badgy workstation package without marking cards printed."""
+    allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
+    try:
+        result = id_card_badgy.render_badgy_print(
+            db,
+            centre_id=body.centre_id,
+            sevadar_ids=body.sevadar_ids,
+            actor_id=current_user.id,
+            require_photo=True,
+            batch_id=body.batch_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    audit_service.record_registered(
+        db,
+        action="id_card.badgy_print.download",
+        entity_type="id_card_batch",
+        entity_id=result.batch_id,
+        actor_id=current_user.id,
+        centre_id=body.centre_id,
+        field="output_checksum",
+        old_value=None,
+        new_value=result.checksum,
+    )
+    db.commit()
+    return Response(
+        content=result.archive_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Id-Card-Batch-Id": result.batch_id,
+            "X-Id-Card-Batch-Number": result.batch_number,
+            "X-Id-Card-Output-Checksum": result.checksum,
+            "X-Id-Card-Item-Count": str(result.item_count),
+            "X-Id-Card-Skipped-Missing-Photo": str(result.skipped_missing_photo),
+            "X-Id-Card-Package-Password": result.package_password,
+            "Cache-Control": "no-store",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
     )
 
 
