@@ -73,6 +73,11 @@ CENTRE_CODES = {
     "adelaide": "ADL",
 }
 
+APPROVED_EVENT_NAME = re.compile(
+    r"^(?:Master Tour|Regular Satsang|Regular Seva|Annual Satsang) "
+    r"(?:Sydney|Melbourne|Darwin|Launceston|Hobart)(?: \d{4})?$|^National Seva Day$"
+)
+
 
 def _rows(connection: sqlite3.Connection, table: str, query: str) -> list[dict[str, Any]]:
     lowered = query.casefold()
@@ -105,6 +110,8 @@ def extract(source: Path) -> dict[str, Any]:
     corrections: list[dict[str, Any]] = []
     events: list[dict[str, Any]] = []
     for row in data["events"]:
+        if not APPROVED_EVENT_NAME.fullmatch(str(row["name"])):
+            raise ValueError(f"unexpected non-person legacy event name: {row['name']}")
         start_date = row["start_date"]
         end_date = row["end_date"]
         if start_date and end_date and end_date < start_date:

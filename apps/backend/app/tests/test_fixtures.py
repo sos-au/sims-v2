@@ -204,6 +204,24 @@ def test_reference_seed_imports_legacy_non_person_configuration(session: Session
     assert session.exec(select(SevaArea).where(SevaArea.name == "Administration")).first()
 
 
+def test_legacy_configuration_rejects_unapproved_person_fields():
+    payload = fixtures._read_fixture(
+        fixtures.FIXTURE_ROOT / "reference" / "legacy_configuration.json"
+    )
+    payload["events"][0]["full_name"] = "Imported Person"
+
+    with pytest.raises(ValueError, match="unexpected fields"):
+        fixtures._validate_legacy_configuration_payload(payload)
+
+
+def test_reference_seed_rejects_legacy_skill_id_collision(session: Session):
+    session.add(Skill(id="existing-skill", code="ACC", name="Existing skill"))
+    session.commit()
+
+    with pytest.raises(RuntimeError, match="skill code collides"):
+        seed_reference_data(session)
+
+
 def test_operational_fixture_contact_policy_rejects_source_like_values():
     payload = fixtures._read_fixture(fixtures.FIXTURE_ROOT / "demo" / "operational.json")
     payload["sangats"][0]["email"] = "person@example.com"

@@ -131,7 +131,7 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
         raise ValueError("additional demo fixture must contain 30 Sangat, family and Sevadar rows")
     sangat_keys = {str(row["key"]) for row in payload["sangats"]}
     for row in payload["sangats"]:
-        _require_synthetic_fields(
+        _require_allowed_fields(
             row,
             {
                 "key",
@@ -161,13 +161,13 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
         address = row.get("address")
         if not isinstance(address, dict):
             raise ValueError("additional demo Sangat address is not synthetic")
-        _require_synthetic_fields(address, {"suburb", "state", "postcode"}, f"{row['key']} address")
+        _require_allowed_fields(address, {"suburb", "state", "postcode"}, f"{row['key']} address")
         if not all(str(address[field]).strip() for field in ("suburb", "state", "postcode")):
             raise ValueError("additional demo Sangat address is not synthetic")
         _assert_demo_email(row.get("email"), f"synthetic Sangat {row['key']}")
         _assert_demo_phone(row.get("mobile"), f"synthetic Sangat {row['key']}")
     for row in payload["families"]:
-        _require_synthetic_fields(
+        _require_allowed_fields(
             row,
             {"key", "centre_code", "suburb", "state", "postcode", "comments", "sangats"},
             f"synthetic family {row['key']}",
@@ -177,7 +177,7 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
         if not str(row["comments"]).startswith("Synthetic demo family"):
             raise ValueError("additional demo family comment is not synthetic")
         for member in row["sangats"]:
-            _require_synthetic_fields(
+            _require_allowed_fields(
                 member,
                 {"sangat_key", "relationship"},
                 f"synthetic family member {row['key']}",
@@ -185,7 +185,7 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
             if member["sangat_key"] not in sangat_keys or member["relationship"] != "SELF":
                 raise ValueError("additional demo family references unknown synthetic Sangat")
     for row in payload["sevadars"]:
-        _require_synthetic_fields(
+        _require_allowed_fields(
             row,
             {
                 "key",
@@ -209,7 +209,7 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
             raise ValueError("additional demo Sevadar QR code is not synthetic")
 
 
-def _require_synthetic_fields(row: dict[str, Any], allowed: set[str], label: str) -> None:
+def _require_allowed_fields(row: dict[str, Any], allowed: set[str], label: str) -> None:
     unexpected = set(row) - allowed
     if unexpected:
         raise ValueError(f"{label} contains unexpected fields: {sorted(unexpected)}")
@@ -245,6 +245,35 @@ def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
             digits = re.sub(r"\D", "", value)
             if re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", value) or len(digits) >= 9:
                 raise ValueError("legacy configuration fixture contains contact data")
+
+    allowed_sections = {
+        "codes": {
+            "field_name",
+            "field_value",
+            "sequence",
+            "effective_date",
+            "effective_status",
+            "long_description",
+            "short_description",
+        },
+        "centres": {"code", "name", "type_code"},
+        "certificates": {"add_to_seva_report", "id", "name", "requires_exp_dt", "requires_id"},
+        "documents": {"doc_name", "id"},
+        "skills": {"demand", "id", "name", "status", "type_id"},
+        "seva_area_details": {
+            "category_id",
+            "event_type_id",
+            "id",
+            "seva_area_id",
+            "seva_sub_area",
+            "status_id",
+        },
+        "events": {"centre_code", "end_date", "id", "name", "start_date", "type_code"},
+        "corrections": {"corrected_value", "event_id", "field", "original_value", "reason"},
+    }
+    for section, allowed in allowed_sections.items():
+        for row in payload[section]:
+            _require_allowed_fields(row, allowed, f"legacy {section}")
 
     walk(payload)
     for row in payload["events"]:
@@ -506,7 +535,10 @@ def _seed_legacy_catalogues(
     for row in payload["skills"]:
         code = str(row["id"])
         skill_id = fixture_id("legacy-skill", code)
-        skill = session.exec(select(Skill).where(Skill.code == code)).first()
+        skill = session.get(Skill, skill_id)
+        existing = session.exec(select(Skill).where(Skill.code == code)).first()
+        if existing is not None and existing.id != skill_id:
+            raise RuntimeError(f"legacy skill code collides with existing fixture ID: {code}")
         if skill is None:
             skill = Skill(id=skill_id, code=code, name=str(row["name"]))
         skill.code = code
@@ -731,6 +763,8 @@ def _assert_fixture_seed_allowed(session: Session) -> None:
     path = raw_path.resolve()
     if path.name in {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}:
         raise RuntimeError("fixture seed refuses source or unsafe SQLite database")
+    if path.name not in {"sims-dev.db", "test-sims.db", "sims-qa.db", "sims-e2e.db"}:
+        raise RuntimeError("fixture seed requires approved disposable SQLite database")
     approved_project_root = (Path.cwd() / ".local").resolve()
     approved_temp_roots = [Path(tempfile.gettempdir()).resolve()]
     runner_temp = os.getenv("RUNNER_TEMP")
@@ -775,7 +809,10 @@ def seed_reference_data(session: Session) -> dict[str, int]:
         ):
             create_default_template(session, centre_id=centre_id, actor_id=FIXTURE_MARKER)
         count += 1
-    _seed_legacy_configuration(session, legacy_configuration, _centres_by_code(session))
+    fixture_centre_ids = {
+        str(row["code"]): fixture_id("centre", str(row["key"])) for row in payload["centres"]
+    }
+    _seed_legacy_configuration(session, legacy_configuration, fixture_centre_ids)
     session.commit()
     return {"centres": count}
 
