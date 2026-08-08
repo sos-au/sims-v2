@@ -15,6 +15,11 @@ import { fileUrl } from "@/lib/api";
 import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
 import { useUploadSangatPhoto } from "@/lib/people-api";
 import {
+  familyOptionLabel,
+  householdDisplayLabel,
+  surnameFromMembers,
+} from "@/lib/family-utils";
+import {
   HeadshotEditor,
   type HeadshotSelection,
 } from "@/components/sevadars/headshot-editor";
@@ -105,7 +110,14 @@ export default function SangatProfilePage() {
     );
   }
 
-  const name = fullName(m.first_name, m.last_name);
+  const name = fullName(m.first_name, m.last_name, m.middle_name);
+  const householdLabel = householdDisplayLabel({
+    surname: surnameFromMembers([
+      { last_name: m.last_name },
+      ...m.household,
+    ]),
+    humanRef: m.family_label,
+  });
 
   return (
     <div className="page page-wide fade-in">
@@ -189,7 +201,7 @@ export default function SangatProfilePage() {
                   flexWrap: "wrap",
                 }}
               >
-                {m.family_label && <span>{m.family_label}</span>}
+                {householdLabel && <span>{householdLabel}</span>}
                 {m.age != null && (
                   <>
                     <span>·</span>
@@ -255,9 +267,8 @@ export default function SangatProfilePage() {
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>
             Contact details
           </h2>
-          <Row label="Full name" value={name} icon="user" />
           <Row label="Title" value={m.title || "—"} />
-          <Row label="Middle name" value={m.middle_name || "—"} />
+          <Row label="Full name" value={name} icon="user" />
           <Row label="Gender" value={m.gender ?? "—"} />
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
@@ -286,7 +297,7 @@ export default function SangatProfilePage() {
             }}
           >
             <h2 className="sec" style={{ fontSize: 14, margin: 0 }}>
-              Household{m.family_label ? ` · ${m.family_label}` : ""}
+              Household{householdLabel ? ` · ${householdLabel}` : ""}
             </h2>
             <button
               className="btn btn-ghost btn-sm"
@@ -320,13 +331,7 @@ export default function SangatProfilePage() {
                     <option value="">Select a family…</option>
                     {families?.map((f) => (
                       <option key={f.id} value={f.id}>
-                        {f.human_ref ?? "—"} ·{" "}
-                        {f.sangats
-                          .map((mm) => mm.first_name)
-                          .filter(Boolean)
-                          .join(", ") ||
-                          f.suburb ||
-                          "empty"}
+                        {familyOptionLabel(f)}
                       </option>
                     ))}
                   </select>

@@ -1,6 +1,62 @@
 import { describe, expect, it } from "vitest";
 
-import { familyOptionLabel } from "./family-utils";
+import {
+  familyFriendlyName,
+  familyOptionLabel,
+  householdDisplayLabel,
+  surnameFromMembers,
+} from "./family-utils";
+
+describe("familyFriendlyName", () => {
+  it("appends family to a surname", () => {
+    expect(familyFriendlyName("Rana")).toBe("Rana family");
+  });
+
+  it("falls back when surname is missing", () => {
+    expect(familyFriendlyName(null)).toBe("Unnamed family");
+    expect(familyFriendlyName("  ")).toBe("Unnamed family");
+  });
+});
+
+describe("surnameFromMembers", () => {
+  it("picks the first non-empty last name", () => {
+    expect(
+      surnameFromMembers([
+        { last_name: null },
+        { last_name: "Rana" },
+        { last_name: "Singh" },
+      ]),
+    ).toBe("Rana");
+  });
+
+  it("returns null when no surnames exist", () => {
+    expect(surnameFromMembers([{ last_name: "" }, {}])).toBeNull();
+  });
+});
+
+describe("householdDisplayLabel", () => {
+  it("combines friendly name and FAM human ref", () => {
+    expect(
+      householdDisplayLabel({ surname: "Rana", humanRef: "FAM-HBA-000002" }),
+    ).toBe("Rana family · FAM-HBA-000002");
+  });
+
+  it("shows only the human ref when surname is missing", () => {
+    expect(
+      householdDisplayLabel({ surname: null, humanRef: "FAM-HBA-000002" }),
+    ).toBe("FAM-HBA-000002");
+  });
+
+  it("shows only the friendly name when human ref is missing", () => {
+    expect(householdDisplayLabel({ surname: "Rana", humanRef: null })).toBe(
+      "Rana family",
+    );
+  });
+
+  it("returns null when neither is available", () => {
+    expect(householdDisplayLabel({})).toBeNull();
+  });
+});
 
 describe("familyOptionLabel", () => {
   it("shows active family member names before household location", () => {

@@ -197,86 +197,74 @@ export default function AddSangatPage() {
         className="card col"
         style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
       >
-        <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 200px" }}>
-            <Field label="First name" required>
-              <input
-                style={inputStyle}
-                value={form.first_name ?? ""}
-                onChange={(e) => set("first_name", e.target.value)}
-              />
-            </Field>
-          </div>
-          <div style={{ flex: "1 1 200px" }}>
-            <Field label="Last name">
-              <input
-                style={inputStyle}
-                value={form.last_name ?? ""}
-                onChange={(e) => set("last_name", e.target.value)}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <Field label="Middle name">
-          <input
-            style={inputStyle}
-            value={form.middle_name ?? ""}
-            onChange={(e) => set("middle_name", e.target.value)}
-          />
-        </Field>
-
-        <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 140px" }}>
-            <Field label="Title">
-              <select
-                style={inputStyle}
-                value={form.title ?? ""}
-                onChange={(e) =>
-                  set(
-                    "title",
-                    (e.target.value || undefined) as Title | undefined,
-                  )
-                }
-              >
-                <option value="">—</option>
-                <option value="Mr">Mr</option>
-                <option value="Mrs">Mrs</option>
-                <option value="Ms">Ms</option>
-                <option value="Dr">Dr</option>
-                <option value="Other">Other</option>
-              </select>
-            </Field>
-          </div>
-          <div style={{ flex: "1 1 140px" }}>
-            <Field label="Gender">
-              <select
-                style={inputStyle}
-                value={form.gender ?? "U"}
-                onChange={(e) => set("gender", e.target.value as Gender)}
-              >
-                <option value="M">Male</option>
-                <option value="F">Female</option>
-                <option value="O">Other</option>
-                <option value="U">Unspecified</option>
-              </select>
-            </Field>
-          </div>
-          <div style={{ flex: "1 1 140px" }}>
-            <Field label="Birth year">
-              <input
-                style={inputStyle}
-                type="number"
-                value={form.birth_year ?? ""}
-                onChange={(e) =>
-                  set(
-                    "birth_year",
-                    e.target.value ? Number(e.target.value) : undefined,
-                  )
-                }
-              />
-            </Field>
-          </div>
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+        >
+          <Field label="Title">
+            <select
+              style={inputStyle}
+              value={form.title ?? ""}
+              onChange={(e) =>
+                set(
+                  "title",
+                  (e.target.value || undefined) as Title | undefined,
+                )
+              }
+            >
+              <option value="">—</option>
+              <option value="Mr">Mr</option>
+              <option value="Mrs">Mrs</option>
+              <option value="Ms">Ms</option>
+              <option value="Dr">Dr</option>
+              <option value="Other">Other</option>
+            </select>
+          </Field>
+          <Field label="First name" required>
+            <input
+              style={inputStyle}
+              value={form.first_name ?? ""}
+              onChange={(e) => set("first_name", e.target.value)}
+            />
+          </Field>
+          <Field label="Middle name">
+            <input
+              style={inputStyle}
+              value={form.middle_name ?? ""}
+              onChange={(e) => set("middle_name", e.target.value)}
+            />
+          </Field>
+          <Field label="Last name">
+            <input
+              style={inputStyle}
+              value={form.last_name ?? ""}
+              onChange={(e) => set("last_name", e.target.value)}
+            />
+          </Field>
+          <Field label="Gender">
+            <select
+              style={inputStyle}
+              value={form.gender ?? "U"}
+              onChange={(e) => set("gender", e.target.value as Gender)}
+            >
+              <option value="M">Male</option>
+              <option value="F">Female</option>
+              <option value="O">Other</option>
+              <option value="U">Unspecified</option>
+            </select>
+          </Field>
+          <Field label="Birth year">
+            <input
+              style={inputStyle}
+              type="number"
+              value={form.birth_year ?? ""}
+              onChange={(e) =>
+                set(
+                  "birth_year",
+                  e.target.value ? Number(e.target.value) : undefined,
+                )
+              }
+            />
+          </Field>
         </div>
 
         <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
