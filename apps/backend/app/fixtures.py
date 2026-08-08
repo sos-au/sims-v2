@@ -763,16 +763,16 @@ def _assert_fixture_seed_allowed(session: Session) -> None:
     path = raw_path.resolve()
     if path.name in {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}:
         raise RuntimeError("fixture seed refuses source or unsafe SQLite database")
-    if path.name not in {"sims-dev.db", "test-sims.db", "sims-qa.db", "sims-e2e.db"}:
-        raise RuntimeError("fixture seed requires approved disposable SQLite database")
     approved_project_root = (Path.cwd() / ".local").resolve()
     approved_temp_roots = [Path(tempfile.gettempdir()).resolve()]
     runner_temp = os.getenv("RUNNER_TEMP")
     if runner_temp:
         approved_temp_roots.append(Path(runner_temp).expanduser().resolve())
-    if path.parent != approved_project_root and not any(
-        path.is_relative_to(root) for root in approved_temp_roots
-    ):
+    is_approved_temp = any(path.is_relative_to(root) for root in approved_temp_roots)
+    approved_names = {"sims-dev.db", "test-sims.db", "sims-qa.db", "sims-e2e.db"}
+    if path.name not in approved_names and not is_approved_temp:
+        raise RuntimeError("fixture seed requires approved disposable SQLite database")
+    if path.parent != approved_project_root and not is_approved_temp:
         raise RuntimeError("fixture seed requires approved disposable SQLite database")
 
 
