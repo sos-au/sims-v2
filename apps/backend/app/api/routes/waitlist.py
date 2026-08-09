@@ -27,6 +27,7 @@ from app.api.deps import (
     allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
+    require_totp_assurance,
 )
 from app.core.time import utc_now
 from app.models.centre import Centre
@@ -42,7 +43,7 @@ from app.models.waitlist import (
     WaitlistEntryRead,
     WaitlistStatus,
 )
-from app.services import audit_service, privileged_assurance
+from app.services import audit_service
 from app.services.files import photo_url as _photo_url
 from app.services.people_search import apply_search
 from app.services.waitlist_list_export import (
@@ -610,7 +611,7 @@ def export_waitlist_csv(
             detail="centre_id not found.",
         )
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_export_denied(
             db,
             actor_id=current_user.id,
@@ -621,10 +622,12 @@ def export_waitlist_csv(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="waitlist.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:

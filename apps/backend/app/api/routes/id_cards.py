@@ -20,6 +20,7 @@ from app.api.deps import (
     SessionDep,
     allowed_centre_ids_for_permission,
     require_permission,
+    require_totp_assurance,
 )
 from app.core.time import utc_now
 from app.models.centre import Centre
@@ -37,7 +38,7 @@ from app.models.id_card import (
     PaperPrintRequest,
 )
 from app.models.sevadar import Sevadar
-from app.services import audit_service, id_card_badgy, id_card_paper_print, privileged_assurance
+from app.services import audit_service, id_card_badgy, id_card_paper_print
 from app.services import id_cards as id_card_service
 from app.services.id_card_list_export import (
     build_id_card_list_export,
@@ -473,7 +474,7 @@ def export_id_cards_csv(
             detail="centre_id not found.",
         )
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_export_denied(
             db,
             actor_id=current_user.id,
@@ -484,10 +485,12 @@ def export_id_cards_csv(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="id_cards.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:

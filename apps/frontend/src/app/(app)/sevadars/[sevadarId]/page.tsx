@@ -106,6 +106,12 @@ function statusBadge(s: string) {
   );
 }
 
+function qrErrorDetail(error: unknown, fallback: string): string {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })
+    ?.response?.data?.detail;
+  return typeof detail === "string" ? detail : fallback;
+}
+
 /**
  * Check-in / check-out toggle. Shows "Check out" while a session is open,
  * otherwise "Check in now" — you can check in and out multiple times a day.
@@ -1607,24 +1613,28 @@ function IdQr({
     a.click();
   }
 
-  function handleRegenerate() {
+  async function handleRegenerate() {
     if (
       !window.confirm(
         "Generate a new QR code? The old one will stop working (you can revert once).",
       )
     )
       return;
-    regenerate.mutate(undefined, {
-      onSuccess: () => toast.success("New QR code generated"),
-      onError: () => toast.error("Could not regenerate QR code"),
-    });
+    try {
+      await withTotpStepUp(() => regenerate.mutateAsync());
+      toast.success("New QR code generated");
+    } catch (error) {
+      toast.error(qrErrorDetail(error, "Could not regenerate QR code"));
+    }
   }
 
-  function handleRevert() {
-    revert.mutate(undefined, {
-      onSuccess: () => toast.success("Reverted to the previous QR code"),
-      onError: () => toast.error("Could not revert QR code"),
-    });
+  async function handleRevert() {
+    try {
+      await withTotpStepUp(() => revert.mutateAsync());
+      toast.success("Reverted to the previous QR code");
+    } catch (error) {
+      toast.error(qrErrorDetail(error, "Could not revert QR code"));
+    }
   }
 
   function handleIssue() {
@@ -1747,6 +1757,22 @@ function IdQr({
                   border: "1px solid var(--line)",
                 }}
               />
+            </div>
+          ) : s.qr_credential_id ? (
+            <div
+              className="faint"
+              style={{
+                width: 150,
+                height: 150,
+                margin: "0 auto 12px",
+                borderRadius: 10,
+                border: "1px dashed var(--line)",
+                display: "grid",
+                placeItems: "center",
+                fontSize: 12.5,
+              }}
+            >
+              QR code issued. Generate again to display
             </div>
           ) : (
             <div

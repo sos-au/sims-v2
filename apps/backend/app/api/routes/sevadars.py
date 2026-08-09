@@ -34,6 +34,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
     require_privileged_permission,
+    require_totp_assurance,
 )
 from app.core.config import settings
 from app.core.time import centre_timezone, centre_today
@@ -43,7 +44,7 @@ from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatu
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarCertificate, SevdarCreate, SevdarRead, SevdarStatus
-from app.services import audit_service, privileged_assurance, seva_service
+from app.services import audit_service, seva_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.family_household import (
     create_family,
@@ -1075,7 +1076,7 @@ def export_sevadars_csv(
             detail="centre_id not found.",
         )
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_sevadar_list_export_denied(
             db,
             actor_id=current_user.id,
@@ -1086,10 +1087,12 @@ def export_sevadars_csv(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="sevadar.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:
@@ -1310,7 +1313,7 @@ def export_sevadar_profile_pdf(
         )
         raise
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_profile_export_denied(
             db,
             actor_id=current_user.id,
@@ -1318,10 +1321,12 @@ def export_sevadar_profile_pdf(
             filter_scope=filter_scope,
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="sevadar.profile.export",
+        on_denied=record_totp_denial,
+    )
 
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
     assert centre_id is not None

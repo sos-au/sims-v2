@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from app.api.deps import allowed_centre_ids_for_permission
+from app.api.deps import allowed_centre_ids_for_permission, require_totp_assurance
+from app.core.time import utc_now
+from app.models.user import AuthSession
 from app.services.auth import EffectiveAccess
 from app.services.mfa_totp import generate_secret, totp_code
 from app.services.privileged_assurance import (
@@ -60,3 +62,41 @@ def test_export_permission_scope_does_not_follow_unrelated_centre_access():
     assert allowed_centre_ids_for_permission(access, "attendance.export") == ["centre-a"]
     with pytest.raises(HTTPException):
         allowed_centre_ids_for_permission(access, "attendance.export", "centre-b")
+
+
+def test_shared_totp_guard_runs_denial_callback_before_403():
+    now = utc_now()
+    auth_session = AuthSession(
+        user_id="user-id",
+        token_digest="token-digest",
+        csrf_token="csrf-token",
+        user_security_version=1,
+        idle_expires_at=now,
+        expires_at=now,
+    )
+    denied: list[bool] = []
+
+    with pytest.raises(HTTPException) as exc_info:
+        require_totp_assurance(
+            auth_session,
+            permission="reports.allocation.export",
+            on_denied=lambda: denied.append(True),
+        )
+
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.detail == "Requires TOTP step-up"
+    assert denied == [True]
+
+
+def test_shared_totp_guard_follows_central_permission_matrix():
+    now = utc_now()
+    auth_session = AuthSession(
+        user_id="user-id",
+        token_digest="token-digest",
+        csrf_token="csrf-token",
+        user_security_version=1,
+        idle_expires_at=now,
+        expires_at=now,
+    )
+
+    require_totp_assurance(auth_session, permission="sangat.read")

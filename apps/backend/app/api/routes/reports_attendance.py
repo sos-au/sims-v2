@@ -19,9 +19,9 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids_for_permission,
+    require_totp_assurance,
 )
 from app.models.centre import Centre
-from app.services import privileged_assurance
 from app.services.sevadar_attendance_report import (
     SevadarAttendanceReportResponse,
     build_sevadar_attendance_export,
@@ -170,7 +170,7 @@ def export_sevadar_attendance_report(
             detail="centre_id not found.",
         )
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         start, end = resolve_date_bounds(
             date_from=filters.date_from,
             date_to=filters.date_to,
@@ -194,10 +194,12 @@ def export_sevadar_attendance_report(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="reports.attendance.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:

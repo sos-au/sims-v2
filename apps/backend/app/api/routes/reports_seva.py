@@ -19,9 +19,9 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids_for_permission,
+    require_totp_assurance,
 )
 from app.models.centre import Centre
-from app.services import privileged_assurance
 from app.services.seva_report import (
     SevaReportResponse,
     build_seva_export,
@@ -131,7 +131,7 @@ def export_seva_report(
             detail="centre_id not found.",
         )
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_export_denied(
             db,
             actor_id=current_user.id,
@@ -142,10 +142,12 @@ def export_seva_report(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="reports.seva.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:

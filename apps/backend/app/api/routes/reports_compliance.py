@@ -15,9 +15,9 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids_for_permission,
+    require_totp_assurance,
 )
 from app.models.centre import Centre
-from app.services import privileged_assurance
 from app.services.compliance_report import (
     WWCC_CERTIFICATE_CODE,
     ComplianceReportResponse,
@@ -165,7 +165,8 @@ def export_compliance_report(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="centre_id not found.",
         )
-    if not privileged_assurance.has_totp_assurance(auth_session):
+
+    def record_totp_denial() -> None:
         record_export_denied(
             db,
             actor_id=current_user.id,
@@ -173,10 +174,12 @@ def export_compliance_report(
             filter_scope=filter_scope,
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="reports.compliance.export",
+        on_denied=record_totp_denial,
+    )
     allowed = None if scoped is None else set(scoped)
     try:
         result = build_compliance_export(
