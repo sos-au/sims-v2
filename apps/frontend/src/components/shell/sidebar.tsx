@@ -217,7 +217,7 @@ export function Sidebar({
           className="nav-item"
           disabled={isLoggingOut}
           onClick={handleLogout}
-          aria-label="Sign out"
+          aria-label={isLoggingOut ? "Signing out" : "Sign out"}
           title="Sign out"
         >
           <Avatar name={fullName || "User"} size={28} />
