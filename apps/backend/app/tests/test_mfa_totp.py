@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.services import mfa_totp
+from app.services import mfa_totp, privileged_assurance
 from app.services.local_auth import ensure_local_credential
 from app.services.mfa_totp import ASSURANCE_PASSWORD, ASSURANCE_TOTP, totp_code
 
@@ -84,7 +84,8 @@ def freeze_totp(monkeypatch):
     return advance
 
 
-def test_privileged_create_user_denied_without_totp_step_up(client, session):
+def test_privileged_create_user_denied_without_totp_step_up(client, session, monkeypatch):
+    monkeypatch.setattr(privileged_assurance, "TOTP_ENFORCEMENT_ENABLED", True)
     admin = _make_user(session, "admin-no-step")
     _assign(session, admin, Role.NATIONAL_ADMIN)
     csrf = _login(client, admin.username)

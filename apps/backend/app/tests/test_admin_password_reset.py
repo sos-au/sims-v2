@@ -12,6 +12,7 @@ from app.models.audit_log import AuditLog
 from app.models.role_enum import Role
 from app.models.user import AuthSession, User, UserCentreRole
 from app.models.user import Role as RoleModel
+from app.services import privileged_assurance
 from app.services.local_auth import (
     SESSION_COOKIE_NAME,
     ensure_local_credential,
@@ -86,7 +87,8 @@ def test_self_service_stub_routes_removed(client):
     )
 
 
-def test_admin_reset_requires_totp_step_up(client, session):
+def test_admin_reset_requires_totp_step_up(client, session, monkeypatch):
+    monkeypatch.setattr(privileged_assurance, "TOTP_ENFORCEMENT_ENABLED", True)
     admin = _make_user(session, "reset.admin")
     _assign(session, admin, Role.NATIONAL_ADMIN)
     target = _make_user(session, "reset.target")

@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from app.api.deps import allowed_centre_ids_for_permission, require_totp_assurance
 from app.core.time import utc_now
 from app.models.user import AuthSession
+from app.services import privileged_assurance
 from app.services.auth import EffectiveAccess
 from app.services.mfa_totp import generate_secret, totp_code
 from app.services.privileged_assurance import (
@@ -26,26 +27,39 @@ def test_totp_code_stable_for_counter():
 
 
 def test_privileged_matrix_covers_user_role_and_export():
-    assert permission_requires_totp("user.write")
-    assert permission_requires_totp("role.assign")
-    assert permission_requires_totp("reports.allocation.export")
-    assert permission_requires_totp("reports.compliance.export")
-    assert permission_requires_totp("reports.attendance.export")
-    assert permission_requires_totp("reports.seva.export")
-    assert permission_requires_totp("sevadar.export")
-    assert permission_requires_totp("sevadar.profile.export")
-    assert permission_requires_totp("sangat.export")
-    assert permission_requires_totp("family.export")
-    assert permission_requires_totp("waitlist.export")
-    assert permission_requires_totp("seva.export")
-    assert permission_requires_totp("id_cards.export")
-    assert permission_requires_totp("attendance.export")
-    assert permission_requires_totp("rotation.export")
-    assert permission_requires_totp("sangat_attendance.export")
-    assert permission_requires_totp("qr_credential.write")
+    expected = {
+        "user.write",
+        "role.assign",
+        "reports.allocation.export",
+        "reports.compliance.export",
+        "reports.attendance.export",
+        "reports.seva.export",
+        "sevadar.export",
+        "sevadar.profile.export",
+        "sangat.export",
+        "family.export",
+        "waitlist.export",
+        "seva.export",
+        "id_cards.export",
+        "attendance.export",
+        "rotation.export",
+        "sangat_attendance.export",
+        "qr_credential.write",
+    }
+    assert expected <= PRIVILEGED_PERMISSIONS
+    assert not privileged_assurance.TOTP_ENFORCEMENT_ENABLED
+    assert not any_permission_requires_totp(PRIVILEGED_PERMISSIONS)
+    assert not permission_requires_totp("user.write")
     assert not permission_requires_totp("sangat.read")
-    assert any_permission_requires_totp(frozenset({"user.write", "sangat.read"}))
+    assert not any_permission_requires_totp(frozenset({"user.write", "sangat.read"}))
     assert "user.delete" in PRIVILEGED_PERMISSIONS
+
+
+def test_privileged_matrix_can_be_reenabled(monkeypatch):
+    monkeypatch.setattr(privileged_assurance, "TOTP_ENFORCEMENT_ENABLED", True)
+
+    assert permission_requires_totp("user.write")
+    assert any_permission_requires_totp(frozenset({"user.write", "sangat.read"}))
 
 
 def test_export_permission_scope_does_not_follow_unrelated_centre_access():
@@ -64,7 +78,8 @@ def test_export_permission_scope_does_not_follow_unrelated_centre_access():
         allowed_centre_ids_for_permission(access, "attendance.export", "centre-b")
 
 
-def test_shared_totp_guard_runs_denial_callback_before_403():
+def test_shared_totp_guard_runs_denial_callback_before_403(monkeypatch):
+    monkeypatch.setattr(privileged_assurance, "TOTP_ENFORCEMENT_ENABLED", True)
     now = utc_now()
     auth_session = AuthSession(
         user_id="user-id",
