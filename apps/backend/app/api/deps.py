@@ -7,6 +7,7 @@ Provides:
 - verify_roles() — decorator factory that checks UserCentreRole permissions
 """
 
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -117,6 +118,26 @@ def require_permission(*permissions: str):
     return dependency
 
 
+def require_totp_assurance(
+    auth_session: AuthSession,
+    *,
+    permission: str | None = None,
+    on_denied: Callable[[], None] | None = None,
+) -> None:
+    """Enforce matrix-controlled TOTP, recording route-specific denial context first."""
+    if permission is not None and not privileged_assurance.permission_requires_totp(permission):
+        return
+    try:
+        privileged_assurance.assert_totp_assurance(auth_session)
+    except PermissionError as exc:
+        if on_denied is not None:
+            on_denied()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
+
+
 def require_privileged_permission(*permissions: str):
     """Like ``require_permission`` plus TOTP session assurance (Plan 16)."""
     required = frozenset(permissions)
@@ -131,11 +152,7 @@ def require_privileged_permission(*permissions: str):
                 detail=f"Requires one of permissions: {', '.join(sorted(required))}",
             )
         if privileged_assurance.any_permission_requires_totp(required):
-            if not privileged_assurance.has_totp_assurance(auth_session):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Requires TOTP step-up",
-                )
+            require_totp_assurance(auth_session)
         return access
 
     return dependency

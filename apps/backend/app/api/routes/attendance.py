@@ -31,6 +31,7 @@ from app.api.deps import (
     assert_centre_access,
     require_permission,
     require_privileged_permission,
+    require_totp_assurance,
 )
 from app.core.sql import duration_minutes_expr, full_name_expr, month_bucket_expr
 from app.core.time import as_utc, centre_timezone, utc_now
@@ -51,7 +52,7 @@ from app.models.attendance import (
 )
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.services import audit_service, privileged_assurance
+from app.services import audit_service
 from app.services.attendance_register_export import (
     build_attendance_register_export,
     freeze_filter_scope,
@@ -913,7 +914,7 @@ def export_attendance_register_csv(
         )
         raise HTTPException(status_code=422, detail="centre_id not found")
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_export_denied(
             db,
             actor_id=current_user.id,
@@ -924,7 +925,12 @@ def export_attendance_register_csv(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(status_code=403, detail="Requires TOTP step-up")
+
+    require_totp_assurance(
+        auth_session,
+        permission="attendance.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:

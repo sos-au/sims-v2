@@ -39,6 +39,7 @@ from app.api.deps import (
     allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
+    require_totp_assurance,
 )
 from app.core.config import settings
 from app.core.time import centre_today, utc_now_naive
@@ -51,7 +52,7 @@ from app.models.sangat import (
     SangatStatus,
     TitleEnum,
 )
-from app.services import audit_service, privileged_assurance
+from app.services import audit_service
 from app.services.family_household import (
     create_family,
     link_sangat_to_family,
@@ -794,7 +795,7 @@ def export_sangats_csv(
             detail="centre_id not found.",
         )
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_export_denied(
             db,
             actor_id=current_user.id,
@@ -805,10 +806,12 @@ def export_sangats_csv(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="sangat.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:
@@ -1567,7 +1570,7 @@ def export_families_csv(
             detail="centre_id not found.",
         )
 
-    if not privileged_assurance.has_totp_assurance(auth_session):
+    def record_totp_denial() -> None:
         record_family_export_denied(
             db,
             actor_id=current_user.id,
@@ -1578,10 +1581,12 @@ def export_families_csv(
             ),
             reason="totp_assurance",
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires TOTP step-up",
-        )
+
+    require_totp_assurance(
+        auth_session,
+        permission="family.export",
+        on_denied=record_totp_denial,
+    )
 
     allowed = None if scoped is None else set(scoped)
     try:
