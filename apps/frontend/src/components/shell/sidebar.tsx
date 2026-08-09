@@ -217,6 +217,7 @@ export function Sidebar({
           className="nav-item"
           disabled={isLoggingOut}
           onClick={handleLogout}
+          aria-label="Sign out"
           title="Sign out"
         >
           <Avatar name={fullName || "User"} size={28} />
@@ -232,9 +233,10 @@ export function Sidebar({
               {fullName || "User"}
             </span>
             <span style={{ fontSize: 11, color: "oklch(0.7 0.03 274)" }}>
-              {isLoggingOut
-                ? "Signing out..."
-                : (highestRoleLabel ?? "No role")}
+              {highestRoleLabel ?? "No role"}
+            </span>
+            <span style={{ fontSize: 11, color: "white" }}>
+              {isLoggingOut ? "Signing out..." : "Sign out"}
             </span>
           </span>
         </button>
