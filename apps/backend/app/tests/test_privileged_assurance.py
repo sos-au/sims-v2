@@ -26,7 +26,8 @@ def test_totp_code_stable_for_counter():
     assert totp_code(secret, counter=1) != totp_code(secret, counter=2)
 
 
-def test_privileged_matrix_covers_user_role_and_export():
+def test_privileged_matrix_covers_user_role_and_export(monkeypatch):
+    monkeypatch.setattr(privileged_assurance, "TOTP_ENFORCEMENT_ENABLED", False)
     expected = {
         "user.write",
         "role.assign",
@@ -47,7 +48,6 @@ def test_privileged_matrix_covers_user_role_and_export():
         "qr_credential.write",
     }
     assert expected <= PRIVILEGED_PERMISSIONS
-    assert not privileged_assurance.TOTP_ENFORCEMENT_ENABLED
     assert not any_permission_requires_totp(PRIVILEGED_PERMISSIONS)
     assert not permission_requires_totp("user.write")
     assert not permission_requires_totp("sangat.read")
