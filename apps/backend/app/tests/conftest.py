@@ -25,6 +25,7 @@ from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.services.auth import seed_rbac
 
 BOUNDARY_MARKERS = {"unit", "integration", "contract", "browser", "runtime"}
+TEST_MEDIA_ROOT = Path(__file__).resolve().parents[4] / "tmp" / "test-media"
 
 
 def pytest_collection_modifyitems(items):
@@ -47,6 +48,20 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     skipped = terminal_reporter.stats.get("skipped", []) if terminal_reporter else []
     if skipped:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+@pytest.fixture(autouse=True)
+def use_project_test_media(monkeypatch: pytest.MonkeyPatch):
+    """Keep test uploads out of runtime storage regardless of test working directory."""
+    from app.core.config import settings
+    from app.storage import get_storage
+
+    monkeypatch.setattr(settings, "STORAGE_LOCAL_ROOT", str(TEST_MEDIA_ROOT))
+    get_storage.cache_clear()
+    try:
+        yield
+    finally:
+        get_storage.cache_clear()
 
 
 def _reject_integration_marker(request: pytest.FixtureRequest, fixture_name: str) -> None:

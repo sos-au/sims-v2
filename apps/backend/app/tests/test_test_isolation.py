@@ -19,11 +19,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.cli import CliError, assert_disposable_sqlite, assert_test_database, main
-from app.core.config import Settings
+from app.core.config import Settings, settings
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
-from app.tests.conftest import _run_migrations, pytest_sessionfinish
+from app.tests.conftest import TEST_MEDIA_ROOT, _run_migrations, pytest_sessionfinish
 
 CURRENT_MIGRATION_HEAD = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()[0]
+
+
+@pytest.mark.runtime
+def test_test_media_root_is_separate_from_runtime_uploads():
+    assert Path(settings.STORAGE_LOCAL_ROOT) == TEST_MEDIA_ROOT
 
 
 @pytest.mark.integration

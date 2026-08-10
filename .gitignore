@@ -76,6 +76,7 @@ pnpm-debug.log*
 # Runtime files and uploaded content
 media/
 uploads/
+/tmp/
 *.log
 *.pid
 *.rdb
