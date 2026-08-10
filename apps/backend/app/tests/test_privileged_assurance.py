@@ -20,6 +20,12 @@ from app.services.privileged_assurance import (
 pytestmark = pytest.mark.unit
 
 
+def test_privileged_totp_policy_defaults_to_paused() -> None:
+    assert privileged_assurance.TOTP_ENFORCEMENT_ENABLED is False
+    assert not permission_requires_totp("user.write")
+    assert not any_permission_requires_totp(PRIVILEGED_PERMISSIONS)
+
+
 def test_totp_code_stable_for_counter():
     secret = generate_secret()
     assert totp_code(secret, counter=1) == totp_code(secret, counter=1)
