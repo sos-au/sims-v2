@@ -37,9 +37,17 @@ export function useSangatAttendance(
   centreId: string | null,
   from?: string,
   to?: string,
+  offset = 0,
+  limit = 100,
 ) {
   return useQuery({
-    queryKey: queryKeys.sangatAttendance.list(centreId, from ?? "", to ?? ""),
+    queryKey: queryKeys.sangatAttendance.list(
+      centreId,
+      from ?? "",
+      to ?? "",
+      offset,
+      limit,
+    ),
     enabled: !!centreId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
@@ -50,6 +58,8 @@ export function useSangatAttendance(
             centre_id: centreId,
             ...(from ? { from } : {}),
             ...(to ? { to } : {}),
+            offset,
+            limit,
           },
         },
       );

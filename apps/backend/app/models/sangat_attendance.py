@@ -63,7 +63,7 @@ class SangatAttendanceCreate(SQLModel):
     children_story_time: int = PydanticField(default=0, ge=0)
     children_life_talk: int = PydanticField(default=0, ge=0)
     sangat_in_buses: int = PydanticField(default=0, ge=0)
-    comments: Optional[str] = None
+    comments: Optional[str] = PydanticField(default=None, max_length=250)
 
 
 class SangatAttendanceUpdate(SQLModel):
@@ -83,7 +83,7 @@ class SangatAttendanceUpdate(SQLModel):
         default=None
     )
     sangat_in_buses: Annotated[int, Ge(ge=0)] | SkipJsonSchema[None] = PydanticField(default=None)
-    comments: Optional[str] = None
+    comments: Optional[str] = PydanticField(default=None, max_length=250)
 
     @field_validator(
         "cars",

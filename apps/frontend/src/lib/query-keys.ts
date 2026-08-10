@@ -158,8 +158,13 @@ export const queryKeys = {
     ] as const,
   sangatAttendance: {
     all: ["sangat-attendance"] as const,
-    list: (centreId: string | null, from: string, to: string) =>
-      ["sangat-attendance", centreId, from, to] as const,
+    list: (
+      centreId: string | null,
+      from: string,
+      to: string,
+      offset: number,
+      limit: number,
+    ) => ["sangat-attendance", centreId, from, to, offset, limit] as const,
   },
   sangatEvents: (centreId: string | null) =>
     ["sangat-events", centreId] as const,

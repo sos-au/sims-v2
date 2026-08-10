@@ -107,6 +107,7 @@ export default function SangatPage() {
   const {
     data: families,
     isLoading: familiesLoading,
+    isFetching: familiesFetching,
     isError: familiesError,
     refetch: refetchFamilies,
   } = useFamilies({
@@ -473,7 +474,7 @@ export default function SangatPage() {
         <Households
           families={families}
           search={familySearch}
-          isLoading={familiesLoading}
+          isLoading={familiesLoading || familiesFetching}
           isError={familiesError}
           onRetry={() => void refetchFamilies()}
         />

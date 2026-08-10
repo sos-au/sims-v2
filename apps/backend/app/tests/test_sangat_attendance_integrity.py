@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from datetime import date, datetime
@@ -16,6 +17,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
+import app.api.routes.sangat_attendance as sangat_attendance_route
 from app.api.routes.sangat_attendance import create_sangat_attendance, update_sangat_attendance
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.centre import Centre
@@ -69,13 +71,20 @@ def _event(
     return event
 
 
-def _access(event_row: Event) -> EffectiveAccess:
+def _access(event_row: Event, *permissions: str) -> EffectiveAccess:
     return EffectiveAccess(
         national_permissions=frozenset(),
-        centre_permissions={event_row.centre_id: frozenset()},
+        centre_permissions={
+            event_row.centre_id: frozenset(permissions or ("sangat_attendance.write",))
+        },
         role_names=(),
         is_national=False,
     )
+
+
+async def _stream_text(response) -> str:
+    chunks = [chunk async for chunk in response.body_iterator]
+    return "".join(chunk if isinstance(chunk, str) else chunk.decode("utf-8") for chunk in chunks)
 
 
 def test_headcount_request_rejects_negative_values() -> None:
@@ -93,6 +102,19 @@ def test_headcount_update_rejects_explicit_null_values() -> None:
     for field in COUNT_FIELDS:
         with pytest.raises(ValidationError):
             SangatAttendanceUpdate(**{field: None})
+
+
+def test_headcount_requests_reject_overlong_comments() -> None:
+    comments = "x" * 251
+    with pytest.raises(ValidationError):
+        SangatAttendanceCreate(
+            centre_id="centre",
+            event_id="event",
+            attendance_date=date(2026, 8, 2),
+            comments=comments,
+        )
+    with pytest.raises(ValidationError):
+        SangatAttendanceUpdate(comments=comments)
 
 
 @pytest.mark.parametrize("field", COUNT_FIELDS)
@@ -174,6 +196,107 @@ def test_create_duplicate_day_returns_conflict(migrated_session: Session) -> Non
         )
 
     assert error.value.status_code == 409
+
+
+def test_create_rejects_future_attendance_date(migrated_session: Session) -> None:
+    event = _event(migrated_session)
+
+    with pytest.raises(HTTPException) as error:
+        create_sangat_attendance(
+            db=migrated_session,
+            current_user=User(username="tester"),
+            access=_access(event),
+            body=SangatAttendanceCreate(
+                centre_id=event.centre_id,
+                event_id=event.id,
+                attendance_date=date(2999, 1, 1),
+            ),
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == "Attendance date cannot be in the future"
+
+
+def test_update_rejects_future_attendance_date(migrated_session: Session) -> None:
+    event = _event(migrated_session)
+    entry = SangatAttendance(
+        centre_id=event.centre_id,
+        event_id=event.id,
+        attendance_date=date(2020, 1, 1),
+    )
+    migrated_session.add(entry)
+    migrated_session.commit()
+
+    with pytest.raises(HTTPException) as error:
+        update_sangat_attendance(
+            db=migrated_session,
+            current_user=User(username="tester"),
+            access=_access(event),
+            entry_id=entry.id,
+            body=SangatAttendanceUpdate(attendance_date=date(2999, 1, 1)),
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == "Attendance date cannot be in the future"
+
+
+def test_export_neutralises_formula_comments(migrated_session: Session, monkeypatch) -> None:
+    event = _event(migrated_session)
+    migrated_session.add(
+        SangatAttendance(
+            centre_id=event.centre_id,
+            event_id=event.id,
+            attendance_date=date(2020, 1, 1),
+            comments="=1+1",
+        )
+    )
+    migrated_session.commit()
+    monkeypatch.setattr(
+        sangat_attendance_route.audit_service, "record_audit", lambda *_args, **_kwargs: None
+    )
+
+    response = sangat_attendance_route.export_sangat_attendance_csv(
+        db=migrated_session,
+        current_user=User(username="tester"),
+        access=_access(event, "sangat_attendance.export"),
+        centre_id=event.centre_id,
+        date_from=None,
+        date_to=None,
+    )
+
+    assert "'=1+1" in asyncio.run(_stream_text(response))
+
+
+def test_export_rejects_result_sets_over_limit(migrated_session: Session, monkeypatch) -> None:
+    event = _event(migrated_session)
+    migrated_session.add_all(
+        [
+            SangatAttendance(
+                centre_id=event.centre_id,
+                event_id=event.id,
+                attendance_date=date(2020, 1, 1),
+            ),
+            SangatAttendance(
+                centre_id=event.centre_id,
+                event_id=event.id,
+                attendance_date=date(2020, 1, 2),
+            ),
+        ]
+    )
+    migrated_session.commit()
+    monkeypatch.setattr(sangat_attendance_route, "SANGAT_ATTENDANCE_EXPORT_MAX_ROWS", 1)
+
+    with pytest.raises(HTTPException) as error:
+        sangat_attendance_route.export_sangat_attendance_csv(
+            db=migrated_session,
+            current_user=User(username="tester"),
+            access=_access(event, "sangat_attendance.export"),
+            centre_id=event.centre_id,
+            date_from=None,
+            date_to=None,
+        )
+
+    assert error.value.status_code == 422
 
 
 def test_create_rejects_non_regular_event_type(migrated_session: Session) -> None:

@@ -11,6 +11,7 @@ import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
+import { Pagination } from "@/components/pagination";
 import {
   downloadSangatAttendanceCsv,
   useCreateSangatAttendance,
@@ -75,6 +76,9 @@ const formRowStyle: React.CSSProperties = {
   flexWrap: "wrap",
   alignItems: "flex-end",
 };
+const PAGE_SIZE = 100;
+const MAX_ATTENDANCE_OFFSET = 100_000;
+const MAX_ATTENDANCE_ITEMS = MAX_ATTENDANCE_OFFSET + PAGE_SIZE;
 
 function emptyForm(eventId: string, timeZone?: string): FormState {
   return {
@@ -106,18 +110,67 @@ function recordToForm(r: SangatAttendanceRecord): FormState {
   };
 }
 
+async function exportErrorDetail(error: unknown): Promise<string | undefined> {
+  const data = (error as { response?: { data?: unknown } })?.response?.data;
+  if (!(data instanceof Blob)) return undefined;
+  try {
+    const payload = JSON.parse(await data.text()) as { detail?: unknown };
+    return typeof payload.detail === "string" ? payload.detail : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export default function SangatAttendancePage() {
   const { centre, centreId } = useCentre();
   const today = getTodayIsoDate(centre?.timezone);
+  const [centreState, setCentreState] = React.useState({
+    centreId,
+    version: 0,
+  });
+  const currentCentreState =
+    centreState.centreId === centreId
+      ? centreState
+      : { centreId, version: centreState.version + 1 };
+  const currentCentreVersion = currentCentreState.version;
+  const [pageState, setPageState] = React.useState({
+    centreId,
+    centreVersion: currentCentreVersion,
+    page: 0,
+  });
+  const page =
+    pageState.centreId === centreId &&
+    pageState.centreVersion === currentCentreVersion
+      ? pageState.page
+      : 0;
   const {
     data: events = [],
     isLoading: eventsLoading,
     isError: eventsError,
     refetch: refetchEvents,
   } = useSangatEvents(centreId);
-  const { data, isLoading } = useSangatAttendance(centreId);
+  const { data, isLoading, isFetching } = useSangatAttendance(
+    centreId,
+    undefined,
+    undefined,
+    page * PAGE_SIZE,
+    PAGE_SIZE,
+  );
   const create = useCreateSangatAttendance();
-  const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [exportFrom, setExportFrom] = React.useState("");
+  const [exportTo, setExportTo] = React.useState("");
+  const [editingState, setEditingState] = React.useState({
+    centreId,
+    centreVersion: currentCentreVersion,
+    id: null as string | null,
+  });
+  const editingId =
+    editingState.centreId === centreId &&
+    editingState.centreVersion === currentCentreVersion
+      ? editingState.id
+      : null;
+  const setEditingId = (id: string | null) =>
+    setEditingState({ centreId, centreVersion: currentCentreVersion, id });
 
   // Default to the centre's "Regular Satsang {name}" event when present, else
   // the first eligible Satsang event for the centre.
@@ -129,10 +182,36 @@ export default function SangatAttendancePage() {
     return (match ?? events[0]).id;
   }, [events, centre?.name]);
 
-  const [form, setForm] = React.useState<FormState>(() =>
-    emptyForm("", centre?.timezone),
-  );
-  const [dateTouched, setDateTouched] = React.useState(false);
+  const [formState, setFormState] = React.useState(() => ({
+    centreId,
+    centreVersion: currentCentreVersion,
+    form: emptyForm("", centre?.timezone),
+    dateTouched: false,
+  }));
+  if (centreState.centreId !== centreId) {
+    setCentreState(currentCentreState);
+    setPageState({ centreId, centreVersion: currentCentreVersion, page: 0 });
+    setEditingState({
+      centreId,
+      centreVersion: currentCentreVersion,
+      id: null,
+    });
+    setFormState({
+      centreId,
+      centreVersion: currentCentreVersion,
+      form: emptyForm("", centre?.timezone),
+      dateTouched: false,
+    });
+  }
+  const form =
+    formState.centreId === centreId &&
+    formState.centreVersion === currentCentreVersion
+      ? formState.form
+      : emptyForm("", centre?.timezone);
+  const dateTouched =
+    formState.centreId === centreId &&
+    formState.centreVersion === currentCentreVersion &&
+    formState.dateTouched;
   const attendanceDate = dateTouched ? form.attendance_date : today;
 
   // Derived, not stored: a selection made before the events loaded — or under a
@@ -142,7 +221,33 @@ export default function SangatAttendancePage() {
     : defaultEventId;
 
   const set = (key: keyof FormState, value: string) =>
-    setForm((f) => ({ ...f, [key]: value }));
+    setFormState((current) => ({
+      centreId,
+      centreVersion: currentCentreVersion,
+      form: {
+        ...(current.centreId === centreId &&
+        current.centreVersion === currentCentreVersion
+          ? current.form
+          : emptyForm("", centre?.timezone)),
+        [key]: value,
+      },
+      dateTouched:
+        current.centreId === centreId &&
+        current.centreVersion === currentCentreVersion &&
+        current.dateTouched,
+    }));
+
+  const setAttendanceDateTouched = () =>
+    setFormState((current) => ({
+      centreId,
+      centreVersion: currentCentreVersion,
+      form:
+        current.centreId === centreId &&
+        current.centreVersion === currentCentreVersion
+          ? current.form
+          : emptyForm("", centre?.timezone),
+      dateTouched: true,
+    }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,6 +263,7 @@ export default function SangatAttendancePage() {
       toast.error("Attendance date cannot be in the future");
       return;
     }
+    const submittedCentreVersion = currentCentreVersion;
     create.mutate(
       {
         centre_id: centreId,
@@ -175,27 +281,52 @@ export default function SangatAttendancePage() {
       {
         onSuccess: () => {
           toast.success("Attendance recorded");
-          setForm(emptyForm(defaultEventId, centre?.timezone));
-          setDateTouched(false);
+          setFormState((current) =>
+            current.centreId === centreId &&
+            current.centreVersion === submittedCentreVersion
+              ? {
+                  centreId,
+                  centreVersion: submittedCentreVersion,
+                  form: emptyForm(defaultEventId, centre?.timezone),
+                  dateTouched: false,
+                }
+              : current,
+          );
         },
         onError: (err: unknown) => {
           const detail = (err as { response?: { data?: { detail?: string } } })
             ?.response?.data?.detail;
-          toast.error(detail || "Could not record attendance");
+          toast.error(
+            typeof detail === "string" ? detail : "Could not record attendance",
+          );
         },
       },
     );
   };
 
   const items = data?.items ?? [];
+  const visibleAttendanceTotal = Math.min(
+    data?.total ?? 0,
+    MAX_ATTENDANCE_ITEMS,
+  );
 
   const [downloading, setDownloading] = React.useState(false);
   async function handleDownloadCsv() {
+    if (exportFrom && exportTo && exportFrom > exportTo) {
+      toast.error("Export start date must not be after end date");
+      return;
+    }
     setDownloading(true);
     try {
-      await withTotpStepUp(() => downloadSangatAttendanceCsv(centreId));
-    } catch {
-      toast.error("Could not download CSV");
+      await withTotpStepUp(() =>
+        downloadSangatAttendanceCsv(
+          centreId,
+          exportFrom || undefined,
+          exportTo || undefined,
+        ),
+      );
+    } catch (error: unknown) {
+      toast.error((await exportErrorDetail(error)) ?? "Could not download CSV");
     } finally {
       setDownloading(false);
     }
@@ -211,14 +342,37 @@ export default function SangatAttendancePage() {
           </p>
         </div>
         <Can permission="sangat_attendance.export" centreId={centreId}>
-          <button
-            className="btn btn-ghost"
-            onClick={handleDownloadCsv}
-            disabled={downloading}
+          <div
+            className="row"
+            style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}
           >
-            <Icon name="download" />{" "}
-            {downloading ? "Downloading…" : "Download CSV"}
-          </button>
+            <Field label="Export from">
+              <input
+                type="date"
+                style={{ ...inputStyle, width: 150 }}
+                value={exportFrom}
+                onChange={(e) => setExportFrom(e.target.value)}
+                max={today}
+              />
+            </Field>
+            <Field label="Export to">
+              <input
+                type="date"
+                style={{ ...inputStyle, width: 150 }}
+                value={exportTo}
+                onChange={(e) => setExportTo(e.target.value)}
+                max={today}
+              />
+            </Field>
+            <button
+              className="btn btn-ghost"
+              onClick={handleDownloadCsv}
+              disabled={downloading}
+            >
+              <Icon name="download" />{" "}
+              {downloading ? "Downloading…" : "Download CSV"}
+            </button>
+          </div>
         </Can>
       </div>
 
@@ -239,7 +393,7 @@ export default function SangatAttendancePage() {
               style={inputStyle}
               value={attendanceDate}
               onChange={(e) => {
-                setDateTouched(true);
+                setAttendanceDateTouched();
                 set("attendance_date", e.target.value);
               }}
               max={today}
@@ -283,6 +437,7 @@ export default function SangatAttendancePage() {
               style={{ ...inputStyle, minWidth: 320 }}
               value={form.comments}
               onChange={(e) => set("comments", e.target.value)}
+              maxLength={250}
             />
           </Field>
         </div>
@@ -389,6 +544,28 @@ export default function SangatAttendancePage() {
           </tbody>
         </table>
       </div>
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={visibleAttendanceTotal}
+        isFetching={isFetching}
+        onPage={(nextPage) => {
+          setEditingId(null);
+          setPageState({
+            centreId,
+            centreVersion: currentCentreVersion,
+            page: nextPage,
+          });
+        }}
+        style={{ marginTop: 12 }}
+      />
+      {(data?.total ?? 0) > MAX_ATTENDANCE_ITEMS && (
+        <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
+          Browse is limited to the most recent{" "}
+          {MAX_ATTENDANCE_ITEMS.toLocaleString()} entries. Use the CSV date
+          range for older records.
+        </p>
+      )}
     </div>
   );
 }
@@ -468,6 +645,7 @@ function EditRow({
           style={inputStyle}
           value={form.comments}
           onChange={(e) => set("comments", e.target.value)}
+          maxLength={250}
         />
       </td>
       <td className="row" style={{ gap: 6 }}>
