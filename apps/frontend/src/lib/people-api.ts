@@ -16,6 +16,7 @@ import type {
   SevadarUpdate,
   WaitlistListResponse,
 } from "@/lib/api-types";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 export type {
   CatalogItem,
@@ -47,11 +48,14 @@ export function useRegisterSevadar() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: SevadarRegister) => {
-      const { data } = await api.post<SevadarDetail>(
-        "/api/v1/sevadars/register",
-        body,
-      );
-      return data;
+      // Register issues a QR credential, so the API requires TOTP step-up.
+      return withTotpStepUp(async () => {
+        const { data } = await api.post<SevadarDetail>(
+          "/api/v1/sevadars/register",
+          body,
+        );
+        return data;
+      });
     },
     onSuccess: (data) => {
       qc.setQueryData(["sevadar", data.id], data);

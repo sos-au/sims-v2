@@ -97,6 +97,10 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
     if f.entity_type == "sevadar":
         presentation = resolve_sevadar_evidence_filename(db, f)
         if presentation:
+            # Always recompute presentation names; never let browsers keep an
+            # old Content-Disposition filename from a prior response.
+            headers["Cache-Control"] = "private, no-store"
+            headers.pop("ETag", None)
             headers["Content-Disposition"] = content_disposition_attachment(presentation)
 
     return StreamingResponse(

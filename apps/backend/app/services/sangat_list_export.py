@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.family_household import suburb_contains_param, suburb_contains_sql
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
 
@@ -213,13 +214,14 @@ def build_sangat_export_rows(
     if status is not None:
         where_parts.append("m.status = :status")
         params["status"] = status
-    if suburb is not None:
+    suburb_term = suburb_contains_param(suburb)
+    if suburb_term is not None:
         where_parts.append(
             "EXISTS (SELECT 1 FROM family_sangat fm "
             "JOIN family f ON f.id = fm.family_id "
-            "WHERE fm.sangat_id = m.id AND f.suburb = :suburb)"
+            f"WHERE fm.sangat_id = m.id AND {suburb_contains_sql()})"
         )
-        params["suburb"] = suburb
+        params["suburb"] = suburb_term
     if on_waitlist is not None:
         exists_sql = (
             "EXISTS (SELECT 1 FROM waitlist_entry we "

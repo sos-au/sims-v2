@@ -33,7 +33,7 @@ def test_reference_seed_is_idempotent(session: Session):
     second = seed_reference_data(session)
 
     centres = session.exec(select(Centre).order_by(Centre.code)).all()
-    assert first == second == {"centres": 6}
+    assert first == second == {"centres": 6, "languages": 35}
     assert [centre.code for centre in centres] == ["ADL", "DRW", "HBA", "LST", "MEL", "SYD"]
     assert [centre.id for centre in centres] == [
         fixture_id("centre", "adelaide"),

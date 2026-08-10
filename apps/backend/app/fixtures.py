@@ -50,7 +50,7 @@ from app.models.sangat import (
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Sevadar, SevdarStatus, Skill
+from app.models.sevadar import CertificateType, Language, Sevadar, SevdarStatus, Skill
 from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.waitlist import (
@@ -72,6 +72,7 @@ from app.services.local_auth import (
     canonical_username,
     validate_password_policy,
 )
+from app.services.presentation_filenames import slug_type_code
 from app.services.qr_credentials import digest_token, legacy_card_number
 
 FIXTURE_MARKER = "SIMS_DEMO_FIXTURE"
@@ -570,16 +571,19 @@ def _seed_legacy_catalogues(
 
         for row in payload["documents"]:
             source_id = str(row["id"])
+            doc_name = str(row["doc_name"])
+            # Stable presentation codes (Plan 200): slug of name, not LEGACY-DOC-{id}.
+            code = slug_type_code(None, doc_name).replace("-", "_").upper()
             document_id = fixture_id("legacy-document-type", f"{centre_code}:{source_id}")
             document = session.get(SevadarDocumentType, document_id) or SevadarDocumentType(
                 id=document_id,
                 centre_id=centre_id,
-                name=str(row["doc_name"]),
-                code=f"LEGACY-DOC-{source_id}",
+                name=doc_name,
+                code=code,
             )
             document.centre_id = centre_id
-            document.name = str(row["doc_name"])
-            document.code = f"LEGACY-DOC-{source_id}"
+            document.name = doc_name
+            document.code = code
             document.is_required = False
             document.allows_multiple = False
             document.requires_expiry = False
@@ -776,6 +780,35 @@ def _assert_fixture_seed_allowed(session: Session) -> None:
         raise RuntimeError("fixture seed requires approved disposable SQLite database")
 
 
+def _seed_languages(session: Session) -> int:
+    """Seed the shared language catalog used by sevadar language pickers."""
+    payload = _read_fixture(FIXTURE_ROOT / "reference" / "languages.json")
+    count = 0
+    for row in payload["languages"]:
+        code = str(row["code"]).strip().upper()
+        name = str(row["name"]).strip()
+        lang_id = fixture_id("language", code)
+        language = session.get(Language, lang_id)
+        existing = session.exec(select(Language).where(Language.code == code)).first()
+        if existing is not None and existing.id != lang_id:
+            # Preserve migrate_languages / prior rows; refresh display fields.
+            existing.name = name
+            existing.is_active = True
+            _set_audit(existing)
+            session.add(existing)
+            count += 1
+            continue
+        if language is None:
+            language = Language(id=lang_id, code=code, name=name)
+        language.code = code
+        language.name = name
+        language.is_active = True
+        _set_audit(language)
+        session.add(language)
+        count += 1
+    return count
+
+
 def seed_reference_data(session: Session) -> dict[str, int]:
     _assert_fixture_seed_allowed(session)
     legacy_configuration = _read_fixture(LEGACY_CONFIGURATION_FIXTURE)
@@ -813,8 +846,9 @@ def seed_reference_data(session: Session) -> dict[str, int]:
         str(row["code"]): fixture_id("centre", str(row["key"])) for row in payload["centres"]
     }
     _seed_legacy_configuration(session, legacy_configuration, fixture_centre_ids)
+    language_count = _seed_languages(session)
     session.commit()
-    return {"centres": count}
+    return {"centres": count, "languages": language_count}
 
 
 def _centres_by_code(session: Session) -> dict[str, str]:

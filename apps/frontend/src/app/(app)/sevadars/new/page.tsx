@@ -119,10 +119,12 @@ function Toggle({
   label,
   checked,
   onChange,
+  style,
 }: {
   label: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  style?: React.CSSProperties;
 }) {
   return (
     <label
@@ -134,6 +136,8 @@ function Toggle({
         borderRadius: 10,
         border: "1px solid " + (checked ? "var(--indigo-tint)" : "var(--line)"),
         background: checked ? "var(--indigo-tint2)" : "var(--surface)",
+        boxSizing: "border-box",
+        ...style,
       }}
     >
       <span
@@ -225,7 +229,11 @@ function AddSevadarForm({
   const router = useRouter();
   const { centre, centreId } = useCentre();
   const register = useRegisterSevadar();
-  const { data: languageCatalog = [] } = useLanguageCatalog();
+  const {
+    data: languageCatalog = [],
+    isLoading: languagesLoading,
+    isError: languagesError,
+  } = useLanguageCatalog();
   const { data: certCatalog = [] } = useCertTypeCatalog(centreId);
 
   // "Create sevadar" launched from a sangat profile pre-fills from that person
@@ -312,7 +320,24 @@ function AddSevadarForm({
         toast.success("Sevadar created");
         router.push(`/sevadars/${data.id}`);
       },
-      onError: () => toast.error("Could not create sevadar"),
+      onError: (error) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        const detail = (
+          error as {
+            response?: { data?: { detail?: unknown } };
+            message?: string;
+          }
+        )?.response?.data?.detail;
+        toast.error(
+          typeof detail === "string"
+            ? detail
+            : error instanceof Error && error.message
+              ? error.message
+              : "Could not create sevadar",
+        );
+      },
     });
   };
 
@@ -454,13 +479,14 @@ function AddSevadarForm({
         <div
           style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
         >
-          <Field label="Current occupation">
-            <input
-              style={inputStyle}
-              value={form.current_occupation ?? ""}
-              onChange={(e) => set("current_occupation", e.target.value)}
+          <div style={{ alignSelf: "end", width: "100%" }}>
+            <Toggle
+              label="Is initiated"
+              checked={!!form.is_initiated}
+              onChange={(v) => set("is_initiated", v)}
+              style={{ width: "100%" }}
             />
-          </Field>
+          </div>
           <Field label="Year initiated">
             <input
               style={inputStyle}
@@ -486,30 +512,34 @@ function AddSevadarForm({
               <option value="PENDING">Pending</option>
             </select>
           </Field>
+          <Field label="Current occupation">
+            <input
+              style={inputStyle}
+              value={form.current_occupation ?? ""}
+              onChange={(e) => set("current_occupation", e.target.value)}
+            />
+          </Field>
         </div>
 
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
+            gridTemplateColumns: "1fr 1fr",
             gap: 12,
             marginTop: 16,
           }}
         >
           <Toggle
-            label="Is initiated"
-            checked={!!form.is_initiated}
-            onChange={(v) => set("is_initiated", v)}
-          />
-          <Toggle
             label="Induction completed"
             checked={!!form.induction_completed}
             onChange={(v) => set("induction_completed", v)}
+            style={{ width: "100%" }}
           />
           <Toggle
             label="Verified"
             checked={!!form.verified}
             onChange={(v) => set("verified", v)}
+            style={{ width: "100%" }}
           />
         </div>
 
@@ -537,9 +567,18 @@ function AddSevadarForm({
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Select every language this sevadar speaks.
         </p>
-        {languageCatalog.length === 0 ? (
+        {languagesLoading ? (
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
             Loading languages…
+          </p>
+        ) : languagesError ? (
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            Could not load languages. Refresh and try again.
+          </p>
+        ) : languageCatalog.length === 0 ? (
+          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
+            No languages in the catalogue yet. Seed reference data, then
+            refresh.
           </p>
         ) : (
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

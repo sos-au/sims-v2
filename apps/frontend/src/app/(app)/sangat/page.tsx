@@ -16,11 +16,12 @@ import { fileUrl } from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
-import { SuburbInput } from "@/components/suburb-input";
+import { FilterCombobox } from "@/components/filter-combobox";
 import {
   downloadFamilyListCsv,
   downloadSangatListCsv,
   useFamilies,
+  useFamilySuburbs,
   useSangats,
   type SangatFilter,
 } from "@/lib/sangat-api";
@@ -101,6 +102,19 @@ export default function SangatPage() {
     limit:
       view === "households" && familySearch ? FAMILY_SEARCH_LIMIT : undefined,
   });
+  const { data: centreSuburbsData } = useFamilySuburbs(centreId);
+  const centreSuburbs = centreSuburbsData ?? [];
+  const suburbOptions = React.useMemo(
+    () => centreSuburbs.map((name) => ({ value: name, label: name })),
+    [centreSuburbs],
+  );
+
+  React.useEffect(() => {
+    if (centreSuburbsData == null) return;
+    if (suburb && !centreSuburbsData.includes(suburb)) {
+      setSuburb("");
+    }
+  }, [centreSuburbsData, suburb]);
 
   const total = sangats?.total ?? 0;
   const [downloading, setDownloading] = React.useState(false);
@@ -286,37 +300,17 @@ export default function SangatPage() {
               }}
               options={WAITLIST_OPTS}
             />
-            <label
-              className="row"
-              style={{
-                gap: 6,
-                alignItems: "center",
-                fontSize: 12.5,
-                color: "var(--ink-mute)",
+            <FilterCombobox
+              label="Suburb"
+              value={suburb}
+              onChange={(value) => {
+                setSuburb(value);
+                setPage(0);
               }}
-            >
-              <span style={{ fontWeight: 600 }}>Suburb</span>
-              <SuburbInput
-                value={suburb}
-                onChange={(value) => {
-                  setSuburb(value);
-                  setPage(0);
-                }}
-                state={centre?.state}
-                placeholder="Any suburb…"
-                style={{
-                  border: "1px solid var(--line)",
-                  borderRadius: 8,
-                  padding: "5px 9px",
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  width: 150,
-                  color: "var(--ink-soft)",
-                  background: "var(--paper-2)",
-                  outline: "none",
-                }}
-              />
-            </label>
+              options={suburbOptions}
+              allLabel="Any suburb"
+              placeholder="Type to filter…"
+            />
             <span
               className="faint"
               style={{

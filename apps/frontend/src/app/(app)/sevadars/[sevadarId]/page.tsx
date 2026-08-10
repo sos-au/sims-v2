@@ -333,6 +333,9 @@ export default function SevadarProfilePage() {
               </div>
               <div className="row" style={{ gap: 8, marginTop: 14 }}>
                 {statusBadge(s.status)}
+                <Badge kind={s.verified ? "ok" : "danger"}>
+                  {s.verified ? "Verified" : "Not verified"}
+                </Badge>
               </div>
             </div>
             <div className="row" style={{ gap: 8 }}>
@@ -499,8 +502,10 @@ function Row({
   );
 }
 
-function yesNo(v: boolean) {
-  return <Badge kind={v ? "ok" : "gray"}>{v ? "Yes" : "No"}</Badge>;
+function contactPreferenceLabel(value: string | null | undefined): string {
+  if (value === "YES") return "Yes";
+  if (value === "NO") return "No";
+  return "—";
 }
 
 function Overview({
@@ -538,7 +543,10 @@ function Overview({
           <Row label="Mobile" value={s.mobile ?? "—"} icon="phone" />
           <Row label="Alt. phone" value={s.alt_phone ?? "—"} icon="phone" />
           <Row label="Email" value={s.email ?? "—"} icon="mail" />
-          <Row label="Contact preference" value={s.contact_preference ?? "—"} />
+          <Row
+            label="Contact preference"
+            value={contactPreferenceLabel(s.contact_preference)}
+          />
           <Row label="Sangat comments" value={s.comments ?? "—"} />
           <Row label="Suburb" value={s.suburb ?? "—"} icon="mapPin" />
           <Row label="Centre" value={centreName || "—"} icon="mapPin" />
@@ -577,7 +585,7 @@ function Overview({
                 : "No"
             }
           />
-          <Row label="Verified" value={yesNo(s.verified)} />
+          <Row label="Verified" value={s.verified ? "Yes" : "No"} />
         </Section>
 
         <div style={{ marginTop: 22 }}>

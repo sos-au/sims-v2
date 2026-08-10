@@ -120,14 +120,19 @@ def resolve_sevadar_evidence_filename(db: Session, file: File) -> str | None:
 
     number = format_sevadar_number(sevadar[0])
     if number == "0000":
+        # Raw SQL elsewhere stores enum *names* (HUMAN_REF); accept both name and value.
         human = db.execute(
             text(
                 "SELECT external_id FROM external_identifier_alias "
                 "WHERE entity_type = 'sevadar' AND entity_uuid = :id "
-                "AND identifier_type = :itype AND valid_to IS NULL "
+                "AND identifier_type IN (:itype_name, :itype_value) AND valid_to IS NULL "
                 "ORDER BY valid_from DESC LIMIT 1"
             ),
-            {"id": file.entity_id, "itype": IdentifierType.HUMAN_REF.value},
+            {
+                "id": file.entity_id,
+                "itype_name": IdentifierType.HUMAN_REF.name,
+                "itype_value": IdentifierType.HUMAN_REF.value,
+            },
         ).first()
         number = _number_from_human_ref(human[0] if human else None) or number
 

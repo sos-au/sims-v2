@@ -422,6 +422,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/families/suburbs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Family Suburbs
+         * @description Distinct non-empty household suburbs for the caller's centre scope.
+         */
+        get: operations["list_family_suburbs_api_v1_families_suburbs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{file_id}": {
         parameters: {
             query?: never;
@@ -6681,6 +6701,37 @@ export interface operations {
             };
         };
     };
+    list_family_suburbs_api_v1_families_suburbs_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     serve_file_api_v1_files__file_id__get: {
         parameters: {
             query?: never;
@@ -8492,7 +8543,7 @@ export interface operations {
                 /** @description M | F | O | U */
                 gender?: string | null;
                 status?: string | null;
-                /** @description Exact suburb (family address) */
+                /** @description Case-insensitive contains match on household suburb */
                 suburb?: string | null;
                 /** @description Has an active waitlist entry */
                 on_waitlist?: boolean | null;
@@ -8718,7 +8769,7 @@ export interface operations {
                 /** @description M | F | O | U */
                 gender?: string | null;
                 status?: string | null;
-                /** @description Exact suburb (family address) */
+                /** @description Case-insensitive contains match on household suburb */
                 suburb?: string | null;
                 /** @description Has an active waitlist entry */
                 on_waitlist?: boolean | null;

@@ -21,6 +21,19 @@ def normalize_suburb(suburb: str | None) -> str:
     return value
 
 
+def suburb_contains_param(suburb: str | None) -> str | None:
+    """Bind value for case-insensitive suburb contains matching, or None to skip."""
+    term = (suburb or "").strip().lower()
+    if not term:
+        return None
+    return f"%{term}%"
+
+
+def suburb_contains_sql(*, family_alias: str = "f", param: str = "suburb") -> str:
+    """SQL predicate: family suburb contains ``:param`` (case-insensitive)."""
+    return f"LOWER(TRIM({family_alias}.suburb)) LIKE :{param}"
+
+
 def parse_optional_state(state: str | AustralianState | None) -> str | None:
     if state is None or state == "":
         return None

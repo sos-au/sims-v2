@@ -515,3 +515,125 @@ def test_family_followup_ignores_deleted_member_address(tmp_path: Path) -> None:
             "3000",
         )
     engine.dispose()
+
+
+def test_sangat_list_suburb_filter_is_case_insensitive_contains(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "SUBF")
+    user = _make_user(session, "suburb-filter")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    hobart = _make_sangat(session, centre.id, "HobartPerson")
+    hills = _make_sangat(session, centre.id, "HillsPerson")
+    other = _make_sangat(session, centre.id, "OtherPerson")
+    fam_hobart = Family(centre_id=centre.id, suburb="Hobart", state="TAS")
+    fam_hills = Family(centre_id=centre.id, suburb="Beaumont Hills", state="NSW")
+    fam_other = Family(centre_id=centre.id, suburb="Carlton", state="VIC")
+    session.add_all([fam_hobart, fam_hills, fam_other])
+    session.flush()
+    session.add_all(
+        [
+            FamilySangat(family_id=fam_hobart.id, sangat_id=hobart.id),
+            FamilySangat(family_id=fam_hills.id, sangat_id=hills.id),
+            FamilySangat(family_id=fam_other.id, sangat_id=other.id),
+        ]
+    )
+    session.commit()
+
+    partial = authz_client.get(
+        f"{API}/sangat",
+        params={"centre_id": centre.id, "suburb": "hob"},
+    )
+    assert partial.status_code == 200, partial.text
+    assert {item["first_name"] for item in partial.json()["items"]} == {"HobartPerson"}
+
+    contains = authz_client.get(
+        f"{API}/sangat",
+        params={"centre_id": centre.id, "suburb": "BEAUMONT"},
+    )
+    assert contains.status_code == 200, contains.text
+    assert {item["first_name"] for item in contains.json()["items"]} == {"HillsPerson"}
+
+
+def test_list_family_suburbs_returns_distinct_centre_values(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "SUBS")
+    other = _make_centre(session, "OTHR")
+    user = _make_user(session, "suburb-list")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    session.add_all(
+        [
+            Family(centre_id=centre.id, suburb="Hobart", state="TAS"),
+            Family(centre_id=centre.id, suburb="Beaumont Hills", state="NSW"),
+            Family(centre_id=centre.id, suburb="Hobart", state="TAS"),
+            Family(centre_id=centre.id, suburb="  ", state="VIC"),
+            Family(centre_id=other.id, suburb="Elsewhere", state="NSW"),
+        ]
+    )
+    session.commit()
+
+    response = authz_client.get(
+        f"{API}/families/suburbs",
+        params={"centre_id": centre.id},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == ["Beaumont Hills", "Hobart"]
+
+
+def test_create_sangat_rejects_duplicate_name_and_mobile(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "DUP1")
+    user = _make_user(session, "dup-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    first = authz_client.post(
+        f"{API}/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Sumant",
+            "last_name": "Rana",
+            "mobile": "0400 111 222",
+            "family": {"suburb": "Hobart"},
+        },
+    )
+    assert first.status_code == 201, first.text
+
+    duplicate = authz_client.post(
+        f"{API}/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "sumant",
+            "last_name": "RANA",
+            "mobile": "0400111222",
+            "family": {"suburb": "Beaumont Hills"},
+        },
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    assert "same first name, last name and mobile" in duplicate.json()["detail"]
+
+
+def test_family_search_matches_suburb_case_insensitively(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "FSRC")
+    user = _make_user(session, "family-search-suburb")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    family = Family(centre_id=centre.id, suburb="Beaumont Hills", state="NSW")
+    member = _make_sangat(session, centre.id, "Asha")
+    member.last_name = "Singh"
+    session.add(family)
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=member.id))
+    other = Family(centre_id=centre.id, suburb="Hobart", state="TAS")
+    session.add(other)
+    session.commit()
+
+    response = authz_client.get(
+        f"{API}/families",
+        params={"centre_id": centre.id, "search": "beaumont"},
+    )
+    assert response.status_code == 200, response.text
+    assert [item["id"] for item in response.json()] == [family.id]

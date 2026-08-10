@@ -27,7 +27,11 @@ export function useCreateSangat() {
       const { data } = await api.post<SangatDetail>("/api/v1/sangat", body);
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sangats"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sangats"] });
+      qc.invalidateQueries({ queryKey: ["families"] });
+      qc.invalidateQueries({ queryKey: ["family-suburbs"] });
+    },
   });
 }
 
@@ -203,6 +207,23 @@ export function useAssignFamily(sangatId: string) {
       qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
       qc.invalidateQueries({ queryKey: ["sangats"] });
       qc.invalidateQueries({ queryKey: ["families"] });
+      qc.invalidateQueries({ queryKey: ["family-suburbs"] });
+    },
+  });
+}
+
+/** Distinct household suburbs for the centre (Sangat list suburb filter). */
+export function useFamilySuburbs(centreId: string | null) {
+  return useQuery({
+    queryKey: ["family-suburbs", centreId],
+    enabled: !!centreId,
+    queryFn: async () => {
+      const { data } = await api.get<string[]>("/api/v1/families/suburbs", {
+        params: { centre_id: centreId },
+      });
+      if (!Array.isArray(data))
+        throw new Error("Invalid family suburbs response");
+      return data;
     },
   });
 }
@@ -216,6 +237,7 @@ export function useFamilies(params: {
   return useQuery({
     queryKey: ["families", centreId, search ?? "", limit ?? ""],
     enabled: !!centreId,
+    placeholderData: (previous) => previous,
     queryFn: async () => {
       const { data } = await api.get<unknown>("/api/v1/families", {
         params: {

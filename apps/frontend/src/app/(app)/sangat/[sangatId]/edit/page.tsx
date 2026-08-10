@@ -139,7 +139,14 @@ function EditSangatForm({
         toast.success("Sangat person updated");
         router.push(`/sangat/${sangatId}`);
       },
-      onError: () => toast.error("Could not save changes"),
+      onError: (error) => {
+        const detail = (
+          error as { response?: { data?: { detail?: string } } }
+        )?.response?.data?.detail;
+        toast.error(
+          typeof detail === "string" ? detail : "Could not save changes",
+        );
+      },
     });
   };
 

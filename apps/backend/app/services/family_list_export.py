@@ -123,10 +123,15 @@ def build_family_export_rows(
         for index, token in enumerate(search_term.split()):
             key = f"search{index}"
             token_keys.append(key)
-            params[key] = f"%{token}%"
-        suburb_match = " AND ".join(f"f.suburb LIKE :{key}" for key in token_keys)
+            params[key] = f"%{token.lower()}%"
+        suburb_match = " AND ".join(
+            f"LOWER(TRIM(COALESCE(f.suburb, ''))) LIKE :{key}" for key in token_keys
+        )
         member_match = " AND ".join(
-            f"(m_search.first_name LIKE :{key} OR m_search.last_name LIKE :{key})"
+            "("
+            f"LOWER(TRIM(COALESCE(m_search.first_name, ''))) LIKE :{key} "
+            f"OR LOWER(TRIM(COALESCE(m_search.last_name, ''))) LIKE :{key}"
+            ")"
             for key in token_keys
         )
         where_parts.append(

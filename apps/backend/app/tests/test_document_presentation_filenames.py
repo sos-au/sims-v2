@@ -188,3 +188,61 @@ def test_certificate_evidence_download_uses_presentation_filename(
     served = authz_client.get(f"{API}/files/{file_id}")
     assert served.status_code == 200, served.text
     assert 'filename="SVD-0123-wwcc-v01.pdf"' in served.headers.get("Content-Disposition", "")
+
+
+def test_document_download_uses_human_ref_when_legacy_id_missing(
+    authz_client, session: Session
+) -> None:
+    from sqlalchemy import text
+
+    from app.core.time import utc_now
+    from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
+
+    centre = _make_centre(session, "HBA")
+    user = _make_user(session, "p3-href")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sd = _make_sevadar(session, centre.id, "Dev", legacy_id=None)
+
+    session.add(
+        ExternalIdentifierAlias(
+            source_system="sims",
+            namespace="SVD-HBA",
+            identifier_type=IdentifierType.HUMAN_REF,
+            entity_type="sevadar",
+            external_id="SVD-HBA-000008",
+            site_scope=centre.id,
+            entity_uuid=sd.id,
+            valid_from=utc_now(),
+            active_key=f"sims:SVD-HBA:sevadar:SVD-HBA-000008:{centre.id}",
+        )
+    )
+    session.commit()
+    # Demo/migrated rows store enum *names* (HUMAN_REF), not values (human_ref).
+    session.execute(
+        text(
+            "UPDATE external_identifier_alias SET identifier_type = 'HUMAN_REF' "
+            "WHERE entity_uuid = :id"
+        ),
+        {"id": sd.id},
+    )
+    session.commit()
+
+    dtype = authz_client.post(
+        f"{API}/sevadar-document-types",
+        json={"centre_id": centre.id, "name": "Seva Application", "code": "SEVA_APP"},
+    )
+    assert dtype.status_code == 201, dtype.text
+    type_id = dtype.json()["id"]
+
+    up = authz_client.post(
+        f"{API}/sevadars/{sd.id}/documents",
+        data={"document_type_id": type_id},
+        files={"file": ("app.pdf", BytesIO(_minimal_pdf()), "application/pdf")},
+    )
+    assert up.status_code == 201, up.text
+    file_id = up.json()["file_id"]
+
+    served = authz_client.get(f"{API}/files/{file_id}")
+    assert served.status_code == 200, served.text
+    assert 'filename="SVD-000008-seva-app-v01.pdf"' in served.headers.get("Content-Disposition", "")
