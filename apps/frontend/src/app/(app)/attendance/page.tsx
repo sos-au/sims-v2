@@ -259,9 +259,9 @@ export default function AttendanceDashboardPage() {
             style={inputStyle}
           >
             <option value="">All categories</option>
-            {(data?.categories ?? []).map((c) => (
-              <option key={c} value={c}>
-                {c}
+            {(data?.categories ?? []).map((categoryName: string) => (
+              <option key={categoryName} value={categoryName}>
+                {categoryName}
               </option>
             ))}
           </select>
