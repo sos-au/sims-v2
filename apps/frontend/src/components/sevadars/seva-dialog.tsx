@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * Add / Edit seva — a Dialog (no drawers) with a dependent seva-area picker
- * (Category -> Area -> Sub-area leaf), a Role select, a start date, and — in
- * edit mode — an end date + status select.
+ * Add / Edit seva — Dialog with explicit Event context (Spec 06), then a
+ * dependent taxonomy picker (Category -> Area -> Sub-area leaf) filtered by
+ * that event's type. Role, start date, and — in edit mode — end date + status.
  *
- * The sub-area is the leaf `seva_area_id` sent to the API. Admin-noise
- * categories (Attendance Register, Master Tour) are excluded from the picker.
- * On save the dialog creates (POST) or updates (PATCH), toasts, and closes;
- * the list refreshes via the mutation's query invalidation.
+ * Create posts ``event_id`` + leaf ``seva_area_id``. Edit keeps the existing
+ * event (read-only) and only allows area changes within that event type.
+ * Admin-noise categories (Attendance Register, Master Tour) are excluded.
  */
 import * as React from "react";
 import { toast } from "sonner";
@@ -16,6 +15,7 @@ import { Icon } from "@/components/icon";
 import { inputStyle } from "@/components/primitives";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
+import { useEvents } from "@/lib/events-api";
 import { useCreateSeva, useUpdateSeva } from "@/lib/seva-api";
 import type { SevaAreaNode, SevaRecord } from "@/lib/api-types";
 import { useCentre } from "@/components/centre-context";
@@ -86,9 +86,6 @@ export function SevaDialog({
   timeZone?: string;
   seva?: SevaRecord | null;
 }) {
-  // Full unfiltered tree — edit/add must resolve areas across event types
-  // (SATSANG, LEGACY-REGS, …). Do not filter by a legacy "REGS" code; that
-  // code is not a real EventType and 404s the picker, which blanked edit mode.
   const { data: tree = [] } = useSevaAreaFullTree();
 
   return (
@@ -130,7 +127,6 @@ export function initialSelection(
   for (const category of tree) {
     for (const area of category.children ?? []) {
       if (area.id === seva.seva_area_id) {
-        // Depth-1 leaf (area with no sub-area children, or assigned at area).
         categoryId = category.id;
         areaId = area.id;
         break;
@@ -169,14 +165,15 @@ function SevaDialogBody({
   tree: SevaAreaNode[];
 }) {
   const isEdit = !!seva;
-  const { centre } = useCentre();
+  const { centre, centreId } = useCentre();
+  const { data: events = [] } = useEvents(centreId, false, true, 0, 500);
   const create = useCreateSeva(sevadarId);
   const update = useUpdateSeva(sevadarId);
   const saving = create.isPending || update.isPending;
   const today = todayISO(timeZone ?? centre?.timezone);
   const initial = initialSelection(seva, tree, today);
 
-  // Picker selections (by node id). The leaf id is the seva_area_id we submit.
+  const [eventId, setEventId] = React.useState(seva?.event_id ?? "");
   const [categoryId, setCategoryId] = React.useState(initial.categoryId);
   const [areaId, setAreaId] = React.useState(initial.areaId);
   const [leafId, setLeafId] = React.useState(initial.leafId);
@@ -187,11 +184,35 @@ function SevaDialogBody({
   const [statusVal, setStatusVal] = React.useState(initial.statusVal);
   const effectiveStartDate = !isEdit && !startDateTouched ? today : startDate;
 
-  // Categories offered (admin noise excluded).
-  const categories = React.useMemo(
-    () => tree.filter((c) => !EXCLUDED_NAMES.has(c.name)),
-    [tree],
-  );
+  const selectedEvent = events.find((ev) => ev.id === eventId) ?? null;
+  let eventTypeId: string | null = selectedEvent?.event_type_id ?? null;
+  if (!eventTypeId && seva?.seva_area_id) {
+    // Edit: derive type from the assigned leaf while the events list loads.
+    for (const category of tree) {
+      for (const area of category.children ?? []) {
+        if (area.id === seva.seva_area_id) {
+          eventTypeId = category.event_type_id;
+          break;
+        }
+        for (const subArea of area.children ?? []) {
+          if (subArea.id === seva.seva_area_id) {
+            eventTypeId = category.event_type_id;
+            break;
+          }
+        }
+        if (eventTypeId) break;
+      }
+      if (eventTypeId) break;
+    }
+  }
+
+  // Taxonomy constrained by the explicit Event's type (Spec 06).
+  const categories = React.useMemo(() => {
+    const scoped = eventTypeId
+      ? tree.filter((c) => c.event_type_id === eventTypeId)
+      : [];
+    return scoped.filter((c) => !EXCLUDED_NAMES.has(c.name));
+  }, [tree, eventTypeId]);
   const areas: SevaAreaNode[] = React.useMemo(
     () =>
       (categories.find((c) => c.id === categoryId)?.children ?? []).filter(
@@ -204,6 +225,12 @@ function SevaDialogBody({
     [areas, areaId],
   );
 
+  const onEvent = (id: string) => {
+    setEventId(id);
+    setCategoryId("");
+    setAreaId("");
+    setLeafId("");
+  };
   const onCategory = (id: string) => {
     setCategoryId(id);
     setAreaId("");
@@ -215,6 +242,10 @@ function SevaDialogBody({
   };
 
   const onSave = () => {
+    if (!isEdit && !eventId) {
+      toast.error("Select an event");
+      return;
+    }
     if (!leafId) {
       toast.error("Pick a category, area and sub-area");
       return;
@@ -251,6 +282,7 @@ function SevaDialogBody({
     } else {
       create.mutate(
         {
+          event_id: eventId,
           seva_area_id: leafId,
           role,
           start_date: effectiveStartDate || null,
@@ -266,12 +298,14 @@ function SevaDialogBody({
     }
   };
 
+  const eventLabel =
+    selectedEvent?.name ?? seva?.event_name ?? "Selected event";
+
   return (
     <DialogContent
       showCloseButton={false}
       className="p-0 sm:max-w-[560px] overflow-hidden gap-0"
     >
-      {/* header */}
       <div
         className="card-pad"
         style={{ borderBottom: "1px solid var(--line)" }}
@@ -284,7 +318,7 @@ function SevaDialogBody({
             <div className="sec-sub" style={{ marginTop: 3 }}>
               {isEdit
                 ? "Update this seva assignment"
-                : "Assign a new seva — the event is matched automatically"}
+                : "Select an event, then assign a seva area for that event type"}
             </div>
           </div>
           <button
@@ -297,19 +331,49 @@ function SevaDialogBody({
         </div>
       </div>
 
-      {/* body */}
       <div
         className="card-pad"
         style={{ maxHeight: "65vh", overflowY: "auto" }}
       >
         <div className="col" style={{ gap: 14 }}>
+          <Field label="Event">
+            {isEdit ? (
+              <div
+                style={{
+                  ...inputStyle,
+                  display: "flex",
+                  alignItems: "center",
+                  minHeight: 40,
+                }}
+              >
+                {eventLabel}
+              </div>
+            ) : (
+              <select
+                style={inputStyle}
+                value={eventId}
+                onChange={(e) => onEvent(e.target.value)}
+              >
+                <option value="">Select event…</option>
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+
           <Field label="Category">
             <select
               style={inputStyle}
               value={categoryId}
               onChange={(e) => onCategory(e.target.value)}
+              disabled={!eventTypeId}
             >
-              <option value="">Select category…</option>
+              <option value="">
+                {eventTypeId ? "Select category…" : "Select an event first"}
+              </option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -417,7 +481,6 @@ function SevaDialogBody({
         </div>
       </div>
 
-      {/* footer */}
       <div className="card-pad" style={{ borderTop: "1px solid var(--line)" }}>
         <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
           <button

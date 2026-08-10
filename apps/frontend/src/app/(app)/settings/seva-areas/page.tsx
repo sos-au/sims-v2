@@ -3,10 +3,10 @@
 /**
  * Settings → Seva areas.
  *
- * Admin-managed category > area > sub-area tree (Property, Satsang,
- * Spiritual, …) — a shared, org-wide taxonomy used identically across every
- * centre (unlike document/certificate types). Gated by the
- * `seva_area.manage` permission, which only NATIONAL_ADMIN holds.
+ * Admin-managed category > area > sub-area tree — a shared, org-wide taxonomy
+ * used identically across every centre. Depth-0 categories are grouped into
+ * sections by event type so duplicate names (e.g. two "Administration") stay
+ * distinguishable. Gated by `seva_area.manage` (NATIONAL_ADMIN).
  */
 import * as React from "react";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ import {
   useSevaAreaAdminTree,
   useUpdateSevaArea,
 } from "@/lib/areas-api";
-import type { SevaAreaNode } from "@/lib/api-types";
+import type { EventTypeOption, SevaAreaNode } from "@/lib/api-types";
 
 const inputStyle: React.CSSProperties = {
   height: 32,
@@ -32,6 +32,50 @@ const inputStyle: React.CSSProperties = {
 
 const MAX_DEPTH = 2;
 
+export interface EventTypeSection {
+  eventTypeId: string;
+  label: string;
+  categories: SevaAreaNode[];
+}
+
+/** Group depth-0 categories into event-type sections (exported for tests). */
+export function groupCategoriesByEventType(
+  tree: SevaAreaNode[],
+  eventTypes: EventTypeOption[],
+): EventTypeSection[] {
+  const nameById = new Map(eventTypes.map((et) => [et.id, et.name]));
+  const byType = new Map<string, SevaAreaNode[]>();
+  for (const node of tree) {
+    const list = byType.get(node.event_type_id) ?? [];
+    list.push(node);
+    byType.set(node.event_type_id, list);
+  }
+
+  const sections: EventTypeSection[] = [];
+  const seen = new Set<string>();
+
+  // Prefer known event-type catalogue order, then any leftover types.
+  for (const et of eventTypes) {
+    const categories = byType.get(et.id);
+    if (!categories?.length) continue;
+    sections.push({
+      eventTypeId: et.id,
+      label: et.name,
+      categories,
+    });
+    seen.add(et.id);
+  }
+  for (const [eventTypeId, categories] of byType) {
+    if (seen.has(eventTypeId) || categories.length === 0) continue;
+    sections.push({
+      eventTypeId,
+      label: nameById.get(eventTypeId) ?? "Unknown event type",
+      categories,
+    });
+  }
+  return sections;
+}
+
 export default function SevaAreasPage() {
   const { can, isLoading: meLoading } = useCurrentUser();
   const { data: tree = [], isLoading } = useSevaAreaAdminTree();
@@ -40,6 +84,11 @@ export default function SevaAreasPage() {
 
   const [name, setName] = React.useState("");
   const [eventTypeId, setEventTypeId] = React.useState("");
+
+  const sections = React.useMemo(
+    () => groupCategoriesByEventType(tree, eventTypes),
+    [tree, eventTypes],
+  );
 
   if (meLoading) return null;
 
@@ -91,7 +140,8 @@ export default function SevaAreasPage() {
           <div className="eyebrow">Settings</div>
           <h1 className="title">Seva areas</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            The shared category → area → sub-area taxonomy, used by every centre
+            The shared category → area → sub-area taxonomy, grouped by event
+            type
           </p>
         </div>
       </div>
@@ -139,9 +189,25 @@ export default function SevaAreasPage() {
         <p className="faint">No categories yet.</p>
       )}
 
-      <div className="col" style={{ gap: 8 }}>
-        {tree.map((node) => (
-          <SevaAreaNodeRow key={node.id} node={node} />
+      <div className="col" style={{ gap: 22 }}>
+        {sections.map((section) => (
+          <section
+            key={section.eventTypeId}
+            aria-labelledby={`et-${section.eventTypeId}`}
+          >
+            <h2
+              id={`et-${section.eventTypeId}`}
+              className="sec"
+              style={{ fontSize: 13, marginBottom: 10 }}
+            >
+              {section.label}
+            </h2>
+            <div className="col" style={{ gap: 8 }}>
+              {section.categories.map((node) => (
+                <SevaAreaNodeRow key={node.id} node={node} />
+              ))}
+            </div>
+          </section>
         ))}
       </div>
     </div>

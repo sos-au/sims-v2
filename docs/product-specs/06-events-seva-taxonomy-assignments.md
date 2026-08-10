@@ -3,7 +3,7 @@
 Status: Approved
 Owner: Lead developer
 Approvers: Seva Management, Centre Operations, Product, Architecture, QA
-Last reviewed: 2026-08-03
+Last reviewed: 2026-08-11
 Approval evidence: User approved Spec 06 on 2026-08-01 under Decision 019; current
 defaults remain in force pending implementation evidence. User approved Decision 029
 demand slice (Authority split, Terms, Contracts, demand UX) on 2026-08-03 for v1
@@ -59,8 +59,10 @@ product questions for the demand slice below.
 ## Implementation Status
 
 - Implemented today: assignment role, optional start/end dates, `ACTIVE`, `INACTIVE`
-and `CLOSED` status; staged taxonomy picker; profile history; separate edit and
-finish actions.
+and `CLOSED` status; profile history; separate edit and finish actions; profile
+Add/Edit seva requires an **explicit Event**, then Category → Area → Sub-area
+filtered by that event's type (`POST /sevadars/{id}/seva` body includes
+`event_id` — no auto-select of the first matching centre event by name).
 - Specified but not implemented (Decision 025 / blocked on Accept): team staffing
 requirements, derived vacancies, allocation issues, team board, atomic transitions
 and correction revisions.
@@ -71,7 +73,9 @@ assignable leaves under areas. Acceptance checkboxes stay open until evidence pa
 update mutates area, role, dates and status independently; no overlap,
 requirement or vacancy enforcement; multiple active assignments can be hidden
 behind one "current seva" display; runtime routes use `sevadar.read/write` while
-target access contract uses `seva.read/write`.
+target access contract uses `seva.read/write`; profile edit does not change
+`event_id` (event is display-only; area changes stay within the existing event
+type).
 
 
 

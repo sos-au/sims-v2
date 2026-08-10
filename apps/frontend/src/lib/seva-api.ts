@@ -3,7 +3,7 @@
 /**
  * Seva management data layer — list / create / update a sevadar's seva.
  *  - GET   /sevadars/{id}/seva  -> SevaRecord[]  (newest first, for the mgmt view)
- *  - POST  /sevadars/{id}/seva  -> SevaRecord    (event auto-resolved server-side)
+ *  - POST  /sevadars/{id}/seva  -> SevaRecord    (explicit event_id required)
  *  - PATCH /seva/{id}           -> SevaRecord    (edit + finish)
  *
  * All mutations invalidate BOTH ['seva', sevadarId] (this list) and

@@ -42,6 +42,8 @@ use it.
 ## UX
 
 - Cascading category -> area -> sub-area controls.
+- Settings → Seva areas groups the admin tree into sections by event type so
+  duplicate category names stay distinguishable without rewriting stored names.
 - Decision 029: when an area has only a same-named default leaf, pickers show the
   area name once (no `Kitchen · Kitchen`).
 - Searchable and keyboard-accessible catalogues.

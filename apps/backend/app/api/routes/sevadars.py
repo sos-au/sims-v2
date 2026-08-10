@@ -2215,9 +2215,9 @@ def create_sevadar_seva(
 ) -> SevaRecord:
     """Create an ACTIVE seva for the sevadar.
 
-    The event is auto-resolved: an active event at the sevadar's centre whose
-    event_type matches the chosen seva-area leaf (first by name if several;
-    422 if none).
+    Body requires ``event_id`` and ``seva_area_id``. The event must be active,
+    at the sevadar's centre, and share the leaf's event type (Spec 06 —
+    no auto-select of the first matching event by name).
     """
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
