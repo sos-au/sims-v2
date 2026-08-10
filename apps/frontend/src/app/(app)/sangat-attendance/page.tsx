@@ -35,15 +35,46 @@ interface FormState {
   comments: string;
 }
 
-const NUMBER_FIELDS: { key: keyof FormState; label: string }[] = [
-  { key: "cars", label: "Cars" },
-  { key: "adults_main_hall", label: "Adults — main hall" },
-  { key: "adults_family_area", label: "Adults — family area" },
-  { key: "children_family_area", label: "Children — family area" },
-  { key: "children_story_time", label: "Children — story time" },
-  { key: "children_life_talk", label: "Children — life talk" },
-  { key: "sangat_in_buses", label: "Sangat in buses" },
+type NumberFieldKey = Exclude<
+  keyof FormState,
+  "event_id" | "attendance_date" | "comments"
+>;
+
+const FIELD_LABELS: Record<NumberFieldKey, string> = {
+  cars: "Cars",
+  adults_main_hall: "Adults — main hall",
+  adults_family_area: "Adults — family area",
+  children_family_area: "Children — family area",
+  children_story_time: "Children — story time",
+  children_life_talk: "Children — life talk",
+  sangat_in_buses: "Sangat in buses",
+};
+
+// Column order of the entries table below. The header cells depend on it.
+const NUMBER_FIELDS: { key: NumberFieldKey; label: string }[] = (
+  [
+    "cars",
+    "adults_main_hall",
+    "adults_family_area",
+    "children_family_area",
+    "children_story_time",
+    "children_life_talk",
+    "sangat_in_buses",
+  ] as NumberFieldKey[]
+).map((key) => ({ key, label: FIELD_LABELS[key] }));
+
+// Entry-form rows: counts grouped the way they are collected on the day.
+const FORM_FIELD_ROWS: NumberFieldKey[][] = [
+  ["adults_main_hall", "adults_family_area"],
+  ["children_family_area", "children_story_time", "children_life_talk"],
+  ["cars", "sangat_in_buses"],
 ];
+
+const formRowStyle: React.CSSProperties = {
+  gap: 14,
+  flexWrap: "wrap",
+  alignItems: "flex-end",
+};
 
 function emptyForm(eventId: string, timeZone?: string): FormState {
   return {
@@ -78,13 +109,18 @@ function recordToForm(r: SangatAttendanceRecord): FormState {
 export default function SangatAttendancePage() {
   const { centre, centreId } = useCentre();
   const today = getTodayIsoDate(centre?.timezone);
-  const { data: events = [] } = useSangatEvents(centreId);
+  const {
+    data: events = [],
+    isLoading: eventsLoading,
+    isError: eventsError,
+    refetch: refetchEvents,
+  } = useSangatEvents(centreId);
   const { data, isLoading } = useSangatAttendance(centreId);
   const create = useCreateSangatAttendance();
   const [editingId, setEditingId] = React.useState<string | null>(null);
 
   // Default to the centre's "Regular Satsang {name}" event when present, else
-  // the first (and usually only) REGS-type event for the centre.
+  // the first eligible Satsang event for the centre.
   const defaultEventId = React.useMemo(() => {
     if (!events.length) return "";
     const match = events.find(
@@ -98,19 +134,19 @@ export default function SangatAttendancePage() {
   );
   const [dateTouched, setDateTouched] = React.useState(false);
   const attendanceDate = dateTouched ? form.attendance_date : today;
-  const [prevDefaultEventId, setPrevDefaultEventId] =
-    React.useState(defaultEventId);
-  if (defaultEventId !== prevDefaultEventId) {
-    setPrevDefaultEventId(defaultEventId);
-    setForm((f) => (f.event_id ? f : { ...f, event_id: defaultEventId }));
-  }
+
+  // Derived, not stored: a selection made before the events loaded — or under a
+  // previously selected centre — must never survive into another centre's list.
+  const selectedEventId = events.some((e) => e.id === form.event_id)
+    ? form.event_id
+    : defaultEventId;
 
   const set = (key: keyof FormState, value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.event_id) {
+    if (!selectedEventId) {
       toast.error("No event selected");
       return;
     }
@@ -125,7 +161,7 @@ export default function SangatAttendancePage() {
     create.mutate(
       {
         centre_id: centreId,
-        event_id: form.event_id,
+        event_id: selectedEventId,
         attendance_date: attendanceDate,
         cars: Number(form.cars) || 0,
         adults_main_hall: Number(form.adults_main_hall) || 0,
@@ -189,12 +225,14 @@ export default function SangatAttendancePage() {
       <form
         onSubmit={submit}
         className="card card-pad"
-        style={{ marginBottom: 18 }}
+        style={{
+          marginBottom: 18,
+          display: "flex",
+          flexDirection: "column",
+          gap: 16,
+        }}
       >
-        <div
-          className="row"
-          style={{ gap: 14, flexWrap: "wrap", alignItems: "flex-end" }}
-        >
+        <div className="row" style={formRowStyle}>
           <Field label="Date">
             <input
               type="date"
@@ -208,48 +246,79 @@ export default function SangatAttendancePage() {
               required
             />
           </Field>
-          {events.length > 1 && (
-            <Field label="Event">
-              <select
-                style={inputStyle}
-                value={form.event_id}
-                onChange={(e) => set("event_id", e.target.value)}
-              >
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          {NUMBER_FIELDS.map((f) => (
-            <Field key={f.key} label={f.label}>
-              <input
-                type="number"
-                min={0}
-                style={{ ...inputStyle, width: 90 }}
-                value={form[f.key]}
-                onChange={(e) => set(f.key, e.target.value)}
-              />
-            </Field>
-          ))}
+          <Field label="Event">
+            <select
+              style={{ ...inputStyle, minWidth: 260 }}
+              value={selectedEventId}
+              onChange={(e) => set("event_id", e.target.value)}
+              disabled={!events.length}
+            >
+              {events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        {FORM_FIELD_ROWS.map((keys) => (
+          <div key={keys[0]} className="row" style={formRowStyle}>
+            {keys.map((key) => (
+              <Field key={key} label={FIELD_LABELS[key]}>
+                <input
+                  type="number"
+                  min={0}
+                  style={{ ...inputStyle, width: 120 }}
+                  value={form[key]}
+                  onChange={(e) => set(key, e.target.value)}
+                />
+              </Field>
+            ))}
+          </div>
+        ))}
+        <div className="row" style={formRowStyle}>
           <Field label="Comments">
             <input
               type="text"
-              style={{ ...inputStyle, width: 220 }}
+              style={{ ...inputStyle, minWidth: 320 }}
               value={form.comments}
               onChange={(e) => set("comments", e.target.value)}
             />
           </Field>
+        </div>
+        <div className="row" style={formRowStyle}>
           <button
             className="btn btn-primary"
             type="submit"
-            disabled={create.isPending || !form.event_id}
+            disabled={create.isPending || !selectedEventId}
           >
             {create.isPending ? "Saving…" : "Record attendance"}
           </button>
         </div>
+        {eventsError ? (
+          <p
+            role="alert"
+            className="faint"
+            style={{ fontSize: 13, margin: "12px 0 0" }}
+          >
+            Could not load attendance events.{" "}
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => refetchEvents()}
+            >
+              Retry
+            </button>
+          </p>
+        ) : (
+          !eventsLoading &&
+          events.length === 0 && (
+            <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
+              No active Satsang event exists for this centre yet. Add one under
+              Settings → Events, then record attendance against it.
+            </p>
+          )
+        )}
       </form>
 
       <div className="card" style={{ overflowX: "auto" }}>

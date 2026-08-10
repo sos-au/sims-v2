@@ -13551,6 +13551,16 @@
           },
           {
             "in": "query",
+            "name": "attendance_eligible",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Attendance Eligible",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "include_inactive",
             "required": false,
             "schema": {

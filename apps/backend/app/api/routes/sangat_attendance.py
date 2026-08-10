@@ -38,13 +38,15 @@ from app.api.deps import (
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat_attendance import (
+    SANGAT_ATTENDANCE_EVENT_NAME_TOKEN,
+    SANGAT_ATTENDANCE_EVENT_TYPE_CODE,
     SangatAttendance,
     SangatAttendanceCreate,
     SangatAttendanceListResponse,
     SangatAttendanceRecord,
     SangatAttendanceUpdate,
 )
-from app.models.seva_area import Event
+from app.models.seva_area import Event, EventType
 from app.services import audit_service
 
 router = APIRouter(tags=["sangat-attendance"])
@@ -77,6 +79,21 @@ def _is_duplicate_date_conflict(exc: IntegrityError) -> bool:
     return "uq_sangat_attendance_event_date" in detail or (
         "sangat_attendance.event_id" in detail and "sangat_attendance.attendance_date" in detail
     )
+
+
+def _validate_attendance_event(db: SessionDep, event: Event) -> None:
+    event_type = db.get(EventType, event.event_type_id)
+    if (
+        not event.is_active
+        or event_type is None
+        or not event_type.is_active
+        or event_type.code != SANGAT_ATTENDANCE_EVENT_TYPE_CODE
+        or SANGAT_ATTENDANCE_EVENT_NAME_TOKEN not in event.name.casefold()
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Event is not eligible for sangat attendance",
+        )
 
 
 _FROM = "FROM sangat_attendance sa JOIN event e ON e.id = sa.event_id"
@@ -263,6 +280,7 @@ def create_sangat_attendance(
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
     assert_centre_access(access, event.centre_id)
+    _validate_attendance_event(db, event)
     if body.centre_id != event.centre_id:
         raise HTTPException(status_code=422, detail="centre_id must match the event centre")
 

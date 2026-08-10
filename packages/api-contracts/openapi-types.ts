@@ -6556,6 +6556,7 @@ export interface operations {
                 centre_id?: string | null;
                 /** @description Filter by event type code */
                 event_type?: string | null;
+                attendance_eligible?: boolean;
                 include_inactive?: boolean;
                 limit?: number;
                 offset?: number;

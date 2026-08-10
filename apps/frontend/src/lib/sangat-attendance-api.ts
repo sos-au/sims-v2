@@ -2,19 +2,18 @@
 
 /**
  * Sangat attendance data layer — aggregate congregation headcounts.
- *  - GET   /events?centre_id=              -> Event[] (for the event picker)
  *  - GET   /sangat-attendance?centre_id=&from=&to=  -> { total, items }
  *  - POST  /sangat-attendance              -> record one day's headcount
  *  - PATCH /sangat-attendance/{id}         -> edit an entry
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { fetchSangatEvents } from "@/lib/sangat-attendance-events-api";
 import type {
   SangatAttendanceCreate,
   SangatAttendanceListResponse,
   SangatAttendanceRecord,
   SangatAttendanceUpdate,
-  SangatEvent,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
@@ -30,12 +29,7 @@ export function useSangatEvents(centreId: string | null) {
     queryKey: queryKeys.sangatEvents(centreId),
     enabled: !!centreId,
     staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
-      const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
-        params: { centre_id: centreId, event_type: "REGS", limit: 500 },
-      });
-      return data;
-    },
+    queryFn: () => fetchSangatEvents(centreId),
   });
 }
 
