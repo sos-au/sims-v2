@@ -89,3 +89,51 @@ describe("Sangat attendance event picker", () => {
     expect(screen.getByText(/no event/i)).toBeInTheDocument();
   });
 });
+
+describe("Sangat attendance form layout", () => {
+  function rowLabels(): string[][] {
+    const form = document.querySelector("form");
+    if (!form) throw new Error("attendance form not rendered");
+    return Array.from(form.querySelectorAll(":scope > .row")).map((row) =>
+      Array.from(row.querySelectorAll("label > span:first-child")).map(
+        (span) => span.textContent ?? "",
+      ),
+    );
+  }
+
+  it("groups the entry fields into date/event, adults, children and vehicles", () => {
+    useSangatEvents.mockReturnValue({
+      data: [event("event-1", "Sunday satsang")],
+      isLoading: false,
+    });
+
+    render(<SangatAttendancePage />);
+
+    expect(rowLabels()).toEqual([
+      ["Date", "Event"],
+      ["Adults — main hall", "Adults — family area"],
+      [
+        "Children — family area",
+        "Children — story time",
+        "Children — life talk",
+      ],
+      ["Cars", "Sangat in buses"],
+      ["Comments"],
+      [],
+    ]);
+  });
+
+  it("puts the submit button on its own row", () => {
+    useSangatEvents.mockReturnValue({
+      data: [event("event-1", "Sunday satsang")],
+      isLoading: false,
+    });
+
+    render(<SangatAttendancePage />);
+
+    const button = screen.getByRole("button", { name: "Record attendance" });
+    const row = button.closest(".row");
+    expect(row).not.toBeNull();
+    expect(row?.querySelectorAll("input, select")).toHaveLength(0);
+  });
+});
