@@ -10,14 +10,28 @@ vi.mock("@/lib/api", () => ({
 const get = vi.mocked(api.get);
 
 describe("fetchSangatEvents", () => {
-  it("requests every active event for the centre, with no event-type filter", async () => {
-    const events = [{ id: "event-1", name: "Sunday satsang" }] as SangatEvent[];
-    get.mockResolvedValueOnce({ data: events });
+  it("pages active events without an event-type filter", async () => {
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      id: `event-${index}`,
+      name: `Satsang ${index}`,
+    })) as SangatEvent[];
+    const finalPage = [
+      { id: "event-500", name: "Sunday satsang" },
+    ] as SangatEvent[];
+    get
+      .mockResolvedValueOnce({ data: firstPage })
+      .mockResolvedValueOnce({ data: finalPage });
 
-    await expect(fetchSangatEvents("centre-1")).resolves.toEqual(events);
+    await expect(fetchSangatEvents("centre-1")).resolves.toEqual([
+      ...firstPage,
+      ...finalPage,
+    ]);
 
-    const [, config] = get.mock.calls[0];
-    expect(config?.params).not.toHaveProperty("event_type");
-    expect(config?.params).toMatchObject({ centre_id: "centre-1" });
+    expect(get).toHaveBeenNthCalledWith(1, "/api/v1/events", {
+      params: { centre_id: "centre-1", limit: 500, offset: 0 },
+    });
+    expect(get).toHaveBeenNthCalledWith(2, "/api/v1/events", {
+      params: { centre_id: "centre-1", limit: 500, offset: 500 },
+    });
   });
 });

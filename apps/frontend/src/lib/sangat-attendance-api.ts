@@ -25,6 +25,9 @@ export type {
   SangatAttendanceUpdate,
 } from "@/lib/api-types";
 
+const EVENT_PAGE_SIZE = 500;
+const MAX_EVENT_OFFSET = 100_000;
+
 /**
  * Every active event for the centre. No event-type filter: the seeded taxonomy
  * differs per database (demo "SATSANG", legacy "LEGACY-REGS"), and filtering on
@@ -33,10 +36,15 @@ export type {
 export async function fetchSangatEvents(
   centreId: string | null,
 ): Promise<SangatEvent[]> {
-  const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
-    params: { centre_id: centreId, limit: 500 },
-  });
-  return data;
+  const events: SangatEvent[] = [];
+  for (let offset = 0; offset <= MAX_EVENT_OFFSET; offset += EVENT_PAGE_SIZE) {
+    const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
+      params: { centre_id: centreId, limit: EVENT_PAGE_SIZE, offset },
+    });
+    events.push(...data);
+    if (data.length < EVENT_PAGE_SIZE) return events;
+  }
+  return events;
 }
 
 export function useSangatEvents(centreId: string | null) {
