@@ -35,15 +35,46 @@ interface FormState {
   comments: string;
 }
 
-const NUMBER_FIELDS: { key: keyof FormState; label: string }[] = [
-  { key: "cars", label: "Cars" },
-  { key: "adults_main_hall", label: "Adults — main hall" },
-  { key: "adults_family_area", label: "Adults — family area" },
-  { key: "children_family_area", label: "Children — family area" },
-  { key: "children_story_time", label: "Children — story time" },
-  { key: "children_life_talk", label: "Children — life talk" },
-  { key: "sangat_in_buses", label: "Sangat in buses" },
+type NumberFieldKey = Exclude<
+  keyof FormState,
+  "event_id" | "attendance_date" | "comments"
+>;
+
+const FIELD_LABELS: Record<NumberFieldKey, string> = {
+  cars: "Cars",
+  adults_main_hall: "Adults — main hall",
+  adults_family_area: "Adults — family area",
+  children_family_area: "Children — family area",
+  children_story_time: "Children — story time",
+  children_life_talk: "Children — life talk",
+  sangat_in_buses: "Sangat in buses",
+};
+
+// Column order of the entries table below. The header cells depend on it.
+const NUMBER_FIELDS: { key: NumberFieldKey; label: string }[] = (
+  [
+    "cars",
+    "adults_main_hall",
+    "adults_family_area",
+    "children_family_area",
+    "children_story_time",
+    "children_life_talk",
+    "sangat_in_buses",
+  ] as NumberFieldKey[]
+).map((key) => ({ key, label: FIELD_LABELS[key] }));
+
+// Entry-form rows: counts grouped the way they are collected on the day.
+const FORM_FIELD_ROWS: NumberFieldKey[][] = [
+  ["adults_main_hall", "adults_family_area"],
+  ["children_family_area", "children_story_time", "children_life_talk"],
+  ["cars", "sangat_in_buses"],
 ];
+
+const formRowStyle: React.CSSProperties = {
+  gap: 14,
+  flexWrap: "wrap",
+  alignItems: "flex-end",
+};
 
 function emptyForm(eventId: string, timeZone?: string): FormState {
   return {
@@ -190,12 +221,14 @@ export default function SangatAttendancePage() {
       <form
         onSubmit={submit}
         className="card card-pad"
-        style={{ marginBottom: 18 }}
+        style={{
+          marginBottom: 18,
+          display: "flex",
+          flexDirection: "column",
+          gap: 16,
+        }}
       >
-        <div
-          className="row"
-          style={{ gap: 14, flexWrap: "wrap", alignItems: "flex-end" }}
-        >
+        <div className="row" style={formRowStyle}>
           <Field label="Date">
             <input
               type="date"
@@ -211,7 +244,7 @@ export default function SangatAttendancePage() {
           </Field>
           <Field label="Event">
             <select
-              style={inputStyle}
+              style={{ ...inputStyle, minWidth: 260 }}
               value={selectedEventId}
               onChange={(e) => set("event_id", e.target.value)}
               disabled={!events.length}
@@ -223,25 +256,33 @@ export default function SangatAttendancePage() {
               ))}
             </select>
           </Field>
-          {NUMBER_FIELDS.map((f) => (
-            <Field key={f.key} label={f.label}>
-              <input
-                type="number"
-                min={0}
-                style={{ ...inputStyle, width: 90 }}
-                value={form[f.key]}
-                onChange={(e) => set(f.key, e.target.value)}
-              />
-            </Field>
-          ))}
+        </div>
+        {FORM_FIELD_ROWS.map((keys) => (
+          <div key={keys[0]} className="row" style={formRowStyle}>
+            {keys.map((key) => (
+              <Field key={key} label={FIELD_LABELS[key]}>
+                <input
+                  type="number"
+                  min={0}
+                  style={{ ...inputStyle, width: 120 }}
+                  value={form[key]}
+                  onChange={(e) => set(key, e.target.value)}
+                />
+              </Field>
+            ))}
+          </div>
+        ))}
+        <div className="row" style={formRowStyle}>
           <Field label="Comments">
             <input
               type="text"
-              style={{ ...inputStyle, width: 220 }}
+              style={{ ...inputStyle, minWidth: 320 }}
               value={form.comments}
               onChange={(e) => set("comments", e.target.value)}
             />
           </Field>
+        </div>
+        <div className="row" style={formRowStyle}>
           <button
             className="btn btn-primary"
             type="submit"
