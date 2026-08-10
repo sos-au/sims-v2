@@ -476,11 +476,13 @@ def validate_operational_fixture_payload(payload: dict[str, Any]) -> None:
 
 def demo_expected_counts() -> dict[str, int]:
     centres = _read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
+    languages = _read_fixture(FIXTURE_ROOT / "reference" / "languages.json")
     users = _read_fixture(FIXTURE_ROOT / "demo" / "users.json")
     operational = _read_demo_operational_fixture()
     validate_operational_fixture_payload(operational)
     return {
         "centres": len(centres["centres"]),
+        "languages": len(languages["languages"]),
         "demo_users": len(users["users"]),
         "demo_user_roles": _demo_user_role_count(users),
         "identity_accounts": len(users["users"]),

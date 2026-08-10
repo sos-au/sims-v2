@@ -76,6 +76,19 @@ export default function SangatPage() {
     return () => clearTimeout(t);
   }, [search]);
 
+  const { data: centreSuburbsData } = useFamilySuburbs(centreId);
+  const suburbOptions = React.useMemo(
+    () =>
+      (centreSuburbsData ?? []).map((name) => ({ value: name, label: name })),
+    [centreSuburbsData],
+  );
+  // Keep a stale selection out of the query until the centre's suburb list
+  // confirms it (avoids setState-in-effect when switching centres).
+  const activeSuburb =
+    suburb && centreSuburbsData != null && centreSuburbsData.includes(suburb)
+      ? suburb
+      : "";
+
   const {
     data: sangats,
     isLoading: sangatsLoading,
@@ -86,7 +99,7 @@ export default function SangatPage() {
     filter,
     gender: gender || undefined,
     status: status || undefined,
-    suburb: suburb || undefined,
+    suburb: activeSuburb || undefined,
     onWaitlist: onWaitlist === "" ? null : onWaitlist === "true",
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
@@ -102,19 +115,6 @@ export default function SangatPage() {
     limit:
       view === "households" && familySearch ? FAMILY_SEARCH_LIMIT : undefined,
   });
-  const { data: centreSuburbsData } = useFamilySuburbs(centreId);
-  const centreSuburbs = centreSuburbsData ?? [];
-  const suburbOptions = React.useMemo(
-    () => centreSuburbs.map((name) => ({ value: name, label: name })),
-    [centreSuburbs],
-  );
-
-  React.useEffect(() => {
-    if (centreSuburbsData == null) return;
-    if (suburb && !centreSuburbsData.includes(suburb)) {
-      setSuburb("");
-    }
-  }, [centreSuburbsData, suburb]);
 
   const total = sangats?.total ?? 0;
   const [downloading, setDownloading] = React.useState(false);
@@ -137,7 +137,7 @@ export default function SangatPage() {
             filter,
             gender: gender || undefined,
             status: status || undefined,
-            suburb: suburb || undefined,
+            suburb: activeSuburb || undefined,
             onWaitlist: onWaitlist === "" ? null : onWaitlist === "true",
           }),
         );
@@ -302,7 +302,7 @@ export default function SangatPage() {
             />
             <FilterCombobox
               label="Suburb"
-              value={suburb}
+              value={activeSuburb}
               onChange={(value) => {
                 setSuburb(value);
                 setPage(0);

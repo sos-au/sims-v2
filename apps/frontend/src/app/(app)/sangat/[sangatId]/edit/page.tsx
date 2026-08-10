@@ -140,9 +140,8 @@ function EditSangatForm({
         router.push(`/sangat/${sangatId}`);
       },
       onError: (error) => {
-        const detail = (
-          error as { response?: { data?: { detail?: string } } }
-        )?.response?.data?.detail;
+        const detail = (error as { response?: { data?: { detail?: string } } })
+          ?.response?.data?.detail;
         toast.error(
           typeof detail === "string" ? detail : "Could not save changes",
         );

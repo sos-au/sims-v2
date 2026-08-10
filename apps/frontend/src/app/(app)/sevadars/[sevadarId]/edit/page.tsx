@@ -119,10 +119,12 @@ function Toggle({
   label,
   checked,
   onChange,
+  style,
 }: {
   label: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  style?: React.CSSProperties;
 }) {
   return (
     <label
@@ -134,6 +136,8 @@ function Toggle({
         borderRadius: 10,
         border: "1px solid " + (checked ? "var(--indigo-tint)" : "var(--line)"),
         background: checked ? "var(--indigo-tint2)" : "var(--surface)",
+        boxSizing: "border-box",
+        ...style,
       }}
     >
       <span

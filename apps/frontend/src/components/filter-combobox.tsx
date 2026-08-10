@@ -30,15 +30,12 @@ export function FilterCombobox({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const listId = React.useId();
   const [open, setOpen] = React.useState(false);
-  const [query, setQuery] = React.useState(value);
+  const [draft, setDraft] = React.useState<string | null>(null);
   const [highlight, setHighlight] = React.useState(0);
-
-  React.useEffect(() => {
-    setQuery(value);
-  }, [value]);
 
   const selectedLabel =
     options.find((option) => option.value === value)?.label ?? value;
+  const query = draft ?? selectedLabel;
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -52,16 +49,13 @@ export function FilterCombobox({
 
   // Row 0 is the clear/"Any" action; remaining rows are filtered options.
   const rowCount = filtered.length + 1;
-
-  React.useEffect(() => {
-    setHighlight(0);
-  }, [query, open, filtered.length]);
+  const highlightIndex = Math.min(highlight, Math.max(rowCount - 1, 0));
 
   const settleQuery = React.useEffectEvent(() => {
     const trimmed = query.trim();
     if (!trimmed) {
       if (value) onChange("");
-      setQuery("");
+      setDraft(null);
       return;
     }
     const exact = options.find(
@@ -71,10 +65,10 @@ export function FilterCombobox({
     );
     if (exact) {
       if (exact.value !== value) onChange(exact.value);
-      setQuery(exact.label);
+      setDraft(null);
       return;
     }
-    setQuery(value);
+    setDraft(null);
   });
 
   React.useEffect(() => {
@@ -90,8 +84,9 @@ export function FilterCombobox({
 
   function commit(next: string) {
     onChange(next);
-    setQuery(next);
+    setDraft(null);
     setOpen(false);
+    setHighlight(0);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -113,11 +108,11 @@ export function FilterCombobox({
         setOpen(true);
         return;
       }
-      if (highlight === 0) {
+      if (highlightIndex === 0) {
         commit("");
         return;
       }
-      const choice = filtered[highlight - 1];
+      const choice = filtered[highlightIndex - 1];
       if (choice) commit(choice.value);
       else {
         settleQuery();
@@ -127,7 +122,7 @@ export function FilterCombobox({
     }
     if (event.key === "Escape") {
       event.preventDefault();
-      setQuery(value);
+      setDraft(null);
       setOpen(false);
       inputRef.current?.blur();
     }
@@ -158,10 +153,14 @@ export function FilterCombobox({
           autoComplete="off"
           value={query}
           placeholder={placeholder ?? allLabel}
-          onFocus={() => setOpen(true)}
-          onChange={(event) => {
-            setQuery(event.target.value);
+          onFocus={() => {
             setOpen(true);
+            setHighlight(0);
+          }}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setOpen(true);
+            setHighlight(0);
           }}
           onKeyDown={onKeyDown}
           style={{
@@ -230,64 +229,69 @@ export function FilterCombobox({
                 commit("");
               }}
               onMouseEnter={() => setHighlight(0)}
-              style={optionStyle(!value, highlight === 0)}
+              style={{
+                display: "block",
+                width: "100%",
+                textAlign: "left",
+                border: "none",
+                borderRadius: 6,
+                padding: "7px 9px",
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: "pointer",
+                background:
+                  highlightIndex === 0 ? "var(--indigo-tint)" : "transparent",
+                color: "var(--ink)",
+              }}
             >
               {allLabel}
             </button>
-            {filtered.length === 0 ? (
-              <div
-                className="faint"
-                style={{ padding: "8px 10px", fontSize: 12 }}
-              >
-                No matching suburbs
-              </div>
-            ) : (
-              filtered.map((option, index) => (
+            {filtered.map((option, index) => {
+              const selected = option.value === value;
+              const row = index + 1;
+              return (
                 <button
                   key={option.value}
                   type="button"
                   role="option"
-                  aria-selected={option.value === value}
+                  aria-selected={selected}
                   onMouseDown={(event) => {
                     event.preventDefault();
                     commit(option.value);
                   }}
-                  onMouseEnter={() => setHighlight(index + 1)}
-                  style={optionStyle(
-                    option.value === value,
-                    highlight === index + 1,
-                  )}
+                  onMouseEnter={() => setHighlight(row)}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    textAlign: "left",
+                    border: "none",
+                    borderRadius: 6,
+                    padding: "7px 9px",
+                    fontSize: 12.5,
+                    fontWeight: selected ? 700 : 500,
+                    cursor: "pointer",
+                    background:
+                      highlightIndex === row
+                        ? "var(--indigo-tint)"
+                        : "transparent",
+                    color: selected ? "var(--indigo-700)" : "var(--ink)",
+                  }}
                 >
                   {option.label}
                 </button>
-              ))
-            )}
+              );
+            })}
+            {filtered.length === 0 ? (
+              <div
+                className="faint"
+                style={{ padding: "8px 9px", fontSize: 12 }}
+              >
+                No matching suburbs
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
     </div>
   );
-}
-
-function optionStyle(
-  selected: boolean,
-  highlighted: boolean,
-): React.CSSProperties {
-  return {
-    display: "block",
-    width: "100%",
-    textAlign: "left",
-    border: "none",
-    borderRadius: 7,
-    padding: "7px 10px",
-    fontSize: 12.5,
-    fontWeight: selected ? 700 : 600,
-    color: "var(--ink)",
-    background: highlighted
-      ? "var(--indigo-tint2)"
-      : selected
-        ? "var(--indigo-tint)"
-        : "transparent",
-    cursor: "pointer",
-  };
 }
