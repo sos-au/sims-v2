@@ -10,6 +10,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+COPY --from=api_contracts . /packages/api-contracts
 
 EXPOSE 3000
 
