@@ -26,6 +26,7 @@ import {
   type SevadarRegister,
 } from "@/lib/people-api";
 import { useSangat } from "@/lib/sangat-api";
+import { registrationErrorMessage } from "@/lib/sevadar-registration-api";
 import type { SangatDetail } from "@/lib/api-types";
 import type { Gender, Title } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
@@ -312,7 +313,10 @@ function AddSevadarForm({
         toast.success("Sevadar created");
         router.push(`/sevadars/${data.id}`);
       },
-      onError: () => toast.error("Could not create sevadar"),
+      onError: (err: unknown) => {
+        const message = registrationErrorMessage(err);
+        if (message) toast.error(message);
+      },
     });
   };
 

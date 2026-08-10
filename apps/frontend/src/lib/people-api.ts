@@ -12,12 +12,12 @@ import type {
   CatalogItem,
   SevadarDetail,
   SevadarListResponse,
-  SevadarRegister,
   SevadarUpdate,
   WaitlistListResponse,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
+import { registerSevadar } from "@/lib/sevadar-registration-api";
 
 export type {
   CatalogItem,
@@ -48,13 +48,7 @@ function qrTokenKey(sevadarId: string, credentialId: string) {
 export function useRegisterSevadar() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: SevadarRegister) => {
-      const { data } = await api.post<SevadarDetail>(
-        "/api/v1/sevadars/register",
-        body,
-      );
-      return data;
-    },
+    mutationFn: registerSevadar,
     onSuccess: (data) => {
       qc.setQueryData(queryKeys.sevadar(data.id), data);
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
