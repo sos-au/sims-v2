@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import timedelta
 
 import pytest
 from sqlmodel import Session, select
@@ -61,6 +62,14 @@ def test_login_sets_cookie_and_protects_me(client, session):
     assert me.status_code == 200
     assert me.json()["username"] == "login.user"
     assert me.json()["email"] == "login@sims.org.au"
+
+
+def test_login_uses_eight_hour_session_timeout(session):
+    user = _make_user(session, "idle.timeout")
+    result = local_auth.login(session, username=user.username, password=PASSWORD)
+
+    assert result.session.idle_expires_at - result.session.last_seen_at == timedelta(hours=8)
+    assert result.session.expires_at - result.session.last_seen_at == timedelta(hours=8)
 
 
 def test_login_matches_mixed_case_username(client, session):
