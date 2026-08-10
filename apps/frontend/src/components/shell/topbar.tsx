@@ -5,6 +5,7 @@
  * notifications + settings. Faithful port of the prototype's topbar markup.
  */
 import * as React from "react";
+import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 
@@ -152,9 +153,9 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         <Icon name="bell" />
       </button>
       <div style={{ width: 1, height: 26, background: "var(--line)" }} />
-      <button className="icon-btn">
+      <Link className="icon-btn" href="/settings" aria-label="Settings">
         <Icon name="settings" />
-      </button>
+      </Link>
     </header>
   );
 }
