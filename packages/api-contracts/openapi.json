@@ -3283,6 +3283,156 @@
         "title": "HouseholdSangat",
         "type": "object"
       },
+      "IdCardBatchRead": {
+        "properties": {
+          "batch_number": {
+            "title": "Batch Number",
+            "type": "string"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "output_checksum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Checksum"
+          },
+          "output_format": {
+            "$ref": "#/components/schemas/IdCardOutputFormat"
+          },
+          "placeholder_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeholder Reason"
+          },
+          "placeholder_sevadar_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Placeholder Sevadar Ids",
+            "type": "array"
+          },
+          "selected_sevadar_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Sevadar Ids",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IdCardBatchStatus"
+          },
+          "template_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "batch_number",
+          "status",
+          "output_format",
+          "item_count",
+          "warning_count",
+          "created_at"
+        ],
+        "title": "IdCardBatchRead",
+        "type": "object"
+      },
+      "IdCardBatchStatus": {
+        "enum": [
+          "DRAFT",
+          "OUTPUT_GENERATED",
+          "OUTPUT_FAILED"
+        ],
+        "title": "IdCardBatchStatus",
+        "type": "string"
+      },
+      "IdCardBulkTransition": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "maxLength": 36,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/IdCardStatus"
+          }
+        },
+        "required": [
+          "card_ids",
+          "to_status",
+          "reason"
+        ],
+        "title": "IdCardBulkTransition",
+        "type": "object"
+      },
+      "IdCardBulkTransitionResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IdCardDetail"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "IdCardBulkTransitionResponse",
+        "type": "object"
+      },
       "IdCardCreate": {
         "properties": {
           "comments": {
@@ -3296,18 +3446,6 @@
               }
             ],
             "title": "Comments"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
           },
           "initial_status": {
             "$ref": "#/components/schemas/IdCardStatus",
@@ -3367,18 +3505,6 @@
             "title": "Events",
             "type": "array"
           },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
           "handed_over_at": {
             "anyOf": [
               {
@@ -3415,11 +3541,6 @@
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "is_expired": {
-            "default": false,
-            "title": "Is Expired",
-            "type": "boolean"
           },
           "issued_at": {
             "format": "date-time",
@@ -3680,6 +3801,14 @@
         "title": "IdCardListResponse",
         "type": "object"
       },
+      "IdCardOutputFormat": {
+        "enum": [
+          "PAPER_PDF",
+          "BADGY_XLSX"
+        ],
+        "title": "IdCardOutputFormat",
+        "type": "string"
+      },
       "IdCardRead": {
         "properties": {
           "card_code": {
@@ -3700,18 +3829,6 @@
               }
             ],
             "title": "Comments"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
           },
           "handed_over_at": {
             "anyOf": [
@@ -3749,11 +3866,6 @@
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "is_expired": {
-            "default": false,
-            "title": "Is Expired",
-            "type": "boolean"
           },
           "issued_at": {
             "format": "date-time",
@@ -3880,18 +3992,6 @@
               }
             ],
             "title": "Comments"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
           }
         },
         "title": "IdCardReplaceBody",
@@ -3908,7 +4008,6 @@
           "DAMAGED",
           "REVOKED",
           "REPLACED",
-          "EXPIRED",
           "RETURNED",
           "VOID"
         ],
@@ -4084,18 +4183,6 @@
               }
             ],
             "title": "Comments"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
           },
           "handover": {
             "anyOf": [
@@ -4922,6 +5009,17 @@
             ],
             "title": "First Name"
           },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
           "has_active_qr": {
             "default": false,
             "title": "Has Active Qr",
@@ -5027,6 +5125,26 @@
             "minLength": 1,
             "title": "Centre Id",
             "type": "string"
+          },
+          "placeholder_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeholder Reason"
+          },
+          "placeholder_sevadar_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Placeholder Sevadar Ids",
+            "type": "array"
           },
           "require_photo": {
             "const": true,
@@ -13901,23 +14019,6 @@
           },
           {
             "in": "query",
-            "name": "expires_before",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Expires Before"
-            }
-          },
-          {
-            "in": "query",
             "name": "q",
             "required": false,
             "schema": {
@@ -14101,6 +14202,107 @@
         ]
       }
     },
+    "/api/v1/id-cards/batches": {
+      "get": {
+        "operationId": "list_print_batches_api_v1_id_cards_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "title": "Centre Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdCardBatchRead"
+                  },
+                  "title": "Response List Print Batches Api V1 Id Cards Batches Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Print Batches",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
+    "/api/v1/id-cards/bulk-transition": {
+      "post": {
+        "operationId": "bulk_transition_cards_api_v1_id_cards_bulk_transition_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdCardBulkTransition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdCardBulkTransitionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Transition Cards",
+        "tags": [
+          "id-cards"
+        ]
+      }
+    },
     "/api/v1/id-cards/export": {
       "get": {
         "description": "Export ID-card register rows matching list filters (Spec 10 EXP-06).",
@@ -14154,23 +14356,6 @@
                 }
               ],
               "title": "Status"
-            }
-          },
-          {
-            "in": "query",
-            "name": "expires_before",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Expires Before"
             }
           },
           {
@@ -14237,7 +14422,7 @@
     },
     "/api/v1/id-cards/paper-print": {
       "post": {
-        "description": "Stream Paper Print (PDF). Issues DRAFT register cards; does not mark PRINTED.",
+        "description": "Stream Paper Print (PDF) for new or unprinted register cards.",
         "operationId": "paper_print_api_v1_id_cards_paper_print_post",
         "requestBody": {
           "content": {

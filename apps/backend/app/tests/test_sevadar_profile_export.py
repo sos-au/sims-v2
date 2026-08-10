@@ -103,3 +103,16 @@ def test_profile_pdf_export_denied_without_permission(authz_client, session: Ses
         select(AuditLog).where(AuditLog.action == "sevadar.profile.export.denied")
     ).all()
     assert len(denied) >= 1
+
+
+def test_profile_pdf_rejects_non_latin_text(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "LAT")
+    user = _make_user(session, "rpt07-latin")
+    _assign(session, user, centre.id)
+    sevadar = _make_sevadar(session, centre.id, first_name=chr(0x0905))
+
+    authz_client.set_user(user)
+    resp = authz_client.get(f"/api/v1/sevadars/{sevadar.id}/profile/export")
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "PDF output supports Latin characters only."

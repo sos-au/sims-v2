@@ -11,14 +11,17 @@ import type {
   CertificateTypeCreate,
   CertificateTypeUpdate,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export function useCertificateTypes(
   centreId: string | null | undefined,
   includeInactive = false,
 ) {
   return useQuery({
-    queryKey: ["certificate-types", centreId, includeInactive],
+    queryKey: queryKeys.certificateTypes(centreId, includeInactive),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<CertificateType[]>(
         "/api/v1/certificate-types",
@@ -41,7 +44,8 @@ export function useCreateCertificateType() {
       );
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["certificate-types"] }),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: queryKeys.certificateTypesAll }),
   });
 }
 
@@ -55,6 +59,7 @@ export function useUpdateCertificateType(typeId: string) {
       );
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["certificate-types"] }),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: queryKeys.certificateTypesAll }),
   });
 }

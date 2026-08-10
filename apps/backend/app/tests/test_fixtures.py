@@ -189,6 +189,59 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     assert all(sangat.mobile and sangat.mobile.startswith("+61491570") for sangat in sangats)
 
 
+def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):
+    seed_reference_data(session)
+    event_type = EventType(
+        id=fixture_id("event-type", "weekly-satsang"),
+        code="SATSANG",
+        name="Weekly satsang",
+    )
+    category = SevaArea(
+        id=fixture_id("seva-area", "community-seva"),
+        event_type_id=event_type.id,
+        name="Community Seva",
+        code="REGS.COMMUNITY",
+        depth=0,
+    )
+    area = SevaArea(
+        id=fixture_id("seva-area", "kitchen"),
+        event_type_id=event_type.id,
+        parent_id=category.id,
+        name="Kitchen",
+        code="REGS.KITCHEN",
+        depth=1,
+    )
+    leaf = SevaArea(
+        event_type_id=event_type.id,
+        parent_id=area.id,
+        name="Kitchen",
+        code="REGS.KITCHEN.KITCHEN",
+        depth=2,
+    )
+    cycle = RotationCycle(
+        id=fixture_id("rotation-cycle", "mel-community-2026"),
+        centre_id=fixture_id("centre", "melbourne"),
+        category_area_id=category.id,
+        name="Melbourne community seva 2026",
+        cycle_year=2026,
+    )
+    session.add(event_type)
+    session.add(category)
+    session.add(area)
+    session.add(leaf)
+    session.add(cycle)
+    session.commit()
+
+    seed_demo_data(session)
+
+    assert session.get(SevaArea, category.id) is None
+    assert session.get(SevaArea, area.id) is None
+    assert session.get(EventType, event_type.id) is None
+    assert session.get(RotationCycle, cycle.id) is None
+    assert session.get(SevaArea, fixture_id("legacy-seva-category", "REGS:SATNG")).name == "Satsang"
+    assert session.get(SevaArea, fixture_id("legacy-seva-sub-area", "1088")).name == "Kitchen/Tea"
+
+
 def test_reference_seed_imports_legacy_non_person_configuration(session: Session):
     seed_reference_data(session)
     payload = fixtures._read_fixture(
@@ -199,8 +252,8 @@ def test_reference_seed_imports_legacy_non_person_configuration(session: Session
     assert len(session.exec(select(Skill)).all()) == len(payload["skills"])
     assert len(session.exec(select(CertificateType)).all()) == len(payload["certificates"]) * 6
     assert len(session.exec(select(SevadarDocumentType)).all()) == len(payload["documents"]) * 6
-    assert session.exec(select(Centre).where(Centre.code == "ADL")).one().name == "Adelaide Centre"
-    assert session.exec(select(EventType).where(EventType.code == "LEGACY-MASTR")).one()
+    assert session.exec(select(Centre).where(Centre.code == "ADL")).one().name == "Adelaide"
+    assert session.exec(select(EventType).where(EventType.code == "MASTR")).one()
     assert session.exec(select(Event).where(Event.name == "Regular Satsang Melbourne")).one()
     historical_event = session.exec(
         select(Event).where(Event.name == "Master Tour Sydney 1996")

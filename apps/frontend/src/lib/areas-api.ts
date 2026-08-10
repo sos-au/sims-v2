@@ -13,14 +13,16 @@ import type {
   SevaAreaNode,
   SevaAreaUpdateBody,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
-export function useSevaAreaTree(category = "Satsang") {
+export function useSevaAreaTree(category = "Satsang", eventType = "REGS") {
   return useQuery({
-    queryKey: ["seva-areas", category],
-    staleTime: Infinity,
+    queryKey: queryKeys.areas.tree(category, eventType),
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
-        params: { category },
+        params: { category, event_type: eventType },
       });
       return data;
     },
@@ -92,12 +94,14 @@ export function useSevaAreaOptions(category = "Satsang"): AreaOption[] {
  * dialog. Returns every depth-0 root with nested `.children`. The picker walks
  * category -> area -> sub-area (leaf) and excludes admin noise.
  */
-export function useSevaAreaFullTree() {
+export function useSevaAreaFullTree(eventType?: string) {
   return useQuery({
-    queryKey: ["seva-areas", "all"],
-    staleTime: Infinity,
+    queryKey: queryKeys.areas.full(eventType ?? ""),
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
-      const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas");
+      const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
+        params: eventType ? { event_type: eventType } : undefined,
+      });
       return data;
     },
   });
@@ -141,7 +145,8 @@ export function useSevaAreaGroups(): AreaGroup[] {
 /** Full tree including inactive nodes, for the admin management page. */
 export function useSevaAreaAdminTree() {
   return useQuery({
-    queryKey: ["seva-areas", "admin-all"],
+    queryKey: queryKeys.areas.admin,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
         params: { include_inactive: true },
@@ -154,9 +159,9 @@ export function useSevaAreaAdminTree() {
 /** The (small, fixed) set of event types, for the new-category picker. */
 export function useEventTypes(enabled = true) {
   return useQuery({
-    queryKey: ["seva-area-event-types"],
+    queryKey: queryKeys.areas.eventTypes,
     enabled,
-    staleTime: Infinity,
+    staleTime: CACHE_POLICY.staticReference,
     queryFn: async () => {
       const { data } = await api.get<EventTypeOption[]>(
         "/api/v1/seva-areas/event-types",
@@ -173,7 +178,7 @@ export function useCreateSevaArea() {
       const { data } = await api.post<SevaAreaNode>("/api/v1/seva-areas", body);
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["seva-areas"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.areas.all }),
   });
 }
 
@@ -187,6 +192,6 @@ export function useUpdateSevaArea(areaId: string) {
       );
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["seva-areas"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.areas.all }),
   });
 }

@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 
 export function useUploadCertificateEvidence(sevadarId: string) {
   const qc = useQueryClient();
@@ -22,7 +23,7 @@ export function useUploadCertificateEvidence(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
     },
   });
 }
@@ -36,7 +37,7 @@ export function useDeleteCertificateEvidence(sevadarId: string) {
       );
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
     },
   });
 }

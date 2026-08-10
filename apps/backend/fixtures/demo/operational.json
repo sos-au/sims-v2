@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "seed_version": "2026.08.08",
+  "seed_version": "2026.08.10",
   "provenance": {
     "source": "synthetic",
     "production_data": false,
@@ -9,7 +9,7 @@
   },
   "expected_counts": {
     "event": 4,
-    "event_type": 1,
+    "event_type": 0,
     "family": 7,
     "family_sangat": 9,
     "sangat": 9,
@@ -17,7 +17,7 @@
     "rotation_cycle": 1,
     "rotation_proposal": 3,
     "seva": 4,
-    "seva_area": 7,
+    "seva_area": 0,
     "sevadar": 4,
     "waitlist_contact_attempt": 2,
     "waitlist_entry": 3,
@@ -265,66 +265,58 @@
   ],
   "event_types": [
     {
-      "key": "weekly-satsang",
-      "code": "SATSANG",
-      "name": "Weekly satsang"
+      "key": "regular-seva",
+      "legacy_event_type_code": "REGS"
     }
   ],
   "seva_areas": [
     {
-      "key": "community-seva",
-      "event_type_key": "weekly-satsang",
-      "name": "Community Seva",
-      "code": "REGS.COMMUNITY"
+      "key": "satsang",
+      "event_type_key": "regular-seva",
+      "legacy_category_code": "SATNG"
     },
     {
       "key": "kitchen",
-      "parent_key": "community-seva",
-      "event_type_key": "weekly-satsang",
-      "name": "Kitchen",
-      "code": "REGS.KITCHEN"
+      "event_type_key": "regular-seva",
+      "legacy_detail_id": 1088
     },
     {
       "key": "audio",
-      "parent_key": "community-seva",
-      "event_type_key": "weekly-satsang",
-      "name": "Audio",
-      "code": "REGS.AUDIO"
+      "event_type_key": "regular-seva",
+      "legacy_detail_id": 1081
     },
     {
       "key": "parking",
-      "parent_key": "community-seva",
-      "event_type_key": "weekly-satsang",
-      "name": "Parking",
-      "code": "REGS.PARKING"
+      "event_type_key": "regular-seva",
+      "legacy_detail_id": 1090
     }
   ],
   "events": [
     {
       "key": "mel-sunday-satsang",
       "centre_code": "MEL",
-      "event_type_key": "weekly-satsang",
+      "event_type_key": "regular-seva",
       "name": "Melbourne Sunday satsang",
       "start_date": "2026-08-02"
     },
     {
       "key": "syd-sunday-satsang",
       "centre_code": "SYD",
-      "event_type_key": "weekly-satsang",
+      "event_type_key": "regular-seva",
       "name": "Sydney Sunday satsang",
       "start_date": "2026-08-02"
     },
     {
       "key": "hba-satellite-satsang",
       "centre_code": "HBA",
-      "event_type_key": "weekly-satsang",
+      "event_type_key": "regular-seva",
       "name": "Hobart satellite satsang",
       "start_date": "2026-08-02"
     },
     {
       "key": "drw-satellite-satsang",
       "centre_code": "DRW",
-      "event_type_key": "weekly-satsang",
+      "event_type_key": "regular-seva",
       "name": "Darwin satellite satsang",
       "start_date": "2026-08-02"
     }
@@ -507,10 +499,10 @@
   ],
   "rotation_cycles": [
     {
-      "key": "mel-community-2026",
+      "key": "mel-satsang-2026",
       "centre_code": "MEL",
-      "category_area_key": "community-seva",
-      "name": "Melbourne community seva 2026",
+      "category_area_key": "satsang",
+      "name": "Melbourne Satsang 2026",
       "cycle_year": 2026,
       "status": "IN_REVIEW",
       "opens_at": "2026-07-01",
@@ -521,7 +513,7 @@
   "rotation_proposals": [
     {
       "key": "mel-mira-keep",
-      "rotation_cycle_key": "mel-community-2026",
+      "rotation_cycle_key": "mel-satsang-2026",
       "sangat_key": "mel-bedi-mira",
       "current_seva_area_key": "kitchen",
       "current_seva_start_date": "2026-02-01",
@@ -534,7 +526,7 @@
     },
     {
       "key": "mel-asha-rotate",
-      "rotation_cycle_key": "mel-community-2026",
+      "rotation_cycle_key": "mel-satsang-2026",
       "sangat_key": "mel-iyer-asha",
       "current_seva_area_key": "parking",
       "current_seva_start_date": "2025-04-01",
@@ -547,7 +539,7 @@
     },
     {
       "key": "mel-nikhil-new",
-      "rotation_cycle_key": "mel-community-2026",
+      "rotation_cycle_key": "mel-satsang-2026",
       "sangat_key": "mel-bedi-nikhil",
       "proposed_seva_area_key": "parking",
       "proposed_role": "SEVADAR",

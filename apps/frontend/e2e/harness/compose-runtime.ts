@@ -85,6 +85,7 @@ function composeArgs(state: RuntimeState, args: string[]): string[] {
 function composeEnv(state: RuntimeState): Record<string, string> {
   return {
     SIMS_E2E_BACKEND_PORT: state.backendPort,
+    SIMS_E2E_FRONTEND_MODE: "production",
     SIMS_E2E_FRONTEND_PORT: state.frontendPort,
     SIMS_E2E_SQLITE_DB_NAME: state.sqliteDbName,
   };

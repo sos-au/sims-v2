@@ -16,6 +16,8 @@ import type {
   SangatAttendanceUpdate,
   SangatEvent,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export type {
   SangatAttendanceCreate,
@@ -25,8 +27,9 @@ export type {
 
 export function useSangatEvents(centreId: string | null) {
   return useQuery({
-    queryKey: ["sangat-events", centreId],
+    queryKey: queryKeys.sangatEvents(centreId),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
         params: { centre_id: centreId, event_type: "REGS", limit: 500 },
@@ -42,8 +45,9 @@ export function useSangatAttendance(
   to?: string,
 ) {
   return useQuery({
-    queryKey: ["sangat-attendance", centreId, from ?? "", to ?? ""],
+    queryKey: queryKeys.sangatAttendance.list(centreId, from ?? "", to ?? ""),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SangatAttendanceListResponse>(
         "/api/v1/sangat-attendance",
@@ -100,7 +104,7 @@ export function useCreateSangatAttendance() {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sangat-attendance"] });
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAttendance.all });
     },
   });
 }
@@ -116,7 +120,7 @@ export function useUpdateSangatAttendance(entryId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sangat-attendance"] });
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAttendance.all });
     },
   });
 }

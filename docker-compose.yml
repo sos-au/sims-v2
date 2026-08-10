@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:${SIMS_E2E_BACKEND_PORT:-8000}:8000"
     environment:
       ALLOWED_ORIGINS: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
+      PUBLIC_APP_ORIGIN: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
       APP_ENV: development
       DB_URL: sqlite:////app/.local/${SIMS_E2E_SQLITE_DB_NAME:-sims-dev.db}
       SECRET_KEY: local-development-only
@@ -32,14 +33,22 @@ services:
   frontend:
     build:
       context: ./apps/frontend
+      additional_contexts:
+        api_contracts: ./packages/api-contracts
     ports:
       - "127.0.0.1:${SIMS_E2E_FRONTEND_PORT:-3000}:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:${SIMS_E2E_BACKEND_PORT:-8000}
+      NEXT_PUBLIC_APP_ORIGIN: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
+      SIMS_E2E_FRONTEND_MODE: ${SIMS_E2E_FRONTEND_MODE:-development}
     volumes:
       - ./apps/frontend:/app
       - frontend_node_modules:/app/node_modules
       - frontend_next:/app/.next
+    command: >
+      sh -c 'if [ "$$SIMS_E2E_FRONTEND_MODE" = "production" ]; then
+      npm run build && exec npm run start -- --hostname 0.0.0.0;
+      else exec npm run dev -- --hostname 0.0.0.0; fi'
     depends_on:
       backend:
         condition: service_healthy

@@ -9,6 +9,8 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type { Centre } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 interface CentreContextValue {
   centres: Centre[];
@@ -29,9 +31,9 @@ async function fetchCentres(): Promise<Centre[]> {
 
 export function CentreProvider({ children }: { children: React.ReactNode }) {
   const { data: centres = [], isLoading } = useQuery({
-    queryKey: ["centres"],
+    queryKey: queryKeys.centres,
     queryFn: fetchCentres,
-    staleTime: Infinity,
+    staleTime: CACHE_POLICY.reference,
   });
   const [selectedCentreId, setSelectedCentreId] = React.useState<string | null>(
     () => {

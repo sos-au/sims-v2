@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import date
 
 from fastapi import HTTPException, status
 from sqlalchemy import text
@@ -12,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.core.sql import cast_text_expr, concat_expr
-from app.core.time import centre_today, utc_now
+from app.core.time import utc_now
 from app.models.id_card import (
     LIVE_ID_CARD_STATUSES,
     IdCard,
@@ -35,6 +34,7 @@ from app.services.files import photo_url as _photo_url
 from app.services.identifiers import current_human_references
 from app.services.qr_credentials import (
     QrCredentialNotFound,
+    active_opaque_qr_credential,
     issue_qr_credential,
     revoke_qr_credentials,
 )
@@ -58,7 +58,6 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.ACTIVE: frozenset(
         {
             IdCardStatus.REVOKED,
-            IdCardStatus.EXPIRED,
             IdCardStatus.DAMAGED,
             IdCardStatus.RETURNED,
         }
@@ -67,7 +66,6 @@ ALLOWED_TRANSITIONS: dict[IdCardStatus, frozenset[IdCardStatus]] = {
     IdCardStatus.RETURNED: frozenset({IdCardStatus.VOID, IdCardStatus.REVOKED}),
     IdCardStatus.REVOKED: frozenset(),
     IdCardStatus.REPLACED: frozenset(),
-    IdCardStatus.EXPIRED: frozenset(),
     IdCardStatus.VOID: frozenset(),
 }
 _LEGACY_UUID_CARD_CODE = re.compile(r"^IDC-[0-9a-f]{12}(?:-[0-9a-f]{12})?$", re.IGNORECASE)
@@ -78,7 +76,6 @@ EVENT_FOR_STATUS: dict[IdCardStatus, IdCardEventType] = {
     IdCardStatus.PRINT_FAILED: IdCardEventType.PRINT_FAILED,
     IdCardStatus.DISTRIBUTION_PENDING: IdCardEventType.DISTRIBUTION_STARTED,
     IdCardStatus.ACTIVE: IdCardEventType.HANDED_OVER,
-    IdCardStatus.EXPIRED: IdCardEventType.EXPIRED,
     IdCardStatus.REVOKED: IdCardEventType.REVOKED,
     IdCardStatus.VOID: IdCardEventType.VOIDED,
     IdCardStatus.RETURNED: IdCardEventType.RETURNED,
@@ -92,7 +89,6 @@ QR_RETIRE_STATUSES = frozenset(
         IdCardStatus.REVOKED,
         IdCardStatus.VOID,
         IdCardStatus.REPLACED,
-        IdCardStatus.EXPIRED,
         IdCardStatus.RETURNED,
         IdCardStatus.PRINT_FAILED,
     }
@@ -103,12 +99,6 @@ def _status(value: IdCardStatus | str) -> IdCardStatus:
     if isinstance(value, IdCardStatus):
         return value
     return IdCardStatus(value)
-
-
-def _is_expired(card: IdCard, *, today: date | None = None) -> bool:
-    if card.expires_at is None:
-        return False
-    return card.expires_at < (today or date.today())
 
 
 def display_card_code(
@@ -135,7 +125,6 @@ def _to_read(
     legacy_sevadar_id: int | None = None,
     sevadar_human_ref: str | None = None,
     photo_file_id: str | None = None,
-    today: date | None = None,
 ) -> IdCardRead:
     if first_name is None:
         row = db.execute(
@@ -166,7 +155,6 @@ def _to_read(
         ),
         status=_status(card.status),
         issued_at=card.issued_at,
-        expires_at=card.expires_at,
         qr_credential_id=card.qr_credential_id,
         replaced_by_id=card.replaced_by_id,
         replaces_id=card.replaces_id,
@@ -178,7 +166,6 @@ def _to_read(
         sevadar_last_name=last_name,
         legacy_sevadar_id=legacy_sevadar_id,
         photo_url=_photo_url(photo_file_id),
-        is_expired=_is_expired(card, today=today or centre_today(db, card.centre_id)),
     )
 
 
@@ -293,13 +280,31 @@ def issue_id_card(
     centre_id = centre_row[0]
     _require_no_live_card(db, sevadar.id)
 
-    if body.qr_credential_id:
+    qr_credential_id = body.qr_credential_id or None
+    if qr_credential_id is None:
+        active = active_opaque_qr_credential(
+            db,
+            sevadar_id=sevadar.id,
+            centre_id=centre_id,
+        )
+        if active is None:
+            issued = issue_qr_credential(
+                db,
+                sevadar_id=sevadar.id,
+                centre_id=centre_id,
+                actor_id=actor_id,
+            )
+            qr_credential_id = issued.credential.id
+        else:
+            qr_credential_id = active.id
+
+    if qr_credential_id:
         qr = db.execute(
             text(
-                "SELECT id, sevadar_id, centre_id, status, expires_at "
+                "SELECT id, sevadar_id, centre_id, status, expires_at, kind "
                 "FROM qr_credential WHERE id = :id"
             ),
-            {"id": body.qr_credential_id},
+            {"id": qr_credential_id},
         ).first()
         if qr is None:
             raise HTTPException(
@@ -314,6 +319,11 @@ def issue_id_card(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="QR credential must be active and unexpired.",
+            )
+        if qr[5] != "OPAQUE":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Physical ID cards require an opaque QR credential.",
             )
 
     card_code = _resolve_card_code(db, sevadar=sevadar, centre_id=centre_id)
@@ -330,8 +340,7 @@ def issue_id_card(
         card_code=card_code,
         status=body.initial_status,
         issued_at=now,
-        expires_at=body.expires_at,
-        qr_credential_id=body.qr_credential_id,
+        qr_credential_id=qr_credential_id,
         comments=body.comments,
         active_key=sevadar.id,
         created_by=actor_id,
@@ -390,6 +399,7 @@ def transition_id_card(
     actor_id: str,
     allow_revoke: bool,
     source: IdCardEventSource = IdCardEventSource.API,
+    commit: bool = True,
 ) -> IdCardDetail:
     card = db.exec(select(IdCard).where(IdCard.id == card_id).with_for_update()).first()
     if card is None:
@@ -415,7 +425,6 @@ def transition_id_card(
             IdCardStatus.DAMAGED,
             IdCardStatus.RETURNED,
             IdCardStatus.PRINT_FAILED,
-            IdCardStatus.EXPIRED,
         }
         and not (body.reason or "").strip()
     ):
@@ -443,8 +452,6 @@ def transition_id_card(
 
     old_status = current
     card.status = to_status
-    if body.expires_at is not None:
-        card.expires_at = body.expires_at
     if body.comments is not None:
         card.comments = body.comments
     if to_status in LIVE_ID_CARD_STATUSES:
@@ -484,8 +491,47 @@ def transition_id_card(
         old_value=old_status.value,
         new_value=to_status.value,
     )
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return get_id_card_detail(db, card.id)
+
+
+def bulk_transition_id_cards(
+    db: Session,
+    *,
+    card_ids: list[str],
+    body: IdCardTransition,
+    actor_id: str,
+    allow_revoke: bool,
+    source: IdCardEventSource = IdCardEventSource.API,
+) -> list[IdCardDetail]:
+    unique_ids = list(dict.fromkeys(card_ids))
+    if not unique_ids:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Select at least one ID card.",
+        )
+    details: list[IdCardDetail] = []
+    try:
+        for card_id in unique_ids:
+            details.append(
+                transition_id_card(
+                    db,
+                    card_id=card_id,
+                    body=body,
+                    actor_id=actor_id,
+                    allow_revoke=allow_revoke,
+                    source=source,
+                    commit=False,
+                )
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return details
 
 
 def replace_id_card(
@@ -493,7 +539,6 @@ def replace_id_card(
     *,
     card_id: str,
     actor_id: str,
-    expires_at: date | None = None,
     comments: str | None = None,
     source: IdCardEventSource = IdCardEventSource.API,
 ) -> IdCardDetail:
@@ -530,7 +575,6 @@ def replace_id_card(
         db,
         body=IdCardCreate(
             sevadar_id=old.sevadar_id,
-            expires_at=expires_at if expires_at is not None else old.expires_at,
             comments=comments,
             qr_credential_id=issued_qr.credential.id,
             initial_status=IdCardStatus.DRAFT,
@@ -581,7 +625,6 @@ def list_id_cards(
     centre_id: str | None = None,
     sevadar_id: str | None = None,
     status_filter: IdCardStatus | None = None,
-    expires_before: date | None = None,
     q: str | None = None,
     limit: int = 100,
     offset: int = 0,
@@ -604,9 +647,6 @@ def list_id_cards(
     if status_filter:
         where.append("c.status = :status")
         params["status"] = status_filter.value
-    if expires_before:
-        where.append("c.expires_at IS NOT NULL AND c.expires_at < :expires_before")
-        params["expires_before"] = expires_before.isoformat()
     if q:
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
         legacy_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.legacy_sevadar_id", db)], db)
@@ -652,15 +692,10 @@ def list_id_cards(
         entity_type="sevadar",
         entity_uuids=[row[1] for row in rows],
     )
-    today_by_centre: dict[str, date] = {}
     for row in rows:
         card = db.get(IdCard, row[0])
         if card is None:
             continue
-        today = today_by_centre.get(card.centre_id)
-        if today is None:
-            today = centre_today(db, card.centre_id)
-            today_by_centre[card.centre_id] = today
         items.append(
             _to_read(
                 db,
@@ -670,7 +705,6 @@ def list_id_cards(
                 legacy_sevadar_id=row[4],
                 photo_file_id=row[5],
                 sevadar_human_ref=sevadar_refs.get(row[1]),
-                today=today,
             )
         )
     return IdCardListResponse(total=int(total), items=items)

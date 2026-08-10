@@ -330,7 +330,7 @@ function AddSevadarForm({
 
       <div className="page-head">
         <div>
-          <div className="eyebrow">{centre?.name ?? "…"} Centre</div>
+          <div className="eyebrow">{centre?.name ?? "…"}</div>
           <h1 className="title">
             {sangatId && prefillName
               ? `Register ${prefillName} as a sevadar`

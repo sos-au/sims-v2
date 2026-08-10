@@ -7,10 +7,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fpdf import FPDF
+
+from app.services.pdf_fonts import ensure_latin_pdf_text, register_pdf_fonts
 
 EMPTY = "-"
 
@@ -132,31 +133,44 @@ def _primary_emergency(
     return contacts[0]
 
 
+def _ensure_latin_profile_text(data: SevadarProfilePdfInput) -> None:
+    values = [
+        data.sevadar_id,
+        data.first_name,
+        data.last_name,
+        data.mobile,
+        data.email,
+        data.suburb,
+        data.state,
+        data.centre_name,
+        data.current_occupation,
+        *data.languages,
+        *(certificate.name for certificate in data.certificates),
+        *(value for contact in data.emergency_contacts for value in (contact.name, contact.phone)),
+        *(
+            value
+            for item in data.seva_history
+            for value in (
+                item.category,
+                item.area,
+                item.role,
+                item.status,
+                item.start_date,
+                item.end_date,
+            )
+        ),
+    ]
+    ensure_latin_pdf_text(*values)
+
+
 def profile_pdf_filename(data: SevadarProfilePdfInput) -> str:
     return f"sevadar-{data.sevadar_id}.pdf"
-
-
-def _unicode_font_path() -> Path | None:
-    for candidate in (
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-        Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
-        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
-    ):
-        if candidate.is_file():
-            return candidate
-    return None
 
 
 class _ProfilePDF(FPDF):
     def __init__(self) -> None:
         super().__init__(orientation="P", unit="mm", format="A4")
-        self.profile_font = "Helvetica"
-        font_path = _unicode_font_path()
-        if font_path is not None:
-            self.add_font("SIMSUnicode", "", str(font_path))
-            self.add_font("SIMSUnicode", "B", str(font_path))
-            self.add_font("SIMSUnicode", "I", str(font_path))
-            self.profile_font = "SIMSUnicode"
+        self.profile_font = register_pdf_fonts(self)
         self.set_auto_page_break(auto=False)
         self.set_margins(MARGIN, MARGIN, MARGIN)
         self.add_page()
@@ -271,6 +285,7 @@ def render_sevadar_profile_pdf(
     display_timezone: ZoneInfo,
 ) -> bytes:
     """Render the sevadar profile sheet as PDF bytes."""
+    _ensure_latin_profile_text(data)
     pdf = _ProfilePDF()
     name = _full_name(data.first_name, data.last_name)
 

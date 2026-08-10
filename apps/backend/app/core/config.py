@@ -25,8 +25,11 @@ class Settings(BaseSettings):
     APP_ENV: str = "production"
     SECRET_KEY: str = "change-me"
     ALLOWED_ORIGINS: str = ""
+    PUBLIC_APP_ORIGIN: str = "http://localhost:3000"
     TRUSTED_PROXY_IPS: str = ""
     SESSION_COOKIE_DOMAIN: str = ""
+    # Temporarily disabled pending review of offline Badgy package handling.
+    BADGY_PACKAGE_PASSWORD_ENABLED: bool = False
 
     @model_validator(mode="after")
     def validate_production_secret(self) -> "Settings":
@@ -35,6 +38,23 @@ class Settings(BaseSettings):
             self.APP_ENV = "production"
         elif self.APP_ENV not in {"production", "development", "test"}:
             self.APP_ENV = "production"
+        self.PUBLIC_APP_ORIGIN = self.PUBLIC_APP_ORIGIN.strip().rstrip("/")
+        try:
+            public_origin = urlsplit(self.PUBLIC_APP_ORIGIN)
+            hostname = public_origin.hostname
+            port = public_origin.port
+        except ValueError as exc:
+            raise ValueError("PUBLIC_APP_ORIGIN must be a valid absolute origin") from exc
+        if (
+            not public_origin.scheme
+            or not public_origin.netloc
+            or not hostname
+            or (port is not None and not 1 <= port <= 65535)
+            or public_origin.path
+            or public_origin.query
+            or public_origin.fragment
+        ):
+            raise ValueError("PUBLIC_APP_ORIGIN must be a valid absolute origin")
         secret = self.SECRET_KEY.strip()
         production_environment = self.APP_ENV == "production"
         if production_environment and (
@@ -45,6 +65,8 @@ class Settings(BaseSettings):
             or secret in {"", "change-me", "test-only"}
         ):
             raise ValueError("SECRET_KEY must be a unique 32-character production secret")
+        if production_environment and public_origin.scheme != "https":
+            raise ValueError("PUBLIC_APP_ORIGIN must use HTTPS in production")
         return self
 
     # Bootstrap: comma-separated usernames eligible for one-time founding admin

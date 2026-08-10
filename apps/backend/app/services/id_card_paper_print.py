@@ -1,7 +1,8 @@
 """Paper Print (PDF) batch — Plan 08 Package 2b-paper / Decision 021.
 
-Eligible filter: sevadars with no live register card. Render issues DRAFT cards,
-refreshes QR into the PDF snapshot, streams PDF. Does **not** mark PRINTED.
+Eligible filter: sevadars with no card or an unprinted DRAFT/READY card. Render
+issues or refreshes a QR into the output snapshot, streams the result and does
+not mark cards PRINTED.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from app.models.id_card import (
     IdCard,
     IdCardBatch,
     IdCardBatchItem,
+    IdCardBatchRead,
     IdCardBatchStatus,
     IdCardCreate,
     IdCardEventSource,
@@ -38,7 +40,7 @@ from app.models.id_card import (
     PaperPrintCandidate,
     PaperPrintCandidateList,
 )
-from app.models.qr_credential import QrCredential, QrCredentialStatus
+from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services import id_cards as id_card_service
@@ -48,8 +50,14 @@ from app.services.id_card_paper_pdf import (
     generate_paper_print_pdf_bytes,
     return_address_for_centre,
 )
+from app.services.id_card_placeholders import (
+    PLACEHOLDER_SOURCES,
+    load_placeholder,
+    source_for_gender,
+)
 from app.services.identifiers import current_human_references
 from app.services.qr_credentials import issue_qr_credential
+from app.services.qr_payload import check_in_url, public_app_origin
 from app.storage import get_storage
 
 MAX_PAPER_PRINT_BATCH = 500
@@ -63,6 +71,7 @@ class PaperPrintRenderResult:
     batch: IdCardBatch
     card_ids: list[str]
     skipped_missing_photo: int
+    placeholder_count: int
     filename: str
 
 
@@ -167,14 +176,26 @@ def list_paper_print_candidates(
     limit: int = 100,
     offset: int = 0,
 ) -> PaperPrintCandidateList:
-    params: dict = {"centre_id": centre_id, "lim": limit, "off": offset}
+    params: dict = {
+        "centre_id": centre_id,
+        "lim": limit,
+        "off": offset,
+    }
     where = [
         "m.centre_id = :centre_id",
         "m.deleted_at IS NULL",
         "m.status = 'ACTIVE'",
         "sd.deleted_at IS NULL",
         "sd.status = 'ACTIVE'",
-        "NOT EXISTS (SELECT 1 FROM id_card c WHERE c.active_key = sd.id)",
+        "("
+        "NOT EXISTS (SELECT 1 FROM id_card c WHERE c.active_key = sd.id) "
+        "OR EXISTS ("
+        "SELECT 1 FROM id_card c "
+        "WHERE c.active_key = sd.id AND c.centre_id = :centre_id "
+        "AND c.status IN ('DRAFT', 'READY') "
+        "AND NOT EXISTS (SELECT 1 FROM id_card_batch_item i WHERE i.card_id = c.id)"
+        ")"
+        ")",
     ]
     if q:
         where.append(
@@ -201,6 +222,7 @@ def list_paper_print_candidates(
     rows = db.execute(
         text(
             "SELECT sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id, "
+            "m.gender, "
             "EXISTS ("
             "  SELECT 1 FROM qr_credential q "
             "  WHERE q.sevadar_id = sd.id AND q.status = 'ACTIVE'"
@@ -224,14 +246,72 @@ def list_paper_print_candidates(
             sevadar_human_ref=sevadar_refs.get(row[0]),
             first_name=row[1],
             last_name=row[2],
+            gender=str(row[5]) if row[5] is not None else None,
             legacy_sevadar_id=row[3],
             photo_url=_photo_url(row[4]),
             has_photo=bool(row[4]),
-            has_active_qr=bool(row[5]),
+            has_active_qr=bool(row[6]),
         )
         for row in rows
     ]
     return PaperPrintCandidateList(total=int(total), items=items)
+
+
+def list_print_batches(
+    db: Session,
+    *,
+    centre_id: str,
+    limit: int = 20,
+) -> list[IdCardBatchRead]:
+    batches = db.exec(
+        select(IdCardBatch)
+        .where(
+            IdCardBatch.centre_id == centre_id,
+            IdCardBatch.status == IdCardBatchStatus.OUTPUT_GENERATED,
+        )
+        .order_by(col(IdCardBatch.created_at).desc())
+        .limit(limit)
+    ).all()
+    result: list[IdCardBatchRead] = []
+    for batch in batches:
+        try:
+            snapshot = json.loads(batch.selection_snapshot or "{}")
+        except TypeError, ValueError, json.JSONDecodeError:
+            snapshot = {}
+        if not isinstance(snapshot, dict):
+            snapshot = {}
+        selected = snapshot.get("selected_sevadar_ids", [])
+        placeholders = snapshot.get("placeholder_sevadar_ids", [])
+        result.append(
+            IdCardBatchRead(
+                id=batch.id,
+                centre_id=batch.centre_id,
+                batch_number=batch.batch_number,
+                status=batch.status,
+                output_format=batch.output_format,
+                item_count=batch.item_count,
+                warning_count=batch.warning_count,
+                output_checksum=batch.output_checksum,
+                template_version=batch.template_version,
+                created_at=batch.created_at,
+                selected_sevadar_ids=(
+                    [value for value in selected if isinstance(value, str)]
+                    if isinstance(selected, list)
+                    else []
+                ),
+                placeholder_sevadar_ids=(
+                    [value for value in placeholders if isinstance(value, str)]
+                    if isinstance(placeholders, list)
+                    else []
+                ),
+                placeholder_reason=(
+                    snapshot.get("placeholder_reason")
+                    if isinstance(snapshot.get("placeholder_reason"), str)
+                    else None
+                ),
+            )
+        )
+    return result
 
 
 def _lock_centre_for_batch(db: Session, centre: Centre) -> None:
@@ -307,6 +387,29 @@ def _load_card_print_bytes(db: Session, photo_file_id: str | None) -> tuple[byte
     return data, suffix
 
 
+def _load_photo_for_source(
+    db: Session,
+    *,
+    photo_file_id: str | None,
+    gender: str | None,
+    photo_source: str,
+) -> tuple[bytes | None, str]:
+    if photo_source == "PHOTO":
+        return _load_card_print_bytes(db, photo_file_id)
+    if photo_source not in PLACEHOLDER_SOURCES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Unsupported placeholder photo source.",
+        )
+    try:
+        return load_placeholder(photo_source)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Configured ID-card placeholder artwork is unavailable.",
+        ) from exc
+
+
 @dataclass(frozen=True)
 class PreparedPrintCard:
     card_id: str
@@ -316,8 +419,10 @@ class PreparedPrintCard:
     sevadar_name: str
     centre_name: str
     qr_token: str
+    qr_payload: str
     photo_bytes: bytes
     photo_suffix: str
+    photo_source: str
 
 
 @dataclass(frozen=True)
@@ -328,6 +433,8 @@ class PreparedPrintBatch:
     skipped_missing_photo: int
     selected_sevadar_ids: list[str]
     excluded_sevadar_ids: list[str]
+    placeholder_reason: str | None
+    placeholder_count: int
 
 
 def _prepare_existing_print_batch(
@@ -340,20 +447,20 @@ def _prepare_existing_print_batch(
     source_batch = db.get(IdCardBatch, batch_id)
     if source_batch is None or source_batch.centre_id != centre_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Print batch not found")
+    if source_batch.status != IdCardBatchStatus.OUTPUT_GENERATED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only generated print batches can be downloaded again.",
+        )
     centre = db.get(Centre, centre_id)
-    template = (
-        db.get(IdCardTemplate, source_batch.template_id) if source_batch.template_id else None
-    )
-    if centre is None or template is None or template.centre_id != centre_id:
+    if centre is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Print batch template snapshot is unavailable.",
+            detail="Print batch centre is unavailable.",
         )
-    if source_batch.template_hash != template_snapshot_hash(template):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Source print batch template has changed and cannot be reused.",
-        )
+    # Re-generation uses current approved template. Original batch metadata remains
+    # immutable, while operators receive current layout fixes and labels.
+    template = get_approved_template(db, centre_id=centre_id)
     if not centre.name.strip() or not template.sos_label.strip():
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -383,6 +490,7 @@ def _prepare_existing_print_batch(
         stored_selection = json.loads(source_batch.selection_snapshot or "")
         stored_selected_ids = stored_selection["selected_sevadar_ids"]
         stored_excluded_ids = stored_selection["excluded_missing_photo"]
+        stored_placeholder_reason = stored_selection.get("placeholder_reason")
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -398,6 +506,14 @@ def _prepare_existing_print_batch(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Selected sevadars do not match the source print batch.",
+        )
+    stored_qr_origin = stored_selection.get("qr_origin")
+    # Legacy batches stored raw tokens only; re-render upgrades them to the
+    # current canonical URL and keeps subsequent outputs consistent.
+    if stored_qr_origin is not None and stored_qr_origin != public_app_origin():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Source print batch QR origin has changed and cannot be reused.",
         )
 
     cards: list[PreparedPrintCard] = []
@@ -421,7 +537,9 @@ def _prepare_existing_print_batch(
             or card.status not in LIVE_ID_CARD_STATUSES
             or card.status == IdCardStatus.DAMAGED
             or credential is None
+            or credential.kind != QrCredentialKind.OPAQUE
             or credential.status != QrCredentialStatus.ACTIVE
+            or (credential.expires_at is not None and credential.expires_at <= utc_now())
             or credential.sevadar_id != sevadar.id
             or credential.centre_id != centre_id
         ):
@@ -431,7 +549,8 @@ def _prepare_existing_print_batch(
             )
         centre_row = db.execute(
             text(
-                "SELECT centre_id, status, deleted_at, first_name, last_name, photo_file_id "
+                "SELECT centre_id, status, deleted_at, first_name, last_name, photo_file_id, "
+                "gender "
                 "FROM sangat WHERE id = :sid"
             ),
             {"sid": sevadar.sangat_id},
@@ -447,7 +566,13 @@ def _prepare_existing_print_batch(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Source print batch item is outside the requested centre.",
             )
-        photo_bytes, photo_suffix = _load_card_print_bytes(db, centre_row[5])
+        photo_source = item.photo_source or "PHOTO"
+        photo_bytes, photo_suffix = _load_photo_for_source(
+            db,
+            photo_file_id=centre_row[5],
+            gender=centre_row[6],
+            photo_source=photo_source,
+        )
         if not photo_bytes:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -460,6 +585,7 @@ def _prepare_existing_print_batch(
                 detail="Source print batch photos exceed the batch size limit.",
             )
         name = f"{(centre_row[3] or '').strip()} {(centre_row[4] or '').strip()}".strip()
+        qr_token = _decrypt_qr_token(item.qr_token_ciphertext)
         cards.append(
             PreparedPrintCard(
                 card_id=card.id,
@@ -468,18 +594,22 @@ def _prepare_existing_print_batch(
                 card_code=card.card_code,
                 sevadar_name=name or "Sevadar",
                 centre_name=centre.name,
-                qr_token=_decrypt_qr_token(item.qr_token_ciphertext),
+                qr_token=qr_token,
+                qr_payload=check_in_url(qr_token),
                 photo_bytes=photo_bytes,
                 photo_suffix=photo_suffix,
+                photo_source=photo_source,
             )
         )
     prepared = PreparedPrintBatch(
         centre=centre,
         template=template,
         cards=cards,
-        skipped_missing_photo=source_batch.warning_count,
+        skipped_missing_photo=len(stored_excluded_ids),
         selected_sevadar_ids=stored_selected_ids,
         excluded_sevadar_ids=stored_excluded_ids,
+        placeholder_reason=stored_placeholder_reason,
+        placeholder_count=sum(card.photo_source != "PHOTO" for card in cards),
     )
     if source_batch.selection_snapshot_hash != selection_snapshot_hash(prepared):
         raise HTTPException(
@@ -497,6 +627,9 @@ def prepare_print_batch(
     actor_id: str,
     require_photo: bool = True,
     batch_id: str | None = None,
+    placeholder_sevadar_ids: list[str] | None = None,
+    placeholder_reason: str | None = None,
+    allow_placeholder: bool = False,
 ) -> PreparedPrintBatch:
     if not sevadar_ids:
         raise HTTPException(
@@ -508,13 +641,35 @@ def prepare_print_batch(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Batch limited to {MAX_PAPER_PRINT_BATCH} cards.",
         )
+    requested_placeholder_ids = set(placeholder_sevadar_ids or [])
+    if requested_placeholder_ids - set(sevadar_ids):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Placeholder selections must be part of the selected cards.",
+        )
+    if requested_placeholder_ids and not allow_placeholder:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="id_cards.placeholder_photo.approve is required for placeholder photos.",
+        )
+    if requested_placeholder_ids and not (placeholder_reason or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A reason is required when using placeholder photos.",
+        )
     if batch_id:
-        return _prepare_existing_print_batch(
+        prepared = _prepare_existing_print_batch(
             db,
             centre_id=centre_id,
             batch_id=batch_id,
             sevadar_ids=sevadar_ids,
         )
+        if any(card.photo_source != "PHOTO" for card in prepared.cards) and not allow_placeholder:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="id_cards.placeholder_photo.approve is required for placeholder photos.",
+            )
+        return prepared
 
     centre = db.get(Centre, centre_id)
     if centre is None:
@@ -548,6 +703,7 @@ def prepare_print_batch(
             ordered_ids.append(sevadar_id)
 
     skipped_missing_photo = 0
+    placeholder_count = 0
     photo_bytes_total = 0
     cards: list[PreparedPrintCard] = []
     excluded_sevadar_ids: list[str] = []
@@ -560,7 +716,8 @@ def prepare_print_batch(
             )
         centre_row = db.execute(
             text(
-                "SELECT centre_id, status, deleted_at, first_name, last_name, photo_file_id "
+                "SELECT centre_id, status, deleted_at, first_name, last_name, photo_file_id, "
+                "gender "
                 "FROM sangat WHERE id = :sid"
             ),
             {"sid": sevadar.sangat_id},
@@ -582,7 +739,20 @@ def prepare_print_batch(
             )
 
         live = db.exec(select(IdCard).where(IdCard.active_key == sevadar_id)).first()
-        if live is not None:
+        if live is not None and live.centre_id != centre_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Sevadar already has an ID card at another centre.",
+            )
+        existing_batch_item = (
+            db.exec(select(IdCardBatchItem).where(IdCardBatchItem.card_id == live.id)).first()
+            if live is not None
+            else None
+        )
+        if live is not None and (
+            live.status not in {IdCardStatus.DRAFT, IdCardStatus.READY}
+            or existing_batch_item is not None
+        ):
             live_code = id_card_service.display_card_code(
                 live.card_code,
                 human_reference=current_human_references(
@@ -593,12 +763,30 @@ def prepare_print_batch(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"Sevadar already has a live ID card ({live_code}). "
-                    "Revoke, void or replace it before reprinting."
+                    f"Sevadar already has a completed ID-card output ({live_code}). "
+                    "Reuse its original print batch or replace the card."
                 ),
             )
 
-        photo_bytes, photo_suffix = _load_card_print_bytes(db, centre_row[5])
+        real_photo_bytes, real_photo_suffix = _load_card_print_bytes(db, centre_row[5])
+        use_placeholder = sevadar_id in requested_placeholder_ids
+        if use_placeholder:
+            if real_photo_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Placeholder photos are only available when profile photo is missing.",
+                )
+            photo_source = source_for_gender(centre_row[6])
+            photo_bytes, photo_suffix = _load_photo_for_source(
+                db,
+                photo_file_id=centre_row[5],
+                gender=centre_row[6],
+                photo_source=photo_source,
+            )
+            placeholder_count += 1
+        else:
+            photo_source = "PHOTO"
+            photo_bytes, photo_suffix = real_photo_bytes, real_photo_suffix
         if require_photo and not photo_bytes:
             skipped_missing_photo += 1
             excluded_sevadar_ids.append(sevadar_id)
@@ -616,32 +804,44 @@ def prepare_print_batch(
             centre_id=centre_id,
             actor_id=actor_id,
         )
-        detail = id_card_service.issue_id_card(
-            db,
-            body=IdCardCreate(
-                sevadar_id=sevadar_id,
-                qr_credential_id=issued_qr.credential.id,
-                initial_status=IdCardStatus.DRAFT,
-                comments="ID-card output batch",
-            ),
-            actor_id=actor_id,
-            source=IdCardEventSource.API,
-            commit=False,
-        )
+        if live is None:
+            detail = id_card_service.issue_id_card(
+                db,
+                body=IdCardCreate(
+                    sevadar_id=sevadar_id,
+                    qr_credential_id=issued_qr.credential.id,
+                    initial_status=IdCardStatus.DRAFT,
+                    comments="ID-card output batch",
+                ),
+                actor_id=actor_id,
+                source=IdCardEventSource.API,
+                commit=False,
+            )
+            card_id = detail.id
+            card_code = detail.card_code
+        else:
+            live.qr_credential_id = issued_qr.credential.id
+            live.updated_by = actor_id
+            db.add(live)
+            db.flush()
+            card_id = live.id
+            card_code = live.card_code
         first = (centre_row[3] or "").strip()
         last = (centre_row[4] or "").strip()
         name = f"{first} {last}".strip() or "Sevadar"
         cards.append(
             PreparedPrintCard(
-                card_id=detail.id,
+                card_id=card_id,
                 sevadar_id=sevadar_id,
                 print_order=len(cards) + 1,
-                card_code=detail.card_code,
+                card_code=card_code,
                 sevadar_name=name,
                 centre_name=centre.name,
                 qr_token=issued_qr.token,
+                qr_payload=check_in_url(issued_qr.token),
                 photo_bytes=photo_bytes or b"",
                 photo_suffix=photo_suffix,
+                photo_source=photo_source,
             )
         )
 
@@ -664,6 +864,8 @@ def prepare_print_batch(
         skipped_missing_photo=skipped_missing_photo,
         selected_sevadar_ids=ordered_ids,
         excluded_sevadar_ids=excluded_sevadar_ids,
+        placeholder_reason=(placeholder_reason or "").strip() or None,
+        placeholder_count=placeholder_count,
     )
 
 
@@ -679,17 +881,21 @@ def selection_snapshot_hash(prepared: PreparedPrintBatch) -> str:
             "state": _centre_state_value(prepared.centre),
             "postcode": prepared.centre.postcode,
         },
-        "cards": [
-            {
-                "sevadar_id": card.sevadar_id,
-                "card_code": card.card_code,
-                "sevadar_name": card.sevadar_name,
-                "photo_sha256": hashlib.sha256(card.photo_bytes).hexdigest(),
-                "qr_token_sha256": hashlib.sha256(card.qr_token.encode("utf-8")).hexdigest(),
-            }
-            for card in prepared.cards
-        ],
+        "cards": [],
     }
+    for card in prepared.cards:
+        card_snapshot = {
+            "sevadar_id": card.sevadar_id,
+            "card_code": card.card_code,
+            "sevadar_name": card.sevadar_name,
+            "photo_sha256": hashlib.sha256(card.photo_bytes).hexdigest(),
+            "qr_token_sha256": hashlib.sha256(card.qr_token.encode("utf-8")).hexdigest(),
+        }
+        if card.photo_source != "PHOTO":
+            card_snapshot["photo_source"] = card.photo_source
+        selection_snapshot["cards"].append(card_snapshot)
+    if prepared.placeholder_reason is not None:
+        selection_snapshot["placeholder_reason"] = prepared.placeholder_reason
     return hashlib.sha256(
         json.dumps(selection_snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
@@ -709,6 +915,11 @@ def persist_print_batch(
         {
             "selected_sevadar_ids": prepared.selected_sevadar_ids,
             "excluded_missing_photo": prepared.excluded_sevadar_ids,
+            "placeholder_sevadar_ids": [
+                card.sevadar_id for card in prepared.cards if card.photo_source != "PHOTO"
+            ],
+            "placeholder_reason": prepared.placeholder_reason,
+            "qr_origin": public_app_origin(),
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -722,7 +933,7 @@ def persist_print_batch(
         status=IdCardBatchStatus.OUTPUT_GENERATED,
         output_format=output_format,
         item_count=len(prepared.cards),
-        warning_count=prepared.skipped_missing_photo,
+        warning_count=prepared.skipped_missing_photo + prepared.placeholder_count,
         output_checksum=output_checksum,
         selection_snapshot_hash=selection_hash,
         selection_snapshot=selection_snapshot,
@@ -739,6 +950,7 @@ def persist_print_batch(
                 sevadar_id=card.sevadar_id,
                 print_order=card.print_order,
                 validation_state="OK",
+                photo_source=card.photo_source,
                 qr_token_ciphertext=_encrypt_qr_token(card.qr_token),
                 created_by=actor_id,
                 updated_by=actor_id,
@@ -763,6 +975,10 @@ def persist_print_batch(
             "items": len(prepared.cards),
             "checksum": output_checksum,
             "skipped_missing_photo": prepared.skipped_missing_photo,
+            "placeholder_count": prepared.placeholder_count,
+            "placeholder_sources": sorted(
+                {card.photo_source for card in prepared.cards if card.photo_source != "PHOTO"}
+            ),
             "template_id": prepared.template.id,
             "template_version": prepared.template.version,
         },
@@ -780,6 +996,9 @@ def render_paper_print(
     actor_id: str,
     require_photo: bool = True,
     batch_id: str | None = None,
+    placeholder_sevadar_ids: list[str] | None = None,
+    placeholder_reason: str | None = None,
+    allow_placeholder: bool = False,
 ) -> PaperPrintRenderResult:
     prepared = prepare_print_batch(
         db,
@@ -788,13 +1007,16 @@ def render_paper_print(
         actor_id=actor_id,
         require_photo=require_photo,
         batch_id=batch_id,
+        placeholder_sevadar_ids=placeholder_sevadar_ids,
+        placeholder_reason=placeholder_reason,
+        allow_placeholder=allow_placeholder,
     )
     render_inputs = [
         PaperCardRenderInput(
             card_code=card.card_code,
             sevadar_name=card.sevadar_name,
             centre_name=card.centre_name,
-            qr_token=card.qr_token,
+            qr_payload=card.qr_payload,
             photo_bytes=card.photo_bytes,
             photo_suffix=card.photo_suffix,
         )
@@ -833,5 +1055,6 @@ def render_paper_print(
         batch=batch,
         card_ids=[card.card_id for card in prepared.cards],
         skipped_missing_photo=prepared.skipped_missing_photo,
+        placeholder_count=prepared.placeholder_count,
         filename=fname,
     )

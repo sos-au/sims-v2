@@ -25,7 +25,7 @@ const NEXT: Record<string, string[]> = {
   PRINTED: ["DISTRIBUTION_PENDING", "PRINT_FAILED", "VOID"],
   PRINT_FAILED: ["READY", "PRINTED", "VOID"],
   DISTRIBUTION_PENDING: ["ACTIVE", "RETURNED", "VOID"],
-  ACTIVE: ["REVOKED", "EXPIRED", "DAMAGED", "RETURNED"],
+  ACTIVE: ["REVOKED", "DAMAGED", "RETURNED"],
   DAMAGED: ["REVOKED", "VOID"],
   RETURNED: ["VOID", "REVOKED"],
 };
@@ -42,8 +42,7 @@ function statusKind(
     status === "PRINTED"
   )
     return "indigo";
-  if (status === "DAMAGED" || status === "PRINT_FAILED" || status === "EXPIRED")
-    return "warn";
+  if (status === "DAMAGED" || status === "PRINT_FAILED") return "warn";
   if (status === "REVOKED" || status === "VOID") return "danger";
   return "gray";
 }
@@ -166,10 +165,7 @@ export default function IdCardDetailPage() {
             <Link href={`/sevadars/${card.sevadar_id}`}>Open sevadar</Link>
           </div>
         </div>
-        <Badge kind={statusKind(card.status)}>
-          {card.status}
-          {card.is_expired ? " · date expired" : ""}
-        </Badge>
+        <Badge kind={statusKind(card.status)}>{card.status}</Badge>
       </div>
 
       <div
@@ -186,12 +182,6 @@ export default function IdCardDetailPage() {
             Issued
           </div>
           <div>{formatDisplayDate(card.issued_at.slice(0, 10)) ?? "—"}</div>
-        </div>
-        <div>
-          <div className="faint" style={{ fontSize: 11.5 }}>
-            Expires
-          </div>
-          <div>{formatDisplayDate(card.expires_at) ?? "—"}</div>
         </div>
         <div>
           <div className="faint" style={{ fontSize: 11.5 }}>

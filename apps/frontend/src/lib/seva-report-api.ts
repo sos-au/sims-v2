@@ -6,6 +6,8 @@
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export interface SevaReportCertificateCell {
   id_number: string | null;
@@ -79,8 +81,7 @@ function filterParams(p: SevaReportFilters) {
 
 export function useSevaReport(p: SevaReportFilters, enabled = true) {
   return useQuery({
-    queryKey: [
-      "seva-report",
+    queryKey: queryKeys.sevaReport(
       p.centreId,
       p.categoryId ?? "",
       p.areaId ?? "",
@@ -88,8 +89,9 @@ export function useSevaReport(p: SevaReportFilters, enabled = true) {
       p.role ?? "",
       p.eventId ?? "",
       p.limit ?? 2000,
-    ],
+    ),
     enabled: enabled && !!p.centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaReportResponse>(
         "/api/v1/reports/seva",
