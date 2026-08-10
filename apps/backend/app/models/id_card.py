@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import datetime
 from enum import Enum
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import model_validator
 from sqlalchemy import Column, ForeignKeyConstraint, String, Text, UniqueConstraint
@@ -25,7 +25,6 @@ class IdCardStatus(str, Enum):
     DAMAGED = "DAMAGED"
     REVOKED = "REVOKED"
     REPLACED = "REPLACED"
-    EXPIRED = "EXPIRED"
     RETURNED = "RETURNED"
     VOID = "VOID"
 
@@ -82,7 +81,6 @@ class IdCard(AuditBase, table=True):
         sa_column=Column(String(32), nullable=False, index=True),
     )
     issued_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)
-    expires_at: Optional[date] = Field(default=None, nullable=True, index=True)
     qr_credential_id: Optional[str] = Field(
         default=None, foreign_key="qr_credential.id", max_length=36, nullable=True, index=True
     )
@@ -140,7 +138,6 @@ class IdCardEvent(AuditBase, table=True):
 
 class IdCardCreate(SQLModel):
     sevadar_id: str = Field(min_length=1, max_length=36)
-    expires_at: Optional[date] = None
     comments: Optional[str] = Field(default=None, max_length=2000)
     qr_credential_id: Optional[str] = Field(default=None, max_length=36)
     initial_status: IdCardStatus = IdCardStatus.DRAFT
@@ -155,8 +152,24 @@ class IdCardTransition(SQLModel):
     to_status: IdCardStatus
     reason: Optional[str] = Field(default=None, max_length=500)
     handover: Optional[IdCardHandoverBody] = None
-    expires_at: Optional[date] = None
     comments: Optional[str] = Field(default=None, max_length=2000)
+
+
+class IdCardBulkTransition(SQLModel):
+    card_ids: list[Annotated[str, Field(min_length=1, max_length=36)]] = Field(
+        min_length=1,
+        max_length=500,
+    )
+    to_status: IdCardStatus
+    reason: str = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_bulk_status(self) -> "IdCardBulkTransition":
+        if self.to_status != IdCardStatus.VOID:
+            raise ValueError("Bulk transition currently supports VOID only.")
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank.")
+        return self
 
 
 class IdCardEventRead(SQLModel):
@@ -178,7 +191,6 @@ class IdCardRead(SQLModel):
     card_code: str
     status: IdCardStatus
     issued_at: datetime
-    expires_at: Optional[date] = None
     qr_credential_id: Optional[str] = None
     replaced_by_id: Optional[str] = None
     replaces_id: Optional[str] = None
@@ -190,7 +202,6 @@ class IdCardRead(SQLModel):
     sevadar_last_name: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
     photo_url: Optional[str] = None
-    is_expired: bool = False
 
 
 class IdCardDetail(IdCardRead):
@@ -330,8 +341,25 @@ class IdCardBatchItem(AuditBase, table=True):
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
     print_order: int = Field(nullable=False)
     validation_state: str = Field(default="OK", max_length=32, nullable=False)
+    photo_source: str = Field(default="PHOTO", max_length=32, nullable=False)
     exclusion_reason: Optional[str] = Field(default=None, max_length=255, nullable=True)
     qr_token_ciphertext: Optional[str] = Field(default=None, max_length=512, nullable=True)
+
+
+class IdCardBatchRead(SQLModel):
+    id: str
+    centre_id: str
+    batch_number: str
+    status: IdCardBatchStatus
+    output_format: IdCardOutputFormat
+    item_count: int
+    warning_count: int
+    output_checksum: Optional[str] = None
+    template_version: Optional[str] = None
+    created_at: datetime
+    selected_sevadar_ids: list[str] = Field(default_factory=list)
+    placeholder_sevadar_ids: list[str] = Field(default_factory=list)
+    placeholder_reason: Optional[str] = None
 
 
 class PaperPrintCandidate(SQLModel):
@@ -339,6 +367,7 @@ class PaperPrintCandidate(SQLModel):
     sevadar_human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    gender: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
     photo_url: Optional[str] = None
     has_photo: bool = False
@@ -354,12 +383,16 @@ class PaperPrintRequest(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
     sevadar_ids: list[str] = Field(min_length=1, max_length=500)
     batch_id: Optional[str] = Field(default=None, max_length=36)
+    placeholder_sevadar_ids: list[str] = Field(default_factory=list, max_length=500)
+    placeholder_reason: Optional[str] = Field(default=None, max_length=500)
     require_photo: Literal[True] = True
 
     @model_validator(mode="after")
     def photo_is_required(self) -> "PaperPrintRequest":
         if not self.require_photo:
             raise ValueError("Paper print requires a photo for every card.")
+        if self.placeholder_sevadar_ids and not (self.placeholder_reason or "").strip():
+            raise ValueError("placeholder_reason is required when using placeholder photos.")
         return self
 
 
@@ -371,3 +404,7 @@ class PaperPrintResultMeta(SQLModel):
     skipped_missing_photo: int
     output_checksum: str
     card_ids: list[str]
+
+
+class IdCardBulkTransitionResponse(SQLModel):
+    items: list[IdCardDetail]

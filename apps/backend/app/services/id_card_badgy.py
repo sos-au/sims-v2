@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import secrets
 import zipfile
@@ -15,6 +14,7 @@ import pyzipper
 from PIL import Image, ImageOps
 from sqlmodel import Session
 
+from app.core.config import settings
 from app.models.id_card import IdCardOutputFormat
 from app.services.id_card_paper_pdf import return_address_for_centre
 from app.services.id_card_paper_print import (
@@ -36,9 +36,10 @@ class BadgyPrintResult:
     batch_number: str
     item_count: int
     skipped_missing_photo: int
+    placeholder_count: int
     checksum: str
     filename: str
-    package_password: str
+    package_password: str | None
 
 
 def validate_local_root(root: str) -> PureWindowsPath:
@@ -70,12 +71,13 @@ def _jpeg_bytes(raw: bytes) -> bytes:
 
 
 def _barcode_value(template: str, token: str) -> str:
-    if "{token}" not in template:
-        raise ValueError("Badgy barcode template must contain {token}.")
-    value = template.replace("{token}", token)
-    if "{" in value or "}" in value:
-        raise ValueError("Badgy barcode template contains unsupported fields.")
-    return value
+    if template.count("{token}") != 1 or any(
+        marker in template.replace("{token}", "") for marker in ("{", "}")
+    ):
+        raise ValueError("Badgy barcode template must contain one {token} placeholder.")
+    # Legacy templates may wrap token for old printer imports. QR payload must stay
+    # identical to Paper Print, so wrapper text is intentionally not applied.
+    return token
 
 
 def _address_text(prepared: PreparedPrintBatch) -> str:
@@ -121,7 +123,7 @@ def _build_workbook(
             "Text2": _excel_text(card.centre_name),
             "Image1": _excel_text(image_path),
             "Barcode1": _excel_text(
-                _barcode_value(prepared.template.badgy_barcode_template, card.qr_token)
+                _barcode_value(prepared.template.badgy_barcode_template, card.qr_payload)
             ),
             "Text3": _excel_text(card.sevadar_name),
             "Text4": _excel_text(address_text),
@@ -147,14 +149,13 @@ def _build_archive(
     prepared: PreparedPrintBatch,
     *,
     batch_number: str,
-    package_password: str,
+    package_password: str | None,
 ) -> bytes:
     archive_folder = f"{batch_number}-R01"
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", archive_folder):
         raise ValueError("Batch number contains characters not allowed in archive paths.")
     image_names: dict[str, str] = {}
     image_bytes: dict[str, bytes] = {}
-    manifest_items: list[dict[str, object]] = []
     for card in prepared.cards:
         if not CARD_CODE_RE.fullmatch(card.card_code):
             raise ValueError("Card ID contains characters not allowed in an archive filename.")
@@ -162,17 +163,6 @@ def _build_archive(
         filename = f"{card.print_order:04d}_{card.card_code}.jpg"
         image_names[card.card_id] = filename
         image_bytes[filename] = photo
-        manifest_items.append(
-            {
-                "id_card_id": card.card_id,
-                "sevadar_id": card.sevadar_id,
-                "card_code": card.card_code,
-                "print_order": card.print_order,
-                "image_filename": f"images/{filename}",
-                "image_sha256": hashlib.sha256(photo).hexdigest(),
-                "photo_source": "PHOTO",
-            }
-        )
 
     address_text = _address_text(prepared)
     workbook = _build_workbook(
@@ -181,36 +171,16 @@ def _build_archive(
         image_names=image_names,
         address_text=address_text,
     )
-    manifest = {
-        "schema_version": 1,
-        "batch_number": batch_number,
-        "template_version": prepared.template.version,
-        "output_revision": 1,
-        "columns": list(BADGY_COLUMNS),
-        "items": manifest_items,
-        "workstation_root": prepared.template.badgy_local_root,
-        "xlsx_sha256": hashlib.sha256(workbook).hexdigest(),
-    }
-    instructions = (
-        "Use the password shown by SIMS, then extract this folder to the approved "
-        "workstation root. "
-        "Import badgy-import.xlsx into BADGY without changing row values.\n"
-    ).encode("utf-8")
-
     output = BytesIO()
     with pyzipper.AESZipFile(
         output,
         "w",
         compression=zipfile.ZIP_DEFLATED,
-        encryption=pyzipper.WZ_AES,
+        encryption=pyzipper.WZ_AES if package_password else None,
     ) as archive:
-        archive.setpassword(package_password.encode("ascii"))
+        if package_password:
+            archive.setpassword(package_password.encode("ascii"))
         archive.writestr(f"{archive_folder}/badgy-import.xlsx", workbook)
-        archive.writestr(
-            f"{archive_folder}/manifest.json",
-            json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8"),
-        )
-        archive.writestr(f"{archive_folder}/instructions.txt", instructions)
         for filename, photo in image_bytes.items():
             archive.writestr(f"{archive_folder}/images/{filename}", photo)
     return output.getvalue()
@@ -224,6 +194,9 @@ def render_badgy_print(
     actor_id: str,
     require_photo: bool = True,
     batch_id: str | None = None,
+    placeholder_sevadar_ids: list[str] | None = None,
+    placeholder_reason: str | None = None,
+    allow_placeholder: bool = False,
 ) -> BadgyPrintResult:
     prepared = prepare_print_batch(
         db,
@@ -232,9 +205,14 @@ def render_badgy_print(
         actor_id=actor_id,
         require_photo=require_photo,
         batch_id=batch_id,
+        placeholder_sevadar_ids=placeholder_sevadar_ids,
+        placeholder_reason=placeholder_reason,
+        allow_placeholder=allow_placeholder,
     )
     batch_number = _next_batch_number(db, prepared.centre)
-    package_password = secrets.token_urlsafe(18)
+    package_password = (
+        secrets.token_urlsafe(18) if settings.BADGY_PACKAGE_PASSWORD_ENABLED else None
+    )
     archive = _build_archive(
         prepared,
         batch_number=batch_number,
@@ -255,6 +233,7 @@ def render_badgy_print(
         batch_number=batch.batch_number,
         item_count=len(prepared.cards),
         skipped_missing_photo=prepared.skipped_missing_photo,
+        placeholder_count=prepared.placeholder_count,
         checksum=checksum,
         filename=f"{batch.batch_number}-badgy-print.zip",
         package_password=package_password,

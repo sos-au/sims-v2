@@ -141,6 +141,16 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
         )
         connection.execute(
             text(
+                "INSERT INTO id_card "
+                "(id, centre_id, sevadar_id, card_code, status, issued_at, expires_at, "
+                "created_at, updated_at) "
+                "VALUES ('card-2', 'centre-card', 'sevadar-card', 'IDC-2', 'EXPIRED', :now, "
+                ":now, :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
                 "INSERT INTO id_card_batch "
                 "(id, centre_id, batch_number, status, output_format, item_count, warning_count, "
                 "created_at, updated_at) "
@@ -193,6 +203,13 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
             ).all()
         }
         assert {"id_card_batch", "id_card_template", "audit_log"} <= tables
+        id_card_columns = {
+            row[1] for row in session.execute(text("PRAGMA table_info(id_card)")).all()
+        }
+        assert "expires_at" not in id_card_columns
+        assert session.execute(
+            text("SELECT status FROM id_card WHERE id = 'card-2'")
+        ).scalar_one() == ("REVOKED")
         template = session.execute(
             text(
                 "SELECT template_key, version, sos_label, return_address_label, "

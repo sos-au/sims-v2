@@ -100,6 +100,7 @@ app.add_middleware(
         "X-Id-Card-Output-Checksum",
         "X-Id-Card-Item-Count",
         "X-Id-Card-Skipped-Missing-Photo",
+        "X-Id-Card-Placeholder-Count",
         "X-Id-Card-Package-Password",
     ],
 )

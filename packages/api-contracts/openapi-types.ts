@@ -477,6 +477,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/id-cards/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Print Batches */
+        get: operations["list_print_batches_api_v1_id_cards_batches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/id-cards/bulk-transition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Transition Cards */
+        post: operations["bulk_transition_cards_api_v1_id_cards_bulk_transition_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/id-cards/export": {
         parameters: {
             query?: never;
@@ -508,7 +542,7 @@ export interface paths {
         put?: never;
         /**
          * Paper Print
-         * @description Stream Paper Print (PDF). Issues DRAFT register cards; does not mark PRINTED.
+         * @description Stream Paper Print (PDF) for new or unprinted register cards.
          */
         post: operations["paper_print_api_v1_id_cards_paper_print_post"];
         delete?: never;
@@ -3359,12 +3393,58 @@ export interface components {
             /** Last Name */
             last_name?: string | null;
         };
+        /** IdCardBatchRead */
+        IdCardBatchRead: {
+            /** Batch Number */
+            batch_number: string;
+            /** Centre Id */
+            centre_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Output Checksum */
+            output_checksum?: string | null;
+            output_format: components["schemas"]["IdCardOutputFormat"];
+            /** Placeholder Reason */
+            placeholder_reason?: string | null;
+            /** Placeholder Sevadar Ids */
+            placeholder_sevadar_ids?: string[];
+            /** Selected Sevadar Ids */
+            selected_sevadar_ids?: string[];
+            status: components["schemas"]["IdCardBatchStatus"];
+            /** Template Version */
+            template_version?: string | null;
+            /** Warning Count */
+            warning_count: number;
+        };
+        /**
+         * IdCardBatchStatus
+         * @enum {string}
+         */
+        IdCardBatchStatus: "DRAFT" | "OUTPUT_GENERATED" | "OUTPUT_FAILED";
+        /** IdCardBulkTransition */
+        IdCardBulkTransition: {
+            /** Card Ids */
+            card_ids: string[];
+            /** Reason */
+            reason: string;
+            to_status: components["schemas"]["IdCardStatus"];
+        };
+        /** IdCardBulkTransitionResponse */
+        IdCardBulkTransitionResponse: {
+            /** Items */
+            items: components["schemas"]["IdCardDetail"][];
+        };
         /** IdCardCreate */
         IdCardCreate: {
             /** Comments */
             comments?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
             /** @default DRAFT */
             initial_status: components["schemas"]["IdCardStatus"];
             /** Qr Credential Id */
@@ -3385,8 +3465,6 @@ export interface components {
              * @default []
              */
             events: components["schemas"]["IdCardEventRead"][];
-            /** Expires At */
-            expires_at?: string | null;
             /** Handed Over At */
             handed_over_at?: string | null;
             handed_to?: components["schemas"]["IdCardHandoverTo"] | null;
@@ -3394,11 +3472,6 @@ export interface components {
             handover_details?: string | null;
             /** Id */
             id: string;
-            /**
-             * Is Expired
-             * @default false
-             */
-            is_expired: boolean;
             /**
              * Issued At
              * Format: date-time
@@ -3472,6 +3545,11 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * IdCardOutputFormat
+         * @enum {string}
+         */
+        IdCardOutputFormat: "PAPER_PDF" | "BADGY_XLSX";
         /** IdCardRead */
         IdCardRead: {
             /** Card Code */
@@ -3480,8 +3558,6 @@ export interface components {
             centre_id: string;
             /** Comments */
             comments?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
             /** Handed Over At */
             handed_over_at?: string | null;
             handed_to?: components["schemas"]["IdCardHandoverTo"] | null;
@@ -3489,11 +3565,6 @@ export interface components {
             handover_details?: string | null;
             /** Id */
             id: string;
-            /**
-             * Is Expired
-             * @default false
-             */
-            is_expired: boolean;
             /**
              * Issued At
              * Format: date-time
@@ -3523,14 +3594,12 @@ export interface components {
         IdCardReplaceBody: {
             /** Comments */
             comments?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
         };
         /**
          * IdCardStatus
          * @enum {string}
          */
-        IdCardStatus: "DRAFT" | "READY" | "PRINTED" | "PRINT_FAILED" | "DISTRIBUTION_PENDING" | "ACTIVE" | "DAMAGED" | "REVOKED" | "REPLACED" | "EXPIRED" | "RETURNED" | "VOID";
+        IdCardStatus: "DRAFT" | "READY" | "PRINTED" | "PRINT_FAILED" | "DISTRIBUTION_PENDING" | "ACTIVE" | "DAMAGED" | "REVOKED" | "REPLACED" | "RETURNED" | "VOID";
         /** IdCardTemplateCreate */
         IdCardTemplateCreate: {
             /** Badgy Barcode Template */
@@ -3587,8 +3656,6 @@ export interface components {
         IdCardTransition: {
             /** Comments */
             comments?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
             handover?: components["schemas"]["IdCardHandoverBody"] | null;
             /** Reason */
             reason?: string | null;
@@ -3850,6 +3917,8 @@ export interface components {
         PaperPrintCandidate: {
             /** First Name */
             first_name?: string | null;
+            /** Gender */
+            gender?: string | null;
             /**
              * Has Active Qr
              * @default false
@@ -3884,6 +3953,10 @@ export interface components {
             batch_id?: string | null;
             /** Centre Id */
             centre_id: string;
+            /** Placeholder Reason */
+            placeholder_reason?: string | null;
+            /** Placeholder Sevadar Ids */
+            placeholder_sevadar_ids?: string[];
             /**
              * Require Photo
              * @default true
@@ -6718,7 +6791,6 @@ export interface operations {
                 centre_id?: string | null;
                 sevadar_id?: string | null;
                 status?: components["schemas"]["IdCardStatus"] | null;
-                expires_before?: string | null;
                 q?: string | null;
                 limit?: number;
                 offset?: number;
@@ -6840,13 +6912,77 @@ export interface operations {
             };
         };
     };
+    list_print_batches_api_v1_id_cards_batches_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardBatchRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_transition_cards_api_v1_id_cards_bulk_transition_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdCardBulkTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCardBulkTransitionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_id_cards_csv_api_v1_id_cards_export_get: {
         parameters: {
             query?: {
                 centre_id?: string | null;
                 sevadar_id?: string | null;
                 status?: components["schemas"]["IdCardStatus"] | null;
-                expires_before?: string | null;
                 q?: string | null;
                 limit?: number;
             };

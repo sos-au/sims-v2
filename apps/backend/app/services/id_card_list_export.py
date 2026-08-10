@@ -12,14 +12,13 @@ import io
 import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
 from sqlmodel import Session
 
 from app.core.sql import cast_text_expr, concat_expr
-from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
@@ -44,8 +43,6 @@ CSV_COLUMNS = [
     "Centre",
     "Status",
     "Issued",
-    "Expires",
-    "Is Expired",
     "Handed Over At",
     "Handed To",
     "Handover Details",
@@ -70,16 +67,6 @@ def _safe_card_identifier(value: str | None) -> str:
     return _INTERNAL_UUID_GLOBAL.sub("Internal reference", value)
 
 
-def _as_date(value: date | datetime | str | None) -> date | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    return date.fromisoformat(str(value)[:10])
-
-
 def _as_iso_utc(value: datetime | str | None) -> str:
     if value is None or value == "":
         return ""
@@ -101,8 +88,6 @@ class IdCardExportRow:
     centre_name: str
     status: str
     issued_at: str
-    expires_at: str
-    is_expired: str
     handed_over_at: str
     handed_to: str
     handover_details: str | None
@@ -130,7 +115,6 @@ def freeze_filter_scope(
     centre_id: str | None,
     sevadar_id: str | None,
     status: str | None,
-    expires_before: str | None,
     q: str | None,
     limit: int,
 ) -> dict[str, Any]:
@@ -139,7 +123,6 @@ def freeze_filter_scope(
         "centre_id": centre_id,
         "sevadar_id": sevadar_id,
         "status": status,
-        "expires_before": expires_before,
         "q": q,
         "limit": limit,
     }
@@ -152,15 +135,12 @@ def build_id_card_export_rows(
     centre_id: str | None = None,
     sevadar_id: str | None = None,
     status: str | None = None,
-    expires_before: date | None = None,
     q: str | None = None,
     limit: int = 10000,
-    today: date | None = None,
 ) -> list[IdCardExportRow]:
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
 
-    today_by_centre: dict[str, date] = {}
     where = [
         "sd.deleted_at IS NULL",
         "m.deleted_at IS NULL",
@@ -183,9 +163,6 @@ def build_id_card_export_rows(
     if status is not None:
         where.append("c.status = :status")
         params["status"] = status
-    if expires_before is not None:
-        where.append("c.expires_at IS NOT NULL AND c.expires_at < :expires_before")
-        params["expires_before"] = expires_before.isoformat()
     if q:
         human_card_code = concat_expr(["'IDC-'", "alias.external_id"], db)
         legacy_card_code = concat_expr(["'IDC-'", cast_text_expr("sd.legacy_sevadar_id", db)], db)
@@ -216,7 +193,6 @@ def build_id_card_export_rows(
             ctr.name AS centre_name,
             c.status AS status,
             c.issued_at AS issued_at,
-            c.expires_at AS expires_at,
             c.handed_over_at AS handed_over_at,
             c.handed_to AS handed_to,
             c.handover_details AS handover_details,
@@ -237,15 +213,6 @@ def build_id_card_export_rows(
     )
     rows: list[IdCardExportRow] = []
     for r in raw_rows:
-        expires = _as_date(r.expires_at)
-        if today is not None:
-            effective_today = today
-        else:
-            effective_today = today_by_centre.get(r.centre_id)
-            if effective_today is None:
-                effective_today = centre_today(db, r.centre_id)
-                today_by_centre[r.centre_id] = effective_today
-        is_expired = "true" if expires is not None and expires < effective_today else "false"
         rows.append(
             IdCardExportRow(
                 card_id=_safe_card_identifier(r.card_id),
@@ -261,8 +228,6 @@ def build_id_card_export_rows(
                 centre_name=r.centre_name or "",
                 status=str(r.status) if r.status is not None else "",
                 issued_at=_as_iso_utc(r.issued_at),
-                expires_at=expires.isoformat() if expires else "",
-                is_expired=is_expired,
                 handed_over_at=_as_iso_utc(r.handed_over_at),
                 handed_to=str(r.handed_to) if r.handed_to is not None else "",
                 handover_details=r.handover_details,
@@ -302,8 +267,6 @@ def render_id_card_list_csv(
                 csv_neutralise(row.centre_name),
                 csv_neutralise(row.status),
                 csv_neutralise(row.issued_at),
-                csv_neutralise(row.expires_at),
-                csv_neutralise(row.is_expired),
                 csv_neutralise(row.handed_over_at),
                 csv_neutralise(row.handed_to),
                 csv_neutralise(row.handover_details),
@@ -345,7 +308,6 @@ def build_id_card_list_export(
     centre_id: str | None = None,
     sevadar_id: str | None = None,
     status: str | None = None,
-    expires_before: date | None = None,
     q: str | None = None,
     limit: int = 10000,
     centre_id_for_audit: str | None = None,
@@ -355,7 +317,6 @@ def build_id_card_list_export(
         centre_id=centre_id,
         sevadar_id=sevadar_id,
         status=status,
-        expires_before=expires_before.isoformat() if expires_before else None,
         q=q,
         limit=limit,
     )
@@ -365,7 +326,6 @@ def build_id_card_list_export(
         centre_id=centre_id,
         sevadar_id=sevadar_id,
         status=status,
-        expires_before=expires_before,
         q=q,
         limit=limit,
     )

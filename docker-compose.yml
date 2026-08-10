@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:${SIMS_E2E_BACKEND_PORT:-8000}:8000"
     environment:
       ALLOWED_ORIGINS: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
+      PUBLIC_APP_ORIGIN: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
       APP_ENV: development
       DB_URL: sqlite:////app/.local/${SIMS_E2E_SQLITE_DB_NAME:-sims-dev.db}
       SECRET_KEY: local-development-only
@@ -36,6 +37,7 @@ services:
       - "127.0.0.1:${SIMS_E2E_FRONTEND_PORT:-3000}:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:${SIMS_E2E_BACKEND_PORT:-8000}
+      NEXT_PUBLIC_APP_ORIGIN: http://localhost:${SIMS_E2E_FRONTEND_PORT:-3000}
     volumes:
       - ./apps/frontend:/app
       - frontend_node_modules:/app/node_modules

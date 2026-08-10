@@ -9,6 +9,13 @@ Amended by: Decision 027 (Accepted 2026-08-08)
 Approval evidence: User approved on 2026-07-31, including placeholder and BADGY
 package clarifications below.
 
+Temporary implementation exception (2026-08-10):
+`BADGY_PACKAGE_PASSWORD_ENABLED` defaults to `false` pending security and
+operations review. While disabled, Badgy packages must remain within approved
+access-controlled transfer only. This does not approve unprotected external or
+offline distribution; review must set the flag to `true` or replace this policy
+before that use.
+
 ## Decision Requested
 
 Replace per-profile ID-card print/distribution edits with a batch-first workflow
@@ -180,10 +187,10 @@ manifest entries are bounded explicitly.
 
 ## BADGY Workstation Package
 
-- Final BADGY output is one protected ZIP per batch revision. It contains only the
-  selected card image derivatives, `badgy-import.xlsx`, a checksum manifest and
-  short extraction instructions. ZIP uses an operator-delivered password and must
-  not expose server media paths, storage keys or unrelated profiles.
+- Final BADGY output is one protected ZIP per batch revision. It contains only
+  selected card image derivatives and `badgy-import.xlsx`. ZIP uses an
+  operator-delivered password and must not expose server media paths, storage
+  keys or unrelated profiles.
 - Each approved template defines a fixed local extraction root, initially
   `C:\SIMS-CardPrint`. The XLSX `Image1` values use
   `C:\SIMS-CardPrint\<batch-id>\images\<item-id>.jpg`; operators extract the ZIP
@@ -198,9 +205,10 @@ manifest entries are bounded explicitly.
   500-card batch limit. Card code characters are restricted to an approved
   filesystem-safe allowlist. Member names, UUIDs, blob locators, server paths and
   source filenames must not appear in export filenames.
-- The checksum manifest binds each export filename to its immutable batch item,
-  card display code, image checksum and photo source. A selected reprint creates a
-  new output revision directory; it never overwrites an earlier archive or image.
+- Server-side batch/output audit metadata binds each export filename to its
+  immutable batch item, card display code, image checksum and photo source. A
+  selected reprint creates a new output revision directory; it never overwrites
+  an earlier archive or image.
 - The system validates the configured root as an absolute local path and includes
   it in the immutable template/output snapshot. Different workstations require a
   separately approved template configuration; an arbitrary client-supplied path is

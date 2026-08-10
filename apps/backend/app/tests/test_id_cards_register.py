@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-
 import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
 from app.models.id_card import IdCard, IdCardStatus
+from app.models.qr_credential import QrCredential, QrCredentialKind
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevdarStatus
@@ -67,7 +66,6 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
         API,
         json={
             "sevadar_id": sd.id,
-            "expires_at": (date.today() + timedelta(days=365)).isoformat(),
             "initial_status": "READY",
             "comments": "first issue",
         },
@@ -76,8 +74,12 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
     body = created.json()
     assert body["status"] == "READY"
     assert body["card_code"] == "IDC-4242"
+    assert body["qr_credential_id"]
+    qr = session.get(QrCredential, body["qr_credential_id"])
+    assert qr is not None
+    assert qr.centre_id == centre.id
+    assert qr.kind == QrCredentialKind.OPAQUE
     assert body["sevadar_first_name"] == "Card"
-    assert body["is_expired"] is False
     assert any(e["event_type"] == "ISSUED" for e in body["events"])
     assert any(e["event_type"] == "MARKED_READY" for e in body["events"])
     listed = authz_client.get(API, params={"centre_id": centre.id, "sevadar_id": sd.id})
@@ -86,6 +88,14 @@ def test_issue_list_and_one_live_card(authz_client, session: Session) -> None:
 
     conflict = authz_client.post(API, json={"sevadar_id": sd.id, "initial_status": "DRAFT"})
     assert conflict.status_code == 409, conflict.text
+
+    blank_qr_sd = _make_sevadar(session, centre.id, "BlankQr")
+    blank_qr = authz_client.post(
+        API,
+        json={"sevadar_id": blank_qr_sd.id, "qr_credential_id": ""},
+    )
+    assert blank_qr.status_code == 201, blank_qr.text
+    assert blank_qr.json()["qr_credential_id"]
 
 
 def test_distribution_handover_and_replace(authz_client, session: Session) -> None:
@@ -186,3 +196,32 @@ def test_exceptional_transition_requires_reason(authz_client, session: Session) 
         json={"to_status": "VOID"},
     )
     assert denied.status_code == 422, denied.text
+
+
+def test_bulk_void_updates_register_rows(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "BULK")
+    user = _make_user(session, "idcard-bulk")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    cards = []
+    for name in ("First", "Second"):
+        sevadar = _make_sevadar(session, centre.id, name)
+        response = authz_client.post(API, json={"sevadar_id": sevadar.id})
+        assert response.status_code == 201, response.text
+        cards.append(response.json()["id"])
+
+    changed = authz_client.post(
+        f"{API}/bulk-transition",
+        json={
+            "card_ids": cards,
+            "to_status": "VOID",
+            "reason": "Generated output was not physically printed",
+        },
+    )
+    assert changed.status_code == 200, changed.text
+    assert {item["status"] for item in changed.json()["items"]} == {"VOID"}
+
+    listed = authz_client.get(API, params={"centre_id": centre.id, "status": "VOID"})
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["total"] == 2
+    assert {item["status"] for item in listed.json()["items"]} == {"VOID"}
