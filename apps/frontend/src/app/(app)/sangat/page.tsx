@@ -140,7 +140,7 @@ export default function SangatPage() {
     <div className="page page-wide fade-in">
       <div className="page-head">
         <div>
-          <div className="eyebrow">{centre?.name} Centre</div>
+          <div className="eyebrow">{centre?.name}</div>
           <h1 className="title">Sangat</h1>
           <p className="subtitle">
             The wider community. Sevadars are a subset; sangat people belong to
