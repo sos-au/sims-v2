@@ -78,7 +78,8 @@ function recordToForm(r: SangatAttendanceRecord): FormState {
 export default function SangatAttendancePage() {
   const { centre, centreId } = useCentre();
   const today = getTodayIsoDate(centre?.timezone);
-  const { data: events = [] } = useSangatEvents(centreId);
+  const { data: events = [], isLoading: eventsLoading } =
+    useSangatEvents(centreId);
   const { data, isLoading } = useSangatAttendance(centreId);
   const create = useCreateSangatAttendance();
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -98,19 +99,19 @@ export default function SangatAttendancePage() {
   );
   const [dateTouched, setDateTouched] = React.useState(false);
   const attendanceDate = dateTouched ? form.attendance_date : today;
-  const [prevDefaultEventId, setPrevDefaultEventId] =
-    React.useState(defaultEventId);
-  if (defaultEventId !== prevDefaultEventId) {
-    setPrevDefaultEventId(defaultEventId);
-    setForm((f) => (f.event_id ? f : { ...f, event_id: defaultEventId }));
-  }
+
+  // Derived, not stored: a selection made before the events loaded — or under a
+  // previously selected centre — must never survive into another centre's list.
+  const selectedEventId = events.some((e) => e.id === form.event_id)
+    ? form.event_id
+    : defaultEventId;
 
   const set = (key: keyof FormState, value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.event_id) {
+    if (!selectedEventId) {
       toast.error("No event selected");
       return;
     }
@@ -125,7 +126,7 @@ export default function SangatAttendancePage() {
     create.mutate(
       {
         centre_id: centreId,
-        event_id: form.event_id,
+        event_id: selectedEventId,
         attendance_date: attendanceDate,
         cars: Number(form.cars) || 0,
         adults_main_hall: Number(form.adults_main_hall) || 0,
@@ -208,21 +209,20 @@ export default function SangatAttendancePage() {
               required
             />
           </Field>
-          {events.length > 1 && (
-            <Field label="Event">
-              <select
-                style={inputStyle}
-                value={form.event_id}
-                onChange={(e) => set("event_id", e.target.value)}
-              >
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
+          <Field label="Event">
+            <select
+              style={inputStyle}
+              value={selectedEventId}
+              onChange={(e) => set("event_id", e.target.value)}
+              disabled={!events.length}
+            >
+              {events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.name}
+                </option>
+              ))}
+            </select>
+          </Field>
           {NUMBER_FIELDS.map((f) => (
             <Field key={f.key} label={f.label}>
               <input
@@ -245,11 +245,17 @@ export default function SangatAttendancePage() {
           <button
             className="btn btn-primary"
             type="submit"
-            disabled={create.isPending || !form.event_id}
+            disabled={create.isPending || !selectedEventId}
           >
             {create.isPending ? "Saving…" : "Record attendance"}
           </button>
         </div>
+        {!eventsLoading && events.length === 0 && (
+          <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
+            No event exists for this centre yet. Add one under Settings →
+            Events, then record attendance against it.
+          </p>
+        )}
       </form>
 
       <div className="card" style={{ overflowX: "auto" }}>

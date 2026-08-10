@@ -23,16 +23,25 @@ export type {
   SangatAttendanceUpdate,
 } from "@/lib/api-types";
 
+/**
+ * Every active event for the centre. No event-type filter: the seeded taxonomy
+ * differs per database (demo "SATSANG", legacy "LEGACY-REGS"), and filtering on
+ * a code that does not exist makes the backend 404 and empties the picker.
+ */
+export async function fetchSangatEvents(
+  centreId: string | null,
+): Promise<SangatEvent[]> {
+  const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
+    params: { centre_id: centreId, limit: 500 },
+  });
+  return data;
+}
+
 export function useSangatEvents(centreId: string | null) {
   return useQuery({
     queryKey: ["sangat-events", centreId],
     enabled: !!centreId,
-    queryFn: async () => {
-      const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
-        params: { centre_id: centreId, event_type: "REGS", limit: 500 },
-      });
-      return data;
-    },
+    queryFn: () => fetchSangatEvents(centreId),
   });
 }
 
