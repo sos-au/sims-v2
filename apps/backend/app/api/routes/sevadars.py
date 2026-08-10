@@ -78,6 +78,7 @@ from app.services.sevadar_list_export import (
 )
 from app.services.sevadar_profile_export import (
     build_sevadar_profile_export,
+    load_profile_photo_bytes,
 )
 from app.services.sevadar_profile_export import (
     freeze_filter_scope as freeze_profile_filter_scope,
@@ -759,7 +760,12 @@ def _get_seva_history_for_sevadar(db, sevadar_id: str) -> list["SevaHistoryItem"
 
 
 def _detail_to_profile_pdf_input(
-    detail: SevadarDetail, *, reference_year: int
+    detail: SevadarDetail,
+    *,
+    reference_year: int,
+    relevant_experience_yrs: Any = None,
+    photo_bytes: bytes | None = None,
+    photo_suffix: str = ".jpg",
 ) -> SevadarProfilePdfInput:
     return SevadarProfilePdfInput(
         sevadar_id=display_reference(detail.human_ref, detail.legacy_sevadar_id),
@@ -782,6 +788,7 @@ def _detail_to_profile_pdf_input(
             for c in detail.emergency_contacts
         ],
         current_occupation=detail.current_occupation,
+        relevant_experience_yrs=relevant_experience_yrs,
         seva_history=[
             ProfileSevaHistoryItem(
                 category=h.category,
@@ -794,6 +801,8 @@ def _detail_to_profile_pdf_input(
             for h in detail.seva_history
         ],
         reference_year=reference_year,
+        photo_bytes=photo_bytes,
+        photo_suffix=photo_suffix,
     )
 
 
@@ -1330,9 +1339,17 @@ def export_sevadar_profile_pdf(
 
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
     assert centre_id is not None
+    photo_file_id = db.execute(
+        text("SELECT photo_file_id FROM sangat WHERE id = :sid"),
+        {"sid": sd.sangat_id},
+    ).scalar()
+    photo_bytes, photo_suffix = load_profile_photo_bytes(db, photo_file_id)
     profile = _detail_to_profile_pdf_input(
         detail,
         reference_year=centre_today(db, centre_id).year,
+        relevant_experience_yrs=sd.relevant_experience_yrs,
+        photo_bytes=photo_bytes,
+        photo_suffix=photo_suffix,
     )
     display_tz = centre_timezone(db, centre_id)
     try:

@@ -86,13 +86,14 @@ export function SevaDialog({
   timeZone?: string;
   seva?: SevaRecord | null;
 }) {
-  const { data: tree = [] } = useSevaAreaFullTree("REGS");
-  const isEdit = !!seva;
-  const canRenderBody = open && (!isEdit || tree.length > 0);
+  // Full unfiltered tree — edit/add must resolve areas across event types
+  // (SATSANG, LEGACY-REGS, …). Do not filter by a legacy "REGS" code; that
+  // code is not a real EventType and 404s the picker, which blanked edit mode.
+  const { data: tree = [] } = useSevaAreaFullTree();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {canRenderBody && (
+      {open && (
         <SevaDialogBody
           key={seva?.id ?? "new"}
           onOpenChange={onOpenChange}
@@ -106,7 +107,8 @@ export function SevaDialog({
   );
 }
 
-function initialSelection(
+/** Resolve category/area/leaf ids for the dependent picker (exported for tests). */
+export function initialSelection(
   seva: SevaRecord | null | undefined,
   tree: SevaAreaNode[],
   today: string,
@@ -127,6 +129,12 @@ function initialSelection(
   let areaId = "";
   for (const category of tree) {
     for (const area of category.children ?? []) {
+      if (area.id === seva.seva_area_id) {
+        // Depth-1 leaf (area with no sub-area children, or assigned at area).
+        categoryId = category.id;
+        areaId = area.id;
+        break;
+      }
       for (const subArea of area.children ?? []) {
         if (subArea.id === seva.seva_area_id) {
           categoryId = category.id;

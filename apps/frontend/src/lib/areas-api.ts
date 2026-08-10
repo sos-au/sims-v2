@@ -16,13 +16,16 @@ import type {
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useSevaAreaTree(category = "Satsang", eventType = "REGS") {
+export function useSevaAreaTree(category = "Satsang", eventType?: string) {
   return useQuery({
-    queryKey: queryKeys.areas.tree(category, eventType),
+    queryKey: queryKeys.areas.tree(category, eventType ?? ""),
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
-        params: { category, event_type: eventType },
+        params: {
+          category,
+          ...(eventType ? { event_type: eventType } : {}),
+        },
       });
       return data;
     },
