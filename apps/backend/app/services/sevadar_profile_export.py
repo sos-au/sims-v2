@@ -3,23 +3,30 @@
 from __future__ import annotations
 
 import hashlib
+import io
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlmodel import Session
+from PIL import Image
+from sqlmodel import Session, col, select
 
+from app.core.config import settings
 from app.models.base import new_uuid
+from app.models.file import File
 from app.services import audit_service
+from app.services.id_card_placeholders import PLACEHOLDER_NEUTRAL, load_placeholder
 from app.services.sevadar_profile_pdf import (
     SevadarProfilePdfInput,
     profile_pdf_filename,
     render_sevadar_profile_pdf,
 )
+from app.storage import get_storage
 
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
+_MAX_PHOTO_PIXELS = 25_000_000
 
 
 @dataclass(frozen=True)
@@ -32,6 +39,55 @@ class SevadarProfileExportResult:
     classification: str
     filter_scope: dict[str, Any]
     filename: str
+
+
+def load_profile_photo_bytes(db: Session, photo_file_id: str | None) -> tuple[bytes | None, str]:
+    """Load profile/card_print/master bytes for the PDF photo column.
+
+    Falls back to the neutral ID-card placeholder when no usable photo exists
+    (mirrors v1 ``missing_sevadar.jpg`` behaviour).
+    """
+    if photo_file_id:
+        master = db.get(File, photo_file_id)
+        if master is not None and master.deleted_at is None:
+            derivative = db.exec(
+                select(File).where(
+                    File.source_file_id == photo_file_id,
+                    File.variant == "profile",
+                    col(File.deleted_at).is_(None),
+                )
+            ).first()
+            if derivative is None:
+                derivative = db.exec(
+                    select(File).where(
+                        File.source_file_id == photo_file_id,
+                        File.variant == "card_print",
+                        col(File.deleted_at).is_(None),
+                    )
+                ).first()
+            target = derivative or master
+            max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+            storage = get_storage()
+            try:
+                with storage.open_bounded(target.storage_key, max_bytes) as stream:
+                    data = stream.read(max_bytes + 1)
+            except Exception:
+                data = b""
+            if data and len(data) <= max_bytes:
+                try:
+                    with Image.open(io.BytesIO(data)) as image:
+                        if image.width * image.height <= _MAX_PHOTO_PIXELS:
+                            image.verify()
+                            suffix = ".jpg"
+                            name = (target.original_filename or target.storage_key or "").lower()
+                            for ext in (".png", ".webp", ".jpeg", ".jpg"):
+                                if name.endswith(ext):
+                                    suffix = ".jpg" if ext == ".jpeg" else ext
+                                    break
+                            return data, suffix
+                except Exception:
+                    pass
+    return load_placeholder(PLACEHOLDER_NEUTRAL)
 
 
 def freeze_filter_scope(*, sevadar_id: str) -> dict[str, Any]:

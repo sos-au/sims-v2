@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import re
+import zlib
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlmodel import Session, select
@@ -14,6 +18,13 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.services.sevadar_profile_pdf import (
+    ProfileCertItem,
+    ProfileEmergencyContact,
+    ProfileSevaHistoryItem,
+    SevadarProfilePdfInput,
+    render_sevadar_profile_pdf,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
@@ -67,6 +78,17 @@ def _make_sevadar(
     return sd
 
 
+def _pdf_content_bytes(pdf_bytes: bytes) -> bytes:
+    """Concatenate zlib-decompressed page content streams for assertions."""
+    chunks: list[bytes] = []
+    for part in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, re.S):
+        try:
+            chunks.append(zlib.decompress(part))
+        except zlib.error:
+            continue
+    return b"\n".join(chunks)
+
+
 def test_profile_pdf_export_checksum_and_content(authz_client, session: Session) -> None:
     centre = _make_centre(session)
     user = _make_user(session, "rpt07-admin")
@@ -116,3 +138,89 @@ def test_profile_pdf_rejects_non_latin_text(authz_client, session: Session) -> N
 
     assert resp.status_code == 422
     assert resp.json()["detail"] == "PDF output supports Latin characters only."
+
+
+def test_profile_pdf_layout_contains_v1_section_markers() -> None:
+    data = SevadarProfilePdfInput(
+        sevadar_id="SVD-TEST-1",
+        first_name="Asha",
+        last_name="Profile",
+        mobile="0400123456",
+        email="asha@example.com",
+        suburb="Hobart",
+        state="TAS",
+        centre_name="Hobart Centre",
+        birth_year=1990,
+        languages=["English", "Punjabi"],
+        certificates=[ProfileCertItem(name="WWCC")],
+        emergency_contacts=[
+            ProfileEmergencyContact(name="Ravi", phone="0411222333", is_primary=True)
+        ],
+        current_occupation="Engineer",
+        relevant_experience_yrs=5,
+        seva_history=[],
+        reference_year=2026,
+        photo_bytes=None,
+    )
+    body = render_sevadar_profile_pdf(
+        data,
+        generated_at=datetime(2026, 8, 10, 12, 0, tzinfo=UTC),
+        display_timezone=ZoneInfo("Australia/Hobart"),
+    )
+    assert body.startswith(b"%PDF")
+    content = _pdf_content_bytes(body)
+    # Three full-width v1 section bars (Personal / Work / Seva History).
+    assert len(re.findall(rb"510\.24 [-\d.]+ re f", content)) == 3
+    assert b"0 0.4863 0.6824 rg" in content
+    assert b"LiberationSans" in body
+
+
+def test_profile_pdf_accepts_jpeg_photo() -> None:
+    jpeg = (
+        b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+        b"\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t"
+        b"\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a"
+        b"\x1f\x1e\x1d\x1a\x1c\x1c $.' \",#\x1c\x1c(7),01444\x1f'9=82<.342"
+        b"\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00"
+        b"\xff\xc4\x00\x1f\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b"
+        b"\xff\xda\x00\x08\x01\x01\x00\x00?\x00\xaa\xff\xd9"
+    )
+    data = SevadarProfilePdfInput(
+        sevadar_id="SVD-PHOTO-1",
+        first_name="Asha",
+        last_name="Photo",
+        mobile=None,
+        email=None,
+        suburb=None,
+        state=None,
+        centre_name="Hobart",
+        birth_year=None,
+        languages=[],
+        certificates=[],
+        emergency_contacts=[],
+        current_occupation=None,
+        relevant_experience_yrs=None,
+        seva_history=[
+            ProfileSevaHistoryItem(
+                category="Satsang",
+                area="Langar",
+                role="SEVADAR",
+                status="ACTIVE",
+                start_date="2024-01-15",
+                end_date=None,
+            )
+        ],
+        reference_year=2026,
+        photo_bytes=jpeg,
+        photo_suffix=".jpg",
+    )
+    body = render_sevadar_profile_pdf(
+        data,
+        generated_at=datetime(2026, 8, 10, 12, 0, tzinfo=UTC),
+        display_timezone=ZoneInfo("Australia/Hobart"),
+    )
+    assert body.startswith(b"%PDF")
+    assert b"/Subtype /Image" in body
+    content = _pdf_content_bytes(body)
+    assert len(re.findall(rb"510\.24 [-\d.]+ re f", content)) == 3
