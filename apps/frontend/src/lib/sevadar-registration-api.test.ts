@@ -2,7 +2,10 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import api from "@/lib/api";
 import { challengeMfa } from "@/lib/mfa-api";
-import { registerSevadar } from "@/lib/people-api";
+import {
+  registerSevadar,
+  registrationErrorMessage,
+} from "@/lib/sevadar-registration-api";
 import type { SevadarDetail, SevadarRegister } from "@/lib/api-types";
 
 vi.mock("@/lib/api", () => ({
@@ -58,5 +61,41 @@ describe("registerSevadar", () => {
 
     expect(post).toHaveBeenCalledTimes(1);
     expect(vi.mocked(challengeMfa)).not.toHaveBeenCalled();
+  });
+});
+
+describe("registrationErrorMessage", () => {
+  it("keeps an invalid TOTP code message", () => {
+    expect(
+      registrationErrorMessage(new Error("Invalid authenticator code")),
+    ).toBe("Invalid authenticator code");
+  });
+
+  it("uses only string validation details", () => {
+    const config = { headers: new AxiosHeaders() };
+    const validationError = new AxiosError(
+      "Validation failed",
+      undefined,
+      config,
+      null,
+      {
+        status: 422,
+        statusText: "Unprocessable Entity",
+        headers: {},
+        config,
+        data: { detail: [{ msg: "Invalid value" }] },
+      },
+    );
+
+    expect(registrationErrorMessage(validationError)).toBe(
+      "Could not create sevadar",
+    );
+  });
+
+  it("silences a cancelled TOTP prompt", () => {
+    const cancelled = new Error("Prompt cancelled");
+    cancelled.name = "AbortError";
+
+    expect(registrationErrorMessage(cancelled)).toBeNull();
   });
 });

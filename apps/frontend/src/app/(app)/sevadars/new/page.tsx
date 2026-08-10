@@ -26,6 +26,7 @@ import {
   type SevadarRegister,
 } from "@/lib/people-api";
 import { useSangat } from "@/lib/sangat-api";
+import { registrationErrorMessage } from "@/lib/sevadar-registration-api";
 import type { SangatDetail } from "@/lib/api-types";
 import type { Gender, Title } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
@@ -313,11 +314,8 @@ function AddSevadarForm({
         router.push(`/sevadars/${data.id}`);
       },
       onError: (err: unknown) => {
-        // A cancelled TOTP prompt is a deliberate abort, not a failure.
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        const detail = (err as { response?: { data?: { detail?: string } } })
-          ?.response?.data?.detail;
-        toast.error(detail || "Could not create sevadar");
+        const message = registrationErrorMessage(err);
+        if (message) toast.error(message);
       },
     });
   };
