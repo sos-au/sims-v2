@@ -19,6 +19,8 @@ import type {
   QrCredentialResolveRequest,
   QrCredentialResolveResponse,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export function useAttendance(
   sevadarId: string | undefined,
@@ -26,8 +28,9 @@ export function useAttendance(
 ) {
   const { limit = 100, offset = 0 } = params ?? {};
   return useQuery({
-    queryKey: ["attendance", sevadarId, limit, offset],
+    queryKey: queryKeys.attendance.history(sevadarId, limit, offset),
     enabled: !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<AttendanceListResponse>(
         `/api/v1/sevadars/${sevadarId}/attendance`,
@@ -49,8 +52,8 @@ export function useRecordAttendance(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["attendance", sevadarId] });
-      qc.invalidateQueries({ queryKey: ["attendance-today", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
     },
   });
 }
@@ -58,8 +61,9 @@ export function useRecordAttendance(sevadarId: string) {
 /** Today's check-in state for the check-in/out button. */
 export function useAttendanceToday(sevadarId: string | undefined) {
   return useQuery({
-    queryKey: ["attendance-today", sevadarId],
+    queryKey: queryKeys.attendance.today(sevadarId),
     enabled: !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<AttendanceTodayStatus>(
         `/api/v1/sevadars/${sevadarId}/attendance/today`,
@@ -81,8 +85,8 @@ export function useCheckoutAttendance(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["attendance", sevadarId] });
-      qc.invalidateQueries({ queryKey: ["attendance-today", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.today(sevadarId) });
     },
   });
 }
@@ -122,9 +126,9 @@ export function useQrCheckIn() {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["attendance"] });
-      qc.invalidateQueries({ queryKey: ["attendance-today"] });
-      qc.invalidateQueries({ queryKey: ["attendance-dashboard"] });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll });
+      qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll });
     },
   });
 }
@@ -141,16 +145,16 @@ export interface DashboardParams {
 
 export function useAttendanceDashboard(p: DashboardParams) {
   return useQuery({
-    queryKey: [
-      "attendance-dashboard",
+    queryKey: queryKeys.attendance.dashboard(
       p.centreId,
       p.from ?? "",
       p.to ?? "",
       p.sevaAreaId ?? "",
       p.sevadarId ?? "",
       p.category ?? "",
-    ],
+    ),
     enabled: !!p.centreId && p.enabled !== false,
+    staleTime: CACHE_POLICY.operational,
     placeholderData: p.enabled === false ? undefined : (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<AttendanceDashboard>(

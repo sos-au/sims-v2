@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type { EventCreate, EventRead, EventUpdate } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export type EventRecord = EventRead;
 
@@ -14,8 +16,9 @@ export function useEvents(
   limit = 50,
 ) {
   return useQuery({
-    queryKey: ["events", centreId, includeInactive, offset, limit],
+    queryKey: queryKeys.events.list(centreId, includeInactive, offset, limit),
     enabled: enabled && !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<EventRecord[]>("/api/v1/events", {
         params: {
@@ -65,8 +68,10 @@ function invalidateEventQueries(
   queryClient: ReturnType<typeof useQueryClient>,
   centreId: string | null,
 ) {
-  queryClient.invalidateQueries({ queryKey: ["events", centreId] });
-  queryClient.invalidateQueries({ queryKey: ["allocation-events", centreId] });
-  queryClient.invalidateQueries({ queryKey: ["allocation-report", centreId] });
-  queryClient.invalidateQueries({ queryKey: ["sangat-events", centreId] });
+  queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+  queryClient.invalidateQueries({
+    queryKey: queryKeys.allocation.reportEvents(centreId),
+  });
+  queryClient.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
+  queryClient.invalidateQueries({ queryKey: queryKeys.sangatEvents(centreId) });
 }

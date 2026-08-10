@@ -15,6 +15,8 @@ import type {
   UserRoleAssignment,
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export type { UserRef } from "@/lib/api-types";
 
@@ -34,8 +36,8 @@ export function roleLabel(name: string): string {
 /** All active users as {id, name}. */
 export function useUsers() {
   return useQuery({
-    queryKey: ["users"],
-    staleTime: 5 * 60 * 1000,
+    queryKey: queryKeys.users,
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<UserRef[]>("/api/v1/users");
       return data;
@@ -46,8 +48,9 @@ export function useUsers() {
 /** A user's current role assignments (enriched with role + centre names). */
 export function useUserRoles(userId: string | undefined) {
   return useQuery({
-    queryKey: ["user-roles", userId],
+    queryKey: queryKeys.userRoles(userId),
     enabled: !!userId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<UserRoleAssignment[]>(
         `/api/v1/users/${userId}/roles`,
@@ -69,7 +72,8 @@ export function useAssignRole(userId: string) {
         return data;
       });
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["user-roles", userId] }),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
   });
 }
 
@@ -82,6 +86,7 @@ export function useRevokeRole(userId: string) {
         return assignmentId;
       });
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["user-roles", userId] }),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
   });
 }

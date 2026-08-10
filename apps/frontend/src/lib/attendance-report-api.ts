@@ -6,6 +6,8 @@
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export interface SevadarAttendanceReportRow {
   sevadar_id: string;
@@ -73,8 +75,7 @@ export function useSevadarAttendanceReport(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: [
-      "sevadar-attendance-report",
+    queryKey: queryKeys.attendanceReport(
       p.centreId,
       p.dateFrom ?? "",
       p.dateTo ?? "",
@@ -84,8 +85,9 @@ export function useSevadarAttendanceReport(
       p.weekend ?? "",
       p.sevaAreaId ?? "",
       p.limit ?? 2000,
-    ],
+    ),
     enabled: enabled && !!p.centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevadarAttendanceReportResponse>(
         "/api/v1/reports/attendance",
