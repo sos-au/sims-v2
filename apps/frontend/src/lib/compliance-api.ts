@@ -10,6 +10,8 @@ import type {
   ComplianceReportSummary,
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export type { ComplianceReportResponse, ComplianceReportSummary };
 
@@ -33,15 +35,15 @@ function filterParams(p: ComplianceFilters) {
 
 export function useComplianceReport(p: ComplianceFilters, enabled = true) {
   return useQuery({
-    queryKey: [
-      "compliance-report",
+    queryKey: queryKeys.compliance(
       p.centreId,
       p.certificateCode ?? "WWCC",
       p.leadDays ?? 30,
       p.inductionStatus ?? "",
       p.certificateStatus ?? "",
-    ],
+    ),
     enabled: enabled && !!p.centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ComplianceReportResponse>(
         "/api/v1/reports/compliance",
@@ -54,8 +56,9 @@ export function useComplianceReport(p: ComplianceFilters, enabled = true) {
 
 export function useComplianceSummary(centreId: string | null, enabled = true) {
   return useQuery({
-    queryKey: ["compliance-summary", centreId],
+    queryKey: queryKeys.complianceSummary(centreId),
     enabled: enabled && !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ComplianceReportSummary>(
         "/api/v1/reports/compliance/summary",

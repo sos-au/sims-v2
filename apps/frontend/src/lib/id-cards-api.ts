@@ -5,20 +5,28 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 import type {
   IdCardDetail,
+  IdCardBatchRead,
+  IdCardBulkTransition,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
+  IdCardTemplateRead,
   PaperPrintCandidateList,
   PaperPrintRequest,
 } from "@/lib/api-types";
 
 export type {
   IdCardDetail,
+  IdCardBatchRead,
+  IdCardBulkTransition,
   IdCardListResponse,
   IdCardRead,
   IdCardStatus,
+  IdCardTemplateRead,
   PaperPrintCandidateList,
   PaperPrintRequest,
 };
@@ -27,7 +35,6 @@ export interface IdCardFilters {
   centreId?: string | null;
   sevadarId?: string | null;
   status?: string | null;
-  expiresBefore?: string | null;
   q?: string | null;
   limit?: number;
   offset?: number;
@@ -38,7 +45,6 @@ function listParams(p: IdCardFilters) {
     ...(p.centreId ? { centre_id: p.centreId } : {}),
     ...(p.sevadarId ? { sevadar_id: p.sevadarId } : {}),
     ...(p.status ? { status: p.status } : {}),
-    ...(p.expiresBefore ? { expires_before: p.expiresBefore } : {}),
     ...(p.q ? { q: p.q } : {}),
     limit: p.limit ?? 100,
     offset: p.offset ?? 0,
@@ -47,17 +53,17 @@ function listParams(p: IdCardFilters) {
 
 export function useIdCards(p: IdCardFilters, enabled = true) {
   return useQuery({
-    queryKey: [
-      "id-cards",
+    queryKey: queryKeys.idCards.list(
       p.centreId ?? "",
       p.sevadarId ?? "",
       p.status ?? "",
-      p.expiresBefore ?? "",
       p.q ?? "",
       p.limit ?? 100,
       p.offset ?? 0,
-    ],
+    ),
     enabled,
+    staleTime: CACHE_POLICY.operational,
+    refetchOnMount: "always",
     queryFn: async () => {
       const { data } = await api.get<IdCardListResponse>("/api/v1/id-cards", {
         params: listParams(p),
@@ -69,8 +75,9 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
 
 export function useIdCard(cardId: string | null, enabled = true) {
   return useQuery({
-    queryKey: ["id-card", cardId],
+    queryKey: queryKeys.idCards.detail(cardId),
     enabled: enabled && !!cardId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<IdCardDetail>(
         `/api/v1/id-cards/${cardId}`,
@@ -96,12 +103,66 @@ export function useLiveIdCard(sevadarId: string | null, enabled = true) {
   return { ...q, live: live ?? null };
 }
 
+export function useIdCardTemplates(centreId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.idCards.templates(centreId ?? ""),
+    enabled: enabled && !!centreId,
+    staleTime: CACHE_POLICY.reference,
+    queryFn: async () => {
+      const { data } = await api.get<IdCardTemplateRead[]>(
+        "/api/v1/id-cards/templates",
+        { params: { centre_id: centreId } },
+      );
+      return data;
+    },
+  });
+}
+
+export function useIdCardBatches(centreId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.idCards.batches(centreId ?? ""),
+    enabled: enabled && !!centreId,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<IdCardBatchRead[]>(
+        "/api/v1/id-cards/batches",
+        { params: { centre_id: centreId, limit: 20 } },
+      );
+      return data;
+    },
+  });
+}
+
+export function downloadBadgyTemplate(template: IdCardTemplateRead): void {
+  const body = JSON.stringify(
+    {
+      schema_version: 1,
+      template_key: template.template_key,
+      version: template.version,
+      sos_label: template.sos_label,
+      return_address_label: template.return_address_label,
+      badgy_barcode_template: template.badgy_barcode_template,
+      badgy_local_root: template.badgy_local_root,
+      card_id_column: template.card_id_column,
+    },
+    null,
+    2,
+  );
+  const url = URL.createObjectURL(
+    new Blob([body], { type: "application/json;charset=utf-8" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `badgy-template-${template.version}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function useIssueIdCard() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: {
       sevadar_id: string;
-      expires_at?: string | null;
       comments?: string | null;
       initial_status?: "DRAFT" | "READY";
     }) => {
@@ -109,8 +170,11 @@ export function useIssueIdCard() {
       return data;
     },
     onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: ["id-cards"] });
-      qc.setQueryData(["id-card", data.id], data);
+      void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
+      void qc.invalidateQueries({
+        queryKey: queryKeys.idCards.printCandidatesAll,
+      });
+      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
     },
   });
 }
@@ -121,7 +185,6 @@ export function useTransitionIdCard(cardId: string) {
     mutationFn: async (body: {
       to_status: string;
       reason?: string | null;
-      expires_at?: string | null;
       comments?: string | null;
       handover?: {
         handed_to: "SELF" | "OTHER";
@@ -134,9 +197,36 @@ export function useTransitionIdCard(cardId: string) {
       );
       return data;
     },
-    onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: ["id-cards"] });
-      qc.setQueryData(["id-card", data.id], data);
+    onSuccess: async (data) => {
+      await qc.invalidateQueries({
+        queryKey: queryKeys.idCards.all,
+        refetchType: "all",
+      });
+      await qc.invalidateQueries({
+        queryKey: queryKeys.idCards.printCandidatesAll,
+        refetchType: "all",
+      });
+      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
+    },
+  });
+}
+
+export function useBulkTransitionIdCards() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: IdCardBulkTransition) => {
+      const { data } = await api.post("/api/v1/id-cards/bulk-transition", body);
+      return data;
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({
+        queryKey: queryKeys.idCards.all,
+        refetchType: "all",
+      });
+      await qc.invalidateQueries({
+        queryKey: queryKeys.idCards.printCandidatesAll,
+        refetchType: "all",
+      });
     },
   });
 }
@@ -144,10 +234,7 @@ export function useTransitionIdCard(cardId: string) {
 export function useReplaceIdCard(cardId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body?: {
-      expires_at?: string | null;
-      comments?: string | null;
-    }) => {
+    mutationFn: async (body?: { comments?: string | null }) => {
       const { data } = await api.post<IdCardDetail>(
         `/api/v1/id-cards/${cardId}/replace`,
         body ?? {},
@@ -155,8 +242,11 @@ export function useReplaceIdCard(cardId: string) {
       return data;
     },
     onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: ["id-cards"] });
-      qc.setQueryData(["id-card", data.id], data);
+      void qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
+      void qc.invalidateQueries({
+        queryKey: queryKeys.idCards.printCandidatesAll,
+      });
+      qc.setQueryData(queryKeys.idCards.detail(data.id), data);
     },
   });
 }
@@ -171,14 +261,14 @@ export function usePaperPrintCandidates(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: [
-      "id-card-print-candidates",
+    queryKey: queryKeys.idCards.printCandidates(
       p.centreId ?? "",
       p.q ?? "",
       p.limit ?? 100,
       p.offset ?? 0,
-    ],
+    ),
     enabled: enabled && !!p.centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<PaperPrintCandidateList>(
         "/api/v1/id-cards/print-candidates",
@@ -200,6 +290,7 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
   batchId: string;
   itemCount: number;
   skippedMissingPhoto: number;
+  placeholderCount: number;
   filename: string;
 }> {
   const res = await api.post("/api/v1/id-cards/paper-print", body, {
@@ -220,6 +311,7 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
     skippedMissingPhoto: Number(
       res.headers["x-id-card-skipped-missing-photo"] ?? 0,
     ),
+    placeholderCount: Number(res.headers["x-id-card-placeholder-count"] ?? 0),
     filename: decodeURIComponent(filename),
   };
 }
@@ -228,6 +320,7 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
   batchId: string;
   itemCount: number;
   skippedMissingPhoto: number;
+  placeholderCount: number;
   filename: string;
   packagePassword: string;
 }> {
@@ -249,6 +342,7 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
     skippedMissingPhoto: Number(
       res.headers["x-id-card-skipped-missing-photo"] ?? 0,
     ),
+    placeholderCount: Number(res.headers["x-id-card-placeholder-count"] ?? 0),
     filename: decodeURIComponent(filename),
     packagePassword: res.headers["x-id-card-package-password"] ?? "",
   };
@@ -259,7 +353,6 @@ export async function downloadIdCardListCsv(params: {
   centreId?: string | null;
   sevadarId?: string | null;
   status?: string | null;
-  expiresBefore?: string | null;
   q?: string | null;
 }): Promise<void> {
   const res = await api.get("/api/v1/id-cards/export", {
@@ -267,7 +360,6 @@ export async function downloadIdCardListCsv(params: {
       centre_id: params.centreId || undefined,
       sevadar_id: params.sevadarId || undefined,
       status: params.status || undefined,
-      expires_before: params.expiresBefore || undefined,
       q: params.q || undefined,
     },
     responseType: "blob",

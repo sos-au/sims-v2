@@ -16,14 +16,17 @@ import type {
   WaitlistPatch,
   WaitlistDetail,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export type { WaitlistPatch } from "@/lib/api-types";
 
 /** Fetch one waitlist entry by ID — enriched detail (sangat person + caller + contact log). */
 export function useWaitlistEntry(entryId: string | undefined) {
   return useQuery({
-    queryKey: ["waitlist-entry", entryId],
+    queryKey: queryKeys.waitlist.entry(entryId),
     enabled: !!entryId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<WaitlistDetail>(
         `/api/v1/waitlist/${entryId}`,
@@ -45,7 +48,7 @@ export function useLogContactAttempt(entryId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["waitlist-entry", entryId] });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entry(entryId) });
     },
   });
 }
@@ -62,9 +65,9 @@ export function useUpdateWaitlistEntry(entryId: string) {
       return data;
     },
     onSuccess: (data) => {
-      qc.setQueryData(["waitlist-entry", entryId], data);
+      qc.setQueryData(queryKeys.waitlist.entry(entryId), data);
       // The list shows status — keep it fresh too.
-      qc.invalidateQueries({ queryKey: ["waitlist"] });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
     },
   });
 }
@@ -88,7 +91,7 @@ export function useBulkAssignCaller() {
       );
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["waitlist"] });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
     },
   });
 }
@@ -106,8 +109,8 @@ export function useBulkRemoveWaitlist() {
       );
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["waitlist"] });
-      qc.invalidateQueries({ queryKey: ["waitlist-allocated"] });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.allocated });
     },
   });
 }
@@ -115,8 +118,8 @@ export function useBulkRemoveWaitlist() {
 /** All active users as {id, name} — for the caller picker. */
 export function useCallers() {
   return useQuery({
-    queryKey: ["callers"],
-    staleTime: 5 * 60 * 1000,
+    queryKey: queryKeys.callers,
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<Caller[]>("/api/v1/users");
       return data;

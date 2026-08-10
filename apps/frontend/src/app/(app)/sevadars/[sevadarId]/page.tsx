@@ -35,6 +35,7 @@ import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { displayReference } from "@/lib/id-display";
 import { useIssueIdCard, useLiveIdCard } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { buildCheckInUrl } from "@/lib/qr-checkin";
 import {
   useDeleteSevadarDocument,
   useDocumentTypes,
@@ -1602,15 +1603,18 @@ function IdQr({
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
-      setAppOrigin(window.location.origin);
+      setAppOrigin(
+        (process.env.NEXT_PUBLIC_APP_ORIGIN || "http://localhost:3000").replace(
+          /\/+$/,
+          "",
+        ),
+      );
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
   const qrValue =
-    s.qr_code && appOrigin
-      ? `${appOrigin}/check-in?token=${encodeURIComponent(s.qr_code)}`
-      : "";
+    s.qr_code && appOrigin ? buildCheckInUrl(s.qr_code, appOrigin) : "";
 
   function downloadQr() {
     const canvas = qrRef.current?.querySelector("canvas");
@@ -1657,9 +1661,7 @@ function IdQr({
   }
 
   const statusLabel = live
-    ? live.is_expired
-      ? `${live.status} · expired date`
-      : live.status
+    ? live.status
     : canReadCards
       ? cardLoading
         ? "…"
@@ -1801,6 +1803,9 @@ function IdQr({
           )}
           <div className="faint" style={{ fontSize: 12.5 }}>
             Scan to open secure check-in preview
+          </div>
+          <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>
+            Paper and Badgy cards use this physical-card QR credential.
           </div>
           <div
             className="row"

@@ -12,12 +12,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type { SevaCreate, SevaRecord, SevaUpdate } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 /** List a sevadar's seva (active + past), newest first. */
 export function useSevaList(sevadarId: string | undefined) {
   return useQuery({
-    queryKey: ["seva", sevadarId],
+    queryKey: queryKeys.seva(sevadarId),
     enabled: !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaRecord[]>(
         `/api/v1/sevadars/${sevadarId}/seva`,
@@ -39,8 +42,8 @@ export function useCreateSeva(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["seva", sevadarId] });
-      qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.seva(sevadarId) });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
     },
   });
 }
@@ -63,8 +66,8 @@ export function useUpdateSeva(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["seva", sevadarId] });
-      qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.seva(sevadarId) });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
     },
   });
 }

@@ -3,31 +3,54 @@
 from __future__ import annotations
 
 import json
+import zipfile
 from io import BytesIO
 
 import pytest
 import pyzipper
+import qrcode
 from openpyxl import load_workbook
-from PIL import Image
+from PIL import Image, ImageDraw
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
 from app.models.file import File
-from app.models.id_card import IdCard, IdCardBatch, IdCardStatus, IdCardTemplate
+from app.models.id_card import (
+    IdCard,
+    IdCardBatch,
+    IdCardBatchItem,
+    IdCardStatus,
+    IdCardTemplate,
+)
 from app.models.role_enum import Role
-from app.models.sangat import Sangat
+from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.services import id_card_badgy
 from app.services.id_card_paper_pdf import (
     CARD_H,
+    CARD_W,
+    IMG_SIZE_MM,
+    MARGIN_L,
     NAME_CELL_H,
     NAME_Y,
+    PAGE_W,
     PHOTO_H_MM,
+    PHOTO_NAME_GAP_MM,
     PHOTO_W_MM,
+    PHOTO_Y,
+    QR_BORDER,
+    QR_ERROR_CORRECTION,
     PaperCardRenderInput,
+    _generate_qr_image,
+    _square_photo_bytes,
     generate_paper_print_pdf_bytes,
 )
+from app.services.id_card_paper_print import _decrypt_qr_token
+from app.services.id_card_placeholders import PLACEHOLDER_FEMALE
+from app.services.pdf_fonts import bundled_pdf_font_paths
+from app.services.qr_payload import check_in_url
 from app.storage import get_storage
 
 API = "/api/v1/id-cards"
@@ -84,6 +107,12 @@ def _jpeg_bytes() -> bytes:
     return buf.getvalue()
 
 
+def _png_bytes() -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", (450, 450), color="white").save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def _make_sevadar_with_photo(
     session: Session, centre_id: str, first_name: str, *, with_photo: bool = True
 ) -> Sevadar:
@@ -126,7 +155,7 @@ def test_paper_pdf_layout_bytes() -> None:
                 card_code="IDC-1",
                 sevadar_name="Test Person",
                 centre_name="Melbourne",
-                qr_token="opaque-token-example",
+                qr_payload=check_in_url("opaque-token-example"),
                 photo_bytes=_jpeg_bytes(),
             )
         ],
@@ -135,8 +164,92 @@ def test_paper_pdf_layout_bytes() -> None:
     )
     assert pdf.startswith(b"%PDF")
     assert len(pdf) > 500
-    assert PHOTO_H_MM == PHOTO_W_MM * 5 / 4
+    assert PHOTO_W_MM == PHOTO_H_MM == IMG_SIZE_MM
+    assert MARGIN_L == pytest.approx((PAGE_W - CARD_W) / 2)
+    assert NAME_Y >= PHOTO_Y + PHOTO_H_MM + PHOTO_NAME_GAP_MM
     assert NAME_Y + NAME_CELL_H < CARD_H
+    with Image.open(BytesIO(_square_photo_bytes(_jpeg_bytes()))) as image:
+        assert image.size == (800, 800)
+
+    assert QR_ERROR_CORRECTION == qrcode.constants.ERROR_CORRECT_M
+    assert QR_BORDER == 4
+
+
+def test_paper_pdf_uses_bundled_liberation_sans() -> None:
+    regular, bold, italic = bundled_pdf_font_paths()
+
+    assert regular.name == "LiberationSans-Regular.ttf"
+    assert bold.name == "LiberationSans-Bold.ttf"
+    assert italic.name == "LiberationSans-Italic.ttf"
+
+
+def test_paper_pdf_rejects_non_latin_text() -> None:
+    with pytest.raises(ValueError, match="supports Latin characters only"):
+        generate_paper_print_pdf_bytes(
+            [
+                PaperCardRenderInput(
+                    card_code="IDC-1",
+                    sevadar_name=chr(0x0905),
+                    centre_name="Melbourne",
+                    qr_payload=check_in_url("opaque-token-example"),
+                    photo_bytes=_jpeg_bytes(),
+                )
+            ],
+            return_address_lines=["Return:", "2 Boundary Road", "Carrum Downs VIC 3201"],
+            sos_label="SOS",
+        )
+
+
+def test_qr_png_is_rgb_for_fpdf(tmp_path) -> None:
+    path = tmp_path / "card-qr.png"
+
+    _generate_qr_image(check_in_url("opaque-token-example"), path)
+
+    with Image.open(path) as image:
+        assert image.mode == "RGB"
+
+
+def test_portrait_photo_is_contained_without_cropping() -> None:
+    source = Image.new("RGB", (800, 1000), color="royalblue")
+    ImageDraw.Draw(source).rectangle((0, 0, 799, 99), fill="red")
+    raw = BytesIO()
+    source.save(raw, format="JPEG")
+
+    with Image.open(BytesIO(_square_photo_bytes(raw.getvalue()))) as image:
+        assert image.size == (800, 800)
+        top = image.getpixel((400, 2))
+        bottom = image.getpixel((400, 797))
+        assert isinstance(top, tuple)
+        assert isinstance(bottom, tuple)
+        assert top[0] > 150 and top[2] < 100
+        assert bottom[2] > 120
+
+
+def test_paper_pdf_encodes_canonical_check_in_url(monkeypatch) -> None:
+    payloads: list[str] = []
+
+    def capture_payload(payload: str, destination) -> None:
+        payloads.append(payload)
+        destination.write_bytes(_png_bytes())
+
+    monkeypatch.setattr(
+        "app.services.id_card_paper_pdf._generate_qr_image",
+        capture_payload,
+    )
+    generate_paper_print_pdf_bytes(
+        [
+            PaperCardRenderInput(
+                card_code="IDC-1",
+                sevadar_name="Test Person",
+                centre_name="Melbourne",
+                qr_payload=check_in_url("opaque-token-example"),
+                photo_bytes=_jpeg_bytes(),
+            )
+        ],
+        return_address_lines=["Return:", "2 Boundary Road", "Carrum Downs VIC 3201"],
+        sos_label="SOS",
+    )
+    assert payloads == [check_in_url("opaque-token-example")]
 
 
 def test_print_candidates_and_paper_print(authz_client, session: Session) -> None:
@@ -146,6 +259,13 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     authz_client.set_user(user)
     with_photo = _make_sevadar_with_photo(session, centre.id, "Ready")
     no_photo = _make_sevadar_with_photo(session, centre.id, "NoPhoto", with_photo=False)
+
+    issued = authz_client.post(
+        API,
+        json={"sevadar_id": with_photo.id, "initial_status": "DRAFT"},
+    )
+    assert issued.status_code == 201, issued.text
+    assert issued.json()["qr_credential_id"]
 
     candidates = authz_client.get(
         f"{API}/print-candidates",
@@ -181,6 +301,9 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     )
     assert reused_badgy.status_code == 200, reused_badgy.text
     assert reused_badgy.headers["x-id-card-skipped-missing-photo"] == "1"
+    reused_batch = session.get(IdCardBatch, reused_badgy.headers["x-id-card-batch-id"])
+    assert reused_batch is not None
+    assert reused_batch.warning_count == 1
 
     cards = session.exec(select(IdCard).where(IdCard.sevadar_id == with_photo.id)).all()
     assert len(cards) == 1
@@ -193,7 +316,17 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     assert all(batch.template_hash for batch in batches)
     assert all(batch.item_count == 1 for batch in batches)
 
-    # Live card removes sevadar from candidates / blocks reprint.
+    history = authz_client.get(
+        f"{API}/batches",
+        params={"centre_id": centre.id},
+    )
+    assert history.status_code == 200, history.text
+    rendered_history = next(
+        item for item in history.json() if item["id"] == rendered.headers["x-id-card-batch-id"]
+    )
+    assert rendered_history["selected_sevadar_ids"] == [with_photo.id, no_photo.id]
+
+    # Completed output removes sevadar from candidates / blocks a new batch.
     again = authz_client.post(
         f"{API}/paper-print",
         json={"centre_id": centre.id, "sevadar_ids": [with_photo.id]},
@@ -207,6 +340,171 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
     remaining = {c["sevadar_id"] for c in listed.json()["items"]}
     assert with_photo.id not in remaining
     assert no_photo.id in remaining
+
+    session.add(
+        IdCardTemplate(
+            centre_id=centre.id,
+            template_key="PERMANENT",
+            version="v2",
+            sos_label="Updated SOS",
+            return_address_label="Return this card to:",
+            badgy_barcode_template="{token}",
+            badgy_local_root=r"C:\SIMS-CardPrint",
+            card_id_column="Text5",
+            is_approved=True,
+            is_active=True,
+        )
+    )
+    session.commit()
+    regenerated = authz_client.post(
+        f"{API}/paper-print",
+        json={
+            "centre_id": centre.id,
+            "sevadar_ids": [with_photo.id, no_photo.id],
+            "batch_id": rendered.headers["x-id-card-batch-id"],
+        },
+    )
+    assert regenerated.status_code == 200, regenerated.text
+    regenerated_batch = session.get(
+        IdCardBatch,
+        regenerated.headers["x-id-card-batch-id"],
+    )
+    assert regenerated_batch is not None
+    assert regenerated_batch.template_version == "v2"
+
+
+def test_paper_print_rejects_non_latin_text(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "LAT")
+    user = _make_user(session, "latin-card-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, chr(0x0905))
+
+    issued = authz_client.post(
+        API,
+        json={"sevadar_id": sevadar.id, "initial_status": "DRAFT"},
+    )
+    assert issued.status_code == 201, issued.text
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+
+    assert rendered.status_code == 422
+    assert rendered.json()["detail"] == "PDF output supports Latin characters only."
+
+
+def test_ready_card_can_be_printed_once(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "READY")
+    user = _make_user(session, "ready-card-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "ReadyCard")
+
+    issued = authz_client.post(
+        API,
+        json={"sevadar_id": sevadar.id, "initial_status": "READY"},
+    )
+    assert issued.status_code == 201, issued.text
+    candidates = authz_client.get(f"{API}/print-candidates", params={"centre_id": centre.id})
+    assert sevadar.id in {item["sevadar_id"] for item in candidates.json()["items"]}
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+    assert rendered.status_code == 200, rendered.text
+    again = authz_client.post(
+        f"{API}/paper-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+    assert again.status_code == 409, again.text
+
+
+def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "PLC")
+    user = _make_user(session, "placeholder-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "NoPhoto", with_photo=False)
+    sangat = session.get(Sangat, sevadar.sangat_id)
+    assert sangat is not None
+    sangat.gender = GenderEnum.F
+    session.add(sangat)
+    session.commit()
+
+    candidates = authz_client.get(f"{API}/print-candidates", params={"centre_id": centre.id})
+    assert candidates.status_code == 200, candidates.text
+    candidate = next(
+        item for item in candidates.json()["items"] if item["sevadar_id"] == sevadar.id
+    )
+    assert candidate["gender"] == "F"
+    assert candidate["has_photo"] is False
+
+    missing_reason = authz_client.post(
+        f"{API}/paper-print",
+        json={
+            "centre_id": centre.id,
+            "sevadar_ids": [sevadar.id],
+            "placeholder_sevadar_ids": [sevadar.id],
+        },
+    )
+    assert missing_reason.status_code == 422, missing_reason.text
+
+    rendered = authz_client.post(
+        f"{API}/paper-print",
+        json={
+            "centre_id": centre.id,
+            "sevadar_ids": [sevadar.id],
+            "placeholder_sevadar_ids": [sevadar.id],
+            "placeholder_reason": "urgent batch before photo appointment",
+        },
+    )
+    assert rendered.status_code == 200, rendered.text
+    assert rendered.headers["x-id-card-placeholder-count"] == "1"
+
+    batch = session.get(IdCardBatch, rendered.headers["x-id-card-batch-id"])
+    assert batch is not None
+    assert batch.warning_count == 1
+    snapshot = json.loads(batch.selection_snapshot or "{}")
+    assert snapshot["placeholder_sevadar_ids"] == [sevadar.id]
+    assert snapshot["placeholder_reason"] == "urgent batch before photo appointment"
+    item = session.exec(select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)).one()
+    assert item.photo_source == PLACEHOLDER_FEMALE
+    assert session.get(Sangat, sevadar.sangat_id).photo_file_id is None
+
+    badgy = authz_client.post(
+        f"{API}/badgy-print",
+        json={
+            "centre_id": centre.id,
+            "sevadar_ids": [sevadar.id],
+            "batch_id": batch.id,
+        },
+    )
+    assert badgy.status_code == 200, badgy.text
+    assert badgy.headers["x-id-card-placeholder-count"] == "1"
+    assert "x-id-card-package-password" not in badgy.headers
+    with zipfile.ZipFile(BytesIO(badgy.content)) as archive:
+        names = archive.namelist()
+    assert any(name.endswith("badgy-import.xlsx") for name in names)
+    assert any("/images/" in name for name in names)
+    assert all(name.endswith("badgy-import.xlsx") or "/images/" in name for name in names)
+
+    coordinator = _make_user(session, "placeholder-coordinator")
+    _assign(session, coordinator, centre.id, Role.COORDINATOR)
+    authz_client.set_user(coordinator)
+    denied_replay = authz_client.post(
+        f"{API}/paper-print",
+        json={
+            "centre_id": centre.id,
+            "sevadar_ids": [sevadar.id],
+            "batch_id": batch.id,
+        },
+    )
+    assert denied_replay.status_code == 403, denied_replay.text
 
 
 def test_paper_print_cannot_bypass_photo_requirement(authz_client, session: Session) -> None:
@@ -247,31 +545,57 @@ def test_badgy_package_contains_template_rows_and_photos(authz_client, session: 
     assert response.headers["x-id-card-item-count"] == "1"
     batch_number = response.headers["x-id-card-batch-number"]
 
-    password = response.headers["x-id-card-package-password"]
-    assert password
-    with pyzipper.AESZipFile(BytesIO(response.content)) as archive:
-        archive.setpassword(password.encode("ascii"))
+    assert "x-id-card-package-password" not in response.headers
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
         names = archive.namelist()
         xlsx_name = next(name for name in names if name.endswith("/badgy-import.xlsx"))
-        manifest_name = next(name for name in names if name.endswith("/manifest.json"))
         image_name = next(name for name in names if "/images/" in name)
         workbook = load_workbook(BytesIO(archive.read(xlsx_name)), data_only=True)
         row = list(workbook.active.iter_rows(values_only=True))
-        manifest = json.loads(archive.read(manifest_name))
 
     assert row[0] == ("Text1", "Text2", "Image1", "Barcode1", "Text3", "Text5", "Text4")
     assert row[1][0] == "Configured SOS"
     assert row[1][1] == "Melbourne"
     assert row[1][2].startswith(r"C:\SIMS-CardPrint")
     assert f"{batch_number}-R01" in row[1][2]
-    assert row[1][3].startswith("https://cards.example/qr/")
+    batch_item = session.exec(
+        select(IdCardBatchItem).where(
+            IdCardBatchItem.batch_id == response.headers["x-id-card-batch-id"]
+        )
+    ).first()
+    assert batch_item is not None
+    raw_token = _decrypt_qr_token(batch_item.qr_token_ciphertext or "")
+    assert row[1][3] == check_in_url(raw_token)
     assert row[1][4] == "'=Badgy Print"
     assert row[1][5] == "IDC-9001"
     assert row[1][6] == "Return this card to:\n2 Boundary Road\nCarrum Downs VIC 3201"
     assert image_name.endswith("_IDC-9001.jpg")
-    assert manifest["batch_number"] == batch_number
-    assert manifest["items"][0]["id_card_id"]
-    assert manifest["items"][0]["photo_source"] == "PHOTO"
+    assert all(name.endswith("badgy-import.xlsx") or "/images/" in name for name in names)
+
+
+def test_badgy_package_password_flag_enables_aes_zip(
+    authz_client, session: Session, monkeypatch
+) -> None:
+    centre = _make_centre(session, "LOCK")
+    user = _make_user(session, "locked-badgy-admin")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sevadar = _make_sevadar_with_photo(session, centre.id, "Locked")
+    monkeypatch.setattr(id_card_badgy.settings, "BADGY_PACKAGE_PASSWORD_ENABLED", True)
+
+    response = authz_client.post(
+        f"{API}/badgy-print",
+        json={"centre_id": centre.id, "sevadar_ids": [sevadar.id]},
+    )
+
+    assert response.status_code == 200, response.text
+    password = response.headers["x-id-card-package-password"]
+    with pyzipper.AESZipFile(BytesIO(response.content)) as archive:
+        archive.setpassword(password.encode("ascii"))
+        names = archive.namelist()
+    assert any(name.endswith("badgy-import.xlsx") for name in names)
+    assert any("/images/" in name for name in names)
+    assert all(name.endswith("badgy-import.xlsx") or "/images/" in name for name in names)
 
 
 def test_template_versions_are_centre_scoped_and_configurable(
@@ -282,6 +606,20 @@ def test_template_versions_are_centre_scoped_and_configurable(
     _assign(session, user, centre.id)
     authz_client.set_user(user)
 
+    invalid = authz_client.post(
+        f"{API}/templates",
+        json={
+            "centre_id": centre.id,
+            "version": "v2",
+            "sos_label": "Configured SOS",
+            "return_address_label": "Return this card to:",
+            "badgy_barcode_template": "https://cards.example/qr/{token}/{other}",
+            "badgy_local_root": r"C:\SIMS-CardPrint",
+            "card_id_column": "Text5",
+        },
+    )
+    assert invalid.status_code == 422, invalid.text
+
     response = authz_client.post(
         f"{API}/templates",
         json={
@@ -289,7 +627,7 @@ def test_template_versions_are_centre_scoped_and_configurable(
             "version": "v2",
             "sos_label": "Configured SOS",
             "return_address_label": "Return this card to:",
-            "badgy_barcode_template": "https://cards.example/qr/{token}",
+            "badgy_barcode_template": "{token}",
             "badgy_local_root": r"C:\SIMS-CardPrint",
             "card_id_column": "Text4",
         },

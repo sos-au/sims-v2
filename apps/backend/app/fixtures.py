@@ -76,7 +76,7 @@ from app.services.presentation_filenames import slug_type_code
 from app.services.qr_credentials import digest_token, legacy_card_number
 
 FIXTURE_MARKER = "SIMS_DEMO_FIXTURE"
-FIXTURE_SEED_VERSION = "2026.08.08"
+FIXTURE_SEED_VERSION = "2026.08.10"
 FIXTURE_CREATED_AT = datetime(2026, 7, 28, 0, 0, 0)
 FIXTURE_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "sims:fixture")
 # Keep persisted fixture UUIDs stable across the domain rename.
@@ -343,12 +343,19 @@ def _require_key(keys: set[str], key: str | None, label: str) -> None:
 
 
 def _expected_operational_counts(payload: dict[str, Any]) -> dict[str, int]:
-    seva_area_rows = payload.get("seva_areas", [])
+    event_type_rows = [
+        row for row in payload.get("event_types", []) if "legacy_event_type_code" not in row
+    ]
+    seva_area_rows = [
+        row
+        for row in payload.get("seva_areas", [])
+        if "legacy_category_code" not in row and "legacy_detail_id" not in row
+    ]
     # Decision 030: each depth-1 area gains a same-named default leaf.
     default_leaves = sum(1 for row in seva_area_rows if row.get("parent_key"))
     return {
         "event": len(payload.get("events", [])),
-        "event_type": len(payload.get("event_types", [])),
+        "event_type": len(event_type_rows),
         "family": len(payload.get("families", [])),
         "family_sangat": sum(len(row.get("sangats", [])) for row in payload.get("families", [])),
         "sangat": len(payload.get("sangats", [])),
@@ -612,10 +619,10 @@ def _seed_legacy_event_types_and_areas(
         event_type_id = fixture_id("legacy-event-type", code)
         event_type = session.get(EventType, event_type_id) or EventType(
             id=event_type_id,
-            code=f"LEGACY-{code}",
+            code=code,
             name=event_type_names.get(code, f"Legacy {code}"),
         )
-        event_type.code = f"LEGACY-{code}"
+        event_type.code = code
         event_type.name = event_type_names.get(code, f"Legacy {code}")
         event_type.is_active = True
         _set_audit(event_type)
@@ -646,12 +653,12 @@ def _seed_legacy_event_types_and_areas(
                 id=category_id,
                 event_type_id=event_type_ids[event_type_code],
                 name=category_names.get(category_code, category_code),
-                code=f"LEGACY-CAT-{event_type_code}-{category_code}",
+                code=f"{event_type_code}.{category_code}",
                 depth=0,
             )
             category.event_type_id = event_type_ids[event_type_code]
             category.name = category_names.get(category_code, category_code)
-            category.code = f"LEGACY-CAT-{event_type_code}-{category_code}"
+            category.code = f"{event_type_code}.{category_code}"
             category.depth = 0
             category.is_active = True
             _set_audit(category)
@@ -667,13 +674,13 @@ def _seed_legacy_event_types_and_areas(
             parent_id=category_id,
             event_type_id=event_type_ids[event_type_code],
             name=area_names.get(area_code, area_code),
-            code=f"LEGACY-AREA-{event_type_code}-{category_code}-{area_code}",
+            code=f"{event_type_code}.{category_code}.{area_code}",
             depth=1,
         )
         area.parent_id = category_id
         area.event_type_id = event_type_ids[event_type_code]
         area.name = area_names.get(area_code, area_code)
-        area.code = f"LEGACY-AREA-{event_type_code}-{category_code}-{area_code}"
+        area.code = f"{event_type_code}.{category_code}.{area_code}"
         area.depth = 1
         area.is_active = True
         _set_audit(area)
@@ -691,13 +698,13 @@ def _seed_legacy_event_types_and_areas(
             parent_id=area_ids[(event_type_code, category_code, area_code)],
             event_type_id=event_type_ids[event_type_code],
             name=str(row["seva_sub_area"]),
-            code=f"LEGACY-SUB-{source_id}",
+            code=f"{event_type_code}.{category_code}.{area_code}.{source_id}",
             depth=2,
         )
         sub_area.parent_id = area_ids[(event_type_code, category_code, area_code)]
         sub_area.event_type_id = event_type_ids[event_type_code]
         sub_area.name = str(row["seva_sub_area"])
-        sub_area.code = f"LEGACY-SUB-{source_id}"
+        sub_area.code = f"{event_type_code}.{category_code}.{area_code}.{source_id}"
         sub_area.depth = 2
         sub_area.is_active = _legacy_status_active(row.get("status_id"))
         _set_audit(sub_area)
@@ -1036,34 +1043,59 @@ def _seed_event_types_and_areas(
     session: Session, payload: dict[str, Any]
 ) -> tuple[dict[str, str], dict[str, str]]:
     event_type_ids: dict[str, str] = {}
+    event_type_codes: dict[str, str] = {}
     for row in payload["event_types"]:
-        event_type_id = fixture_id("event-type", row["key"])
-        event_type = session.get(EventType, event_type_id) or EventType(id=event_type_id)
-        event_type.code = row["code"]
-        event_type.name = row["name"]
-        event_type.is_active = True
-        _set_audit(event_type)
-        session.add(event_type)
+        legacy_code = row.get("legacy_event_type_code")
+        if legacy_code:
+            event_type_id = fixture_id("legacy-event-type", str(legacy_code))
+            if session.get(EventType, event_type_id) is None:
+                raise RuntimeError(f"unknown legacy event type: {legacy_code}")
+            event_type_codes[row["key"]] = str(legacy_code)
+        else:
+            event_type_id = fixture_id("event-type", row["key"])
+            event_type = session.get(EventType, event_type_id) or EventType(id=event_type_id)
+            event_type.code = row["code"]
+            event_type.name = row["name"]
+            event_type.is_active = True
+            _set_audit(event_type)
+            session.add(event_type)
+            event_type_codes[row["key"]] = str(row["code"])
         event_type_ids[row["key"]] = event_type_id
 
     area_ids: dict[str, str] = {}
     for row in payload["seva_areas"]:
-        area_id = fixture_id("seva-area", row["key"])
-        area = session.get(SevaArea, area_id) or SevaArea(
-            id=area_id,
-            event_type_id=event_type_ids[row["event_type_key"]],
-            name=row["name"],
-            code=row["code"],
-        )
-        parent_key = row.get("parent_key")
-        area.parent_id = area_ids[parent_key] if parent_key else None
-        area.event_type_id = event_type_ids[row["event_type_key"]]
-        area.name = row["name"]
-        area.code = row["code"]
-        area.depth = 1 if parent_key else 0
-        area.is_active = True
-        _set_audit(area)
-        session.add(area)
+        event_type_id = event_type_ids[row["event_type_key"]]
+        legacy_category_code = row.get("legacy_category_code")
+        legacy_detail_id = row.get("legacy_detail_id")
+        if legacy_category_code:
+            event_type_code = event_type_codes[row["event_type_key"]]
+            area_id = fixture_id(
+                "legacy-seva-category",
+                f"{event_type_code}:{legacy_category_code}",
+            )
+            area = session.get(SevaArea, area_id)
+        elif legacy_detail_id:
+            area_id = fixture_id("legacy-seva-sub-area", str(legacy_detail_id))
+            area = session.get(SevaArea, area_id)
+        else:
+            area_id = fixture_id("seva-area", row["key"])
+            area = session.get(SevaArea, area_id) or SevaArea(
+                id=area_id,
+                event_type_id=event_type_id,
+                name=row["name"],
+                code=row["code"],
+            )
+            parent_key = row.get("parent_key")
+            area.parent_id = area_ids[parent_key] if parent_key else None
+            area.event_type_id = event_type_id
+            area.name = row["name"]
+            area.code = row["code"]
+            area.depth = 1 if parent_key else 0
+            area.is_active = True
+            _set_audit(area)
+            session.add(area)
+        if area is None or area.event_type_id != event_type_id:
+            raise RuntimeError(f"unknown legacy seva-area reference: {row['key']}")
         area_ids[row["key"]] = area_id
     session.flush()
     # Decision 030: depth-1 areas get a same-named assignable leaf; remap keys so
@@ -1071,6 +1103,8 @@ def _seed_event_types_and_areas(
     from app.services.seva_area_taxonomy import ensure_default_leaf_for_area
 
     for row in payload["seva_areas"]:
+        if "legacy_category_code" in row or "legacy_detail_id" in row:
+            continue
         parent_key = row.get("parent_key")
         if not parent_key:
             continue
@@ -1082,6 +1116,91 @@ def _seed_event_types_and_areas(
             area_ids[row["key"]] = leaf.id
     session.flush()
     return event_type_ids, area_ids
+
+
+def _remove_obsolete_demo_taxonomy(session: Session) -> None:
+    """Remove replaced synthetic taxonomy rows by their stable fixture IDs."""
+    cycle = session.get(RotationCycle, fixture_id("rotation-cycle", "mel-community-2026"))
+    if cycle is not None:
+        session.delete(cycle)
+        session.flush()
+
+    root_id = fixture_id("seva-area", "community-seva")
+    root = session.get(SevaArea, root_id)
+    if root is not None:
+        children = session.exec(select(SevaArea).where(SevaArea.parent_id == root.id)).all()
+        child_ids = [child.id for child in children]
+        grandchildren = (
+            session.exec(select(SevaArea).where(SevaArea.parent_id.in_(child_ids))).all()
+            if child_ids
+            else []
+        )
+        for area in [*grandchildren, *children, root]:
+            session.delete(area)
+        session.flush()
+
+    event_type = session.get(EventType, fixture_id("event-type", "weekly-satsang"))
+    if event_type is not None:
+        session.delete(event_type)
+        session.flush()
+
+
+def _temporary_remap_event_id(event_key: str) -> str:
+    return fixture_id("event-remap", event_key)
+
+
+def _remap_obsolete_demo_events(
+    session: Session,
+    payload: dict[str, Any],
+    centre_ids: dict[str, str],
+    event_type_ids: dict[str, str],
+    area_ids: dict[str, str],
+) -> None:
+    """Move old fixture sevas through valid REGULAR Seva event rows."""
+    old_event_type_id = fixture_id("event-type", "weekly-satsang")
+    if session.get(EventType, old_event_type_id) is None:
+        return
+
+    temporary_events: dict[str, str] = {}
+    for row in payload["events"]:
+        event_key = str(row["key"])
+        temporary_id = _temporary_remap_event_id(event_key)
+        event = session.get(Event, temporary_id) or Event(id=temporary_id)
+        event.centre_id = centre_ids[row["centre_code"]]
+        event.event_type_id = event_type_ids[row["event_type_key"]]
+        event.name = row["name"]
+        event.start_date = _parse_date(row.get("start_date"))
+        event.end_date = _parse_date(row.get("end_date"))
+        event.is_active = True
+        event.notes = row.get("notes")
+        _set_audit(event)
+        session.add(event)
+        temporary_events[event_key] = temporary_id
+    session.flush()
+
+    for row in payload["seva_assignments"]:
+        seva = session.get(Seva, fixture_id("seva", row["key"]))
+        if seva is None:
+            continue
+        seva.event_id = temporary_events[row["event_key"]]
+        seva.seva_area_id = area_ids[row["seva_area_key"]]
+        _set_audit(seva)
+        session.add(seva)
+    session.flush()
+
+    for row in payload["events"]:
+        old_event = session.get(Event, fixture_id("event", row["key"]))
+        if old_event is not None:
+            session.delete(old_event)
+    session.flush()
+
+
+def _remove_temporary_remap_events(session: Session, payload: dict[str, Any]) -> None:
+    for row in payload["events"]:
+        event = session.get(Event, _temporary_remap_event_id(str(row["key"])))
+        if event is not None:
+            session.delete(event)
+    session.flush()
 
 
 def _seed_events(
@@ -1375,11 +1494,14 @@ def _seed_operational_data(session: Session, payload: dict[str, Any]) -> dict[st
     sangat_ids = _seed_sangats(session, payload, centre_ids)
     _seed_families(session, payload, centre_ids, sangat_ids)
     event_type_ids, area_ids = _seed_event_types_and_areas(session, payload)
+    _remap_obsolete_demo_events(session, payload, centre_ids, event_type_ids, area_ids)
     event_ids = _seed_events(session, payload, centre_ids, event_type_ids)
     sevadar_ids = _seed_sevadars(session, payload, sangat_ids)
     _seed_seva_assignments(session, payload, sevadar_ids, event_ids, area_ids)
+    _remove_temporary_remap_events(session, payload)
     waitlist_entry_ids = _seed_waitlist(session, payload, centre_ids, sangat_ids)
     _seed_rotation(session, payload, centre_ids, sangat_ids, area_ids, waitlist_entry_ids)
+    _remove_obsolete_demo_taxonomy(session)
     return dict(payload["expected_counts"])
 
 

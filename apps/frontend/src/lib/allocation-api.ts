@@ -15,6 +15,8 @@ import type {
   SevaDemandUpdate,
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export type {
   AllocationReportResponse,
@@ -48,16 +50,16 @@ function filterParams(p: AllocationFilters) {
 
 export function useAllocationReport(p: AllocationFilters, enabled = true) {
   return useQuery({
-    queryKey: [
-      "allocation-report",
+    queryKey: queryKeys.allocation.report(
       p.centreId,
       p.eventId ?? "",
       p.categoryId ?? "",
       p.areaId ?? "",
       p.subAreaId ?? "",
       p.limit ?? 1000,
-    ],
+    ),
     enabled: enabled && !!p.centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<AllocationReportResponse>(
         "/api/v1/reports/allocation",
@@ -93,8 +95,9 @@ export async function downloadAllocationCsv(
 
 export function useReportEvents(centreId: string | null) {
   return useQuery({
-    queryKey: ["allocation-events", centreId],
+    queryKey: queryKeys.allocation.reportEvents(centreId),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<ReportEvent[]>("/api/v1/events", {
         params: { centre_id: centreId, limit: 500 },
@@ -106,8 +109,9 @@ export function useReportEvents(centreId: string | null) {
 
 export function useSevaDemandList(centreId: string | null) {
   return useQuery({
-    queryKey: ["seva-demand", centreId],
+    queryKey: queryKeys.allocation.demand(centreId),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaDemandRow[]>("/api/v1/seva-demand", {
         params: { centre_id: centreId, limit: 500 },
@@ -128,8 +132,8 @@ export function useCreateSevaDemand(centreId: string | null) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["seva-demand", centreId] });
-      qc.invalidateQueries({ queryKey: ["allocation-report"] });
+      qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
+      qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
     },
   });
 }
@@ -151,8 +155,8 @@ export function useUpdateSevaDemand(centreId: string | null) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["seva-demand", centreId] });
-      qc.invalidateQueries({ queryKey: ["allocation-report"] });
+      qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
+      qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
     },
   });
 }
@@ -164,8 +168,8 @@ export function useSoftDeleteSevaDemand(centreId: string | null) {
       await api.delete(`/api/v1/seva-demand/${demandId}`);
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["seva-demand", centreId] });
-      qc.invalidateQueries({ queryKey: ["allocation-report"] });
+      qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
+      qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
     },
   });
 }

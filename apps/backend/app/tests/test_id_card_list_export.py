@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-from datetime import date, timedelta
 
 import pytest
 from sqlmodel import Session, select
@@ -80,14 +79,10 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     beta = _make_sevadar(session, centre.id, "Beta", legacy_id=602)
     other_sd = _make_sevadar(session, other.id, "Other", legacy_id=603)
 
-    expires = (date.today() + timedelta(days=30)).isoformat()
-    past = (date.today() - timedelta(days=1)).isoformat()
-
     created_a = authz_client.post(
         "/api/v1/id-cards",
         json={
             "sevadar_id": alpha.id,
-            "expires_at": expires,
             "initial_status": "READY",
             "comments": "+note",
         },
@@ -96,12 +91,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
 
     created_b = authz_client.post(
         "/api/v1/id-cards",
-        json={
-            "sevadar_id": beta.id,
-            "expires_at": past,
-            "initial_status": "DRAFT",
-            "comments": "expired draft",
-        },
+        json={"sevadar_id": beta.id, "initial_status": "DRAFT", "comments": "permanent card"},
     )
     assert created_b.status_code == 201, created_b.text
 
@@ -143,8 +133,9 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     assert by_name["'=Asha"][1] == "IDC-601"
     assert by_name["'=Asha"][6] == centre.name
     assert by_name["'=Asha"][7] == "READY"
-    assert by_name["'=Asha"][16] == "'+note"
-    assert by_name["Beta"][10] == "true"
+    assert by_name["'=Asha"][14] == "'+note"
+    assert by_name["Beta"][14] == "permanent card"
+    assert "Expires" not in data_rows[header_idx]
     assert other_sd.id not in {r[2] for r in rows}
 
     audits = session.exec(select(AuditLog).where(AuditLog.action == "id_cards.export")).all()

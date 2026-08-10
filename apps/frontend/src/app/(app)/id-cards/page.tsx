@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Physical ID-card register — centre-scoped list with status / expiry filters.
+ * Physical ID-card register — centre-scoped list with status filters.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -10,7 +10,11 @@ import { Can } from "@/components/can";
 import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
-import { downloadIdCardListCsv, useIdCards } from "@/lib/id-cards-api";
+import {
+  downloadIdCardListCsv,
+  useBulkTransitionIdCards,
+  useIdCards,
+} from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
@@ -30,7 +34,6 @@ const STATUS_OPTS = [
   "DAMAGED",
   "REVOKED",
   "REPLACED",
-  "EXPIRED",
   "RETURNED",
   "VOID",
 ] as const;
@@ -45,8 +48,7 @@ function statusKind(
     status === "PRINTED"
   )
     return "indigo";
-  if (status === "DAMAGED" || status === "PRINT_FAILED" || status === "EXPIRED")
-    return "warn";
+  if (status === "DAMAGED" || status === "PRINT_FAILED") return "warn";
   if (status === "REVOKED" || status === "VOID") return "danger";
   return "gray";
 }
@@ -59,20 +61,22 @@ export default function IdCardsPage() {
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [status, setStatus] = React.useState("");
-  const [expiresBefore, setExpiresBefore] = React.useState("");
   const [page, setPage] = React.useState(0);
   const [downloading, setDownloading] = React.useState(false);
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const bulkTransition = useBulkTransitionIdCards();
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
     return () => clearTimeout(t);
   }, [q]);
 
-  const filterKey = `${centreId}|${debounced}|${status}|${expiresBefore}`;
+  const filterKey = `${centreId}|${debounced}|${status}`;
   const [prevKey, setPrevKey] = React.useState(filterKey);
   if (filterKey !== prevKey) {
     setPrevKey(filterKey);
     setPage(0);
+    setSelected(new Set());
   }
 
   const { data, isLoading, isError, refetch } = useIdCards(
@@ -80,7 +84,6 @@ export default function IdCardsPage() {
       centreId,
       q: debounced || null,
       status: status || null,
-      expiresBefore: expiresBefore || null,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     },
@@ -95,7 +98,6 @@ export default function IdCardsPage() {
           centreId,
           q: debounced || null,
           status: status || null,
-          expiresBefore: expiresBefore || null,
         }),
       );
       toast.success("ID-card CSV downloaded");
@@ -103,6 +105,36 @@ export default function IdCardsPage() {
       toast.error("Could not download ID-card CSV");
     } finally {
       setDownloading(false);
+    }
+  }
+
+  function togglePage() {
+    const ids = items.map((item) => item.id);
+    const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (allSelected) ids.forEach((id) => next.delete(id));
+      else ids.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
+  async function handleBulkVoid() {
+    const reason = window.prompt(
+      `Reason for voiding ${selected.size} card${selected.size === 1 ? "" : "s"}`,
+      "Generated output was not physically printed",
+    );
+    if (!reason?.trim()) return;
+    try {
+      await bulkTransition.mutateAsync({
+        card_ids: Array.from(selected),
+        to_status: "VOID",
+        reason: reason.trim(),
+      });
+      setSelected(new Set());
+      toast.success("Selected cards marked VOID");
+    } catch {
+      toast.error("Could not void selected cards");
     }
   }
 
@@ -150,6 +182,9 @@ export default function IdCardsPage() {
             <Link className="btn btn-primary" href="/id-cards/print">
               Paper Print (PDF)
             </Link>
+            <Link className="btn" href="/id-cards/print">
+              Badgy Print (XLSX)
+            </Link>
           </Can>
         </div>
       </div>
@@ -184,14 +219,6 @@ export default function IdCardsPage() {
             ))}
           </select>
         </Field>
-        <Field label="Expires before">
-          <input
-            type="date"
-            style={inputStyle}
-            value={expiresBefore}
-            onChange={(e) => setExpiresBefore(e.target.value)}
-          />
-        </Field>
         <button
           className="btn btn-ghost btn-sm"
           type="button"
@@ -199,6 +226,20 @@ export default function IdCardsPage() {
         >
           Refresh
         </button>
+        {selected.size > 0 && (
+          <Can permission="id_cards.revoke" centreId={centreId}>
+            <button
+              className="btn btn-ghost btn-sm"
+              type="button"
+              onClick={() => void handleBulkVoid()}
+              disabled={bulkTransition.isPending}
+            >
+              {bulkTransition.isPending
+                ? "Voiding…"
+                : `Void selected (${selected.size})`}
+            </button>
+          </Can>
+        )}
       </div>
 
       {isLoading && <p className="faint">Loading…</p>}
@@ -208,7 +249,12 @@ export default function IdCardsPage() {
       {!isLoading && items.length === 0 && (
         <div className="card card-pad faint" style={{ textAlign: "center" }}>
           No ID cards match these filters. Issue a card from a sevadar’s ID
-          &amp; QR tab.
+          &amp; QR tab, or open the print screen to select eligible active
+          sevadars.
+          <br />
+          <Link href="/id-cards/print" style={{ color: "var(--accent)" }}>
+            Open card print
+          </Link>
         </div>
       )}
 
@@ -217,11 +263,21 @@ export default function IdCardsPage() {
           <table className="table" style={{ width: "100%" }}>
             <thead>
               <tr>
+                <th style={{ width: 40 }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Select page"
+                    checked={
+                      items.length > 0 &&
+                      items.every((item) => selected.has(item.id))
+                    }
+                    onChange={togglePage}
+                  />
+                </th>
                 <th>Sevadar</th>
                 <th>Card</th>
                 <th>Status</th>
                 <th>Issued</th>
-                <th>Expires</th>
               </tr>
             </thead>
             <tbody>
@@ -232,6 +288,21 @@ export default function IdCardsPage() {
                     .join(" ") || "—";
                 return (
                   <tr key={c.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${name}`}
+                        checked={selected.has(c.id)}
+                        onChange={() =>
+                          setSelected((previous) => {
+                            const next = new Set(previous);
+                            if (next.has(c.id)) next.delete(c.id);
+                            else next.add(c.id);
+                            return next;
+                          })
+                        }
+                      />
+                    </td>
                     <td>
                       <Link
                         href={`/id-cards/${c.id}`}
@@ -260,16 +331,10 @@ export default function IdCardsPage() {
                       <code style={{ fontSize: 12.5 }}>{c.card_code}</code>
                     </td>
                     <td>
-                      <Badge kind={statusKind(c.status)}>
-                        {c.status}
-                        {c.is_expired ? " · expired date" : ""}
-                      </Badge>
+                      <Badge kind={statusKind(c.status)}>{c.status}</Badge>
                     </td>
                     <td className="faint" style={{ fontSize: 13 }}>
                       {formatDisplayDate(c.issued_at.slice(0, 10)) ?? "—"}
-                    </td>
-                    <td className="faint" style={{ fontSize: 13 }}>
-                      {formatDisplayDate(c.expires_at) ?? "—"}
                     </td>
                   </tr>
                 );

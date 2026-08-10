@@ -19,11 +19,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.cli import CliError, assert_disposable_sqlite, assert_test_database, main
-from app.core.config import Settings
+from app.core.config import Settings, settings
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
-from app.tests.conftest import _run_migrations, pytest_sessionfinish
+from app.tests.conftest import TEST_MEDIA_ROOT, _run_migrations, pytest_sessionfinish
 
 CURRENT_MIGRATION_HEAD = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()[0]
+
+
+@pytest.mark.runtime
+def test_test_media_root_is_separate_from_runtime_uploads():
+    assert Path(settings.STORAGE_LOCAL_ROOT) == TEST_MEDIA_ROOT
 
 
 @pytest.mark.integration
@@ -136,6 +141,16 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
         )
         connection.execute(
             text(
+                "INSERT INTO id_card "
+                "(id, centre_id, sevadar_id, card_code, status, issued_at, expires_at, "
+                "created_at, updated_at) "
+                "VALUES ('card-2', 'centre-card', 'sevadar-card', 'IDC-2', 'EXPIRED', :now, "
+                ":now, :now, :now)"
+            ),
+            {"now": now},
+        )
+        connection.execute(
+            text(
                 "INSERT INTO id_card_batch "
                 "(id, centre_id, batch_number, status, output_format, item_count, warning_count, "
                 "created_at, updated_at) "
@@ -188,6 +203,13 @@ def test_existing_paper_print_revision_reaches_current_head(tmp_path: Path):
             ).all()
         }
         assert {"id_card_batch", "id_card_template", "audit_log"} <= tables
+        id_card_columns = {
+            row[1] for row in session.execute(text("PRAGMA table_info(id_card)")).all()
+        }
+        assert "expires_at" not in id_card_columns
+        assert session.execute(
+            text("SELECT status FROM id_card WHERE id = 'card-2'")
+        ).scalar_one() == ("REVOKED")
         template = session.execute(
             text(
                 "SELECT template_key, version, sos_label, return_address_label, "

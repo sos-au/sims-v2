@@ -10,6 +10,8 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type { CurrentUser } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 async function fetchMe(): Promise<CurrentUser> {
   const { data } = await api.get<CurrentUser>("/api/v1/users/me");
@@ -36,9 +38,9 @@ const ROLE_LABELS: Record<string, string> = {
 
 export function useCurrentUser() {
   const query = useQuery({
-    queryKey: ["current-user"],
+    queryKey: queryKeys.currentUser,
     queryFn: fetchMe,
-    staleTime: 5 * 60 * 1000,
+    staleTime: CACHE_POLICY.operational,
     retry: 1,
   });
 

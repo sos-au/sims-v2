@@ -1,0 +1,324 @@
+/** Shared TanStack Query keys. Keep dependent invalidations on these factories. */
+export const queryKeys = {
+  currentUser: ["current-user"] as const,
+  centres: ["centres"] as const,
+  mfaStatus: ["mfa-status"] as const,
+  users: ["users"] as const,
+  userRoles: (userId: string | undefined) => ["user-roles", userId] as const,
+
+  sangats: {
+    all: ["sangats"] as const,
+    list: (
+      centreId: string | null,
+      search: string,
+      filter: string,
+      gender: string,
+      status: string,
+      suburb: string,
+      onWaitlist: boolean | string,
+      offset: number,
+      limit: number,
+    ) =>
+      [
+        "sangats",
+        centreId,
+        search,
+        filter,
+        gender,
+        status,
+        suburb,
+        onWaitlist,
+        offset,
+        limit,
+      ] as const,
+  },
+  sangat: (sangatId: string | undefined) => ["sangat", sangatId] as const,
+  families: (centreId: string | null, search: string, limit: number | string) =>
+    ["families", centreId, search, limit] as const,
+  familiesAll: ["families"] as const,
+  familySuburbs: (centreId: string | null) =>
+    ["family-suburbs", centreId] as const,
+  familySuburbsAll: ["family-suburbs"] as const,
+
+  sevadars: {
+    all: ["sevadars"] as const,
+    list: (
+      centreId: string | null,
+      category: string,
+      search: string,
+      status: string,
+      gender: string,
+      initiated: boolean | string,
+      verified: boolean | string,
+      sevaAreaId: string,
+      offset: number,
+      limit: number,
+    ) =>
+      [
+        "sevadars",
+        centreId,
+        category,
+        search,
+        status,
+        gender,
+        initiated,
+        verified,
+        sevaAreaId,
+        offset,
+        limit,
+      ] as const,
+  },
+  sevadarAll: ["sevadar"] as const,
+  sevadar: (sevadarId: string | undefined) => ["sevadar", sevadarId] as const,
+  sevadarQrToken: (sevadarId: string, credentialId: string) =>
+    ["sevadar-qr-token", sevadarId, credentialId] as const,
+  languageCatalog: ["language-catalog"] as const,
+  certTypeCatalog: (centreId: string | null | undefined) =>
+    ["cert-type-catalog", centreId] as const,
+  sevadarDocuments: (sevadarId: string) =>
+    ["sevadar-documents", sevadarId] as const,
+  sevadarDocumentTypes: ["sevadar-document-types"] as const,
+  sevadarDocumentTypesList: (
+    centreId: string | null | undefined,
+    includeInactive: boolean,
+  ) => ["sevadar-document-types", centreId, includeInactive] as const,
+  sevadarDocumentChecklist: (sevadarId: string | undefined) =>
+    ["sevadar-document-checklist", sevadarId] as const,
+
+  idCards: {
+    all: ["id-cards"] as const,
+    list: (
+      centreId: string,
+      sevadarId: string,
+      status: string,
+      q: string,
+      limit: number,
+      offset: number,
+    ) => ["id-cards", centreId, sevadarId, status, q, limit, offset] as const,
+    detail: (cardId: string | null) => ["id-card", cardId] as const,
+    templates: (centreId: string) => ["id-card-templates", centreId] as const,
+    batches: (centreId: string) => ["id-card-batches", centreId] as const,
+    printCandidatesAll: ["id-card-print-candidates"] as const,
+    printCandidates: (
+      centreId: string,
+      q: string,
+      limit: number,
+      offset: number,
+    ) => ["id-card-print-candidates", centreId, q, limit, offset] as const,
+  },
+
+  attendance: {
+    all: ["attendance"] as const,
+    todayAll: ["attendance-today"] as const,
+    dashboardAll: ["attendance-dashboard"] as const,
+    history: (sevadarId: string | undefined, limit: number, offset: number) =>
+      ["attendance", sevadarId, limit, offset] as const,
+    today: (sevadarId: string | undefined) =>
+      ["attendance-today", sevadarId] as const,
+    dashboard: (
+      centreId: string | null,
+      from: string,
+      to: string,
+      sevaAreaId: string,
+      sevadarId: string,
+      category: string,
+    ) =>
+      [
+        "attendance-dashboard",
+        centreId,
+        from,
+        to,
+        sevaAreaId,
+        sevadarId,
+        category,
+      ] as const,
+  },
+  attendanceReport: (
+    centreId: string | null,
+    dateFrom: string,
+    dateTo: string,
+    year: number | string,
+    quarter: number | string,
+    weekday: number | string,
+    weekend: boolean | string,
+    sevaAreaId: string,
+    limit: number,
+  ) =>
+    [
+      "sevadar-attendance-report",
+      centreId,
+      dateFrom,
+      dateTo,
+      year,
+      quarter,
+      weekday,
+      weekend,
+      sevaAreaId,
+      limit,
+    ] as const,
+  sangatAttendance: {
+    all: ["sangat-attendance"] as const,
+    list: (centreId: string | null, from: string, to: string) =>
+      ["sangat-attendance", centreId, from, to] as const,
+  },
+  sangatEvents: (centreId: string | null) =>
+    ["sangat-events", centreId] as const,
+
+  waitlist: {
+    all: ["waitlist"] as const,
+    entry: (entryId: string | undefined) =>
+      ["waitlist-entry", entryId] as const,
+    allocated: ["waitlist-allocated"] as const,
+    list: (
+      centreId: string | null,
+      search: string,
+      status: string,
+      wednesdayAvailable: boolean | string,
+      isAvailable: boolean | string,
+      transportMode: string,
+      assignedCallerId: string,
+      year: number | string,
+      birthYear: number | string,
+      offset: number,
+      limit: number,
+    ) =>
+      [
+        "waitlist",
+        centreId,
+        search,
+        status,
+        wednesdayAvailable,
+        isAvailable,
+        transportMode,
+        assignedCallerId,
+        year,
+        birthYear,
+        offset,
+        limit,
+      ] as const,
+  },
+  callers: ["callers"] as const,
+
+  rotation: {
+    all: ["rotation"] as const,
+    cycles: (centreId: string) => ["rotation", "cycles", centreId] as const,
+    cycle: (cycleId: string) => ["rotation", "cycle", cycleId] as const,
+    proposals: (cycleId: string) => ["rotation", "proposals", cycleId] as const,
+    categories: ["rotation", "categories"] as const,
+  },
+
+  allocation: {
+    reportAll: ["allocation-report"] as const,
+    report: (
+      centreId: string | null,
+      eventId: string,
+      categoryId: string,
+      areaId: string,
+      subAreaId: string,
+      limit: number,
+    ) =>
+      [
+        "allocation-report",
+        centreId,
+        eventId,
+        categoryId,
+        areaId,
+        subAreaId,
+        limit,
+      ] as const,
+    reportEvents: (centreId: string | null) =>
+      ["allocation-events", centreId] as const,
+    demand: (centreId: string | null) => ["seva-demand", centreId] as const,
+  },
+
+  events: {
+    all: ["events"] as const,
+    list: (
+      centreId: string | null,
+      includeInactive: boolean,
+      offset: number,
+      limit: number,
+    ) => ["events", centreId, includeInactive, offset, limit] as const,
+  },
+  auditLog: (
+    centreId: string,
+    entityType: string,
+    entityId: string,
+    eventClass: string,
+    action: string,
+    source: string,
+    correlationId: string,
+    limit: number,
+    offset: number,
+    snapshotAt: string,
+  ) =>
+    [
+      "audit-log",
+      centreId,
+      entityType,
+      entityId,
+      eventClass,
+      action,
+      source,
+      correlationId,
+      limit,
+      offset,
+      snapshotAt,
+    ] as const,
+
+  seva: (sevadarId: string | undefined) => ["seva", sevadarId] as const,
+  sevaReport: (
+    centreId: string | null,
+    categoryId: string,
+    areaId: string,
+    subAreaId: string,
+    role: string,
+    eventId: string,
+    limit: number,
+  ) =>
+    [
+      "seva-report",
+      centreId,
+      categoryId,
+      areaId,
+      subAreaId,
+      role,
+      eventId,
+      limit,
+    ] as const,
+  compliance: (
+    centreId: string | null,
+    certificateCode: string,
+    leadDays: number,
+    inductionStatus: string,
+    certificateStatus: string,
+  ) =>
+    [
+      "compliance-report",
+      centreId,
+      certificateCode,
+      leadDays,
+      inductionStatus,
+      certificateStatus,
+    ] as const,
+  complianceSummary: (centreId: string | null) =>
+    ["compliance-summary", centreId] as const,
+
+  areas: {
+    all: ["seva-areas"] as const,
+    tree: (category: string, eventType: string) =>
+      ["seva-areas", category, eventType] as const,
+    full: (eventType: string) => ["seva-areas", "all", eventType] as const,
+    admin: ["seva-areas", "admin-all"] as const,
+    eventTypes: ["seva-area-event-types"] as const,
+  },
+  suburbs: (state: string) => ["suburbs", state] as const,
+  certificateTypes: (
+    centreId: string | null | undefined,
+    includeInactive: boolean,
+  ) => ["certificate-types", centreId, includeInactive] as const,
+  certificateTypesAll: ["certificate-types"] as const,
+  checkInRulesAll: ["check-in-rules"] as const,
+  checkInRules: (centreId: string | null | undefined) =>
+    ["check-in-rules", centreId] as const,
+} as const;

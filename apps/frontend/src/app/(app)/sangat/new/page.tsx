@@ -188,7 +188,7 @@ export default function AddSangatPage() {
 
       <div className="page-head">
         <div>
-          <div className="eyebrow">{centre?.name ?? "…"} Centre</div>
+          <div className="eyebrow">{centre?.name ?? "…"}</div>
           <h1 className="title">Add sangat person</h1>
           <p className="subtitle">
             Create a person and assign them to a household. Suburb belongs to

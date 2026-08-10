@@ -10,12 +10,15 @@ import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { beginMfaEnrol, confirmMfaEnrol, fetchMfaStatus } from "@/lib/mfa-api";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export default function SecuritySettingsPage() {
   const qc = useQueryClient();
   const status = useQuery({
-    queryKey: ["mfa-status"],
+    queryKey: queryKeys.mfaStatus,
     queryFn: fetchMfaStatus,
+    staleTime: CACHE_POLICY.operational,
   });
 
   const [secret, setSecret] = React.useState<string | null>(null);
@@ -58,7 +61,7 @@ export default function SecuritySettingsPage() {
       setOtpauthUri(null);
       setCode("");
       setCurrentCode("");
-      await qc.invalidateQueries({ queryKey: ["mfa-status"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.mfaStatus });
       toast.success("Authenticator enrolled");
     } catch (error) {
       const detail = (error as { response?: { data?: { detail?: string } } })

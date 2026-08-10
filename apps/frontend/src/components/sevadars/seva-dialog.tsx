@@ -86,7 +86,7 @@ export function SevaDialog({
   timeZone?: string;
   seva?: SevaRecord | null;
 }) {
-  const { data: tree = [] } = useSevaAreaFullTree();
+  const { data: tree = [] } = useSevaAreaFullTree("REGS");
   const isEdit = !!seva;
   const canRenderBody = open && (!isEdit || tree.length > 0);
 

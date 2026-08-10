@@ -6,7 +6,6 @@ provided by the approved centre-scoped template and batch snapshot.
 
 from __future__ import annotations
 
-import os
 import tempfile
 from dataclasses import dataclass
 from io import BytesIO
@@ -14,6 +13,9 @@ from pathlib import Path
 
 import qrcode
 from fpdf import FPDF
+from PIL import Image, ImageOps
+
+from app.services.pdf_fonts import ensure_latin_pdf_text, register_pdf_fonts
 
 try:
     from fpdf.enums import RenderStyle
@@ -23,14 +25,6 @@ except ImportError:  # pragma: no cover
 # ---------------------------------------------------------------------------
 # Renderer constants
 # ---------------------------------------------------------------------------
-BASE_FONT_FAMILY = "Helvetica"
-UNICODE_FONT_PATHS = (
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/Library/Fonts/Arial Unicode.ttf",
-    "/System/Library/Fonts/Supplemental/Verdana.ttf",
-    "C:/Windows/Fonts/arial.ttf",
-)
-
 # ---------------------------------------------------------------------------
 # Approved physical card geometry (mm)
 # ---------------------------------------------------------------------------
@@ -38,10 +32,10 @@ PT_MM = 25.4 / 72
 
 PAGE_W, PAGE_H = 210, 297
 
-MARGIN_L = 26.04 * PT_MM
 MARGIN_T = 6.06 * PT_MM
 CARD_W = (510.94 - 26.04) * PT_MM
 CARD_H = (165.32 - 6.06) * PT_MM
+MARGIN_L = (PAGE_W - CARD_W) / 2
 CARDS_PER_PAGE = 5
 
 NUDGE_MM = 1.0
@@ -54,6 +48,7 @@ CENTRE_CELL_H = (58.67 - 42.71) * PT_MM
 NAME_X = (98.9 - 26.04) * PT_MM - NUDGE_MM
 NAME_CELL_W = (323.93 - 98.9) * PT_MM
 NAME_CELL_H = 5.0
+PHOTO_NAME_GAP_MM = 3.0
 
 CARD_ID_X = (400.5 - 26.04) * PT_MM - NUDGE_MM
 
@@ -63,9 +58,12 @@ PHOTO_Y = (69.35 - 6.06) * PT_MM - 3.0
 QR_X = (182.9 - 26.04) * PT_MM
 QR_Y = (70.9 - 6.06) * PT_MM - 3.0
 
-PHOTO_W_MM = IMG_SIZE_MM + 1.0
-PHOTO_H_MM = PHOTO_W_MM * 5 / 4
-NAME_Y = min(PHOTO_Y + PHOTO_H_MM + 0.5, CARD_H - NAME_CELL_H - 0.5)
+PHOTO_W_MM = IMG_SIZE_MM
+PHOTO_H_MM = IMG_SIZE_MM
+NAME_Y = min(
+    PHOTO_Y + PHOTO_H_MM + PHOTO_NAME_GAP_MM,
+    CARD_H - NAME_CELL_H - 0.5,
+)
 
 RETBOX_X = (323.93 - 26.04) * PT_MM - 5.0
 RETBOX_Y = (98.9 - 6.06) * PT_MM - 6.0
@@ -78,10 +76,13 @@ RETBOX_LINE_H = (RETBOX_H - 2 * RETBOX_TOP_PAD) / 3
 
 BORDER_GRAY = (166, 166, 166)
 
-# Stable QR rendering parameters for card output.
-QR_VERSION = 1
+# Stable QR rendering parameters for card output. M gives 15% recovery while
+# keeping URL payloads materially less dense than H (30%).
+QR_VERSION = None
 QR_BOX_SIZE = 10
-QR_BORDER = 5
+QR_BORDER = 4
+QR_ERROR_CORRECTION = qrcode.constants.ERROR_CORRECT_M
+PHOTO_OUTPUT_SIZE = 800
 
 
 @dataclass(frozen=True)
@@ -89,7 +90,7 @@ class PaperCardRenderInput:
     card_code: str
     sevadar_name: str
     centre_name: str
-    qr_token: str
+    qr_payload: str
     photo_bytes: bytes | None
     photo_suffix: str = ".jpg"
 
@@ -104,42 +105,55 @@ def _ensure_bytes(pdf_data: object) -> bytes:
     raise TypeError(f"Unexpected PDF output type: {type(pdf_data)}")
 
 
-def _generate_qr_image(token: str, dest_path: Path) -> None:
-    """Encode opaque QR token as JPEG for card output."""
+def _generate_qr_image(payload: str, dest_path: Path) -> None:
+    """Encode canonical check-in URL as lossless PNG for card output."""
     qr = qrcode.QRCode(
         version=QR_VERSION,
-        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        error_correction=QR_ERROR_CORRECTION,
         box_size=QR_BOX_SIZE,
         border=QR_BORDER,
     )
-    qr.add_data(token)
+    qr.add_data(payload)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
+    img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     buf = BytesIO()
-    img.save(buf, format="JPEG")
+    img.save(buf, format="PNG", optimize=True)
     dest_path.write_bytes(buf.getvalue())
+
+
+def _square_photo_bytes(data: bytes) -> bytes:
+    try:
+        with Image.open(BytesIO(data)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            fitted = ImageOps.contain(
+                image,
+                (PHOTO_OUTPUT_SIZE, PHOTO_OUTPUT_SIZE),
+                method=Image.Resampling.LANCZOS,
+            )
+            background = image.getpixel((0, 0))
+            canvas = Image.new("RGB", (PHOTO_OUTPUT_SIZE, PHOTO_OUTPUT_SIZE), background)
+            canvas.paste(
+                fitted,
+                (
+                    (PHOTO_OUTPUT_SIZE - fitted.width) // 2,
+                    (PHOTO_OUTPUT_SIZE - fitted.height) // 2,
+                ),
+            )
+            output = BytesIO()
+            canvas.save(output, format="JPEG", quality=92, optimize=True)
+            return output.getvalue()
+    except Exception as exc:
+        raise ValueError("Required card image could not be rendered.") from exc
 
 
 class IDCardPDF(FPDF):
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
 
-        self._font_body = BASE_FONT_FAMILY
-        self._font_bold = BASE_FONT_FAMILY
-        self._addr_font_bold = BASE_FONT_FAMILY
-        for path in UNICODE_FONT_PATHS:
-            if not os.path.isfile(path):
-                continue
-            try:
-                self.add_font("CardUnicode", "", path)
-                self.add_font("CardUnicode", "B", path)
-            except Exception:
-                continue
-            self._font_body = "CardUnicode"
-            self._font_bold = "CardUnicode"
-            self._addr_font_bold = "CardUnicode"
-            break
+        self._font_body = register_pdf_fonts(self)
+        self._font_bold = self._font_body
+        self._addr_font_bold = self._font_body
 
     def draw_page_grid(self) -> None:
         self.set_draw_color(*BORDER_GRAY)
@@ -374,6 +388,15 @@ def generate_paper_print_pdf_bytes(
         raise ValueError("Three return-address lines are required by the card template.")
     if not sos_label.strip():
         raise ValueError("SOS label is required by the card template.")
+    ensure_latin_pdf_text(
+        sos_label,
+        *addr,
+        *(
+            value
+            for card in cards
+            for value in (card.card_code, card.sevadar_name, card.centre_name)
+        ),
+    )
 
     pdf = IDCardPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=False)
@@ -387,21 +410,15 @@ def generate_paper_print_pdf_bytes(
                 pdf.draw_page_grid()
 
             qr_path = ""
-            if card.qr_token:
-                qr_file = tmp / f"qr_{i}.jpg"
-                _generate_qr_image(card.qr_token, qr_file)
+            if card.qr_payload:
+                qr_file = tmp / f"qr_{i}.png"
+                _generate_qr_image(card.qr_payload, qr_file)
                 qr_path = str(qr_file)
 
             photo_path = ""
             if card.photo_bytes:
-                if card.photo_suffix.startswith("."):
-                    suffix = card.photo_suffix
-                else:
-                    suffix = f".{card.photo_suffix}"
-                if suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
-                    suffix = ".jpg"
-                photo_file = tmp / f"photo_{i}{suffix}"
-                photo_file.write_bytes(card.photo_bytes)
+                photo_file = tmp / f"photo_{i}.jpg"
+                photo_file.write_bytes(_square_photo_bytes(card.photo_bytes))
                 photo_path = str(photo_file)
 
             cx = MARGIN_L

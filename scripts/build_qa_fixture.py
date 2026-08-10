@@ -84,11 +84,18 @@ def expected_row_counts() -> dict[str, int]:
 
 
 def operational_expected_counts(payload: dict) -> dict[str, int]:
-    seva_area_rows = payload.get("seva_areas", [])
+    event_type_rows = [
+        row for row in payload.get("event_types", []) if "legacy_event_type_code" not in row
+    ]
+    seva_area_rows = [
+        row
+        for row in payload.get("seva_areas", [])
+        if "legacy_category_code" not in row and "legacy_detail_id" not in row
+    ]
     default_leaves = sum(1 for row in seva_area_rows if row.get("parent_key"))
     return {
         "event": len(payload.get("events", [])),
-        "event_type": len(payload.get("event_types", [])),
+        "event_type": len(event_type_rows),
         "family": len(payload.get("families", [])),
         "family_sangat": sum(len(row.get("sangats", [])) for row in payload.get("families", [])),
         "sangat": len(payload.get("sangats", [])),

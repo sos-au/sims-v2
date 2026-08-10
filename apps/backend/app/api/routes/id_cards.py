@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date
+from datetime import UTC
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -25,6 +25,10 @@ from app.api.deps import (
 from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.id_card import (
+    IdCard,
+    IdCardBatchRead,
+    IdCardBulkTransition,
+    IdCardBulkTransitionResponse,
     IdCardCreate,
     IdCardDetail,
     IdCardEventSource,
@@ -50,7 +54,6 @@ router = APIRouter(prefix="/id-cards", tags=["id-cards"])
 
 
 class IdCardReplaceBody(BaseModel):
-    expires_at: date | None = None
     comments: str | None = Field(default=None, max_length=2000)
 
 
@@ -58,7 +61,6 @@ class IdCardListFilters(BaseModel):
     centre_id: str | None = Field(default=None, max_length=36)
     sevadar_id: str | None = Field(default=None, max_length=36)
     status: IdCardStatus | None = None
-    expires_before: date | None = None
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
@@ -68,7 +70,6 @@ class IdCardExportFilters(BaseModel):
     centre_id: str | None = Field(default=None, max_length=36)
     sevadar_id: str | None = Field(default=None, max_length=36)
     status: IdCardStatus | None = None
-    expires_before: date | None = None
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=10000, ge=1, le=10000)
 
@@ -78,6 +79,11 @@ class PaperPrintCandidateFilters(BaseModel):
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
+
+
+class IdCardBatchFilters(BaseModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    limit: int = Field(default=20, ge=1, le=100)
 
 
 class IdCardTemplateFilters(BaseModel):
@@ -236,6 +242,25 @@ def approve_id_card_template(
 
 
 @router.get(
+    "/batches",
+    response_model=list[IdCardBatchRead],
+    dependencies=[Depends(require_permission("id_cards.read"))],
+)
+def list_print_batches(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    filters: Annotated[IdCardBatchFilters, Depends()],
+) -> list[IdCardBatchRead]:
+    allowed_centre_ids_for_permission(access, "id_cards.read", filters.centre_id)
+    return id_card_paper_print.list_print_batches(
+        db,
+        centre_id=filters.centre_id,
+        limit=filters.limit,
+    )
+
+
+@router.get(
     "/print-candidates",
     response_model=PaperPrintCandidateList,
     dependencies=[Depends(require_permission("id_cards.read"))],
@@ -274,16 +299,27 @@ def paper_print(
     current_user: CurrentUser,
     body: PaperPrintRequest,
 ) -> StreamingResponse:
-    """Stream Paper Print (PDF). Issues DRAFT register cards; does not mark PRINTED."""
+    """Stream Paper Print (PDF) for new or unprinted register cards."""
     allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
-    result = id_card_paper_print.render_paper_print(
-        db,
-        centre_id=body.centre_id,
-        sevadar_ids=body.sevadar_ids,
-        actor_id=current_user.id,
-        require_photo=True,
-        batch_id=body.batch_id,
-    )
+    try:
+        result = id_card_paper_print.render_paper_print(
+            db,
+            centre_id=body.centre_id,
+            sevadar_ids=body.sevadar_ids,
+            actor_id=current_user.id,
+            require_photo=True,
+            batch_id=body.batch_id,
+            placeholder_sevadar_ids=body.placeholder_sevadar_ids,
+            placeholder_reason=body.placeholder_reason,
+            allow_placeholder=(
+                "id_cards.placeholder_photo.approve" in access.permissions_for(body.centre_id)
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
     headers = {
         "Content-Disposition": f'attachment; filename="{result.filename}"',
         "X-Id-Card-Batch-Id": result.batch.id,
@@ -291,6 +327,7 @@ def paper_print(
         "X-Id-Card-Output-Checksum": result.batch.output_checksum or "",
         "X-Id-Card-Item-Count": str(result.batch.item_count),
         "X-Id-Card-Skipped-Missing-Photo": str(result.skipped_missing_photo),
+        "X-Id-Card-Placeholder-Count": str(result.placeholder_count),
         "Cache-Control": "no-store",
         "Pragma": "no-cache",
         "Expires": "0",
@@ -342,6 +379,11 @@ def badgy_print(
             actor_id=current_user.id,
             require_photo=True,
             batch_id=body.batch_id,
+            placeholder_sevadar_ids=body.placeholder_sevadar_ids,
+            placeholder_reason=body.placeholder_reason,
+            allow_placeholder=(
+                "id_cards.placeholder_photo.approve" in access.permissions_for(body.centre_id)
+            ),
         )
     except ValueError as exc:
         raise HTTPException(
@@ -360,21 +402,24 @@ def badgy_print(
         new_value=result.checksum,
     )
     db.commit()
+    headers = {
+        "Content-Disposition": f'attachment; filename="{result.filename}"',
+        "X-Id-Card-Batch-Id": result.batch_id,
+        "X-Id-Card-Batch-Number": result.batch_number,
+        "X-Id-Card-Output-Checksum": result.checksum,
+        "X-Id-Card-Item-Count": str(result.item_count),
+        "X-Id-Card-Skipped-Missing-Photo": str(result.skipped_missing_photo),
+        "X-Id-Card-Placeholder-Count": str(result.placeholder_count),
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "Expires": "0",
+    }
+    if result.package_password:
+        headers["X-Id-Card-Package-Password"] = result.package_password
     return Response(
         content=result.archive_bytes,
         media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="{result.filename}"',
-            "X-Id-Card-Batch-Id": result.batch_id,
-            "X-Id-Card-Batch-Number": result.batch_number,
-            "X-Id-Card-Output-Checksum": result.checksum,
-            "X-Id-Card-Item-Count": str(result.item_count),
-            "X-Id-Card-Skipped-Missing-Photo": str(result.skipped_missing_photo),
-            "X-Id-Card-Package-Password": result.package_password,
-            "Cache-Control": "no-store",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        },
+        headers=headers,
     )
 
 
@@ -397,7 +442,6 @@ def list_cards(
         centre_id=filters.centre_id,
         sevadar_id=filters.sevadar_id,
         status_filter=filters.status,
-        expires_before=filters.expires_before,
         q=filters.q,
         limit=filters.limit,
         offset=filters.offset,
@@ -426,14 +470,10 @@ def export_id_cards_csv(
         "centre_id": filters.centre_id,
         "sevadar_id": filters.sevadar_id,
         "status": filters.status.value if filters.status else None,
-        "expires_before": filters.expires_before,
         "q": filters.q,
         "limit": filters.limit,
     }
-    freeze_kwargs = {
-        **filter_kwargs,
-        "expires_before": filters.expires_before.isoformat() if filters.expires_before else None,
-    }
+    freeze_kwargs = {**filter_kwargs}
     try:
         scoped = allowed_centre_ids_for_permission(access, "id_cards.export", filters.centre_id)
     except HTTPException:
@@ -522,6 +562,41 @@ def export_id_cards_csv(
             "X-Filter-Scope": json.dumps(result.filter_scope, sort_keys=True),
         },
     )
+
+
+@router.post(
+    "/bulk-transition",
+    response_model=IdCardBulkTransitionResponse,
+    dependencies=[Depends(require_permission("id_cards.write"))],
+)
+def bulk_transition_cards(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    body: IdCardBulkTransition,
+) -> IdCardBulkTransitionResponse:
+    unique_ids = list(dict.fromkeys(body.card_ids))
+    cards = [db.get(IdCard, card_id) for card_id in unique_ids]
+    if any(card is None for card in cards):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID card not found")
+    valid_cards = [card for card in cards if card is not None]
+    for card in valid_cards:
+        allowed_centre_ids_for_permission(access, "id_cards.write", card.centre_id)
+        if "id_cards.revoke" not in access.permissions_for(card.centre_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="id_cards.revoke is required for this transition.",
+            )
+    details = id_card_service.bulk_transition_id_cards(
+        db,
+        card_ids=unique_ids,
+        body=IdCardTransition(to_status=body.to_status, reason=body.reason),
+        actor_id=current_user.id,
+        allow_revoke=True,
+        source=IdCardEventSource.UI,
+    )
+    return IdCardBulkTransitionResponse(items=details)
 
 
 @router.post(
@@ -624,7 +699,6 @@ def replace_card(
         db,
         card_id=card_id,
         actor_id=current_user.id,
-        expires_at=payload.expires_at,
         comments=payload.comments,
         source=IdCardEventSource.API,
     )

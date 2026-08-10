@@ -12,11 +12,12 @@ import type {
   CatalogItem,
   SevadarDetail,
   SevadarListResponse,
-  SevadarRegister,
   SevadarUpdate,
   WaitlistListResponse,
 } from "@/lib/api-types";
-import { withTotpStepUp } from "@/lib/with-totp-step-up";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
+import { registerSevadar } from "@/lib/sevadar-registration-api";
 
 export type {
   CatalogItem,
@@ -40,26 +41,18 @@ function preserveIssuedQrToken(
 }
 
 function qrTokenKey(sevadarId: string, credentialId: string) {
-  return ["sevadar-qr-token", sevadarId, credentialId] as const;
+  return queryKeys.sevadarQrToken(sevadarId, credentialId);
 }
 
 /** A catalog entry — used for languages and certificate types. */
 export function useRegisterSevadar() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: SevadarRegister) => {
-      // Register issues a QR credential, so the API requires TOTP step-up.
-      return withTotpStepUp(async () => {
-        const { data } = await api.post<SevadarDetail>(
-          "/api/v1/sevadars/register",
-          body,
-        );
-        return data;
-      });
-    },
+    mutationFn: registerSevadar,
     onSuccess: (data) => {
-      qc.setQueryData(["sevadar", data.id], data);
-      qc.invalidateQueries({ queryKey: ["sevadars"] });
+      qc.setQueryData(queryKeys.sevadar(data.id), data);
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -76,13 +69,14 @@ export function useUpdateSevadar(sevadarId: string) {
     },
     onSuccess: (data) => {
       qc.setQueryData(
-        ["sevadar", sevadarId],
+        queryKeys.sevadar(sevadarId),
         preserveIssuedQrToken(
           data,
-          qc.getQueryData<SevadarDetail>(["sevadar", sevadarId]),
+          qc.getQueryData<SevadarDetail>(queryKeys.sevadar(sevadarId)),
         ),
       );
-      qc.invalidateQueries({ queryKey: ["sevadars"] });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -98,14 +92,18 @@ export function useRegenerateQrCode(sevadarId: string) {
       return data;
     },
     onSuccess: (data) => {
-      const previous = qc.getQueryData<SevadarDetail>(["sevadar", sevadarId]);
+      const previous = qc.getQueryData<SevadarDetail>(
+        queryKeys.sevadar(sevadarId),
+      );
       if (previous?.qr_code && previous.qr_credential_id) {
         qc.setQueryData(
           qrTokenKey(sevadarId, previous.qr_credential_id),
           previous.qr_code,
         );
       }
-      qc.setQueryData(["sevadar", sevadarId], data);
+      qc.setQueryData(queryKeys.sevadar(sevadarId), data);
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -125,9 +123,11 @@ export function useRevertQrCode(sevadarId: string) {
         ? qc.getQueryData<string>(qrTokenKey(sevadarId, data.qr_credential_id))
         : undefined;
       qc.setQueryData(
-        ["sevadar", sevadarId],
+        queryKeys.sevadar(sevadarId),
         restoredToken ? { ...data, qr_code: restoredToken } : data,
       );
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -161,10 +161,11 @@ export function useUploadSangatPhoto(sangatId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
-      qc.invalidateQueries({ queryKey: ["sangats"] });
-      qc.invalidateQueries({ queryKey: ["sevadar"] });
-      qc.invalidateQueries({ queryKey: ["sevadars"] });
+      qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -178,10 +179,11 @@ export function useDeleteSangatPhoto(sangatId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
-      qc.invalidateQueries({ queryKey: ["sangats"] });
-      qc.invalidateQueries({ queryKey: ["sevadar"] });
-      qc.invalidateQueries({ queryKey: ["sevadars"] });
+      qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -211,8 +213,7 @@ export function useSevadars(params: {
     limit = 50,
   } = params;
   return useQuery({
-    queryKey: [
-      "sevadars",
+    queryKey: queryKeys.sevadars.list(
       centreId,
       category ?? "",
       search ?? "",
@@ -223,8 +224,9 @@ export function useSevadars(params: {
       sevaAreaId ?? "",
       offset,
       limit,
-    ],
+    ),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     placeholderData: (prev) => prev, // keep prior page visible while the next loads
     queryFn: async () => {
       const { data } = await api.get<SevadarListResponse>("/api/v1/sevadars", {
@@ -250,8 +252,9 @@ export function useSevadars(params: {
 export function useSevadar(sevadarId: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: ["sevadar", sevadarId],
+    queryKey: queryKeys.sevadar(sevadarId),
     enabled: !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevadarDetail>(
         `/api/v1/sevadars/${sevadarId}`,
@@ -267,8 +270,8 @@ export function useSevadar(sevadarId: string | undefined) {
 /** All languages, for the edit-form language picker. Returns [{id, name}]. */
 export function useLanguageCatalog() {
   return useQuery({
-    queryKey: ["language-catalog"],
-    staleTime: 5 * 60 * 1000,
+    queryKey: queryKeys.languageCatalog,
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<CatalogItem[]>(
         "/api/v1/sevadars/language-catalog",
@@ -281,9 +284,9 @@ export function useLanguageCatalog() {
 /** A centre's certificate types, for the edit-form certificate picker. Returns [{id, name}]. */
 export function useCertTypeCatalog(centreId: string | null | undefined) {
   return useQuery({
-    queryKey: ["cert-type-catalog", centreId],
+    queryKey: queryKeys.certTypeCatalog(centreId),
     enabled: !!centreId,
-    staleTime: 5 * 60 * 1000,
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<CatalogItem[]>(
         "/api/v1/sevadars/cert-type-catalog",
@@ -323,8 +326,7 @@ export function useWaitlist(params: {
     limit = 50,
   } = params;
   return useQuery({
-    queryKey: [
-      "waitlist",
+    queryKey: queryKeys.waitlist.list(
       centreId,
       search ?? "",
       status ?? "",
@@ -336,8 +338,9 @@ export function useWaitlist(params: {
       birthYear ?? "",
       offset,
       limit,
-    ],
+    ),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<WaitlistListResponse>("/api/v1/waitlist", {

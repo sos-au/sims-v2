@@ -14,6 +14,8 @@ import type {
   SangatUpdate,
   SangatListResponse,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export type { SangatCreate, SangatUpdate } from "@/lib/api-types";
 
@@ -28,9 +30,9 @@ export function useCreateSangat() {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sangats"] });
-      qc.invalidateQueries({ queryKey: ["families"] });
-      qc.invalidateQueries({ queryKey: ["family-suburbs"] });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.familySuburbsAll });
     },
   });
 }
@@ -47,17 +49,20 @@ export function useUpdateSangat(sangatId: string) {
       return data;
     },
     onSuccess: (data) => {
-      qc.setQueryData(["sangat", sangatId], data);
-      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
-      qc.invalidateQueries({ queryKey: ["sangats"] });
+      qc.setQueryData(queryKeys.sangat(sangatId), data);
+      qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
 
 export function useSangat(sangatId: string | undefined) {
   return useQuery({
-    queryKey: ["sangat", sangatId],
+    queryKey: queryKeys.sangat(sangatId),
     enabled: !!sangatId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SangatDetail>(
         `/api/v1/sangat/${sangatId}`,
@@ -90,8 +95,7 @@ export function useSangats(params: {
     limit = 50,
   } = params;
   return useQuery({
-    queryKey: [
-      "sangats",
+    queryKey: queryKeys.sangats.list(
       centreId,
       search ?? "",
       filter,
@@ -101,8 +105,9 @@ export function useSangats(params: {
       onWaitlist ?? "",
       offset,
       limit,
-    ],
+    ),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     placeholderData: (prev) => prev,
     queryFn: async () => {
       const { data } = await api.get<SangatListResponse>("/api/v1/sangat", {
@@ -203,11 +208,12 @@ export function useAssignFamily(sangatId: string) {
       return data;
     },
     onSuccess: (data) => {
-      qc.setQueryData(["sangat", sangatId], data);
-      qc.invalidateQueries({ queryKey: ["sangat", sangatId] });
-      qc.invalidateQueries({ queryKey: ["sangats"] });
-      qc.invalidateQueries({ queryKey: ["families"] });
-      qc.invalidateQueries({ queryKey: ["family-suburbs"] });
+      qc.setQueryData(queryKeys.sangat(sangatId), data);
+      qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.familySuburbsAll });
+      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });
 }
@@ -215,8 +221,9 @@ export function useAssignFamily(sangatId: string) {
 /** Distinct household suburbs for the centre (Sangat list suburb filter). */
 export function useFamilySuburbs(centreId: string | null) {
   return useQuery({
-    queryKey: ["family-suburbs", centreId],
+    queryKey: queryKeys.familySuburbs(centreId),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<string[]>("/api/v1/families/suburbs", {
         params: { centre_id: centreId },
@@ -235,8 +242,9 @@ export function useFamilies(params: {
 }) {
   const { centreId, search, limit } = params;
   return useQuery({
-    queryKey: ["families", centreId, search ?? "", limit ?? ""],
+    queryKey: queryKeys.families(centreId, search ?? "", limit ?? ""),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     placeholderData: (previous) => previous,
     queryFn: async () => {
       const { data } = await api.get<unknown>("/api/v1/families", {

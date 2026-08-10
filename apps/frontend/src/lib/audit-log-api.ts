@@ -8,6 +8,8 @@
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type { AuditLogListResponse } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export interface AuditLogParams {
   centreId?: string | null;
@@ -53,8 +55,7 @@ export function useAuditLog(params: AuditLogParams) {
     enabled = true,
   } = params;
   return useQuery({
-    queryKey: [
-      "audit-log",
+    queryKey: queryKeys.auditLog(
       centreId ?? "",
       entityType ?? "",
       entityId ?? "",
@@ -65,8 +66,9 @@ export function useAuditLog(params: AuditLogParams) {
       limit,
       offset,
       snapshotAt ?? "",
-    ],
+    ),
     enabled,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<AuditLogListResponse>(
         "/api/v1/audit-log",

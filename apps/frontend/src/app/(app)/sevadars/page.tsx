@@ -174,7 +174,7 @@ export default function SevadarsPage() {
     <div className="page page-wide fade-in">
       <div className="page-head">
         <div>
-          <div className="eyebrow">{centre?.name ?? "…"} Centre</div>
+          <div className="eyebrow">{centre?.name ?? "…"}</div>
           <h1 className="title">Sevadars</h1>
           <p className="subtitle">
             {data?.total ?? 0} sevadars on active records. Every sevadar is a

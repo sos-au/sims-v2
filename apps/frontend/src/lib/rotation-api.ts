@@ -25,17 +25,16 @@ import type {
   RotationCycle,
   RotationProposal,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
-export const rotationKeys = {
-  cycles: (centreId: string) => ["rotation", "cycles", centreId] as const,
-  cycle: (cycleId: string) => ["rotation", "cycle", cycleId] as const,
-  proposals: (cycleId: string) => ["rotation", "proposals", cycleId] as const,
-};
+export const rotationKeys = queryKeys.rotation;
 
 export function useRotationCycles(centreId: string | null) {
   return useQuery({
     queryKey: rotationKeys.cycles(centreId ?? ""),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<RotationCycle[]>(
         "/api/v1/rotation/cycles",
@@ -52,6 +51,7 @@ export function useRotationCycle(cycleId: string | null) {
   return useQuery({
     queryKey: rotationKeys.cycle(cycleId ?? ""),
     enabled: !!cycleId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<RotationCycle>(
         `/api/v1/rotation/cycles/${cycleId}`,
@@ -65,6 +65,7 @@ export function useProposals(cycleId: string | null) {
   return useQuery({
     queryKey: rotationKeys.proposals(cycleId ?? ""),
     enabled: !!cycleId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<RotationProposal[]>(
         `/api/v1/rotation/cycles/${cycleId}/proposals`,
@@ -354,8 +355,8 @@ export function useConfirmCycle(cycleId: string) {
 /** Depth-0 categories a rotation can be created for (Property / Satsang / …). */
 export function useRotationCategories() {
   return useQuery({
-    queryKey: ["rotation", "categories"],
-    staleTime: 5 * 60 * 1000,
+    queryKey: rotationKeys.categories,
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<RotationCategory[]>(
         "/api/v1/rotation/categories",
@@ -375,7 +376,7 @@ export function useCreateCycle() {
       );
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["rotation"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: rotationKeys.all }),
   });
 }
 
@@ -432,7 +433,7 @@ export function useStartCycle(cycleId: string) {
       );
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["rotation"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: rotationKeys.all }),
   });
 }
 
@@ -444,7 +445,7 @@ export function useDeleteCycle() {
       await api.delete(`/api/v1/rotation/cycles/${cycleId}`);
       return cycleId;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["rotation"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: rotationKeys.all }),
   });
 }
 

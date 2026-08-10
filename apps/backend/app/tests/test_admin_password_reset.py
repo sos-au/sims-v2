@@ -12,12 +12,13 @@ from app.models.audit_log import AuditLog
 from app.models.role_enum import Role
 from app.models.user import AuthSession, User, UserCentreRole
 from app.models.user import Role as RoleModel
+from app.services import privileged_assurance
 from app.services.local_auth import (
     SESSION_COOKIE_NAME,
     ensure_local_credential,
     token_digest,
 )
-from app.services.mfa_totp import ASSURANCE_TOTP
+from app.services.mfa_totp import ASSURANCE_PASSWORD, ASSURANCE_TOTP
 
 API = "/api/v1"
 PASSWORD = "valid passphrase 123"
@@ -86,7 +87,8 @@ def test_self_service_stub_routes_removed(client):
     )
 
 
-def test_admin_reset_requires_totp_step_up(client, session):
+def test_admin_reset_requires_totp_step_up(client, session, monkeypatch):
+    monkeypatch.setattr(privileged_assurance, "TOTP_ENFORCEMENT_ENABLED", True)
     admin = _make_user(session, "reset.admin")
     _assign(session, admin, Role.NATIONAL_ADMIN)
     target = _make_user(session, "reset.target")
@@ -101,6 +103,32 @@ def test_admin_reset_requires_totp_step_up(client, session):
     )
     assert denied.status_code == 403
     assert "TOTP" in denied.json()["detail"]
+
+
+def test_admin_reset_allows_password_session_while_totp_paused(client, session):
+    assert privileged_assurance.TOTP_ENFORCEMENT_ENABLED is False
+    admin = _make_user(session, "reset.password-only")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    target = _make_user(session, "reset.password-only-target")
+    login = client.post(
+        f"{API}/auth/login",
+        json={"username": admin.username, "password": PASSWORD},
+    )
+    assert login.status_code == 200
+    raw_token = client.cookies.get(SESSION_COOKIE_NAME)
+    assert raw_token
+    auth_session = session.exec(
+        select(AuthSession).where(AuthSession.token_digest == token_digest(raw_token))
+    ).one()
+    assert auth_session.assurance_level == ASSURANCE_PASSWORD
+
+    reset = client.post(
+        f"{API}/users/{target.id}/password",
+        headers={"x-csrf-token": login.json()["csrf_token"]},
+        json={"new_password": NEW_PASSWORD},
+    )
+
+    assert reset.status_code == 200, reset.text
 
 
 def test_admin_reset_sets_password_revokes_sessions_and_audits(client, session):

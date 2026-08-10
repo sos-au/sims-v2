@@ -13,14 +13,17 @@ import type {
   DocumentTypeUpdate,
   SevadarDocumentRecord,
 } from "@/lib/api-types";
+import { CACHE_POLICY } from "@/lib/cache-policy";
+import { queryKeys } from "@/lib/query-keys";
 
 export function useDocumentTypes(
   centreId: string | null | undefined,
   includeInactive = false,
 ) {
   return useQuery({
-    queryKey: ["sevadar-document-types", centreId, includeInactive],
+    queryKey: queryKeys.sevadarDocumentTypesList(centreId, includeInactive),
     enabled: !!centreId,
+    staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<DocumentType[]>(
         "/api/v1/sevadar-document-types",
@@ -44,7 +47,7 @@ export function useCreateDocumentType() {
       return data;
     },
     onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["sevadar-document-types"] }),
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarDocumentTypes }),
   });
 }
 
@@ -59,14 +62,15 @@ export function useUpdateDocumentType(typeId: string) {
       return data;
     },
     onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["sevadar-document-types"] }),
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarDocumentTypes }),
   });
 }
 
 export function useSevadarDocuments(sevadarId: string | undefined) {
   return useQuery({
-    queryKey: ["sevadar-documents", sevadarId],
+    queryKey: queryKeys.sevadarDocuments(sevadarId ?? ""),
     enabled: !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevadarDocumentRecord[]>(
         `/api/v1/sevadars/${sevadarId}/documents`,
@@ -96,11 +100,11 @@ export function useUploadSevadarDocument(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sevadar-documents", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarDocuments(sevadarId) });
       qc.invalidateQueries({
-        queryKey: ["sevadar-document-checklist", sevadarId],
+        queryKey: queryKeys.sevadarDocumentChecklist(sevadarId),
       });
-      qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
     },
   });
 }
@@ -112,19 +116,20 @@ export function useDeleteSevadarDocument(sevadarId: string) {
       await api.delete(`/api/v1/sevadars/${sevadarId}/documents/${documentId}`);
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sevadar-documents", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarDocuments(sevadarId) });
       qc.invalidateQueries({
-        queryKey: ["sevadar-document-checklist", sevadarId],
+        queryKey: queryKeys.sevadarDocumentChecklist(sevadarId),
       });
-      qc.invalidateQueries({ queryKey: ["sevadar", sevadarId] });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadar(sevadarId) });
     },
   });
 }
 
 export function useSevadarDocumentChecklist(sevadarId: string | undefined) {
   return useQuery({
-    queryKey: ["sevadar-document-checklist", sevadarId],
+    queryKey: queryKeys.sevadarDocumentChecklist(sevadarId),
     enabled: !!sevadarId,
+    staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<
         Array<{

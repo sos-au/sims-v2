@@ -9,6 +9,9 @@ from __future__ import annotations
 from app.models.user import AuthSession
 from app.services.mfa_totp import has_totp_assurance
 
+# Temporary policy switch pending stakeholder approval of privileged-action MFA.
+TOTP_ENFORCEMENT_ENABLED = False
+
 # Permissions that require TOTP session assurance after RBAC allows the call.
 PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
     {
@@ -35,11 +38,11 @@ PRIVILEGED_PERMISSIONS: frozenset[str] = frozenset(
 
 
 def permission_requires_totp(permission: str) -> bool:
-    return permission in PRIVILEGED_PERMISSIONS
+    return TOTP_ENFORCEMENT_ENABLED and permission in PRIVILEGED_PERMISSIONS
 
 
 def any_permission_requires_totp(permissions: frozenset[str] | set[str]) -> bool:
-    return bool(PRIVILEGED_PERMISSIONS & frozenset(permissions))
+    return TOTP_ENFORCEMENT_ENABLED and bool(PRIVILEGED_PERMISSIONS & frozenset(permissions))
 
 
 def assert_totp_assurance(session: AuthSession) -> None:

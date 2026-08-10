@@ -1335,13 +1335,19 @@ def export_sevadar_profile_pdf(
         reference_year=centre_today(db, centre_id).year,
     )
     display_tz = centre_timezone(db, centre_id)
-    result = build_sevadar_profile_export(
-        db,
-        actor_id=current_user.id,
-        profile=profile,
-        centre_id_for_audit=centre_id,
-        display_timezone=display_tz,
-    )
+    try:
+        result = build_sevadar_profile_export(
+            db,
+            actor_id=current_user.id,
+            profile=profile,
+            centre_id_for_audit=centre_id,
+            display_timezone=display_tz,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
     generated = result.generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     expires = result.stream_expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
