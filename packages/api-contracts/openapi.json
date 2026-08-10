@@ -13933,6 +13933,60 @@
         ]
       }
     },
+    "/api/v1/families/suburbs": {
+      "get": {
+        "description": "Distinct non-empty household suburbs for the caller's centre scope.",
+        "operationId": "list_family_suburbs_api_v1_families_suburbs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response List Family Suburbs Api V1 Families Suburbs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Family Suburbs",
+        "tags": [
+          "families"
+        ]
+      }
+    },
     "/api/v1/files/{file_id}": {
       "get": {
         "operationId": "serve_file_api_v1_files__file_id__get",
@@ -17655,7 +17709,7 @@
             }
           },
           {
-            "description": "Exact suburb (family address)",
+            "description": "Case-insensitive contains match on household suburb",
             "in": "query",
             "name": "suburb",
             "required": false,
@@ -17668,7 +17722,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact suburb (family address)",
+              "description": "Case-insensitive contains match on household suburb",
               "title": "Suburb"
             }
           },
@@ -18155,7 +18209,7 @@
             }
           },
           {
-            "description": "Exact suburb (family address)",
+            "description": "Case-insensitive contains match on household suburb",
             "in": "query",
             "name": "suburb",
             "required": false,
@@ -18168,7 +18222,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact suburb (family address)",
+              "description": "Case-insensitive contains match on household suburb",
               "title": "Suburb"
             }
           },

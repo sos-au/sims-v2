@@ -36,6 +36,9 @@ export const queryKeys = {
   families: (centreId: string | null, search: string, limit: number | string) =>
     ["families", centreId, search, limit] as const,
   familiesAll: ["families"] as const,
+  familySuburbs: (centreId: string | null) =>
+    ["family-suburbs", centreId] as const,
+  familySuburbsAll: ["family-suburbs"] as const,
 
   sevadars: {
     all: ["sevadars"] as const,

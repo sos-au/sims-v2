@@ -6,6 +6,7 @@ POST  /sangat             — create a new sangat person (optionally with a prim
 GET   /sangat/{id}        — sangat detail including household
 PATCH /sangat/{id}        — update an existing sangat person's contact / status fields
 GET   /families           — family list with sangat roster
+GET   /families/suburbs   — distinct household suburbs for centre-scoped filters
 GET   /families/export    — CSV of families matching list filters (Spec 10 EXP-03)
 """
 
@@ -57,6 +58,8 @@ from app.services.family_household import (
     create_family,
     link_sangat_to_family,
     require_family_in_centre,
+    suburb_contains_param,
+    suburb_contains_sql,
 )
 from app.services.family_list_export import (
     build_family_list_export,
@@ -74,6 +77,7 @@ from app.services.identifiers import (
     current_human_references,
 )
 from app.services.people_search import build_search_clauses
+from app.services.sangat_identity import find_duplicate_sangat_id
 from app.services.sangat_list_export import (
     build_sangat_list_export,
     freeze_filter_scope,
@@ -541,7 +545,10 @@ def list_sangats(
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
     gender: Optional[str] = Query(default=None, description="M | F | O | U"),
     status_filter: Optional[str] = Query(default=None, alias="status"),
-    suburb: Optional[str] = Query(default=None, description="Exact suburb (family address)"),
+    suburb: Optional[str] = Query(
+        default=None,
+        description="Case-insensitive contains match on household suburb",
+    ),
     on_waitlist: Optional[bool] = Query(default=None, description="Has an active waitlist entry"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
@@ -584,15 +591,16 @@ def list_sangats(
         where_parts.append("m.status = :status")
         params["status"] = status_filter
 
-    if suburb is not None:
+    suburb_term = suburb_contains_param(suburb)
+    if suburb_term is not None:
         # Correlated EXISTS (not a JOIN) — a sangat person can have multiple addresses;
         # joining would fan out the row and inflate total.
         where_parts.append(
             "EXISTS (SELECT 1 FROM family_sangat fm "
             "JOIN family f ON f.id = fm.family_id "
-            "WHERE fm.sangat_id = m.id AND f.suburb = :suburb)"
+            f"WHERE fm.sangat_id = m.id AND {suburb_contains_sql()})"
         )
-        params["suburb"] = suburb
+        params["suburb"] = suburb_term
 
     if on_waitlist is not None:
         # EXISTS against active waitlist entries (deleted_at IS NULL).
@@ -740,7 +748,10 @@ def export_sangats_csv(
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
     gender: Optional[str] = Query(default=None, description="M | F | O | U"),
     status_filter: Optional[str] = Query(default=None, alias="status"),
-    suburb: Optional[str] = Query(default=None, description="Exact suburb (family address)"),
+    suburb: Optional[str] = Query(
+        default=None,
+        description="Case-insensitive contains match on household suburb",
+    ),
     on_waitlist: Optional[bool] = Query(default=None, description="Has an active waitlist entry"),
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
@@ -1150,6 +1161,21 @@ def create_sangat(
     Requires ``family_id`` (join existing) or ``family`` with required suburb.
     """
     assert_centre_access(access, body.centre_id)
+    duplicate_id = find_duplicate_sangat_id(
+        db,
+        centre_id=body.centre_id,
+        first_name=body.first_name,
+        last_name=body.last_name,
+        mobile=body.mobile,
+    )
+    if duplicate_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "A sangat person with the same first name, last name and mobile "
+                f"already exists in this centre (id={duplicate_id})."
+            ),
+        )
     if body.family_id:
         require_family_in_centre(
             db,
@@ -1332,6 +1358,24 @@ def update_sangat(
             v = data[k]
             sangat_cols[k] = v.value if hasattr(v, "value") else v
             audit_after[k] = sangat_cols[k]
+
+    if any(k in sangat_cols for k in ("first_name", "last_name", "mobile")):
+        duplicate_id = find_duplicate_sangat_id(
+            db,
+            centre_id=sangat_centre_id,
+            first_name=audit_after.get("first_name"),
+            last_name=audit_after.get("last_name"),
+            mobile=audit_after.get("mobile"),
+            exclude_sangat_id=sangat_id,
+        )
+        if duplicate_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "A sangat person with the same first name, last name and mobile "
+                    f"already exists in this centre (id={duplicate_id})."
+                ),
+            )
 
     if sangat_cols:
         sangat_cols["updated_by"] = current_user.id
@@ -1621,6 +1665,41 @@ def export_families_csv(
 
 
 @families_router.get(
+    "/suburbs",
+    response_model=list[str],
+    dependencies=[Depends(require_permission("sangat.read"))],
+)
+def list_family_suburbs(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    centre_id: Optional[str] = Query(default=None),
+) -> list[str]:
+    """Distinct non-empty household suburbs for the caller's centre scope."""
+    where_parts: list[str] = [
+        "f.suburb IS NOT NULL",
+        "TRIM(f.suburb) != ''",
+    ]
+    params: dict = {}
+
+    scoped_ids = allowed_centre_ids(access, centre_id)
+    if scoped_ids is not None:
+        if not scoped_ids:
+            return []
+        keys = [f"cid{i}" for i in range(len(scoped_ids))]
+        where_parts.append("f.centre_id IN (" + ",".join(f":{k}" for k in keys) + ")")
+        params.update(dict(zip(keys, scoped_ids)))
+
+    where_sql = "WHERE " + " AND ".join(where_parts)
+    rows = db.execute(
+        text(f"SELECT DISTINCT TRIM(f.suburb) AS suburb FROM family f {where_sql} ORDER BY suburb"),
+        params,
+    ).all()
+    return [str(row[0]) for row in rows if row[0]]
+
+
+@families_router.get(
     "",
     response_model=list[FamilyItem],
     dependencies=[Depends(require_permission("sangat.read"))],
@@ -1658,10 +1737,15 @@ def list_families(
         for index, token in enumerate(search_term.split()):
             key = f"search{index}"
             token_keys.append(key)
-            params[key] = f"%{token}%"
-        suburb_match = " AND ".join(f"f.suburb LIKE :{key}" for key in token_keys)
+            params[key] = f"%{token.lower()}%"
+        suburb_match = " AND ".join(
+            f"LOWER(TRIM(COALESCE(f.suburb, ''))) LIKE :{key}" for key in token_keys
+        )
         member_match = " AND ".join(
-            f"(m_search.first_name LIKE :{key} OR m_search.last_name LIKE :{key})"
+            "("
+            f"LOWER(TRIM(COALESCE(m_search.first_name, ''))) LIKE :{key} "
+            f"OR LOWER(TRIM(COALESCE(m_search.last_name, ''))) LIKE :{key}"
+            ")"
             for key in token_keys
         )
         where_parts.append(

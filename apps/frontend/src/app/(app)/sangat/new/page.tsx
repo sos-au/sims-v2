@@ -92,6 +92,8 @@ export default function AddSangatPage() {
     !families.some((family) => family.id === selectedFamily.id)
       ? [selectedFamily, ...families]
       : families;
+  const familySelectDisabled =
+    familyLookupError || (familyLookupPending && familyOptions.length === 0);
 
   const [form, setForm] = React.useState<
     Omit<SangatCreate, "family_id" | "family"> & {
@@ -124,8 +126,9 @@ export default function AddSangatPage() {
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
-    (familyMode === "new" || (!familyLookupPending && !familyLookupError)) &&
-    (familyMode === "existing" ? !!familyId : !!(form.new_suburb ?? "").trim());
+    (familyMode === "new"
+      ? !!(form.new_suburb ?? "").trim()
+      : !familyLookupError && !!familyId);
 
   const onSave = () => {
     if (!centreId) return toast.error("Select a centre first");
@@ -163,7 +166,15 @@ export default function AddSangatPage() {
         toast.success("Sangat person created");
         router.push(`/sangat/${data.id}`);
       },
-      onError: () => toast.error("Could not create sangat person"),
+      onError: (error) => {
+        const detail = (error as { response?: { data?: { detail?: string } } })
+          ?.response?.data?.detail;
+        toast.error(
+          typeof detail === "string"
+            ? detail
+            : "Could not create sangat person",
+        );
+      },
     });
   };
 
@@ -335,6 +346,7 @@ export default function AddSangatPage() {
             <input
               style={inputStyle}
               maxLength={100}
+              aria-label="Find existing family"
               value={familySearchInput}
               onChange={(e) => {
                 setFamilySearchInput(e.target.value);
@@ -347,6 +359,13 @@ export default function AddSangatPage() {
               placeholder="Search suburb or member name"
             />
           </Field>
+          {!familyLookupError && familySearch ? (
+            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
+              {familyLookupPending
+                ? "Searching families…"
+                : `${families.length} famil${families.length === 1 ? "y" : "ies"} match — pick one below`}
+            </p>
+          ) : null}
           {familyLookupError ? (
             <div className="row" style={{ gap: 10, alignItems: "center" }}>
               <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
@@ -372,7 +391,7 @@ export default function AddSangatPage() {
             <select
               style={inputStyle}
               aria-label="Family selection"
-              disabled={familyLookupPending || familyLookupError}
+              disabled={familySelectDisabled}
               value={familyMode === "new" ? "__new__" : familyId}
               onChange={(e) => {
                 if (e.target.value === "__new__") {

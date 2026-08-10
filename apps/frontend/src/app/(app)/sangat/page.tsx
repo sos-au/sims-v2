@@ -16,11 +16,12 @@ import { fileUrl } from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
-import { SuburbInput } from "@/components/suburb-input";
+import { FilterCombobox } from "@/components/filter-combobox";
 import {
   downloadFamilyListCsv,
   downloadSangatListCsv,
   useFamilies,
+  useFamilySuburbs,
   useSangats,
   type SangatFilter,
 } from "@/lib/sangat-api";
@@ -75,6 +76,19 @@ export default function SangatPage() {
     return () => clearTimeout(t);
   }, [search]);
 
+  const { data: centreSuburbsData } = useFamilySuburbs(centreId);
+  const suburbOptions = React.useMemo(
+    () =>
+      (centreSuburbsData ?? []).map((name) => ({ value: name, label: name })),
+    [centreSuburbsData],
+  );
+  // Keep a stale selection out of the query until the centre's suburb list
+  // confirms it (avoids setState-in-effect when switching centres).
+  const activeSuburb =
+    suburb && centreSuburbsData != null && centreSuburbsData.includes(suburb)
+      ? suburb
+      : "";
+
   const {
     data: sangats,
     isLoading: sangatsLoading,
@@ -85,7 +99,7 @@ export default function SangatPage() {
     filter,
     gender: gender || undefined,
     status: status || undefined,
-    suburb: suburb || undefined,
+    suburb: activeSuburb || undefined,
     onWaitlist: onWaitlist === "" ? null : onWaitlist === "true",
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
@@ -123,7 +137,7 @@ export default function SangatPage() {
             filter,
             gender: gender || undefined,
             status: status || undefined,
-            suburb: suburb || undefined,
+            suburb: activeSuburb || undefined,
             onWaitlist: onWaitlist === "" ? null : onWaitlist === "true",
           }),
         );
@@ -286,37 +300,17 @@ export default function SangatPage() {
               }}
               options={WAITLIST_OPTS}
             />
-            <label
-              className="row"
-              style={{
-                gap: 6,
-                alignItems: "center",
-                fontSize: 12.5,
-                color: "var(--ink-mute)",
+            <FilterCombobox
+              label="Suburb"
+              value={activeSuburb}
+              onChange={(value) => {
+                setSuburb(value);
+                setPage(0);
               }}
-            >
-              <span style={{ fontWeight: 600 }}>Suburb</span>
-              <SuburbInput
-                value={suburb}
-                onChange={(value) => {
-                  setSuburb(value);
-                  setPage(0);
-                }}
-                state={centre?.state}
-                placeholder="Any suburb…"
-                style={{
-                  border: "1px solid var(--line)",
-                  borderRadius: 8,
-                  padding: "5px 9px",
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  width: 150,
-                  color: "var(--ink-soft)",
-                  background: "var(--paper-2)",
-                  outline: "none",
-                }}
-              />
-            </label>
+              options={suburbOptions}
+              allLabel="Any suburb"
+              placeholder="Type to filter…"
+            />
             <span
               className="faint"
               style={{
