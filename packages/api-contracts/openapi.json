@@ -6286,6 +6286,7 @@
           "comments": {
             "anyOf": [
               {
+                "maxLength": 250,
                 "type": "string"
               },
               {
@@ -6480,6 +6481,7 @@
           "comments": {
             "anyOf": [
               {
+                "maxLength": 250,
                 "type": "string"
               },
               {
@@ -17901,6 +17903,7 @@
             "schema": {
               "default": 100,
               "maximum": 500,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -17911,6 +17914,8 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
               "title": "Offset",
               "type": "integer"
             }
@@ -17988,7 +17993,7 @@
     },
     "/api/v1/sangat-attendance/export": {
       "get": {
-        "description": "CSV of every entry matching the same filters as the list, newest first.",
+        "description": "CSV of at most 10,000 entries matching the list filters, newest first.",
         "operationId": "export_sangat_attendance_csv_api_v1_sangat_attendance_export_get",
         "parameters": [
           {

@@ -20,27 +20,37 @@ const downloadSangatAttendanceCsv = vi.fn();
 
 vi.mock("@/lib/sangat-attendance-api", () => ({
   useSangatEvents: (centreId: string | null) => useSangatEvents(centreId),
-  useSangatAttendance: (centreId: string | null) =>
-    useSangatAttendance(centreId),
+  useSangatAttendance: (
+    centreId: string | null,
+    from?: string,
+    to?: string,
+    offset?: number,
+    limit?: number,
+  ) => useSangatAttendance(centreId, from, to, offset, limit),
   useCreateSangatAttendance: () => ({ mutate: createMutate, isPending: false }),
   useUpdateSangatAttendance: () => ({ mutate: updateMutate, isPending: false }),
-  downloadSangatAttendanceCsv: (centreId: string | null) =>
-    downloadSangatAttendanceCsv(centreId),
+  downloadSangatAttendanceCsv: (
+    centreId: string | null,
+    from?: string,
+    to?: string,
+  ) => downloadSangatAttendanceCsv(centreId, from, to),
 }));
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+const currentCentre = {
+  centre: {
+    id: "centre-1",
+    name: "Melbourne",
+    timezone: "Australia/Melbourne",
+  },
+  centreId: "centre-1",
+};
+
 vi.mock("@/components/centre-context", () => ({
-  useCentre: () => ({
-    centre: {
-      id: "centre-1",
-      name: "Melbourne",
-      timezone: "Australia/Melbourne",
-    },
-    centreId: "centre-1",
-  }),
+  useCentre: () => currentCentre,
 }));
 
 vi.mock("@/components/can", () => ({
@@ -78,6 +88,12 @@ function record(
 }
 
 beforeEach(() => {
+  currentCentre.centre = {
+    id: "centre-1",
+    name: "Melbourne",
+    timezone: "Australia/Melbourne",
+  };
+  currentCentre.centreId = "centre-1";
   useSangatEvents.mockReturnValue({
     data: [],
     isLoading: false,
@@ -299,6 +315,115 @@ describe("Sangat attendance entry", () => {
       "Entry already exists for that date",
     );
   });
+
+  it("uses a safe error message for validation detail objects", async () => {
+    const user = userEvent.setup();
+    createMutate.mockImplementation((_body, options) =>
+      options?.onError?.({
+        response: { data: { detail: [{ msg: "Too long" }] } },
+      }),
+    );
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("button", { name: "Record attendance" }));
+
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+      "Could not record attendance",
+    );
+  });
+
+  it("bounds comments to the API maximum", () => {
+    render(<SangatAttendancePage />);
+
+    expect(screen.getByLabelText("Comments")).toHaveAttribute(
+      "maxLength",
+      "250",
+    );
+  });
+
+  it("clears pending values after the centre changes", async () => {
+    useSangatEvents.mockImplementation((centreId: string) => ({
+      data: [event(`${centreId}-event`, `${centreId} satsang`)],
+      isLoading: false,
+    }));
+    const { rerender } = render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
+    await userEvent
+      .setup()
+      .type(screen.getByLabelText("Comments"), "Carry over");
+
+    currentCentre.centre = {
+      id: "centre-2",
+      name: "Sydney",
+      timezone: "Australia/Sydney",
+    };
+    currentCentre.centreId = "centre-2";
+    rerender(<SangatAttendancePage />);
+
+    await waitFor(() => expect(screen.getByLabelText("Cars")).toHaveValue(0));
+    expect(screen.getByLabelText("Comments")).toHaveValue("");
+    expect(screen.getByLabelText("Event")).toHaveValue("centre-2-event");
+  });
+
+  it("does not restore a draft after returning to its original centre", () => {
+    useSangatEvents.mockImplementation((centreId: string) => ({
+      data: [event(`${centreId}-event`, `${centreId} satsang`)],
+      isLoading: false,
+    }));
+    const { rerender } = render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
+
+    currentCentre.centre = {
+      id: "centre-2",
+      name: "Sydney",
+      timezone: "Australia/Sydney",
+    };
+    currentCentre.centreId = "centre-2";
+    rerender(<SangatAttendancePage />);
+    currentCentre.centre = {
+      id: "centre-1",
+      name: "Melbourne",
+      timezone: "Australia/Melbourne",
+    };
+    currentCentre.centreId = "centre-1";
+    rerender(<SangatAttendancePage />);
+
+    expect(screen.getByLabelText("Cars")).toHaveValue(0);
+  });
+
+  it("keeps the new centre draft when an earlier request succeeds", async () => {
+    let completeRequest: (() => void) | undefined;
+    useSangatEvents.mockImplementation((centreId: string) => ({
+      data: [event(`${centreId}-event`, `${centreId} satsang`)],
+      isLoading: false,
+    }));
+    createMutate.mockImplementation((_body, options) => {
+      completeRequest = () => options?.onSuccess?.({ id: "entry-1" });
+    });
+    const { rerender } = render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record attendance" }));
+
+    currentCentre.centre = {
+      id: "centre-2",
+      name: "Sydney",
+      timezone: "Australia/Sydney",
+    };
+    currentCentre.centreId = "centre-2";
+    rerender(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "24" },
+    });
+    completeRequest?.();
+
+    expect(screen.getByLabelText("Cars")).toHaveValue(24);
+  });
 });
 
 describe("Sangat attendance entries table", () => {
@@ -328,6 +453,28 @@ describe("Sangat attendance entries table", () => {
     expect(screen.getByText("Steady turnout")).toBeInTheDocument();
     expect(screen.getByText("240")).toBeInTheDocument();
     expect(screen.getByText("29")).toBeInTheDocument();
+  });
+
+  it("requests the next bounded history page", async () => {
+    const user = userEvent.setup();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 101, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+
+    render(<SangatAttendancePage />);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    await waitFor(() =>
+      expect(useSangatAttendance).toHaveBeenLastCalledWith(
+        "centre-1",
+        undefined,
+        undefined,
+        100,
+        100,
+      ),
+    );
   });
 
   it("saves an edited entry and leaves edit mode", async () => {
@@ -409,7 +556,31 @@ describe("Sangat attendance export", () => {
     render(<SangatAttendancePage />);
     await user.click(screen.getByRole("button", { name: /Download CSV/ }));
 
-    expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith("centre-1");
+    expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
+      "centre-1",
+      undefined,
+      undefined,
+    );
+  });
+
+  it("downloads the CSV for the selected date range", async () => {
+    const user = userEvent.setup();
+    downloadSangatAttendanceCsv.mockResolvedValue(undefined);
+    render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Export from"), {
+      target: { value: "2020-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Export to"), {
+      target: { value: "2020-01-31" },
+    });
+
+    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
+
+    expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
+      "centre-1",
+      "2020-01-01",
+      "2020-01-31",
+    );
   });
 
   it("reports a failed download", async () => {
@@ -422,6 +593,28 @@ describe("Sangat attendance export", () => {
     await waitFor(() =>
       expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
         "Could not download CSV",
+      ),
+    );
+  });
+
+  it("reports the backend export limit detail", async () => {
+    const user = userEvent.setup();
+    downloadSangatAttendanceCsv.mockRejectedValue({
+      response: {
+        data: new Blob([
+          JSON.stringify({
+            detail: "Export exceeds 10,000 rows; narrow the date range",
+          }),
+        ]),
+      },
+    });
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
+
+    await waitFor(() =>
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+        "Export exceeds 10,000 rows; narrow the date range",
       ),
     );
   });

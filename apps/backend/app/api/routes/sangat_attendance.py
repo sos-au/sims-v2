@@ -31,10 +31,10 @@ from app.api.deps import (
     SessionDep,
     allowed_centre_ids,
     allowed_centre_ids_for_permission,
-    assert_centre_access,
     require_permission,
     require_privileged_permission,
 )
+from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat_attendance import (
@@ -48,8 +48,10 @@ from app.models.sangat_attendance import (
 )
 from app.models.seva_area import Event, EventType
 from app.services import audit_service
+from app.services.audit_explorer import csv_neutralise
 
 router = APIRouter(tags=["sangat-attendance"])
+SANGAT_ATTENDANCE_EXPORT_MAX_ROWS = 10_000
 
 
 def _record(row) -> SangatAttendanceRecord:
@@ -94,6 +96,11 @@ def _validate_attendance_event(db: SessionDep, event: Event) -> None:
             status_code=422,
             detail="Event is not eligible for sangat attendance",
         )
+
+
+def _validate_attendance_date(db: SessionDep, centre_id: str, attendance_date: date) -> None:
+    if attendance_date > centre_today(db, centre_id):
+        raise HTTPException(status_code=422, detail="Attendance date cannot be in the future")
 
 
 _FROM = "FROM sangat_attendance sa JOIN event e ON e.id = sa.event_id"
@@ -151,10 +158,16 @@ def list_sangat_attendance(
     centre_id: str | None = Query(default=None),
     date_from: date | None = Query(default=None, alias="from"),
     date_to: date | None = Query(default=None, alias="to"),
-    limit: int = Query(default=100, le=500),
-    offset: int = Query(default=0),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=100_000),
 ) -> SangatAttendanceListResponse:
-    filters = _sangat_where(access, centre_id, date_from, date_to)
+    filters = _sangat_where(
+        access,
+        centre_id,
+        date_from,
+        date_to,
+        permission="sangat_attendance.read",
+    )
     if filters is None:
         return SangatAttendanceListResponse(total=0, items=[])
     where, params = filters
@@ -162,7 +175,10 @@ def list_sangat_attendance(
 
     total = db.execute(text(f"SELECT COUNT(*) {_FROM} WHERE {w}"), params).scalar()
     rows = db.execute(
-        text(f"{_SELECT} WHERE {w} ORDER BY sa.attendance_date DESC LIMIT :lim OFFSET :off"),
+        text(
+            f"{_SELECT} WHERE {w} "
+            "ORDER BY sa.attendance_date DESC, sa.id DESC LIMIT :lim OFFSET :off"
+        ),
         {**params, "lim": limit, "off": offset},
     ).all()
     return SangatAttendanceListResponse(total=int(total or 0), items=[_record(r) for r in rows])
@@ -181,7 +197,7 @@ def export_sangat_attendance_csv(
     date_from: date | None = Query(default=None, alias="from"),
     date_to: date | None = Query(default=None, alias="to"),
 ) -> StreamingResponse:
-    """CSV of every entry matching the same filters as the list, newest first."""
+    """CSV of at most 10,000 entries matching the list filters, newest first."""
     if centre_id is not None and db.get(Centre, centre_id) is None:
         raise HTTPException(status_code=422, detail="centre_id not found")
     export_scope = allowed_centre_ids_for_permission(access, "sangat_attendance.export", centre_id)
@@ -215,25 +231,31 @@ def export_sangat_attendance_csv(
         where, params = filters
         w = " AND ".join(where)
         rows = db.execute(
-            text(f"{_SELECT} WHERE {w} ORDER BY sa.attendance_date DESC"), params
+            text(f"{_SELECT} WHERE {w} ORDER BY sa.attendance_date DESC, sa.id DESC LIMIT :lim"),
+            {**params, "lim": SANGAT_ATTENDANCE_EXPORT_MAX_ROWS + 1},
         ).all()
+        if len(rows) > SANGAT_ATTENDANCE_EXPORT_MAX_ROWS:
+            raise HTTPException(
+                status_code=422,
+                detail="Export exceeds 10,000 rows; narrow the date range or centre filter",
+            )
         export_row_count = len(rows)
         for r in rows:
             rec = _record(r)
             writer.writerow(
                 [
-                    rec.attendance_date,
-                    rec.event_name,
-                    rec.cars,
-                    rec.adults_main_hall,
-                    rec.adults_family_area,
-                    rec.children_family_area,
-                    rec.children_story_time,
-                    rec.children_life_talk,
-                    rec.sangat_in_buses,
-                    rec.total_adults,
-                    rec.total_children,
-                    rec.comments or "",
+                    csv_neutralise(rec.attendance_date),
+                    csv_neutralise(rec.event_name),
+                    csv_neutralise(rec.cars),
+                    csv_neutralise(rec.adults_main_hall),
+                    csv_neutralise(rec.adults_family_area),
+                    csv_neutralise(rec.children_family_area),
+                    csv_neutralise(rec.children_story_time),
+                    csv_neutralise(rec.children_life_talk),
+                    csv_neutralise(rec.sangat_in_buses),
+                    csv_neutralise(rec.total_adults),
+                    csv_neutralise(rec.total_children),
+                    csv_neutralise(rec.comments),
                 ]
             )
 
@@ -279,10 +301,11 @@ def create_sangat_attendance(
     event = db.get(Event, body.event_id)
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
-    assert_centre_access(access, event.centre_id)
+    allowed_centre_ids_for_permission(access, "sangat_attendance.write", event.centre_id)
     _validate_attendance_event(db, event)
     if body.centre_id != event.centre_id:
         raise HTTPException(status_code=422, detail="centre_id must match the event centre")
+    _validate_attendance_date(db, event.centre_id, body.attendance_date)
 
     existing = db.execute(
         text("SELECT id FROM sangat_attendance WHERE event_id = :eid AND attendance_date = :d"),
@@ -352,7 +375,11 @@ def update_sangat_attendance(
     if entry is None:
         raise HTTPException(status_code=404, detail="Entry not found")
     event = db.get(Event, entry.event_id)
-    assert_centre_access(access, event.centre_id if event else None)
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    allowed_centre_ids_for_permission(access, "sangat_attendance.write", event.centre_id)
+    if body.attendance_date is not None:
+        _validate_attendance_date(db, event.centre_id, body.attendance_date)
 
     before = {
         "cars": entry.cars,

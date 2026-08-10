@@ -1361,7 +1361,7 @@ export interface paths {
         };
         /**
          * Export Sangat Attendance Csv
-         * @description CSV of every entry matching the same filters as the list, newest first.
+         * @description CSV of at most 10,000 entries matching the list filters, newest first.
          */
         get: operations["export_sangat_attendance_csv_api_v1_sangat_attendance_export_get"];
         put?: never;
