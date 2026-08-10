@@ -12,7 +12,7 @@ const get = vi.mocked(api.get);
 describe("fetchSangatEvents", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("gets active regular events for the centre", async () => {
+  it("gets active Satsang events for the centre", async () => {
     const events = [{ id: "event-1", name: "Sunday satsang" }] as SangatEvent[];
     get.mockResolvedValueOnce({ data: events });
 
@@ -21,7 +21,7 @@ describe("fetchSangatEvents", () => {
     expect(get).toHaveBeenCalledWith("/api/v1/events", {
       params: {
         centre_id: "centre-1",
-        event_type: "REGS",
+        attendance_eligible: true,
         limit: 500,
         offset: 0,
       },
@@ -47,7 +47,7 @@ describe("fetchSangatEvents", () => {
     expect(get).toHaveBeenNthCalledWith(1, "/api/v1/events", {
       params: {
         centre_id: "centre-1",
-        event_type: "REGS",
+        attendance_eligible: true,
         limit: 500,
         offset: 0,
       },
@@ -55,10 +55,22 @@ describe("fetchSangatEvents", () => {
     expect(get).toHaveBeenNthCalledWith(2, "/api/v1/events", {
       params: {
         centre_id: "centre-1",
-        event_type: "REGS",
+        attendance_eligible: true,
         limit: 1,
         offset: 500,
       },
     });
+  });
+
+  it("accepts exactly the selector limit when no further events exist", async () => {
+    const events = Array.from({ length: 500 }, (_, index) => ({
+      id: `event-${index}`,
+      name: `Satsang ${index}`,
+    })) as SangatEvent[];
+    get
+      .mockResolvedValueOnce({ data: events })
+      .mockResolvedValueOnce({ data: [] });
+
+    await expect(fetchSangatEvents("centre-1")).resolves.toEqual(events);
   });
 });

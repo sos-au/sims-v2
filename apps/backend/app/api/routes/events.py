@@ -1,6 +1,7 @@
 """Centre-scoped event administration and active event selectors."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func
 from sqlmodel import select
 
 from app.api.deps import (
@@ -11,7 +12,11 @@ from app.api.deps import (
     require_permission,
 )
 from app.models.centre import Centre
-from app.models.sangat_attendance import SangatAttendance
+from app.models.sangat_attendance import (
+    SANGAT_ATTENDANCE_EVENT_NAME_TOKEN,
+    SANGAT_ATTENDANCE_EVENT_TYPE_CODE,
+    SangatAttendance,
+)
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventCreate, EventRead, EventType, EventUpdate
 from app.models.seva_demand import SevaDemand
@@ -76,6 +81,7 @@ def list_events(
     access: CurrentAccess,
     centre_id: str | None = Query(default=None),
     event_type: str | None = Query(default=None, description="Filter by event type code"),
+    attendance_eligible: bool = Query(default=False),
     include_inactive: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0, le=100_000),
@@ -88,7 +94,18 @@ def list_events(
     stmt = select(Event)
     if centre_ids is not None:
         stmt = stmt.where(Event.centre_id.in_(centre_ids))
-    if not include_inactive:
+    if attendance_eligible:
+        selected_type = db.exec(
+            select(EventType).where(EventType.code == SANGAT_ATTENDANCE_EVENT_TYPE_CODE)
+        ).first()
+        if selected_type is None or not selected_type.is_active:
+            return []
+        stmt = stmt.where(
+            Event.is_active == True,  # noqa: E712
+            Event.event_type_id == selected_type.id,
+            func.lower(Event.name).contains(SANGAT_ATTENDANCE_EVENT_NAME_TOKEN),
+        )
+    elif not include_inactive:
         stmt = stmt.where(Event.is_active == True)  # noqa: E712
     if event_type is not None:
         selected_type = db.exec(select(EventType).where(EventType.code == event_type)).first()

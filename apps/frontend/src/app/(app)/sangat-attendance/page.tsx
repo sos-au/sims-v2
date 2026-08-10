@@ -120,7 +120,7 @@ export default function SangatAttendancePage() {
   const [editingId, setEditingId] = React.useState<string | null>(null);
 
   // Default to the centre's "Regular Satsang {name}" event when present, else
-  // the first (and usually only) REGS-type event for the centre.
+  // the first eligible Satsang event for the centre.
   const defaultEventId = React.useMemo(() => {
     if (!events.length) return "";
     const match = events.find(
@@ -314,8 +314,8 @@ export default function SangatAttendancePage() {
           !eventsLoading &&
           events.length === 0 && (
             <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
-              No event exists for this centre yet. Add one under Settings →
-              Events, then record attendance against it.
+              No active Satsang event exists for this centre yet. Add one under
+              Settings → Events, then record attendance against it.
             </p>
           )
         )}

@@ -19,6 +19,7 @@ from sqlmodel import Field, SQLModel
 from app.models.base import AuditBase
 
 SANGAT_ATTENDANCE_EVENT_TYPE_CODE = "REGS"
+SANGAT_ATTENDANCE_EVENT_NAME_TOKEN = "satsang"
 
 
 class SangatAttendance(AuditBase, table=True):

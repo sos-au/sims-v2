@@ -47,6 +47,7 @@ def _event(
     *,
     event_is_active: bool = True,
     event_type_is_active: bool = True,
+    event_name: str = "Regular Satsang",
 ) -> Event:
     centre = Centre(name="Melbourne", code="MEL")
     event_type = EventType(
@@ -60,7 +61,7 @@ def _event(
     event = Event(
         centre_id=centre.id,
         event_type_id=event_type.id,
-        name="Regular Satsang",
+        name=event_name,
         is_active=event_is_active,
     )
     session.add(event)
@@ -177,6 +178,25 @@ def test_create_duplicate_day_returns_conflict(migrated_session: Session) -> Non
 
 def test_create_rejects_non_regular_event_type(migrated_session: Session) -> None:
     event = _event(migrated_session, "MASTR")
+
+    with pytest.raises(HTTPException) as error:
+        create_sangat_attendance(
+            db=migrated_session,
+            current_user=User(username="tester"),
+            access=_access(event),
+            body=SangatAttendanceCreate(
+                centre_id=event.centre_id,
+                event_id=event.id,
+                attendance_date=date(2026, 8, 2),
+            ),
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == "Event is not eligible for sangat attendance"
+
+
+def test_create_rejects_regular_seva_event(migrated_session: Session) -> None:
+    event = _event(migrated_session, event_name="Regular Seva")
 
     with pytest.raises(HTTPException) as error:
         create_sangat_attendance(

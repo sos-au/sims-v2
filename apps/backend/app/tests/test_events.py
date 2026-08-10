@@ -189,6 +189,24 @@ def test_event_list_excludes_inactive_event_type(authz_client, session: Session)
     assert [row["name"] for row in history.json()] == ["Inactive regular event"]
 
 
+def test_event_list_limits_attendance_eligible_events(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVT-ATTENDANCE-ELIGIBLE")
+    event_type = _make_event_type(session, "REGS")
+    satsang = _make_event(session, centre.id, event_type.id, "Regular Satsang")
+    _make_event(session, centre.id, event_type.id, "Regular Seva")
+    user = _make_user(session, "event-attendance-eligible@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.get(
+        API,
+        params={"centre_id": centre.id, "attendance_eligible": True},
+    )
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [satsang.id]
+
+
 def test_event_type_change_blocked_after_attendance(authz_client, session: Session) -> None:
     centre = _make_centre(session, "EVT-ATTENDANCE")
     event_type = _make_event_type(session, "EVT-ATTENDANCE-TYPE")

@@ -38,6 +38,7 @@ from app.api.deps import (
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat_attendance import (
+    SANGAT_ATTENDANCE_EVENT_NAME_TOKEN,
     SANGAT_ATTENDANCE_EVENT_TYPE_CODE,
     SangatAttendance,
     SangatAttendanceCreate,
@@ -87,6 +88,7 @@ def _validate_attendance_event(db: SessionDep, event: Event) -> None:
         or event_type is None
         or not event_type.is_active
         or event_type.code != SANGAT_ATTENDANCE_EVENT_TYPE_CODE
+        or SANGAT_ATTENDANCE_EVENT_NAME_TOKEN not in event.name.casefold()
     ):
         raise HTTPException(
             status_code=422,

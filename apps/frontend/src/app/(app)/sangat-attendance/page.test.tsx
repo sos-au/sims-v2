@@ -138,7 +138,7 @@ describe("Sangat attendance event picker", () => {
     expect(
       screen.getByRole("button", { name: "Record attendance" }),
     ).toBeDisabled();
-    expect(screen.getByText(/no event/i)).toBeInTheDocument();
+    expect(screen.getByText(/no active satsang event/i)).toBeInTheDocument();
   });
 
   it("shows event loading failures and retries the request", async () => {

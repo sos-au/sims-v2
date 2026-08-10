@@ -2,14 +2,13 @@ import api from "@/lib/api";
 import type { SangatEvent } from "@/lib/api-types";
 
 const EVENT_SELECTOR_LIMIT = 500;
-const SANGAT_ATTENDANCE_EVENT_TYPE = "REGS";
 
 export async function fetchSangatEvents(
   centreId: string | null,
 ): Promise<SangatEvent[]> {
   const params = {
     centre_id: centreId,
-    event_type: SANGAT_ATTENDANCE_EVENT_TYPE,
+    attendance_eligible: true,
     limit: EVENT_SELECTOR_LIMIT,
     offset: 0,
   };
