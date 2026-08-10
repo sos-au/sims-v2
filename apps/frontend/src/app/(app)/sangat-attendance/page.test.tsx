@@ -12,6 +12,7 @@ import SangatAttendancePage from "./page";
 import type { SangatAttendanceRecord, SangatEvent } from "@/lib/api-types";
 
 const useSangatEvents = vi.fn();
+const refetchEvents = vi.fn();
 const useSangatAttendance = vi.fn();
 const createMutate = vi.fn();
 const updateMutate = vi.fn();
@@ -77,11 +78,17 @@ function record(
 }
 
 beforeEach(() => {
-  useSangatEvents.mockReturnValue({ data: [], isLoading: false });
+  useSangatEvents.mockReturnValue({
+    data: [],
+    isLoading: false,
+    isError: false,
+    refetch: refetchEvents,
+  });
   useSangatAttendance.mockReturnValue({
     data: { total: 0, items: [] },
     isLoading: false,
   });
+  refetchEvents.mockReset();
 });
 
 afterEach(() => {
@@ -132,6 +139,25 @@ describe("Sangat attendance event picker", () => {
       screen.getByRole("button", { name: "Record attendance" }),
     ).toBeDisabled();
     expect(screen.getByText(/no event/i)).toBeInTheDocument();
+  });
+
+  it("shows event loading failures and retries the request", async () => {
+    const user = userEvent.setup();
+    useSangatEvents.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      refetch: refetchEvents,
+    });
+
+    render(<SangatAttendancePage />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not load attendance events.",
+    );
+    expect(screen.queryByText(/no event exists/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetchEvents).toHaveBeenCalledOnce();
   });
 });
 

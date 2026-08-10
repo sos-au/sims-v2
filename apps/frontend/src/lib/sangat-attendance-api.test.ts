@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "@/lib/api";
-import { fetchSangatEvents } from "@/lib/sangat-attendance-api";
+import { fetchSangatEvents } from "@/lib/sangat-attendance-events-api";
 import type { SangatEvent } from "@/lib/api-types";
 
 vi.mock("@/lib/api", () => ({
@@ -10,28 +10,55 @@ vi.mock("@/lib/api", () => ({
 const get = vi.mocked(api.get);
 
 describe("fetchSangatEvents", () => {
-  it("pages active events without an event-type filter", async () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("gets active regular events for the centre", async () => {
+    const events = [{ id: "event-1", name: "Sunday satsang" }] as SangatEvent[];
+    get.mockResolvedValueOnce({ data: events });
+
+    await expect(fetchSangatEvents("centre-1")).resolves.toEqual(events);
+
+    expect(get).toHaveBeenCalledWith("/api/v1/events", {
+      params: {
+        centre_id: "centre-1",
+        event_type: "REGS",
+        limit: 500,
+        offset: 0,
+      },
+    });
+  });
+
+  it("fails explicitly when regular event options exceed the selector limit", async () => {
     const firstPage = Array.from({ length: 500 }, (_, index) => ({
       id: `event-${index}`,
       name: `Satsang ${index}`,
     })) as SangatEvent[];
-    const finalPage = [
+    const overflow = [
       { id: "event-500", name: "Sunday satsang" },
     ] as SangatEvent[];
     get
       .mockResolvedValueOnce({ data: firstPage })
-      .mockResolvedValueOnce({ data: finalPage });
+      .mockResolvedValueOnce({ data: overflow });
 
-    await expect(fetchSangatEvents("centre-1")).resolves.toEqual([
-      ...firstPage,
-      ...finalPage,
-    ]);
+    await expect(fetchSangatEvents("centre-1")).rejects.toThrow(
+      "Too many active regular events for attendance selection",
+    );
 
     expect(get).toHaveBeenNthCalledWith(1, "/api/v1/events", {
-      params: { centre_id: "centre-1", limit: 500, offset: 0 },
+      params: {
+        centre_id: "centre-1",
+        event_type: "REGS",
+        limit: 500,
+        offset: 0,
+      },
     });
     expect(get).toHaveBeenNthCalledWith(2, "/api/v1/events", {
-      params: { centre_id: "centre-1", limit: 500, offset: 500 },
+      params: {
+        centre_id: "centre-1",
+        event_type: "REGS",
+        limit: 1,
+        offset: 500,
+      },
     });
   });
 });

@@ -41,9 +41,19 @@ COUNT_FIELDS = (
 )
 
 
-def _event(session: Session) -> Event:
+def _event(
+    session: Session,
+    event_type_code: str = "REGS",
+    *,
+    event_is_active: bool = True,
+    event_type_is_active: bool = True,
+) -> Event:
     centre = Centre(name="Melbourne", code="MEL")
-    event_type = EventType(code="SATSANG", name="Satsang")
+    event_type = EventType(
+        code=event_type_code,
+        name="Satsang",
+        is_active=event_type_is_active,
+    )
     session.add(centre)
     session.add(event_type)
     session.flush()
@@ -51,6 +61,7 @@ def _event(session: Session) -> Event:
         centre_id=centre.id,
         event_type_id=event_type.id,
         name="Regular Satsang",
+        is_active=event_is_active,
     )
     session.add(event)
     session.flush()
@@ -162,6 +173,56 @@ def test_create_duplicate_day_returns_conflict(migrated_session: Session) -> Non
         )
 
     assert error.value.status_code == 409
+
+
+def test_create_rejects_non_regular_event_type(migrated_session: Session) -> None:
+    event = _event(migrated_session, "MASTR")
+
+    with pytest.raises(HTTPException) as error:
+        create_sangat_attendance(
+            db=migrated_session,
+            current_user=User(username="tester"),
+            access=_access(event),
+            body=SangatAttendanceCreate(
+                centre_id=event.centre_id,
+                event_id=event.id,
+                attendance_date=date(2026, 8, 2),
+            ),
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == "Event is not eligible for sangat attendance"
+
+
+@pytest.mark.parametrize(
+    ("event_is_active", "event_type_is_active"),
+    [(False, True), (True, False)],
+)
+def test_create_rejects_inactive_event_or_type(
+    migrated_session: Session,
+    event_is_active: bool,
+    event_type_is_active: bool,
+) -> None:
+    event = _event(
+        migrated_session,
+        event_is_active=event_is_active,
+        event_type_is_active=event_type_is_active,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        create_sangat_attendance(
+            db=migrated_session,
+            current_user=User(username="tester"),
+            access=_access(event),
+            body=SangatAttendanceCreate(
+                centre_id=event.centre_id,
+                event_id=event.id,
+                attendance_date=date(2026, 8, 2),
+            ),
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == "Event is not eligible for sangat attendance"
 
 
 def test_integrity_migration_preserves_updated_at_trigger(migrated_session: Session) -> None:

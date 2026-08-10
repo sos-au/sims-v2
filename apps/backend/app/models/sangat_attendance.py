@@ -18,6 +18,8 @@ from sqlmodel import Field, SQLModel
 
 from app.models.base import AuditBase
 
+SANGAT_ATTENDANCE_EVENT_TYPE_CODE = "REGS"
+
 
 class SangatAttendance(AuditBase, table=True):
     __tablename__ = "sangat_attendance"

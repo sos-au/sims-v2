@@ -2,19 +2,18 @@
 
 /**
  * Sangat attendance data layer — aggregate congregation headcounts.
- *  - GET   /events?centre_id=              -> Event[] (for the event picker)
  *  - GET   /sangat-attendance?centre_id=&from=&to=  -> { total, items }
  *  - POST  /sangat-attendance              -> record one day's headcount
  *  - PATCH /sangat-attendance/{id}         -> edit an entry
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { fetchSangatEvents } from "@/lib/sangat-attendance-events-api";
 import type {
   SangatAttendanceCreate,
   SangatAttendanceListResponse,
   SangatAttendanceRecord,
   SangatAttendanceUpdate,
-  SangatEvent,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
@@ -24,28 +23,6 @@ export type {
   SangatAttendanceRecord,
   SangatAttendanceUpdate,
 } from "@/lib/api-types";
-
-const EVENT_PAGE_SIZE = 500;
-const MAX_EVENT_OFFSET = 100_000;
-
-/**
- * Every active event for the centre. No event-type filter: the seeded taxonomy
- * differs per database (demo "SATSANG", legacy "LEGACY-REGS"), and filtering on
- * a code that does not exist makes the backend 404 and empties the picker.
- */
-export async function fetchSangatEvents(
-  centreId: string | null,
-): Promise<SangatEvent[]> {
-  const events: SangatEvent[] = [];
-  for (let offset = 0; offset <= MAX_EVENT_OFFSET; offset += EVENT_PAGE_SIZE) {
-    const { data } = await api.get<SangatEvent[]>("/api/v1/events", {
-      params: { centre_id: centreId, limit: EVENT_PAGE_SIZE, offset },
-    });
-    events.push(...data);
-    if (data.length < EVENT_PAGE_SIZE) return events;
-  }
-  return events;
-}
 
 export function useSangatEvents(centreId: string | null) {
   return useQuery({

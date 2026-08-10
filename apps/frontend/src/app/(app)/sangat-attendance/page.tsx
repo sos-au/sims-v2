@@ -109,8 +109,12 @@ function recordToForm(r: SangatAttendanceRecord): FormState {
 export default function SangatAttendancePage() {
   const { centre, centreId } = useCentre();
   const today = getTodayIsoDate(centre?.timezone);
-  const { data: events = [], isLoading: eventsLoading } =
-    useSangatEvents(centreId);
+  const {
+    data: events = [],
+    isLoading: eventsLoading,
+    isError: eventsError,
+    refetch: refetchEvents,
+  } = useSangatEvents(centreId);
   const { data, isLoading } = useSangatAttendance(centreId);
   const create = useCreateSangatAttendance();
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -291,11 +295,29 @@ export default function SangatAttendancePage() {
             {create.isPending ? "Saving…" : "Record attendance"}
           </button>
         </div>
-        {!eventsLoading && events.length === 0 && (
-          <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
-            No event exists for this centre yet. Add one under Settings →
-            Events, then record attendance against it.
+        {eventsError ? (
+          <p
+            role="alert"
+            className="faint"
+            style={{ fontSize: 13, margin: "12px 0 0" }}
+          >
+            Could not load attendance events.{" "}
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => refetchEvents()}
+            >
+              Retry
+            </button>
           </p>
+        ) : (
+          !eventsLoading &&
+          events.length === 0 && (
+            <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
+              No event exists for this centre yet. Add one under Settings →
+              Events, then record attendance against it.
+            </p>
+          )
         )}
       </form>
 

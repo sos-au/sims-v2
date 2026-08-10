@@ -97,6 +97,8 @@ def list_events(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Event type with code '{event_type}' not found",
             )
+        if not include_inactive and not selected_type.is_active:
+            return []
         stmt = stmt.where(Event.event_type_id == selected_type.id)
     events = db.exec(
         stmt.order_by(Event.start_date, Event.name, Event.id).offset(offset).limit(limit)
