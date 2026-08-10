@@ -1,18 +1,25 @@
 import * as React from "react";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SevaAreaNode, SevaRecord } from "@/lib/api-types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EventRead, SevaAreaNode, SevaRecord } from "@/lib/api-types";
 import { initialSelection, SevaDialog } from "./seva-dialog";
 
 const useSevaAreaFullTree = vi.fn();
+const useEvents = vi.fn();
+const createMutate = vi.fn();
 
 vi.mock("@/lib/areas-api", () => ({
   useSevaAreaFullTree: (...args: unknown[]) => useSevaAreaFullTree(...args),
 }));
 
+vi.mock("@/lib/events-api", () => ({
+  useEvents: (...args: unknown[]) => useEvents(...args),
+}));
+
 vi.mock("@/lib/seva-api", () => ({
-  useCreateSeva: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateSeva: () => ({ mutate: createMutate, isPending: false }),
   useUpdateSeva: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
@@ -48,20 +55,47 @@ function areaNode(
 const tree: SevaAreaNode[] = [
   areaNode({
     id: "cat-1",
-    name: "Community Seva",
+    name: "Administration",
     depth: 0,
+    event_type_id: "et-1",
     children: [
       areaNode({
         id: "area-1",
         name: "Kitchen",
         depth: 1,
+        event_type_id: "et-1",
         parent_id: "cat-1",
         children: [
           areaNode({
             id: "leaf-1",
             name: "Kitchen",
             depth: 2,
+            event_type_id: "et-1",
             parent_id: "area-1",
+          }),
+        ],
+      }),
+    ],
+  }),
+  areaNode({
+    id: "cat-2",
+    name: "Administration",
+    depth: 0,
+    event_type_id: "et-2",
+    children: [
+      areaNode({
+        id: "area-2",
+        name: "Office",
+        depth: 1,
+        event_type_id: "et-2",
+        parent_id: "cat-2",
+        children: [
+          areaNode({
+            id: "leaf-2",
+            name: "Office",
+            depth: 2,
+            event_type_id: "et-2",
+            parent_id: "area-2",
           }),
         ],
       }),
@@ -69,10 +103,27 @@ const tree: SevaAreaNode[] = [
   }),
 ];
 
+const events: EventRead[] = [
+  {
+    id: "event-1",
+    centre_id: "centre-1",
+    event_type_id: "et-1",
+    name: "Weekly satsang",
+    is_active: true,
+  } as EventRead,
+  {
+    id: "event-2",
+    centre_id: "centre-1",
+    event_type_id: "et-2",
+    name: "Master Tour Melbourne",
+    is_active: true,
+  } as EventRead,
+];
+
 const seva: SevaRecord = {
   id: "seva-1",
   seva_area_id: "leaf-1",
-  category: "Community Seva",
+  category: "Administration",
   area: "Kitchen",
   sub_area: "Kitchen",
   role: "SEVADAR",
@@ -95,7 +146,6 @@ function renderDialog(
         open
         onOpenChange={vi.fn()}
         sevadarId="sevadar-1"
-        seva={seva}
         {...props}
       />
     </QueryClientProvider>,
@@ -105,6 +155,13 @@ function renderDialog(
 beforeEach(() => {
   useSevaAreaFullTree.mockReset();
   useSevaAreaFullTree.mockReturnValue({ data: tree });
+  useEvents.mockReset();
+  useEvents.mockReturnValue({ data: events });
+  createMutate.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
 });
 
 describe("initialSelection", () => {
@@ -122,7 +179,7 @@ describe("initialSelection", () => {
   it("resolves a depth-1 area leaf", () => {
     const depth1Tree: SevaAreaNode[] = [
       areaNode({
-        id: "cat-2",
+        id: "cat-d1",
         name: "Property",
         depth: 0,
         children: [
@@ -130,7 +187,7 @@ describe("initialSelection", () => {
             id: "area-leaf",
             name: "Pool",
             depth: 1,
-            parent_id: "cat-2",
+            parent_id: "cat-d1",
           }),
         ],
       }),
@@ -139,34 +196,87 @@ describe("initialSelection", () => {
     expect(
       initialSelection(depth1Seva, depth1Tree, "2026-08-10"),
     ).toMatchObject({
-      categoryId: "cat-2",
+      categoryId: "cat-d1",
       areaId: "area-leaf",
       leafId: "area-leaf",
     });
   });
 });
 
-describe("SevaDialog edit mode", () => {
-  it("loads the unfiltered seva-area tree (no REGS event_type)", () => {
+describe("SevaDialog add mode — explicit Event", () => {
+  it("requires an Event before offering taxonomy for that event type", async () => {
+    const user = userEvent.setup();
     renderDialog();
-    expect(useSevaAreaFullTree).toHaveBeenCalledWith();
-    expect(useSevaAreaFullTree.mock.calls[0]).toEqual([]);
+
+    expect(screen.getByRole("heading", { name: "Add seva" })).toBeVisible();
+    expect(
+      screen.getByText(
+        "Select an event, then assign a seva area for that event type",
+      ),
+    ).toBeVisible();
+
+    const selects = screen.getAllByRole("combobox");
+    const eventSelect = selects[0];
+    const categorySelect = selects[1];
+    expect(eventSelect).toBeEnabled();
+    expect(categorySelect).toBeDisabled();
+
+    await user.selectOptions(eventSelect, "event-1");
+    expect(categorySelect).toBeEnabled();
+
+    // Same category name under et-2 must not appear once Event et-1 is chosen.
+    const categoryOptions = Array.from(
+      categorySelect.querySelectorAll("option"),
+    ).map((o) => o.value);
+    expect(categoryOptions).toContain("cat-1");
+    expect(categoryOptions).not.toContain("cat-2");
+  });
+
+  it("posts the selected event_id with the leaf on save", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    const selects = screen.getAllByRole("combobox");
+    await user.selectOptions(selects[0], "event-1");
+    await user.selectOptions(selects[1], "cat-1");
+    await user.selectOptions(selects[2], "area-1");
+    await user.selectOptions(selects[3], "leaf-1");
+    await user.click(screen.getByRole("button", { name: "Add seva" }));
+
+    expect(createMutate).toHaveBeenCalledOnce();
+    expect(createMutate.mock.calls[0][0]).toMatchObject({
+      event_id: "event-1",
+      seva_area_id: "leaf-1",
+      role: "SEVADAR",
+    });
+  });
+});
+
+describe("SevaDialog edit mode", () => {
+  it("shows the existing event and filters taxonomy by its type", () => {
+    renderDialog({ seva });
+    expect(screen.getByRole("heading", { name: "Edit seva" })).toBeVisible();
+    expect(
+      screen.getByText("Weekly satsang", { selector: "div" }),
+    ).toBeVisible();
+
+    const selects = screen.getAllByRole("combobox");
+    // Event is display-only in edit; first combobox is Category.
+    expect(selects[0]).toHaveValue("cat-1");
+    expect(selects[1]).toHaveValue("area-1");
+    expect(selects[2]).toHaveValue("leaf-1");
+
+    const categoryOptions = Array.from(
+      selects[0].querySelectorAll("option"),
+    ).map((o) => o.value);
+    expect(categoryOptions).toContain("cat-1");
+    expect(categoryOptions).not.toContain("cat-2");
   });
 
   it("renders the edit form even when the area tree is still empty", () => {
     useSevaAreaFullTree.mockReturnValue({ data: [] });
-    renderDialog();
+    renderDialog({ seva });
     expect(screen.getByRole("heading", { name: "Edit seva" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeVisible();
-  });
-
-  it("pre-fills the area picker from the existing seva leaf", () => {
-    renderDialog();
-    expect(screen.getByRole("heading", { name: "Edit seva" })).toBeVisible();
-    const selects = screen.getAllByRole("combobox");
-    // Category, Area, Sub-area, Role, Status
-    expect(selects[0]).toHaveValue("cat-1");
-    expect(selects[1]).toHaveValue("area-1");
-    expect(selects[2]).toHaveValue("leaf-1");
   });
 });

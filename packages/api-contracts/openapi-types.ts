@@ -2058,9 +2058,9 @@ export interface paths {
          * Create Sevadar Seva
          * @description Create an ACTIVE seva for the sevadar.
          *
-         *     The event is auto-resolved: an active event at the sevadar's centre whose
-         *     event_type matches the chosen seva-area leaf (first by name if several;
-         *     422 if none).
+         *     Body requires ``event_id`` and ``seva_area_id``. The event must be active,
+         *     at the sevadar's centre, and share the leaf's event type (Spec 06 —
+         *     no auto-select of the first matching event by name).
          */
         post: operations["create_sevadar_seva_api_v1_sevadars__sevadar_id__seva_post"];
         delete?: never;
@@ -4608,8 +4608,13 @@ export interface components {
             /** Name */
             name?: string | null;
         };
-        /** SevaCreateBody */
+        /**
+         * SevaCreateBody
+         * @description Create body — Spec 06 requires an explicit Event (no auto-pick by name).
+         */
         SevaCreateBody: {
+            /** Event Id */
+            event_id: string;
             /**
              * Role
              * @default SEVADAR

@@ -7478,7 +7478,12 @@
         "type": "object"
       },
       "SevaCreateBody": {
+        "description": "Create body \u2014 Spec 06 requires an explicit Event (no auto-pick by name).",
         "properties": {
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
           "role": {
             "default": "SEVADAR",
             "title": "Role",
@@ -7502,6 +7507,7 @@
           }
         },
         "required": [
+          "event_id",
           "seva_area_id"
         ],
         "title": "SevaCreateBody",
@@ -20839,7 +20845,7 @@
         ]
       },
       "post": {
-        "description": "Create an ACTIVE seva for the sevadar.\n\nThe event is auto-resolved: an active event at the sevadar's centre whose\nevent_type matches the chosen seva-area leaf (first by name if several;\n422 if none).",
+        "description": "Create an ACTIVE seva for the sevadar.\n\nBody requires ``event_id`` and ``seva_area_id``. The event must be active,\nat the sevadar's centre, and share the leaf's event type (Spec 06 \u2014\nno auto-select of the first matching event by name).",
         "operationId": "create_sevadar_seva_api_v1_sevadars__sevadar_id__seva_post",
         "parameters": [
           {

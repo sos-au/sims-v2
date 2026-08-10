@@ -1,11 +1,13 @@
 """Seva management service — list / create / update a sevadar's seva.
 
-Keeps the nontrivial logic (area-name resolution, event auto-resolution,
+Keeps the nontrivial logic (area-name resolution, explicit Event validation,
 enum validation) out of the route handlers in ``app/api/routes/seva.py``.
 
 Domain notes:
 - A ``seva`` row is (sevadar_id, event_id, seva_area_id, role, status,
   start_date, end_date).  ``event_id`` and ``seva_area_id`` are NOT NULL.
+- Create requires an explicit ``event_id`` (Spec 06). Routine writes must not
+  auto-select the first active centre event by name.
 - ``seva_area`` is a 3-level tree: depth0=category, depth1=area,
   depth2=sub-area (LEAF).  ``seva.seva_area_id`` points at a depth-2 leaf.
   Each node carries an ``event_type_id``.
@@ -56,6 +58,9 @@ class SevaRecord(SQLModel):
 
 
 class SevaCreateBody(SQLModel):
+    """Create body — Spec 06 requires an explicit Event (no auto-pick by name)."""
+
+    event_id: str
     seva_area_id: str
     role: str = SevaRole.SEVADAR.value
     start_date: Optional[date] = None
@@ -146,7 +151,7 @@ def _parse_role(value: str) -> SevaRole:
         return SevaRole(value)
     except ValueError:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid role: {value}. Allowed: {[r.value for r in SevaRole]}",
         )
 
@@ -156,7 +161,7 @@ def _parse_status(value: str) -> SevaStatus:
         return SevaStatus(value)
     except ValueError:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid status: {value}. Allowed: {[s.value for s in SevaStatus]}",
         )
 
@@ -165,10 +170,36 @@ def _require_leaf_area(db, seva_area_id: str) -> SevaArea:
     leaf = db.get(SevaArea, seva_area_id)
     if leaf is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="seva_area_id not found.",
         )
     return leaf
+
+
+def _require_assignable_event(db, event_id: str, *, centre_id: str, leaf: SevaArea) -> Event:
+    """Load and validate the explicit Event for a create (Spec 06)."""
+    event = db.get(Event, event_id)
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="event_id not found.",
+        )
+    if not event.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Event is inactive.",
+        )
+    if event.centre_id != centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Event must belong to the sevadar's centre.",
+        )
+    if event.event_type_id != leaf.event_type_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Event and seva area must share a compatible event type.",
+        )
+    return event
 
 
 def _assert_event_area_compatible(db, event_id: str, area: SevaArea) -> None:
@@ -205,30 +236,16 @@ def list_seva_for_sevadar(db, sevadar_id: str) -> list[SevaRecord]:
 def create_seva_for_sevadar(
     db, sevadar_id: str, body: SevaCreateBody, current_user_id: str
 ) -> SevaRecord:
-    """Create an ACTIVE seva for the sevadar with an auto-resolved event.
+    """Create an ACTIVE seva for the sevadar with an explicit Event.
 
-    Event resolution: find an active ``event`` at the sevadar's centre whose
-    ``event_type_id`` matches the chosen leaf's ``event_type_id``.  If several
-    match, pick the first by name; if none, 422.
+    Spec 06 / Decision 025: allocation context is the supplied ``event_id``.
+    Do not auto-select the first active centre event by name. Event must be
+    active, at the sevadar's centre, and share the leaf's event type.
     """
     leaf = _require_leaf_area(db, body.seva_area_id)
     role = _parse_role(body.role)
     centre_id = _sevadar_centre_id(db, sevadar_id)
-
-    event = db.exec(
-        select(Event)
-        .where(
-            Event.centre_id == centre_id,
-            Event.event_type_id == leaf.event_type_id,
-            Event.is_active == True,  # noqa: E712
-        )
-        .order_by(Event.name)
-    ).first()
-    if event is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="No matching event for this area at the sevadar's centre.",
-        )
+    event = _require_assignable_event(db, body.event_id, centre_id=centre_id, leaf=leaf)
 
     seva = Seva(
         sevadar_id=sevadar_id,
