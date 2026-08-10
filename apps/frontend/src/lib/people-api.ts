@@ -7,6 +7,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { useCentre } from "@/components/centre-context";
 import type {
   CatalogItem,
@@ -42,17 +43,21 @@ function qrTokenKey(sevadarId: string, credentialId: string) {
   return ["sevadar-qr-token", sevadarId, credentialId] as const;
 }
 
+/** Registration issues a QR credential, so the backend demands TOTP assurance. */
+export async function registerSevadar(
+  body: SevadarRegister,
+): Promise<SevadarDetail> {
+  const { data } = await withTotpStepUp(() =>
+    api.post<SevadarDetail>("/api/v1/sevadars/register", body),
+  );
+  return data;
+}
+
 /** A catalog entry — used for languages and certificate types. */
 export function useRegisterSevadar() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: SevadarRegister) => {
-      const { data } = await api.post<SevadarDetail>(
-        "/api/v1/sevadars/register",
-        body,
-      );
-      return data;
-    },
+    mutationFn: registerSevadar,
     onSuccess: (data) => {
       qc.setQueryData(["sevadar", data.id], data);
       qc.invalidateQueries({ queryKey: ["sevadars"] });

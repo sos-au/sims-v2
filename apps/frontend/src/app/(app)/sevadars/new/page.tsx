@@ -312,7 +312,13 @@ function AddSevadarForm({
         toast.success("Sevadar created");
         router.push(`/sevadars/${data.id}`);
       },
-      onError: () => toast.error("Could not create sevadar"),
+      onError: (err: unknown) => {
+        // A cancelled TOTP prompt is a deliberate abort, not a failure.
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        const detail = (err as { response?: { data?: { detail?: string } } })
+          ?.response?.data?.detail;
+        toast.error(detail || "Could not create sevadar");
+      },
     });
   };
 
