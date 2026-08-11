@@ -81,6 +81,16 @@ def build_presentation_filename(
     return f"SVD-{number}-{code}-{format_version(version)}.{ext}"
 
 
+def build_guest_handoff_filename(*, sevadar_number: str, ops_centre_code: str) -> str:
+    """Presentation name for a portable guest-handoff JSON download."""
+    return build_presentation_filename(
+        sevadar_number=sevadar_number,
+        type_code=f"guest-handoff-{slug_type_code(ops_centre_code)}",
+        version=1,
+        extension="json",
+    )
+
+
 def content_disposition_attachment(filename: str) -> str:
     """RFC 6266 attachment header with ASCII fallback + UTF-8 filename*."""
     ascii_name = filename.encode("ascii", "ignore").decode("ascii") or "download"
@@ -98,6 +108,43 @@ def _number_from_human_ref(external_id: str | None) -> str | None:
     return format_sevadar_number(int(match.group(1)), min_width=max(4, len(match.group(1))))
 
 
+def resolve_sevadar_presentation_number(db: Session, sevadar_id: str) -> str | None:
+    """Resolve zero-padded sevadar display number for presentation filenames.
+
+    Returns ``None`` when the sevadar row is missing/soft-deleted.
+    """
+    from sqlalchemy import text
+
+    from app.models.identifier_alias import IdentifierType
+
+    sevadar = db.execute(
+        text("SELECT legacy_sevadar_id FROM sevadar WHERE id = :id AND deleted_at IS NULL"),
+        {"id": sevadar_id},
+    ).first()
+    if sevadar is None:
+        return None
+
+    number = format_sevadar_number(sevadar[0])
+    if number != "0000":
+        return number
+
+    # Raw SQL elsewhere stores enum *names* (HUMAN_REF); accept both name and value.
+    human = db.execute(
+        text(
+            "SELECT external_id FROM external_identifier_alias "
+            "WHERE entity_type = 'sevadar' AND entity_uuid = :id "
+            "AND identifier_type IN (:itype_name, :itype_value) AND valid_to IS NULL "
+            "ORDER BY valid_from DESC LIMIT 1"
+        ),
+        {
+            "id": sevadar_id,
+            "itype_name": IdentifierType.HUMAN_REF.name,
+            "itype_value": IdentifierType.HUMAN_REF.value,
+        },
+    ).first()
+    return _number_from_human_ref(human[0] if human else None) or number
+
+
 def resolve_sevadar_evidence_filename(db: Session, file: File) -> str | None:
     """Build a presentation name for an active sevadar document or certificate scan.
 
@@ -106,35 +153,12 @@ def resolve_sevadar_evidence_filename(db: Session, file: File) -> str | None:
     """
     from sqlalchemy import text
 
-    from app.models.identifier_alias import IdentifierType
-
     if file.entity_type != "sevadar" or file.deleted_at is not None:
         return None
 
-    sevadar = db.execute(
-        text("SELECT legacy_sevadar_id FROM sevadar WHERE id = :id AND deleted_at IS NULL"),
-        {"id": file.entity_id},
-    ).first()
-    if sevadar is None:
+    number = resolve_sevadar_presentation_number(db, file.entity_id)
+    if number is None:
         return None
-
-    number = format_sevadar_number(sevadar[0])
-    if number == "0000":
-        # Raw SQL elsewhere stores enum *names* (HUMAN_REF); accept both name and value.
-        human = db.execute(
-            text(
-                "SELECT external_id FROM external_identifier_alias "
-                "WHERE entity_type = 'sevadar' AND entity_uuid = :id "
-                "AND identifier_type IN (:itype_name, :itype_value) AND valid_to IS NULL "
-                "ORDER BY valid_from DESC LIMIT 1"
-            ),
-            {
-                "id": file.entity_id,
-                "itype_name": IdentifierType.HUMAN_REF.name,
-                "itype_value": IdentifierType.HUMAN_REF.value,
-            },
-        ).first()
-        number = _number_from_human_ref(human[0] if human else None) or number
 
     # Named document slot (active only — serve_file already filters superseded).
     doc = db.execute(

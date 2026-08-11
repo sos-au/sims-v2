@@ -40,11 +40,20 @@ from app.core.config import settings
 from app.core.time import centre_timezone, centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.hosted_guest import GuestHandoffExportResponse
+from app.models.operational_placement import (
+    PlacementCentreOption,
+    PlacementCreate,
+    PlacementListResponse,
+    PlacementRecord,
+    SevadarOperationalPlacement,
+)
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
-from app.models.seva_area import EventType, SevaArea
+from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarCertificate, SevdarCreate, SevdarRead, SevdarStatus
 from app.services import audit_service, seva_service
+from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.family_household import (
     create_family,
@@ -257,6 +266,7 @@ class SevadarDetail(SQLModel):
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
+    profile_kind: str = "PERMANENT"
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[str] = None
@@ -1475,6 +1485,7 @@ def get_sevadar(
             entity_uuids=[sd.sangat_id],
         ).get(sd.sangat_id),
         legacy_sevadar_id=sd.legacy_sevadar_id,
+        profile_kind=getattr(sd, "profile_kind", None) or "PERMANENT",
         first_name=first_name,
         last_name=last_name,
         title=title,
@@ -2222,7 +2233,21 @@ def create_sevadar_seva(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
+    home_centre = _sevadar_centre_id(db, sevadar_id)
+    if home_centre is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    event = db.get(Event, body.event_id) if body.event_id else None
+    ops_centre = event.centre_id if event is not None else home_centre
+    national_write = access.is_national and "sevadar.write" in access.national_permissions
+    home_write = national_write or "sevadar.write" in access.permissions_for(home_centre)
+    ops_write = national_write or "sevadar.write" in access.permissions_for(ops_centre)
+    if not (home_write or ops_write):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission: sevadar.write",
+        )
+    # Home writers may manage the profile; placement writers act at the event centre.
+    assert_centre_access(access, home_centre if home_write else ops_centre)
     return seva_service.create_seva_for_sevadar(db, sevadar_id, body, current_user.id)
 
 
@@ -2350,3 +2375,172 @@ def delete_certificate_evidence(
     db.commit()
     soft_delete_file(db, old_file_id, current_user.id)
     return {"deleted": True}
+
+
+# ---------------------------------------------------------------------------
+# Operational placements (Plan 07)
+# ---------------------------------------------------------------------------
+
+
+def _assert_placement_read_access(db: SessionDep, access: CurrentAccess, sevadar_id: str) -> str:
+    """Allow read when actor can access home or any active placement centre."""
+    home = _sevadar_centre_id(db, sevadar_id)
+    if home is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    if access.can_access_centre(home) and "sevadar.read" in access.permissions_for(home):
+        return home
+    rows = db.execute(
+        text(
+            "SELECT centre_id FROM sevadar_operational_placement "
+            "WHERE sevadar_id = :sid AND status = 'ACTIVE'"
+        ),
+        {"sid": sevadar_id},
+    ).all()
+    for (centre_id,) in rows:
+        if access.can_access_centre(centre_id) and "sevadar.read" in access.permissions_for(
+            centre_id
+        ):
+            return home
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Centre access denied")
+
+
+def _assert_national_placement_write(access: CurrentAccess) -> None:
+    """Cross-centre operational placements are national-administrator actions."""
+    if access.is_national and "sevadar.write" in access.national_permissions:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Cross-centre operational placements require national administrator access",
+    )
+
+
+def _can_end_operational_placement(
+    access: CurrentAccess, *, home_centre_id: str, ops_centre_id: str
+) -> bool:
+    if access.is_national and "sevadar.write" in access.national_permissions:
+        return True
+    return "sevadar.write" in access.permissions_for(
+        home_centre_id
+    ) or "sevadar.write" in access.permissions_for(ops_centre_id)
+
+
+@router.get(
+    "/{sevadar_id}/placements/eligible-centres",
+    response_model=list[PlacementCentreOption],
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def list_eligible_placement_centres(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> list[PlacementCentreOption]:
+    """Peer centres that may receive an operational placement for this sevadar."""
+    home = _assert_placement_read_access(db, access, sevadar_id)
+    _assert_national_placement_write(access)
+    active = db.exec(
+        select(Centre).where(Centre.is_active == True, Centre.id != home).order_by(Centre.name)  # noqa: E712
+    ).all()
+    return [PlacementCentreOption(id=c.id, name=c.name) for c in active]
+
+
+@router.get(
+    "/{sevadar_id}/placements",
+    response_model=PlacementListResponse,
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def list_sevadar_placements(
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+) -> PlacementListResponse:
+    """List operational placements for a sevadar (newest first)."""
+    if db.get(Sevadar, sevadar_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    _assert_placement_read_access(db, access, sevadar_id)
+    return placement_service.list_placements(db, sevadar_id)
+
+
+@router.post(
+    "/{sevadar_id}/placements",
+    response_model=PlacementRecord,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def create_sevadar_placement(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: PlacementCreate,
+) -> PlacementRecord:
+    """Create an ACTIVE operational placement at a peer centre.
+
+    Cross-centre guest placements are recorded by national administrators only.
+    Centre-scoped admins may view placements and end them at home or the ops centre.
+    """
+    home = _sevadar_centre_id(db, sevadar_id)
+    if home is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_access(access, home)
+    _assert_national_placement_write(access)
+    return placement_service.create_placement(
+        db, sevadar_id=sevadar_id, body=body, actor_id=current_user.id
+    )
+
+
+@router.post(
+    "/{sevadar_id}/placements/{placement_id}/end",
+    response_model=PlacementRecord,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def end_sevadar_placement(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    placement_id: str,
+) -> PlacementRecord:
+    """End an ACTIVE operational placement."""
+    home = _sevadar_centre_id(db, sevadar_id)
+    if home is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    row = db.get(SevadarOperationalPlacement, placement_id)
+    if row is None or row.sevadar_id != sevadar_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Placement not found")
+    assert_centre_access(access, home)
+    if not _can_end_operational_placement(access, home_centre_id=home, ops_centre_id=row.centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Requires permission: sevadar.write at home, placement centre, or national scope"
+            ),
+        )
+    return placement_service.end_placement(
+        db, sevadar_id=sevadar_id, placement_id=placement_id, actor_id=current_user.id
+    )
+
+
+@router.post(
+    "/{sevadar_id}/placements/{placement_id}/handoff",
+    response_model=GuestHandoffExportResponse,
+    dependencies=[Depends(require_permission("sevadar.read"))],
+)
+def export_placement_handoff(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    placement_id: str,
+) -> GuestHandoffExportResponse:
+    """Export a portable guest handoff packet for the ops centre deployment.
+
+    When each centre runs a separate SIMS instance, the home centre records the
+    placement here and transfers the returned packet (file or secure channel)
+    to the ops centre administrator, who imports it locally.
+    """
+    from app.services import guest_handoff as guest_handoff_service
+
+    _assert_placement_read_access(db, access, sevadar_id)
+    _assert_national_placement_write(access)
+    return guest_handoff_service.export_placement_handoff(
+        db, sevadar_id=sevadar_id, placement_id=placement_id
+    )

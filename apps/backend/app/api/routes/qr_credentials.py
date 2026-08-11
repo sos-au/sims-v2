@@ -50,22 +50,41 @@ router = APIRouter(prefix="/qr-credentials", tags=["qr-credentials"])
 def _preview_credential(
     db: Session, *, token: str, access: CurrentAccess, actor_id: str
 ) -> QrCredential | None:
+    """Resolve a token for preview at home or an accessible placement centre."""
+    from app.services.sevadar_centre import has_active_placement, sevadar_home_centre_id
+
     candidates = db.exec(
         select(QrCredential).where(QrCredential.token_digest == digest_token(token))
     ).all()
     for candidate in candidates:
-        if not access.can_access_centre(candidate.centre_id):
-            continue
-        if "sevadar.read" not in access.permissions_for(candidate.centre_id):
-            continue
-        credential = resolve_qr_credential(
-            db,
-            token=token,
-            centre_id=candidate.centre_id,
-            actor_id=actor_id,
-        )
-        if credential is not None:
-            return credential
+        home = sevadar_home_centre_id(db, candidate.sevadar_id) or candidate.centre_id
+        centres: list[str] = [home]
+        placement_rows = db.execute(
+            text(
+                "SELECT centre_id FROM sevadar_operational_placement "
+                "WHERE sevadar_id = :sid AND status = 'ACTIVE'"
+            ),
+            {"sid": candidate.sevadar_id},
+        ).all()
+        centres.extend(cid for (cid,) in placement_rows if cid not in centres)
+        for centre_id in centres:
+            if not access.can_access_centre(centre_id):
+                continue
+            if "sevadar.read" not in access.permissions_for(centre_id):
+                continue
+            # Prefer centres where placement/home actually allows resolve
+            if centre_id != home and not has_active_placement(
+                db, sevadar_id=candidate.sevadar_id, centre_id=centre_id
+            ):
+                continue
+            credential = resolve_qr_credential(
+                db,
+                token=token,
+                centre_id=centre_id,
+                actor_id=actor_id,
+            )
+            if credential is not None:
+                return credential
     return None
 
 
@@ -461,7 +480,7 @@ def check_in_qr(
             current_user=current_user,
             access=access,
             sevadar_id=credential.sevadar_id,
-            body=AttendanceCreate(seva_area_id=body.seva_area_id),
+            body=AttendanceCreate(seva_area_id=body.seva_area_id, centre_id=body.centre_id),
             card_reference=credential.id,
         )
     except HTTPException as exc:

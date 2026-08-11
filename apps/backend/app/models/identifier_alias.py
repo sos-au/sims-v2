@@ -18,6 +18,7 @@ class IdentifierType(str, Enum):
     CARD_CODE = "card_code"
     CARD_NUMBER = "card_number"
     CARD_CODE_DIGEST = "card_code_digest"
+    HOME_SEVADAR = "home_sevadar"
 
 
 class ExternalIdentifierAlias(AuditBase, table=True):

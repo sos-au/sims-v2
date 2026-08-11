@@ -459,6 +459,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hosted-guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Guest Profiles
+         * @description List hosted guest profiles at an ops centre.
+         */
+        get: operations["list_hosted_guest_profiles_api_v1_hosted_guests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosted-guests/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Hosted Guest Profile
+         * @description Import a guest handoff packet from another centre deployment.
+         *
+         *     Each centre runs its own SIMS instance and database. The home centre exports
+         *     a signed handoff when recording an operational placement; the ops centre
+         *     imports it here to create a local hosted sevadar, QR credential, and link
+         *     to the home identity via external alias.
+         */
+        post: operations["import_hosted_guest_profile_api_v1_hosted_guests_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosted-guests/{profile_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Hosted Guest Profile
+         * @description End an active hosted guest visit at the ops centre.
+         */
+        post: operations["end_hosted_guest_profile_api_v1_hosted_guests__profile_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/id-cards": {
         parameters: {
             query?: never;
@@ -1977,6 +2042,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sevadars/{sevadar_id}/placements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sevadar Placements
+         * @description List operational placements for a sevadar (newest first).
+         */
+        get: operations["list_sevadar_placements_api_v1_sevadars__sevadar_id__placements_get"];
+        put?: never;
+        /**
+         * Create Sevadar Placement
+         * @description Create an ACTIVE operational placement at a peer centre.
+         *
+         *     Cross-centre guest placements are recorded by national administrators only.
+         *     Centre-scoped admins may view placements and end them at home or the ops centre.
+         */
+        post: operations["create_sevadar_placement_api_v1_sevadars__sevadar_id__placements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/placements/eligible-centres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Eligible Placement Centres
+         * @description Peer centres that may receive an operational placement for this sevadar.
+         */
+        get: operations["list_eligible_placement_centres_api_v1_sevadars__sevadar_id__placements_eligible_centres_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/placements/{placement_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Sevadar Placement
+         * @description End an ACTIVE operational placement.
+         */
+        post: operations["end_sevadar_placement_api_v1_sevadars__sevadar_id__placements__placement_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/placements/{placement_id}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Placement Handoff
+         * @description Export a portable guest handoff packet for the ops centre deployment.
+         *
+         *     When each centre runs a separate SIMS instance, the home centre records the
+         *     placement here and transfers the returned packet (file or secure channel)
+         *     to the ops centre administrator, who imports it locally.
+         */
+        post: operations["export_placement_handoff_api_v1_sevadars__sevadar_id__placements__placement_id__handoff_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sevadars/{sevadar_id}/profile/export": {
         parameters: {
             query?: never;
@@ -2080,6 +2236,75 @@ export interface paths {
         get: operations["list_suburbs_api_v1_suburbs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/temporary-subjects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Temporary Subjects */
+        get: operations["list_temporary_subjects_api_v1_temporary_subjects_get"];
+        put?: never;
+        /** Create Temporary Subject */
+        post: operations["create_temporary_subject_api_v1_temporary_subjects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/temporary-subjects/resolve-bearer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Temporary Bearer */
+        post: operations["resolve_temporary_bearer_api_v1_temporary_subjects_resolve_bearer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/temporary-subjects/{subject_id}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check In Temporary Subject */
+        post: operations["check_in_temporary_subject_api_v1_temporary_subjects__subject_id__check_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/temporary-subjects/{subject_id}/issue-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue Temporary Card */
+        post: operations["issue_temporary_card_api_v1_temporary_subjects__subject_id__issue_card_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2458,6 +2683,8 @@ export interface components {
          * @description Record manual attendance input for a sevadar.
          */
         AttendanceCreate: {
+            /** Centre Id */
+            centre_id?: string | null;
             /** End Time */
             end_time?: string | null;
             /** Manual Reason */
@@ -3395,11 +3622,148 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * GuestHandoffCertificate
+         * @description Certificate summary for ops-centre matching by stable type code.
+         */
+        GuestHandoffCertificate: {
+            /** Code */
+            code: string;
+            /** Expiry Date */
+            expiry_date?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** GuestHandoffExportResponse */
+        GuestHandoffExportResponse: {
+            /** Filename */
+            filename: string;
+            packet: components["schemas"]["GuestHandoffPacket"];
+        };
+        /**
+         * GuestHandoffPacket
+         * @description Portable guest visit record exchanged between centre deployments.
+         *
+         *     Photo bytes travel as base64 inside the packet so separate SIMS instances
+         *     (no shared storage/URL) can recreate a local profile photo on import.
+         */
+        GuestHandoffPacket: {
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Certificates */
+            certificates?: components["schemas"]["GuestHandoffCertificate"][];
+            /** Email */
+            email?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Gender */
+            gender?: string | null;
+            /** Handoff Id */
+            handoff_id: string;
+            /** Home Centre Code */
+            home_centre_code: string;
+            /** Home Centre Id */
+            home_centre_id: string;
+            /** Home Centre Name */
+            home_centre_name: string;
+            /** Home Placement Id */
+            home_placement_id?: string | null;
+            /** Home Sevadar Id */
+            home_sevadar_id: string;
+            /**
+             * Is Initiated
+             * @default false
+             */
+            is_initiated: boolean;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Ops Centre Code */
+            ops_centre_code: string;
+            /** Payload Hash */
+            payload_hash: string;
+            /** Photo Base64 */
+            photo_base64?: string | null;
+            /** Photo Content Type */
+            photo_content_type?: string | null;
+            /** Photo Filename */
+            photo_filename?: string | null;
+            /** Photo Sha256 */
+            photo_sha256?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Year Initiated */
+            year_initiated?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HostedGuestImportRequest */
+        HostedGuestImportRequest: {
+            /** Ops Centre Id */
+            ops_centre_id?: string | null;
+            packet: components["schemas"]["GuestHandoffPacket"];
+        };
+        /** HostedGuestListResponse */
+        HostedGuestListResponse: {
+            /** Items */
+            items: components["schemas"]["HostedGuestRecord"][];
+        };
+        /** HostedGuestRecord */
+        HostedGuestRecord: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Handoff Id */
+            handoff_id: string;
+            /** Home Centre Code */
+            home_centre_code: string;
+            /** Home Centre Name */
+            home_centre_name: string;
+            /** Home Sevadar Id */
+            home_sevadar_id: string;
+            /** Id */
+            id: string;
+            /** Local Sevadar Id */
+            local_sevadar_id: string;
+            /** Ops Centre Id */
+            ops_centre_id: string;
+            /** Ops Centre Name */
+            ops_centre_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            status: components["schemas"]["HostedGuestStatus"];
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+        };
+        /**
+         * HostedGuestStatus
+         * @enum {string}
+         */
+        HostedGuestStatus: "ACTIVE" | "ENDED";
         /** HouseholdSangat */
         HouseholdSangat: {
             /** First Name */
@@ -3780,7 +4144,7 @@ export interface components {
          * IdentifierType
          * @enum {string}
          */
-        IdentifierType: "human_ref" | "legacy" | "card_code" | "card_number" | "card_code_digest";
+        IdentifierType: "human_ref" | "legacy" | "card_code" | "card_number" | "card_code_digest" | "home_sevadar";
         /** LeadFeedbackCreate */
         LeadFeedbackCreate: {
             /** Can Attend Wednesday */
@@ -3993,6 +4357,53 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PlacementCentreOption */
+        PlacementCentreOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** PlacementCreate */
+        PlacementCreate: {
+            /** Centre Id */
+            centre_id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Valid From */
+            valid_from?: string | null;
+        };
+        /** PlacementListResponse */
+        PlacementListResponse: {
+            /** Items */
+            items: components["schemas"]["PlacementRecord"][];
+        };
+        /** PlacementRecord */
+        PlacementRecord: {
+            /** Centre Id */
+            centre_id: string;
+            /** Centre Name */
+            centre_name?: string | null;
+            /** Id */
+            id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+            status: components["schemas"]["PlacementStatus"];
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+        };
+        /**
+         * PlacementStatus
+         * @enum {string}
+         */
+        PlacementStatus: "ACTIVE" | "ENDED";
         /**
          * ProposalAction
          * @enum {string}
@@ -4981,6 +5392,11 @@ export interface components {
             photo_url?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
+            /**
+             * Profile Kind
+             * @default PERMANENT
+             */
+            profile_kind: string;
             /** Qr Code */
             qr_code?: string | null;
             /** Qr Credential Id */
@@ -5330,6 +5746,11 @@ export interface components {
             legacy_sevadar_id?: number | null;
             /** Previous Occupation */
             previous_occupation: string | null;
+            /**
+             * Profile Kind
+             * @default PERMANENT
+             */
+            profile_kind: string;
             /** Qr Code */
             qr_code?: string | null;
             /** Qr Credential Id */
@@ -5362,6 +5783,97 @@ export interface components {
             /** State */
             state: string;
         };
+        /** TemporaryBearerResolveRequest */
+        TemporaryBearerResolveRequest: {
+            /** Bearer Token */
+            bearer_token: string;
+            /** Centre Id */
+            centre_id: string;
+        };
+        /** TemporaryCardIssueRequest */
+        TemporaryCardIssueRequest: {
+            /** Centre Id */
+            centre_id: string;
+            /**
+             * Check In
+             * @default false
+             */
+            check_in: boolean;
+        };
+        /** TemporaryCardIssueResponse */
+        TemporaryCardIssueResponse: {
+            /** Attendance Id */
+            attendance_id?: string | null;
+            /** Bearer Token */
+            bearer_token: string;
+            /** Display Code */
+            display_code: string;
+            subject: components["schemas"]["TemporarySubjectRecord"];
+        };
+        /** TemporaryCheckInRequest */
+        TemporaryCheckInRequest: {
+            /** Card Reference */
+            card_reference?: string | null;
+            /** Centre Id */
+            centre_id: string;
+        };
+        /** TemporaryCheckInResponse */
+        TemporaryCheckInResponse: {
+            /** Attendance Id */
+            attendance_id: string;
+        };
+        /** TemporarySubjectCreate */
+        TemporarySubjectCreate: {
+            /** Centre Id */
+            centre_id: string;
+            /** Email */
+            email?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** TemporarySubjectListResponse */
+        TemporarySubjectListResponse: {
+            /** Items */
+            items: components["schemas"]["TemporarySubjectRecord"][];
+        };
+        /** TemporarySubjectRecord */
+        TemporarySubjectRecord: {
+            /** Active Card Code */
+            active_card_code?: string | null;
+            /** Centre Id */
+            centre_id: string;
+            /** Centre Name */
+            centre_name?: string | null;
+            /**
+             * Collected At
+             * Format: date-time
+             */
+            collected_at: string;
+            /** Email */
+            email?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Id */
+            id: string;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Notes */
+            notes?: string | null;
+            status: components["schemas"]["TemporarySubjectStatus"];
+        };
+        /**
+         * TemporarySubjectStatus
+         * @enum {string}
+         */
+        TemporarySubjectStatus: "ACTIVE" | "LINKED" | "ENDED";
         /**
          * TitleEnum
          * @enum {string}
@@ -6829,6 +7341,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_guest_profiles_api_v1_hosted_guests_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedGuestListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_hosted_guest_profile_api_v1_hosted_guests_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedGuestImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedGuestRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_hosted_guest_profile_api_v1_hosted_guests__profile_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedGuestRecord"];
                 };
             };
             /** @description Validation Error */
@@ -9972,7 +10579,9 @@ export interface operations {
     };
     checkout_attendance_api_v1_sevadars__sevadar_id__attendance_checkout_post: {
         parameters: {
-            query?: never;
+            query?: {
+                centre_id?: string | null;
+            };
             header?: never;
             path: {
                 sevadar_id: string;
@@ -10003,7 +10612,9 @@ export interface operations {
     };
     attendance_today_api_v1_sevadars__sevadar_id__attendance_today_get: {
         parameters: {
-            query?: never;
+            query?: {
+                centre_id?: string | null;
+            };
             header?: never;
             path: {
                 sevadar_id: string;
@@ -10268,6 +10879,167 @@ export interface operations {
             };
         };
     };
+    list_sevadar_placements_api_v1_sevadars__sevadar_id__placements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sevadar_placement_api_v1_sevadars__sevadar_id__placements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_eligible_placement_centres_api_v1_sevadars__sevadar_id__placements_eligible_centres_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementCentreOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_sevadar_placement_api_v1_sevadars__sevadar_id__placements__placement_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                placement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_placement_handoff_api_v1_sevadars__sevadar_id__placements__placement_id__handoff_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                placement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestHandoffExportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_sevadar_profile_pdf_api_v1_sevadars__sevadar_id__profile_export_get: {
         parameters: {
             query?: never;
@@ -10447,6 +11219,173 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuburbOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_temporary_subjects_api_v1_temporary_subjects_get: {
+        parameters: {
+            query: {
+                centre_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporarySubjectListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_temporary_subject_api_v1_temporary_subjects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemporarySubjectCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporarySubjectRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_temporary_bearer_api_v1_temporary_subjects_resolve_bearer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemporaryBearerResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporarySubjectRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_in_temporary_subject_api_v1_temporary_subjects__subject_id__check_in_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemporaryCheckInRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporaryCheckInResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_temporary_card_api_v1_temporary_subjects__subject_id__issue_card_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemporaryCardIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporaryCardIssueResponse"];
                 };
             };
             /** @description Validation Error */

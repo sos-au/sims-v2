@@ -100,12 +100,14 @@ def _att(
     sevadar_id: str,
     day: date,
     *,
+    centre_id: str,
     hour: int = 9,
     seva_area_id: str | None = None,
 ) -> SevadarAttendance:
     start = datetime.combine(day, time(hour))
     row = SevadarAttendance(
         sevadar_id=sevadar_id,
+        centre_id=centre_id,
         start_time=start,
         event_time=start,
         business_day=day,
@@ -163,9 +165,10 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
 
     d1 = date(2026, 3, 2)  # Monday
     d2 = date(2026, 3, 3)  # Tuesday
-    _att(session, sd.id, d1, seva_area_id=leaf.id)
-    _att(session, sd.id, d1, hour=14, seva_area_id=leaf.id)  # same day → count 1
-    _att(session, sd.id, d2, seva_area_id=leaf.id)
+    _att(session, sd.id, d1, centre_id=centre.id, seva_area_id=leaf.id)
+    # same day → count 1
+    _att(session, sd.id, d1, centre_id=centre.id, hour=14, seva_area_id=leaf.id)
+    _att(session, sd.id, d2, centre_id=centre.id, seva_area_id=leaf.id)
 
     authz_client.set_user(user)
     resp = authz_client.get(
@@ -198,8 +201,8 @@ def test_weekday_and_weekend_filters(authz_client, session: Session) -> None:
     _assign(session, user, centre.id)
     sd = _make_sevadar(session, centre.id, "Week")
     # Mon 2026-03-02, Sat 2026-03-07
-    _att(session, sd.id, date(2026, 3, 2))
-    _att(session, sd.id, date(2026, 3, 7))
+    _att(session, sd.id, date(2026, 3, 2), centre_id=centre.id)
+    _att(session, sd.id, date(2026, 3, 7), centre_id=centre.id)
 
     authz_client.set_user(user)
     mon = authz_client.get(
@@ -232,8 +235,8 @@ def test_year_quarter_filters(authz_client, session: Session) -> None:
     user = _make_user(session, "att-yq")
     _assign(session, user, centre.id)
     sd = _make_sevadar(session, centre.id, "Year")
-    _att(session, sd.id, date(2026, 2, 10))  # Q1
-    _att(session, sd.id, date(2026, 5, 10))  # Q2
+    _att(session, sd.id, date(2026, 2, 10), centre_id=centre.id)  # Q1
+    _att(session, sd.id, date(2026, 5, 10), centre_id=centre.id)  # Q2
 
     authz_client.set_user(user)
     q1 = authz_client.get(API, params={"centre_id": centre.id, "year": 2026, "quarter": 1})
@@ -252,7 +255,7 @@ def test_export_csv_columns_checksum_and_formula_safety(authz_client, session: S
         last_name="Test",
         email="+evil@example.com",
     )
-    _att(session, sd.id, date(2026, 4, 1))
+    _att(session, sd.id, date(2026, 4, 1), centre_id=centre.id)
 
     authz_client.set_user(user)
     resp = authz_client.get(
@@ -299,7 +302,7 @@ def test_export_denied_without_export_perm(authz_client, session: Session) -> No
     admin = _make_user(session, "att-dn-admin")
     _assign(session, admin, centre.id)
     sd = _make_sevadar(session, centre.id, "Denied")
-    _att(session, sd.id, date(2026, 4, 1))
+    _att(session, sd.id, date(2026, 4, 1), centre_id=centre.id)
 
     coord = _make_user(session, "att-dn-coord")
     _assign(session, coord, centre.id, Role.COORDINATOR)

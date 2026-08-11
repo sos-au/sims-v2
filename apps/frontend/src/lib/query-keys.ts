@@ -84,6 +84,13 @@ export const queryKeys = {
   ) => ["sevadar-document-types", centreId, includeInactive] as const,
   sevadarDocumentChecklist: (sevadarId: string | undefined) =>
     ["sevadar-document-checklist", sevadarId] as const,
+  sevadarPlacements: (sevadarId: string) =>
+    ["sevadar-placements", sevadarId] as const,
+  sevadarPlacementEligibleCentres: (sevadarId: string) =>
+    ["sevadar-placement-eligible-centres", sevadarId] as const,
+  hostedGuests: (centreId: string) => ["hosted-guests", centreId] as const,
+  temporarySubjects: (centreId: string) =>
+    ["temporary-subjects", centreId] as const,
 
   idCards: {
     all: ["id-cards"] as const,

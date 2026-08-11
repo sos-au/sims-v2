@@ -32,6 +32,7 @@ import {
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type { Sevadar } from "@/lib/api-types";
 import { displayReference } from "@/lib/id-display";
+import { HostedGuestsSection } from "@/components/sevadars/hosted-guests-section";
 
 const CATEGORIES = [
   "All",
@@ -477,6 +478,8 @@ export default function SevadarsPage() {
         onPage={setPage}
         style={{ marginTop: 16 }}
       />
+
+      <HostedGuestsSection />
     </div>
   );
 }

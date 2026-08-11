@@ -56,12 +56,10 @@ class SevaExportFilters(BaseModel):
 
 
 def _seva_centre_id(db, seva_id: str) -> str | None:
-    """Resolve owning centre of seva (seva -> sevadar -> sangat person)."""
+    """Resolve ops centre of a seva assignment (via its event)."""
     row = db.execute(
         text(
-            "SELECT m.centre_id FROM seva sv "
-            "JOIN sevadar s ON s.id = sv.sevadar_id "
-            "JOIN sangat m ON m.id = s.sangat_id WHERE sv.id = :sid"
+            "SELECT e.centre_id FROM seva sv JOIN event e ON e.id = sv.event_id WHERE sv.id = :sid"
         ),
         {"sid": seva_id},
     ).first()

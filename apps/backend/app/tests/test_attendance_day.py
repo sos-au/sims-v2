@@ -17,6 +17,7 @@ from sqlmodel import Session, create_engine
 from app.api.routes.attendance import _centre_local_time, _centre_utc_time, _event_values
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.models.attendance import AttendanceSource, SevadarAttendance
+from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
@@ -24,6 +25,23 @@ from app.services.rotation_service import _sunday_days
 from app.tests.conftest import _run_migrations
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
+
+
+def _insert_sevadar_pre_profile_kind(session: Session, *, centre_id: str) -> str:
+    sangat = Sangat(centre_id=centre_id, first_name="Attendance")
+    session.add(sangat)
+    session.flush()
+    sevadar_id = new_uuid()
+    now = datetime(2026, 1, 1)
+    session.execute(
+        text(
+            "INSERT INTO sevadar (id, sangat_id, status, created_at, updated_at) "
+            "VALUES (:id, :sangat_id, 'PENDING', :now, :now)"
+        ),
+        {"id": sevadar_id, "sangat_id": sangat.id, "now": now},
+    )
+    session.flush()
+    return sevadar_id
 
 
 def test_business_day_is_authoritative_and_indexed(migrated_session: Session) -> None:
@@ -38,6 +56,7 @@ def test_business_day_is_authoritative_and_indexed(migrated_session: Session) ->
     migrated_session.flush()
     attendance = SevadarAttendance(
         sevadar_id=sevadar.id,
+        centre_id=centre.id,
         start_time=datetime(2026, 1, 2, 12, 30),
         event_time=datetime(2026, 1, 2, 1, 30),
         business_day=datetime(2026, 1, 2).date(),
@@ -102,13 +121,7 @@ def test_attendance_day_migration_preserves_rows_and_reverses_shape(tmp_path: Pa
         centre = Centre(name="Melbourne", code="MEL", state="VIC")
         session.add(centre)
         session.flush()
-        sangat = Sangat(centre_id=centre.id, first_name="Attendance")
-        session.add(sangat)
-        session.flush()
-        sevadar = Sevadar(sangat_id=sangat.id)
-        session.add(sevadar)
-        session.flush()
-        sevadar_id = sevadar.id
+        sevadar_id = _insert_sevadar_pre_profile_kind(session, centre_id=centre.id)
         columns = session.execute(text("PRAGMA table_xinfo('sevadar_attendance')")).all()
         index_rows = session.execute(text("PRAGMA index_list('sevadar_attendance')")).all()
         assert "attendance_day" in {row[1] for row in columns}
@@ -124,7 +137,7 @@ def test_attendance_day_migration_preserves_rows_and_reverses_shape(tmp_path: Pa
                 ":created_at, :updated_at)"
             ),
             {
-                "sevadar_id": sevadar.id,
+                "sevadar_id": sevadar_id,
                 "start_time": datetime(2026, 1, 2, 12, 30),
                 "event_time": datetime(2026, 1, 2, 1, 30),
                 "business_day": datetime(2026, 1, 2).date(),

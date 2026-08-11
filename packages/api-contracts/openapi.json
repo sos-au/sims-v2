@@ -227,6 +227,18 @@
       "AttendanceCreate": {
         "description": "Record manual attendance input for a sevadar.",
         "properties": {
+          "centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
           "end_time": {
             "anyOf": [
               {
@@ -3219,6 +3231,335 @@
         "title": "GenerateProposalsResponse",
         "type": "object"
       },
+      "GuestHandoffCertificate": {
+        "description": "Certificate summary for ops-centre matching by stable type code.",
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "GuestHandoffCertificate",
+        "type": "object"
+      },
+      "GuestHandoffExportResponse": {
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "packet": {
+            "$ref": "#/components/schemas/GuestHandoffPacket"
+          }
+        },
+        "required": [
+          "packet",
+          "filename"
+        ],
+        "title": "GuestHandoffExportResponse",
+        "type": "object"
+      },
+      "GuestHandoffPacket": {
+        "description": "Portable guest visit record exchanged between centre deployments.\n\nPhoto bytes travel as base64 inside the packet so separate SIMS instances\n(no shared storage/URL) can recreate a local profile photo on import.",
+        "properties": {
+          "birth_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "certificates": {
+            "items": {
+              "$ref": "#/components/schemas/GuestHandoffCertificate"
+            },
+            "title": "Certificates",
+            "type": "array"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "maxLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "handoff_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Handoff Id",
+            "type": "string"
+          },
+          "home_centre_code": {
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Home Centre Code",
+            "type": "string"
+          },
+          "home_centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Home Centre Id",
+            "type": "string"
+          },
+          "home_centre_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Home Centre Name",
+            "type": "string"
+          },
+          "home_placement_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Placement Id"
+          },
+          "home_sevadar_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Home Sevadar Id",
+            "type": "string"
+          },
+          "is_initiated": {
+            "default": false,
+            "title": "Is Initiated",
+            "type": "boolean"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "ops_centre_code": {
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Ops Centre Code",
+            "type": "string"
+          },
+          "payload_hash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Payload Hash",
+            "type": "string"
+          },
+          "photo_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Base64"
+          },
+          "photo_content_type": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Content Type"
+          },
+          "photo_filename": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Filename"
+          },
+          "photo_sha256": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Sha256"
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "version": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "year_initiated": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Initiated"
+          }
+        },
+        "required": [
+          "handoff_id",
+          "home_sevadar_id",
+          "home_centre_id",
+          "home_centre_code",
+          "home_centre_name",
+          "ops_centre_code",
+          "valid_from",
+          "payload_hash"
+        ],
+        "title": "GuestHandoffPacket",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3231,6 +3572,152 @@
         },
         "title": "HTTPValidationError",
         "type": "object"
+      },
+      "HostedGuestImportRequest": {
+        "properties": {
+          "ops_centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ops Centre Id"
+          },
+          "packet": {
+            "$ref": "#/components/schemas/GuestHandoffPacket"
+          }
+        },
+        "required": [
+          "packet"
+        ],
+        "title": "HostedGuestImportRequest",
+        "type": "object"
+      },
+      "HostedGuestListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HostedGuestRecord"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "HostedGuestListResponse",
+        "type": "object"
+      },
+      "HostedGuestRecord": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "handoff_id": {
+            "title": "Handoff Id",
+            "type": "string"
+          },
+          "home_centre_code": {
+            "title": "Home Centre Code",
+            "type": "string"
+          },
+          "home_centre_name": {
+            "title": "Home Centre Name",
+            "type": "string"
+          },
+          "home_sevadar_id": {
+            "title": "Home Sevadar Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "local_sevadar_id": {
+            "title": "Local Sevadar Id",
+            "type": "string"
+          },
+          "ops_centre_id": {
+            "title": "Ops Centre Id",
+            "type": "string"
+          },
+          "ops_centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ops Centre Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HostedGuestStatus"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "id",
+          "local_sevadar_id",
+          "ops_centre_id",
+          "home_sevadar_id",
+          "home_centre_code",
+          "home_centre_name",
+          "status",
+          "valid_from",
+          "handoff_id"
+        ],
+        "title": "HostedGuestRecord",
+        "type": "object"
+      },
+      "HostedGuestStatus": {
+        "enum": [
+          "ACTIVE",
+          "ENDED"
+        ],
+        "title": "HostedGuestStatus",
+        "type": "string"
       },
       "HouseholdSangat": {
         "properties": {
@@ -4528,7 +5015,8 @@
           "legacy",
           "card_code",
           "card_number",
-          "card_code_digest"
+          "card_code_digest",
+          "home_sevadar"
         ],
         "title": "IdentifierType",
         "type": "string"
@@ -5186,6 +5674,154 @@
         ],
         "title": "PasswordChangeRequest",
         "type": "object"
+      },
+      "PlacementCentreOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PlacementCentreOption",
+        "type": "object"
+      },
+      "PlacementCreate": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          }
+        },
+        "required": [
+          "centre_id"
+        ],
+        "title": "PlacementCreate",
+        "type": "object"
+      },
+      "PlacementListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlacementRecord"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlacementListResponse",
+        "type": "object"
+      },
+      "PlacementRecord": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlacementStatus"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "id",
+          "sevadar_id",
+          "centre_id",
+          "status",
+          "valid_from"
+        ],
+        "title": "PlacementRecord",
+        "type": "object"
+      },
+      "PlacementStatus": {
+        "enum": [
+          "ACTIVE",
+          "ENDED"
+        ],
+        "title": "PlacementStatus",
+        "type": "string"
       },
       "ProposalAction": {
         "enum": [
@@ -8830,6 +9466,11 @@
             ],
             "title": "Previous Occupation"
           },
+          "profile_kind": {
+            "default": "PERMANENT",
+            "title": "Profile Kind",
+            "type": "string"
+          },
           "qr_code": {
             "anyOf": [
               {
@@ -10194,6 +10835,11 @@
             ],
             "title": "Previous Occupation"
           },
+          "profile_kind": {
+            "default": "PERMANENT",
+            "title": "Profile Kind",
+            "type": "string"
+          },
           "qr_code": {
             "anyOf": [
               {
@@ -10331,6 +10977,326 @@
         ],
         "title": "SuburbOption",
         "type": "object"
+      },
+      "TemporaryBearerResolveRequest": {
+        "properties": {
+          "bearer_token": {
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Bearer Token",
+            "type": "string"
+          },
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bearer_token",
+          "centre_id"
+        ],
+        "title": "TemporaryBearerResolveRequest",
+        "type": "object"
+      },
+      "TemporaryCardIssueRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "check_in": {
+            "default": false,
+            "title": "Check In",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "centre_id"
+        ],
+        "title": "TemporaryCardIssueRequest",
+        "type": "object"
+      },
+      "TemporaryCardIssueResponse": {
+        "properties": {
+          "attendance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Id"
+          },
+          "bearer_token": {
+            "title": "Bearer Token",
+            "type": "string"
+          },
+          "display_code": {
+            "title": "Display Code",
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/TemporarySubjectRecord"
+          }
+        },
+        "required": [
+          "subject",
+          "display_code",
+          "bearer_token"
+        ],
+        "title": "TemporaryCardIssueResponse",
+        "type": "object"
+      },
+      "TemporaryCheckInRequest": {
+        "properties": {
+          "card_reference": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Reference"
+          },
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "centre_id"
+        ],
+        "title": "TemporaryCheckInRequest",
+        "type": "object"
+      },
+      "TemporaryCheckInResponse": {
+        "properties": {
+          "attendance_id": {
+            "title": "Attendance Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attendance_id"
+        ],
+        "title": "TemporaryCheckInResponse",
+        "type": "object"
+      },
+      "TemporarySubjectCreate": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "required": [
+          "centre_id"
+        ],
+        "title": "TemporarySubjectCreate",
+        "type": "object"
+      },
+      "TemporarySubjectListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TemporarySubjectRecord"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TemporarySubjectListResponse",
+        "type": "object"
+      },
+      "TemporarySubjectRecord": {
+        "properties": {
+          "active_card_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Card Code"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Name"
+          },
+          "collected_at": {
+            "format": "date-time",
+            "title": "Collected At",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TemporarySubjectStatus"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "status",
+          "collected_at"
+        ],
+        "title": "TemporarySubjectRecord",
+        "type": "object"
+      },
+      "TemporarySubjectStatus": {
+        "enum": [
+          "ACTIVE",
+          "LINKED",
+          "ENDED"
+        ],
+        "title": "TemporarySubjectStatus",
+        "type": "string"
       },
       "TitleEnum": {
         "enum": [
@@ -14032,6 +14998,134 @@
         "summary": "Serve File",
         "tags": [
           "files"
+        ]
+      }
+    },
+    "/api/v1/hosted-guests": {
+      "get": {
+        "description": "List hosted guest profiles at an ops centre.",
+        "operationId": "list_hosted_guest_profiles_api_v1_hosted_guests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "title": "Centre Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostedGuestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Hosted Guest Profiles",
+        "tags": [
+          "hosted-guests"
+        ]
+      }
+    },
+    "/api/v1/hosted-guests/import": {
+      "post": {
+        "description": "Import a guest handoff packet from another centre deployment.\n\nEach centre runs its own SIMS instance and database. The home centre exports\na signed handoff when recording an operational placement; the ops centre\nimports it here to create a local hosted sevadar, QR credential, and link\nto the home identity via external alias.",
+        "operationId": "import_hosted_guest_profile_api_v1_hosted_guests_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostedGuestImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostedGuestRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Hosted Guest Profile",
+        "tags": [
+          "hosted-guests"
+        ]
+      }
+    },
+    "/api/v1/hosted-guests/{profile_id}/end": {
+      "post": {
+        "description": "End an active hosted guest visit at the ops centre.",
+        "operationId": "end_hosted_guest_profile_api_v1_hosted_guests__profile_id__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostedGuestRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End Hosted Guest Profile",
+        "tags": [
+          "hosted-guests"
         ]
       }
     },
@@ -20237,6 +21331,22 @@
               "title": "Sevadar Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
           }
         ],
         "responses": {
@@ -20279,6 +21389,22 @@
             "schema": {
               "title": "Sevadar Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
             }
           }
         ],
@@ -20670,6 +21796,251 @@
         ]
       }
     },
+    "/api/v1/sevadars/{sevadar_id}/placements": {
+      "get": {
+        "description": "List operational placements for a sevadar (newest first).",
+        "operationId": "list_sevadar_placements_api_v1_sevadars__sevadar_id__placements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sevadar Placements",
+        "tags": [
+          "sevadars"
+        ]
+      },
+      "post": {
+        "description": "Create an ACTIVE operational placement at a peer centre.\n\nCross-centre guest placements are recorded by national administrators only.\nCentre-scoped admins may view placements and end them at home or the ops centre.",
+        "operationId": "create_sevadar_placement_api_v1_sevadars__sevadar_id__placements_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlacementCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Sevadar Placement",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/placements/eligible-centres": {
+      "get": {
+        "description": "Peer centres that may receive an operational placement for this sevadar.",
+        "operationId": "list_eligible_placement_centres_api_v1_sevadars__sevadar_id__placements_eligible_centres_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlacementCentreOption"
+                  },
+                  "title": "Response List Eligible Placement Centres Api V1 Sevadars  Sevadar Id  Placements Eligible Centres Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Eligible Placement Centres",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/placements/{placement_id}/end": {
+      "post": {
+        "description": "End an ACTIVE operational placement.",
+        "operationId": "end_sevadar_placement_api_v1_sevadars__sevadar_id__placements__placement_id__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "placement_id",
+            "required": true,
+            "schema": {
+              "title": "Placement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End Sevadar Placement",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/placements/{placement_id}/handoff": {
+      "post": {
+        "description": "Export a portable guest handoff packet for the ops centre deployment.\n\nWhen each centre runs a separate SIMS instance, the home centre records the\nplacement here and transfers the returned packet (file or secure channel)\nto the ops centre administrator, who imports it locally.",
+        "operationId": "export_placement_handoff_api_v1_sevadars__sevadar_id__placements__placement_id__handoff_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "placement_id",
+            "required": true,
+            "schema": {
+              "title": "Placement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestHandoffExportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Placement Handoff",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
     "/api/v1/sevadars/{sevadar_id}/profile/export": {
       "get": {
         "description": "Export a sevadar profile sheet as PDF (Spec 10 RPT-07).",
@@ -20953,6 +22324,232 @@
         "summary": "List Suburbs",
         "tags": [
           "suburbs"
+        ]
+      }
+    },
+    "/api/v1/temporary-subjects": {
+      "get": {
+        "operationId": "list_temporary_subjects_api_v1_temporary_subjects_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "title": "Centre Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporarySubjectListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Temporary Subjects",
+        "tags": [
+          "temporary-subjects"
+        ]
+      },
+      "post": {
+        "operationId": "create_temporary_subject_api_v1_temporary_subjects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemporarySubjectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporarySubjectRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Temporary Subject",
+        "tags": [
+          "temporary-subjects"
+        ]
+      }
+    },
+    "/api/v1/temporary-subjects/resolve-bearer": {
+      "post": {
+        "operationId": "resolve_temporary_bearer_api_v1_temporary_subjects_resolve_bearer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemporaryBearerResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporarySubjectRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Temporary Bearer",
+        "tags": [
+          "temporary-subjects"
+        ]
+      }
+    },
+    "/api/v1/temporary-subjects/{subject_id}/check-in": {
+      "post": {
+        "operationId": "check_in_temporary_subject_api_v1_temporary_subjects__subject_id__check_in_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemporaryCheckInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryCheckInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check In Temporary Subject",
+        "tags": [
+          "temporary-subjects"
+        ]
+      }
+    },
+    "/api/v1/temporary-subjects/{subject_id}/issue-card": {
+      "post": {
+        "operationId": "issue_temporary_card_api_v1_temporary_subjects__subject_id__issue_card_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemporaryCardIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryCardIssueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Temporary Card",
+        "tags": [
+          "temporary-subjects"
         ]
       }
     },

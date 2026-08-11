@@ -6,12 +6,18 @@ Any module that creates a Session and flushes/commits should import from here
 
 from app.models.allocation_report import AllocationReportFilters  # noqa: F401
 from app.models.attendance import AttendanceSource, SevadarAttendance  # noqa: F401
+from app.models.attendance_intake import (  # noqa: F401
+    TemporaryAttendanceSubject,
+    TemporaryCardAssignment,
+    TemporarySubjectAttendance,
+)
 from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.check_in import CheckInRule  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.family import Family, FamilySangat  # noqa: F401
 from app.models.file import File  # noqa: F401
+from app.models.hosted_guest import HostedGuestProfile  # noqa: F401
 from app.models.id_card import (  # noqa: F401
     IdCard,
     IdCardBatch,
@@ -26,6 +32,7 @@ from app.models.identifier_alias import (  # noqa: F401
 from app.models.legacy_configuration import LegacyConfigurationCode  # noqa: F401
 from app.models.login_throttle import LoginThrottle  # noqa: F401
 from app.models.mfa import MfaFactor, MfaRecoveryCode  # noqa: F401
+from app.models.operational_placement import SevadarOperationalPlacement  # noqa: F401
 from app.models.qr_credential import QrCredential  # noqa: F401
 from app.models.rotation import (  # noqa: F401
     RotationCycle,
