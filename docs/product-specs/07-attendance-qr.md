@@ -42,7 +42,7 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Flexible Sangat attendance events, configurable zones.
 - Sangat attendance entry selects an explicit operational centre from the
   operator's authorised parent/satellite scope. The backend persists that centre
-  on the attendance/event relationship; client selection never widens access.
+  on the attendance record; client selection never widens access.
 - Sevadar profile and operational-placement records retain explicit centre links so
   parent operators can maintain satellite records without changing home ownership.
 - Optional attendance restrictions: kiosk/device/IP/rotating QR, subject to privacy review.
@@ -69,8 +69,9 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Subject-link projections preserve one event count while showing original provisional subject, current linked subject, any reversal/correction.
 - Manual entry beyond configured retrospective window requires explicit permission, reason, audit event.
 - Zone counts non-negative, obey configured totals/validation rules.
-- Sangat attendance `centre_id` matches its event `centre_id`; parent-entered
-  satellite data remains linked to the satellite centre in the parent deployment.
+- Sangat attendance is unique per centre and date, and records no event;
+  parent-entered satellite data remains linked to the satellite centre in the
+  parent deployment.
 - Parent-centre inherited scope is default for active satellites, explicit deny or
   narrower scope overrides it, and satellite-only scope never reaches its parent.
 - Attendance criteria start from explicit base cohort, not attendance rows. People
