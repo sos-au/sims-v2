@@ -51,6 +51,7 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
         [
             SevadarAttendance(
                 sevadar_id=sevadar.id,
+                centre_id=centre.id,
                 start_time=first_start,
                 event_time=first_start,
                 business_day=first_start.date(),
@@ -60,6 +61,7 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
             ),
             SevadarAttendance(
                 sevadar_id=sevadar.id,
+                centre_id=centre.id,
                 start_time=first_start + timedelta(hours=3),
                 event_time=first_start + timedelta(hours=3),
                 business_day=first_start.date(),
@@ -69,6 +71,7 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
             ),
             SevadarAttendance(
                 sevadar_id=sevadar.id,
+                centre_id=centre.id,
                 start_time=second_start,
                 event_time=second_start,
                 business_day=second_start.date(),
@@ -76,7 +79,7 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
                 event_end_time=second_start + timedelta(hours=2),
                 source=AttendanceSource.MANUAL,
             ),
-            SevadarAttendance(sevadar_id=empty_sevadar.id, source=AttendanceSource.MANUAL),
+            SevadarAttendance(sevadar_id=empty_sevadar.id, centre_id=centre.id, source=AttendanceSource.MANUAL),
         ]
     )
     session.commit()

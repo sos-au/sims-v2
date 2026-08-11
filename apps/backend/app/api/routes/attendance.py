@@ -59,20 +59,27 @@ from app.services.attendance_register_export import (
     record_export_denied,
 )
 from app.services.check_in_policy import assert_check_in_allowed
+from app.services.sevadar_centre import (
+    assert_sevadar_may_operate_at,
+    sevadar_home_centre_id,
+)
 
 router = APIRouter(prefix="/sevadars", tags=["attendance"])
 
 
 def _sevadar_centre_id(db, sevadar_id: str) -> str | None:
-    """Owning centre of a sevadar (via their sangat person), for access scoping."""
-    row = db.execute(
-        text(
-            "SELECT m.centre_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE s.id = :sid"
-        ),
-        {"sid": sevadar_id},
-    ).first()
-    return row[0] if row else None
+    """Owning (home) centre of a sevadar via their sangat person."""
+    return sevadar_home_centre_id(db, sevadar_id)
+
+
+def _resolve_ops_centre_id(db, sevadar_id: str, requested: str | None) -> str:
+    """Resolve ops centre for attendance: requested (validated) or home."""
+    home = sevadar_home_centre_id(db, sevadar_id)
+    if home is None:
+        raise HTTPException(status_code=404, detail="Sevadar not found")
+    ops = requested or home
+    assert_sevadar_may_operate_at(db, sevadar_id=sevadar_id, centre_id=ops)
+    return ops
 
 
 def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
@@ -306,9 +313,7 @@ def _record_attendance(
     caller explicitly provides one — attendance is the person's presence, not a
     seva, so we never infer an area from their current seva.
     """
-    centre = _sevadar_centre_id(db, sevadar_id)
-    if centre is None:
-        raise HTTPException(status_code=404, detail="Sevadar not found")
+    centre = _resolve_ops_centre_id(db, sevadar_id, body.centre_id)
     assert_centre_access(access, centre)
     if "attendance.write" not in access.permissions_for(centre):
         raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
@@ -360,6 +365,7 @@ def _record_attendance(
 
     att = SevadarAttendance(
         sevadar_id=sevadar_id,
+        centre_id=centre,
         seva_area_id=body.seva_area_id,
         scheduled_time=scheduled_time,
         start_time=start_time,
@@ -436,16 +442,19 @@ def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
     dependencies=[Depends(require_permission("attendance.read"))],
 )
 def attendance_today(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    centre_id: str | None = Query(default=None),
 ) -> AttendanceTodayStatus:
     """Whether the sevadar currently has an OPEN session today: NONE / CHECKED_IN.
 
     Closed sessions don't block a new check-in, so after checking out the button
     returns to "Check in now" — multiple check-in/out cycles a day are allowed.
     """
-    centre = _sevadar_centre_id(db, sevadar_id)
-    if centre is None:
-        raise HTTPException(status_code=404, detail="Sevadar not found")
+    centre = _resolve_ops_centre_id(db, sevadar_id, centre_id)
     assert_centre_access(access, centre)
     today = datetime.now(centre_timezone(db, centre)).date()
     row = db.execute(
@@ -471,12 +480,15 @@ def attendance_today(
     dependencies=[Depends(require_permission("attendance.write"))],
 )
 def checkout_attendance(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, sevadar_id: str
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    centre_id: str | None = Query(default=None),
 ) -> AttendanceRecord:
     """Close today's open check-in by stamping its end_time (centre-local now)."""
-    centre = _sevadar_centre_id(db, sevadar_id)
-    if centre is None:
-        raise HTTPException(status_code=404, detail="Sevadar not found")
+    centre = _resolve_ops_centre_id(db, sevadar_id, centre_id)
     assert_centre_access(access, centre)
     centre_tz = centre_timezone(db, centre)
     now_local, now_utc, today = _event_values(datetime.now(centre_tz), centre_tz)

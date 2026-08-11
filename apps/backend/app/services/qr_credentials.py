@@ -370,19 +370,25 @@ def _credential_entity_is_resolvable(
     db: Session,
     *,
     credential: QrCredential,
+    request_centre_id: str,
 ) -> bool:
+    """Active sevadar may resolve at home or an active placement centre."""
+    from app.services.sevadar_centre import sevadar_may_operate_at
+
     entity = db.execute(
         text(
             "SELECT 1 FROM sevadar AS s JOIN sangat AS m ON m.id = s.sangat_id "
-            "WHERE s.id = :sevadar_id AND m.centre_id = :centre_id "
+            "WHERE s.id = :sevadar_id "
             "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL "
             "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL"
         ),
-        {"sevadar_id": credential.sevadar_id, "centre_id": credential.centre_id},
+        {"sevadar_id": credential.sevadar_id},
     ).first()
     if entity is None:
         return False
-    return True
+    return sevadar_may_operate_at(
+        db, sevadar_id=credential.sevadar_id, centre_id=request_centre_id
+    )
 
 
 def resolve_qr_credential(
@@ -394,10 +400,13 @@ def resolve_qr_credential(
     now: datetime | None = None,
     lock: bool = False,
 ) -> QrCredential | None:
-    """Resolve one active credential within requested centre policy."""
+    """Resolve one active credential for check-in at ``centre_id``.
+
+    Credential is matched by token digest (home-issued). Request centre may be
+    home or an active operational placement centre.
+    """
     current = _aware(now or utc_now())
     statement = select(QrCredential).where(
-        QrCredential.centre_id == centre_id,
         QrCredential.token_digest == digest_token(token),
     )
     if lock:
@@ -410,6 +419,7 @@ def resolve_qr_credential(
     if not _credential_entity_is_resolvable(
         db,
         credential=credential,
+        request_centre_id=centre_id,
     ):
         return None
     if credential.expires_at is not None and _aware(credential.expires_at) <= current:

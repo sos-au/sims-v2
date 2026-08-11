@@ -82,6 +82,12 @@ def test_presentation_filename_helpers() -> None:
         )
         == "SVD-0123-wwcc-v02.pdf"
     )
+    from app.services.presentation_filenames import build_guest_handoff_filename
+
+    assert (
+        build_guest_handoff_filename(sevadar_number="0123", ops_centre_code="MEL")
+        == "SVD-0123-guest-handoff-mel-v01.json"
+    )
 
 
 def test_document_download_uses_presentation_filename(authz_client, session: Session) -> None:

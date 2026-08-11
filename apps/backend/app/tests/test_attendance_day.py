@@ -38,6 +38,7 @@ def test_business_day_is_authoritative_and_indexed(migrated_session: Session) ->
     migrated_session.flush()
     attendance = SevadarAttendance(
         sevadar_id=sevadar.id,
+        centre_id=centre.id,
         start_time=datetime(2026, 1, 2, 12, 30),
         event_time=datetime(2026, 1, 2, 1, 30),
         business_day=datetime(2026, 1, 2).date(),

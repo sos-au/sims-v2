@@ -20,6 +20,11 @@ class SevdarStatus(str, Enum):
     PENDING = "PENDING"
 
 
+class SevadarProfileKind(str, Enum):
+    PERMANENT = "PERMANENT"
+    HOSTED_GUEST = "HOSTED_GUEST"
+
+
 class Sevadar(AuditBase, table=True):
     __tablename__ = "sevadar"
 
@@ -29,6 +34,9 @@ class Sevadar(AuditBase, table=True):
     # The numeric sevadar id from the legacy Django system, backed out of the
     # migrated card token — kept as its own column so it survives QR changes.
     legacy_sevadar_id: Optional[int] = Field(default=None, nullable=True, index=True)
+    profile_kind: str = Field(
+        default=SevadarProfileKind.PERMANENT.value, max_length=16, nullable=False
+    )
     status: SevdarStatus = Field(default=SevdarStatus.PENDING, nullable=False)
     birth_year: Optional[int] = Field(default=None, nullable=True)
     year_initiated: Optional[int] = Field(default=None, nullable=True)
@@ -215,6 +223,7 @@ class SevdarRead(SQLModel):
     sangat_id: str
     sangat_human_ref: Optional[str] = None
     legacy_sevadar_id: Optional[int] = None
+    profile_kind: str = SevadarProfileKind.PERMANENT.value
     status: SevdarStatus
     birth_year: Optional[int]
     year_initiated: Optional[int]

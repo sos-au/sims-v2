@@ -58,6 +58,10 @@ import {
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
 import { FinishSevaDialog } from "@/components/sevadars/finish-seva-dialog";
 import {
+  PlacementVisitBadge,
+  PlacementsSection,
+} from "@/components/sevadars/placements-section";
+import {
   HeadshotEditor,
   type HeadshotSelection,
 } from "@/components/sevadars/headshot-editor";
@@ -337,6 +341,12 @@ export default function SevadarProfilePage() {
                 <Badge kind={s.verified ? "ok" : "danger"}>
                   {s.verified ? "Verified" : "Not verified"}
                 </Badge>
+                {s.centre_id && s.profile_kind !== "HOSTED_GUEST" ? (
+                  <PlacementVisitBadge
+                    sevadarId={s.id}
+                    homeCentreId={s.centre_id}
+                  />
+                ) : null}
               </div>
             </div>
             <div className="row" style={{ gap: 8 }}>
@@ -416,7 +426,11 @@ export default function SevadarProfilePage() {
       {/* body */}
       <div className="fade-in" key={tab}>
         {tab === "Overview" && (
-          <Overview s={s} centreName={centreName} timeZone={displayTimeZone} />
+          <Overview
+            s={s}
+            centreName={centreName}
+            timeZone={displayTimeZone}
+          />
         )}
         {tab === "Certs & Languages" && (
           <CertsLangs
@@ -588,6 +602,16 @@ function Overview({
           />
           <Row label="Verified" value={s.verified ? "Yes" : "No"} />
         </Section>
+
+        {s.centre_id && s.profile_kind !== "HOSTED_GUEST" ? (
+          <div style={{ marginTop: 22 }}>
+            <PlacementsSection
+              sevadarId={s.id}
+              homeCentreId={s.centre_id}
+              homeCentreName={centreName}
+            />
+          </div>
+        ) : null}
 
         <div style={{ marginTop: 22 }}>
           <Section title="Sangat link">

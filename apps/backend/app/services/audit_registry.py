@@ -152,6 +152,41 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Sevadar profile field updates",
         ),
         _action(
+            "sevadar.placement.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create sevadar operational placement at peer centre",
+        ),
+        _action(
+            "sevadar.placement.end",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="End sevadar operational placement",
+        ),
+        _action(
+            "hosted.guest.import",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Import hosted guest profile from cross-deployment handoff",
+        ),
+        _action(
+            "hosted.guest.end",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="End hosted guest visit at ops centre",
+        ),
+        _action(
+            "temp.subject.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create temporary attendance subject",
+        ),
+        _action(
+            "temp.card.issue",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Issue temporary card assignment",
+        ),
+        _action(
+            "temp.attendance.check_in",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Check in temporary attendance subject",
+        ),
+        _action(
             "qr_credential.issue",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
@@ -1214,6 +1249,41 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.subresource_update",),
         note="Sub-resource replaces on update_sevadar; scalars use sevadar.update",
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:create_sevadar_placement",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.placement.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:end_sevadar_placement",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.placement.end",),
+    ),
+    CoverageEntry(
+        site="app.services.guest_handoff:import_hosted_guest",
+        status=CoverageStatus.COVERED,
+        action_codes=("hosted.guest.import",),
+    ),
+    CoverageEntry(
+        site="app.services.guest_handoff:end_hosted_guest",
+        status=CoverageStatus.COVERED,
+        action_codes=("hosted.guest.end",),
+    ),
+    CoverageEntry(
+        site="app.services.temporary_subject:create_temporary_subject",
+        status=CoverageStatus.COVERED,
+        action_codes=("temp.subject.create",),
+    ),
+    CoverageEntry(
+        site="app.services.temporary_subject:issue_temporary_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("temp.card.issue",),
+    ),
+    CoverageEntry(
+        site="app.services.temporary_subject:check_in_temporary_subject",
+        status=CoverageStatus.COVERED,
+        action_codes=("temp.attendance.check_in",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:record_attendance",

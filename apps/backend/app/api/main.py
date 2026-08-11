@@ -11,6 +11,7 @@ from app.api.routes import (
     check_in_policy,
     events,
     files,
+    hosted_guests,
     id_cards,
     identifiers,
     qr_credentials,
@@ -27,6 +28,7 @@ from app.api.routes import (
     sevadar_documents,
     sevadars,
     suburbs,
+    temporary_subjects,
     tour,
     users,
     waitlist,
@@ -40,6 +42,8 @@ api_router.include_router(events.router)
 api_router.include_router(sangat.router)
 api_router.include_router(sangat.families_router)
 api_router.include_router(sevadars.router)
+api_router.include_router(hosted_guests.router)
+api_router.include_router(temporary_subjects.router)
 api_router.include_router(attendance.router)
 api_router.include_router(attendance.dashboard_router)
 api_router.include_router(seva_areas.router)

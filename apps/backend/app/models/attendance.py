@@ -44,6 +44,8 @@ class SevadarAttendance(AuditBase, table=True):
     __table_args__ = (Index("ix_sevadar_attendance_business_day", "business_day"),)
 
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
+    # Ops centre where attendance was recorded (home or active placement centre).
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     # Optional context only — which seva area this attendance was for. Nullable;
     # historic rows leave it unset, check-ins may stamp the sevadar's active area.
     seva_area_id: Optional[str] = Field(
@@ -125,6 +127,8 @@ class AttendanceCreate(SQLModel):
     end_time: Optional[datetime] = None
     scheduled_time: Optional[datetime] = None
     seva_area_id: Optional[str] = None
+    # Ops centre for the check-in; defaults to home when omitted.
+    centre_id: Optional[str] = Field(default=None, max_length=36)
     manual_reason: Optional[str] = Field(default=None, max_length=500)
 
 

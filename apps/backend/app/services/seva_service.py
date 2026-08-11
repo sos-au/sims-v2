@@ -24,12 +24,12 @@ from datetime import date
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.services import audit_service
+from app.services.sevadar_centre import assert_sevadar_may_operate_at
 
 # Administrative seva-area names excluded from the management list (same set the
 # sevadar seva-history view excludes).
@@ -125,27 +125,6 @@ def _to_record(db, seva: Seva) -> SevaRecord:
     )
 
 
-def _sevadar_centre_id(db, sevadar_id: str) -> str:
-    """Resolve a sevadar's centre via sevadar -> sangat -> centre.
-
-    Sangat is read with raw SQL to dodge legacy ``title`` enum ORM issue.
-    """
-    row = db.execute(
-        text(
-            "SELECT m.centre_id FROM sevadar s "
-            "JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE s.id = :sid"
-        ),
-        {"sid": sevadar_id},
-    ).first()
-    if row is None or row[0] is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Sevadar (or its sangat person's centre) not found.",
-        )
-    return row[0]
-
-
 def _parse_role(value: str) -> SevaRole:
     try:
         return SevaRole(value)
@@ -176,7 +155,7 @@ def _require_leaf_area(db, seva_area_id: str) -> SevaArea:
     return leaf
 
 
-def _require_assignable_event(db, event_id: str, *, centre_id: str, leaf: SevaArea) -> Event:
+def _require_assignable_event(db, event_id: str, *, sevadar_id: str, leaf: SevaArea) -> Event:
     """Load and validate the explicit Event for a create (Spec 06)."""
     event = db.get(Event, event_id)
     if event is None:
@@ -189,11 +168,7 @@ def _require_assignable_event(db, event_id: str, *, centre_id: str, leaf: SevaAr
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Event is inactive.",
         )
-    if event.centre_id != centre_id:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Event must belong to the sevadar's centre.",
-        )
+    assert_sevadar_may_operate_at(db, sevadar_id=sevadar_id, centre_id=event.centre_id)
     if event.event_type_id != leaf.event_type_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -240,12 +215,13 @@ def create_seva_for_sevadar(
 
     Spec 06 / Decision 025: allocation context is the supplied ``event_id``.
     Do not auto-select the first active centre event by name. Event must be
-    active, at the sevadar's centre, and share the leaf's event type.
+    active, at the sevadar's home or an active placement centre, and share the
+    leaf's event type.
     """
     leaf = _require_leaf_area(db, body.seva_area_id)
     role = _parse_role(body.role)
-    centre_id = _sevadar_centre_id(db, sevadar_id)
-    event = _require_assignable_event(db, body.event_id, centre_id=centre_id, leaf=leaf)
+    event = _require_assignable_event(db, body.event_id, sevadar_id=sevadar_id, leaf=leaf)
+    centre_id = event.centre_id
 
     seva = Seva(
         sevadar_id=sevadar_id,
@@ -282,7 +258,14 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
 
     data = body.model_dump(exclude_unset=True)
-    centre_id = _sevadar_centre_id(db, seva.sevadar_id)
+    event = db.get(Event, seva.event_id)
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="event_id not found.",
+        )
+    centre_id = event.centre_id
+    assert_sevadar_may_operate_at(db, sevadar_id=seva.sevadar_id, centre_id=centre_id)
     before = {
         "seva_area_id": seva.seva_area_id,
         "role": seva.role,

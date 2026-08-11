@@ -26,7 +26,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.regression]
 _utc_from_local = import_module("app.alembic.versions.0053_utc_datetime_authority")._utc_from_local
 
 
-def _sevadar(session: Session) -> Sevadar:
+def _sevadar(session: Session) -> tuple[Sevadar, Centre]:
     centre = Centre(name="UTC Centre", code="UTC-DT", state="VIC")
     session.add(centre)
     session.flush()
@@ -36,14 +36,15 @@ def _sevadar(session: Session) -> Sevadar:
     sevadar = Sevadar(sangat_id=sangat.id)
     session.add(sevadar)
     session.commit()
-    return sevadar
+    return sevadar, centre
 
 
 def test_orm_datetime_values_are_aware_utc(migrated_session: Session) -> None:
-    sevadar = _sevadar(migrated_session)
+    sevadar, centre = _sevadar(migrated_session)
     local = datetime(2026, 1, 1, 10, tzinfo=ZoneInfo("Australia/Melbourne"))
     attendance = SevadarAttendance(
         sevadar_id=sevadar.id,
+        centre_id=centre.id,
         start_time=local,
         event_time=local,
         business_day=local.date(),
@@ -83,7 +84,7 @@ def test_utc_migration_replaces_local_attendance_instants(tmp_path: Path) -> Non
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
-        sevadar = _sevadar(session)
+        sevadar, _ = _sevadar(session)
         now = datetime(2026, 1, 1)
         session.execute(
             text(

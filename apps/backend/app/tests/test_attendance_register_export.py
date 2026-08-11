@@ -82,6 +82,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     session.add(
         SevadarAttendance(
             sevadar_id=alpha.id,
+            centre_id=centre.id,
             business_day=day,
             event_time=start,
             event_end_time=end,
@@ -94,6 +95,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     session.add(
         SevadarAttendance(
             sevadar_id=beta.id,
+            centre_id=centre.id,
             business_day=day,
             event_time=start,
             start_time=start,
@@ -103,6 +105,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     session.add(
         SevadarAttendance(
             sevadar_id=other_sd.id,
+            centre_id=other.id,
             business_day=day,
             event_time=start,
             start_time=start,
