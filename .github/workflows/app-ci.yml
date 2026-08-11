@@ -17,6 +17,9 @@ env:
 
 jobs:
   backend:
+    # Remote runner minutes are temporarily constrained. Re-enable all jobs
+    # by setting repository Actions variable RUN_REMOTE_CI=true.
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -101,6 +104,7 @@ jobs:
             apps/backend/coverage.xml
 
   frontend:
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -155,6 +159,7 @@ jobs:
         run: npm run build
 
   browser-runtime:
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -193,6 +198,7 @@ jobs:
           path: apps/frontend/.cache/playwright
 
   repository:
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
