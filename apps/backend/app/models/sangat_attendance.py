@@ -1,9 +1,10 @@
-"""Sangat attendance — a manually-entered headcount for one event on one date.
+"""Sangat attendance — a manually-entered headcount for one centre on one date.
 
-Migrated from the legacy ``attandancemgmt.Sangat_Attendance`` model (unique on
-event+date). Unlike sevadar attendance this is an aggregate headcount, not a
-per-person record — the legacy system never tracked individual congregation
-attendance, only totals per zone.
+Migrated from the legacy ``attandancemgmt.Sangat_Attendance`` model, which was
+unique on event+date; Plan 100 moved that to centre+date and dropped the event.
+Unlike sevadar attendance this is an aggregate headcount, not a per-person
+record — the legacy system never tracked individual congregation attendance,
+only totals per zone.
 """
 
 from datetime import date
@@ -25,7 +26,7 @@ SANGAT_ATTENDANCE_EVENT_NAME_TOKEN = "satsang"
 class SangatAttendance(AuditBase, table=True):
     __tablename__ = "sangat_attendance"
     __table_args__ = (
-        UniqueConstraint("event_id", "attendance_date", name="uq_sangat_attendance_event_date"),
+        UniqueConstraint("centre_id", "attendance_date", name="uq_sangat_attendance_centre_date"),
         CheckConstraint(
             "cars >= 0 AND adults_main_hall >= 0 AND adults_family_area >= 0 "
             "AND children_family_area >= 0 AND children_story_time >= 0 "
@@ -35,7 +36,6 @@ class SangatAttendance(AuditBase, table=True):
     )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
-    event_id: str = Field(foreign_key="event.id", max_length=36, nullable=False, index=True)
     attendance_date: date = Field(nullable=False, index=True)
     cars: int = Field(default=0, nullable=False)
     adults_main_hall: int = Field(default=0, nullable=False)
@@ -53,8 +53,9 @@ class SangatAttendance(AuditBase, table=True):
 
 
 class SangatAttendanceCreate(SQLModel):
+    model_config = {"extra": "forbid"}
+
     centre_id: str
-    event_id: str
     attendance_date: date
     cars: int = PydanticField(default=0, ge=0)
     adults_main_hall: int = PydanticField(default=0, ge=0)
@@ -104,8 +105,6 @@ class SangatAttendanceUpdate(SQLModel):
 
 class SangatAttendanceRecord(SQLModel):
     id: str
-    event_id: str
-    event_name: str
     centre_id: str
     attendance_date: date
     cars: int = PydanticField(ge=0)

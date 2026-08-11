@@ -1,17 +1,15 @@
 """Sangat attendance endpoints — aggregate congregation headcounts.
 
 GET   /sangat-attendance            — list entries (filter by centre_id / date range)
-POST  /sangat-attendance            — record one day's headcount for an event
+POST  /sangat-attendance            — record one day's headcount for a centre
 PATCH /sangat-attendance/{id}       — edit an entry
 GET   /sangat-attendance/export     — CSV of entries matching the same filters as the list
 
 Sangat attendance is a manually-entered aggregate headcount (cars, adults,
 children by zone), not a per-person record — the legacy system never tracked
-individual congregation attendance, only totals. Recorded per Event (reusing
-the existing event/event_type tables from app.models.seva_area), not directly
-per centre+date, since a centre could in principle run more than one
-recurring gathering. In practice each centre has one active "Regular Satsang"
-event, migrated from the legacy sevamgmt.Event table.
+individual congregation attendance, only totals. Recorded per centre and date:
+one headcount a centre a day (Plan 100). Legacy rows were keyed by event, and
+that link was dropped rather than carried forward.
 """
 
 from __future__ import annotations
@@ -38,15 +36,12 @@ from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat_attendance import (
-    SANGAT_ATTENDANCE_EVENT_NAME_TOKEN,
-    SANGAT_ATTENDANCE_EVENT_TYPE_CODE,
     SangatAttendance,
     SangatAttendanceCreate,
     SangatAttendanceListResponse,
     SangatAttendanceRecord,
     SangatAttendanceUpdate,
 )
-from app.models.seva_area import Event, EventType
 from app.services import audit_service
 from app.services.audit_explorer import csv_neutralise
 
@@ -59,8 +54,6 @@ def _record(row) -> SangatAttendanceRecord:
     total_children = row.children_family_area + row.children_story_time
     return SangatAttendanceRecord(
         id=row.id,
-        event_id=row.event_id,
-        event_name=row.event_name,
         centre_id=row.centre_id,
         attendance_date=row.attendance_date,
         cars=row.cars,
@@ -78,24 +71,9 @@ def _record(row) -> SangatAttendanceRecord:
 
 def _is_duplicate_date_conflict(exc: IntegrityError) -> bool:
     detail = str(exc.orig).lower()
-    return "uq_sangat_attendance_event_date" in detail or (
-        "sangat_attendance.event_id" in detail and "sangat_attendance.attendance_date" in detail
+    return "uq_sangat_attendance_centre_date" in detail or (
+        "sangat_attendance.centre_id" in detail and "sangat_attendance.attendance_date" in detail
     )
-
-
-def _validate_attendance_event(db: SessionDep, event: Event) -> None:
-    event_type = db.get(EventType, event.event_type_id)
-    if (
-        not event.is_active
-        or event_type is None
-        or not event_type.is_active
-        or event_type.code != SANGAT_ATTENDANCE_EVENT_TYPE_CODE
-        or SANGAT_ATTENDANCE_EVENT_NAME_TOKEN not in event.name.casefold()
-    ):
-        raise HTTPException(
-            status_code=422,
-            detail="Event is not eligible for sangat attendance",
-        )
 
 
 def _validate_attendance_date(db: SessionDep, centre_id: str, attendance_date: date) -> None:
@@ -103,9 +81,9 @@ def _validate_attendance_date(db: SessionDep, centre_id: str, attendance_date: d
         raise HTTPException(status_code=422, detail="Attendance date cannot be in the future")
 
 
-_FROM = "FROM sangat_attendance sa JOIN event e ON e.id = sa.event_id"
+_FROM = "FROM sangat_attendance sa"
 _SELECT = (
-    "SELECT sa.id, sa.event_id, e.name AS event_name, sa.centre_id, sa.attendance_date, "
+    "SELECT sa.id, sa.centre_id, sa.attendance_date, "
     "sa.cars, sa.adults_main_hall, sa.adults_family_area, sa.children_family_area, "
     "sa.children_story_time, sa.children_life_talk, sa.sangat_in_buses, sa.comments "
     f"{_FROM}"
@@ -213,7 +191,6 @@ def export_sangat_attendance_csv(
     export_row_count = 0
     headers = [
         "Date",
-        "Event",
         "Cars",
         "Adults (Main Hall)",
         "Adults (Family Area)",
@@ -245,7 +222,6 @@ def export_sangat_attendance_csv(
             writer.writerow(
                 [
                     csv_neutralise(rec.attendance_date),
-                    csv_neutralise(rec.event_name),
                     csv_neutralise(rec.cars),
                     csv_neutralise(rec.adults_main_hall),
                     csv_neutralise(rec.adults_family_area),
@@ -288,7 +264,7 @@ def export_sangat_attendance_csv(
     "/sangat-attendance",
     response_model=SangatAttendanceRecord,
     status_code=201,
-    responses={409: {"description": "Attendance already exists for event and date"}},
+    responses={409: {"description": "Attendance already exists for centre and date"}},
     dependencies=[Depends(require_permission("sangat_attendance.write"))],
 )
 def create_sangat_attendance(
@@ -298,27 +274,22 @@ def create_sangat_attendance(
     access: CurrentAccess,
     body: SangatAttendanceCreate,
 ) -> SangatAttendanceRecord:
-    event = db.get(Event, body.event_id)
-    if event is None:
-        raise HTTPException(status_code=404, detail="Event not found")
-    allowed_centre_ids_for_permission(access, "sangat_attendance.write", event.centre_id)
-    _validate_attendance_event(db, event)
-    if body.centre_id != event.centre_id:
-        raise HTTPException(status_code=422, detail="centre_id must match the event centre")
-    _validate_attendance_date(db, event.centre_id, body.attendance_date)
+    if db.get(Centre, body.centre_id) is None:
+        raise HTTPException(status_code=404, detail="Centre not found")
+    allowed_centre_ids_for_permission(access, "sangat_attendance.write", body.centre_id)
+    _validate_attendance_date(db, body.centre_id, body.attendance_date)
 
     existing = db.execute(
-        text("SELECT id FROM sangat_attendance WHERE event_id = :eid AND attendance_date = :d"),
-        {"eid": body.event_id, "d": body.attendance_date},
+        text("SELECT id FROM sangat_attendance WHERE centre_id = :cid AND attendance_date = :d"),
+        {"cid": body.centre_id, "d": body.attendance_date},
     ).first()
     if existing:
         raise HTTPException(
-            status_code=409, detail="Attendance for this event and date is already recorded"
+            status_code=409, detail="Attendance for this centre and date is already recorded"
         )
 
     entry = SangatAttendance(
         centre_id=body.centre_id,
-        event_id=body.event_id,
         attendance_date=body.attendance_date,
         cars=body.cars,
         adults_main_hall=body.adults_main_hall,
@@ -351,7 +322,7 @@ def create_sangat_attendance(
             raise
         raise HTTPException(
             status_code=409,
-            detail="Attendance for this event and date conflicts with an existing record",
+            detail="Attendance for this centre and date conflicts with an existing record",
         ) from exc
     row = db.execute(text(f"{_SELECT} WHERE sa.id = :id"), {"id": entry.id}).first()
     return _record(row)
@@ -360,7 +331,7 @@ def create_sangat_attendance(
 @router.patch(
     "/sangat-attendance/{entry_id}",
     response_model=SangatAttendanceRecord,
-    responses={409: {"description": "Attendance already exists for event and date"}},
+    responses={409: {"description": "Attendance already exists for centre and date"}},
     dependencies=[Depends(require_permission("sangat_attendance.write"))],
 )
 def update_sangat_attendance(
@@ -374,12 +345,9 @@ def update_sangat_attendance(
     entry = db.get(SangatAttendance, entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail="Entry not found")
-    event = db.get(Event, entry.event_id)
-    if event is None:
-        raise HTTPException(status_code=404, detail="Event not found")
-    allowed_centre_ids_for_permission(access, "sangat_attendance.write", event.centre_id)
+    allowed_centre_ids_for_permission(access, "sangat_attendance.write", entry.centre_id)
     if body.attendance_date is not None:
-        _validate_attendance_date(db, event.centre_id, body.attendance_date)
+        _validate_attendance_date(db, entry.centre_id, body.attendance_date)
 
     before = {
         "cars": entry.cars,
@@ -391,7 +359,6 @@ def update_sangat_attendance(
         "sangat_in_buses": entry.sangat_in_buses,
         "comments": entry.comments,
         "attendance_date": entry.attendance_date,
-        "event_id": entry.event_id,
     }
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(entry, field, value)
@@ -407,7 +374,6 @@ def update_sangat_attendance(
         "sangat_in_buses": entry.sangat_in_buses,
         "comments": entry.comments,
         "attendance_date": entry.attendance_date,
-        "event_id": entry.event_id,
     }
     try:
         db.flush()
@@ -416,7 +382,7 @@ def update_sangat_attendance(
             entity_type="sangat_attendance",
             entity_id=entry.id,
             actor_id=current_user.id,
-            centre_id=event.centre_id if event else entry.centre_id,
+            centre_id=entry.centre_id,
             before=before,
             after=after,
             action="sangat_attendance.update",

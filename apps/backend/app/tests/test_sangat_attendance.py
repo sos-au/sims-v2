@@ -71,8 +71,7 @@ def test_create_rejects_centre_without_attendance_write_permission(
     authz_client, session: Session
 ) -> None:
     permitted_centre = _make_centre(session, "SANGAT-PERMITTED")
-    event_centre = _make_centre(session, "SANGAT-DENIED")
-    event = _make_satsang_event(session, event_centre)
+    denied_centre = _make_centre(session, "SANGAT-DENIED")
     user = _make_user(session, "sangat-scope@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, permitted_centre.id)
     authz_client.set_user(user)
@@ -80,8 +79,7 @@ def test_create_rejects_centre_without_attendance_write_permission(
     response = authz_client.post(
         API,
         json={
-            "centre_id": event_centre.id,
-            "event_id": event.id,
+            "centre_id": denied_centre.id,
             "attendance_date": "2020-01-01",
         },
     )
@@ -91,7 +89,6 @@ def test_create_rejects_centre_without_attendance_write_permission(
 
 def test_create_rejects_future_attendance_date(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SANGAT-FUTURE")
-    event = _make_satsang_event(session, centre)
     user = _make_user(session, "sangat-future@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre.id)
     authz_client.set_user(user)
@@ -100,7 +97,6 @@ def test_create_rejects_future_attendance_date(authz_client, session: Session) -
         API,
         json={
             "centre_id": centre.id,
-            "event_id": event.id,
             "attendance_date": "2999-01-01",
         },
     )
@@ -109,28 +105,11 @@ def test_create_rejects_future_attendance_date(authz_client, session: Session) -
     assert response.json()["detail"] == "Attendance date cannot be in the future"
 
 
-def test_list_pagination_stably_orders_same_date_entries(authz_client, session: Session) -> None:
+def test_list_pagination_stably_orders_entries(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SANGAT-PAGE")
-    event = _make_satsang_event(session, centre)
-    second_event = Event(
-        centre_id=centre.id,
-        event_type_id=event.event_type_id,
-        name="Evening Satsang",
-        start_date=date(2020, 1, 1),
-    )
-    session.add(second_event)
-    session.flush()
     entries = [
-        SangatAttendance(
-            centre_id=centre.id,
-            event_id=event.id,
-            attendance_date=date(2020, 1, 1),
-        ),
-        SangatAttendance(
-            centre_id=centre.id,
-            event_id=second_event.id,
-            attendance_date=date(2020, 1, 1),
-        ),
+        SangatAttendance(centre_id=centre.id, attendance_date=date(2020, 1, 1)),
+        SangatAttendance(centre_id=centre.id, attendance_date=date(2020, 1, 2)),
     ]
     session.add_all(entries)
     session.commit()
@@ -164,7 +143,6 @@ def test_list_limits_results_to_centres_with_attendance_read_permission(
     session.flush()
     permitted_entry = SangatAttendance(
         centre_id=permitted_centre.id,
-        event_id=permitted_event.id,
         attendance_date=date(2020, 1, 1),
     )
     session.add_all(
@@ -172,7 +150,6 @@ def test_list_limits_results_to_centres_with_attendance_read_permission(
             permitted_entry,
             SangatAttendance(
                 centre_id=denied_centre.id,
-                event_id=denied_event.id,
                 attendance_date=date(2020, 1, 1),
             ),
         ]
@@ -193,26 +170,18 @@ def test_export_limits_results_to_centres_with_attendance_export_permission(
 ) -> None:
     permitted_centre = _make_centre(session, "SANGAT-EXPORT")
     denied_centre = _make_centre(session, "SANGAT-NO-EXPORT")
-    permitted_event = _make_satsang_event(session, permitted_centre)
-    denied_event = Event(
-        centre_id=denied_centre.id,
-        event_type_id=permitted_event.event_type_id,
-        name="Restricted Satsang",
-        start_date=date(2020, 1, 1),
+    permitted_entry = SangatAttendance(
+        centre_id=permitted_centre.id,
+        attendance_date=date(2020, 1, 1),
+        cars=11,
     )
-    session.add(denied_event)
-    session.flush()
     session.add_all(
         [
-            SangatAttendance(
-                centre_id=permitted_centre.id,
-                event_id=permitted_event.id,
-                attendance_date=date(2020, 1, 1),
-            ),
+            permitted_entry,
             SangatAttendance(
                 centre_id=denied_centre.id,
-                event_id=denied_event.id,
-                attendance_date=date(2020, 1, 1),
+                attendance_date=date(2020, 1, 2),
+                cars=22,
             ),
         ]
     )
@@ -224,5 +193,5 @@ def test_export_limits_results_to_centres_with_attendance_export_permission(
     response = authz_client.get(f"{API}/export")
 
     assert response.status_code == 200
-    assert permitted_event.name in response.text
-    assert denied_event.name not in response.text
+    assert "2020-01-01" in response.text
+    assert "2020-01-02" not in response.text

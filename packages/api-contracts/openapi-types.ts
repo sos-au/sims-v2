@@ -4294,8 +4294,6 @@ export interface components {
             children_story_time: number;
             /** Comments */
             comments?: string | null;
-            /** Event Id */
-            event_id: string;
             /**
              * Sangat In Buses
              * @default 0
@@ -4332,10 +4330,6 @@ export interface components {
             children_story_time: number;
             /** Comments */
             comments?: string | null;
-            /** Event Id */
-            event_id: string;
-            /** Event Name */
-            event_name: string;
             /** Id */
             id: string;
             /** Sangat In Buses */
@@ -8808,7 +8802,7 @@ export interface operations {
                     "application/json": components["schemas"]["SangatAttendanceRecord"];
                 };
             };
-            /** @description Attendance already exists for event and date */
+            /** @description Attendance already exists for centre and date */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8883,7 +8877,7 @@ export interface operations {
                     "application/json": components["schemas"]["SangatAttendanceRecord"];
                 };
             };
-            /** @description Attendance already exists for event and date */
+            /** @description Attendance already exists for centre and date */
             409: {
                 headers: {
                     [name: string]: unknown;
