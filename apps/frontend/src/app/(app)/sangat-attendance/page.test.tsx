@@ -9,17 +9,14 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SangatAttendancePage from "./page";
-import type { SangatAttendanceRecord, SangatEvent } from "@/lib/api-types";
+import type { SangatAttendanceRecord } from "@/lib/api-types";
 
-const useSangatEvents = vi.fn();
-const refetchEvents = vi.fn();
 const useSangatAttendance = vi.fn();
 const createMutate = vi.fn();
 const updateMutate = vi.fn();
 const downloadSangatAttendanceCsv = vi.fn();
 
 vi.mock("@/lib/sangat-attendance-api", () => ({
-  useSangatEvents: (centreId: string | null) => useSangatEvents(centreId),
   useSangatAttendance: (
     centreId: string | null,
     from?: string,
@@ -62,16 +59,11 @@ vi.mock("@/lib/with-totp-step-up", () => ({
   withTotpStepUp: (action: () => Promise<unknown>) => action(),
 }));
 
-function event(id: string, name: string): SangatEvent {
-  return { id, name } as SangatEvent;
-}
-
 function record(
   overrides: Partial<SangatAttendanceRecord> = {},
 ): SangatAttendanceRecord {
   return {
     id: "entry-1",
-    event_id: "event-1",
     attendance_date: "2026-08-02",
     cars: 12,
     adults_main_hall: 200,
@@ -94,17 +86,10 @@ beforeEach(() => {
     timezone: "Australia/Melbourne",
   };
   currentCentre.centreId = "centre-1";
-  useSangatEvents.mockReturnValue({
-    data: [],
-    isLoading: false,
-    isError: false,
-    refetch: refetchEvents,
-  });
   useSangatAttendance.mockReturnValue({
     data: { total: 0, items: [] },
     isLoading: false,
   });
-  refetchEvents.mockReset();
 });
 
 afterEach(() => {
@@ -112,68 +97,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("Sangat attendance event picker", () => {
-  it("shows the event dropdown when the centre has a single event", () => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Melbourne Sunday satsang")],
-      isLoading: false,
-    });
-
+describe("Sangat attendance without an event", () => {
+  it("renders no event control", () => {
     render(<SangatAttendancePage />);
 
-    const picker = screen.getByLabelText("Event");
-    expect(picker).toBeInTheDocument();
-    expect(
-      screen.getByRole("option", { name: "Melbourne Sunday satsang" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Record attendance" }),
-    ).toBeEnabled();
+    expect(screen.queryByLabelText("Event")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 
-  it("shows the event dropdown when the centre has several events", () => {
-    useSangatEvents.mockReturnValue({
-      data: [
-        event("event-1", "Sunday satsang"),
-        event("event-2", "Youth satsang"),
-      ],
-      isLoading: false,
-    });
-
-    render(<SangatAttendancePage />);
-
-    expect(screen.getByLabelText("Event")).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(2);
-  });
-
-  it("explains why recording is blocked when the centre has no events", () => {
-    useSangatEvents.mockReturnValue({ data: [], isLoading: false });
-
+  it("keeps recording available with no events anywhere", () => {
     render(<SangatAttendancePage />);
 
     expect(
       screen.getByRole("button", { name: "Record attendance" }),
-    ).toBeDisabled();
-    expect(screen.getByText(/no active satsang event/i)).toBeInTheDocument();
-  });
-
-  it("shows event loading failures and retries the request", async () => {
-    const user = userEvent.setup();
-    useSangatEvents.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: true,
-      refetch: refetchEvents,
-    });
-
-    render(<SangatAttendancePage />);
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Could not load attendance events.",
-    );
-    expect(screen.queryByText(/no event exists/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(refetchEvents).toHaveBeenCalledOnce();
+    ).toBeEnabled();
+    expect(screen.queryByText(/no active satsang event/i)).toBeNull();
   });
 });
 
@@ -188,16 +126,11 @@ describe("Sangat attendance form layout", () => {
     );
   }
 
-  it("groups the entry fields into date/event, adults, children and vehicles", () => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-
+  it("groups the entry fields into date, adults, children and vehicles", () => {
     render(<SangatAttendancePage />);
 
     expect(rowLabels()).toEqual([
-      ["Date", "Event"],
+      ["Date"],
       ["Adults — main hall", "Adults — family area"],
       [
         "Children — family area",
@@ -211,11 +144,6 @@ describe("Sangat attendance form layout", () => {
   });
 
   it("puts the submit button on its own row", () => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-
     render(<SangatAttendancePage />);
 
     const button = screen.getByRole("button", { name: "Record attendance" });
@@ -226,18 +154,11 @@ describe("Sangat attendance form layout", () => {
 });
 
 describe("Sangat attendance entry", () => {
-  beforeEach(() => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang"), event("event-2", "Youth")],
-      isLoading: false,
-    });
-  });
+  beforeEach(() => {});
 
-  it("submits the typed counts against the selected event and date", async () => {
+  it("submits the typed counts against the centre and date", async () => {
     const user = userEvent.setup();
     render(<SangatAttendancePage />);
-
-    await user.selectOptions(screen.getByLabelText("Event"), "event-2");
     fireEvent.change(screen.getByLabelText("Date"), {
       target: { value: "2026-08-02" },
     });
@@ -259,7 +180,6 @@ describe("Sangat attendance entry", () => {
     expect(createMutate).toHaveBeenCalledTimes(1);
     expect(createMutate.mock.calls[0][0]).toEqual({
       centre_id: "centre-1",
-      event_id: "event-2",
       attendance_date: "2026-08-02",
       cars: 12,
       adults_main_hall: 200,
@@ -342,10 +262,6 @@ describe("Sangat attendance entry", () => {
   });
 
   it("clears pending values after the centre changes", async () => {
-    useSangatEvents.mockImplementation((centreId: string) => ({
-      data: [event(`${centreId}-event`, `${centreId} satsang`)],
-      isLoading: false,
-    }));
     const { rerender } = render(<SangatAttendancePage />);
     fireEvent.change(screen.getByLabelText("Cars"), {
       target: { value: "12" },
@@ -364,14 +280,9 @@ describe("Sangat attendance entry", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Cars")).toHaveValue(0));
     expect(screen.getByLabelText("Comments")).toHaveValue("");
-    expect(screen.getByLabelText("Event")).toHaveValue("centre-2-event");
   });
 
   it("does not restore a draft after returning to its original centre", () => {
-    useSangatEvents.mockImplementation((centreId: string) => ({
-      data: [event(`${centreId}-event`, `${centreId} satsang`)],
-      isLoading: false,
-    }));
     const { rerender } = render(<SangatAttendancePage />);
     fireEvent.change(screen.getByLabelText("Cars"), {
       target: { value: "12" },
@@ -397,10 +308,6 @@ describe("Sangat attendance entry", () => {
 
   it("keeps the new centre draft when an earlier request succeeds", async () => {
     let completeRequest: (() => void) | undefined;
-    useSangatEvents.mockImplementation((centreId: string) => ({
-      data: [event(`${centreId}-event`, `${centreId} satsang`)],
-      isLoading: false,
-    }));
     createMutate.mockImplementation((_body, options) => {
       completeRequest = () => options?.onSuccess?.({ id: "entry-1" });
     });
@@ -427,12 +334,7 @@ describe("Sangat attendance entry", () => {
 });
 
 describe("Sangat attendance entries table", () => {
-  beforeEach(() => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-  });
+  beforeEach(() => {});
 
   it("shows a loading row while entries load", () => {
     useSangatAttendance.mockReturnValue({ data: undefined, isLoading: true });
@@ -542,12 +444,7 @@ describe("Sangat attendance entries table", () => {
 });
 
 describe("Sangat attendance export", () => {
-  beforeEach(() => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-  });
+  beforeEach(() => {});
 
   it("downloads the CSV for the current centre", async () => {
     const user = userEvent.setup();
