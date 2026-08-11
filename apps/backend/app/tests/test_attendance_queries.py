@@ -79,7 +79,11 @@ def test_attendance_aggregates_run_on_sqlite(migrated_session: Session) -> None:
                 event_end_time=second_start + timedelta(hours=2),
                 source=AttendanceSource.MANUAL,
             ),
-            SevadarAttendance(sevadar_id=empty_sevadar.id, centre_id=centre.id, source=AttendanceSource.MANUAL),
+            SevadarAttendance(
+                sevadar_id=empty_sevadar.id,
+                centre_id=centre.id,
+                source=AttendanceSource.MANUAL,
+            ),
         ]
     )
     session.commit()

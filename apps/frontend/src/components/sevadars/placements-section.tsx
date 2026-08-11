@@ -94,7 +94,10 @@ export function PlacementsSection({
 
   const onExportHandoff = async (row: PlacementRecord) => {
     try {
-      const { packet, filename } = await exportPlacementHandoff(sevadarId, row.id);
+      const { packet, filename } = await exportPlacementHandoff(
+        sevadarId,
+        row.id,
+      );
       const blob = new Blob([JSON.stringify({ packet }, null, 2)], {
         type: "application/json",
       });
@@ -104,7 +107,9 @@ export function PlacementsSection({
       anchor.download = filename;
       anchor.click();
       URL.revokeObjectURL(url);
-      toast.success("Handoff packet downloaded — send to ops centre administrator");
+      toast.success(
+        "Handoff packet downloaded — send to ops centre administrator",
+      );
     } catch (error) {
       toast.error(errDetail(error, "Could not export handoff"));
     }

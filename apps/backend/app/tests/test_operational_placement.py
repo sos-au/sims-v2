@@ -291,7 +291,7 @@ def test_service_create_seva_without_placement_forbidden(migrated_session: Sessi
             ),
             current_user_id=actor.id,
         )
-    assert exc.value.status_code == 403
+    assert exc.value.status_code == 422
 
 
 @pytest.mark.integration

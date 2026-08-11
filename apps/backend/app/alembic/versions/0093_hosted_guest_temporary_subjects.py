@@ -51,9 +51,21 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("handoff_id", name="uq_hosted_guest_handoff_id"),
     )
-    op.create_index("ix_hosted_guest_home", "hosted_guest_profile", ["home_sevadar_id", "home_centre_code"])
-    op.create_index("ix_hosted_guest_profile_local_sevadar_id", "hosted_guest_profile", ["local_sevadar_id"])
-    op.create_index("ix_hosted_guest_profile_ops_centre_id", "hosted_guest_profile", ["ops_centre_id"])
+    op.create_index(
+        "ix_hosted_guest_home",
+        "hosted_guest_profile",
+        ["home_sevadar_id", "home_centre_code"],
+    )
+    op.create_index(
+        "ix_hosted_guest_profile_local_sevadar_id",
+        "hosted_guest_profile",
+        ["local_sevadar_id"],
+    )
+    op.create_index(
+        "ix_hosted_guest_profile_ops_centre_id",
+        "hosted_guest_profile",
+        ["ops_centre_id"],
+    )
 
     op.create_table(
         "temporary_attendance_subject",

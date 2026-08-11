@@ -68,11 +68,9 @@ def assert_sevadar_may_operate_at(
     home = sevadar_home_centre_id(db, sevadar_id)
     if home is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
-    if not sevadar_may_operate_at(
-        db, sevadar_id=sevadar_id, centre_id=centre_id, now=now
-    ):
+    if not sevadar_may_operate_at(db, sevadar_id=sevadar_id, centre_id=centre_id, now=now):
         raise HTTPException(
-            status_code=403,
+            status_code=422,
             detail="Sevadar has no home or active operational placement at this centre",
         )
     return home

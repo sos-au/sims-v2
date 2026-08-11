@@ -426,11 +426,7 @@ export default function SevadarProfilePage() {
       {/* body */}
       <div className="fade-in" key={tab}>
         {tab === "Overview" && (
-          <Overview
-            s={s}
-            centreName={centreName}
-            timeZone={displayTimeZone}
-          />
+          <Overview s={s} centreName={centreName} timeZone={displayTimeZone} />
         )}
         {tab === "Certs & Languages" && (
           <CertsLangs

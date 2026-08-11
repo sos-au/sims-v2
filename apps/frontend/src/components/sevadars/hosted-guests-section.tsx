@@ -46,8 +46,12 @@ export function HostedGuestsSection() {
   const onImport = () => {
     let packet: GuestHandoffPacket;
     try {
-      const parsed = JSON.parse(jsonText) as { packet?: GuestHandoffPacket } | GuestHandoffPacket;
-      packet = "packet" in parsed && parsed.packet ? parsed.packet : (parsed as GuestHandoffPacket);
+      const parsed = JSON.parse(jsonText) as
+        { packet?: GuestHandoffPacket } | GuestHandoffPacket;
+      packet =
+        "packet" in parsed && parsed.packet
+          ? parsed.packet
+          : (parsed as GuestHandoffPacket);
     } catch {
       toast.error("Paste valid handoff JSON from the home centre export");
       return;
@@ -56,7 +60,9 @@ export function HostedGuestsSection() {
       { packet, ops_centre_id: centreId },
       {
         onSuccess: (row) => {
-          toast.success(`Hosted guest imported (${row.display_name ?? row.home_centre_code})`);
+          toast.success(
+            `Hosted guest imported (${row.display_name ?? row.home_centre_code})`,
+          );
           setJsonText("");
         },
         onError: (error) =>
@@ -66,7 +72,8 @@ export function HostedGuestsSection() {
   };
 
   const onEnd = (row: HostedGuestRecord) => {
-    if (!window.confirm(`End visit for ${row.display_name ?? "guest"}?`)) return;
+    if (!window.confirm(`End visit for ${row.display_name ?? "guest"}?`))
+      return;
     endGuest.mutate(row.id, {
       onSuccess: () => toast.success("Hosted guest visit ended"),
       onError: (error) => toast.error(errDetail(error, "Could not end visit")),
@@ -80,9 +87,13 @@ export function HostedGuestsSection() {
       <h2 className="sec" style={{ fontSize: 14, marginBottom: 8 }}>
         Hosted guests (cross-centre)
       </h2>
-      <p className="faint" style={{ fontSize: 13, marginTop: 0, marginBottom: 12 }}>
-        When each centre runs its own SIMS database, import a handoff packet from the
-        home centre to register a visiting sevadar here for local attendance, seva, and QR.
+      <p
+        className="faint"
+        style={{ fontSize: 13, marginTop: 0, marginBottom: 12 }}
+      >
+        When each centre runs its own SIMS database, import a handoff packet
+        from the home centre to register a visiting sevadar here for local
+        attendance, seva, and QR.
       </p>
       <div
         style={{
@@ -101,7 +112,12 @@ export function HostedGuestsSection() {
             onChange={(e) => setJsonText(e.target.value)}
             rows={4}
             placeholder='Paste export from home centre ({"packet":{...}} or packet object)'
-            style={{ display: "block", width: "100%", marginTop: 4, fontFamily: "monospace" }}
+            style={{
+              display: "block",
+              width: "100%",
+              marginTop: 4,
+              fontFamily: "monospace",
+            }}
           />
         </label>
         <button
@@ -142,7 +158,10 @@ export function HostedGuestsSection() {
                 </div>
               </div>
               <div className="row" style={{ gap: 8 }}>
-                <Link href={`/sevadars/${row.local_sevadar_id}`} className="btn btn-sm btn-ghost">
+                <Link
+                  href={`/sevadars/${row.local_sevadar_id}`}
+                  className="btn btn-sm btn-ghost"
+                >
                   Open profile
                 </Link>
                 {row.status === "ACTIVE" && (

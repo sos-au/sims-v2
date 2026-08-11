@@ -78,7 +78,9 @@ export function useCreateSevadarPlacement(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.sevadarPlacements(sevadarId) });
+      qc.invalidateQueries({
+        queryKey: queryKeys.sevadarPlacements(sevadarId),
+      });
     },
   });
 }
@@ -93,7 +95,9 @@ export function useEndSevadarPlacement(sevadarId: string) {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.sevadarPlacements(sevadarId) });
+      qc.invalidateQueries({
+        queryKey: queryKeys.sevadarPlacements(sevadarId),
+      });
     },
   });
 }

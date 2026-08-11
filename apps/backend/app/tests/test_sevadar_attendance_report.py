@@ -166,7 +166,8 @@ def test_report_columns_match_v1_parity(authz_client, session: Session) -> None:
     d1 = date(2026, 3, 2)  # Monday
     d2 = date(2026, 3, 3)  # Tuesday
     _att(session, sd.id, d1, centre_id=centre.id, seva_area_id=leaf.id)
-    _att(session, sd.id, d1, centre_id=centre.id, hour=14, seva_area_id=leaf.id)  # same day → count 1
+    # same day → count 1
+    _att(session, sd.id, d1, centre_id=centre.id, hour=14, seva_area_id=leaf.id)
     _att(session, sd.id, d2, centre_id=centre.id, seva_area_id=leaf.id)
 
     authz_client.set_user(user)

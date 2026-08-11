@@ -59,8 +59,7 @@ def _seva_centre_id(db, seva_id: str) -> str | None:
     """Resolve ops centre of a seva assignment (via its event)."""
     row = db.execute(
         text(
-            "SELECT e.centre_id FROM seva sv "
-            "JOIN event e ON e.id = sv.event_id WHERE sv.id = :sid"
+            "SELECT e.centre_id FROM seva sv JOIN event e ON e.id = sv.event_id WHERE sv.id = :sid"
         ),
         {"sid": seva_id},
     ).first()

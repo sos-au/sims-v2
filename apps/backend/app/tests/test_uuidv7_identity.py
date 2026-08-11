@@ -33,7 +33,10 @@ def test_audit_base_defaults_to_uuidv7_for_new_models() -> None:
 
 
 def test_attendance_models_inherit_uuidv7_primary_keys() -> None:
-    sevadar_attendance = SevadarAttendance(sevadar_id=str(uuid.uuid7()), centre_id=str(uuid.uuid7()))
+    sevadar_attendance = SevadarAttendance(
+        sevadar_id=str(uuid.uuid7()),
+        centre_id=str(uuid.uuid7()),
+    )
     sangat_attendance = SangatAttendance(
         centre_id=str(uuid.uuid7()),
         event_id=str(uuid.uuid7()),

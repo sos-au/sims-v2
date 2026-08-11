@@ -216,8 +216,8 @@ def test_handoff_hash_survives_iso_z_round_trip(migrated_session: Session) -> No
     """Downloaded JSON uses …Z timestamps; re-import hash must still verify."""
     import json
 
-    from app.services.guest_handoff import compute_payload_hash, verify_packet_hash
     from app.models.hosted_guest import GuestHandoffPacket
+    from app.services.guest_handoff import compute_payload_hash, verify_packet_hash
 
     world = _world(migrated_session)
     actor = _actor(migrated_session, world.centre_a.id, world.centre_b.id)

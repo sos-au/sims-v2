@@ -169,16 +169,14 @@ def _certificate_summaries(db: Session, sevadar_id: str) -> list[GuestHandoffCer
         existing = best.get(key)
         if existing is None:
             best[key] = candidate
-        elif expiry is not None and (
-            existing.expiry_date is None or expiry > existing.expiry_date
-        ):
+        elif expiry is not None and (existing.expiry_date is None or expiry > existing.expiry_date):
             best[key] = candidate
     return [best[k] for k in sorted(best)]
 
 
 def _photo_payload(db: Session, photo_file_id: str | None) -> dict[str, str | None]:
     """Embed real profile photo bytes only — never the ID-card placeholder."""
-    empty = {
+    empty: dict[str, str | None] = {
         "photo_content_type": None,
         "photo_filename": None,
         "photo_sha256": None,
@@ -187,9 +185,10 @@ def _photo_payload(db: Session, photo_file_id: str | None) -> dict[str, str | No
     if not photo_file_id:
         return empty
 
+    from sqlmodel import col
+
     from app.models.file import File
     from app.storage import get_storage
-    from sqlmodel import col
 
     master = db.get(File, photo_file_id)
     if master is None or master.deleted_at is not None:
@@ -224,9 +223,7 @@ def _photo_payload(db: Session, photo_file_id: str | None) -> dict[str, str | No
         if name.endswith(ext):
             suffix = ".jpg" if ext == ".jpeg" else ext
             break
-    content_type = target.content_type or (
-        "image/png" if suffix == ".png" else "image/jpeg"
-    )
+    content_type = target.content_type or ("image/png" if suffix == ".png" else "image/jpeg")
     return {
         "photo_content_type": content_type,
         "photo_filename": f"profile{suffix}",
@@ -304,9 +301,7 @@ def build_handoff_packet(
     }
     # Hash from the parsed packet model so export/import use the same path.
     draft = GuestHandoffPacket(**packet_body, payload_hash="0" * 64)
-    return GuestHandoffPacket(
-        **{**draft.model_dump(), "payload_hash": compute_payload_hash(draft)}
-    )
+    return GuestHandoffPacket(**{**draft.model_dump(), "payload_hash": compute_payload_hash(draft)})
 
 
 def export_placement_handoff(
@@ -654,7 +649,10 @@ def end_hosted_guest(
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hosted guest not found")
     if row.status != HostedGuestStatus.ACTIVE.value:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Hosted guest is not active")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Hosted guest is not active",
+        )
 
     now = ended_at or utc_now()
     if now.tzinfo is not None:

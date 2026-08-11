@@ -2233,11 +2233,21 @@ def create_sevadar_seva(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    event = db.get(Event, body.event_id) if body.event_id else None
-    ops_centre = event.centre_id if event is not None else _sevadar_centre_id(db, sevadar_id)
-    if ops_centre is None:
+    home_centre = _sevadar_centre_id(db, sevadar_id)
+    if home_centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    assert_centre_access(access, ops_centre)
+    event = db.get(Event, body.event_id) if body.event_id else None
+    ops_centre = event.centre_id if event is not None else home_centre
+    national_write = access.is_national and "sevadar.write" in access.national_permissions
+    home_write = national_write or "sevadar.write" in access.permissions_for(home_centre)
+    ops_write = national_write or "sevadar.write" in access.permissions_for(ops_centre)
+    if not (home_write or ops_write):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission: sevadar.write",
+        )
+    # Home writers may manage the profile; placement writers act at the event centre.
+    assert_centre_access(access, home_centre if home_write else ops_centre)
     return seva_service.create_seva_for_sevadar(db, sevadar_id, body, current_user.id)
 
 
@@ -2409,10 +2419,9 @@ def _can_end_operational_placement(
 ) -> bool:
     if access.is_national and "sevadar.write" in access.national_permissions:
         return True
-    return (
-        "sevadar.write" in access.permissions_for(home_centre_id)
-        or "sevadar.write" in access.permissions_for(ops_centre_id)
-    )
+    return "sevadar.write" in access.permissions_for(
+        home_centre_id
+    ) or "sevadar.write" in access.permissions_for(ops_centre_id)
 
 
 @router.get(
@@ -2497,12 +2506,12 @@ def end_sevadar_placement(
     if row is None or row.sevadar_id != sevadar_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Placement not found")
     assert_centre_access(access, home)
-    if not _can_end_operational_placement(
-        access, home_centre_id=home, ops_centre_id=row.centre_id
-    ):
+    if not _can_end_operational_placement(access, home_centre_id=home, ops_centre_id=row.centre_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission: sevadar.write at home, placement centre, or national scope",
+            detail=(
+                "Requires permission: sevadar.write at home, placement centre, or national scope"
+            ),
         )
     return placement_service.end_placement(
         db, sevadar_id=sevadar_id, placement_id=placement_id, actor_id=current_user.id

@@ -96,7 +96,10 @@ describe("PlacementsSection", () => {
   });
 
   it("creates a placement for an eligible centre", async () => {
-    useSevadarPlacements.mockReturnValue({ data: { items: [] }, isLoading: false });
+    useSevadarPlacements.mockReturnValue({
+      data: { items: [] },
+      isLoading: false,
+    });
     const user = userEvent.setup();
     wrap(
       <PlacementsSection

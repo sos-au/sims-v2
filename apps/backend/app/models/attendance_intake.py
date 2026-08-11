@@ -44,9 +44,7 @@ class TemporaryAttendanceSubject(AuditBase, table=True):
     linked_sevadar_id: Optional[str] = Field(
         default=None, foreign_key="sevadar.id", max_length=36, nullable=True, index=True
     )
-    collected_at: datetime = Field(
-        default_factory=utc_now, sa_type=UTCDateTime, nullable=False
-    )
+    collected_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
     notes: Optional[str] = Field(default=None, max_length=500, nullable=True)
 
 

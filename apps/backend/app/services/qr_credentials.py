@@ -386,9 +386,7 @@ def _credential_entity_is_resolvable(
     ).first()
     if entity is None:
         return False
-    return sevadar_may_operate_at(
-        db, sevadar_id=credential.sevadar_id, centre_id=request_centre_id
-    )
+    return sevadar_may_operate_at(db, sevadar_id=credential.sevadar_id, centre_id=request_centre_id)
 
 
 def resolve_qr_credential(

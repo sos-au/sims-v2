@@ -111,9 +111,7 @@ def _create_sqlite_triggers() -> None:
             SELECT RAISE(ABORT, 'event change would invalidate seva assignment');
         END"""
     )
-    sangat_ok = _sqlite_centre_ok(
-        'seva."sevadar_id"', 'event."centre_id"', 'NEW."centre_id"'
-    )
+    sangat_ok = _sqlite_centre_ok('seva."sevadar_id"', 'event."centre_id"', 'NEW."centre_id"')
     op.execute(
         f"""CREATE TRIGGER "trg_sangat_seva_scope_update"
         BEFORE UPDATE OF "centre_id" ON "sangat"
@@ -128,9 +126,7 @@ def _create_sqlite_triggers() -> None:
             SELECT RAISE(ABORT, 'centre change would invalidate seva assignment');
         END"""
     )
-    sevadar_ok = _sqlite_centre_ok(
-        'OLD."id"', 'event."centre_id"', 'sangat."centre_id"'
-    )
+    sevadar_ok = _sqlite_centre_ok('OLD."id"', 'event."centre_id"', 'sangat."centre_id"')
     op.execute(
         f"""CREATE TRIGGER "trg_sevadar_seva_scope_update"
         BEFORE UPDATE OF "sangat_id" ON "sevadar"
@@ -196,9 +192,7 @@ def _create_mysql_triggers() -> None:
             END IF;
         END"""
     )
-    event_centre_ok = _mysql_centre_ok(
-        "seva.`sevadar_id`", "NEW.`centre_id`", "sangat.`centre_id`"
-    )
+    event_centre_ok = _mysql_centre_ok("seva.`sevadar_id`", "NEW.`centre_id`", "sangat.`centre_id`")
     op.execute(
         f"""CREATE TRIGGER `trg_event_seva_scope_update`
         BEFORE UPDATE ON `event`
@@ -217,9 +211,7 @@ def _create_mysql_triggers() -> None:
             END IF;
         END"""
     )
-    sangat_ok = _mysql_centre_ok(
-        "seva.`sevadar_id`", "event.`centre_id`", "NEW.`centre_id`"
-    )
+    sangat_ok = _mysql_centre_ok("seva.`sevadar_id`", "event.`centre_id`", "NEW.`centre_id`")
     op.execute(
         f"""CREATE TRIGGER `trg_sangat_seva_scope_update`
         BEFORE UPDATE ON `sangat` FOR EACH ROW BEGIN
@@ -322,9 +314,7 @@ def upgrade() -> None:
         ).scalar_one()
     )
     if orphan:
-        raise RuntimeError(
-            f"Cannot backfill sevadar_attendance.centre_id: {orphan} orphan row(s)"
-        )
+        raise RuntimeError(f"Cannot backfill sevadar_attendance.centre_id: {orphan} orphan row(s)")
     with op.batch_alter_table("sevadar_attendance") as batch_op:
         batch_op.alter_column("centre_id", existing_type=sa.String(length=36), nullable=False)
         batch_op.create_foreign_key(

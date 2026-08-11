@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
@@ -77,9 +77,7 @@ def list_temporary_subjects(db: Session, *, centre_id: str) -> TemporarySubjectL
         .where(TemporaryAttendanceSubject.centre_id == centre_id)
         .order_by(TemporaryAttendanceSubject.collected_at.desc())
     ).all()
-    items = [
-        _to_record(db, row, active_card=_active_card_code(db, row.id)) for row in rows
-    ]
+    items = [_to_record(db, row, active_card=_active_card_code(db, row.id)) for row in rows]
     return TemporarySubjectListResponse(items=items)
 
 
@@ -234,7 +232,10 @@ def resolve_temporary_bearer(
         )
     ).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Temporary card not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Temporary card not found",
+        )
     subject = db.get(TemporaryAttendanceSubject, row.temporary_subject_id)
     if subject is None or subject.status != TemporarySubjectStatus.ACTIVE.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Subject is not active")

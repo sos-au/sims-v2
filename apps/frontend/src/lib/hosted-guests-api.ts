@@ -115,8 +115,9 @@ export async function exportPlacementHandoff(
   sevadarId: string,
   placementId: string,
 ): Promise<{ packet: GuestHandoffPacket; filename: string }> {
-  const { data } = await api.post<{ packet: GuestHandoffPacket; filename: string }>(
-    `/api/v1/sevadars/${sevadarId}/placements/${placementId}/handoff`,
-  );
+  const { data } = await api.post<{
+    packet: GuestHandoffPacket;
+    filename: string;
+  }>(`/api/v1/sevadars/${sevadarId}/placements/${placementId}/handoff`);
   return data;
 }
