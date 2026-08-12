@@ -51,6 +51,29 @@ def _has_table(bind, name: str) -> bool:
     return inspect(bind).has_table(name)
 
 
+def _trigger_names(bind) -> set[str]:
+    if bind.dialect.name == "sqlite":
+        rows = bind.execute(
+            text(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = :table_name"
+            ),
+            {"table_name": _TABLE},
+        )
+    elif bind.dialect.name == "mysql":
+        rows = bind.execute(
+            text(
+                "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS "
+                "WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE = :table_name"
+            ),
+            {"table_name": _TABLE},
+        )
+    else:
+        raise RuntimeError(
+            f"Sangat attendance trigger checks are not implemented for {bind.dialect.name}"
+        )
+    return {row[0] for row in rows}
+
+
 def _has_target_schema(bind) -> bool:
     return not _has_column(bind, "event_id") and _has_unique(bind, _NEW_UNIQUE)
 
@@ -128,6 +151,44 @@ def _restore_sqlite_updated_at_triggers() -> None:
     )
 
 
+def _restore_mysql_updated_at_trigger() -> None:
+    name = _UPDATED_AT_TRIGGERS[0]
+    op.execute(f"DROP TRIGGER IF EXISTS `{name}`")
+    op.execute(
+        "CREATE TRIGGER `trg_sangat_attendance_updated_at` "
+        "BEFORE UPDATE ON `sangat_attendance` FOR EACH ROW BEGIN "
+        "IF NEW.`updated_at` IS NULL THEN "
+        "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'updated_at cannot be NULL'; "
+        "END IF; SET NEW.`updated_at` = UTC_TIMESTAMP(); END"
+    )
+
+
+def _restore_updated_at_authority(bind) -> None:
+    if bind.dialect.name == "sqlite":
+        _restore_sqlite_updated_at_triggers()
+    elif bind.dialect.name == "mysql":
+        _restore_mysql_updated_at_trigger()
+    else:
+        raise RuntimeError(
+            f"Sangat attendance timestamp checks are not implemented for {bind.dialect.name}"
+        )
+
+
+def _repair_target_schema(bind) -> None:
+    _drop_triggers(_SCOPE_TRIGGERS)
+    if _has_index(bind, _EVENT_INDEX):
+        op.drop_index(_EVENT_INDEX, table_name=_TABLE)
+    _restore_updated_at_authority(bind)
+    triggers = _trigger_names(bind)
+    if set(_SCOPE_TRIGGERS) & triggers:
+        raise RuntimeError("Sangat attendance scope triggers remain after migration recovery")
+    required_updated_at = (
+        {_UPDATED_AT_TRIGGERS[0]} if bind.dialect.name == "mysql" else set(_UPDATED_AT_TRIGGERS)
+    )
+    if not required_updated_at <= triggers:
+        raise RuntimeError("Sangat attendance updated_at authority is incomplete")
+
+
 def _restore_scope_triggers_after_failure(bind) -> None:
     import importlib.util
     from pathlib import Path
@@ -163,6 +224,7 @@ def _restore_legacy_schema_objects(bind) -> None:
     if _event_foreign_key(bind) is None:
         op.create_foreign_key("fk_sangat_attendance_event", _TABLE, "event", ["event_id"], ["id"])
     _restore_scope_triggers_after_failure(bind)
+    _restore_updated_at_authority(bind)
     op.drop_table(_MYSQL_BACKUP_TABLE)
 
 
@@ -186,6 +248,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "event_id"):
         if _has_target_schema(bind):
+            _repair_target_schema(bind)
             if _has_table(bind, _MYSQL_BACKUP_TABLE):
                 op.drop_table(_MYSQL_BACKUP_TABLE)
             return
@@ -217,8 +280,7 @@ def upgrade() -> None:
     if bind.dialect.name == "mysql":
         op.drop_table(_MYSQL_BACKUP_TABLE)
 
-    if bind.dialect.name == "sqlite":
-        _restore_sqlite_updated_at_triggers()
+    _repair_target_schema(bind)
 
 
 def downgrade() -> None:

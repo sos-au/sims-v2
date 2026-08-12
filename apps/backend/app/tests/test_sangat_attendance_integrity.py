@@ -151,6 +151,23 @@ def test_legacy_import_rejects_conflicting_existing_row(migrated_session: Sessio
         migrate_sangat_attendance._rows_to_insert(migrated_session, rows)
 
 
+def test_legacy_import_uses_utc_timestamps(migrated_session: Session, monkeypatch) -> None:
+    centre = _centre(migrated_session)
+    expected = datetime(2026, 8, 2, 3, 4, 5)
+    monkeypatch.setattr(migrate_sangat_attendance, "utc_now_naive", lambda: expected)
+    rows = migrate_sangat_attendance._build_rows([_legacy_row("event-a")], {"event-a": centre.id})
+
+    migrate_sangat_attendance._insert_rows(migrated_session, rows)
+    migrated_session.commit()
+    timestamps = migrated_session.execute(
+        text("SELECT created_at, updated_at FROM sangat_attendance WHERE centre_id = :centre_id"),
+        {"centre_id": centre.id},
+    ).one()
+
+    assert datetime.fromisoformat(str(timestamps[0])) == expected
+    assert datetime.fromisoformat(str(timestamps[1])) == expected
+
+
 @pytest.mark.parametrize("field", COUNT_FIELDS)
 def test_database_rejects_negative_headcounts(migrated_session: Session, field: str) -> None:
     centre = _centre(migrated_session)
@@ -429,6 +446,58 @@ def test_migration_round_trip_keeps_constraints_and_triggers(tmp_path: Path) -> 
             }
             & triggers
         )
+    finally:
+        engine.dispose()
+
+
+def test_migration_repairs_incomplete_target_schema(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-target-recovery.db'}"
+    _run_migrations(db_url, "0094_sangat_attendance_drop_event")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            session.execute(text("DROP TRIGGER trg_sangat_attendance_updated_at"))
+            session.execute(text("DROP TRIGGER trg_sangat_attendance_updated_at_not_null"))
+            session.execute(
+                text(
+                    'CREATE TRIGGER "trg_sangat_attendance_centre_insert" '
+                    'AFTER INSERT ON "sangat_attendance" BEGIN SELECT 1; END'
+                )
+            )
+            session.execute(
+                text("CREATE INDEX ix_sangat_attendance_event ON sangat_attendance (centre_id)")
+            )
+            session.execute(
+                text(
+                    "UPDATE alembic_version SET version_num = "
+                    "'0093_hosted_guest_temporary_subjects'"
+                )
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+
+    _run_migrations(db_url, "0094_sangat_attendance_drop_event")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            triggers = {
+                row[0]
+                for row in session.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                )
+            }
+            indexes = {
+                row[1] for row in session.execute(text("PRAGMA index_list('sangat_attendance')"))
+            }
+        assert {
+            "trg_sangat_attendance_updated_at",
+            "trg_sangat_attendance_updated_at_not_null",
+        } <= triggers
+        assert "trg_sangat_attendance_centre_insert" not in triggers
+        assert "ix_sangat_attendance_event" not in indexes
     finally:
         engine.dispose()
 

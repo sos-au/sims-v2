@@ -20,6 +20,7 @@ from alembic.script import ScriptDirectory
 from sqlmodel import Session, text
 
 from app.core.database import engine
+from app.core.time import utc_now_naive
 from app.models.base import new_uuid
 
 
@@ -101,6 +102,21 @@ def _is_at_or_after(scripts: ScriptDirectory, current_revision: str, required: s
     return False
 
 
+def _insert_rows(session: Session, rows: list[dict[str, Any]]) -> None:
+    now = utc_now_naive()
+    session.execute(
+        text(
+            "INSERT INTO sangat_attendance "
+            "(id, centre_id, attendance_date, cars, adults_main_hall, adults_family_area, "
+            "children_family_area, children_story_time, children_life_talk, "
+            "sangat_in_buses, comments, created_at, updated_at) "
+            "VALUES (:id, :centre_id, :d, :cars, :amh, :afa, :cfa, :cst, :clt, :bus, "
+            ":comments, :now, :now)"
+        ),
+        [{**row, "now": now} for row in rows],
+    )
+
+
 def main() -> None:
     lite = sqlite3.connect("legacy_db.sqlite3")
     lite.row_factory = sqlite3.Row
@@ -142,18 +158,7 @@ def main() -> None:
 
         rows = _build_rows(legacy_rows, centre_map)
         rows_to_insert = _rows_to_insert(s, rows)
-
-        s.execute(
-            text(
-                "INSERT INTO sangat_attendance "
-                "(id, centre_id, attendance_date, cars, adults_main_hall, adults_family_area, "
-                "children_family_area, children_story_time, children_life_talk, "
-                "sangat_in_buses, comments, created_at, updated_at) "
-                "VALUES (:id, :centre_id, :d, :cars, :amh, :afa, :cfa, :cst, :clt, :bus, "
-                ":comments, NOW(), NOW())"
-            ),
-            rows_to_insert,
-        )
+        _insert_rows(s, rows_to_insert)
         s.commit()
 
     print(f"sangat_attendance migrated: {len(rows)}")
