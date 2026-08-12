@@ -359,6 +359,33 @@ def test_migration_round_trip_keeps_constraints_and_triggers(tmp_path: Path) -> 
         engine.dispose()
 
 
+def test_migration_downgrade_refuses_rows_with_removed_event_links(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-downgrade-rows.db'}"
+    _run_migrations(db_url, "head")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            centre = _centre(session)
+            session.add(SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2)))
+            session.commit()
+    finally:
+        engine.dispose()
+
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    try:
+        os.environ["DB_URL"] = db_url
+        with pytest.raises(RuntimeError, match="their event links restored"):
+            command.downgrade(config, "0093_hosted_guest_temporary_subjects")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+
 def test_migration_preserves_populated_rows(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'sangat-populated.db'}"
     _run_migrations(db_url, "0093_hosted_guest_temporary_subjects")

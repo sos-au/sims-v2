@@ -82,6 +82,24 @@ def test_create_rejects_future_attendance_date(authz_client, session: Session) -
     assert response.json()["detail"] == "Attendance date cannot be in the future"
 
 
+def test_create_rejects_inactive_centre(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "SANGAT-INACTIVE")
+    centre.is_active = False
+    session.add(centre)
+    session.commit()
+    user = _make_user(session, "sangat-inactive@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        API,
+        json={"centre_id": centre.id, "attendance_date": "2020-01-01"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Centre is inactive"
+
+
 def test_list_limits_results_to_centres_with_attendance_read_permission(
     authz_client, session: Session
 ) -> None:

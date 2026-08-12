@@ -77,6 +77,15 @@ def _assert_event_scope_is_valid(bind) -> None:
         )
 
 
+def _assert_downgrade_has_no_rows(bind) -> None:
+    rows = bind.execute(text("SELECT COUNT(*) FROM sangat_attendance")).scalar_one()
+    if rows:
+        raise RuntimeError(
+            "Cannot downgrade Sangat attendance while rows exist: "
+            f"{rows} row(s) cannot have their event links restored"
+        )
+
+
 def _drop_triggers(names: tuple[str, ...]) -> None:
     bind = op.get_bind()
     quote = "`" if bind.dialect.name == "mysql" else '"'
@@ -129,6 +138,7 @@ def downgrade() -> None:
     bind = op.get_bind()
     if _has_column(bind, "event_id"):
         return
+    _assert_downgrade_has_no_rows(bind)
 
     with op.batch_alter_table(_TABLE) as batch:
         batch.drop_constraint(_NEW_UNIQUE, type_="unique")

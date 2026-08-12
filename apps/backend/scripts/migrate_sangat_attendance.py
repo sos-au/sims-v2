@@ -60,6 +60,12 @@ with Session(engine) as s:
     if unresolved_legacy_centres:
         raise SystemExit(f"Unresolved legacy centres, aborting: {unresolved_legacy_centres}")
 
+    unresolved_legacy_events = sorted(
+        {r["event_id"] for r in legacy_rows if r["event_id"] not in centre_map}
+    )
+    if unresolved_legacy_events:
+        raise SystemExit(f"Unresolved legacy event IDs, aborting: {unresolved_legacy_events}")
+
     rows = [
         {
             "id": new_uuid(),
