@@ -207,14 +207,25 @@ def _restore_legacy_schema_objects(bind) -> None:
         raise RuntimeError("Cannot recover Sangat attendance event links: backup is missing")
     if not _has_column(bind, "event_id"):
         op.add_column(_TABLE, sa.Column("event_id", sa.String(36), nullable=True))
-        bind.execute(
-            text(
-                f"UPDATE {_TABLE} attendance JOIN {_MYSQL_BACKUP_TABLE} backup "
-                "ON backup.attendance_id = attendance.id "
-                "SET attendance.event_id = backup.event_id"
-            )
+    bind.execute(
+        text(
+            f"UPDATE {_TABLE} attendance JOIN {_MYSQL_BACKUP_TABLE} backup "
+            "ON backup.attendance_id = attendance.id "
+            "SET attendance.event_id = backup.event_id"
         )
-        op.alter_column(_TABLE, "event_id", existing_type=sa.String(36), nullable=False)
+    )
+    invalid = bind.execute(
+        text(
+            f"SELECT COUNT(*) FROM {_MYSQL_BACKUP_TABLE} backup "
+            f"LEFT JOIN {_TABLE} attendance ON attendance.id = backup.attendance_id "
+            "WHERE attendance.id IS NULL OR attendance.event_id <> backup.event_id"
+        )
+    ).scalar_one()
+    if invalid:
+        raise RuntimeError(
+            f"Cannot recover Sangat attendance event links: {invalid} backup row(s) did not restore"
+        )
+    op.alter_column(_TABLE, "event_id", existing_type=sa.String(36), nullable=False)
     if _has_unique(bind, _NEW_UNIQUE):
         op.drop_constraint(_NEW_UNIQUE, _TABLE, type_="unique")
     if not _has_unique(bind, _OLD_UNIQUE):
@@ -256,6 +267,9 @@ def upgrade() -> None:
             _restore_legacy_schema_objects(bind)
             raise RuntimeError("Recovered incomplete Sangat attendance migration; rerun migration")
         raise RuntimeError("Sangat attendance migration left incomplete target schema")
+    if bind.dialect.name == "mysql" and _has_table(bind, _MYSQL_BACKUP_TABLE):
+        _restore_legacy_schema_objects(bind)
+        raise RuntimeError("Recovered incomplete Sangat attendance migration; rerun migration")
     _assert_no_centre_day_duplicates(bind)
     _assert_event_scope_is_valid(bind)
     if bind.dialect.name == "mysql":

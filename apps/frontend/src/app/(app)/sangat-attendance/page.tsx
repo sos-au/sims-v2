@@ -132,13 +132,15 @@ export default function SangatAttendancePage() {
     centreVersion: currentCentreVersion,
     page: 0,
   });
+  const [entryCentreId, setEntryCentreId] = React.useState(centreId ?? "");
+  const historyCentreId = entryCentreId || centreId;
   const page =
-    pageState.centreId === centreId &&
+    pageState.centreId === historyCentreId &&
     pageState.centreVersion === currentCentreVersion
       ? pageState.page
       : 0;
   const { data, isLoading, isFetching } = useSangatAttendance(
-    centreId,
+    historyCentreId,
     undefined,
     undefined,
     page * PAGE_SIZE,
@@ -147,7 +149,6 @@ export default function SangatAttendancePage() {
   const create = useCreateSangatAttendance();
   const [exportFrom, setExportFrom] = React.useState("");
   const [exportTo, setExportTo] = React.useState("");
-  const [entryCentreId, setEntryCentreId] = React.useState(centreId ?? "");
   const entryCentre =
     centres.find((option) => option.id === entryCentreId) ?? centre;
   const entryToday = getTodayIsoDate(entryCentre?.timezone);
@@ -225,6 +226,16 @@ export default function SangatAttendancePage() {
           : emptyForm(centre?.timezone),
       dateTouched: true,
     }));
+
+  const selectEntryCentre = (nextCentreId: string) => {
+    setEntryCentreId(nextCentreId);
+    setPageState({
+      centreId: nextCentreId,
+      centreVersion: currentCentreVersion,
+      page: 0,
+    });
+    setEditingId(null);
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -362,7 +373,7 @@ export default function SangatAttendancePage() {
           <FilterCombobox
             label="Entry centre"
             value={entryCentreId}
-            onChange={setEntryCentreId}
+            onChange={selectEntryCentre}
             options={centres.map((option) => ({
               value: option.id,
               label: option.name,
@@ -459,7 +470,7 @@ export default function SangatAttendancePage() {
                 <EditRow
                   key={r.id}
                   record={r}
-                  maxDate={today}
+                  maxDate={entryToday}
                   onDone={() => setEditingId(null)}
                 />
               ) : (
@@ -497,7 +508,7 @@ export default function SangatAttendancePage() {
         onPage={(nextPage) => {
           setEditingId(null);
           setPageState({
-            centreId,
+            centreId: historyCentreId,
             centreVersion: currentCentreVersion,
             page: nextPage,
           });

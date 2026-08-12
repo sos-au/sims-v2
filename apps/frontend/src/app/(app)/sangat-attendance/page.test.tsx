@@ -185,6 +185,36 @@ describe("Sangat attendance form", () => {
     );
   });
 
+  it("loads history for selected entry centre", async () => {
+    const user = userEvent.setup();
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    await user.click(sydney);
+
+    await waitFor(() =>
+      expect(useSangatAttendance).toHaveBeenLastCalledWith(
+        "centre-2",
+        undefined,
+        undefined,
+        0,
+        100,
+      ),
+    );
+  });
+
   it("does not restore an event field when editing", async () => {
     const user = userEvent.setup();
     useSangatAttendance.mockReturnValue({
