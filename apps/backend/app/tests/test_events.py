@@ -243,15 +243,31 @@ def test_event_isolation_and_read_only_role(authz_client, session: Session) -> N
     )
 
 
-def test_sangat_attendance_role_cannot_read_events(authz_client, session: Session) -> None:
+def test_coordinator_can_read_events_for_seva_workflows(authz_client, session: Session) -> None:
     centre = _make_centre(session, "EVT-SANGAT-ONLY")
     event_type = _make_event_type(session, "EVT-SANGAT-ONLY-TYPE")
     _make_event(session, centre.id, event_type.id, "Sangat-only event")
-    user = _make_user(session, "event-sangat-only@sims.org.au")
+    user = _make_user(session, "event-coordinator@sims.org.au")
     _assign(session, user, Role.COORDINATOR, centre.id)
     authz_client.set_user(user)
 
     response = authz_client.get(API, params={"centre_id": centre.id})
+
+    assert response.status_code == 200
+    assert [row["name"] for row in response.json()] == ["Sangat-only event"]
+
+
+def test_coordinator_cannot_write_events(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVT-COORDINATOR-READ")
+    event_type = _make_event_type(session, "EVT-COORDINATOR-READ-TYPE")
+    user = _make_user(session, "event-coordinator-write@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        API,
+        json={"centre_id": centre.id, "event_type_id": event_type.id, "name": "Not allowed"},
+    )
 
     assert response.status_code == 403
 

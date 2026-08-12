@@ -111,6 +111,19 @@ def _restore_sqlite_updated_at_triggers() -> None:
     )
 
 
+def _restore_scope_triggers_after_failure(bind) -> None:
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent / "0051_sangat_attendance_centre.py"
+    spec = importlib.util.spec_from_file_location("sangat_attendance_centre_0051", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Cannot load 0051_sangat_attendance_centre for recovery")
+    base = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(base)
+    base._create_scope_triggers(bind)
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "event_id"):
@@ -124,11 +137,16 @@ def upgrade() -> None:
         if foreign_key:
             op.drop_constraint(foreign_key, _TABLE, type_="foreignkey")
 
-    with op.batch_alter_table(_TABLE) as batch:
-        batch.drop_constraint(_OLD_UNIQUE, type_="unique")
-        batch.drop_index(_EVENT_INDEX)
-        batch.drop_column("event_id")
-        batch.create_unique_constraint(_NEW_UNIQUE, ["centre_id", "attendance_date"])
+    try:
+        with op.batch_alter_table(_TABLE) as batch:
+            batch.drop_constraint(_OLD_UNIQUE, type_="unique")
+            batch.drop_index(_EVENT_INDEX)
+            batch.drop_column("event_id")
+            batch.create_unique_constraint(_NEW_UNIQUE, ["centre_id", "attendance_date"])
+    except Exception:
+        if bind.dialect.name == "mysql" and _has_column(bind, "event_id"):
+            _restore_scope_triggers_after_failure(bind)
+        raise
 
     if bind.dialect.name == "sqlite":
         _restore_sqlite_updated_at_triggers()

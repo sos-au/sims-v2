@@ -179,6 +179,7 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "waitlist.write",
         "sangat_attendance.read",
         "sangat_attendance.write",
+        "event.read",
         "seva_demand.read",
         "seva_demand.write",
         "reports.allocation.read",

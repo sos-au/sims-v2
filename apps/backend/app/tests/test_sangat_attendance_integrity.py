@@ -570,3 +570,48 @@ def test_migration_rejects_mismatched_event_scope(tmp_path: Path) -> None:
             os.environ.pop("DB_URL", None)
         else:
             os.environ["DB_URL"] = previous_db_url
+
+
+def test_coordinator_event_read_permission_is_migration_backed(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'coordinator-event-read.db'}"
+    _run_migrations(db_url, "0094_sangat_attendance_drop_event")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            session.execute(
+                text(
+                    "DELETE FROM role_permission WHERE role_id = "
+                    "(SELECT id FROM role WHERE name = 'COORDINATOR') AND permission_id = "
+                    "(SELECT id FROM permission WHERE code = 'event.read')"
+                )
+            )
+            session.commit()
+            before = session.execute(
+                text(
+                    "SELECT COUNT(*) FROM role_permission rp "
+                    "JOIN role r ON r.id = rp.role_id "
+                    "JOIN permission p ON p.id = rp.permission_id "
+                    "WHERE r.name = 'COORDINATOR' AND p.code = 'event.read'"
+                )
+            ).scalar_one()
+        assert before == 0
+    finally:
+        engine.dispose()
+
+    _run_migrations(db_url, "head")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            after = session.execute(
+                text(
+                    "SELECT COUNT(*) FROM role_permission rp "
+                    "JOIN role r ON r.id = rp.role_id "
+                    "JOIN permission p ON p.id = rp.permission_id "
+                    "WHERE r.name = 'COORDINATOR' AND p.code = 'event.read'"
+                )
+            ).scalar_one()
+        assert after == 1
+    finally:
+        engine.dispose()
