@@ -73,5 +73,4 @@ function invalidateEventQueries(
     queryKey: queryKeys.allocation.reportEvents(centreId),
   });
   queryClient.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
-  queryClient.invalidateQueries({ queryKey: queryKeys.sangatEvents(centreId) });
 }

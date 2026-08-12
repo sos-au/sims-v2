@@ -8,7 +8,6 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { fetchSangatEvents } from "@/lib/sangat-attendance-events-api";
 import type {
   SangatAttendanceCreate,
   SangatAttendanceListResponse,
@@ -23,15 +22,6 @@ export type {
   SangatAttendanceRecord,
   SangatAttendanceUpdate,
 } from "@/lib/api-types";
-
-export function useSangatEvents(centreId: string | null) {
-  return useQuery({
-    queryKey: queryKeys.sangatEvents(centreId),
-    enabled: !!centreId,
-    staleTime: CACHE_POLICY.operational,
-    queryFn: () => fetchSangatEvents(centreId),
-  });
-}
 
 export function useSangatAttendance(
   centreId: string | null,

@@ -5,15 +5,14 @@ Legacy chain (all 348 rows resolve — confirmed exactly 4 events, one per centr
     -> sevamgmt_event (name "Regular Satsang {Centre}", centre_id)
     -> configmgmt_centre.centre_name
     -> new centre (matched by name)
-    -> new event, matched by (centre_id, name == "Regular Satsang {Centre}")
-      (already ported into the `event` table by migrate_legacy.py)
 
-Idempotent: clears existing sangat_attendance rows for the 4 matched events
-first. Run in the app container:
+Idempotent: clears existing sangat_attendance rows for the matched centres first.
+Run in the app container:
   docker exec sims-backend-app-1 python -m scripts.migrate_sangat_attendance
 """
 
 import sqlite3
+from collections import Counter
 
 from sqlmodel import Session, text
 
@@ -31,50 +30,32 @@ legacy_events = {
         "WHERE e.id IN (SELECT DISTINCT event_id FROM attandancemgmt_sangat_attendance)"
     )
 }
+legacy_rows = list(lite.execute("SELECT * FROM attandancemgmt_sangat_attendance"))
 
 with Session(engine) as s:
-    # new event lookup by (centre name, event name)
-    new_event_by_key = {
-        (r.centre_name, r.event_name): r.id
-        for r in s.execute(
-            text(
-                "SELECT e.id, e.name AS event_name, c.name AS centre_name "
-                "FROM event e JOIN centre c ON c.id = e.centre_id"
-            )
-        )
-    }
+    centre_rows = s.execute(text("SELECT id, name AS centre_name FROM centre")).all()
+    centre_counts = Counter(row.centre_name for row in centre_rows)
+    ambiguous_centres = sorted(name for name, count in centre_counts.items() if count > 1)
+    if ambiguous_centres:
+        raise SystemExit(f"Ambiguous centre names, aborting: {ambiguous_centres}")
+    new_centre_by_name = {row.centre_name: row.id for row in centre_rows}
 
-    event_map = {}
-    unresolved_legacy_events = []
+    centre_map = {}
+    unresolved_legacy_centres = []
     for legacy_id, (centre_name, event_name) in legacy_events.items():
-        new_id = new_event_by_key.get((centre_name, event_name))
+        new_id = new_centre_by_name.get(centre_name)
         if new_id is None:
-            unresolved_legacy_events.append((legacy_id, centre_name, event_name))
+            unresolved_legacy_centres.append((legacy_id, centre_name, event_name))
         else:
-            event_map[legacy_id] = new_id
+            centre_map[legacy_id] = new_id
 
-    if unresolved_legacy_events:
-        raise SystemExit(f"Unresolved legacy events, aborting: {unresolved_legacy_events}")
+    if unresolved_legacy_centres:
+        raise SystemExit(f"Unresolved legacy centres, aborting: {unresolved_legacy_centres}")
 
-    s.execute(
-        text("DELETE FROM sangat_attendance WHERE event_id IN :ids").bindparams(
-            ids=tuple(event_map.values())
-        )
-    )
-    s.commit()
-
-    ins = text(
-        "INSERT INTO sangat_attendance "
-        "(id, event_id, attendance_date, cars, adults_main_hall, adults_family_area, "
-        "children_family_area, children_story_time, children_life_talk, sangat_in_buses, "
-        "comments, created_at, updated_at) "
-        "VALUES (:id, :event_id, :d, :cars, :amh, :afa, :cfa, :cst, :clt, :bus, "
-        ":comments, NOW(), NOW())"
-    )
     rows = [
         {
             "id": new_uuid(),
-            "event_id": event_map[r["event_id"]],
+            "centre_id": centre_map[r["event_id"]],
             "d": r["event_date"],
             "cars": r["cars"],
             "amh": r["adults_main_hall"],
@@ -85,9 +66,59 @@ with Session(engine) as s:
             "bus": r["sangat_in_buses"],
             "comments": r["comments"],
         }
-        for r in lite.execute("SELECT * FROM attandancemgmt_sangat_attendance")
+        for r in legacy_rows
     ]
-    s.execute(ins, rows)
+
+    keys = [(row["centre_id"], row["d"]) for row in rows]
+    duplicate_keys = [key for key, count in Counter(keys).items() if count > 1]
+    if duplicate_keys:
+        raise SystemExit(f"Duplicate legacy centre/date rows, aborting: {duplicate_keys}")
+
+    rows_to_insert = []
+    for row in rows:
+        existing = s.execute(
+            text(
+                "SELECT id, cars, adults_main_hall, adults_family_area, "
+                "children_family_area, children_story_time, children_life_talk, "
+                "sangat_in_buses, comments FROM sangat_attendance "
+                "WHERE centre_id = :centre_id AND attendance_date = :attendance_date"
+            ),
+            {"centre_id": row["centre_id"], "attendance_date": row["d"]},
+        ).first()
+        if existing is None:
+            rows_to_insert.append(row)
+            continue
+        same_values = all(
+            getattr(existing, field) == row[param]
+            for field, param in (
+                ("cars", "cars"),
+                ("adults_main_hall", "amh"),
+                ("adults_family_area", "afa"),
+                ("children_family_area", "cfa"),
+                ("children_story_time", "cst"),
+                ("children_life_talk", "clt"),
+                ("sangat_in_buses", "bus"),
+                ("comments", "comments"),
+            )
+        )
+        if not same_values:
+            raise SystemExit(
+                "Existing Sangat attendance differs from legacy row, aborting: "
+                f"centre={row['centre_id']} date={row['d']}"
+            )
+        continue
+
+    s.execute(
+        text(
+            "INSERT INTO sangat_attendance "
+            "(id, centre_id, attendance_date, cars, adults_main_hall, adults_family_area, "
+            "children_family_area, children_story_time, children_life_talk, "
+            "sangat_in_buses, comments, created_at, updated_at) "
+            "VALUES (:id, :centre_id, :d, :cars, :amh, :afa, :cfa, :cst, :clt, :bus, "
+            ":comments, NOW(), NOW())"
+        ),
+        rows_to_insert,
+    )
     s.commit()
 
 print(f"sangat_attendance migrated: {len(rows)}")

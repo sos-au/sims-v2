@@ -16,7 +16,6 @@ import {
   downloadSangatAttendanceCsv,
   useCreateSangatAttendance,
   useSangatAttendance,
-  useSangatEvents,
   useUpdateSangatAttendance,
   type SangatAttendanceRecord,
 } from "@/lib/sangat-attendance-api";
@@ -24,7 +23,6 @@ import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
 interface FormState {
-  event_id: string;
   attendance_date: string;
   cars: string;
   adults_main_hall: string;
@@ -36,10 +34,7 @@ interface FormState {
   comments: string;
 }
 
-type NumberFieldKey = Exclude<
-  keyof FormState,
-  "event_id" | "attendance_date" | "comments"
->;
+type NumberFieldKey = Exclude<keyof FormState, "attendance_date" | "comments">;
 
 const FIELD_LABELS: Record<NumberFieldKey, string> = {
   cars: "Cars",
@@ -80,9 +75,8 @@ const PAGE_SIZE = 100;
 const MAX_ATTENDANCE_OFFSET = 100_000;
 const MAX_ATTENDANCE_ITEMS = MAX_ATTENDANCE_OFFSET + PAGE_SIZE;
 
-function emptyForm(eventId: string, timeZone?: string): FormState {
+function emptyForm(timeZone?: string): FormState {
   return {
-    event_id: eventId,
     attendance_date: getTodayIsoDate(timeZone),
     cars: "0",
     adults_main_hall: "0",
@@ -97,7 +91,6 @@ function emptyForm(eventId: string, timeZone?: string): FormState {
 
 function recordToForm(r: SangatAttendanceRecord): FormState {
   return {
-    event_id: r.event_id,
     attendance_date: r.attendance_date,
     cars: String(r.cars),
     adults_main_hall: String(r.adults_main_hall),
@@ -143,12 +136,6 @@ export default function SangatAttendancePage() {
     pageState.centreVersion === currentCentreVersion
       ? pageState.page
       : 0;
-  const {
-    data: events = [],
-    isLoading: eventsLoading,
-    isError: eventsError,
-    refetch: refetchEvents,
-  } = useSangatEvents(centreId);
   const { data, isLoading, isFetching } = useSangatAttendance(
     centreId,
     undefined,
@@ -172,20 +159,10 @@ export default function SangatAttendancePage() {
   const setEditingId = (id: string | null) =>
     setEditingState({ centreId, centreVersion: currentCentreVersion, id });
 
-  // Default to the centre's "Regular Satsang {name}" event when present, else
-  // the first eligible Satsang event for the centre.
-  const defaultEventId = React.useMemo(() => {
-    if (!events.length) return "";
-    const match = events.find(
-      (e) => e.name === `Regular Satsang ${centre?.name ?? ""}`,
-    );
-    return (match ?? events[0]).id;
-  }, [events, centre?.name]);
-
   const [formState, setFormState] = React.useState(() => ({
     centreId,
     centreVersion: currentCentreVersion,
-    form: emptyForm("", centre?.timezone),
+    form: emptyForm(centre?.timezone),
     dateTouched: false,
   }));
   if (centreState.centreId !== centreId) {
@@ -199,7 +176,7 @@ export default function SangatAttendancePage() {
     setFormState({
       centreId,
       centreVersion: currentCentreVersion,
-      form: emptyForm("", centre?.timezone),
+      form: emptyForm(centre?.timezone),
       dateTouched: false,
     });
   }
@@ -207,18 +184,12 @@ export default function SangatAttendancePage() {
     formState.centreId === centreId &&
     formState.centreVersion === currentCentreVersion
       ? formState.form
-      : emptyForm("", centre?.timezone);
+      : emptyForm(centre?.timezone);
   const dateTouched =
     formState.centreId === centreId &&
     formState.centreVersion === currentCentreVersion &&
     formState.dateTouched;
   const attendanceDate = dateTouched ? form.attendance_date : today;
-
-  // Derived, not stored: a selection made before the events loaded — or under a
-  // previously selected centre — must never survive into another centre's list.
-  const selectedEventId = events.some((e) => e.id === form.event_id)
-    ? form.event_id
-    : defaultEventId;
 
   const set = (key: keyof FormState, value: string) =>
     setFormState((current) => ({
@@ -228,7 +199,7 @@ export default function SangatAttendancePage() {
         ...(current.centreId === centreId &&
         current.centreVersion === currentCentreVersion
           ? current.form
-          : emptyForm("", centre?.timezone)),
+          : emptyForm(centre?.timezone)),
         [key]: value,
       },
       dateTouched:
@@ -245,16 +216,12 @@ export default function SangatAttendancePage() {
         current.centreId === centreId &&
         current.centreVersion === currentCentreVersion
           ? current.form
-          : emptyForm("", centre?.timezone),
+          : emptyForm(centre?.timezone),
       dateTouched: true,
     }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEventId) {
-      toast.error("No event selected");
-      return;
-    }
     if (!centreId) {
       toast.error("No centre selected");
       return;
@@ -267,7 +234,6 @@ export default function SangatAttendancePage() {
     create.mutate(
       {
         centre_id: centreId,
-        event_id: selectedEventId,
         attendance_date: attendanceDate,
         cars: Number(form.cars) || 0,
         adults_main_hall: Number(form.adults_main_hall) || 0,
@@ -287,7 +253,7 @@ export default function SangatAttendancePage() {
               ? {
                   centreId,
                   centreVersion: submittedCentreVersion,
-                  form: emptyForm(defaultEventId, centre?.timezone),
+                  form: emptyForm(centre?.timezone),
                   dateTouched: false,
                 }
               : current,
@@ -400,20 +366,6 @@ export default function SangatAttendancePage() {
               required
             />
           </Field>
-          <Field label="Event">
-            <select
-              style={{ ...inputStyle, minWidth: 260 }}
-              value={selectedEventId}
-              onChange={(e) => set("event_id", e.target.value)}
-              disabled={!events.length}
-            >
-              {events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.name}
-                </option>
-              ))}
-            </select>
-          </Field>
         </div>
         {FORM_FIELD_ROWS.map((keys) => (
           <div key={keys[0]} className="row" style={formRowStyle}>
@@ -445,35 +397,11 @@ export default function SangatAttendancePage() {
           <button
             className="btn btn-primary"
             type="submit"
-            disabled={create.isPending || !selectedEventId}
+            disabled={create.isPending}
           >
             {create.isPending ? "Saving…" : "Record attendance"}
           </button>
         </div>
-        {eventsError ? (
-          <p
-            role="alert"
-            className="faint"
-            style={{ fontSize: 13, margin: "12px 0 0" }}
-          >
-            Could not load attendance events.{" "}
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => refetchEvents()}
-            >
-              Retry
-            </button>
-          </p>
-        ) : (
-          !eventsLoading &&
-          events.length === 0 && (
-            <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
-              No active Satsang event exists for this centre yet. Add one under
-              Settings → Events, then record attendance against it.
-            </p>
-          )
-        )}
       </form>
 
       <div className="card" style={{ overflowX: "auto" }}>

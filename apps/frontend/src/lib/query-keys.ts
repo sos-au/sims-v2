@@ -173,9 +173,6 @@ export const queryKeys = {
       limit: number,
     ) => ["sangat-attendance", centreId, from, to, offset, limit] as const,
   },
-  sangatEvents: (centreId: string | null) =>
-    ["sangat-events", centreId] as const,
-
   waitlist: {
     all: ["waitlist"] as const,
     entry: (entryId: string | undefined) =>

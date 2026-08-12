@@ -15,7 +15,6 @@ from app.models.centre import Centre
 from app.models.sangat_attendance import (
     SANGAT_ATTENDANCE_EVENT_NAME_TOKEN,
     SANGAT_ATTENDANCE_EVENT_TYPE_CODE,
-    SangatAttendance,
 )
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventCreate, EventRead, EventType, EventUpdate
@@ -206,15 +205,10 @@ def update_event(
             has_demand = db.exec(
                 select(SevaDemand.id).where(SevaDemand.event_id == event.id)
             ).first()
-            has_attendance = db.exec(
-                select(SangatAttendance.id).where(SangatAttendance.event_id == event.id)
-            ).first()
-            if has_assignments is not None or has_demand is not None or has_attendance is not None:
+            if has_assignments is not None or has_demand is not None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "Event type cannot change after attendance, seva or demand records exist"
-                    ),
+                    detail="Event type cannot change after seva or demand records exist",
                 )
 
     before = {
