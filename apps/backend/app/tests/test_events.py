@@ -243,6 +243,19 @@ def test_event_isolation_and_read_only_role(authz_client, session: Session) -> N
     )
 
 
+def test_sangat_attendance_role_cannot_read_events(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVT-SANGAT-ONLY")
+    event_type = _make_event_type(session, "EVT-SANGAT-ONLY-TYPE")
+    _make_event(session, centre.id, event_type.id, "Sangat-only event")
+    user = _make_user(session, "event-sangat-only@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.get(API, params={"centre_id": centre.id})
+
+    assert response.status_code == 403
+
+
 def test_event_mutations_write_audit_evidence(authz_client, session: Session) -> None:
     centre = _make_centre(session, "EVT-AUDIT")
     event_type = _make_event_type(session, "EVT-AUDIT-TYPE")

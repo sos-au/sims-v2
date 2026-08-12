@@ -273,10 +273,10 @@ def create_sangat_attendance(
     access: CurrentAccess,
     body: SangatAttendanceCreate,
 ) -> SangatAttendanceRecord:
+    allowed_centre_ids_for_permission(access, "sangat_attendance.write", body.centre_id)
     centre = db.get(Centre, body.centre_id)
     if centre is None:
         raise HTTPException(status_code=404, detail="Centre not found")
-    allowed_centre_ids_for_permission(access, "sangat_attendance.write", body.centre_id)
     if not centre.is_active:
         raise HTTPException(status_code=422, detail="Centre is inactive")
     _validate_attendance_date(db, body.centre_id, body.attendance_date)

@@ -32,17 +32,6 @@ def _read_scope(
     if include_inactive:
         return allowed_centre_ids_for_permission(access, "event.read", centre_id)
 
-    scopes: list[str] = []
-    for permission in ("event.read", "sangat_attendance.read"):
-        try:
-            permitted = allowed_centre_ids_for_permission(access, permission, centre_id)
-        except HTTPException:
-            continue
-        if permitted is None:
-            return None
-        scopes.extend(permitted)
-    if scopes:
-        return sorted(set(scopes))
     return allowed_centre_ids_for_permission(access, "event.read", centre_id)
 
 
@@ -71,7 +60,7 @@ def _validate_update_dates(event: Event, updates: dict) -> None:
 @router.get(
     "",
     response_model=list[EventRead],
-    dependencies=[Depends(require_permission("event.read", "sangat_attendance.read"))],
+    dependencies=[Depends(require_permission("event.read"))],
 )
 def list_events(
     *,

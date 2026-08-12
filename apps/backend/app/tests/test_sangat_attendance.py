@@ -67,6 +67,20 @@ def test_create_rejects_centre_without_attendance_write_permission(
     assert response.status_code == 403
 
 
+def test_create_hides_unknown_centre_from_scoped_user(authz_client, session: Session) -> None:
+    permitted = _make_centre(session, "SANGAT-HIDE-UNKNOWN")
+    user = _make_user(session, "sangat-hide-unknown@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, permitted.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        API,
+        json={"centre_id": "missing-centre", "attendance_date": "2020-01-01"},
+    )
+
+    assert response.status_code == 403
+
+
 def test_create_rejects_future_attendance_date(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SANGAT-FUTURE")
     user = _make_user(session, "sangat-future@sims.org.au")

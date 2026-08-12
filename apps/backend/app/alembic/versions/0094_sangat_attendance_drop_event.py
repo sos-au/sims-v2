@@ -142,7 +142,7 @@ def downgrade() -> None:
 
     with op.batch_alter_table(_TABLE) as batch:
         batch.drop_constraint(_NEW_UNIQUE, type_="unique")
-        batch.add_column(sa.Column("event_id", sa.String(36), nullable=True))
+        batch.add_column(sa.Column("event_id", sa.String(36), nullable=False))
         batch.create_index(_EVENT_INDEX, ["event_id"])
         batch.create_foreign_key("fk_sangat_attendance_event", "event", ["event_id"], ["id"])
         batch.create_unique_constraint(_OLD_UNIQUE, ["event_id", "attendance_date"])
