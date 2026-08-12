@@ -62,6 +62,21 @@ def _assert_no_centre_day_duplicates(bind) -> None:
         )
 
 
+def _assert_event_scope_is_valid(bind) -> None:
+    invalid = bind.execute(
+        text(
+            "SELECT COUNT(*) FROM sangat_attendance attendance "
+            "LEFT JOIN event ON event.id = attendance.event_id "
+            "WHERE event.id IS NULL OR attendance.centre_id <> event.centre_id"
+        )
+    ).scalar_one()
+    if invalid:
+        raise RuntimeError(
+            "Cannot drop Sangat attendance event links: "
+            f"{invalid} row(s) have missing or mismatched event scope"
+        )
+
+
 def _drop_triggers(names: tuple[str, ...]) -> None:
     bind = op.get_bind()
     quote = "`" if bind.dialect.name == "mysql" else '"'
@@ -92,6 +107,7 @@ def upgrade() -> None:
     if not _has_column(bind, "event_id"):
         return
     _assert_no_centre_day_duplicates(bind)
+    _assert_event_scope_is_valid(bind)
     _drop_triggers(_SCOPE_TRIGGERS)
 
     if bind.dialect.name == "mysql":

@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SangatAttendancePage from "./page";
 import type { SangatAttendanceRecord } from "@/lib/api-types";
@@ -187,6 +188,32 @@ describe("Sangat attendance form", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Cars")).toHaveValue(0));
   });
+
+  it("keeps a new-centre draft when an earlier request succeeds", () => {
+    let completeRequest: (() => void) | undefined;
+    createMutate.mockImplementation((_body, options) => {
+      completeRequest = () => options?.onSuccess?.();
+    });
+    const { rerender } = render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record attendance" }));
+
+    currentCentre.centre = {
+      id: "centre-2",
+      name: "Sydney",
+      timezone: "Australia/Sydney",
+    };
+    currentCentre.centreId = "centre-2";
+    rerender(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "24" },
+    });
+    completeRequest?.();
+
+    expect(screen.getByLabelText("Cars")).toHaveValue(24);
+  });
 });
 
 describe("Sangat attendance entries", () => {
@@ -224,6 +251,91 @@ describe("Sangat attendance entries", () => {
     expect(updateMutate).toHaveBeenCalledWith(
       expect.objectContaining({ attendance_date: "2026-08-02", cars: 14 }),
       expect.anything(),
+    );
+  });
+
+  it("rejects a future date on an edited entry", async () => {
+    const user = userEvent.setup();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByDisplayValue("2026-08-02"), {
+      target: { value: "2999-01-01" },
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(updateMutate).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+      "Attendance date cannot be in the future",
+    );
+  });
+
+  it("requests the next bounded history page", async () => {
+    const user = userEvent.setup();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 101, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    await waitFor(() =>
+      expect(useSangatAttendance).toHaveBeenLastCalledWith(
+        "centre-1",
+        undefined,
+        undefined,
+        100,
+        100,
+      ),
+    );
+  });
+});
+
+describe("Sangat attendance export", () => {
+  it("downloads the selected date range", async () => {
+    const user = userEvent.setup();
+    downloadSangatAttendanceCsv.mockResolvedValue(undefined);
+    render(<SangatAttendancePage />);
+
+    fireEvent.change(screen.getByLabelText("Export from"), {
+      target: { value: "2020-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Export to"), {
+      target: { value: "2020-01-31" },
+    });
+    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
+
+    expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
+      "centre-1",
+      "2020-01-01",
+      "2020-01-31",
+    );
+  });
+
+  it("shows backend export errors", async () => {
+    const user = userEvent.setup();
+    downloadSangatAttendanceCsv.mockRejectedValue({
+      response: {
+        data: new Blob([
+          JSON.stringify({ detail: "Export exceeds 10,000 rows" }),
+        ]),
+      },
+    });
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
+
+    await waitFor(() =>
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+        "Export exceeds 10,000 rows",
+      ),
     );
   });
 });

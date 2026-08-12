@@ -14,6 +14,8 @@ Run in the app container:
 import sqlite3
 from collections import Counter
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlmodel import Session, text
 
 from app.core.database import engine
@@ -33,6 +35,12 @@ legacy_events = {
 legacy_rows = list(lite.execute("SELECT * FROM attandancemgmt_sangat_attendance"))
 
 with Session(engine) as s:
+    config = Config("alembic.ini")
+    scripts = ScriptDirectory.from_config(config)
+    current_revision = s.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    if scripts.get_revision(current_revision).revision != "0094_sangat_attendance_drop_event":
+        raise SystemExit("Sangat attendance import requires migration 0094")
+
     centre_rows = s.execute(text("SELECT id, name AS centre_name FROM centre")).all()
     centre_counts = Counter(row.centre_name for row in centre_rows)
     ambiguous_centres = sorted(name for name, count in centre_counts.items() if count > 1)

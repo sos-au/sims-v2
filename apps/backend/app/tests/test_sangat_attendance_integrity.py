@@ -357,3 +357,125 @@ def test_migration_round_trip_keeps_constraints_and_triggers(tmp_path: Path) -> 
         )
     finally:
         engine.dispose()
+
+
+def test_migration_preserves_populated_rows(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-populated.db'}"
+    _run_migrations(db_url, "0093_hosted_guest_temporary_subjects")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            centre = _centre(session)
+            centre_id = centre.id
+            event_type = EventType(code="REGS", name="Satsang")
+            session.add(event_type)
+            session.flush()
+            event_row = Event(
+                centre_id=centre.id,
+                event_type_id=event_type.id,
+                name="Regular Satsang",
+            )
+            session.add(event_row)
+            session.flush()
+            session.execute(
+                text(
+                    "INSERT INTO sangat_attendance "
+                    "(id, centre_id, event_id, attendance_date, cars, adults_main_hall, "
+                    "created_at, updated_at) VALUES (:id, :centre_id, :event_id, :day, "
+                    ":cars, :adults, :created_at, :updated_at)"
+                ),
+                {
+                    "id": str(uuid.uuid7()),
+                    "centre_id": centre_id,
+                    "event_id": event_row.id,
+                    "day": date(2026, 8, 2),
+                    "cars": 12,
+                    "adults": 200,
+                    "created_at": datetime(2026, 8, 1),
+                    "updated_at": datetime(2026, 8, 1),
+                },
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    try:
+        os.environ["DB_URL"] = db_url
+        command.upgrade(config, "head")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            row = session.execute(
+                text(
+                    "SELECT centre_id, attendance_date, cars, adults_main_hall "
+                    "FROM sangat_attendance"
+                )
+            ).one()
+        assert row == (centre_id, "2026-08-02", 12, 200)
+    finally:
+        engine.dispose()
+
+
+def test_migration_rejects_mismatched_event_scope(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-mismatched-scope.db'}"
+    _run_migrations(db_url, "0093_hosted_guest_temporary_subjects")
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as session:
+            centre = _centre(session)
+            other = _centre(session, "Sydney", "SYD")
+            event_type = EventType(code="REGS", name="Satsang")
+            session.add(event_type)
+            session.flush()
+            event_row = Event(
+                centre_id=other.id,
+                event_type_id=event_type.id,
+                name="Regular Satsang",
+            )
+            session.add(event_row)
+            session.flush()
+            session.execute(text('DROP TRIGGER "trg_sangat_attendance_centre_insert"'))
+            session.execute(text('DROP TRIGGER "trg_sangat_attendance_centre_update"'))
+            session.execute(
+                text(
+                    "INSERT INTO sangat_attendance "
+                    "(id, centre_id, event_id, attendance_date, created_at, updated_at) "
+                    "VALUES (:id, :centre_id, :event_id, :day, :created_at, :updated_at)"
+                ),
+                {
+                    "id": str(uuid.uuid7()),
+                    "centre_id": centre.id,
+                    "event_id": event_row.id,
+                    "day": date(2026, 8, 2),
+                    "created_at": datetime(2026, 8, 1),
+                    "updated_at": datetime(2026, 8, 1),
+                },
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    try:
+        os.environ["DB_URL"] = db_url
+        with pytest.raises(RuntimeError, match="missing or mismatched event scope"):
+            command.upgrade(config, "head")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
