@@ -178,6 +178,18 @@ def test_centre_list_is_scoped(authz_client, session):
     assert ids == {centre_x.id}  # centre Y is filtered out
 
 
+def test_coordinator_centre_list_is_scoped(authz_client, session):
+    centre_x = _make_centre(session, "COORD-X", "Coordinator X")
+    _make_centre(session, "COORD-Y", "Coordinator Y")
+    user = _make_user(session, "coord-centres@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre_id=centre_x.id)
+    authz_client.set_user(user)
+
+    resp = authz_client.get(f"{API}/centres")
+    assert resp.status_code == 200
+    assert {centre["id"] for centre in resp.json()} == {centre_x.id}
+
+
 # ---------------------------------------------------------------------------
 # The user picker accepts the OR-of-permissions gate (coordinator can load it
 # via waitlist.write even without user.read).

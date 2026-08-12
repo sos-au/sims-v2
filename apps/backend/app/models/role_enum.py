@@ -166,6 +166,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
 
 _COORDINATOR_PERMS: frozenset[str] = frozenset(
     {
+        "centre.read",
         "sangat.read",
         "sevadar.read",
         "sevadar.write",
