@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from sqlmodel import Session, select
 
-from app.models.centre import Centre
+from app.models.centre import Centre, CentreType
 from app.models.role_enum import Role
 from app.models.sangat_attendance import SangatAttendance
 from app.models.user import Role as RoleModel
@@ -63,6 +63,45 @@ def test_create_rejects_centre_without_attendance_write_permission(
         API,
         json={"centre_id": denied.id, "attendance_date": "2020-01-01"},
     )
+
+    assert response.status_code == 403
+
+
+def test_parent_operator_can_record_satellite_attendance(authz_client, session: Session) -> None:
+    parent = _make_centre(session, "SANGAT-PARENT")
+    satellite = Centre(
+        name="Sangat Satellite",
+        code="SANGAT-SATELLITE",
+        centre_type=CentreType.SATELLITE,
+        parent_centre_id=parent.id,
+    )
+    session.add(satellite)
+    session.commit()
+    session.refresh(satellite)
+    user = _make_user(session, "sangat-parent@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, parent.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        API,
+        json={"centre_id": satellite.id, "attendance_date": "2020-01-01", "cars": 4},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["centre_id"] == satellite.id
+
+
+def test_cross_centre_patch_is_denied(authz_client, session: Session) -> None:
+    permitted = _make_centre(session, "SANGAT-PATCH-ALLOWED")
+    denied = _make_centre(session, "SANGAT-PATCH-DENIED")
+    entry = SangatAttendance(centre_id=denied.id, attendance_date=date(2020, 1, 1))
+    session.add(entry)
+    session.commit()
+    user = _make_user(session, "sangat-patch-scope@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, permitted.id)
+    authz_client.set_user(user)
+
+    response = authz_client.patch(f"{API}/{entry.id}", json={"cars": 1})
 
     assert response.status_code == 403
 

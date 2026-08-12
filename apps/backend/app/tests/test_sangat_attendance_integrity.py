@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 import uuid
 from datetime import date, datetime
@@ -30,6 +31,8 @@ from app.models.seva_area import Event, EventType
 from app.models.user import Role, User, UserCentreRole
 from app.services.auth import EffectiveAccess
 from app.tests.conftest import _run_migrations
+
+migrate_sangat_attendance = importlib.import_module("scripts.migrate_sangat_attendance")
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 COUNT_FIELDS = (
@@ -96,6 +99,46 @@ def test_headcount_requests_reject_overlong_comments() -> None:
         )
     with pytest.raises(ValidationError):
         SangatAttendanceUpdate(comments=comments)
+
+
+def _legacy_row(event_id: str, *, event_date: date = date(2026, 8, 2), cars: int = 1) -> dict:
+    return {
+        "event_id": event_id,
+        "event_date": event_date,
+        "cars": cars,
+        "adults_main_hall": 2,
+        "adults_family_area": 3,
+        "children_family_area": 4,
+        "children_lwr_story_time": 5,
+        "children_life_talk": 6,
+        "sangat_in_buses": 7,
+        "comments": "legacy",
+    }
+
+
+def test_legacy_import_rejects_unresolved_event_id() -> None:
+    with pytest.raises(SystemExit, match="Unresolved legacy event IDs"):
+        migrate_sangat_attendance._build_rows([_legacy_row("missing")], {})
+
+
+def test_legacy_import_rejects_duplicate_centre_days() -> None:
+    rows = [_legacy_row("event-a"), _legacy_row("event-b")]
+    with pytest.raises(SystemExit, match="Duplicate legacy centre/date rows"):
+        migrate_sangat_attendance._build_rows(rows, {"event-a": "centre", "event-b": "centre"})
+
+
+def test_legacy_import_rejects_conflicting_existing_row(migrated_session: Session) -> None:
+    centre = _centre(migrated_session)
+    migrated_session.add(
+        SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2), cars=99)
+    )
+    migrated_session.commit()
+    rows = migrate_sangat_attendance._build_rows(
+        [_legacy_row("event-a", cars=1)], {"event-a": centre.id}
+    )
+
+    with pytest.raises(SystemExit, match="differs from legacy row"):
+        migrate_sangat_attendance._rows_to_insert(migrated_session, rows)
 
 
 @pytest.mark.parametrize("field", COUNT_FIELDS)

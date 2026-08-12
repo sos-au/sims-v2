@@ -4,8 +4,8 @@ Revision ID: 0094_sangat_attendance_drop_event
 Revises: 0093_hosted_guest_temporary_subjects
 
 The event link is not part of a congregation headcount. The downgrade restores
-the column as nullable, but cannot restore event values that this migration
-removes.
+the original non-null column only when the table is empty; it cannot restore
+event values that this migration removes.
 """
 
 from __future__ import annotations
