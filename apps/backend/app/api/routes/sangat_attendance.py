@@ -175,9 +175,9 @@ def export_sangat_attendance_csv(
     date_to: date | None = Query(default=None, alias="to"),
 ) -> StreamingResponse:
     """CSV of at most 10,000 entries matching the list filters, newest first."""
+    export_scope = allowed_centre_ids_for_permission(access, "sangat_attendance.export", centre_id)
     if centre_id is not None and db.get(Centre, centre_id) is None:
         raise HTTPException(status_code=422, detail="centre_id not found")
-    export_scope = allowed_centre_ids_for_permission(access, "sangat_attendance.export", centre_id)
     filters = _sangat_where(
         access,
         centre_id,
@@ -348,6 +348,9 @@ def update_sangat_attendance(
     if entry is None:
         raise HTTPException(status_code=404, detail="Entry not found")
     allowed_centre_ids_for_permission(access, "sangat_attendance.write", entry.centre_id)
+    centre = db.get(Centre, entry.centre_id)
+    if centre is not None and not centre.is_active:
+        raise HTTPException(status_code=422, detail="Centre is inactive")
     actor_id = current_user.id
     if body.attendance_date is not None:
         _validate_attendance_date(db, entry.centre_id, body.attendance_date)

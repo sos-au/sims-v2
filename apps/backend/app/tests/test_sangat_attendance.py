@@ -154,3 +154,14 @@ def test_export_limits_results_to_centres_with_attendance_export_permission(
     assert response.status_code == 200
     assert "2020-01-01" in response.text
     assert "2020-01-02" not in response.text
+
+
+def test_export_hides_unknown_centre_from_scoped_user(authz_client, session: Session) -> None:
+    permitted = _make_centre(session, "SANGAT-EXPORT-HIDE-UNKNOWN")
+    user = _make_user(session, "sangat-export-hide-unknown@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, permitted.id)
+    authz_client.set_user(user)
+
+    response = authz_client.get(f"{API}/export", params={"centre_id": "missing-centre"})
+
+    assert response.status_code == 403

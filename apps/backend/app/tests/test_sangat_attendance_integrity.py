@@ -199,6 +199,27 @@ def test_update_duplicate_day_returns_conflict(migrated_session: Session) -> Non
     assert error.value.status_code == 409
 
 
+def test_update_rejects_inactive_centre(migrated_session: Session) -> None:
+    centre = _centre(migrated_session)
+    centre.is_active = False
+    entry = SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2))
+    actor = _actor(migrated_session, centre.id)
+    migrated_session.add(entry)
+    migrated_session.commit()
+
+    with pytest.raises(HTTPException) as error:
+        update_sangat_attendance(
+            db=migrated_session,
+            current_user=actor,
+            access=_access(centre.id),
+            entry_id=entry.id,
+            body=SangatAttendanceUpdate(comments="No update"),
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == "Centre is inactive"
+
+
 def test_export_has_no_event_column(migrated_session: Session, monkeypatch) -> None:
     centre = _centre(migrated_session)
     actor = _actor(migrated_session, centre.id)
