@@ -247,12 +247,19 @@ def _create_mysql_backup(bind) -> None:
         sa.Column("attendance_id", sa.String(36), primary_key=True),
         sa.Column("event_id", sa.String(36), nullable=False),
     )
+
+
+def _populate_mysql_backup(bind) -> None:
     bind.execute(
         text(
             f"INSERT INTO {_MYSQL_BACKUP_TABLE} (attendance_id, event_id) "
             "SELECT id, event_id FROM sangat_attendance"
         )
     )
+
+
+def _lock_mysql_migration_tables(bind) -> None:
+    bind.execute(text(f"LOCK TABLES `{_TABLE}` WRITE, `event` READ, `{_MYSQL_BACKUP_TABLE}` WRITE"))
 
 
 def upgrade() -> None:
@@ -268,15 +275,24 @@ def upgrade() -> None:
             raise RuntimeError("Recovered incomplete Sangat attendance migration; rerun migration")
         raise RuntimeError("Sangat attendance migration left incomplete target schema")
     if bind.dialect.name == "mysql" and _has_table(bind, _MYSQL_BACKUP_TABLE):
-        _restore_legacy_schema_objects(bind)
+        _lock_mysql_migration_tables(bind)
+        try:
+            _restore_legacy_schema_objects(bind)
+        finally:
+            bind.execute(text("UNLOCK TABLES"))
         raise RuntimeError("Recovered incomplete Sangat attendance migration; rerun migration")
-    _assert_no_centre_day_duplicates(bind)
-    _assert_event_scope_is_valid(bind)
+    mysql_locked = False
     if bind.dialect.name == "mysql":
         _create_mysql_backup(bind)
-    _drop_triggers(_SCOPE_TRIGGERS)
+        _lock_mysql_migration_tables(bind)
+        mysql_locked = True
 
     try:
+        if bind.dialect.name == "mysql":
+            _populate_mysql_backup(bind)
+        _assert_no_centre_day_duplicates(bind)
+        _assert_event_scope_is_valid(bind)
+        _drop_triggers(_SCOPE_TRIGGERS)
         if bind.dialect.name == "mysql":
             foreign_key = _event_foreign_key(bind)
             if foreign_key:
@@ -286,15 +302,18 @@ def upgrade() -> None:
             batch.drop_index(_EVENT_INDEX)
             batch.drop_column("event_id")
             batch.create_unique_constraint(_NEW_UNIQUE, ["centre_id", "attendance_date"])
+
+        _repair_target_schema(bind)
+
+        if bind.dialect.name == "mysql":
+            op.drop_table(_MYSQL_BACKUP_TABLE)
     except Exception:
         if bind.dialect.name == "mysql":
             _restore_legacy_schema_objects(bind)
         raise
-
-    _repair_target_schema(bind)
-
-    if bind.dialect.name == "mysql":
-        op.drop_table(_MYSQL_BACKUP_TABLE)
+    finally:
+        if mysql_locked:
+            bind.execute(text("UNLOCK TABLES"))
 
 
 def downgrade() -> None:

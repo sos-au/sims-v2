@@ -234,7 +234,15 @@ export default function SangatAttendancePage() {
     }));
 
   const selectEntryCentre = (nextCentreId: string) => {
+    entryCentreIdRef.current = nextCentreId;
     setEntryCentreId(nextCentreId);
+    const nextCentre = centres.find((option) => option.id === nextCentreId);
+    setFormState({
+      centreId,
+      centreVersion: currentCentreVersion,
+      form: emptyForm(nextCentre?.timezone),
+      dateTouched: false,
+    });
     setPageState({
       centreId: nextCentreId,
       centreVersion: currentCentreVersion,
