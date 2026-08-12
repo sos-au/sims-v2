@@ -117,7 +117,6 @@ async function exportErrorDetail(error: unknown): Promise<string | undefined> {
 
 export default function SangatAttendancePage() {
   const { centre, centreId, centres } = useCentre();
-  const today = getTodayIsoDate(centre?.timezone);
   const [centreState, setCentreState] = React.useState({
     centreId,
     version: 0,
@@ -133,7 +132,14 @@ export default function SangatAttendancePage() {
     page: 0,
   });
   const [entryCentreId, setEntryCentreId] = React.useState(centreId ?? "");
+  const entryCentreIdRef = React.useRef(entryCentreId);
+  React.useEffect(() => {
+    entryCentreIdRef.current = entryCentreId;
+  }, [entryCentreId]);
   const historyCentreId = entryCentreId || centreId;
+  const historyCentre =
+    centres.find((option) => option.id === historyCentreId) ?? centre;
+  const historyToday = getTodayIsoDate(historyCentre?.timezone);
   const page =
     pageState.centreId === historyCentreId &&
     pageState.centreVersion === currentCentreVersion
@@ -248,6 +254,7 @@ export default function SangatAttendancePage() {
       return;
     }
     const submittedCentreVersion = currentCentreVersion;
+    const submittedEntryCentreId = entryCentreId;
     create.mutate(
       {
         centre_id: entryCentreId,
@@ -266,7 +273,8 @@ export default function SangatAttendancePage() {
           toast.success("Attendance recorded");
           setFormState((current) =>
             current.centreId === centreId &&
-            current.centreVersion === submittedCentreVersion
+            current.centreVersion === submittedCentreVersion &&
+            entryCentreIdRef.current === submittedEntryCentreId
               ? {
                   centreId,
                   centreVersion: submittedCentreVersion,
@@ -303,7 +311,7 @@ export default function SangatAttendancePage() {
     try {
       await withTotpStepUp(() =>
         downloadSangatAttendanceCsv(
-          centreId,
+          historyCentreId,
           exportFrom || undefined,
           exportTo || undefined,
         ),
@@ -321,10 +329,11 @@ export default function SangatAttendancePage() {
         <div>
           <h1 className="title">Sangat Attendance</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Congregation headcounts{centre ? ` · ${centre.name}` : ""}
+            Congregation headcounts
+            {historyCentre ? ` · ${historyCentre.name}` : ""}
           </p>
         </div>
-        <Can permission="sangat_attendance.export" centreId={centreId}>
+        <Can permission="sangat_attendance.export" centreId={historyCentreId}>
           <div
             className="row"
             style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}
@@ -335,7 +344,7 @@ export default function SangatAttendancePage() {
                 style={{ ...inputStyle, width: 150 }}
                 value={exportFrom}
                 onChange={(e) => setExportFrom(e.target.value)}
-                max={today}
+                max={historyToday}
               />
             </Field>
             <Field label="Export to">
@@ -344,7 +353,7 @@ export default function SangatAttendancePage() {
                 style={{ ...inputStyle, width: 150 }}
                 value={exportTo}
                 onChange={(e) => setExportTo(e.target.value)}
-                max={today}
+                max={historyToday}
               />
             </Field>
             <button

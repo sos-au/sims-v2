@@ -204,6 +204,9 @@ describe("Sangat attendance form", () => {
     if (!sydney) throw new Error("Sydney option not rendered");
     await user.click(sydney);
 
+    expect(
+      screen.getByText("Congregation headcounts · Sydney"),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(useSangatAttendance).toHaveBeenLastCalledWith(
         "centre-2",
@@ -388,6 +391,34 @@ describe("Sangat attendance export", () => {
       "centre-1",
       "2020-01-01",
       "2020-01-31",
+    );
+  });
+
+  it("downloads selected entry centre history", async () => {
+    const user = userEvent.setup();
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    downloadSangatAttendanceCsv.mockResolvedValue(undefined);
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    await user.click(sydney);
+    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
+
+    expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
+      "centre-2",
+      undefined,
+      undefined,
     );
   });
 

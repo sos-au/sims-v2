@@ -291,10 +291,10 @@ def upgrade() -> None:
             _restore_legacy_schema_objects(bind)
         raise
 
+    _repair_target_schema(bind)
+
     if bind.dialect.name == "mysql":
         op.drop_table(_MYSQL_BACKUP_TABLE)
-
-    _repair_target_schema(bind)
 
 
 def downgrade() -> None:
