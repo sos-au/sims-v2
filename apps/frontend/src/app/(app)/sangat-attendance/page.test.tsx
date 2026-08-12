@@ -35,6 +35,13 @@ const currentCentre = {
     timezone: "Australia/Melbourne",
   },
   centreId: "centre-1",
+  centres: [
+    {
+      id: "centre-1",
+      name: "Melbourne",
+      timezone: "Australia/Melbourne",
+    },
+  ],
 };
 
 vi.mock("@/components/centre-context", () => ({
@@ -77,6 +84,7 @@ beforeEach(() => {
     timezone: "Australia/Melbourne",
   };
   currentCentre.centreId = "centre-1";
+  currentCentre.centres = [currentCentre.centre];
   useSangatAttendance.mockReturnValue({
     data: { total: 0, items: [] },
     isLoading: false,
@@ -99,7 +107,7 @@ describe("Sangat attendance form", () => {
     ).toBeEnabled();
   });
 
-  it("groups fields without an event row", () => {
+  it("groups fields with explicit entry centre and no event row", () => {
     render(<SangatAttendancePage />);
     const form = document.querySelector("form");
     if (!form) throw new Error("attendance form not rendered");
@@ -118,6 +126,12 @@ describe("Sangat attendance form", () => {
       "Sangat in buses",
       "Comments",
     ]);
+    expect(
+      screen.getByRole("combobox", { name: "Entry centre" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Entry centre" }),
+    ).toHaveAttribute("aria-required", "true");
   });
 
   it("submits centre, date and counts without event_id", async () => {
@@ -184,6 +198,7 @@ describe("Sangat attendance form", () => {
       timezone: "Australia/Sydney",
     };
     currentCentre.centreId = "centre-2";
+    currentCentre.centres = [currentCentre.centre];
     rerender(<SangatAttendancePage />);
 
     await waitFor(() => expect(screen.getByLabelText("Cars")).toHaveValue(0));
@@ -206,6 +221,7 @@ describe("Sangat attendance form", () => {
       timezone: "Australia/Sydney",
     };
     currentCentre.centreId = "centre-2";
+    currentCentre.centres = [currentCentre.centre];
     rerender(<SangatAttendancePage />);
     fireEvent.change(screen.getByLabelText("Cars"), {
       target: { value: "24" },

@@ -14,7 +14,7 @@ longer depends on an Event or an EventType.
 - Migration removes `event_id`, event foreign key/index and centre/event scope
   triggers, then adds `uq_sangat_attendance_centre_date`.
 - Migration preserves SQLite update-timestamp triggers and supports downgrade
-  with nullable `event_id`; removed event values cannot be recovered.
+  with the original non-null `event_id`; removed event values cannot be recovered.
 - API request and response contracts no longer contain event fields.
 - CSV no longer contains an Event column.
 - UI no longer loads or selects events.

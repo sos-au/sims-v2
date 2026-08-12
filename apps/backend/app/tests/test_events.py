@@ -272,6 +272,21 @@ def test_coordinator_cannot_write_events(authz_client, session: Session) -> None
     assert response.status_code == 403
 
 
+def test_coordinator_cannot_update_events(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVT-COORDINATOR-PATCH")
+    event_type = _make_event_type(session, "EVT-COORDINATOR-PATCH-TYPE")
+    event = _make_event(session, centre.id, event_type.id, "Protected event")
+    user = _make_user(session, "event-coordinator-patch@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.patch(f"{API}/{event.id}", json={"name": "Changed"})
+
+    assert response.status_code == 403
+    session.refresh(event)
+    assert event.name == "Protected event"
+
+
 def test_event_mutations_write_audit_evidence(authz_client, session: Session) -> None:
     centre = _make_centre(session, "EVT-AUDIT")
     event_type = _make_event_type(session, "EVT-AUDIT-TYPE")

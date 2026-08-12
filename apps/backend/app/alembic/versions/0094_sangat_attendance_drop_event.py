@@ -23,6 +23,7 @@ _TABLE = "sangat_attendance"
 _OLD_UNIQUE = "uq_sangat_attendance_event_date"
 _NEW_UNIQUE = "uq_sangat_attendance_centre_date"
 _EVENT_INDEX = "ix_sangat_attendance_event"
+_MYSQL_BACKUP_TABLE = "sangat_attendance_event_backup_0094"
 _SCOPE_TRIGGERS = (
     "trg_sangat_attendance_centre_insert",
     "trg_sangat_attendance_centre_update",
@@ -36,6 +37,22 @@ _UPDATED_AT_TRIGGERS = (
 
 def _has_column(bind, name: str) -> bool:
     return any(column.get("name") == name for column in inspect(bind).get_columns(_TABLE))
+
+
+def _has_unique(bind, name: str) -> bool:
+    return any(item.get("name") == name for item in inspect(bind).get_unique_constraints(_TABLE))
+
+
+def _has_index(bind, name: str) -> bool:
+    return any(item.get("name") == name for item in inspect(bind).get_indexes(_TABLE))
+
+
+def _has_table(bind, name: str) -> bool:
+    return inspect(bind).has_table(name)
+
+
+def _has_target_schema(bind) -> bool:
+    return not _has_column(bind, "event_id") and _has_unique(bind, _NEW_UNIQUE)
 
 
 def _event_foreign_key(bind) -> str | None:
@@ -124,29 +141,76 @@ def _restore_scope_triggers_after_failure(bind) -> None:
     base._create_scope_triggers(bind)
 
 
+def _restore_legacy_schema_objects(bind) -> None:
+    if not _has_table(bind, _MYSQL_BACKUP_TABLE):
+        raise RuntimeError("Cannot recover Sangat attendance event links: backup is missing")
+    if not _has_column(bind, "event_id"):
+        op.add_column(_TABLE, sa.Column("event_id", sa.String(36), nullable=True))
+        bind.execute(
+            text(
+                f"UPDATE {_TABLE} attendance JOIN {_MYSQL_BACKUP_TABLE} backup "
+                "ON backup.attendance_id = attendance.id "
+                "SET attendance.event_id = backup.event_id"
+            )
+        )
+        op.alter_column(_TABLE, "event_id", existing_type=sa.String(36), nullable=False)
+    if _has_unique(bind, _NEW_UNIQUE):
+        op.drop_constraint(_NEW_UNIQUE, _TABLE, type_="unique")
+    if not _has_unique(bind, _OLD_UNIQUE):
+        op.create_unique_constraint(_OLD_UNIQUE, _TABLE, ["event_id", "attendance_date"])
+    if not _has_index(bind, _EVENT_INDEX):
+        op.create_index(_EVENT_INDEX, _TABLE, ["event_id"])
+    if _event_foreign_key(bind) is None:
+        op.create_foreign_key("fk_sangat_attendance_event", _TABLE, "event", ["event_id"], ["id"])
+    _restore_scope_triggers_after_failure(bind)
+    op.drop_table(_MYSQL_BACKUP_TABLE)
+
+
+def _create_mysql_backup(bind) -> None:
+    if _has_table(bind, _MYSQL_BACKUP_TABLE):
+        op.drop_table(_MYSQL_BACKUP_TABLE)
+    op.create_table(
+        _MYSQL_BACKUP_TABLE,
+        sa.Column("attendance_id", sa.String(36), primary_key=True),
+        sa.Column("event_id", sa.String(36), nullable=False),
+    )
+    bind.execute(
+        text(
+            f"INSERT INTO {_MYSQL_BACKUP_TABLE} (attendance_id, event_id) "
+            "SELECT id, event_id FROM sangat_attendance"
+        )
+    )
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "event_id"):
+        if not _has_target_schema(bind):
+            raise RuntimeError("Sangat attendance migration left incomplete target schema")
         return
     _assert_no_centre_day_duplicates(bind)
     _assert_event_scope_is_valid(bind)
+    if bind.dialect.name == "mysql":
+        _create_mysql_backup(bind)
     _drop_triggers(_SCOPE_TRIGGERS)
 
-    if bind.dialect.name == "mysql":
-        foreign_key = _event_foreign_key(bind)
-        if foreign_key:
-            op.drop_constraint(foreign_key, _TABLE, type_="foreignkey")
-
     try:
+        if bind.dialect.name == "mysql":
+            foreign_key = _event_foreign_key(bind)
+            if foreign_key:
+                op.drop_constraint(foreign_key, _TABLE, type_="foreignkey")
         with op.batch_alter_table(_TABLE) as batch:
             batch.drop_constraint(_OLD_UNIQUE, type_="unique")
             batch.drop_index(_EVENT_INDEX)
             batch.drop_column("event_id")
             batch.create_unique_constraint(_NEW_UNIQUE, ["centre_id", "attendance_date"])
     except Exception:
-        if bind.dialect.name == "mysql" and _has_column(bind, "event_id"):
-            _restore_scope_triggers_after_failure(bind)
+        if bind.dialect.name == "mysql":
+            _restore_legacy_schema_objects(bind)
         raise
+
+    if bind.dialect.name == "mysql":
+        op.drop_table(_MYSQL_BACKUP_TABLE)
 
     if bind.dialect.name == "sqlite":
         _restore_sqlite_updated_at_triggers()

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { Field, inputStyle } from "@/components/primitives";
+import { FilterCombobox } from "@/components/filter-combobox";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import {
@@ -115,7 +116,7 @@ async function exportErrorDetail(error: unknown): Promise<string | undefined> {
 }
 
 export default function SangatAttendancePage() {
-  const { centre, centreId } = useCentre();
+  const { centre, centreId, centres } = useCentre();
   const today = getTodayIsoDate(centre?.timezone);
   const [centreState, setCentreState] = React.useState({
     centreId,
@@ -146,6 +147,10 @@ export default function SangatAttendancePage() {
   const create = useCreateSangatAttendance();
   const [exportFrom, setExportFrom] = React.useState("");
   const [exportTo, setExportTo] = React.useState("");
+  const [entryCentreId, setEntryCentreId] = React.useState(centreId ?? "");
+  const entryCentre =
+    centres.find((option) => option.id === entryCentreId) ?? centre;
+  const entryToday = getTodayIsoDate(entryCentre?.timezone);
   const [editingState, setEditingState] = React.useState({
     centreId,
     centreVersion: currentCentreVersion,
@@ -173,6 +178,7 @@ export default function SangatAttendancePage() {
       centreVersion: currentCentreVersion,
       id: null,
     });
+    setEntryCentreId(centreId ?? "");
     setFormState({
       centreId,
       centreVersion: currentCentreVersion,
@@ -222,18 +228,18 @@ export default function SangatAttendancePage() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!centreId) {
+    if (!entryCentreId) {
       toast.error("No centre selected");
       return;
     }
-    if (attendanceDate > today) {
+    if (attendanceDate > entryToday) {
       toast.error("Attendance date cannot be in the future");
       return;
     }
     const submittedCentreVersion = currentCentreVersion;
     create.mutate(
       {
-        centre_id: centreId,
+        centre_id: entryCentreId,
         attendance_date: attendanceDate,
         cars: Number(form.cars) || 0,
         adults_main_hall: Number(form.adults_main_hall) || 0,
@@ -353,6 +359,17 @@ export default function SangatAttendancePage() {
         }}
       >
         <div className="row" style={formRowStyle}>
+          <FilterCombobox
+            label="Entry centre"
+            value={entryCentreId}
+            onChange={setEntryCentreId}
+            options={centres.map((option) => ({
+              value: option.id,
+              label: option.name,
+            }))}
+            placeholder="Select centre"
+            required
+          />
           <Field label="Date">
             <input
               type="date"
@@ -362,7 +379,7 @@ export default function SangatAttendancePage() {
                 setAttendanceDateTouched();
                 set("attendance_date", e.target.value);
               }}
-              max={today}
+              max={entryToday}
               required
             />
           </Field>

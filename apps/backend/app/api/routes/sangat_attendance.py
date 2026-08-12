@@ -82,10 +82,10 @@ def _validate_attendance_date(db: SessionDep, centre_id: str, attendance_date: d
 
 _FROM = "FROM sangat_attendance sa"
 _SELECT = (
-    "SELECT sa.id, sa.centre_id, sa.attendance_date, "
+    "SELECT sa.id, sa.centre_id, c.name AS centre_name, sa.attendance_date, "
     "sa.cars, sa.adults_main_hall, sa.adults_family_area, sa.children_family_area, "
     "sa.children_story_time, sa.children_life_talk, sa.sangat_in_buses, sa.comments "
-    f"{_FROM}"
+    "FROM sangat_attendance sa JOIN centre c ON c.id = sa.centre_id"
 )
 
 
@@ -189,6 +189,8 @@ def export_sangat_attendance_csv(
     writer = csv.writer(buf)
     export_row_count = 0
     headers = [
+        "Centre ID",
+        "Centre",
         "Date",
         "Cars",
         "Adults (Main Hall)",
@@ -220,6 +222,8 @@ def export_sangat_attendance_csv(
             rec = _record(r)
             writer.writerow(
                 [
+                    csv_neutralise(rec.centre_id),
+                    csv_neutralise(r.centre_name),
                     csv_neutralise(rec.attendance_date),
                     csv_neutralise(rec.cars),
                     csv_neutralise(rec.adults_main_hall),

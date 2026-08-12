@@ -18,6 +18,7 @@ export function FilterCombobox({
   options,
   allLabel = "All",
   placeholder,
+  required = false,
 }: {
   label: string;
   value: string;
@@ -25,6 +26,7 @@ export function FilterCombobox({
   options: FilterOption[];
   allLabel?: string;
   placeholder?: string;
+  required?: boolean;
 }) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -147,9 +149,11 @@ export function FilterCombobox({
         <input
           ref={inputRef}
           role="combobox"
+          aria-label={label}
           aria-expanded={open}
           aria-autocomplete="list"
           aria-controls={listId}
+          aria-required={required}
           autoComplete="off"
           value={query}
           placeholder={placeholder ?? allLabel}

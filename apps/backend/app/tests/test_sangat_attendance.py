@@ -193,6 +193,8 @@ def test_export_limits_results_to_centres_with_attendance_export_permission(
     assert response.status_code == 200
     assert "2020-01-01" in response.text
     assert "2020-01-02" not in response.text
+    assert "Centre ID" in response.text
+    assert "Centre SANGAT-EXPORT" in response.text
 
 
 def test_export_hides_unknown_centre_from_scoped_user(authz_client, session: Session) -> None:

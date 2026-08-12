@@ -121,6 +121,16 @@ def test_legacy_import_rejects_unresolved_event_id() -> None:
         migrate_sangat_attendance._build_rows([_legacy_row("missing")], {})
 
 
+def test_legacy_import_accepts_later_migration_revision() -> None:
+    scripts = migrate_sangat_attendance.ScriptDirectory.from_config(
+        migrate_sangat_attendance.Config("alembic.ini")
+    )
+
+    assert migrate_sangat_attendance._is_at_or_after(
+        scripts, "0095_coordinator_event_read", "0094_sangat_attendance_drop_event"
+    )
+
+
 def test_legacy_import_rejects_duplicate_centre_days() -> None:
     rows = [_legacy_row("event-a"), _legacy_row("event-b")]
     with pytest.raises(SystemExit, match="Duplicate legacy centre/date rows"):

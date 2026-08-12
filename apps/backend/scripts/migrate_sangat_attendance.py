@@ -89,6 +89,18 @@ def _rows_to_insert(session: Session, rows: list[dict[str, Any]]) -> list[dict[s
     return rows_to_insert
 
 
+def _is_at_or_after(scripts: ScriptDirectory, current_revision: str, required: str) -> bool:
+    revision = scripts.get_revision(current_revision)
+    while revision is not None:
+        if revision.revision == required:
+            return True
+        down_revision = revision.down_revision
+        if isinstance(down_revision, tuple):
+            return required in down_revision
+        revision = scripts.get_revision(down_revision) if down_revision else None
+    return False
+
+
 def main() -> None:
     lite = sqlite3.connect("legacy_db.sqlite3")
     lite.row_factory = sqlite3.Row
@@ -106,8 +118,8 @@ def main() -> None:
         config = Config("alembic.ini")
         scripts = ScriptDirectory.from_config(config)
         current_revision = s.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        if scripts.get_revision(current_revision).revision != "0094_sangat_attendance_drop_event":
-            raise SystemExit("Sangat attendance import requires migration 0094")
+        if not _is_at_or_after(scripts, current_revision, "0094_sangat_attendance_drop_event"):
+            raise SystemExit("Sangat attendance import requires migration 0094 or a later revision")
 
         centre_rows = s.execute(text("SELECT id, name AS centre_name FROM centre")).all()
         centre_counts = Counter(row.centre_name for row in centre_rows)
