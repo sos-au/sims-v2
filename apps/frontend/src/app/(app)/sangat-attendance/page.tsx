@@ -195,7 +195,7 @@ export default function SangatAttendancePage() {
     formState.centreId === centreId &&
     formState.centreVersion === currentCentreVersion &&
     formState.dateTouched;
-  const attendanceDate = dateTouched ? form.attendance_date : today;
+  const attendanceDate = dateTouched ? form.attendance_date : entryToday;
 
   const set = (key: keyof FormState, value: string) =>
     setFormState((current) => ({

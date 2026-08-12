@@ -50,8 +50,11 @@ As at 2026-08-04, merged work on `main` includes:
 
 - `0049_updated_at_authority`: database-authoritative update timestamps.
 - `0050_remove_attendance_day`: `business_day` is the only attendance day key.
-- `0051_sangat_attendance_centre`: selected Sangat attendance centre is persisted,
-  backfilled and constrained to its event centre.
+- `0051_sangat_attendance_centre`: selected Sangat attendance centre was persisted
+  and constrained to its event centre before `0094` removed that event link.
+- `0094_sangat_attendance_drop_event`: Sangat headcounts are now unique per
+  selected centre and date; parent operators may select authorised satellite
+  centres while preserving the selected `centre_id`.
 - `0052_seva_assignment_integrity`: seva assignment centre and event-type agreement
   is enforced for writes and parent-row changes.
 - `0053_utc_datetime_authority`: instants use timezone-aware UTC storage and
@@ -174,8 +177,8 @@ token, file, card or generated-artefact table creation; no content migration. Re
 direct SQL tamper, cross-centre links, orphan writes. Handoff: integrity/recovery evidence.
 
 - Add cross-module FKs/checks linking canonical audit IDs and protected domain rows.
-- Verify selected attendance centre matches its event centre and approved parent/
-  satellite scope; preserve profile home-centre ownership across operational entries.
+- Verify selected attendance centre is within approved parent/satellite scope;
+  preserve profile home-centre ownership across operational entries.
 - Verify Plan 07 intake, Plan 15 alias/token and Plan 08 file/card/generated-artefact references.
 - Replace weak generic links only through owner-plan-approved integrity migration.
 

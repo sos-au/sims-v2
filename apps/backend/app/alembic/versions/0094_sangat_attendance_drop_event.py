@@ -185,9 +185,14 @@ def _create_mysql_backup(bind) -> None:
 def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "event_id"):
-        if not _has_target_schema(bind):
-            raise RuntimeError("Sangat attendance migration left incomplete target schema")
-        return
+        if _has_target_schema(bind):
+            if _has_table(bind, _MYSQL_BACKUP_TABLE):
+                op.drop_table(_MYSQL_BACKUP_TABLE)
+            return
+        if _has_table(bind, _MYSQL_BACKUP_TABLE):
+            _restore_legacy_schema_objects(bind)
+            raise RuntimeError("Recovered incomplete Sangat attendance migration; rerun migration")
+        raise RuntimeError("Sangat attendance migration left incomplete target schema")
     _assert_no_centre_day_duplicates(bind)
     _assert_event_scope_is_valid(bind)
     if bind.dialect.name == "mysql":

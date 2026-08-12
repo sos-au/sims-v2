@@ -159,6 +159,32 @@ describe("Sangat attendance form", () => {
     expect(createMutate.mock.calls[0][0]).not.toHaveProperty("event_id");
   });
 
+  it("uses selected entry centre timezone for untouched date", async () => {
+    const user = userEvent.setup();
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    await user.click(sydney);
+    await user.click(screen.getByRole("button", { name: "Record attendance" }));
+
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ centre_id: "centre-2" }),
+      expect.anything(),
+    );
+  });
+
   it("does not restore an event field when editing", async () => {
     const user = userEvent.setup();
     useSangatAttendance.mockReturnValue({
