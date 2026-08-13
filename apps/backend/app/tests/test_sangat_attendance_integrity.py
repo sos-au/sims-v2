@@ -489,6 +489,46 @@ def test_migration_downgrade_accepts_event_scope_trigger_on_event_table(
             os.environ["DB_URL"] = previous_db_url
 
 
+def test_migration_downgrade_rejects_misplaced_event_scope_trigger(
+    tmp_path: Path,
+) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-misplaced-trigger.db'}"
+    _run_migrations(db_url, "head")
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    try:
+        os.environ["DB_URL"] = db_url
+        command.downgrade(config, "0093_hosted_guest_temporary_subjects")
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        try:
+            with Session(engine) as session:
+                session.execute(text('DROP TRIGGER "trg_event_centre_attendance_update"'))
+                session.execute(
+                    text(
+                        'CREATE TRIGGER "trg_event_centre_attendance_update" '
+                        'AFTER INSERT ON "sangat_attendance" BEGIN SELECT 1; END'
+                    )
+                )
+                session.execute(
+                    text(
+                        "UPDATE alembic_version SET version_num = "
+                        "'0094_sangat_attendance_drop_event'"
+                    )
+                )
+                session.commit()
+            with pytest.raises(RuntimeError, match="legacy schema is incomplete"):
+                command.downgrade(config, "0093_hosted_guest_temporary_subjects")
+        finally:
+            engine.dispose()
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+
 def test_migration_repairs_incomplete_target_schema(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'sangat-target-recovery.db'}"
     _run_migrations(db_url, "0094_sangat_attendance_drop_event")

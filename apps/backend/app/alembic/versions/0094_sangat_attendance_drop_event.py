@@ -109,7 +109,8 @@ def _has_target_schema(bind) -> bool:
 
 def _has_legacy_schema(bind) -> bool:
     columns = {item["name"]: item for item in inspect(bind).get_columns(_TABLE)}
-    triggers = _trigger_names(bind) | _trigger_names(bind, "event")
+    attendance_triggers = _trigger_names(bind)
+    event_triggers = _trigger_names(bind, "event")
     required_updated_at = (
         {_UPDATED_AT_TRIGGERS[0]} if bind.dialect.name == "mysql" else set(_UPDATED_AT_TRIGGERS)
     )
@@ -125,8 +126,9 @@ def _has_legacy_schema(bind) -> bool:
         and _event_foreign_key(bind) is not None
         and _centre_foreign_key(bind) is not None
         and _has_count_check(bind)
-        and set(_SCOPE_TRIGGERS) <= triggers
-        and required_updated_at <= triggers
+        and set(_SCOPE_TRIGGERS[:2]) <= attendance_triggers
+        and _SCOPE_TRIGGERS[2] in event_triggers
+        and required_updated_at <= attendance_triggers
     )
 
 
