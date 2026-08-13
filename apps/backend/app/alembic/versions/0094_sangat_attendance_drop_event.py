@@ -115,6 +115,21 @@ def _event_foreign_key(bind) -> str | None:
     return None
 
 
+def _centre_foreign_key(bind) -> str | None:
+    for foreign_key in inspect(bind).get_foreign_keys(_TABLE):
+        if foreign_key.get("referred_table") == "centre" and foreign_key.get(
+            "constrained_columns"
+        ) == ["centre_id"]:
+            return foreign_key.get("name")
+    return None
+
+
+def _has_count_check(bind) -> bool:
+    return any(
+        item.get("name") == _COUNT_CHECK for item in inspect(bind).get_check_constraints(_TABLE)
+    )
+
+
 def _assert_no_centre_day_duplicates(bind) -> None:
     duplicates = bind.execute(
         text(
@@ -242,6 +257,56 @@ def _repair_target_schema(bind) -> None:
     _drop_triggers(_SCOPE_TRIGGERS)
     if _has_index(bind, _EVENT_INDEX):
         op.drop_index(_EVENT_INDEX, table_name=_TABLE)
+    columns = {item["name"]: item for item in inspect(bind).get_columns(_TABLE)}
+    if "centre_id" not in columns or "attendance_date" not in columns:
+        raise RuntimeError("Sangat attendance target schema is missing required columns")
+    needs_centre_fk = _centre_foreign_key(bind) is None
+    needs_count_check = not _has_count_check(bind)
+    needs_date_not_null = columns["attendance_date"].get("nullable") is not False
+    if bind.dialect.name == "sqlite":
+        if (
+            columns["centre_id"].get("nullable") is not False
+            or needs_date_not_null
+            or needs_centre_fk
+            or needs_count_check
+        ):
+            with op.batch_alter_table(_TABLE, recreate="always") as batch:
+                batch.alter_column("centre_id", existing_type=sa.String(36), nullable=False)
+                batch.alter_column("attendance_date", existing_type=sa.Date(), nullable=False)
+                if needs_centre_fk:
+                    batch.create_foreign_key(
+                        "fk_sangat_attendance_centre", "centre", ["centre_id"], ["id"]
+                    )
+                if needs_count_check:
+                    batch.create_check_constraint(
+                        _COUNT_CHECK,
+                        "cars >= 0 AND adults_main_hall >= 0 AND adults_family_area >= 0 "
+                        "AND children_family_area >= 0 AND children_story_time >= 0 "
+                        "AND children_life_talk >= 0 AND sangat_in_buses >= 0",
+                    )
+    elif bind.dialect.name == "mysql":
+        if columns["centre_id"].get("nullable") is not False:
+            op.alter_column(_TABLE, "centre_id", existing_type=sa.String(36), nullable=False)
+        if needs_date_not_null:
+            op.alter_column(_TABLE, "attendance_date", existing_type=sa.Date(), nullable=False)
+        if needs_centre_fk:
+            op.create_foreign_key(
+                "fk_sangat_attendance_centre", _TABLE, "centre", ["centre_id"], ["id"]
+            )
+        if needs_count_check:
+            op.create_check_constraint(
+                _COUNT_CHECK,
+                _TABLE,
+                "cars >= 0 AND adults_main_hall >= 0 AND adults_family_area >= 0 "
+                "AND children_family_area >= 0 AND children_story_time >= 0 "
+                "AND children_life_talk >= 0 AND sangat_in_buses >= 0",
+            )
+    else:
+        raise RuntimeError(
+            f"Sangat attendance target repair is not implemented for {bind.dialect.name}"
+        )
+    if not _has_index(bind, _CENTRE_INDEX):
+        op.create_index(_CENTRE_INDEX, _TABLE, ["centre_id"])
     _restore_updated_at_authority(bind)
     triggers = _trigger_names(bind)
     if set(_SCOPE_TRIGGERS) & triggers:
@@ -332,7 +397,7 @@ def _populate_mysql_backup(bind) -> None:
 
 def _lock_mysql_migration_tables(bind, *, include_backup: bool = True) -> None:
     backup = f", `{_MYSQL_BACKUP_TABLE}` WRITE" if include_backup else ""
-    bind.execute(text(f"LOCK TABLES `{_TABLE}` WRITE, `event` READ{backup}"))
+    bind.execute(text(f"LOCK TABLES `{_TABLE}` WRITE, `event` READ, `centre` READ{backup}"))
 
 
 def _lock_sqlite_migration_table(bind) -> None:
@@ -434,25 +499,42 @@ def downgrade() -> None:
     bind = op.get_bind()
     if _has_column(bind, "event_id"):
         return
-    _assert_downgrade_has_no_rows(bind)
+    mysql_locked = False
+    try:
+        if bind.dialect.name == "mysql":
+            _lock_mysql_migration_tables(bind, include_backup=False)
+            mysql_locked = True
+        elif bind.dialect.name == "sqlite":
+            _lock_sqlite_migration_table(bind)
+        _create_migration_guards(bind)
+        _assert_downgrade_has_no_rows(bind)
 
-    with op.batch_alter_table(_TABLE) as batch:
-        batch.drop_constraint(_NEW_UNIQUE, type_="unique")
-        batch.add_column(sa.Column("event_id", sa.String(36), nullable=False))
-        batch.create_index(_EVENT_INDEX, ["event_id"])
-        batch.create_foreign_key("fk_sangat_attendance_event", "event", ["event_id"], ["id"])
-        batch.create_unique_constraint(_OLD_UNIQUE, ["event_id", "attendance_date"])
+        with op.batch_alter_table(_TABLE) as batch:
+            batch.drop_constraint(_NEW_UNIQUE, type_="unique")
+            batch.add_column(sa.Column("event_id", sa.String(36), nullable=False))
+            batch.create_index(_EVENT_INDEX, ["event_id"])
+            batch.create_foreign_key("fk_sangat_attendance_event", "event", ["event_id"], ["id"])
+            batch.create_unique_constraint(_OLD_UNIQUE, ["event_id", "attendance_date"])
 
-    import importlib.util
-    from pathlib import Path
+        _create_migration_guards(bind)
 
-    path = Path(__file__).resolve().parent / "0051_sangat_attendance_centre.py"
-    spec = importlib.util.spec_from_file_location("sangat_attendance_centre_0051", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("Cannot load 0051_sangat_attendance_centre for downgrade")
-    base = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(base)
-    base._create_scope_triggers(bind)
+        import importlib.util
+        from pathlib import Path
 
-    if bind.dialect.name == "sqlite":
-        _restore_sqlite_updated_at_triggers()
+        path = Path(__file__).resolve().parent / "0051_sangat_attendance_centre.py"
+        spec = importlib.util.spec_from_file_location("sangat_attendance_centre_0051", path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("Cannot load 0051_sangat_attendance_centre for downgrade")
+        base = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(base)
+        base._create_scope_triggers(bind)
+
+        if bind.dialect.name == "sqlite":
+            _restore_sqlite_updated_at_triggers()
+        _drop_migration_guards()
+    except Exception:
+        _drop_migration_guards()
+        raise
+    finally:
+        if mysql_locked:
+            bind.execute(text("UNLOCK TABLES"))
