@@ -59,13 +59,13 @@ def _has_table(bind, name: str) -> bool:
     return inspect(bind).has_table(name)
 
 
-def _trigger_names(bind) -> set[str]:
+def _trigger_names(bind, table_name: str = _TABLE) -> set[str]:
     if bind.dialect.name == "sqlite":
         rows = bind.execute(
             text(
                 "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = :table_name"
             ),
-            {"table_name": _TABLE},
+            {"table_name": table_name},
         )
     elif bind.dialect.name == "mysql":
         rows = bind.execute(
@@ -73,7 +73,7 @@ def _trigger_names(bind) -> set[str]:
                 "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS "
                 "WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE = :table_name"
             ),
-            {"table_name": _TABLE},
+            {"table_name": table_name},
         )
     else:
         raise RuntimeError(
@@ -109,7 +109,7 @@ def _has_target_schema(bind) -> bool:
 
 def _has_legacy_schema(bind) -> bool:
     columns = {item["name"]: item for item in inspect(bind).get_columns(_TABLE)}
-    triggers = _trigger_names(bind)
+    triggers = _trigger_names(bind) | _trigger_names(bind, "event")
     required_updated_at = (
         {_UPDATED_AT_TRIGGERS[0]} if bind.dialect.name == "mysql" else set(_UPDATED_AT_TRIGGERS)
     )
@@ -332,7 +332,7 @@ def _repair_target_schema(bind) -> None:
     if not _has_index(bind, _CENTRE_INDEX):
         op.create_index(_CENTRE_INDEX, _TABLE, ["centre_id"])
     _restore_updated_at_authority(bind)
-    triggers = _trigger_names(bind)
+    triggers = _trigger_names(bind) | _trigger_names(bind, "event")
     if set(_SCOPE_TRIGGERS) & triggers:
         raise RuntimeError("Sangat attendance scope triggers remain after migration recovery")
     required_updated_at = (
