@@ -422,6 +422,37 @@ describe("Sangat attendance entries", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
   });
 
+  it("ignores update success after editor unmounts", async () => {
+    const user = userEvent.setup();
+    const callbacks: {
+      onSuccess?: () => void;
+      onError?: () => void;
+    }[] = [];
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    updateMutate.mockImplementation((_body, options) => {
+      callbacks.push(options);
+    });
+
+    render(<SangatAttendancePage />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(callbacks[0]).toBeDefined();
+    callbacks[0].onSuccess?.();
+    callbacks[0].onError?.();
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith("Entry updated");
+    expect(vi.mocked(toast.error)).not.toHaveBeenCalledWith(
+      "Could not update entry",
+    );
+  });
+
   it("rejects a future date on an edited entry", async () => {
     const user = userEvent.setup();
     useSangatAttendance.mockReturnValue({

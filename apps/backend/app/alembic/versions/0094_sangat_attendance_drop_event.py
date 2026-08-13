@@ -364,8 +364,10 @@ def _restore_legacy_schema_objects(bind) -> None:
     if not _has_table(bind, _MYSQL_BACKUP_TABLE):
         raise RuntimeError("Cannot recover Sangat attendance event links: backup is missing")
     _drop_migration_guards()
+    _relock_mysql_migration_tables(bind)
     if not _has_column(bind, "event_id"):
         op.add_column(_TABLE, sa.Column("event_id", sa.String(36), nullable=True))
+        _relock_mysql_migration_tables(bind)
     bind.execute(
         text(
             f"UPDATE {_TABLE} JOIN {_MYSQL_BACKUP_TABLE} "
@@ -385,16 +387,23 @@ def _restore_legacy_schema_objects(bind) -> None:
             f"Cannot recover Sangat attendance event links: {invalid} backup row(s) did not restore"
         )
     op.alter_column(_TABLE, "event_id", existing_type=sa.String(36), nullable=False)
+    _relock_mysql_migration_tables(bind)
     if _has_unique(bind, _NEW_UNIQUE):
         op.drop_constraint(_NEW_UNIQUE, _TABLE, type_="unique")
+        _relock_mysql_migration_tables(bind)
     if not _has_unique(bind, _OLD_UNIQUE):
         op.create_unique_constraint(_OLD_UNIQUE, _TABLE, ["event_id", "attendance_date"])
+        _relock_mysql_migration_tables(bind)
     if not _has_index(bind, _EVENT_INDEX):
         op.create_index(_EVENT_INDEX, _TABLE, ["event_id"])
+        _relock_mysql_migration_tables(bind)
     if _event_foreign_key(bind) is None:
         op.create_foreign_key("fk_sangat_attendance_event", _TABLE, "event", ["event_id"], ["id"])
+        _relock_mysql_migration_tables(bind)
     _restore_scope_triggers_after_failure(bind)
+    _relock_mysql_migration_tables(bind)
     _restore_updated_at_authority(bind)
+    _relock_mysql_migration_tables(bind)
     if bind.dialect.name == "mysql":
         _lock_mysql_migration_tables(bind)
     op.drop_table(_MYSQL_BACKUP_TABLE)
@@ -424,6 +433,11 @@ def _lock_mysql_migration_tables(bind, *, include_backup: bool = True) -> None:
     bind.execute(text(f"LOCK TABLES `{_TABLE}` WRITE, `event` READ, `centre` READ{backup}"))
 
 
+def _relock_mysql_migration_tables(bind) -> None:
+    if bind.dialect.name == "mysql":
+        _lock_mysql_migration_tables(bind, include_backup=_has_table(bind, _MYSQL_BACKUP_TABLE))
+
+
 def _lock_sqlite_migration_table(bind) -> None:
     # Start writer transaction before validation so concurrent inserts wait.
     bind.execute(text(f"UPDATE {_TABLE} SET id = id WHERE 1 = 0"))
@@ -442,6 +456,8 @@ def upgrade() -> None:
             elif bind.dialect.name == "sqlite":
                 _lock_sqlite_migration_table(bind)
             try:
+                _create_migration_guards(bind)
+                _relock_mysql_migration_tables(bind)
                 _repair_target_schema(bind)
                 _assert_target_schema_complete(bind)
                 if bind.dialect.name == "mysql":
@@ -450,6 +466,7 @@ def upgrade() -> None:
                     )
                 if _has_table(bind, _MYSQL_BACKUP_TABLE):
                     op.drop_table(_MYSQL_BACKUP_TABLE)
+                    _relock_mysql_migration_tables(bind)
                 _drop_migration_guards()
             except Exception:
                 _drop_migration_guards()
@@ -459,7 +476,15 @@ def upgrade() -> None:
                     bind.execute(text("UNLOCK TABLES"))
             return
         if _has_table(bind, _MYSQL_BACKUP_TABLE):
-            _restore_legacy_schema_objects(bind)
+            mysql_locked = False
+            try:
+                if bind.dialect.name == "mysql":
+                    _lock_mysql_migration_tables(bind)
+                    mysql_locked = True
+                _restore_legacy_schema_objects(bind)
+            finally:
+                if mysql_locked:
+                    bind.execute(text("UNLOCK TABLES"))
             raise RuntimeError("Recovered incomplete Sangat attendance migration; rerun migration")
         raise RuntimeError("Sangat attendance migration left incomplete target schema")
     if bind.dialect.name == "mysql" and _has_table(bind, _MYSQL_BACKUP_TABLE):

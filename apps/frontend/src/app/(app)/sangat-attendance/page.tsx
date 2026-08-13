@@ -565,8 +565,15 @@ function EditRow({
   onDone: () => void;
 }) {
   const [form, setForm] = React.useState<FormState>(() => recordToForm(record));
+  const mountedRef = React.useRef(true);
   const formRevisionRef = React.useRef(0);
   const update = useUpdateSangatAttendance(record.id);
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const set = (key: keyof FormState, value: string) => {
     formRevisionRef.current += 1;
     setForm((f) => ({ ...f, [key]: value }));
@@ -596,10 +603,15 @@ function EditRow({
       },
       {
         onSuccess: () => {
+          if (!mountedRef.current) return;
           toast.success("Entry updated");
-          if (formRevisionRef.current === submittedFormRevision) onDone();
+          if (formRevisionRef.current === submittedFormRevision) {
+            onDone();
+          }
         },
-        onError: () => toast.error("Could not update entry"),
+        onError: () => {
+          if (mountedRef.current) toast.error("Could not update entry");
+        },
       },
     );
   };
