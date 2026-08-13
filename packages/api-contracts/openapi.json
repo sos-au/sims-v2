@@ -6873,6 +6873,7 @@
         "type": "object"
       },
       "SangatAttendanceCreate": {
+        "additionalProperties": false,
         "properties": {
           "adults_family_area": {
             "default": 0,
@@ -6931,10 +6932,6 @@
             ],
             "title": "Comments"
           },
-          "event_id": {
-            "title": "Event Id",
-            "type": "string"
-          },
           "sangat_in_buses": {
             "default": 0,
             "minimum": 0.0,
@@ -6944,7 +6941,6 @@
         },
         "required": [
           "centre_id",
-          "event_id",
           "attendance_date"
         ],
         "title": "SangatAttendanceCreate",
@@ -7023,14 +7019,6 @@
             ],
             "title": "Comments"
           },
-          "event_id": {
-            "title": "Event Id",
-            "type": "string"
-          },
-          "event_name": {
-            "title": "Event Name",
-            "type": "string"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -7053,8 +7041,6 @@
         },
         "required": [
           "id",
-          "event_id",
-          "event_name",
           "centre_id",
           "attendance_date",
           "cars",
@@ -7071,6 +7057,7 @@
         "type": "object"
       },
       "SangatAttendanceUpdate": {
+        "additionalProperties": false,
         "properties": {
           "adults_family_area": {
             "minimum": 0.0,
@@ -19066,7 +19053,7 @@
             "description": "Successful Response"
           },
           "409": {
-            "description": "Attendance already exists for event and date"
+            "description": "Attendance already exists for centre and date"
           },
           "422": {
             "content": {
@@ -19203,7 +19190,7 @@
             "description": "Successful Response"
           },
           "409": {
-            "description": "Attendance already exists for event and date"
+            "description": "Attendance already exists for centre and date"
           },
           "422": {
             "content": {

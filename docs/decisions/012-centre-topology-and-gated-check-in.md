@@ -44,9 +44,9 @@ certificate-gated check-in without weakening local centre isolation.
   operator's effective parent/satellite scope. The selected entry centre is
   required in the request, validated by the backend and recorded in the audit
   context; frontend selection never grants access.
-- `SangatAttendance.centre_id` and its event centre must match. Parent operators
-  may enter satellite headcounts while the row remains linked to the satellite
-  centre.
+- `SangatAttendance` is unique on `centre_id` and attendance date and has no
+  event link. Parent operators may enter satellite headcounts while the row
+  remains linked to the satellite centre.
 - Member home/owning centre remains separate from operational placement. Sevadar
   profile and placement schema must support an explicit effective centre link so
   parent operators can maintain satellite sevadars without silently moving home

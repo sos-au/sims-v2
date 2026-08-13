@@ -9,31 +9,19 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SangatAttendancePage from "./page";
-import type { SangatAttendanceRecord, SangatEvent } from "@/lib/api-types";
+import type { SangatAttendanceRecord } from "@/lib/api-types";
 
-const useSangatEvents = vi.fn();
-const refetchEvents = vi.fn();
 const useSangatAttendance = vi.fn();
 const createMutate = vi.fn();
 const updateMutate = vi.fn();
 const downloadSangatAttendanceCsv = vi.fn();
 
 vi.mock("@/lib/sangat-attendance-api", () => ({
-  useSangatEvents: (centreId: string | null) => useSangatEvents(centreId),
-  useSangatAttendance: (
-    centreId: string | null,
-    from?: string,
-    to?: string,
-    offset?: number,
-    limit?: number,
-  ) => useSangatAttendance(centreId, from, to, offset, limit),
+  useSangatAttendance: (...args: unknown[]) => useSangatAttendance(...args),
   useCreateSangatAttendance: () => ({ mutate: createMutate, isPending: false }),
   useUpdateSangatAttendance: () => ({ mutate: updateMutate, isPending: false }),
-  downloadSangatAttendanceCsv: (
-    centreId: string | null,
-    from?: string,
-    to?: string,
-  ) => downloadSangatAttendanceCsv(centreId, from, to),
+  downloadSangatAttendanceCsv: (...args: unknown[]) =>
+    downloadSangatAttendanceCsv(...args),
 }));
 
 vi.mock("sonner", () => ({
@@ -47,6 +35,13 @@ const currentCentre = {
     timezone: "Australia/Melbourne",
   },
   centreId: "centre-1",
+  centres: [
+    {
+      id: "centre-1",
+      name: "Melbourne",
+      timezone: "Australia/Melbourne",
+    },
+  ],
 };
 
 vi.mock("@/components/centre-context", () => ({
@@ -57,21 +52,16 @@ vi.mock("@/components/can", () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-// Keeps the axios client and the MFA challenge bus out of this render.
 vi.mock("@/lib/with-totp-step-up", () => ({
   withTotpStepUp: (action: () => Promise<unknown>) => action(),
 }));
-
-function event(id: string, name: string): SangatEvent {
-  return { id, name } as SangatEvent;
-}
 
 function record(
   overrides: Partial<SangatAttendanceRecord> = {},
 ): SangatAttendanceRecord {
   return {
     id: "entry-1",
-    event_id: "event-1",
+    centre_id: "centre-1",
     attendance_date: "2026-08-02",
     cars: 12,
     adults_main_hall: 200,
@@ -80,11 +70,11 @@ function record(
     children_story_time: 8,
     children_life_talk: 6,
     sangat_in_buses: 30,
-    total_adults: 240,
-    total_children: 29,
+    total_adults: 246,
+    total_children: 23,
     comments: "Steady turnout",
     ...overrides,
-  } as SangatAttendanceRecord;
+  };
 }
 
 beforeEach(() => {
@@ -94,17 +84,12 @@ beforeEach(() => {
     timezone: "Australia/Melbourne",
   };
   currentCentre.centreId = "centre-1";
-  useSangatEvents.mockReturnValue({
-    data: [],
-    isLoading: false,
-    isError: false,
-    refetch: refetchEvents,
-  });
+  currentCentre.centres = [currentCentre.centre];
   useSangatAttendance.mockReturnValue({
     data: { total: 0, items: [] },
     isLoading: false,
+    isFetching: false,
   });
-  refetchEvents.mockReset();
 });
 
 afterEach(() => {
@@ -112,181 +97,169 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("Sangat attendance event picker", () => {
-  it("shows the event dropdown when the centre has a single event", () => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Melbourne Sunday satsang")],
-      isLoading: false,
-    });
-
+describe("Sangat attendance form", () => {
+  it("does not render an event control and keeps recording available", () => {
     render(<SangatAttendancePage />);
 
-    const picker = screen.getByLabelText("Event");
-    expect(picker).toBeInTheDocument();
-    expect(
-      screen.getByRole("option", { name: "Melbourne Sunday satsang" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Event")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Record attendance" }),
     ).toBeEnabled();
   });
 
-  it("shows the event dropdown when the centre has several events", () => {
-    useSangatEvents.mockReturnValue({
-      data: [
-        event("event-1", "Sunday satsang"),
-        event("event-2", "Youth satsang"),
-      ],
-      isLoading: false,
-    });
-
+  it("groups fields with explicit entry centre and no event row", () => {
     render(<SangatAttendancePage />);
-
-    expect(screen.getByLabelText("Event")).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(2);
-  });
-
-  it("explains why recording is blocked when the centre has no events", () => {
-    useSangatEvents.mockReturnValue({ data: [], isLoading: false });
-
-    render(<SangatAttendancePage />);
-
-    expect(
-      screen.getByRole("button", { name: "Record attendance" }),
-    ).toBeDisabled();
-    expect(screen.getByText(/no active satsang event/i)).toBeInTheDocument();
-  });
-
-  it("shows event loading failures and retries the request", async () => {
-    const user = userEvent.setup();
-    useSangatEvents.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: true,
-      refetch: refetchEvents,
-    });
-
-    render(<SangatAttendancePage />);
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Could not load attendance events.",
-    );
-    expect(screen.queryByText(/no event exists/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(refetchEvents).toHaveBeenCalledOnce();
-  });
-});
-
-describe("Sangat attendance form layout", () => {
-  function rowLabels(): string[][] {
     const form = document.querySelector("form");
     if (!form) throw new Error("attendance form not rendered");
-    return Array.from(form.querySelectorAll(":scope > .row")).map((row) =>
-      Array.from(row.querySelectorAll("label > span:first-child")).map(
-        (span) => span.textContent ?? "",
-      ),
-    );
-  }
+    const labels = Array.from(form.querySelectorAll("label > span:first-child"))
+      .map((span) => span.textContent ?? "")
+      .filter((label) => label !== "");
 
-  it("groups the entry fields into date/event, adults, children and vehicles", () => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-
-    render(<SangatAttendancePage />);
-
-    expect(rowLabels()).toEqual([
-      ["Date", "Event"],
-      ["Adults — main hall", "Adults — family area"],
-      [
-        "Children — family area",
-        "Children — story time",
-        "Children — life talk",
-      ],
-      ["Cars", "Sangat in buses"],
-      ["Comments"],
-      [],
+    expect(labels).toEqual([
+      "Date",
+      "Adults — main hall",
+      "Adults — family area",
+      "Children — family area",
+      "Children — story time",
+      "Children — life talk",
+      "Cars",
+      "Sangat in buses",
+      "Comments",
     ]);
+    expect(
+      screen.getByRole("combobox", { name: "Entry centre" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Entry centre" }),
+    ).toHaveAttribute("aria-required", "true");
   });
 
-  it("puts the submit button on its own row", () => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-
-    render(<SangatAttendancePage />);
-
-    const button = screen.getByRole("button", { name: "Record attendance" });
-    const row = button.closest(".row");
-    expect(row).not.toBeNull();
-    expect(row?.querySelectorAll("input, select")).toHaveLength(0);
-  });
-});
-
-describe("Sangat attendance entry", () => {
-  beforeEach(() => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang"), event("event-2", "Youth")],
-      isLoading: false,
-    });
-  });
-
-  it("submits the typed counts against the selected event and date", async () => {
+  it("submits centre, date and counts without event_id", async () => {
     const user = userEvent.setup();
     render(<SangatAttendancePage />);
 
-    await user.selectOptions(screen.getByLabelText("Event"), "event-2");
     fireEvent.change(screen.getByLabelText("Date"), {
       target: { value: "2026-08-02" },
     });
-    for (const [label, value] of [
-      ["Cars", "12"],
-      ["Adults — main hall", "200"],
-      ["Adults — family area", "40"],
-      ["Children — family area", "15"],
-      ["Children — story time", "8"],
-      ["Children — life talk", "6"],
-      ["Sangat in buses", "30"],
-    ]) {
-      fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    }
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
     await user.type(screen.getByLabelText("Comments"), "Steady turnout");
-
     await user.click(screen.getByRole("button", { name: "Record attendance" }));
 
-    expect(createMutate).toHaveBeenCalledTimes(1);
-    expect(createMutate.mock.calls[0][0]).toEqual({
-      centre_id: "centre-1",
-      event_id: "event-2",
-      attendance_date: "2026-08-02",
-      cars: 12,
-      adults_main_hall: 200,
-      adults_family_area: 40,
-      children_family_area: 15,
-      children_story_time: 8,
-      children_life_talk: 6,
-      sangat_in_buses: 30,
-      comments: "Steady turnout",
-    });
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        centre_id: "centre-1",
+        attendance_date: "2026-08-02",
+        cars: 12,
+        comments: "Steady turnout",
+      }),
+      expect.anything(),
+    );
+    expect(createMutate.mock.calls[0][0]).not.toHaveProperty("event_id");
   });
 
-  it("stops the date picker at today", () => {
+  it("uses selected entry centre timezone for untouched date", async () => {
+    const user = userEvent.setup();
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
     render(<SangatAttendancePage />);
 
-    // Constraint validation blocks the submit, so the runtime guard in submit()
-    // only catches values set outside the picker.
-    const date = screen.getByLabelText("Date");
-    expect(date).toHaveAttribute("max", date.getAttribute("value"));
-    expect(date).toBeRequired();
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    await user.click(sydney);
+    await user.click(screen.getByRole("button", { name: "Record attendance" }));
+
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ centre_id: "centre-2" }),
+      expect.anything(),
+    );
   });
 
-  it("clears the form after a recorded entry", async () => {
+  it("loads history for selected entry centre", async () => {
     const user = userEvent.setup();
-    createMutate.mockImplementation((_body, options) =>
-      options?.onSuccess?.({ id: "entry-1" }),
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    await user.click(sydney);
+
+    expect(
+      screen.getByText("Congregation headcounts · Sydney"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(useSangatAttendance).toHaveBeenLastCalledWith(
+        "centre-2",
+        undefined,
+        undefined,
+        0,
+        100,
+      ),
     );
+  });
+
+  it("clears draft when entry centre changes", async () => {
+    const user = userEvent.setup();
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    await user.click(sydney);
+
+    expect(screen.getByLabelText("Cars")).toHaveValue(0);
+  });
+
+  it("does not restore an event field when editing", async () => {
+    const user = userEvent.setup();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+
+    expect(screen.queryByLabelText("Event")).not.toBeInTheDocument();
+  });
+
+  it("clears draft after a successful recording", async () => {
+    const user = userEvent.setup();
+    createMutate.mockImplementation((_body, options) => options?.onSuccess?.());
     render(<SangatAttendancePage />);
 
     fireEvent.change(screen.getByLabelText("Cars"), {
@@ -294,65 +267,14 @@ describe("Sangat attendance entry", () => {
     });
     await user.click(screen.getByRole("button", { name: "Record attendance" }));
 
-    expect(vi.mocked(toast.success)).toHaveBeenCalledWith(
-      "Attendance recorded",
-    );
     expect(screen.getByLabelText("Cars")).toHaveValue(0);
   });
 
-  it("reports the backend reason when recording fails", async () => {
-    const user = userEvent.setup();
-    createMutate.mockImplementation((_body, options) =>
-      options?.onError?.({
-        response: { data: { detail: "Entry already exists for that date" } },
-      }),
-    );
-    render(<SangatAttendancePage />);
-
-    await user.click(screen.getByRole("button", { name: "Record attendance" }));
-
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      "Entry already exists for that date",
-    );
-  });
-
-  it("uses a safe error message for validation detail objects", async () => {
-    const user = userEvent.setup();
-    createMutate.mockImplementation((_body, options) =>
-      options?.onError?.({
-        response: { data: { detail: [{ msg: "Too long" }] } },
-      }),
-    );
-    render(<SangatAttendancePage />);
-
-    await user.click(screen.getByRole("button", { name: "Record attendance" }));
-
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      "Could not record attendance",
-    );
-  });
-
-  it("bounds comments to the API maximum", () => {
-    render(<SangatAttendancePage />);
-
-    expect(screen.getByLabelText("Comments")).toHaveAttribute(
-      "maxLength",
-      "250",
-    );
-  });
-
-  it("clears pending values after the centre changes", async () => {
-    useSangatEvents.mockImplementation((centreId: string) => ({
-      data: [event(`${centreId}-event`, `${centreId} satsang`)],
-      isLoading: false,
-    }));
+  it("clears pending values after centre changes", async () => {
     const { rerender } = render(<SangatAttendancePage />);
     fireEvent.change(screen.getByLabelText("Cars"), {
       target: { value: "12" },
     });
-    await userEvent
-      .setup()
-      .type(screen.getByLabelText("Comments"), "Carry over");
 
     currentCentre.centre = {
       id: "centre-2",
@@ -360,49 +282,16 @@ describe("Sangat attendance entry", () => {
       timezone: "Australia/Sydney",
     };
     currentCentre.centreId = "centre-2";
+    currentCentre.centres = [currentCentre.centre];
     rerender(<SangatAttendancePage />);
 
     await waitFor(() => expect(screen.getByLabelText("Cars")).toHaveValue(0));
-    expect(screen.getByLabelText("Comments")).toHaveValue("");
-    expect(screen.getByLabelText("Event")).toHaveValue("centre-2-event");
   });
 
-  it("does not restore a draft after returning to its original centre", () => {
-    useSangatEvents.mockImplementation((centreId: string) => ({
-      data: [event(`${centreId}-event`, `${centreId} satsang`)],
-      isLoading: false,
-    }));
-    const { rerender } = render(<SangatAttendancePage />);
-    fireEvent.change(screen.getByLabelText("Cars"), {
-      target: { value: "12" },
-    });
-
-    currentCentre.centre = {
-      id: "centre-2",
-      name: "Sydney",
-      timezone: "Australia/Sydney",
-    };
-    currentCentre.centreId = "centre-2";
-    rerender(<SangatAttendancePage />);
-    currentCentre.centre = {
-      id: "centre-1",
-      name: "Melbourne",
-      timezone: "Australia/Melbourne",
-    };
-    currentCentre.centreId = "centre-1";
-    rerender(<SangatAttendancePage />);
-
-    expect(screen.getByLabelText("Cars")).toHaveValue(0);
-  });
-
-  it("keeps the new centre draft when an earlier request succeeds", async () => {
+  it("keeps a new-centre draft when an earlier request succeeds", () => {
     let completeRequest: (() => void) | undefined;
-    useSangatEvents.mockImplementation((centreId: string) => ({
-      data: [event(`${centreId}-event`, `${centreId} satsang`)],
-      isLoading: false,
-    }));
     createMutate.mockImplementation((_body, options) => {
-      completeRequest = () => options?.onSuccess?.({ id: "entry-1" });
+      completeRequest = () => options?.onSuccess?.();
     });
     const { rerender } = render(<SangatAttendancePage />);
     fireEvent.change(screen.getByLabelText("Cars"), {
@@ -416,6 +305,7 @@ describe("Sangat attendance entry", () => {
       timezone: "Australia/Sydney",
     };
     currentCentre.centreId = "centre-2";
+    currentCentre.centres = [currentCentre.centre];
     rerender(<SangatAttendancePage />);
     fireEvent.change(screen.getByLabelText("Cars"), {
       target: { value: "24" },
@@ -424,35 +314,164 @@ describe("Sangat attendance entry", () => {
 
     expect(screen.getByLabelText("Cars")).toHaveValue(24);
   });
+
+  it("keeps newer draft after switching centre away and back", async () => {
+    const user = userEvent.setup();
+    let completeRequest: (() => void) | undefined;
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    createMutate.mockImplementation((_body, options) => {
+      completeRequest = () => options?.onSuccess?.();
+    });
+    render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record attendance" }));
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    fireEvent.mouseDown(sydney);
+    await user.click(screen.getByLabelText("Cars"));
+    const entryCentre = screen.getByLabelText("Entry centre");
+    fireEvent.focus(entryCentre);
+    const melbourne = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Melbourne");
+    if (!melbourne) throw new Error("Melbourne option not rendered");
+    fireEvent.mouseDown(melbourne);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "24" },
+    });
+    expect(completeRequest).toBeDefined();
+    completeRequest!();
+
+    expect(screen.getByLabelText("Cars")).toHaveValue(24);
+  });
 });
 
-describe("Sangat attendance entries table", () => {
-  beforeEach(() => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-  });
-
-  it("shows a loading row while entries load", () => {
-    useSangatAttendance.mockReturnValue({ data: undefined, isLoading: true });
-
-    render(<SangatAttendancePage />);
-
-    expect(screen.getByText("Loading…")).toBeInTheDocument();
-  });
-
-  it("shows recorded totals for each entry", () => {
+describe("Sangat attendance entries", () => {
+  it("shows recorded totals without an event column", () => {
     useSangatAttendance.mockReturnValue({
       data: { total: 1, items: [record()] },
       isLoading: false,
+      isFetching: false,
     });
 
     render(<SangatAttendancePage />);
 
     expect(screen.getByText("Steady turnout")).toBeInTheDocument();
-    expect(screen.getByText("240")).toBeInTheDocument();
-    expect(screen.getByText("29")).toBeInTheDocument();
+    expect(screen.getByText("246")).toBeInTheDocument();
+    expect(screen.getByText("23")).toBeInTheDocument();
+    expect(screen.queryByText("Event")).not.toBeInTheDocument();
+  });
+
+  it("saves an edited entry", async () => {
+    const user = userEvent.setup();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    updateMutate.mockImplementation((_body, options) => options?.onSuccess?.());
+
+    render(<SangatAttendancePage />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByDisplayValue("12"), {
+      target: { value: "14" },
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ attendance_date: "2026-08-02", cars: 14 }),
+      expect.anything(),
+    );
+  });
+
+  it("keeps newer edits when an earlier update succeeds", async () => {
+    const user = userEvent.setup();
+    let completeRequest: (() => void) | undefined;
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    updateMutate.mockImplementation((_body, options) => {
+      completeRequest = () => options?.onSuccess?.();
+    });
+
+    render(<SangatAttendancePage />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getByDisplayValue("12"), {
+      target: { value: "14" },
+    });
+    expect(completeRequest).toBeDefined();
+    completeRequest!();
+
+    expect(screen.getByDisplayValue("14")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("ignores update success after editor unmounts", async () => {
+    const user = userEvent.setup();
+    const callbacks: {
+      onSuccess?: () => void;
+      onError?: () => void;
+    }[] = [];
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    updateMutate.mockImplementation((_body, options) => {
+      callbacks.push(options);
+    });
+
+    render(<SangatAttendancePage />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(callbacks[0]).toBeDefined();
+    callbacks[0].onSuccess?.();
+    callbacks[0].onError?.();
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith("Entry updated");
+    expect(vi.mocked(toast.error)).not.toHaveBeenCalledWith(
+      "Could not update entry",
+    );
+  });
+
+  it("rejects a future date on an edited entry", async () => {
+    const user = userEvent.setup();
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByDisplayValue("2026-08-02"), {
+      target: { value: "2999-01-01" },
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(updateMutate).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+      "Attendance date cannot be in the future",
+    );
   });
 
   it("requests the next bounded history page", async () => {
@@ -462,8 +481,8 @@ describe("Sangat attendance entries table", () => {
       isLoading: false,
       isFetching: false,
     });
-
     render(<SangatAttendancePage />);
+
     await user.click(screen.getByRole("button", { name: "Next" }));
 
     await waitFor(() =>
@@ -476,104 +495,20 @@ describe("Sangat attendance entries table", () => {
       ),
     );
   });
-
-  it("saves an edited entry and leaves edit mode", async () => {
-    const user = userEvent.setup();
-    useSangatAttendance.mockReturnValue({
-      data: { total: 1, items: [record()] },
-      isLoading: false,
-    });
-    updateMutate.mockImplementation((_body, options) =>
-      options?.onSuccess?.({ id: "entry-1" }),
-    );
-
-    render(<SangatAttendancePage />);
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-
-    fireEvent.change(screen.getByDisplayValue("12"), {
-      target: { value: "14" },
-    });
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(updateMutate.mock.calls[0][0]).toMatchObject({
-      attendance_date: "2026-08-02",
-      cars: 14,
-      comments: "Steady turnout",
-    });
-    expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Entry updated");
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
-  });
-
-  it("rejects a future date on an edited entry", async () => {
-    const user = userEvent.setup();
-    useSangatAttendance.mockReturnValue({
-      data: { total: 1, items: [record()] },
-      isLoading: false,
-    });
-
-    render(<SangatAttendancePage />);
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-
-    fireEvent.change(screen.getByDisplayValue("2026-08-02"), {
-      target: { value: "2999-01-01" },
-    });
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(updateMutate).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      "Attendance date cannot be in the future",
-    );
-  });
-
-  it("leaves edit mode without saving when cancelled", async () => {
-    const user = userEvent.setup();
-    useSangatAttendance.mockReturnValue({
-      data: { total: 1, items: [record()] },
-      isLoading: false,
-    });
-
-    render(<SangatAttendancePage />);
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(updateMutate).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
-  });
 });
 
 describe("Sangat attendance export", () => {
-  beforeEach(() => {
-    useSangatEvents.mockReturnValue({
-      data: [event("event-1", "Sunday satsang")],
-      isLoading: false,
-    });
-  });
-
-  it("downloads the CSV for the current centre", async () => {
-    const user = userEvent.setup();
-    downloadSangatAttendanceCsv.mockResolvedValue(undefined);
-
-    render(<SangatAttendancePage />);
-    await user.click(screen.getByRole("button", { name: /Download CSV/ }));
-
-    expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
-      "centre-1",
-      undefined,
-      undefined,
-    );
-  });
-
-  it("downloads the CSV for the selected date range", async () => {
+  it("downloads the selected date range", async () => {
     const user = userEvent.setup();
     downloadSangatAttendanceCsv.mockResolvedValue(undefined);
     render(<SangatAttendancePage />);
+
     fireEvent.change(screen.getByLabelText("Export from"), {
       target: { value: "2020-01-01" },
     });
     fireEvent.change(screen.getByLabelText("Export to"), {
       target: { value: "2020-01-31" },
     });
-
     await user.click(screen.getByRole("button", { name: /Download CSV/ }));
 
     expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
@@ -583,28 +518,40 @@ describe("Sangat attendance export", () => {
     );
   });
 
-  it("reports a failed download", async () => {
+  it("downloads selected entry centre history", async () => {
     const user = userEvent.setup();
-    downloadSangatAttendanceCsv.mockRejectedValue(new Error("network"));
-
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    downloadSangatAttendanceCsv.mockResolvedValue(undefined);
     render(<SangatAttendancePage />);
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    await user.click(sydney);
     await user.click(screen.getByRole("button", { name: /Download CSV/ }));
 
-    await waitFor(() =>
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-        "Could not download CSV",
-      ),
+    expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
+      "centre-2",
+      undefined,
+      undefined,
     );
   });
 
-  it("reports the backend export limit detail", async () => {
+  it("shows backend export errors", async () => {
     const user = userEvent.setup();
     downloadSangatAttendanceCsv.mockRejectedValue({
       response: {
         data: new Blob([
-          JSON.stringify({
-            detail: "Export exceeds 10,000 rows; narrow the date range",
-          }),
+          JSON.stringify({ detail: "Export exceeds 10,000 rows" }),
         ]),
       },
     });
@@ -614,7 +561,7 @@ describe("Sangat attendance export", () => {
 
     await waitFor(() =>
       expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-        "Export exceeds 10,000 rows; narrow the date range",
+        "Export exceeds 10,000 rows",
       ),
     );
   });

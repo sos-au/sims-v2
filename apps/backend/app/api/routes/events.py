@@ -15,7 +15,6 @@ from app.models.centre import Centre
 from app.models.sangat_attendance import (
     SANGAT_ATTENDANCE_EVENT_NAME_TOKEN,
     SANGAT_ATTENDANCE_EVENT_TYPE_CODE,
-    SangatAttendance,
 )
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventCreate, EventRead, EventType, EventUpdate
@@ -33,17 +32,6 @@ def _read_scope(
     if include_inactive:
         return allowed_centre_ids_for_permission(access, "event.read", centre_id)
 
-    scopes: list[str] = []
-    for permission in ("event.read", "sangat_attendance.read"):
-        try:
-            permitted = allowed_centre_ids_for_permission(access, permission, centre_id)
-        except HTTPException:
-            continue
-        if permitted is None:
-            return None
-        scopes.extend(permitted)
-    if scopes:
-        return sorted(set(scopes))
     return allowed_centre_ids_for_permission(access, "event.read", centre_id)
 
 
@@ -72,7 +60,7 @@ def _validate_update_dates(event: Event, updates: dict) -> None:
 @router.get(
     "",
     response_model=list[EventRead],
-    dependencies=[Depends(require_permission("event.read", "sangat_attendance.read"))],
+    dependencies=[Depends(require_permission("event.read"))],
 )
 def list_events(
     *,
@@ -206,15 +194,10 @@ def update_event(
             has_demand = db.exec(
                 select(SevaDemand.id).where(SevaDemand.event_id == event.id)
             ).first()
-            has_attendance = db.exec(
-                select(SangatAttendance.id).where(SangatAttendance.event_id == event.id)
-            ).first()
-            if has_assignments is not None or has_demand is not None or has_attendance is not None:
+            if has_assignments is not None or has_demand is not None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "Event type cannot change after attendance, seva or demand records exist"
-                    ),
+                    detail="Event type cannot change after seva or demand records exist",
                 )
 
     before = {

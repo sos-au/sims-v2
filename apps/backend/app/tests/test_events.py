@@ -10,7 +10,6 @@ from sqlmodel import Session, select
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
-from app.models.sangat_attendance import SangatAttendance
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.user import Role as RoleModel
@@ -207,30 +206,6 @@ def test_event_list_limits_attendance_eligible_events(authz_client, session: Ses
     assert [row["id"] for row in response.json()] == [satsang.id]
 
 
-def test_event_type_change_blocked_after_attendance(authz_client, session: Session) -> None:
-    centre = _make_centre(session, "EVT-ATTENDANCE")
-    event_type = _make_event_type(session, "EVT-ATTENDANCE-TYPE")
-    replacement_type = _make_event_type(session, "EVT-ATTENDANCE-REPLACEMENT")
-    event = _make_event(session, centre.id, event_type.id, "Attendance event")
-    session.add(
-        SangatAttendance(
-            centre_id=centre.id,
-            event_id=event.id,
-            attendance_date=date(2026, 8, 1),
-        )
-    )
-    session.commit()
-    user = _make_user(session, "event-attendance@sims.org.au")
-    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
-    authz_client.set_user(user)
-
-    response = authz_client.patch(
-        f"{API}/{event.id}",
-        json={"event_type_id": replacement_type.id},
-    )
-    assert response.status_code == 409
-
-
 def test_event_isolation_and_read_only_role(authz_client, session: Session) -> None:
     centre_a = _make_centre(session, "EVT-A")
     centre_b = _make_centre(session, "EVT-B")
@@ -266,6 +241,50 @@ def test_event_isolation_and_read_only_role(authz_client, session: Session) -> N
         ).status_code
         == 403
     )
+
+
+def test_coordinator_can_read_events_for_seva_workflows(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVT-SANGAT-ONLY")
+    event_type = _make_event_type(session, "EVT-SANGAT-ONLY-TYPE")
+    _make_event(session, centre.id, event_type.id, "Sangat-only event")
+    user = _make_user(session, "event-coordinator@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.get(API, params={"centre_id": centre.id})
+
+    assert response.status_code == 200
+    assert [row["name"] for row in response.json()] == ["Sangat-only event"]
+
+
+def test_coordinator_cannot_write_events(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVT-COORDINATOR-READ")
+    event_type = _make_event_type(session, "EVT-COORDINATOR-READ-TYPE")
+    user = _make_user(session, "event-coordinator-write@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        API,
+        json={"centre_id": centre.id, "event_type_id": event_type.id, "name": "Not allowed"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_coordinator_cannot_update_events(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "EVT-COORDINATOR-PATCH")
+    event_type = _make_event_type(session, "EVT-COORDINATOR-PATCH-TYPE")
+    event = _make_event(session, centre.id, event_type.id, "Protected event")
+    user = _make_user(session, "event-coordinator-patch@sims.org.au")
+    _assign(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.patch(f"{API}/{event.id}", json={"name": "Changed"})
+
+    assert response.status_code == 403
+    session.refresh(event)
+    assert event.name == "Protected event"
 
 
 def test_event_mutations_write_audit_evidence(authz_client, session: Session) -> None:

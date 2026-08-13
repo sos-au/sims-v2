@@ -39,10 +39,11 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Bulk roll-call for approved cohorts.
 - Reusable attendance-criteria selector for authorised reports, contact audiences
   and card eligibility; each policy declares count unit, window and provenance.
-- Flexible Sangat attendance events, configurable zones.
+- Fixed-zone Sangat attendance headcounts, with configurable zones deferred.
 - Sangat attendance entry selects an explicit operational centre from the
   operator's authorised parent/satellite scope. The backend persists that centre
-  on the attendance/event relationship; client selection never widens access.
+  on one attendance record per centre and date; client selection never widens
+  access.
 - Sevadar profile and operational-placement records retain explicit centre links so
   parent operators can maintain satellite records without changing home ownership.
 - Optional attendance restrictions: kiosk/device/IP/rotating QR, subject to privacy review.
@@ -69,8 +70,9 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
 - Subject-link projections preserve one event count while showing original provisional subject, current linked subject, any reversal/correction.
 - Manual entry beyond configured retrospective window requires explicit permission, reason, audit event.
 - Zone counts non-negative, obey configured totals/validation rules.
-- Sangat attendance `centre_id` matches its event `centre_id`; parent-entered
-  satellite data remains linked to the satellite centre in the parent deployment.
+- Sangat attendance is unique per centre and date and records no event;
+  parent-entered satellite data remains linked to the satellite centre in the
+  parent deployment.
 - Parent-centre inherited scope is default for active satellites, explicit deny or
   narrower scope overrides it, and satellite-only scope never reaches its parent.
 - Attendance criteria start from explicit base cohort, not attendance rows. People
@@ -96,7 +98,7 @@ Staff record sevadar attendance via manual or QR. Operators record centre-specif
   date boundaries and shows why each subject qualifies, fails or needs review.
 - Manual-entry form shows event date, entry date, capture method, required reason when outside normal retrospective window.
 - Bulk roll-call supports select-all, absent/present correction, audit summary.
-- Sangat zones vary by centre and event.
+- Sangat uses fixed zones per centre; configurable zones are deferred.
 - Attendance entry shows a required searchable centre selector for the effective
   parent/satellite scope.
 - Import inbox shows raw values beside normalised values, ranked candidates, explainable signals, previous decisions, one-click accept/reject/defer/link actions.
