@@ -23,6 +23,8 @@ _TABLE = "sangat_attendance"
 _OLD_UNIQUE = "uq_sangat_attendance_event_date"
 _NEW_UNIQUE = "uq_sangat_attendance_centre_date"
 _EVENT_INDEX = "ix_sangat_attendance_event"
+_CENTRE_INDEX = "ix_sangat_attendance_centre_id"
+_COUNT_CHECK = "ck_sangat_attendance_counts_non_negative"
 _MYSQL_BACKUP_TABLE = "sangat_attendance_event_backup_0094"
 _SCOPE_TRIGGERS = (
     "trg_sangat_attendance_centre_insert",
@@ -32,6 +34,11 @@ _SCOPE_TRIGGERS = (
 _UPDATED_AT_TRIGGERS = (
     "trg_sangat_attendance_updated_at",
     "trg_sangat_attendance_updated_at_not_null",
+)
+_MIGRATION_GUARDS = (
+    "trg_sangat_attendance_migration_guard_insert_0094",
+    "trg_sangat_attendance_migration_guard_update_0094",
+    "trg_sangat_attendance_migration_guard_delete_0094",
 )
 
 
@@ -74,8 +81,29 @@ def _trigger_names(bind) -> set[str]:
     return {row[0] for row in rows}
 
 
-def _has_target_schema(bind) -> bool:
+def _looks_like_target_schema(bind) -> bool:
     return not _has_column(bind, "event_id") and _has_unique(bind, _NEW_UNIQUE)
+
+
+def _has_target_schema(bind) -> bool:
+    columns = {item["name"]: item for item in inspect(bind).get_columns(_TABLE)}
+    foreign_keys = inspect(bind).get_foreign_keys(_TABLE)
+    checks = inspect(bind).get_check_constraints(_TABLE)
+    return (
+        _looks_like_target_schema(bind)
+        and columns.get("centre_id", {}).get("nullable") is False
+        and columns.get("attendance_date", {}).get("nullable") is False
+        and _has_unique(bind, _NEW_UNIQUE)
+        and _has_index(bind, _CENTRE_INDEX)
+        and any(
+            item.get("referred_table") == "centre"
+            and item.get("constrained_columns") == ["centre_id"]
+            for item in foreign_keys
+        )
+        and any(item.get("name") == _COUNT_CHECK for item in checks)
+        and not _has_index(bind, _EVENT_INDEX)
+        and not _event_foreign_key(bind)
+    )
 
 
 def _event_foreign_key(bind) -> str | None:
@@ -131,6 +159,42 @@ def _drop_triggers(names: tuple[str, ...]) -> None:
     quote = "`" if bind.dialect.name == "mysql" else '"'
     for name in names:
         op.execute(f"DROP TRIGGER IF EXISTS {quote}{name}{quote}")
+
+
+def _drop_migration_guards() -> None:
+    _drop_triggers(_MIGRATION_GUARDS)
+
+
+def _create_migration_guards(bind) -> None:
+    _drop_migration_guards()
+    if bind.dialect.name == "sqlite":
+        for name, operation in zip(
+            _MIGRATION_GUARDS,
+            ("INSERT", "UPDATE", "DELETE"),
+            strict=True,
+        ):
+            op.execute(
+                f'CREATE TRIGGER "{name}" BEFORE {operation} ON "{_TABLE}" '
+                "FOR EACH ROW BEGIN "
+                "SELECT RAISE(ABORT, 'Sangat attendance migration in progress'); END"
+            )
+        return
+    if bind.dialect.name == "mysql":
+        for name, operation in zip(
+            _MIGRATION_GUARDS,
+            ("INSERT", "UPDATE", "DELETE"),
+            strict=True,
+        ):
+            op.execute(
+                f"CREATE TRIGGER `{name}` BEFORE {operation} ON `{_TABLE}` "
+                "FOR EACH ROW BEGIN "
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = "
+                "'Sangat attendance migration in progress'; END"
+            )
+        return
+    raise RuntimeError(
+        f"Sangat attendance migration guards are not implemented for {bind.dialect.name}"
+    )
 
 
 def _restore_sqlite_updated_at_triggers() -> None:
@@ -189,6 +253,11 @@ def _repair_target_schema(bind) -> None:
         raise RuntimeError("Sangat attendance updated_at authority is incomplete")
 
 
+def _assert_target_schema_complete(bind) -> None:
+    if not _has_target_schema(bind):
+        raise RuntimeError("Sangat attendance target schema is incomplete after migration repair")
+
+
 def _restore_scope_triggers_after_failure(bind) -> None:
     import importlib.util
     from pathlib import Path
@@ -205,6 +274,7 @@ def _restore_scope_triggers_after_failure(bind) -> None:
 def _restore_legacy_schema_objects(bind) -> None:
     if not _has_table(bind, _MYSQL_BACKUP_TABLE):
         raise RuntimeError("Cannot recover Sangat attendance event links: backup is missing")
+    _drop_migration_guards()
     if not _has_column(bind, "event_id"):
         op.add_column(_TABLE, sa.Column("event_id", sa.String(36), nullable=True))
     bind.execute(
@@ -273,14 +343,31 @@ def _lock_sqlite_migration_table(bind) -> None:
 def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "event_id"):
-        if _has_target_schema(bind):
-            _repair_target_schema(bind)
+        if _looks_like_target_schema(bind):
+            mysql_locked = False
             if bind.dialect.name == "mysql":
                 _lock_mysql_migration_tables(
                     bind, include_backup=_has_table(bind, _MYSQL_BACKUP_TABLE)
                 )
-            if _has_table(bind, _MYSQL_BACKUP_TABLE):
-                op.drop_table(_MYSQL_BACKUP_TABLE)
+                mysql_locked = True
+            elif bind.dialect.name == "sqlite":
+                _lock_sqlite_migration_table(bind)
+            try:
+                _repair_target_schema(bind)
+                _assert_target_schema_complete(bind)
+                if bind.dialect.name == "mysql":
+                    _lock_mysql_migration_tables(
+                        bind, include_backup=_has_table(bind, _MYSQL_BACKUP_TABLE)
+                    )
+                if _has_table(bind, _MYSQL_BACKUP_TABLE):
+                    op.drop_table(_MYSQL_BACKUP_TABLE)
+                _drop_migration_guards()
+            except Exception:
+                _drop_migration_guards()
+                raise
+            finally:
+                if mysql_locked:
+                    bind.execute(text("UNLOCK TABLES"))
             return
         if _has_table(bind, _MYSQL_BACKUP_TABLE):
             _restore_legacy_schema_objects(bind)
@@ -294,14 +381,18 @@ def upgrade() -> None:
             bind.execute(text("UNLOCK TABLES"))
         raise RuntimeError("Recovered incomplete Sangat attendance migration; rerun migration")
     mysql_locked = False
-    if bind.dialect.name == "mysql":
-        _create_mysql_backup(bind)
-        _lock_mysql_migration_tables(bind)
-        mysql_locked = True
-    elif bind.dialect.name == "sqlite":
-        _lock_sqlite_migration_table(bind)
+    backup_created = False
 
     try:
+        if bind.dialect.name == "mysql":
+            _create_migration_guards(bind)
+            _create_mysql_backup(bind)
+            backup_created = True
+            _lock_mysql_migration_tables(bind)
+            mysql_locked = True
+        elif bind.dialect.name == "sqlite":
+            _lock_sqlite_migration_table(bind)
+            _create_migration_guards(bind)
         if bind.dialect.name == "mysql":
             _populate_mysql_backup(bind)
         _assert_no_centre_day_duplicates(bind)
@@ -319,15 +410,20 @@ def upgrade() -> None:
 
         if bind.dialect.name == "mysql":
             _lock_mysql_migration_tables(bind)
+        _create_migration_guards(bind)
         _repair_target_schema(bind)
 
+        _assert_target_schema_complete(bind)
         if bind.dialect.name == "mysql":
             _lock_mysql_migration_tables(bind)
             op.drop_table(_MYSQL_BACKUP_TABLE)
+        _drop_migration_guards()
     except Exception:
-        if bind.dialect.name == "mysql":
-            _lock_mysql_migration_tables(bind)
+        if bind.dialect.name == "mysql" and backup_created:
+            _lock_mysql_migration_tables(bind, include_backup=True)
             _restore_legacy_schema_objects(bind)
+        elif bind.dialect.name in {"sqlite", "mysql"}:
+            _drop_migration_guards()
         raise
     finally:
         if mysql_locked:
