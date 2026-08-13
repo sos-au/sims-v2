@@ -450,6 +450,45 @@ def test_migration_round_trip_keeps_constraints_and_triggers(tmp_path: Path) -> 
         engine.dispose()
 
 
+def test_migration_downgrade_accepts_event_scope_trigger_on_event_table(
+    tmp_path: Path,
+) -> None:
+    db_url = f"sqlite:///{tmp_path / 'sangat-event-trigger.db'}"
+    _run_migrations(db_url, "head")
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    previous_db_url = os.environ.get("DB_URL")
+    try:
+        os.environ["DB_URL"] = db_url
+        command.downgrade(config, "0093_hosted_guest_temporary_subjects")
+        engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+        event.listen(engine, "connect", configure_sqlite_connection)
+        try:
+            with Session(engine) as session:
+                trigger_table = session.execute(
+                    text(
+                        "SELECT tbl_name FROM sqlite_master WHERE type = 'trigger' "
+                        "AND name = 'trg_event_centre_attendance_update'"
+                    )
+                ).scalar_one()
+                session.execute(
+                    text(
+                        "UPDATE alembic_version SET version_num = "
+                        "'0094_sangat_attendance_drop_event'"
+                    )
+                )
+                session.commit()
+            assert trigger_table == "event"
+        finally:
+            engine.dispose()
+        command.downgrade(config, "0093_hosted_guest_temporary_subjects")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+
 def test_migration_repairs_incomplete_target_schema(tmp_path: Path) -> None:
     db_url = f"sqlite:///{tmp_path / 'sangat-target-recovery.db'}"
     _run_migrations(db_url, "0094_sangat_attendance_drop_event")
