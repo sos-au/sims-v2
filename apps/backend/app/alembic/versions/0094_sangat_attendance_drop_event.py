@@ -24,6 +24,7 @@ _OLD_UNIQUE = "uq_sangat_attendance_event_date"
 _NEW_UNIQUE = "uq_sangat_attendance_centre_date"
 _EVENT_INDEX = "ix_sangat_attendance_event"
 _CENTRE_INDEX = "ix_sangat_attendance_centre_id"
+_DATE_INDEX = "ix_sangat_attendance_date"
 _COUNT_CHECK = "ck_sangat_attendance_counts_non_negative"
 _MYSQL_BACKUP_TABLE = "sangat_attendance_event_backup_0094"
 _SCOPE_TRIGGERS = (
@@ -103,6 +104,29 @@ def _has_target_schema(bind) -> bool:
         and any(item.get("name") == _COUNT_CHECK for item in checks)
         and not _has_index(bind, _EVENT_INDEX)
         and not _event_foreign_key(bind)
+    )
+
+
+def _has_legacy_schema(bind) -> bool:
+    columns = {item["name"]: item for item in inspect(bind).get_columns(_TABLE)}
+    triggers = _trigger_names(bind)
+    required_updated_at = (
+        {_UPDATED_AT_TRIGGERS[0]} if bind.dialect.name == "mysql" else set(_UPDATED_AT_TRIGGERS)
+    )
+    return (
+        columns.get("event_id", {}).get("nullable") is False
+        and columns.get("centre_id", {}).get("nullable") is False
+        and columns.get("attendance_date", {}).get("nullable") is False
+        and _has_unique(bind, _OLD_UNIQUE)
+        and not _has_unique(bind, _NEW_UNIQUE)
+        and _has_index(bind, _EVENT_INDEX)
+        and _has_index(bind, _CENTRE_INDEX)
+        and _has_index(bind, _DATE_INDEX)
+        and _event_foreign_key(bind) is not None
+        and _centre_foreign_key(bind) is not None
+        and _has_count_check(bind)
+        and set(_SCOPE_TRIGGERS) <= triggers
+        and required_updated_at <= triggers
     )
 
 
@@ -498,7 +522,11 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     if _has_column(bind, "event_id"):
-        return
+        if _has_legacy_schema(bind):
+            _drop_migration_guards()
+            return
+        _drop_migration_guards()
+        raise RuntimeError("Sangat attendance legacy schema is incomplete after downgrade")
     mysql_locked = False
     try:
         if bind.dialect.name == "mysql":

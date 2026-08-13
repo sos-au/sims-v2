@@ -314,6 +314,49 @@ describe("Sangat attendance form", () => {
 
     expect(screen.getByLabelText("Cars")).toHaveValue(24);
   });
+
+  it("keeps newer draft after switching centre away and back", async () => {
+    const user = userEvent.setup();
+    let completeRequest: (() => void) | undefined;
+    currentCentre.centres = [
+      currentCentre.centre,
+      {
+        id: "centre-2",
+        name: "Sydney",
+        timezone: "Australia/Sydney",
+      },
+    ];
+    createMutate.mockImplementation((_body, options) => {
+      completeRequest = () => options?.onSuccess?.();
+    });
+    render(<SangatAttendancePage />);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record attendance" }));
+
+    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
+    const sydney = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Sydney");
+    if (!sydney) throw new Error("Sydney option not rendered");
+    fireEvent.mouseDown(sydney);
+    await user.click(screen.getByLabelText("Cars"));
+    const entryCentre = screen.getByLabelText("Entry centre");
+    fireEvent.focus(entryCentre);
+    const melbourne = Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent === "Melbourne");
+    if (!melbourne) throw new Error("Melbourne option not rendered");
+    fireEvent.mouseDown(melbourne);
+    fireEvent.change(screen.getByLabelText("Cars"), {
+      target: { value: "24" },
+    });
+    expect(completeRequest).toBeDefined();
+    completeRequest!();
+
+    expect(screen.getByLabelText("Cars")).toHaveValue(24);
+  });
 });
 
 describe("Sangat attendance entries", () => {
@@ -352,6 +395,31 @@ describe("Sangat attendance entries", () => {
       expect.objectContaining({ attendance_date: "2026-08-02", cars: 14 }),
       expect.anything(),
     );
+  });
+
+  it("keeps newer edits when an earlier update succeeds", async () => {
+    const user = userEvent.setup();
+    let completeRequest: (() => void) | undefined;
+    useSangatAttendance.mockReturnValue({
+      data: { total: 1, items: [record()] },
+      isLoading: false,
+      isFetching: false,
+    });
+    updateMutate.mockImplementation((_body, options) => {
+      completeRequest = () => options?.onSuccess?.();
+    });
+
+    render(<SangatAttendancePage />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getByDisplayValue("12"), {
+      target: { value: "14" },
+    });
+    expect(completeRequest).toBeDefined();
+    completeRequest!();
+
+    expect(screen.getByDisplayValue("14")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
   });
 
   it("rejects a future date on an edited entry", async () => {

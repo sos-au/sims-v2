@@ -133,6 +133,8 @@ export default function SangatAttendancePage() {
   });
   const [entryCentreId, setEntryCentreId] = React.useState(centreId ?? "");
   const entryCentreIdRef = React.useRef(entryCentreId);
+  const selectionGenerationRef = React.useRef(0);
+  const formRevisionRef = React.useRef(0);
   React.useEffect(() => {
     entryCentreIdRef.current = entryCentreId;
   }, [entryCentreId]);
@@ -204,7 +206,8 @@ export default function SangatAttendancePage() {
     formState.dateTouched;
   const attendanceDate = dateTouched ? form.attendance_date : entryToday;
 
-  const set = (key: keyof FormState, value: string) =>
+  const set = (key: keyof FormState, value: string) => {
+    formRevisionRef.current += 1;
     setFormState((current) => ({
       centreId,
       centreVersion: currentCentreVersion,
@@ -220,8 +223,10 @@ export default function SangatAttendancePage() {
         current.centreVersion === currentCentreVersion &&
         current.dateTouched,
     }));
+  };
 
-  const setAttendanceDateTouched = () =>
+  const setAttendanceDateTouched = () => {
+    formRevisionRef.current += 1;
     setFormState((current) => ({
       centreId,
       centreVersion: currentCentreVersion,
@@ -232,9 +237,12 @@ export default function SangatAttendancePage() {
           : emptyForm(centre?.timezone),
       dateTouched: true,
     }));
+  };
 
   const selectEntryCentre = (nextCentreId: string) => {
     entryCentreIdRef.current = nextCentreId;
+    selectionGenerationRef.current += 1;
+    formRevisionRef.current += 1;
     setEntryCentreId(nextCentreId);
     const nextCentre = centres.find((option) => option.id === nextCentreId);
     setFormState({
@@ -263,6 +271,8 @@ export default function SangatAttendancePage() {
     }
     const submittedCentreVersion = currentCentreVersion;
     const submittedEntryCentreId = entryCentreId;
+    const submittedSelectionGeneration = selectionGenerationRef.current;
+    const submittedFormRevision = formRevisionRef.current;
     create.mutate(
       {
         centre_id: entryCentreId,
@@ -282,7 +292,9 @@ export default function SangatAttendancePage() {
           setFormState((current) =>
             current.centreId === centreId &&
             current.centreVersion === submittedCentreVersion &&
-            entryCentreIdRef.current === submittedEntryCentreId
+            entryCentreIdRef.current === submittedEntryCentreId &&
+            selectionGenerationRef.current === submittedSelectionGeneration &&
+            formRevisionRef.current === submittedFormRevision
               ? {
                   centreId,
                   centreVersion: submittedCentreVersion,
@@ -553,9 +565,12 @@ function EditRow({
   onDone: () => void;
 }) {
   const [form, setForm] = React.useState<FormState>(() => recordToForm(record));
+  const formRevisionRef = React.useRef(0);
   const update = useUpdateSangatAttendance(record.id);
-  const set = (key: keyof FormState, value: string) =>
+  const set = (key: keyof FormState, value: string) => {
+    formRevisionRef.current += 1;
     setForm((f) => ({ ...f, [key]: value }));
+  };
 
   const save = () => {
     if (!form.attendance_date) {
@@ -566,6 +581,7 @@ function EditRow({
       toast.error("Attendance date cannot be in the future");
       return;
     }
+    const submittedFormRevision = formRevisionRef.current;
     update.mutate(
       {
         attendance_date: form.attendance_date,
@@ -581,7 +597,7 @@ function EditRow({
       {
         onSuccess: () => {
           toast.success("Entry updated");
-          onDone();
+          if (formRevisionRef.current === submittedFormRevision) onDone();
         },
         onError: () => toast.error("Could not update entry"),
       },
