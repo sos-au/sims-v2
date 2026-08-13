@@ -105,9 +105,9 @@ def _assert_no_centre_day_duplicates(bind) -> None:
 def _assert_event_scope_is_valid(bind) -> None:
     invalid = bind.execute(
         text(
-            "SELECT COUNT(*) FROM sangat_attendance attendance "
-            "LEFT JOIN event ON event.id = attendance.event_id "
-            "WHERE event.id IS NULL OR attendance.centre_id <> event.centre_id"
+            "SELECT COUNT(*) FROM sangat_attendance "
+            "LEFT JOIN event ON event.id = sangat_attendance.event_id "
+            "WHERE event.id IS NULL OR sangat_attendance.centre_id <> event.centre_id"
         )
     ).scalar_one()
     if invalid:
@@ -209,16 +209,16 @@ def _restore_legacy_schema_objects(bind) -> None:
         op.add_column(_TABLE, sa.Column("event_id", sa.String(36), nullable=True))
     bind.execute(
         text(
-            f"UPDATE {_TABLE} attendance JOIN {_MYSQL_BACKUP_TABLE} backup "
-            "ON backup.attendance_id = attendance.id "
-            "SET attendance.event_id = backup.event_id"
+            f"UPDATE {_TABLE} JOIN {_MYSQL_BACKUP_TABLE} "
+            f"ON {_MYSQL_BACKUP_TABLE}.attendance_id = {_TABLE}.id "
+            f"SET {_TABLE}.event_id = {_MYSQL_BACKUP_TABLE}.event_id"
         )
     )
     invalid = bind.execute(
         text(
-            f"SELECT COUNT(*) FROM {_MYSQL_BACKUP_TABLE} backup "
-            f"LEFT JOIN {_TABLE} attendance ON attendance.id = backup.attendance_id "
-            "WHERE attendance.id IS NULL OR attendance.event_id <> backup.event_id"
+            f"SELECT COUNT(*) FROM {_MYSQL_BACKUP_TABLE} "
+            f"LEFT JOIN {_TABLE} ON {_TABLE}.id = {_MYSQL_BACKUP_TABLE}.attendance_id "
+            f"WHERE {_TABLE}.id IS NULL OR {_TABLE}.event_id <> {_MYSQL_BACKUP_TABLE}.event_id"
         )
     ).scalar_one()
     if invalid:
@@ -236,6 +236,8 @@ def _restore_legacy_schema_objects(bind) -> None:
         op.create_foreign_key("fk_sangat_attendance_event", _TABLE, "event", ["event_id"], ["id"])
     _restore_scope_triggers_after_failure(bind)
     _restore_updated_at_authority(bind)
+    if bind.dialect.name == "mysql":
+        _lock_mysql_migration_tables(bind)
     op.drop_table(_MYSQL_BACKUP_TABLE)
 
 
@@ -258,8 +260,14 @@ def _populate_mysql_backup(bind) -> None:
     )
 
 
-def _lock_mysql_migration_tables(bind) -> None:
-    bind.execute(text(f"LOCK TABLES `{_TABLE}` WRITE, `event` READ, `{_MYSQL_BACKUP_TABLE}` WRITE"))
+def _lock_mysql_migration_tables(bind, *, include_backup: bool = True) -> None:
+    backup = f", `{_MYSQL_BACKUP_TABLE}` WRITE" if include_backup else ""
+    bind.execute(text(f"LOCK TABLES `{_TABLE}` WRITE, `event` READ{backup}"))
+
+
+def _lock_sqlite_migration_table(bind) -> None:
+    # Start writer transaction before validation so concurrent inserts wait.
+    bind.execute(text(f"UPDATE {_TABLE} SET id = id WHERE 1 = 0"))
 
 
 def upgrade() -> None:
@@ -267,6 +275,10 @@ def upgrade() -> None:
     if not _has_column(bind, "event_id"):
         if _has_target_schema(bind):
             _repair_target_schema(bind)
+            if bind.dialect.name == "mysql":
+                _lock_mysql_migration_tables(
+                    bind, include_backup=_has_table(bind, _MYSQL_BACKUP_TABLE)
+                )
             if _has_table(bind, _MYSQL_BACKUP_TABLE):
                 op.drop_table(_MYSQL_BACKUP_TABLE)
             return
@@ -286,6 +298,8 @@ def upgrade() -> None:
         _create_mysql_backup(bind)
         _lock_mysql_migration_tables(bind)
         mysql_locked = True
+    elif bind.dialect.name == "sqlite":
+        _lock_sqlite_migration_table(bind)
 
     try:
         if bind.dialect.name == "mysql":
@@ -303,12 +317,16 @@ def upgrade() -> None:
             batch.drop_column("event_id")
             batch.create_unique_constraint(_NEW_UNIQUE, ["centre_id", "attendance_date"])
 
+        if bind.dialect.name == "mysql":
+            _lock_mysql_migration_tables(bind)
         _repair_target_schema(bind)
 
         if bind.dialect.name == "mysql":
+            _lock_mysql_migration_tables(bind)
             op.drop_table(_MYSQL_BACKUP_TABLE)
     except Exception:
         if bind.dialect.name == "mysql":
+            _lock_mysql_migration_tables(bind)
             _restore_legacy_schema_objects(bind)
         raise
     finally:
