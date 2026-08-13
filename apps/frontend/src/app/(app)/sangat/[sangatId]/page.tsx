@@ -133,7 +133,7 @@ export default function SangatProfilePage() {
       <div className="card" style={{ overflow: "hidden", marginBottom: 20 }}>
         <div
           style={{
-            background: "oklch(0.32 0.035 274)",
+            background: "oklch(0.32 0.035 262)",
             color: "white",
             padding: "24px 28px",
           }}
@@ -153,7 +153,13 @@ export default function SangatProfilePage() {
                 flexShrink: 0,
               }}
             >
-              <Avatar name={name} size={76} square src={fileUrl(m.photo_url)} />
+              <Avatar
+                name={name}
+                size={76}
+                square
+                src={fileUrl(m.photo_url)}
+                tone="gold"
+              />
               <span
                 aria-hidden
                 style={{
@@ -194,7 +200,7 @@ export default function SangatProfilePage() {
                   gap: 14,
                   marginTop: 8,
                   fontSize: 13,
-                  color: "oklch(0.82 0.02 274)",
+                  color: "oklch(0.82 0.02 262)",
                   flexWrap: "wrap",
                 }}
               >
@@ -229,7 +235,7 @@ export default function SangatProfilePage() {
               <Link
                 className="btn btn-sm"
                 href={`/sangat/${m.id}/edit`}
-                style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
+                style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
@@ -237,7 +243,7 @@ export default function SangatProfilePage() {
                 <Link
                   className="btn btn-sm"
                   href={`/sevadars/new?sangat_id=${m.id}`}
-                  style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
+                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
                   Create sevadar
@@ -247,7 +253,7 @@ export default function SangatProfilePage() {
                 <Link
                   className="btn btn-sm"
                   href={`/sevadars/${m.sevadar_id}`}
-                  style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
+                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
                   Sevadar profile

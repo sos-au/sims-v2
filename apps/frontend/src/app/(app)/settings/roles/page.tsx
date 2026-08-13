@@ -199,7 +199,7 @@ function ManageRolesModal({
         position: "fixed",
         inset: 0,
         zIndex: 50,
-        background: "oklch(0.2 0.03 274 / 0.45)",
+        background: "oklch(0.2 0.03 262 / 0.45)",
         display: "grid",
         placeItems: "center",
         padding: 20,

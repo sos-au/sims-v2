@@ -55,7 +55,7 @@ export function FeedbackPanel({
       {/* dark header band */}
       <div
         style={{
-          background: "oklch(0.32 0.035 274)",
+          background: "oklch(0.32 0.035 262)",
           color: "white",
           padding: "20px 26px",
           flexShrink: 0,
@@ -68,7 +68,7 @@ export function FeedbackPanel({
           <span
             style={{
               fontSize: 12.5,
-              color: "oklch(0.78 0.03 274)",
+              color: "oklch(0.78 0.03 262)",
               fontWeight: 600,
             }}
           >
@@ -81,7 +81,7 @@ export function FeedbackPanel({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-sm"
-                style={{ color: "white", background: "oklch(0.45 0.05 274)" }}
+                style={{ color: "white", background: "oklch(0.45 0.05 262)" }}
               >
                 <Icon name="user" style={{ width: 14, height: 14 }} /> View
                 profile
@@ -89,7 +89,7 @@ export function FeedbackPanel({
             )}
             <button
               className="icon-btn"
-              style={{ color: "oklch(0.85 0.02 274)" }}
+              style={{ color: "oklch(0.85 0.02 262)" }}
               onClick={onClose}
             >
               <Icon name="x" />
@@ -108,7 +108,7 @@ export function FeedbackPanel({
             <div
               style={{
                 fontSize: 13,
-                color: "oklch(0.82 0.02 274)",
+                color: "oklch(0.82 0.02 262)",
                 marginTop: 4,
               }}
             >

@@ -167,7 +167,7 @@ export default function SangatPage() {
             <Can permission="family.export" centreId={centreId}>
               <button
                 type="button"
-                className="btn"
+                className="btn btn-ghost"
                 onClick={handleDownloadCsv}
                 disabled={downloading}
               >
@@ -178,7 +178,7 @@ export default function SangatPage() {
             <Can permission="sangat.export" centreId={centreId}>
               <button
                 type="button"
-                className="btn"
+                className="btn btn-ghost"
                 onClick={handleDownloadCsv}
                 disabled={downloading}
               >

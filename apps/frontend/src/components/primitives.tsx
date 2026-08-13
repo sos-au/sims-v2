@@ -8,7 +8,7 @@
 import * as React from "react";
 import Image from "next/image";
 
-// Deterministic avatar hue from name (monochrome indigo, lightness varies)
+// Deterministic avatar hue from name (monochrome slate, lightness varies)
 function hueFor(name: string) {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
@@ -20,11 +20,17 @@ export function Avatar({
   size = 38,
   square = false,
   src,
+  tone,
 }: {
   name: string;
   size?: number;
   square?: boolean;
   src?: string;
+  /** "gold" pins the brand accent colour instead of the per-name hue — used
+   * for brand/hero avatars (signed-in user chip, profile hero) per the
+   * design, which reserves gold for those and the per-name tint for
+   * everything else (list rows, household members). */
+  tone?: "gold";
 }) {
   const safe = name || "?";
   const initials = safe
@@ -38,7 +44,8 @@ export function Avatar({
   const failed = !!src && failedSrc === src;
   const h = hueFor(safe);
   const l = 0.46 + ((h % 100) / 100) * 0.12;
-  const bg = `oklch(${l.toFixed(3)} 0.03 274)`;
+  const bg =
+    tone === "gold" ? "var(--gold)" : `oklch(${l.toFixed(3)} 0.03 262)`;
   return (
     <div
       className={"avatar" + (square ? " sq" : "")}
@@ -47,6 +54,7 @@ export function Avatar({
         height: size,
         fontSize: size * 0.38,
         background: bg,
+        color: tone === "gold" ? "var(--gold-ink)" : undefined,
       }}
     >
       {src && !failed ? (
