@@ -86,8 +86,9 @@ type Tab = (typeof TABS)[number];
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: "Active",
-  ON_LEAVE: "On Leave",
   INACTIVE: "Inactive",
+  BLOCKED: "Blocked",
+  PENDING: "Pending",
 };
 
 function statusBadge(s: string) {
@@ -98,9 +99,9 @@ function statusBadge(s: string) {
         {label}
       </Badge>
     );
-  if (s === "ON_LEAVE")
+  if (s === "BLOCKED")
     return (
-      <Badge kind="gray" dot="var(--warn)">
+      <Badge kind="gray" dot="var(--danger)">
         {label}
       </Badge>
     );
@@ -1726,7 +1727,13 @@ function IdQr({
             </Badge>
           </div>
           <div className="row" style={{ gap: 14, padding: "6px 18px 20px" }}>
-            <Avatar name={name} size={62} square src={fileUrl(s.photo_url)} />
+            <Avatar
+              name={name}
+              size={62}
+              square
+              src={fileUrl(s.photo_url)}
+              tone="gold"
+            />
             <div>
               <div style={{ fontWeight: 800, fontSize: 17 }}>{name}</div>
               <div

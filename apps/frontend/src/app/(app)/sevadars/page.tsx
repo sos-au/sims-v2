@@ -186,7 +186,7 @@ export default function SevadarsPage() {
           <Can permission="sevadar.export" centreId={centreId}>
             <button
               type="button"
-              className="btn"
+              className="btn btn-ghost"
               onClick={handleDownloadCsv}
               disabled={downloading || downloadingAssignments}
             >
@@ -196,7 +196,7 @@ export default function SevadarsPage() {
           <Can permission="seva.export" centreId={centreId}>
             <button
               type="button"
-              className="btn"
+              className="btn btn-ghost"
               onClick={handleDownloadAssignmentsCsv}
               disabled={downloading || downloadingAssignments}
             >

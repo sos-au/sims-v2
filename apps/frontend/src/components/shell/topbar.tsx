@@ -149,10 +149,9 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         <span className="kbd">⌘K</span>
       </div>
       <div style={{ flex: 1 }} />
-      <button className="icon-btn">
+      <button className="icon-btn" aria-label="Notifications">
         <Icon name="bell" />
       </button>
-      <div style={{ width: 1, height: 26, background: "var(--line)" }} />
       <Link className="icon-btn" href="/settings" aria-label="Settings">
         <Icon name="settings" />
       </Link>
