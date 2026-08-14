@@ -5,7 +5,8 @@
       "Bash(npx tsc *)",
       "Bash(npx eslint *)",
       "Bash(npx prettier *)",
-      "Bash(awk '/list.map\\\\\\(\\\\\\(w\\\\\\) => \\\\{/,/^\\\\s*\\\\}\\\\\\)\\\\}/' \"src/app/\\(app\\)/waitlist/page.tsx\")"
+      "Bash(awk '/list.map\\\\\\(\\\\\\(w\\\\\\) => \\\\{/,/^\\\\s*\\\\}\\\\\\)\\\\}/' \"src/app/\\(app\\)/waitlist/page.tsx\")",
+      "Bash(grep -n \"filterSelectStyle}\\\\s*$\\\\|value={sevaAreaId}\" -B2 -A6 \"/Users/sumant/workspace/RSSB/SIMS/sims-v2/apps/frontend/src/app/\\(app\\)/attendance/page.tsx\")"
     ]
   }
 }

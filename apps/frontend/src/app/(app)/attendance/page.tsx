@@ -1,29 +1,57 @@
 "use client";
 
 /**
- * Attendance dashboard — aggregated seva attendance for the current centre over
- * a selectable period. Shows totals, a monthly breakdown, top sevadars, and a
- * by-seva-area split. Filterable by period (presets or custom range) + area.
+ * Attendance — aggregated seva attendance for the current centre over a
+ * selectable period, with per-sevadar check-in. Row set = sevadars who have
+ * at least one session in the selected period (from the dashboard rollup);
+ * "Last seen" falls back to month-level precision (derived from the same
+ * rollup's per-month breakdown) rather than firing a per-row query for exact
+ * dates — there's no bulk "last attended day" endpoint to call cheaply.
  */
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
+import { Avatar, Badge } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
+import { Pagination } from "@/components/pagination";
 import {
   downloadAttendanceCsv,
   downloadAttendanceRegisterCsv,
   useAttendanceDashboard,
+  useRecordAttendance,
 } from "@/lib/attendance-api";
-import type { MonthCount, SevadarCount } from "@/lib/api-types";
-import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
+import { useSevadars } from "@/lib/people-api";
+import { queryKeys } from "@/lib/query-keys";
+import type { SevadarCount } from "@/lib/api-types";
+import { getTodayIsoDate } from "@/lib/utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 
-type Preset = "month" | "12m" | "year" | "all" | "custom";
+type Preset = "week" | "month" | "year" | "all" | "custom";
 
-const inputStyle: React.CSSProperties = {
+const PRESETS: { key: Preset; label: string }[] = [
+  { key: "week", label: "This week" },
+  { key: "month", label: "This month" },
+  { key: "year", label: "This year" },
+  { key: "all", label: "All time" },
+  { key: "custom", label: "Date range" },
+];
+
+const PAGE_SIZE = 20;
+
+const filterSelectStyle: React.CSSProperties = {
+  padding: "8px 10px",
+  border: "1px solid var(--line-strong)",
+  borderRadius: 7,
+  fontSize: 12.5,
+  background: "var(--surface)",
+  color: "var(--ink)",
+};
+
+const dateInputStyle: React.CSSProperties = {
   height: 34,
   padding: "0 10px",
   borderRadius: 9,
@@ -32,14 +60,6 @@ const inputStyle: React.CSSProperties = {
   fontSize: 13,
   color: "var(--ink)",
 };
-
-const PRESETS: { key: Preset; label: string }[] = [
-  { key: "month", label: "This month" },
-  { key: "12m", label: "Last 12 months" },
-  { key: "year", label: "This year" },
-  { key: "all", label: "All time" },
-  { key: "custom", label: "Custom" },
-];
 
 const ymdUtc = (d: Date) =>
   `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
@@ -54,6 +74,12 @@ function presetRange(
   const now = new Date(`${today}T00:00:00Z`);
   if (p === "custom") return { from: from || null, to: to || null };
   if (p === "all") return { from: null, to: null };
+  if (p === "week") {
+    const daysSinceMonday = (now.getUTCDay() + 6) % 7;
+    const monday = new Date(now);
+    monday.setUTCDate(now.getUTCDate() - daysSinceMonday);
+    return { from: ymdUtc(monday), to: today };
+  }
   if (p === "month")
     return {
       from: ymdUtc(
@@ -61,13 +87,7 @@ function presetRange(
       ),
       to: today,
     };
-  if (p === "year") return { from: `${now.getUTCFullYear()}-01-01`, to: today };
-  return {
-    from: ymdUtc(
-      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)),
-    ),
-    to: today,
-  }; // 12m
+  return { from: `${now.getUTCFullYear()}-01-01`, to: today }; // year
 }
 
 const MONTHS = [
@@ -84,9 +104,15 @@ const MONTHS = [
   "Nov",
   "Dec",
 ];
-function monthLabel(m: string): string {
+function monthYearLabel(m: string): string {
   const [y, mo] = m.split("-");
-  return `${MONTHS[Number(mo) - 1] ?? mo} ${y.slice(2)}`;
+  return `${MONTHS[Number(mo) - 1] ?? mo} ${y}`;
+}
+function lastSeenMonth(months: Record<string, number>): string | null {
+  const keys = Object.keys(months).filter((k) => months[k] > 0);
+  if (keys.length === 0) return null;
+  keys.sort();
+  return monthYearLabel(keys[keys.length - 1]);
 }
 
 function urlParam(key: string, fallback: string): string {
@@ -94,33 +120,33 @@ function urlParam(key: string, fallback: string): string {
   return new URLSearchParams(window.location.search).get(key) ?? fallback;
 }
 
-export default function AttendanceDashboardPage() {
+export default function AttendancePage() {
   const router = useRouter();
+  const qc = useQueryClient();
   const { centreId, centre } = useCentre();
   const [preset, setPreset] = React.useState<Preset>(
-    () => urlParam("preset", "12m") as Preset,
+    () => urlParam("preset", "year") as Preset,
   );
   const [customFrom, setCustomFrom] = React.useState(() =>
     urlParam("from", ""),
   );
   const [customTo, setCustomTo] = React.useState(() => urlParam("to", ""));
-  const [category, setCategory] = React.useState(() =>
-    urlParam("category", ""),
-  );
+  const [sevaAreaId, setSevaAreaId] = React.useState("");
+  const [search, setSearch] = React.useState("");
+  const [page, setPage] = React.useState(0);
 
   // Persist filters in the URL so leaving for a sevadar and coming back
   // (browser Back) restores them instead of resetting to defaults.
   React.useEffect(() => {
     const p = new URLSearchParams();
-    if (preset !== "12m") p.set("preset", preset);
+    if (preset !== "year") p.set("preset", preset);
     if (preset === "custom") {
       if (customFrom) p.set("from", customFrom);
       if (customTo) p.set("to", customTo);
     }
-    if (category) p.set("category", category);
     const qs = p.toString();
     router.replace(qs ? `/attendance?${qs}` : "/attendance", { scroll: false });
-  }, [preset, customFrom, customTo, category, router]);
+  }, [preset, customFrom, customTo, router]);
 
   const { from, to } = presetRange(
     preset,
@@ -130,17 +156,75 @@ export default function AttendanceDashboardPage() {
   );
   const invalidRange =
     preset === "custom" && !!from && !!to && from.localeCompare(to) > 0;
+
   const { data, isLoading } = useAttendanceDashboard({
     centreId,
     enabled: !invalidRange,
     from: invalidRange ? customFrom : from,
     to: invalidRange ? customTo : to,
-    category: category || null,
+    sevaAreaId: sevaAreaId || null,
   });
 
-  const total = data?.total_sessions ?? 0;
-  const months = data?.by_month ?? [];
-  const sevadars = data?.by_sevadar ?? [];
+  const todayIso = getTodayIsoDate(centre?.timezone);
+  const { data: todayData } = useAttendanceDashboard({
+    centreId,
+    from: todayIso,
+    to: todayIso,
+  });
+  const checkedInTodayIds = React.useMemo(
+    () => new Set((todayData?.by_sevadar ?? []).map((s) => s.sevadar_id)),
+    [todayData],
+  );
+
+  // Current seva-area assignment per sevadar (for both the "Seva area" column
+  // and the area picker) — one bulk fetch rather than a per-row query. Sourced
+  // from the sevadar directory, not the attendance rollup's by_area: not every
+  // attendance row carries a linked seva_area_id, so that list is unreliably
+  // sparse — the directory's current assignment always has one.
+  const { data: sevadarDirectory } = useSevadars({ centreId, limit: 500 });
+  const areaOptions = React.useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const s of sevadarDirectory?.items ?? []) {
+      const id = s.current_seva?.seva_area_id;
+      const area = s.current_seva?.area;
+      if (id && area) byId.set(id, area);
+    }
+    return Array.from(byId, ([value, label]) => ({ value, label })).sort(
+      (a, b) => a.label.localeCompare(b.label),
+    );
+  }, [sevadarDirectory]);
+  const areaById = React.useMemo(() => {
+    const m = new Map<string, string>();
+    for (const s of sevadarDirectory?.items ?? []) {
+      m.set(s.id, s.current_seva?.area ?? "—");
+    }
+    return m;
+  }, [sevadarDirectory]);
+
+  const allRows = data?.by_sevadar ?? [];
+  const filteredRows = search.trim()
+    ? allRows.filter((s) =>
+        s.name.toLowerCase().includes(search.trim().toLowerCase()),
+      )
+    : allRows;
+  const total = filteredRows.length;
+  const rows = filteredRows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  // Reset to page 0 whenever a filter narrows the result set (React-sanctioned
+  // state-adjustment-during-render, not an effect).
+  const filterKey = [
+    preset,
+    customFrom,
+    customTo,
+    sevaAreaId,
+    search,
+    centreId,
+  ].join("|");
+  const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
+    setPage(0);
+  }
 
   const [downloading, setDownloading] = React.useState(false);
   const [downloadingRegister, setDownloadingRegister] = React.useState(false);
@@ -157,7 +241,7 @@ export default function AttendanceDashboardPage() {
           centreId,
           from,
           to,
-          category: category || null,
+          sevaAreaId: sevaAreaId || null,
         }),
       );
     } catch {
@@ -179,7 +263,7 @@ export default function AttendanceDashboardPage() {
           centreId,
           from,
           to,
-          category: category || null,
+          sevaAreaId: sevaAreaId || null,
         }),
       );
     } catch {
@@ -189,13 +273,16 @@ export default function AttendanceDashboardPage() {
     }
   }
 
+  const periodLabel = PRESETS.find((p) => p.key === preset)?.label ?? "Period";
+
   return (
     <div className="page page-wide fade-in">
       <div className="page-head">
         <div>
+          <div className="eyebrow">{centre?.name ?? "…"} · Attendance</div>
           <h1 className="title">Attendance</h1>
-          <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Seva attendance{centre ? ` · ${centre.name}` : ""}
+          <p className="subtitle">
+            Aggregated seva attendance for this centre.
           </p>
         </div>
         <Can permission="attendance.export" centreId={centreId}>
@@ -220,129 +307,178 @@ export default function AttendanceDashboardPage() {
         </Can>
       </div>
 
-      {/* filters */}
-      <div className="card card-pad" style={{ marginBottom: 18 }}>
-        <div
-          className="row"
-          style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}
-        >
-          {PRESETS.map((p) => (
-            <button
-              key={p.key}
-              className={"chip" + (preset === p.key ? " on" : "")}
-              onClick={() => setPreset(p.key)}
-            >
-              {p.label}
-            </button>
-          ))}
-          {preset === "custom" && (
-            <span className="row" style={{ gap: 6 }}>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                style={inputStyle}
-              />
-              <span className="faint">→</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                style={inputStyle}
-              />
-            </span>
-          )}
-          <span style={{ flex: 1 }} />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            style={inputStyle}
-          >
-            <option value="">All categories</option>
-            {(data?.categories ?? []).map((categoryName: string) => (
-              <option key={categoryName} value={categoryName}>
-                {categoryName}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
       {/* headline stats */}
       <div
         className="row"
         style={{ gap: 14, flexWrap: "wrap", marginBottom: 18 }}
       >
-        <Stat label="Total seva sessions" value={total.toLocaleString()} />
+        <Stat
+          label="Total sessions logged"
+          value={(data?.total_sessions ?? 0).toLocaleString()}
+        />
         <Stat
           label="Sevadars attended"
           value={(data?.distinct_sevadars ?? 0).toLocaleString()}
         />
         <Stat
-          label="Period"
-          value={
-            invalidRange
-              ? "Invalid range"
-              : from
-                ? `${formatDisplayDate(from) ?? "—"} → ${to ? (formatDisplayDate(to) ?? "—") : "now"}`
-                : "All time"
-          }
-          small
+          label="Checked in today"
+          value={checkedInTodayIds.size.toLocaleString()}
         />
       </div>
 
-      {/* monthly breakdown */}
+      {/* filters */}
       <div className="card card-pad" style={{ marginBottom: 18 }}>
-        <h2 className="sec" style={{ fontSize: 14, marginBottom: 14 }}>
-          Monthly breakdown
-        </h2>
-        {isLoading ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            Loading…
-          </p>
-        ) : months.length === 0 ? (
-          <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-            No attendance in this period.
-          </p>
-        ) : (
-          <MonthBars data={months} />
+        <div
+          className="row"
+          style={{ gap: 12, flexWrap: "wrap", marginBottom: 14 }}
+        >
+          <div
+            className="searchbar"
+            style={{ flex: "1 1 auto", maxWidth: "none" }}
+          >
+            <Icon name="search" />
+            <input
+              placeholder="Search sevadar…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <select
+            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            value={sevaAreaId}
+            onChange={(e) => setSevaAreaId(e.target.value)}
+          >
+            <option value="">All areas</option>
+            {areaOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div
+          className="row"
+          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
+        >
+          <div className="seg" style={{ display: "flex", flex: "1 1 auto" }}>
+            {PRESETS.map((p) => (
+              <button
+                key={p.key}
+                className={preset === p.key ? "on" : ""}
+                onClick={() => setPreset(p.key)}
+                style={{ flex: "1 1 0" }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <span
+            className="muted"
+            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
+          >
+            {total.toLocaleString()} results
+          </span>
+        </div>
+
+        {preset === "custom" && (
+          <div
+            className="row"
+            style={{
+              gap: 10,
+              flexWrap: "wrap",
+              alignItems: "center",
+              marginTop: 14,
+            }}
+          >
+            <span className="faint" style={{ fontSize: 13 }}>
+              From
+            </span>
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              style={dateInputStyle}
+            />
+            <span className="faint" style={{ fontSize: 13 }}>
+              To
+            </span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              style={dateInputStyle}
+            />
+          </div>
         )}
       </div>
 
-      {/* sevadars, broken down by month */}
-      <SevadarMonthTable sevadars={sevadars} months={months} />
+      {/* sevadar list */}
+      <div className="card" style={{ overflow: "hidden" }}>
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>Sevadar</th>
+              <th>Seva area</th>
+              <th>{periodLabel}</th>
+              <th>Last seen</th>
+              <th style={{ width: 120 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading && (
+              <tr style={{ cursor: "default" }}>
+                <td colSpan={5} className="faint" style={{ padding: 16 }}>
+                  Loading…
+                </td>
+              </tr>
+            )}
+            {!isLoading && rows.length === 0 && (
+              <tr style={{ cursor: "default" }}>
+                <td colSpan={5} className="faint" style={{ padding: 16 }}>
+                  No attendance in this period.
+                </td>
+              </tr>
+            )}
+            {rows.map((s) => (
+              <SevadarRow
+                key={s.sevadar_id}
+                row={s}
+                area={areaById.get(s.sevadar_id) ?? "—"}
+                checkedInToday={checkedInTodayIds.has(s.sevadar_id)}
+                onChecked={() => {
+                  qc.invalidateQueries({
+                    queryKey: queryKeys.attendance.dashboardAll,
+                  });
+                }}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        onPage={setPage}
+        style={{ marginTop: 16 }}
+      />
     </div>
   );
 }
 
-function Stat({
-  label,
-  value,
-  small,
-}: {
-  label: string;
-  value: React.ReactNode;
-  small?: boolean;
-}) {
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div
       className="card card-pad"
       style={{ padding: "14px 18px", minWidth: 170, flex: "1 1 170px" }}
     >
-      <div
-        className="faint"
-        style={{
-          fontSize: 11,
-          fontWeight: 700,
-          textTransform: "uppercase",
-          letterSpacing: "0.04em",
-        }}
-      >
+      <div className="faint" style={{ fontSize: 13, fontWeight: 600 }}>
         {label}
       </div>
       <div
         style={{
-          fontSize: small ? 14 : 24,
+          fontSize: 24,
           fontWeight: 800,
           color: "var(--ink)",
           marginTop: 6,
@@ -354,169 +490,84 @@ function Stat({
   );
 }
 
-function MonthBars({ data }: { data: MonthCount[] }) {
-  const max = Math.max(1, ...data.map((d) => d.sessions));
-  return (
-    <div
-      className="row"
-      style={{
-        gap: 6,
-        alignItems: "flex-end",
-        height: 180,
-        overflowX: "auto",
-        paddingBottom: 4,
-      }}
-    >
-      {data.map((m) => (
-        <div
-          key={m.month}
-          className="col"
-          style={{ alignItems: "center", gap: 5, minWidth: 34, flexShrink: 0 }}
-          title={`${monthLabel(m.month)}: ${m.sessions.toLocaleString()}`}
-        >
-          <div
-            style={{ fontSize: 10, color: "var(--ink-faint)", fontWeight: 600 }}
-          >
-            {m.sessions}
-          </div>
-          <div
-            style={{
-              width: 22,
-              height: Math.max(3, (m.sessions / max) * 128),
-              background: "var(--indigo)",
-              borderRadius: "4px 4px 0 0",
-            }}
-          />
-          <div
-            style={{
-              fontSize: 9.5,
-              color: "var(--ink-faint)",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {monthLabel(m.month)}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SevadarMonthTable({
-  sevadars,
-  months,
+function SevadarRow({
+  row,
+  area,
+  checkedInToday,
+  onChecked,
 }: {
-  sevadars: SevadarCount[];
-  months: MonthCount[];
+  row: SevadarCount;
+  area: string;
+  checkedInToday: boolean;
+  onChecked: () => void;
 }) {
-  const cell: React.CSSProperties = {
-    padding: "7px 10px",
-    fontSize: 12.5,
-    whiteSpace: "nowrap",
+  const checkIn = useRecordAttendance(row.sevadar_id);
+  const lastSeen = lastSeenMonth(row.months);
+
+  const act = () => {
+    checkIn.mutate(
+      {},
+      {
+        onSuccess: () => {
+          toast.success(`${row.name} checked in`);
+          onChecked();
+        },
+        onError: (e: unknown) =>
+          toast.error(
+            (e as { response?: { status?: number } })?.response?.status === 409
+              ? "Already checked in today"
+              : "Could not check in",
+          ),
+      },
+    );
   };
-  const num: React.CSSProperties = {
-    ...cell,
-    textAlign: "center",
-    color: "var(--ink-soft)",
-    fontVariantNumeric: "tabular-nums",
-  };
-  const head: React.CSSProperties = {
-    position: "sticky",
-    top: 0,
-    background: "var(--surface)",
-    borderBottom: "1px solid var(--line)",
-    zIndex: 1,
-  };
+
   return (
-    <div className="card card-pad">
-      <div
-        className="row"
-        style={{ justifyContent: "space-between", marginBottom: 12 }}
-      >
-        <h2 className="sec" style={{ fontSize: 14 }}>
-          Sevadars
-        </h2>
-        {sevadars.length > 0 && (
-          <span className="faint" style={{ fontSize: 12 }}>
-            {sevadars.length.toLocaleString()} shown
+    <tr style={{ cursor: "default" }}>
+      <td>
+        <div className="row" style={{ gap: 10 }}>
+          <Avatar name={row.name} size={30} />
+          <Link
+            href={`/sevadars/${row.sevadar_id}?tab=Attendance`}
+            style={{ fontWeight: 600, color: "var(--ink)" }}
+          >
+            {row.name}
+          </Link>
+        </div>
+      </td>
+      <td style={{ color: "var(--ink-soft)" }}>{area}</td>
+      <td className="tnum" style={{ color: "var(--ink-soft)" }}>
+        {row.sessions}
+      </td>
+      <td>
+        {checkedInToday ? (
+          <Badge kind="ok">Today</Badge>
+        ) : (
+          <span style={{ color: "var(--ink-soft)", fontSize: 13 }}>
+            {lastSeen ?? "—"}
           </span>
         )}
-      </div>
-      {sevadars.length === 0 ? (
-        <p className="faint" style={{ fontSize: 13, margin: 0 }}>
-          No attendance in this period.
-        </p>
-      ) : (
-        <div style={{ overflow: "auto", maxHeight: 540 }}>
-          <table
-            style={{ borderCollapse: "collapse", width: "100%", minWidth: 460 }}
+      </td>
+      <td style={{ textAlign: "right" }}>
+        {checkedInToday ? (
+          <span className="faint" style={{ fontSize: 12.5 }}>
+            <Icon
+              name="check"
+              style={{ width: 13, height: 13, verticalAlign: "-2px" }}
+            />{" "}
+            Marked
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={act}
+            disabled={checkIn.isPending}
           >
-            <thead>
-              <tr>
-                <th
-                  style={{
-                    ...cell,
-                    ...head,
-                    textAlign: "left",
-                    color: "var(--ink-faint)",
-                    fontWeight: 700,
-                  }}
-                >
-                  Sevadar
-                </th>
-                {months.map((m) => (
-                  <th
-                    key={m.month}
-                    style={{
-                      ...num,
-                      ...head,
-                      fontWeight: 700,
-                      color: "var(--ink-faint)",
-                    }}
-                  >
-                    {monthLabel(m.month)}
-                  </th>
-                ))}
-                <th
-                  style={{
-                    ...num,
-                    ...head,
-                    fontWeight: 800,
-                    color: "var(--ink)",
-                  }}
-                >
-                  Total
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {sevadars.map((s) => (
-                <tr
-                  key={s.sevadar_id}
-                  style={{ borderBottom: "1px solid var(--line-soft)" }}
-                >
-                  <td style={cell}>
-                    <Link
-                      href={`/sevadars/${s.sevadar_id}`}
-                      style={{ fontWeight: 600, color: "var(--ink)" }}
-                    >
-                      {s.name}
-                    </Link>
-                  </td>
-                  {months.map((m) => (
-                    <td key={m.month} style={num}>
-                      {s.months[m.month] || ""}
-                    </td>
-                  ))}
-                  <td style={{ ...num, fontWeight: 800, color: "var(--ink)" }}>
-                    {s.sessions.toLocaleString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+            {checkIn.isPending ? "Checking in…" : "Check in"}
+          </button>
+        )}
+      </td>
+    </tr>
   );
 }
