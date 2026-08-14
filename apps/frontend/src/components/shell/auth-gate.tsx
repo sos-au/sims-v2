@@ -28,7 +28,7 @@ function CenteredCard({ children }: { children: React.ReactNode }) {
           maxWidth: 460,
           textAlign: "center",
           background: "white",
-          border: "1px solid oklch(0.92 0.01 274)",
+          border: "1px solid oklch(0.92 0.01 262)",
           borderRadius: 16,
           padding: "40px 32px",
           boxShadow: "0 1px 3px oklch(0 0 0 / 0.06)",
@@ -57,7 +57,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return (
       <CenteredCard>
         <div style={{ fontWeight: 700, fontSize: 18 }}>SIMS</div>
-        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 274)" }}>
+        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 262)" }}>
           Loading your workspace…
         </div>
       </CenteredCard>
@@ -68,7 +68,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return (
       <CenteredCard>
         <div style={{ fontWeight: 700, fontSize: 18 }}>SIMS</div>
-        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 274)" }}>
+        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 262)" }}>
           Session expired. Redirecting to sign in...
         </div>
       </CenteredCard>
@@ -90,7 +90,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <p
           style={{
             marginTop: 12,
-            color: "oklch(0.45 0.02 274)",
+            color: "oklch(0.45 0.02 262)",
             lineHeight: 1.5,
           }}
         >

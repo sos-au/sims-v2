@@ -220,7 +220,7 @@ export function Sidebar({
           aria-label={isLoggingOut ? "Signing out" : "Sign out"}
           title="Sign out"
         >
-          <Avatar name={fullName || "User"} size={28} />
+          <Avatar name={fullName || "User"} size={28} tone="gold" />
           <span
             className="nav-text"
             style={{
@@ -232,7 +232,7 @@ export function Sidebar({
             <span style={{ fontWeight: 700, fontSize: 13, color: "white" }}>
               {fullName || "User"}
             </span>
-            <span style={{ fontSize: 11, color: "oklch(0.7 0.03 274)" }}>
+            <span style={{ fontSize: 11, color: "oklch(0.7 0.03 262)" }}>
               {highestRoleLabel ?? "No role"}
             </span>
             <span style={{ fontSize: 11, color: "white" }}>

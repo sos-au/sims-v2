@@ -40,6 +40,7 @@ export function HostedGuestsSection() {
   const importGuest = useImportHostedGuest();
   const endGuest = useEndHostedGuest();
   const [jsonText, setJsonText] = React.useState("");
+  const [open, setOpen] = React.useState(false);
 
   if (!centreId || !canWrite) return null;
 
@@ -83,100 +84,117 @@ export function HostedGuestsSection() {
   const items = data?.items ?? [];
 
   return (
-    <section style={{ marginTop: 24 }}>
-      <h2 className="sec" style={{ fontSize: 14, marginBottom: 8 }}>
-        Hosted guests (cross-centre)
-      </h2>
-      <p
-        className="faint"
-        style={{ fontSize: 13, marginTop: 0, marginBottom: 12 }}
-      >
-        When each centre runs its own SIMS database, import a handoff packet
-        from the home centre to register a visiting sevadar here for local
-        attendance, seva, and QR.
-      </p>
-      <div
+    <section style={{ marginTop: 18 }}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
         style={{
-          display: "grid",
-          gap: 8,
-          marginBottom: 14,
-          padding: 12,
-          border: "1px solid var(--line)",
-          borderRadius: 8,
+          background: "none",
+          border: "none",
+          padding: 0,
+          marginBottom: open ? 10 : 0,
+          fontSize: 12.5,
+          fontWeight: 600,
+          color: "var(--indigo)",
+          cursor: "pointer",
         }}
       >
-        <label style={{ fontSize: 13 }}>
-          Handoff JSON
+        {open ? "−" : "+"} Hosted guests (cross-centre)
+      </button>
+      {open && (
+        <div className="card card-pad">
+          <p
+            className="faint"
+            style={{ fontSize: 12.5, marginTop: 0, marginBottom: 12 }}
+          >
+            When each centre runs its own SIMS database, import a handoff packet
+            from the home centre to register a visiting sevadar here for local
+            attendance, seva, and QR.
+          </p>
           <textarea
+            aria-label="Handoff JSON"
             value={jsonText}
             onChange={(e) => setJsonText(e.target.value)}
-            rows={4}
+            rows={3}
             placeholder='Paste export from home centre ({"packet":{...}} or packet object)'
             style={{
               display: "block",
               width: "100%",
-              marginTop: 4,
+              marginBottom: 10,
+              padding: "9px 10px",
+              border: "1px solid var(--line-strong)",
+              borderRadius: 7,
+              fontSize: 12.5,
               fontFamily: "monospace",
+              resize: "vertical",
             }}
           />
-        </label>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={!jsonText.trim() || importGuest.isPending}
-          onClick={onImport}
-        >
-          {importGuest.isPending ? "Importing…" : "Import hosted guest"}
-        </button>
-      </div>
-      {isLoading ? (
-        <p className="faint">Loading hosted guests…</p>
-      ) : items.length === 0 ? (
-        <p className="faint">No hosted guests at this centre.</p>
-      ) : (
-        <div style={{ display: "grid", gap: 8 }}>
-          {items.map((row) => (
-            <div
-              key={row.id}
-              className="row"
-              style={{
-                justifyContent: "space-between",
-                gap: 12,
-                fontSize: 13,
-                padding: "8px 0",
-                borderBottom: "1px solid var(--line)",
-              }}
+          <div
+            className="row"
+            style={{ justifyContent: "space-between", gap: 12 }}
+          >
+            <span className="faint" style={{ fontSize: 12 }}>
+              {isLoading
+                ? "Loading hosted guests…"
+                : items.length === 0
+                  ? "No hosted guests at this centre."
+                  : `${items.length} hosted guest${items.length === 1 ? "" : "s"} at this centre.`}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={!jsonText.trim() || importGuest.isPending}
+              onClick={onImport}
             >
-              <div>
-                <div style={{ fontWeight: 600 }}>
-                  {row.display_name ?? "Guest sevadar"}{" "}
-                  <span className="faint">from {row.home_centre_name}</span>
-                </div>
-                <div className="faint">
-                  {row.status} · home ref {row.home_centre_code}
-                  {row.reason ? ` · ${row.reason}` : ""}
-                </div>
-              </div>
-              <div className="row" style={{ gap: 8 }}>
-                <Link
-                  href={`/sevadars/${row.local_sevadar_id}`}
-                  className="btn btn-sm btn-ghost"
+              {importGuest.isPending ? "Importing…" : "Import hosted guest"}
+            </button>
+          </div>
+          {items.length > 0 && (
+            <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+              {items.map((row) => (
+                <div
+                  key={row.id}
+                  className="row"
+                  style={{
+                    justifyContent: "space-between",
+                    gap: 12,
+                    fontSize: 13,
+                    padding: "10px 0 0",
+                    borderTop: "1px solid var(--line-soft)",
+                  }}
                 >
-                  Open profile
-                </Link>
-                {row.status === "ACTIVE" && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    disabled={endGuest.isPending}
-                    onClick={() => onEnd(row)}
-                  >
-                    End visit
-                  </button>
-                )}
-              </div>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>
+                      {row.display_name ?? "Guest sevadar"}{" "}
+                      <span className="faint">from {row.home_centre_name}</span>
+                    </div>
+                    <div className="faint">
+                      {row.status} · home ref {row.home_centre_code}
+                      {row.reason ? ` · ${row.reason}` : ""}
+                    </div>
+                  </div>
+                  <div className="row" style={{ gap: 8 }}>
+                    <Link
+                      href={`/sevadars/${row.local_sevadar_id}`}
+                      className="btn btn-sm btn-ghost"
+                    >
+                      Open profile
+                    </Link>
+                    {row.status === "ACTIVE" && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        disabled={endGuest.isPending}
+                        onClick={() => onEnd(row)}
+                      >
+                        End visit
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
     </section>

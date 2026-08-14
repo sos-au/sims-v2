@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -6,13 +6,13 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ============================================================
-   SIMS design tokens — muted indigo + warm paper, humanist sans
-   (ported from the design handoff styles.css)
+   SIMS design tokens — cool slate + gold accent, Inter
+   (ported from the "SIMS Sangat" design handoff, 2026-08)
    ============================================================ */
 
 @theme inline {
-  --font-sans: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-heading: "Public Sans", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-heading: "Inter", system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
 
   /* shadcn semantic colours -> design palette */
@@ -59,6 +59,11 @@
   --color-indigo-700: var(--indigo-700);
   --color-indigo-tint: var(--indigo-tint);
   --color-indigo-tint2: var(--indigo-tint2);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-gold-700: var(--gold-700);
+  --color-gold-tint: var(--gold-tint);
+  --color-gold-tint-ink: var(--gold-tint-ink);
 
   /* rotation action colours (the only semantic-colour subsystem) */
   --color-keep: var(--keep);
@@ -77,31 +82,38 @@
 }
 
 :root {
-  /* warm paper backgrounds */
-  --paper: oklch(0.968 0.009 84);
-  --paper-2: oklch(0.951 0.011 84);
-  --surface: oklch(0.995 0.004 84);
-  --surface-2: oklch(0.985 0.006 84);
+  /* cool slate backgrounds */
+  --paper: oklch(0.975 0.005 262);
+  --paper-2: oklch(0.96 0.005 262);
+  --surface: oklch(0.995 0.002 262);
+  --surface-2: oklch(0.97 0.004 262);
 
   /* ink */
-  --ink: oklch(0.275 0.018 274);
-  --ink-soft: oklch(0.44 0.02 274);
-  --ink-mute: oklch(0.49 0.015 274);
-  --ink-faint: oklch(0.52 0.012 274);
+  --ink: oklch(0.24 0.015 262);
+  --ink-soft: oklch(0.4 0.015 262);
+  --ink-mute: oklch(0.5 0.02 262);
+  --ink-faint: oklch(0.52 0.012 262);
 
   /* lines */
-  --line: oklch(0.9 0.01 84);
-  --line-soft: oklch(0.93 0.008 84);
-  --line-strong: oklch(0.84 0.014 274);
+  --line: oklch(0.9 0.008 262);
+  --line-soft: oklch(0.94 0.006 262);
+  --line-strong: oklch(0.85 0.01 262);
 
-  /* muted indigo — primary accent */
-  --indigo: oklch(0.46 0.085 274);
-  --indigo-700: oklch(0.4 0.082 274);
-  --indigo-500: oklch(0.54 0.085 274);
-  --indigo-tint: oklch(0.93 0.028 274);
-  --indigo-tint2: oklch(0.965 0.016 274);
-  --indigo-ring: oklch(0.54 0.085 274 / 0.32);
+  /* muted blue — secondary accent (badges, links, nav active state) */
+  --indigo: oklch(0.48 0.11 262);
+  --indigo-700: oklch(0.4 0.12 262);
+  --indigo-500: oklch(0.55 0.1 262);
+  --indigo-tint: oklch(0.93 0.025 262);
+  --indigo-tint2: oklch(0.97 0.012 262);
+  --indigo-ring: oklch(0.55 0.1 262 / 0.32);
   --blue: lab(36.54 6.99578 -30.5663);
+
+  /* warm gold — primary brand accent (CTAs, brand mark, live/progress) */
+  --gold: oklch(0.68 0.11 75);
+  --gold-ink: oklch(0.22 0.05 75);
+  --gold-700: oklch(0.58 0.1 75);
+  --gold-tint: oklch(0.94 0.04 75);
+  --gold-tint-ink: oklch(0.4 0.08 70);
 
   /* rotation action semantics */
   --keep: oklch(0.5 0.055 255);
@@ -118,19 +130,19 @@
   --discont-line: oklch(0.85 0.05 25);
 
   /* status (reuse action palette) */
-  --ok: oklch(0.5 0.055 160);
-  --ok-tint: oklch(0.955 0.02 160);
-  --warn: oklch(0.58 0.07 75);
-  --warn-tint: oklch(0.955 0.028 80);
-  --danger: oklch(0.54 0.085 25);
+  --ok: oklch(0.5 0.06 145);
+  --ok-tint: oklch(0.94 0.025 145);
+  --warn: oklch(0.68 0.11 75);
+  --warn-tint: oklch(0.94 0.04 75);
+  --danger: oklch(0.55 0.15 25);
   --danger-tint: oklch(0.955 0.025 25);
 
   --shadow-sm:
-    0 1px 2px oklch(0.3 0.02 274 / 0.06), 0 1px 3px oklch(0.3 0.02 274 / 0.05);
+    0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02 262 / 0.05);
   --shadow:
-    0 2px 4px oklch(0.3 0.02 274 / 0.05), 0 6px 16px oklch(0.3 0.02 274 / 0.08);
+    0 2px 4px oklch(0.3 0.02 262 / 0.05), 0 6px 16px oklch(0.3 0.02 262 / 0.08);
   --shadow-lg:
-    0 12px 32px oklch(0.3 0.02 274 / 0.14), 0 4px 8px oklch(0.3 0.02 274 / 0.06);
+    0 12px 32px oklch(0.3 0.02 262 / 0.14), 0 4px 8px oklch(0.3 0.02 262 / 0.06);
 
   --sidebar-w: 248px;
   --sidebar-w-collapsed: 68px;
@@ -143,8 +155,8 @@
   --card-foreground: var(--ink);
   --popover: var(--surface);
   --popover-foreground: var(--ink);
-  --primary: var(--indigo);
-  --primary-foreground: oklch(0.99 0.004 84);
+  --primary: var(--gold);
+  --primary-foreground: var(--gold-ink);
   --secondary: var(--paper-2);
   --secondary-foreground: var(--ink-soft);
   --muted: var(--paper-2);
@@ -157,14 +169,14 @@
   --ring: var(--indigo-ring);
   --radius: 0.75rem;
 
-  --sidebar: oklch(0.3 0.035 274);
-  --sidebar-foreground: oklch(0.9 0.01 274);
-  --sidebar-primary: oklch(0.4 0.05 274);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.36 0.035 274);
-  --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(0.38 0.03 274 / 0.6);
-  --sidebar-ring: oklch(0.7 0.1 274);
+  --sidebar: oklch(0.24 0.03 262);
+  --sidebar-foreground: oklch(0.85 0.015 262);
+  --sidebar-primary: var(--indigo-tint);
+  --sidebar-primary-foreground: var(--indigo-700);
+  --sidebar-accent: oklch(0.3 0.03 262);
+  --sidebar-accent-foreground: white;
+  --sidebar-border: oklch(0.32 0.02 262 / 0.6);
+  --sidebar-ring: var(--indigo);
 }
 
 @layer base {
@@ -289,12 +301,12 @@ h2.sec,
   height: 16px;
 }
 .btn-primary {
-  background: var(--indigo);
-  color: white;
+  background: var(--gold);
+  color: var(--gold-ink);
 }
 .btn-primary:hover {
-  background: var(--indigo-700);
-  box-shadow: 0 4px 12px oklch(0.46 0.085 274 / 0.3);
+  background: var(--gold-700);
+  box-shadow: 0 4px 12px oklch(0.68 0.11 75 / 0.3);
 }
 .btn-ghost {
   background: transparent;
@@ -311,7 +323,7 @@ h2.sec,
   color: var(--indigo-700);
 }
 .btn-soft:hover {
-  background: oklch(0.9 0.035 274);
+  background: oklch(0.9 0.035 262);
 }
 .btn-sm {
   padding: 6px 11px;
@@ -374,11 +386,11 @@ h2.sec,
 }
 .badge.ok {
   background: var(--ok-tint);
-  color: oklch(0.4 0.1 158);
+  color: oklch(0.4 0.1 145);
 }
 .badge.warn {
   background: var(--warn-tint);
-  color: oklch(0.46 0.12 60);
+  color: var(--gold-tint-ink);
 }
 .badge.danger {
   background: var(--danger-tint);
@@ -616,7 +628,7 @@ h2.sec,
 }
 .sidebar {
   background: var(--sidebar);
-  color: oklch(0.9 0.01 274);
+  color: oklch(0.9 0.01 262);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -635,14 +647,10 @@ h2.sec,
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: linear-gradient(
-    150deg,
-    oklch(0.62 0.09 274),
-    oklch(0.5 0.09 290)
-  );
+  background: var(--gold);
   display: grid;
   place-items: center;
-  color: white;
+  color: var(--gold-ink);
   font-weight: 800;
   font-size: 15px;
   flex-shrink: 0;
@@ -656,7 +664,7 @@ h2.sec,
 }
 .brand-sub {
   font-size: 11px;
-  color: oklch(0.72 0.03 274);
+  color: oklch(0.72 0.03 262);
   margin-top: 1px;
   letter-spacing: 0.2px;
 }
@@ -668,7 +676,7 @@ h2.sec,
   font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
-  color: oklch(0.62 0.03 274);
+  color: oklch(0.6 0.02 262);
   padding: 0 12px 7px;
 }
 .nav-item {
@@ -678,7 +686,7 @@ h2.sec,
   padding: 9px 12px;
   margin: 1px 0;
   border-radius: 9px;
-  color: oklch(0.86 0.012 274);
+  color: oklch(0.85 0.015 262);
   font-size: 14px;
   font-weight: 500;
   border: none;
@@ -698,7 +706,7 @@ h2.sec,
 }
 .nav-item.active {
   background: var(--sidebar-primary);
-  color: white;
+  color: var(--sidebar-primary-foreground);
   font-weight: 600;
 }
 .nav-item.active::before {
@@ -733,7 +741,7 @@ h2.sec,
   margin-left: auto;
   font-size: 11px;
   font-weight: 700;
-  background: oklch(0.62 0.1 274);
+  background: var(--indigo);
   color: white;
   border-radius: 20px;
   padding: 1px 7px;
@@ -781,7 +789,7 @@ h2.sec,
 .topbar {
   height: var(--topbar-h);
   flex-shrink: 0;
-  background: oklch(0.99 0.004 84 / 0.85);
+  background: oklch(0.995 0.002 262 / 0.85);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
   display: flex;

@@ -260,7 +260,7 @@ export default function IdCardsPage() {
 
       {items.length > 0 && (
         <div className="card" style={{ overflow: "hidden" }}>
-          <table className="table" style={{ width: "100%" }}>
+          <table className="tbl" style={{ width: "100%" }}>
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
@@ -287,7 +287,7 @@ export default function IdCardsPage() {
                     .filter(Boolean)
                     .join(" ") || "—";
                 return (
-                  <tr key={c.id}>
+                  <tr key={c.id} style={{ cursor: "default" }}>
                     <td>
                       <input
                         type="checkbox"

@@ -86,8 +86,9 @@ type Tab = (typeof TABS)[number];
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: "Active",
-  ON_LEAVE: "On Leave",
   INACTIVE: "Inactive",
+  BLOCKED: "Blocked",
+  PENDING: "Pending",
 };
 
 function statusBadge(s: string) {
@@ -98,9 +99,9 @@ function statusBadge(s: string) {
         {label}
       </Badge>
     );
-  if (s === "ON_LEAVE")
+  if (s === "BLOCKED")
     return (
-      <Badge kind="gray" dot="var(--warn)">
+      <Badge kind="gray" dot="var(--danger)">
         {label}
       </Badge>
     );
@@ -250,7 +251,7 @@ export default function SevadarProfilePage() {
       <div className="card" style={{ overflow: "hidden", marginBottom: 20 }}>
         <div
           style={{
-            background: "oklch(0.32 0.035 274)",
+            background: "oklch(0.32 0.035 262)",
             color: "white",
             padding: "24px 28px 0",
           }}
@@ -273,7 +274,13 @@ export default function SevadarProfilePage() {
                 flexShrink: 0,
               }}
             >
-              <Avatar name={name} size={84} square src={fileUrl(s.photo_url)} />
+              <Avatar
+                name={name}
+                size={84}
+                square
+                src={fileUrl(s.photo_url)}
+                tone="gold"
+              />
               <span
                 aria-hidden
                 style={{
@@ -314,7 +321,7 @@ export default function SevadarProfilePage() {
                   gap: 14,
                   marginTop: 8,
                   fontSize: 13,
-                  color: "oklch(0.82 0.02 274)",
+                  color: "oklch(0.82 0.02 262)",
                   flexWrap: "wrap",
                 }}
               >
@@ -366,7 +373,7 @@ export default function SevadarProfilePage() {
                       setExportingPdf(false);
                     }
                   }}
-                  style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
+                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="download" style={{ width: 15, height: 15 }} />{" "}
                   {exportingPdf ? "Exporting…" : "PDF"}
@@ -376,7 +383,7 @@ export default function SevadarProfilePage() {
               <Link
                 className="btn btn-sm"
                 href={`/sevadars/${s.id}/edit`}
-                style={{ color: "white", background: "oklch(0.42 0.05 274)" }}
+                style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
@@ -397,9 +404,9 @@ export default function SevadarProfilePage() {
                 onClick={() => setTab(t)}
                 className="tab"
                 style={{
-                  color: tab === t ? "white" : "oklch(0.72 0.03 274)",
+                  color: tab === t ? "white" : "oklch(0.72 0.03 262)",
                   borderBottomColor:
-                    tab === t ? "oklch(0.7 0.1 274)" : "transparent",
+                    tab === t ? "oklch(0.7 0.1 262)" : "transparent",
                 }}
               >
                 {t}
@@ -1697,7 +1704,7 @@ function IdQr({
             borderRadius: 16,
             overflow: "hidden",
             boxShadow: "var(--shadow)",
-            background: "oklch(0.32 0.035 274)",
+            background: "oklch(0.32 0.035 262)",
             color: "white",
           }}
         >
@@ -1711,7 +1718,7 @@ function IdQr({
           >
             <div>
               <div style={{ fontWeight: 800, fontSize: 15 }}>SIMS</div>
-              <div style={{ fontSize: 10.5, color: "oklch(0.75 0.03 274)" }}>
+              <div style={{ fontSize: 10.5, color: "oklch(0.75 0.03 262)" }}>
                 RSSB Australia · Sevadar
               </div>
             </div>
@@ -1720,20 +1727,26 @@ function IdQr({
             </Badge>
           </div>
           <div className="row" style={{ gap: 14, padding: "6px 18px 20px" }}>
-            <Avatar name={name} size={62} square src={fileUrl(s.photo_url)} />
+            <Avatar
+              name={name}
+              size={62}
+              square
+              src={fileUrl(s.photo_url)}
+              tone="gold"
+            />
             <div>
               <div style={{ fontWeight: 800, fontSize: 17 }}>{name}</div>
               <div
                 style={{
                   fontSize: 12,
-                  color: "oklch(0.8 0.02 274)",
+                  color: "oklch(0.8 0.02 262)",
                   marginTop: 3,
                 }}
               >
                 {live?.card_code ??
                   displayReference(s.human_ref, s.legacy_sevadar_id)}
               </div>
-              <div style={{ fontSize: 12, color: "oklch(0.8 0.02 274)" }}>
+              <div style={{ fontSize: 12, color: "oklch(0.8 0.02 262)" }}>
                 {centreName} · {s.current_seva?.category ?? "Sevadar"}
               </div>
             </div>

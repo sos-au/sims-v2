@@ -23,7 +23,7 @@ const ROLES = [
 ] as const;
 
 export default function SevaReportPage() {
-  const { centreId } = useCentre();
+  const { centre, centreId } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.seva.read");
 
@@ -50,15 +50,17 @@ export default function SevaReportPage() {
   }
 
   if (meLoading) {
-    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
+    return <div className="page fade-in empty">Loading…</div>;
   }
   if (!canRead) {
     return (
-      <div style={{ padding: 24 }}>
-        <p style={{ color: "var(--muted)" }}>
+      <div className="page fade-in">
+        <p className="subtitle">
           You do not have permission to view the seva report.
         </p>
-        <Link href="/reports">← Reports</Link>
+        <Link className="btn btn-ghost btn-sm" href="/reports">
+          <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
+        </Link>
       </div>
     );
   }
@@ -68,31 +70,22 @@ export default function SevaReportPage() {
   const summary = data?.summary;
 
   return (
-    <div style={{ padding: "20px 24px 48px" }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 16,
-          marginBottom: 16,
-        }}
-      >
+    <div className="page page-wide fade-in">
+      <div className="page-head">
         <div>
           <Link
             href="/reports"
-            style={{
-              fontSize: 13,
-              color: "var(--muted)",
-              textDecoration: "none",
-            }}
+            className="row"
+            style={{ gap: 6, fontSize: 12.5, color: "var(--ink-mute)" }}
           >
-            ← Reports
+            <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
           </Link>
-          <h1 style={{ fontSize: 22, margin: "6px 0 0" }}>Seva report</h1>
-          <p style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 13 }}>
-            Active seva assignments with category, area, team, role and dynamic
-            certificate columns (types flagged show-on-report).
+          <h1 className="title" style={{ marginTop: 8 }}>
+            Seva report
+          </h1>
+          <p className="subtitle">
+            {centre?.name ?? "Centre"} — active seva assignments with category,
+            area, team, role and dynamic certificate columns.
           </p>
         </div>
         <Can permission="reports.seva.export" centreId={centreId}>
@@ -109,17 +102,18 @@ export default function SevaReportPage() {
       </div>
 
       <div
+        className="card card-pad"
         style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
-          gap: 12,
+          display: "flex",
+          gap: 14,
+          alignItems: "center",
+          flexWrap: "wrap",
           marginBottom: 16,
-          maxWidth: 360,
         }}
       >
         <Field label="Role">
           <select
-            style={inputStyle}
+            style={{ ...inputStyle, minWidth: 200 }}
             value={role}
             onChange={(e) => setRole(e.target.value)}
           >
@@ -130,29 +124,23 @@ export default function SevaReportPage() {
             ))}
           </select>
         </Field>
+        <span
+          className="muted"
+          style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600 }}
+        >
+          {summary
+            ? `${summary.truncated ? `${summary.row_count} of ${summary.total_count}` : summary.row_count} assignment${summary.row_count === 1 ? "" : "s"}${certCols.length ? ` · ${certCols.length} certificate column${certCols.length === 1 ? "" : "s"}` : ""}`
+            : ""}
+        </span>
       </div>
-
-      {summary && (
-        <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>
-          {summary.truncated
-            ? `${summary.row_count} of ${summary.total_count}`
-            : summary.row_count}{" "}
-          assignment{summary.row_count === 1 ? "" : "s"}
-          {certCols.length
-            ? ` · ${certCols.length} certificate column${certCols.length === 1 ? "" : "s"}`
-            : null}
-        </p>
-      )}
       {summary?.truncated && (
-        <p style={{ color: "var(--muted)", fontSize: 13, marginBottom: 12 }}>
+        <div className="faint" style={{ fontSize: 13, marginBottom: 12 }}>
           Report is limited to first {summary.row_count} assignments.
-        </p>
+        </div>
       )}
 
-      {isLoading ? (
-        <p style={{ color: "var(--muted)" }}>Loading…</p>
-      ) : isError ? (
-        <p style={{ color: "var(--discont)" }}>
+      {isError && (
+        <div className="empty card card-pad" style={{ marginBottom: 16 }}>
           Could not load report.{" "}
           <button
             type="button"
@@ -161,27 +149,20 @@ export default function SevaReportPage() {
           >
             Retry
           </button>
-        </p>
-      ) : rows.length === 0 ? (
-        <p style={{ color: "var(--muted)" }}>
+        </div>
+      )}
+      {isLoading && <div className="empty card card-pad">Loading…</div>}
+      {!isLoading && !isError && rows.length === 0 && (
+        <div className="empty card card-pad">
           No active seva assignments in scope.
-        </p>
-      ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              fontSize: 13,
-            }}
-          >
+        </div>
+      )}
+
+      {!isLoading && rows.length > 0 && (
+        <div className="card" style={{ overflow: "auto" }}>
+          <table className="tbl">
             <thead>
-              <tr
-                style={{
-                  textAlign: "left",
-                  borderBottom: "1px solid var(--line)",
-                }}
-              >
+              <tr>
                 {[
                   "#",
                   "Title",
@@ -198,10 +179,7 @@ export default function SevaReportPage() {
                   "Email",
                   ...certCols.flatMap((c) => [c, `${c} expiry`]),
                 ].map((h) => (
-                  <th
-                    key={h}
-                    style={{ padding: "8px 10px", whiteSpace: "nowrap" }}
-                  >
+                  <th key={h} style={{ whiteSpace: "nowrap" }}>
                     {h}
                   </th>
                 ))}
@@ -209,35 +187,30 @@ export default function SevaReportPage() {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr
-                  key={r.seva_id}
-                  style={{ borderBottom: "1px solid var(--line)" }}
-                >
-                  <td style={{ padding: "8px 10px" }}>{r.serial_no}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.title ?? "—"}</td>
-                  <td style={{ padding: "8px 10px" }}>
+                <tr key={r.seva_id} style={{ cursor: "default" }}>
+                  <td>{r.serial_no}</td>
+                  <td>{r.title ?? "—"}</td>
+                  <td>
                     <Link href={`/sevadars/${r.sevadar_id}`}>
                       {r.first_name ?? "—"}
                     </Link>
                   </td>
-                  <td style={{ padding: "8px 10px" }}>{r.last_name ?? "—"}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.centre_name}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.suburb ?? "—"}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.category_name}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.area_name}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.team_name}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.role}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.in_seva_since}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.mobile ?? "—"}</td>
-                  <td style={{ padding: "8px 10px" }}>{r.email ?? "—"}</td>
+                  <td>{r.last_name ?? "—"}</td>
+                  <td>{r.centre_name}</td>
+                  <td>{r.suburb ?? "—"}</td>
+                  <td>{r.category_name}</td>
+                  <td>{r.area_name}</td>
+                  <td>{r.team_name}</td>
+                  <td>{r.role}</td>
+                  <td>{r.in_seva_since}</td>
+                  <td>{r.mobile ?? "—"}</td>
+                  <td>{r.email ?? "—"}</td>
                   {certCols.map((c) => {
                     const cell = r.certificates[c];
                     return (
                       <React.Fragment key={`${r.seva_id}-${c}`}>
-                        <td style={{ padding: "8px 10px" }}>
-                          {cell?.id_number ?? "—"}
-                        </td>
-                        <td style={{ padding: "8px 10px" }}>
+                        <td>{cell?.id_number ?? "—"}</td>
+                        <td>
                           {cell?.expiry_date
                             ? formatDisplayDate(cell.expiry_date)
                             : "—"}

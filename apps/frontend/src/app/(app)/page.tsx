@@ -124,12 +124,12 @@ export default function DashboardPage() {
                     width: 9,
                     height: 9,
                     borderRadius: "50%",
-                    background: "var(--indigo)",
-                    boxShadow: "0 0 0 4px var(--indigo-tint)",
+                    background: "var(--gold)",
+                    boxShadow: "0 0 0 4px var(--gold-tint)",
                   }}
                 />
                 <h2 className="sec">Live now · Sunday Satsang</h2>
-                <Badge kind="indigo">In Progress</Badge>
+                <Badge kind="warn">In Progress</Badge>
               </div>
               <Link className="btn btn-soft btn-sm" href="/attendance">
                 Open check-in <Icon name="arrowRight" />
@@ -188,7 +188,7 @@ export default function DashboardPage() {
                 >
                   Last check-in 2 minutes ago · 10:00
                 </div>
-                <ProgressBar value={214} max={280} color="var(--indigo)" />
+                <ProgressBar value={214} max={280} color="var(--gold)" />
               </div>
             </div>
           </div>
@@ -269,7 +269,7 @@ export default function DashboardPage() {
               {can("reports.compliance.read") && (
                 <Attn
                   icon="warning"
-                  color="var(--warn)"
+                  color="var(--danger)"
                   title={
                     wwccAttention === 0
                       ? "WWCC certificates up to date"
@@ -285,7 +285,7 @@ export default function DashboardPage() {
               )}
               <Attn
                 icon="waitlist"
-                color="var(--indigo)"
+                color="var(--gold)"
                 title={`${waitlistCount} on the waitlist`}
                 sub="Review queue position and contact log"
                 href="/waitlist"
@@ -392,7 +392,7 @@ function Donut({ value, max }: { value: number; max: number }) {
         cy="60"
         r={r}
         fill="none"
-        stroke="var(--indigo)"
+        stroke="var(--gold)"
         strokeWidth="12"
         strokeLinecap="round"
         strokeDasharray={`${c * pct} ${c}`}

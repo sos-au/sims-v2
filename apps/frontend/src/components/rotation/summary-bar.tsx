@@ -232,7 +232,7 @@ function GenderSplit({ m, f }: { m: number; f: number }) {
         <div
           style={{
             width: (f / total) * 100 + "%",
-            background: "oklch(0.74 0.04 274)",
+            background: "oklch(0.74 0.04 262)",
           }}
         />
       </div>

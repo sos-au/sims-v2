@@ -9,7 +9,8 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
-import { Field, inputStyle } from "@/components/primitives";
+import { Badge, Field, Stat, inputStyle } from "@/components/primitives";
+import type { BadgeKind } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
 import {
@@ -17,8 +18,15 @@ import {
   useAllocationReport,
   useReportEvents,
 } from "@/lib/allocation-api";
-import { flattenLeaves, statusTone } from "@/lib/allocation-ui";
+import { flattenLeaves } from "@/lib/allocation-ui";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+
+function statusBadgeKind(status: string): BadgeKind {
+  if (status === "Met") return "ok";
+  if (status.startsWith("Over")) return "warn";
+  if (status.startsWith("Short")) return "danger";
+  return "gray";
+}
 
 export default function AllocationReportPage() {
   const { centre, centreId } = useCentre();
@@ -75,14 +83,14 @@ export default function AllocationReportPage() {
   }
 
   if (meLoading) {
-    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
+    return <div className="page fade-in empty">Loading…</div>;
   }
 
   if (!canRead) {
     return (
-      <div style={{ padding: 24 }}>
-        <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Allocation report</h1>
-        <p style={{ color: "var(--muted)", maxWidth: 480 }}>
+      <div className="page fade-in">
+        <h1 className="title">Allocation report</h1>
+        <p className="subtitle">
           You need <code>reports.allocation.read</code> to view this report.
         </p>
       </div>
@@ -93,40 +101,22 @@ export default function AllocationReportPage() {
   const rows = data?.rows ?? [];
 
   return (
-    <div style={{ padding: "20px 24px 48px", maxWidth: 1100 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 16,
-          marginBottom: 18,
-        }}
-      >
+    <div className="page fade-in">
+      <div className="page-head">
         <div>
-          <h1 style={{ fontSize: 22, margin: 0 }}>Allocation report</h1>
-          <p style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 13 }}>
-            Demand versus distinct active sevadars
-            {centre ? ` · ${centre.name}` : ""}
-            {" · "}
-            <Link href="/allocation" style={{ color: "inherit" }}>
-              Edit demand
-            </Link>
+          <div className="eyebrow">{centre?.name ?? "…"} · Reports</div>
+          <h1 className="title">Allocation report</h1>
+          <p className="subtitle">
+            Demand versus distinct active sevadars.{" "}
+            <Link href="/allocation">Edit demand</Link>
           </p>
         </div>
         <Can permission="reports.allocation.export" centreId={centreId}>
           <button
             type="button"
+            className="btn btn-soft"
             onClick={onExport}
             disabled={exporting || isLoading}
-            style={{
-              ...inputStyle,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              cursor: "pointer",
-              height: 36,
-            }}
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
             {exporting ? "Exporting…" : "Export CSV"}
@@ -135,10 +125,11 @@ export default function AllocationReportPage() {
       </div>
 
       <div
+        className="card card-pad"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-          gap: 10,
+          gap: 12,
           marginBottom: 16,
         }}
       >
@@ -218,105 +209,142 @@ export default function AllocationReportPage() {
         </Field>
       </div>
 
-      {isLoading && (
-        <p style={{ color: "var(--muted)", fontSize: 13 }}>Loading report…</p>
-      )}
       {isError && (
-        <p style={{ color: "var(--danger)", fontSize: 13 }}>
+        <div className="empty card card-pad" style={{ marginBottom: 16 }}>
           Could not load report.{" "}
-          <button type="button" onClick={() => refetch()} style={inputStyle}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => refetch()}
+          >
             Retry
           </button>
-        </p>
+        </div>
       )}
+      {isLoading && <div className="empty card card-pad">Loading report…</div>}
       {!isLoading && !isError && rows.length === 0 && (
-        <p style={{ color: "var(--muted)", fontSize: 13 }}>
+        <div className="empty card card-pad">
           No active demand rows for the current filters.
-        </p>
+        </div>
       )}
 
       {summary && (
-        <div style={{ overflowX: "auto", marginBottom: 28 }}>
-          <table
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              fontSize: 13,
-            }}
+        <>
+          <div
+            className="row"
+            style={{ gap: 12, flexWrap: "wrap", marginBottom: 16 }}
           >
-            <thead>
-              <tr
-                style={{
-                  textAlign: "left",
-                  borderBottom: "1px solid var(--line)",
-                }}
-              >
-                <th style={{ padding: "8px 6px" }}>Event</th>
-                <th style={{ padding: "8px 6px" }}>Category</th>
-                <th style={{ padding: "8px 6px" }}>Area</th>
-                <th style={{ padding: "8px 6px" }}>Sub-area</th>
-                <th style={{ padding: "8px 6px" }}>Required</th>
-                <th style={{ padding: "8px 6px" }}>Allocated</th>
-                <th style={{ padding: "8px 6px" }}>Variance</th>
-                <th style={{ padding: "8px 6px" }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={`${row.event_id}:${row.seva_area_id}`}
-                  style={{ borderBottom: "1px solid var(--line)" }}
-                >
-                  <td style={{ padding: "8px 6px" }}>{row.event_name}</td>
-                  <td style={{ padding: "8px 6px" }}>
-                    {row.category_name ?? "—"}
+            <Stat label="Total required" value={summary.required_count} />
+            <Stat label="Total allocated" value={summary.allocated} />
+            <Stat
+              label="Total variance"
+              value={
+                summary.variance > 0 ? `+${summary.variance}` : summary.variance
+              }
+              accent={
+                summary.variance < 0
+                  ? "var(--danger)"
+                  : summary.variance > 0
+                    ? "var(--warn)"
+                    : undefined
+              }
+            />
+            <div className="card card-pad" style={{ flex: 1, minWidth: 0 }}>
+              <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
+                Status
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <Badge kind={statusBadgeKind(summary.status)}>
+                  {summary.status}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          <div className="card" style={{ overflow: "auto" }}>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Event</th>
+                  <th>Category</th>
+                  <th>Area</th>
+                  <th>Sub-area</th>
+                  <th>Required</th>
+                  <th>Allocated</th>
+                  <th>Variance</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr
+                    key={`${row.event_id}:${row.seva_area_id}`}
+                    style={{ cursor: "default" }}
+                  >
+                    <td>{row.event_name}</td>
+                    <td>{row.category_name ?? "—"}</td>
+                    <td>{row.area_name ?? "—"}</td>
+                    <td>{row.sub_area_name ?? row.seva_area_name}</td>
+                    <td>{row.required_count}</td>
+                    <td>{row.allocated}</td>
+                    <td>{row.variance}</td>
+                    <td>
+                      <Badge kind={statusBadgeKind(row.status)}>
+                        {row.status}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{ cursor: "default" }}>
+                  <td
+                    colSpan={4}
+                    style={{
+                      fontWeight: 700,
+                      borderTop: "2px solid var(--line)",
+                    }}
+                  >
+                    TOTAL
                   </td>
-                  <td style={{ padding: "8px 6px" }}>{row.area_name ?? "—"}</td>
-                  <td style={{ padding: "8px 6px" }}>
-                    {row.sub_area_name ?? row.seva_area_name}
+                  <td
+                    style={{
+                      fontWeight: 700,
+                      borderTop: "2px solid var(--line)",
+                    }}
+                  >
+                    {summary.required_count}
                   </td>
-                  <td style={{ padding: "8px 6px" }}>{row.required_count}</td>
-                  <td style={{ padding: "8px 6px" }}>{row.allocated}</td>
-                  <td style={{ padding: "8px 6px" }}>{row.variance}</td>
-                  <td style={{ padding: "8px 6px", ...statusTone(row.status) }}>
-                    {row.status}
+                  <td
+                    style={{
+                      fontWeight: 700,
+                      borderTop: "2px solid var(--line)",
+                    }}
+                  >
+                    {summary.allocated}
+                  </td>
+                  <td
+                    style={{
+                      fontWeight: 700,
+                      borderTop: "2px solid var(--line)",
+                    }}
+                  >
+                    {summary.variance}
+                  </td>
+                  <td style={{ borderTop: "2px solid var(--line)" }}>
+                    <Badge kind={statusBadgeKind(summary.status)}>
+                      {summary.status}
+                    </Badge>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-            {/* v1 parity: Summary TOTAL under the result list */}
-            <tfoot>
-              <tr
-                style={{
-                  borderTop: "2px solid var(--line)",
-                  fontWeight: 600,
-                  background: "var(--surface-2, transparent)",
-                }}
-              >
-                <td style={{ padding: "10px 6px" }} colSpan={4}>
-                  TOTAL
-                </td>
-                <td style={{ padding: "10px 6px" }}>
-                  {summary.required_count}
-                </td>
-                <td style={{ padding: "10px 6px" }}>{summary.allocated}</td>
-                <td style={{ padding: "10px 6px" }}>{summary.variance}</td>
-                <td
-                  style={{
-                    padding: "10px 6px",
-                    ...statusTone(summary.status),
-                  }}
-                >
-                  {summary.status}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-          <p style={{ margin: "8px 0 0", color: "var(--muted)", fontSize: 12 }}>
+              </tfoot>
+            </table>
+          </div>
+          <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
             Summary · {summary.row_count} row
             {summary.row_count === 1 ? "" : "s"} (filters apply before totals)
           </p>
-        </div>
+        </>
       )}
     </div>
   );

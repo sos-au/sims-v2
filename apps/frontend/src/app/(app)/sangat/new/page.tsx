@@ -205,6 +205,26 @@ export default function AddSangatPage() {
       </div>
 
       <div
+        className="row"
+        style={{
+          gap: 8,
+          alignItems: "center",
+          padding: "8px 12px",
+          marginBottom: 14,
+          borderRadius: 9,
+          fontSize: 12.5,
+          fontWeight: 600,
+          color: "var(--warn-ink, var(--ink))",
+          background: "var(--warn-tint, var(--surface-2))",
+          border: "1px solid var(--warn-tint, var(--line))",
+          maxWidth: 720,
+        }}
+      >
+        <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0 }} />
+        Matching centre, name and mobile blocks duplicate creation on save.
+      </div>
+
+      <div
         className="card col"
         style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
       >

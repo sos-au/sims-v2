@@ -2,26 +2,35 @@
 
 /**
  * Waitlist — sangat people waiting to be brought into active seva, ordered by
- * queue position. Clicking a row opens that entry's dedicated waitlist detail
- * page (sangat/waitlist summary, assigned caller, contact log).
+ * queue position. The row's pencil icon opens an inline "Change waitlist"
+ * quick-edit modal (design parity); it links out to the full waitlist detail
+ * page (contact log, planned-leave, assigned-caller chips) for anything that
+ * modal can't hold.
  */
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import {
   Avatar,
   Badge,
+  Field,
   GenderTag,
   fullName,
   inputStyle,
 } from "@/components/primitives";
+import type { BadgeKind } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
-import { FilterSelect } from "@/components/filter-select";
 import { downloadWaitlistListCsv, useWaitlist } from "@/lib/people-api";
-import { useBulkAssignCaller, useCallers } from "@/lib/waitlist-api";
+import {
+  useBulkAssignCaller,
+  useCallers,
+  useUpdateWaitlistEntry,
+  useWaitlistEntry,
+  type WaitlistPatch,
+} from "@/lib/waitlist-api";
 import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
@@ -48,29 +57,48 @@ const YES_NO_OPTS = [
   { value: "false", label: "No" },
 ];
 
+const STATUS_BADGE_KIND: Record<string, BadgeKind> = {
+  WAITING: "gray",
+  CONTACTED: "indigo",
+  ACCEPTED: "ok",
+  DECLINED: "danger",
+  REMOVED: "gray",
+};
+const STATUS_LABEL: Record<string, string> = {
+  WAITING: "Waiting",
+  CONTACTED: "Contacted",
+  ACCEPTED: "Accepted",
+  DECLINED: "Declined",
+  REMOVED: "Removed",
+};
+
+// Compact bordered select matching the design's filter-bar controls — tighter
+// than the form inputStyle, and a plain value display (no "Label:" chip).
+const filterSelectStyle: React.CSSProperties = {
+  padding: "8px 10px",
+  border: "1px solid var(--line-strong)",
+  borderRadius: 7,
+  fontSize: 12.5,
+  background: "var(--surface)",
+  color: "var(--ink)",
+};
+
 export default function WaitlistPage() {
   const { centre, centreId } = useCentre();
-  const router = useRouter();
   const [q, setQ] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [wednesday, setWednesday] = React.useState("");
-  const [available, setAvailable] = React.useState("");
   const [transport, setTransport] = React.useState("");
-  const [caller, setCaller] = React.useState("");
   const [year, setYear] = React.useState("");
-  const [birthYear, setBirthYear] = React.useState("");
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [bulkCaller, setBulkCaller] = React.useState("");
   const [assignRotationOpen, setAssignRotationOpen] = React.useState(false);
+  const [editingId, setEditingId] = React.useState<string | null>(null);
 
   const { data: callers = [] } = useCallers();
   const bulkAssign = useBulkAssignCaller();
-  const callerOpts = React.useMemo(
-    () => callers.map((c) => ({ value: c.id, label: c.name })),
-    [callers],
-  );
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
@@ -83,11 +111,8 @@ export default function WaitlistPage() {
     debounced,
     status,
     wednesday,
-    available,
     transport,
-    caller,
     year,
-    birthYear,
     centreId,
   ].join("|");
   const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
@@ -102,11 +127,8 @@ export default function WaitlistPage() {
     search: debounced,
     status: status || undefined,
     wednesdayAvailable: wednesday === "" ? null : wednesday === "true",
-    isAvailable: available === "" ? null : available === "true",
     transportMode: transport || undefined,
-    assignedCallerId: caller || undefined,
     year: year ? Number(year) : undefined,
-    birthYear: birthYear ? Number(birthYear) : undefined,
     offset: page * PAGE_SIZE,
     limit: PAGE_SIZE,
   });
@@ -123,11 +145,8 @@ export default function WaitlistPage() {
           search: debounced || undefined,
           status: status || undefined,
           wednesdayAvailable: wednesday === "" ? null : wednesday === "true",
-          isAvailable: available === "" ? null : available === "true",
           transportMode: transport || undefined,
-          assignedCallerId: caller || undefined,
           year: year ? Number(year) : undefined,
-          birthYear: birthYear ? Number(birthYear) : undefined,
         }),
       );
       toast.success("Waitlist CSV downloaded");
@@ -186,10 +205,11 @@ export default function WaitlistPage() {
           <Can permission="waitlist.export" centreId={centreId}>
             <button
               type="button"
-              className="btn"
+              className="btn btn-ghost"
               onClick={handleDownloadCsv}
               disabled={downloading}
             >
+              <Icon name="download" style={{ width: 14, height: 14 }} />
               {downloading ? "Downloading…" : "Download CSV"}
             </button>
           </Can>
@@ -201,74 +221,76 @@ export default function WaitlistPage() {
         className="card card-pad"
         style={{
           display: "flex",
-          gap: 14,
+          gap: 12,
           alignItems: "center",
           marginBottom: 16,
           flexWrap: "wrap",
         }}
       >
-        <div className="searchbar" style={{ maxWidth: 320, flex: "1 1 240px" }}>
+        <div className="searchbar" style={{ maxWidth: 320, flex: "1 1 220px" }}>
           <Icon name="search" />
           <input
-            placeholder="Search name or phone…"
+            placeholder="Search name…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-          <FilterSelect
-            label="Status"
-            value={status}
-            onChange={setStatus}
-            options={STATUS_OPTS}
-          />
-          <FilterSelect
-            label="Wednesday"
-            value={wednesday}
-            onChange={setWednesday}
-            options={YES_NO_OPTS}
-          />
-          <FilterSelect
-            label="Available now"
-            value={available}
-            onChange={setAvailable}
-            options={YES_NO_OPTS}
-          />
-          <FilterSelect
-            label="Transport"
-            value={transport}
-            onChange={setTransport}
-            options={TRANSPORT_OPTS}
-          />
-          <FilterSelect
-            label="Caller"
-            value={caller}
-            onChange={setCaller}
-            options={callerOpts}
-            allLabel="Any caller"
-          />
-          <FilterSelect
-            label="Year"
-            value={year}
-            onChange={setYear}
-            options={(data?.years ?? []).map((y) => ({
-              value: String(y),
-              label: String(y),
-            }))}
-          />
-          <FilterSelect
-            label="Birth year"
-            value={birthYear}
-            onChange={setBirthYear}
-            options={(data?.birth_years ?? []).map((y) => ({
-              value: String(y),
-              label: String(y),
-            }))}
-          />
-        </div>
+        <select
+          style={filterSelectStyle}
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          <option value="">All</option>
+          {STATUS_OPTS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <select
+          style={filterSelectStyle}
+          value={year}
+          onChange={(e) => setYear(e.target.value)}
+        >
+          <option value="">Any date</option>
+          {(data?.years ?? []).map((y) => (
+            <option key={y} value={String(y)}>
+              Added {y}
+            </option>
+          ))}
+        </select>
+        <select
+          style={filterSelectStyle}
+          value={wednesday}
+          onChange={(e) => setWednesday(e.target.value)}
+        >
+          <option value="">Wednesday: Any</option>
+          {YES_NO_OPTS.map((o) => (
+            <option key={o.value} value={o.value}>
+              Wednesday: {o.label}
+            </option>
+          ))}
+        </select>
+        <select
+          style={filterSelectStyle}
+          value={transport}
+          onChange={(e) => setTransport(e.target.value)}
+        >
+          <option value="">Transport: Any</option>
+          {TRANSPORT_OPTS.map((o) => (
+            <option key={o.value} value={o.value}>
+              Transport: {o.label}
+            </option>
+          ))}
+        </select>
         <span
-          className="muted grow"
-          style={{ flex: 1, textAlign: "right", fontSize: 13, fontWeight: 600 }}
+          className="muted"
+          style={{
+            marginLeft: "auto",
+            fontSize: 12,
+            fontWeight: 500,
+            whiteSpace: "nowrap",
+          }}
         >
           {total.toLocaleString()} results
         </span>
@@ -371,12 +393,14 @@ export default function WaitlistPage() {
                 />
               </th>
               <th style={{ width: 56 }}>#</th>
-              <th>Sangat person</th>
-              <th>Wednesday</th>
+              <th>Name</th>
+              <th>Suburb</th>
+              <th>Added</th>
+              <th>Wed. avail.</th>
               <th>Available now</th>
               <th>Transport</th>
-              <th>Caller</th>
-              <th style={{ textAlign: "center" }}>Contact</th>
+              <th style={{ textAlign: "center" }}>Tries</th>
+              <th>Status</th>
               <th style={{ width: 40 }}></th>
             </tr>
           </thead>
@@ -384,7 +408,7 @@ export default function WaitlistPage() {
             {isLoading && (
               <tr>
                 <td
-                  colSpan={9}
+                  colSpan={11}
                   style={{
                     textAlign: "center",
                     padding: 32,
@@ -398,7 +422,7 @@ export default function WaitlistPage() {
             {!isLoading && list.length === 0 && (
               <tr>
                 <td
-                  colSpan={9}
+                  colSpan={11}
                   style={{
                     textAlign: "center",
                     padding: 32,
@@ -415,7 +439,7 @@ export default function WaitlistPage() {
               const name = fullName(w.first_name, w.last_name);
               const tries = w.contact_count;
               return (
-                <tr key={w.id} onClick={() => router.push(`/waitlist/${w.id}`)}>
+                <tr key={w.id} style={{ cursor: "default" }}>
                   <td
                     onClick={(e) => e.stopPropagation()}
                     style={{ textAlign: "center" }}
@@ -455,7 +479,7 @@ export default function WaitlistPage() {
                     <div className="row" style={{ gap: 10 }}>
                       <Avatar
                         name={name}
-                        size={32}
+                        size={30}
                         src={fileUrl(w.photo_url)}
                       />
                       <div>
@@ -472,19 +496,23 @@ export default function WaitlistPage() {
                             </Badge>
                           )}
                         </div>
-                        <div className="faint" style={{ fontSize: 11.5 }}>
-                          {w.original_waitlisted_at
-                            ? "Added " +
-                              (formatDisplayDate(
-                                w.original_waitlisted_at,
-                                centre?.timezone,
-                              ) ?? "—")
-                            : "—"}
-                          {w.birth_year ? " · b. " + w.birth_year : ""}
-                          {w.suburb ? " · " + w.suburb : ""}
+                        <div className="faint" style={{ fontSize: 11 }}>
+                          {w.birth_year ? `${w.birth_year} · ` : ""}
+                          {w.assigned_caller ?? "Unassigned"}
                         </div>
                       </div>
                     </div>
+                  </td>
+                  <td style={{ color: "var(--ink-soft)" }}>
+                    {w.suburb ?? "—"}
+                  </td>
+                  <td style={{ color: "var(--ink-soft)" }}>
+                    {w.original_waitlisted_at
+                      ? (formatDisplayDate(
+                          w.original_waitlisted_at,
+                          centre?.timezone,
+                        ) ?? "—")
+                      : "—"}
                   </td>
                   <td>
                     {w.wednesday_available ? (
@@ -513,23 +541,6 @@ export default function WaitlistPage() {
                       {w.transport_mode ?? "—"}
                     </span>
                   </td>
-                  <td>
-                    {w.assigned_caller ? (
-                      <div className="row" style={{ gap: 8 }}>
-                        <Avatar name={w.assigned_caller} size={24} />
-                        <span style={{ fontSize: 13, color: "var(--ink)" }}>
-                          {w.assigned_caller}
-                        </span>
-                      </div>
-                    ) : (
-                      <span
-                        className="faint"
-                        style={{ fontSize: 12.5, fontStyle: "italic" }}
-                      >
-                        Unassigned
-                      </span>
-                    )}
-                  </td>
                   <td style={{ textAlign: "center" }}>
                     <span
                       className="tnum"
@@ -540,20 +551,22 @@ export default function WaitlistPage() {
                     >
                       {tries}
                     </span>
-                    <span className="faint" style={{ fontSize: 11 }}>
-                      {" "}
-                      tries
-                    </span>
                   </td>
                   <td>
-                    <Icon
-                      name="chevRight"
-                      style={{
-                        width: 17,
-                        height: 17,
-                        color: "var(--ink-faint)",
-                      }}
-                    />
+                    <Badge kind={STATUS_BADGE_KIND[w.status] ?? "gray"}>
+                      {STATUS_LABEL[w.status] ?? w.status}
+                    </Badge>
+                  </td>
+                  <td style={{ textAlign: "center" }}>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`Edit ${name}`}
+                      title="Edit"
+                      onClick={() => setEditingId(w.id)}
+                    >
+                      <Icon name="edit" style={{ width: 15, height: 15 }} />
+                    </button>
                   </td>
                 </tr>
               );
@@ -579,6 +592,298 @@ export default function WaitlistPage() {
         knownEntries={list.filter((w) => selected.has(w.id))}
         onAssigned={() => setSelected(new Set())}
       />
+
+      {editingId && (
+        <WaitlistEditModal
+          key={editingId}
+          entryId={editingId}
+          onClose={() => setEditingId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+const TRI_OPTS = [
+  { value: "", label: "Unknown" },
+  { value: "true", label: "Yes" },
+  { value: "false", label: "No" },
+];
+
+function TriSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: boolean | null;
+  onChange: (v: boolean | null) => void;
+}) {
+  return (
+    <div className="col" style={{ gap: 5 }}>
+      <span
+        className="faint"
+        style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.4 }}
+      >
+        {label.toUpperCase()}
+      </span>
+      <select
+        style={inputStyle}
+        value={value === null ? "" : String(value)}
+        onChange={(e) =>
+          onChange(e.target.value === "" ? null : e.target.value === "true")
+        }
+      >
+        {TRI_OPTS.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/**
+ * "Change waitlist" quick-edit modal (design parity — the row's pencil icon
+ * opens this in place, instead of navigating away). Only surfaces fields
+ * WaitlistEntryUpdate actually accepts; contact log, planned-leave and the
+ * full contact-history timeline stay on the full detail page, linked below.
+ */
+function WaitlistEditModal({
+  entryId,
+  onClose,
+}: {
+  entryId: string;
+  onClose: () => void;
+}) {
+  const { data: w, isLoading } = useWaitlistEntry(entryId);
+  const { data: callers = [] } = useCallers();
+  const update = useUpdateWaitlistEntry(entryId);
+  // Local edits layered over the fetched entry — avoids syncing fetched data
+  // into state via an effect; each edited key simply shadows the server value.
+  const [overrides, setOverrides] = React.useState<WaitlistPatch>({});
+  const draft: WaitlistPatch | null = w
+    ? {
+        is_available:
+          "is_available" in overrides ? overrides.is_available : w.is_available,
+        wednesday_available:
+          "wednesday_available" in overrides
+            ? overrides.wednesday_available
+            : w.wednesday_available,
+        has_family_dependent:
+          "has_family_dependent" in overrides
+            ? overrides.has_family_dependent
+            : w.has_family_dependent,
+        transport_mode:
+          "transport_mode" in overrides
+            ? overrides.transport_mode
+            : w.transport_mode,
+        family_arrangement:
+          "family_arrangement" in overrides
+            ? overrides.family_arrangement
+            : w.family_arrangement,
+        assigned_caller_id:
+          "assigned_caller_id" in overrides
+            ? overrides.assigned_caller_id
+            : (w.assigned_caller?.id ?? null),
+        status: "status" in overrides ? overrides.status : w.status,
+      }
+    : null;
+  const setDraft = (patch: WaitlistPatch) =>
+    setOverrides((prev) => ({ ...prev, ...patch }));
+
+  const name = w ? fullName(w.first_name, w.last_name) : "";
+
+  const save = () => {
+    if (!draft) return;
+    update.mutate(draft, {
+      onSuccess: () => {
+        toast.success("Waitlist entry updated");
+        onClose();
+      },
+      onError: () => toast.error("Could not update waitlist entry"),
+    });
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "oklch(0.2 0.01 262 / 45%)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 50,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="card"
+        style={{
+          padding: "26px 28px",
+          width: 520,
+          maxHeight: "86vh",
+          overflowY: "auto",
+        }}
+      >
+        <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 2 }}>
+          Change waitlist
+        </div>
+        {!w || isLoading || !draft ? (
+          <p className="faint" style={{ fontSize: 13 }}>
+            Loading…
+          </p>
+        ) : (
+          <>
+            <p className="faint" style={{ fontSize: 13, marginBottom: 20 }}>
+              {name} · Originally waitlisted{" "}
+              {formatDisplayDate(w.original_waitlisted_at) ?? "—"}
+            </p>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, 1fr)",
+                gap: 12,
+                marginBottom: 16,
+              }}
+            >
+              <TriSelect
+                label="Available"
+                value={draft.is_available ?? null}
+                onChange={(v) => setDraft({ ...draft, is_available: v })}
+              />
+              <TriSelect
+                label="Wednesday available"
+                value={draft.wednesday_available ?? null}
+                onChange={(v) => setDraft({ ...draft, wednesday_available: v })}
+              />
+              <TriSelect
+                label="Family dependent"
+                value={draft.has_family_dependent ?? null}
+                onChange={(v) =>
+                  setDraft({ ...draft, has_family_dependent: v })
+                }
+              />
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: 12,
+                marginBottom: 16,
+              }}
+            >
+              <Field label="Transport">
+                <select
+                  style={inputStyle}
+                  value={draft.transport_mode ?? ""}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      transport_mode: e.target.value || null,
+                    })
+                  }
+                >
+                  <option value="">—</option>
+                  {TRANSPORT_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Family arrangements">
+                <input
+                  style={inputStyle}
+                  value={draft.family_arrangement ?? ""}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      family_arrangement: e.target.value || null,
+                    })
+                  }
+                />
+              </Field>
+            </div>
+
+            <div className="divider" style={{ margin: "4px 0 16px" }} />
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: 12,
+                marginBottom: 20,
+              }}
+            >
+              <Field label="Assigned caller">
+                <select
+                  style={inputStyle}
+                  value={draft.assigned_caller_id ?? ""}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      assigned_caller_id: e.target.value || null,
+                    })
+                  }
+                >
+                  <option value="">Unassigned</option>
+                  {callers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Status">
+                <select
+                  style={inputStyle}
+                  value={draft.status ?? ""}
+                  onChange={(e) =>
+                    setDraft({ ...draft, status: e.target.value })
+                  }
+                >
+                  {STATUS_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <p className="faint" style={{ fontSize: 12, marginBottom: 20 }}>
+              Contact log, planned-leave and full history live on the{" "}
+              <Link href={`/waitlist/${entryId}`} onClick={onClose}>
+                full profile
+              </Link>
+              .
+            </p>
+
+            <div
+              className="row"
+              style={{ gap: 10, justifyContent: "flex-end" }}
+            >
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={save}
+                disabled={update.isPending}
+              >
+                {update.isPending ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
