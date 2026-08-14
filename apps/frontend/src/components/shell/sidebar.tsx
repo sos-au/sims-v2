@@ -85,6 +85,12 @@ export function Sidebar({
           badge: waitlistCount,
           perm: "waitlist.read",
         },
+        {
+          href: "/visitors",
+          label: "Visitors",
+          icon: "visitors",
+          perm: "sevadar.read",
+        },
       ],
     },
     {
