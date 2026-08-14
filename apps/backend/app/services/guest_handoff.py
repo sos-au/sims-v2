@@ -429,12 +429,6 @@ def import_hosted_guest(
     packet = body.packet
     verify_packet_hash(packet)
 
-    existing = db.exec(
-        select(HostedGuestProfile).where(HostedGuestProfile.handoff_id == packet.handoff_id)
-    ).first()
-    if existing is not None:
-        return _to_record(db, existing)
-
     ops_centre = None
     if body.ops_centre_id:
         ops_centre = db.get(Centre, body.ops_centre_id)
@@ -452,6 +446,22 @@ def import_hosted_guest(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Selected ops centre does not match handoff ops_centre_code",
         )
+
+    existing = db.exec(
+        select(HostedGuestProfile).where(HostedGuestProfile.handoff_id == packet.handoff_id)
+    ).first()
+    if existing is not None:
+        if existing.ops_centre_id != ops_centre.id:
+            existing_centre = db.get(Centre, existing.ops_centre_id)
+            centre_label = existing_centre.name if existing_centre else existing.ops_centre_id
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"This handoff was already imported at {centre_label}. "
+                    "Switch to that centre to view the guest."
+                ),
+            )
+        return _to_record(db, existing)
 
     duplicate = db.exec(
         select(HostedGuestProfile).where(

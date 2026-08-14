@@ -60,6 +60,7 @@ import { FinishSevaDialog } from "@/components/sevadars/finish-seva-dialog";
 import {
   PlacementVisitBadge,
   PlacementsSection,
+  PlacementsSummary,
 } from "@/components/sevadars/placements-section";
 import {
   HeadshotEditor,
@@ -78,6 +79,7 @@ const TABS = [
   "Overview",
   "Certs & Languages",
   "Seva history",
+  "Placements",
   "Attendance",
   "Documents",
   "ID & QR",
@@ -230,6 +232,8 @@ export default function SevadarProfilePage() {
     );
   }
 
+  const showPlacements = Boolean(s.centre_id) && s.profile_kind !== "HOSTED_GUEST";
+  const visibleTabs = TABS.filter((t) => t !== "Placements" || showPlacements);
   const centreName = s.centre_name ?? "";
   const displayTimeZone =
     centres.find((item) => item.id === s.centre_id)?.timezone ??
@@ -401,7 +405,7 @@ export default function SevadarProfilePage() {
             aria-label="Sevadar profile sections"
             style={{ borderBottom: "none" }}
           >
-            {TABS.map((t) => (
+            {visibleTabs.map((t) => (
               <button
                 key={t}
                 type="button"
@@ -439,7 +443,12 @@ export default function SevadarProfilePage() {
       {/* body */}
       <div className="fade-in" key={tab}>
         {tab === "Overview" && (
-          <Overview s={s} centreName={centreName} timeZone={displayTimeZone} />
+          <Overview
+            s={s}
+            centreName={centreName}
+            timeZone={displayTimeZone}
+            onGoPlacements={() => setTab("Placements")}
+          />
         )}
         {tab === "Certs & Languages" && (
           <CertsLangs
@@ -450,6 +459,13 @@ export default function SevadarProfilePage() {
         )}
         {tab === "Seva history" && (
           <SevaHistory sevadarId={s.id} timeZone={displayTimeZone} />
+        )}
+        {tab === "Placements" && showPlacements && s.centre_id && (
+          <PlacementsSection
+            sevadarId={s.id}
+            homeCentreId={s.centre_id}
+            homeCentreName={centreName}
+          />
         )}
         {tab === "Attendance" && (
           <Attendance sevadarId={s.id} timeZone={displayTimeZone} />
@@ -536,10 +552,12 @@ function Overview({
   s,
   centreName,
   timeZone,
+  onGoPlacements,
 }: {
   s: SevadarDetail;
   centreName: string;
   timeZone?: string;
+  onGoPlacements: () => void;
 }) {
   const age = s.birth_year
     ? Number(getTodayIsoDate(timeZone).slice(0, 4)) - s.birth_year
@@ -614,10 +632,11 @@ function Overview({
 
         {s.centre_id && s.profile_kind !== "HOSTED_GUEST" ? (
           <div style={{ marginTop: 22 }}>
-            <PlacementsSection
+            <PlacementsSummary
               sevadarId={s.id}
               homeCentreId={s.centre_id}
               homeCentreName={centreName}
+              onViewAll={onGoPlacements}
             />
           </div>
         ) : null}

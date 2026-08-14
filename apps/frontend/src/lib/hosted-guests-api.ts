@@ -3,7 +3,7 @@
 import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 export type GuestHandoffCertificate = {
   code: string;
@@ -57,16 +57,35 @@ export type HostedGuestRecord = {
   display_name?: string | null;
 };
 
+type HostedGuestList = { items: HostedGuestRecord[] };
+
+function upsertHostedGuestInList(
+  qc: QueryClient,
+  centreId: string,
+  row: HostedGuestRecord,
+) {
+  qc.setQueryData<HostedGuestList>(queryKeys.hostedGuests(centreId), (old) => {
+    const items = old?.items ?? [];
+    const idx = items.findIndex((item) => item.id === row.id);
+    if (idx >= 0) {
+      const next = items.slice();
+      next[idx] = row;
+      return { items: next };
+    }
+    return { items: [row, ...items] };
+  });
+}
+
 export function useHostedGuests(centreId: string | undefined) {
   return useQuery({
     queryKey: queryKeys.hostedGuests(centreId ?? ""),
-    enabled: !!centreId,
+    enabled: Boolean(centreId),
     staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
-      const { data } = await api.get<{ items: HostedGuestRecord[] }>(
-        "/api/v1/hosted-guests",
-        { params: { centre_id: centreId } },
-      );
+    queryFn: async ({ queryKey }) => {
+      const [, cid] = queryKey as ReturnType<typeof queryKeys.hostedGuests>;
+      const { data } = await api.get<HostedGuestList>("/api/v1/hosted-guests", {
+        params: { centre_id: cid },
+      });
       return data;
     },
   });
@@ -86,10 +105,9 @@ export function useImportHostedGuest() {
       return data;
     },
     onSuccess: (data) => {
-      qc.invalidateQueries({
-        queryKey: queryKeys.hostedGuests(data.ops_centre_id),
-      });
-      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      upsertHostedGuestInList(qc, data.ops_centre_id, data);
+      void qc.invalidateQueries({ queryKey: ["hosted-guests"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
     },
   });
 }
@@ -104,9 +122,8 @@ export function useEndHostedGuest() {
       return data;
     },
     onSuccess: (data) => {
-      qc.invalidateQueries({
-        queryKey: queryKeys.hostedGuests(data.ops_centre_id),
-      });
+      upsertHostedGuestInList(qc, data.ops_centre_id, data);
+      void qc.invalidateQueries({ queryKey: ["hosted-guests"] });
     },
   });
 }

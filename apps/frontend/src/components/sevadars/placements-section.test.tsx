@@ -108,9 +108,9 @@ describe("PlacementsSection", () => {
         homeCentreName="Melbourne"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Add placement" }));
+    await user.click(screen.getByRole("button", { name: "+ Add placement" }));
     await user.selectOptions(screen.getByRole("combobox"), "ops");
-    await user.click(screen.getByRole("button", { name: "Create" }));
+    await user.click(screen.getByRole("button", { name: "+ Add" }));
     expect(createMutate).toHaveBeenCalledWith(
       { centre_id: "ops", reason: null },
       expect.any(Object),

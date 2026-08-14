@@ -46,6 +46,7 @@ import {
   List,
   Columns2,
   MessageSquareText,
+  Handshake,
   type LucideIcon,
 } from "lucide-react";
 
@@ -56,6 +57,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   assign: ListChecks,
   attendance: ClipboardCheck,
   waitlist: Clock,
+  visitors: Handshake,
   rotation: RotateCw,
   demand: BarChart3,
   reports: FileText,
