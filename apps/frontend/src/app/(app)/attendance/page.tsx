@@ -24,7 +24,7 @@ import {
   useAttendanceDashboard,
   useRecordAttendance,
 } from "@/lib/attendance-api";
-import { useSevadars } from "@/lib/people-api";
+import { useAllSevadars } from "@/lib/people-api";
 import { queryKeys } from "@/lib/query-keys";
 import type { SevadarCount } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
@@ -180,11 +180,13 @@ export default function AttendancePage() {
   // and the area picker) — one bulk fetch rather than a per-row query. Sourced
   // from the sevadar directory, not the attendance rollup's by_area: not every
   // attendance row carries a linked seva_area_id, so that list is unreliably
-  // sparse — the directory's current assignment always has one.
-  const { data: sevadarDirectory } = useSevadars({ centreId, limit: 500 });
+  // sparse — the directory's current assignment always has one. Fully
+  // paginated (not a single capped fetch) so a centre with more than one
+  // page of sevadars doesn't silently lose rows off the end.
+  const { data: sevadarDirectory } = useAllSevadars(centreId);
   const areaOptions = React.useMemo(() => {
     const byId = new Map<string, string>();
-    for (const s of sevadarDirectory?.items ?? []) {
+    for (const s of sevadarDirectory ?? []) {
       const id = s.current_seva?.seva_area_id;
       const area = s.current_seva?.area;
       if (id && area) byId.set(id, area);
@@ -195,7 +197,7 @@ export default function AttendancePage() {
   }, [sevadarDirectory]);
   const areaById = React.useMemo(() => {
     const m = new Map<string, string>();
-    for (const s of sevadarDirectory?.items ?? []) {
+    for (const s of sevadarDirectory ?? []) {
       m.set(s.id, s.current_seva?.area ?? "—");
     }
     return m;

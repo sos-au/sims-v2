@@ -73,20 +73,25 @@ export default function IdCardDetailPage() {
   }
 
   if (meLoading || isLoading) {
-    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
+    return <div className="page fade-in empty">Loading…</div>;
   }
   if (!canRead) {
     return (
-      <div style={{ padding: 24 }}>
-        <p className="faint">You need id_cards.read to view this card.</p>
+      <div className="page fade-in">
+        <p className="subtitle">
+          You need <code>id_cards.read</code> to view this card.
+        </p>
       </div>
     );
   }
   if (isError || !card) {
     return (
-      <div style={{ padding: 24 }}>
-        <p style={{ color: "var(--discont)" }}>ID card not found.</p>
-        <Link href="/id-cards">Back to register</Link>
+      <div className="page fade-in">
+        <div className="empty card card-pad">
+          ID card not found.
+          <br />
+          <Link href="/id-cards">Back to register</Link>
+        </div>
       </div>
     );
   }
@@ -138,18 +143,19 @@ export default function IdCardDetailPage() {
   }
 
   return (
-    <div style={{ padding: "20px 24px 40px", maxWidth: 860 }}>
+    <div className="page fade-in" style={{ maxWidth: 860 }}>
       <Link
         href="/id-cards"
-        className="faint"
+        className="row"
         style={{
-          fontSize: 13,
-          display: "inline-flex",
           gap: 6,
-          marginBottom: 12,
+          fontSize: 12.5,
+          color: "var(--ink-mute)",
+          marginBottom: 16,
         }}
       >
-        <Icon name="chevLeft" /> ID-card register
+        <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> ID-card
+        register
       </Link>
 
       <div
@@ -307,18 +313,26 @@ export default function IdCardDetailPage() {
           )}
       </Can>
 
-      <Section title="Event history">
+      <div className="card card-pad">
+        <h2 className="sec" style={{ marginBottom: 12 }}>
+          Event history
+        </h2>
         {(card.events ?? []).length === 0 && (
-          <p className="faint">No events recorded.</p>
+          <p className="faint" style={{ margin: 0 }}>
+            No events recorded.
+          </p>
         )}
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          {(card.events ?? []).map((ev) => (
+          {(card.events ?? []).map((ev, i) => (
             <li
               key={ev.id}
               style={{
-                padding: "10px 0",
-                borderBottom: "1px solid var(--line)",
-                fontSize: 13.5,
+                padding: "8px 0",
+                borderBottom:
+                  i === (card.events ?? []).length - 1
+                    ? "none"
+                    : "1px solid var(--line-soft)",
+                fontSize: 13,
               }}
             >
               <strong>{ev.event_type}</strong>
@@ -328,29 +342,14 @@ export default function IdCardDetailPage() {
                 {ev.source}
               </span>
               {ev.reason ? (
-                <div className="faint" style={{ marginTop: 2 }}>
+                <div className="faint" style={{ fontSize: 11.5, marginTop: 2 }}>
                   {ev.reason}
                 </div>
               ) : null}
             </li>
           ))}
         </ul>
-      </Section>
+      </div>
     </div>
-  );
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section style={{ marginBottom: 24 }}>
-      <h2 style={{ margin: "0 0 10px", fontSize: 16 }}>{title}</h2>
-      {children}
-    </section>
   );
 }

@@ -1,8 +1,9 @@
 """Paper Print (PDF) batch — Plan 08 Package 2b-paper / Decision 021.
 
 Eligible filter: sevadars with no card or an unprinted DRAFT/READY card. Render
-issues or refreshes a QR into the output snapshot, streams the result and does
-not mark cards PRINTED.
+issues or refreshes a QR into the output snapshot and streams the result.
+Successful download advances DRAFT cards to READY ("output downloaded — ready
+for physical print"). It never auto-marks cards PRINTED (Decision 021).
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from app.models.id_card import (
     IdCardOutputFormat,
     IdCardStatus,
     IdCardTemplate,
+    IdCardTransition,
     PaperPrintCandidate,
     PaperPrintCandidateList,
 )
@@ -956,6 +958,23 @@ def persist_print_batch(
                 updated_by=actor_id,
             )
         )
+        # Download advances DRAFT → READY so the register shows "output
+        # downloaded / ready to physically print". PRINTED stays an explicit
+        # operator confirmation after the physical job (Decision 021).
+        live_card = db.get(IdCard, card.card_id)
+        if live_card is not None and live_card.status == IdCardStatus.DRAFT:
+            id_card_service.transition_id_card(
+                db,
+                card_id=card.card_id,
+                body=IdCardTransition(
+                    to_status=IdCardStatus.READY,
+                    reason="Print output downloaded",
+                ),
+                actor_id=actor_id,
+                allow_revoke=False,
+                source=IdCardEventSource.SYSTEM,
+                commit=False,
+            )
 
     audit_service.record_registered(
         db,
