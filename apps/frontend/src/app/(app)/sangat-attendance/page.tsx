@@ -4,13 +4,15 @@
  * Sangat Attendance — manually-entered aggregate congregation headcounts per
  * satsang date (cars, adults/children by zone). Not per-person: the legacy
  * system never tracked individual congregation attendance, only totals.
+ * Always recorded against the currently active centre (Spec/design parity —
+ * the design has no separate "entry centre" picker; switch centre via the
+ * global centre switcher instead).
  */
 import * as React from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { Field, inputStyle } from "@/components/primitives";
-import { FilterCombobox } from "@/components/filter-combobox";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import {
@@ -38,13 +40,13 @@ interface FormState {
 type NumberFieldKey = Exclude<keyof FormState, "attendance_date" | "comments">;
 
 const FIELD_LABELS: Record<NumberFieldKey, string> = {
-  cars: "Cars",
-  adults_main_hall: "Adults — main hall",
-  adults_family_area: "Adults — family area",
-  children_family_area: "Children — family area",
-  children_story_time: "Children — story time",
-  children_life_talk: "Children — life talk",
-  sangat_in_buses: "Sangat in buses",
+  adults_main_hall: "Adults · main hall",
+  adults_family_area: "Adults · family room",
+  children_family_area: "Children · family room",
+  children_story_time: "Children · story time",
+  children_life_talk: "Children · life awareness",
+  cars: "Cars parked",
+  sangat_in_buses: "Buses",
 };
 
 // Column order of the entries table below. The header cells depend on it.
@@ -60,17 +62,27 @@ const NUMBER_FIELDS: { key: NumberFieldKey; label: string }[] = (
   ] as NumberFieldKey[]
 ).map((key) => ({ key, label: FIELD_LABELS[key] }));
 
-// Entry-form rows: counts grouped the way they are collected on the day.
-const FORM_FIELD_ROWS: NumberFieldKey[][] = [
-  ["adults_main_hall", "adults_family_area"],
-  ["children_family_area", "children_story_time", "children_life_talk"],
-  ["cars", "sangat_in_buses"],
+// Entry-form field order, split to mirror the design's two grids exactly:
+// a 3-column grid (Date + the 5 hall/room counts) then a 2-column grid
+// (Cars parked, Buses).
+const HALL_FIELDS: NumberFieldKey[] = [
+  "adults_main_hall",
+  "adults_family_area",
+  "children_family_area",
+  "children_story_time",
+  "children_life_talk",
 ];
+const TRANSPORT_FIELDS: NumberFieldKey[] = ["cars", "sangat_in_buses"];
 
-const formRowStyle: React.CSSProperties = {
+const formGrid3Style: React.CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(3, minmax(160px, 1fr))",
   gap: 14,
-  flexWrap: "wrap",
-  alignItems: "flex-end",
+};
+const formGrid2Style: React.CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(160px, 1fr))",
+  gap: 14,
 };
 const PAGE_SIZE = 100;
 const MAX_ATTENDANCE_OFFSET = 100_000;
@@ -116,7 +128,7 @@ async function exportErrorDetail(error: unknown): Promise<string | undefined> {
 }
 
 export default function SangatAttendancePage() {
-  const { centre, centreId, centres } = useCentre();
+  const { centre, centreId } = useCentre();
   const [centreState, setCentreState] = React.useState({
     centreId,
     version: 0,
@@ -131,24 +143,14 @@ export default function SangatAttendancePage() {
     centreVersion: currentCentreVersion,
     page: 0,
   });
-  const [entryCentreId, setEntryCentreId] = React.useState(centreId ?? "");
-  const entryCentreIdRef = React.useRef(entryCentreId);
-  const selectionGenerationRef = React.useRef(0);
   const formRevisionRef = React.useRef(0);
-  React.useEffect(() => {
-    entryCentreIdRef.current = entryCentreId;
-  }, [entryCentreId]);
-  const historyCentreId = entryCentreId || centreId;
-  const historyCentre =
-    centres.find((option) => option.id === historyCentreId) ?? centre;
-  const historyToday = getTodayIsoDate(historyCentre?.timezone);
   const page =
-    pageState.centreId === historyCentreId &&
+    pageState.centreId === centreId &&
     pageState.centreVersion === currentCentreVersion
       ? pageState.page
       : 0;
   const { data, isLoading, isFetching } = useSangatAttendance(
-    historyCentreId,
+    centreId,
     undefined,
     undefined,
     page * PAGE_SIZE,
@@ -157,9 +159,7 @@ export default function SangatAttendancePage() {
   const create = useCreateSangatAttendance();
   const [exportFrom, setExportFrom] = React.useState("");
   const [exportTo, setExportTo] = React.useState("");
-  const entryCentre =
-    centres.find((option) => option.id === entryCentreId) ?? centre;
-  const entryToday = getTodayIsoDate(entryCentre?.timezone);
+  const today = getTodayIsoDate(centre?.timezone);
   const [editingState, setEditingState] = React.useState({
     centreId,
     centreVersion: currentCentreVersion,
@@ -187,7 +187,6 @@ export default function SangatAttendancePage() {
       centreVersion: currentCentreVersion,
       id: null,
     });
-    setEntryCentreId(centreId ?? "");
     setFormState({
       centreId,
       centreVersion: currentCentreVersion,
@@ -204,7 +203,7 @@ export default function SangatAttendancePage() {
     formState.centreId === centreId &&
     formState.centreVersion === currentCentreVersion &&
     formState.dateTouched;
-  const attendanceDate = dateTouched ? form.attendance_date : entryToday;
+  const attendanceDate = dateTouched ? form.attendance_date : today;
 
   const set = (key: keyof FormState, value: string) => {
     formRevisionRef.current += 1;
@@ -239,43 +238,22 @@ export default function SangatAttendancePage() {
     }));
   };
 
-  const selectEntryCentre = (nextCentreId: string) => {
-    entryCentreIdRef.current = nextCentreId;
-    selectionGenerationRef.current += 1;
-    formRevisionRef.current += 1;
-    setEntryCentreId(nextCentreId);
-    const nextCentre = centres.find((option) => option.id === nextCentreId);
-    setFormState({
-      centreId,
-      centreVersion: currentCentreVersion,
-      form: emptyForm(nextCentre?.timezone),
-      dateTouched: false,
-    });
-    setPageState({
-      centreId: nextCentreId,
-      centreVersion: currentCentreVersion,
-      page: 0,
-    });
-    setEditingId(null);
-  };
-
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!entryCentreId) {
+    if (!centreId) {
       toast.error("No centre selected");
       return;
     }
-    if (attendanceDate > entryToday) {
+    if (attendanceDate > today) {
       toast.error("Attendance date cannot be in the future");
       return;
     }
+    const submittedCentreId = centreId;
     const submittedCentreVersion = currentCentreVersion;
-    const submittedEntryCentreId = entryCentreId;
-    const submittedSelectionGeneration = selectionGenerationRef.current;
     const submittedFormRevision = formRevisionRef.current;
     create.mutate(
       {
-        centre_id: entryCentreId,
+        centre_id: centreId,
         attendance_date: attendanceDate,
         cars: Number(form.cars) || 0,
         adults_main_hall: Number(form.adults_main_hall) || 0,
@@ -290,13 +268,11 @@ export default function SangatAttendancePage() {
         onSuccess: () => {
           toast.success("Attendance recorded");
           setFormState((current) =>
-            current.centreId === centreId &&
+            current.centreId === submittedCentreId &&
             current.centreVersion === submittedCentreVersion &&
-            entryCentreIdRef.current === submittedEntryCentreId &&
-            selectionGenerationRef.current === submittedSelectionGeneration &&
             formRevisionRef.current === submittedFormRevision
               ? {
-                  centreId,
+                  centreId: submittedCentreId,
                   centreVersion: submittedCentreVersion,
                   form: emptyForm(centre?.timezone),
                   dateTouched: false,
@@ -331,7 +307,7 @@ export default function SangatAttendancePage() {
     try {
       await withTotpStepUp(() =>
         downloadSangatAttendanceCsv(
-          historyCentreId,
+          centreId,
           exportFrom || undefined,
           exportTo || undefined,
         ),
@@ -350,10 +326,10 @@ export default function SangatAttendancePage() {
           <h1 className="title">Sangat Attendance</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             Congregation headcounts
-            {historyCentre ? ` · ${historyCentre.name}` : ""}
+            {centre ? ` · ${centre.name}` : ""}
           </p>
         </div>
-        <Can permission="sangat_attendance.export" centreId={historyCentreId}>
+        <Can permission="sangat_attendance.export" centreId={centreId}>
           <div
             className="row"
             style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}
@@ -364,7 +340,7 @@ export default function SangatAttendancePage() {
                 style={{ ...inputStyle, width: 150 }}
                 value={exportFrom}
                 onChange={(e) => setExportFrom(e.target.value)}
-                max={historyToday}
+                max={today}
               />
             </Field>
             <Field label="Export to">
@@ -373,7 +349,7 @@ export default function SangatAttendancePage() {
                 style={{ ...inputStyle, width: 150 }}
                 value={exportTo}
                 onChange={(e) => setExportTo(e.target.value)}
-                max={historyToday}
+                max={today}
               />
             </Field>
             <button
@@ -395,21 +371,13 @@ export default function SangatAttendancePage() {
           marginBottom: 18,
           display: "flex",
           flexDirection: "column",
-          gap: 16,
+          gap: 14,
         }}
       >
-        <div className="row" style={formRowStyle}>
-          <FilterCombobox
-            label="Entry centre"
-            value={entryCentreId}
-            onChange={selectEntryCentre}
-            options={centres.map((option) => ({
-              value: option.id,
-              label: option.name,
-            }))}
-            placeholder="Select centre"
-            required
-          />
+        <div className="sec" style={{ marginBottom: 2 }}>
+          Record attendance
+        </div>
+        <div style={formGrid3Style}>
           <Field label="Date">
             <input
               type="date"
@@ -419,44 +387,51 @@ export default function SangatAttendancePage() {
                 setAttendanceDateTouched();
                 set("attendance_date", e.target.value);
               }}
-              max={entryToday}
+              max={today}
               required
             />
           </Field>
+          {HALL_FIELDS.map((key) => (
+            <Field key={key} label={FIELD_LABELS[key]}>
+              <input
+                type="number"
+                min={0}
+                style={{ ...inputStyle, width: "100%" }}
+                value={form[key]}
+                onChange={(e) => set(key, e.target.value)}
+              />
+            </Field>
+          ))}
         </div>
-        {FORM_FIELD_ROWS.map((keys) => (
-          <div key={keys[0]} className="row" style={formRowStyle}>
-            {keys.map((key) => (
-              <Field key={key} label={FIELD_LABELS[key]}>
-                <input
-                  type="number"
-                  min={0}
-                  style={{ ...inputStyle, width: 120 }}
-                  value={form[key]}
-                  onChange={(e) => set(key, e.target.value)}
-                />
-              </Field>
-            ))}
-          </div>
-        ))}
-        <div className="row" style={formRowStyle}>
-          <Field label="Comments">
-            <input
-              type="text"
-              style={{ ...inputStyle, minWidth: 320 }}
-              value={form.comments}
-              onChange={(e) => set("comments", e.target.value)}
-              maxLength={250}
-            />
-          </Field>
+        <div style={formGrid2Style}>
+          {TRANSPORT_FIELDS.map((key) => (
+            <Field key={key} label={FIELD_LABELS[key]}>
+              <input
+                type="number"
+                min={0}
+                style={{ ...inputStyle, width: "100%" }}
+                value={form[key]}
+                onChange={(e) => set(key, e.target.value)}
+              />
+            </Field>
+          ))}
         </div>
-        <div className="row" style={formRowStyle}>
+        <Field label="Comments">
+          <textarea
+            rows={2}
+            style={{ ...inputStyle, width: "100%", resize: "vertical" }}
+            value={form.comments}
+            onChange={(e) => set("comments", e.target.value)}
+            maxLength={250}
+          />
+        </Field>
+        <div>
           <button
             className="btn btn-primary"
             type="submit"
             disabled={create.isPending}
           >
-            {create.isPending ? "Saving…" : "Record attendance"}
+            {create.isPending ? "Saving…" : "✓ Record attendance"}
           </button>
         </div>
       </form>
@@ -499,7 +474,7 @@ export default function SangatAttendancePage() {
                 <EditRow
                   key={r.id}
                   record={r}
-                  maxDate={entryToday}
+                  maxDate={today}
                   onDone={() => setEditingId(null)}
                 />
               ) : (
@@ -537,7 +512,7 @@ export default function SangatAttendancePage() {
         onPage={(nextPage) => {
           setEditingId(null);
           setPageState({
-            centreId: historyCentreId,
+            centreId,
             centreVersion: currentCentreVersion,
             page: nextPage,
           });

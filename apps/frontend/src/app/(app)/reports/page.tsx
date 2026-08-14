@@ -7,190 +7,115 @@
 import Link from "next/link";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
+import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
+const REPORTS = [
+  {
+    href: "/reports/attendance",
+    permission: "reports.attendance.read",
+    name: "Sevadar attendance report",
+    desc: "Distinct attendance days with contact, status, card ID and seva area columns, plus CSV export.",
+  },
+  {
+    href: "/reports/seva",
+    permission: "reports.seva.read",
+    name: "Seva report",
+    desc: "Active assignments with category, area, team, role and dynamic certificate columns.",
+  },
+  {
+    href: "/reports/allocation",
+    permission: "reports.allocation.read",
+    name: "Allocation report",
+    desc: "Planned demand versus distinct active assignments, with CSV export and TOTAL summary.",
+  },
+  {
+    href: "/reports/compliance",
+    permission: "reports.compliance.read",
+    name: "Induction & certificate compliance",
+    desc: "Induction completion dates and certificate expiry (expired, expiring, missing) for any centre certificate type.",
+  },
+] as const;
+
 export default function ReportsHubPage() {
+  const { centre } = useCentre();
   const { isLoading, can } = useCurrentUser();
-  const hasAnyReport =
-    can("reports.allocation.read") ||
-    can("reports.compliance.read") ||
-    can("reports.attendance.read") ||
-    can("reports.seva.read");
+  const hasAnyReport = REPORTS.some((r) => can(r.permission));
 
   if (isLoading) {
-    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
+    return <div className="page fade-in empty">Loading…</div>;
   }
 
   return (
-    <div style={{ padding: "20px 24px 48px", maxWidth: 720 }}>
-      <h1 style={{ fontSize: 22, margin: 0 }}>Reports</h1>
-      <p style={{ margin: "6px 0 20px", color: "var(--muted)", fontSize: 13 }}>
-        Centre-scoped operational reports and exports.
-      </p>
+    <div className="page fade-in">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">{centre?.name ?? "…"} · Reports</div>
+          <h1 className="title">Reports</h1>
+          <p className="subtitle">
+            Centre-scoped operational reports and exports.
+          </p>
+        </div>
+      </div>
 
       {!hasAnyReport ? (
-        <p style={{ color: "var(--muted)", fontSize: 13 }}>
+        <div className="empty card card-pad">
           No reports available for your permissions.
-        </p>
+        </div>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          <Can permission="reports.attendance.read">
-            <li>
+        <div className="col" style={{ gap: 10 }}>
+          {REPORTS.map((r) => (
+            <Can key={r.href} permission={r.permission}>
               <Link
-                href="/reports/attendance"
+                href={r.href}
+                className="card card-pad"
                 style={{
                   display: "flex",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  padding: "14px 0",
-                  borderBottom: "1px solid var(--line)",
+                  alignItems: "center",
+                  gap: 14,
                   textDecoration: "none",
                   color: "inherit",
                 }}
               >
-                <Icon
-                  name="reports"
-                  style={{ width: 18, height: 18, marginTop: 2 }}
-                />
-                <span>
-                  <span
-                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
-                  >
-                    Sevadar attendance report
-                  </span>
-                  <span
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    flexShrink: 0,
+                    borderRadius: 9,
+                    display: "grid",
+                    placeItems: "center",
+                    background: "var(--indigo-tint)",
+                    color: "var(--indigo-700)",
+                  }}
+                >
+                  <Icon name="reports" style={{ width: 17, height: 17 }} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div
                     style={{
-                      display: "block",
-                      marginTop: 4,
-                      color: "var(--muted)",
-                      fontSize: 13,
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      color: "var(--ink)",
                     }}
                   >
-                    Distinct attendance days with contact, status, card ID and
-                    seva area columns, plus CSV export.
-                  </span>
-                </span>
-              </Link>
-            </li>
-          </Can>
-          <Can permission="reports.seva.read">
-            <li>
-              <Link
-                href="/reports/seva"
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  padding: "14px 0",
-                  borderBottom: "1px solid var(--line)",
-                  textDecoration: "none",
-                  color: "inherit",
-                }}
-              >
+                    {r.name}
+                  </div>
+                  <div
+                    className="faint"
+                    style={{ fontSize: 12.5, marginTop: 2 }}
+                  >
+                    {r.desc}
+                  </div>
+                </div>
                 <Icon
-                  name="reports"
-                  style={{ width: 18, height: 18, marginTop: 2 }}
+                  name="chevRight"
+                  style={{ width: 17, height: 17, color: "var(--ink-faint)" }}
                 />
-                <span>
-                  <span
-                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
-                  >
-                    Seva report
-                  </span>
-                  <span
-                    style={{
-                      display: "block",
-                      marginTop: 4,
-                      color: "var(--muted)",
-                      fontSize: 13,
-                    }}
-                  >
-                    Active assignments with category, area, team, role and
-                    dynamic certificate columns.
-                  </span>
-                </span>
               </Link>
-            </li>
-          </Can>
-          <Can permission="reports.allocation.read">
-            <li>
-              <Link
-                href="/reports/allocation"
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  padding: "14px 0",
-                  borderBottom: "1px solid var(--line)",
-                  textDecoration: "none",
-                  color: "inherit",
-                }}
-              >
-                <Icon
-                  name="reports"
-                  style={{ width: 18, height: 18, marginTop: 2 }}
-                />
-                <span>
-                  <span
-                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
-                  >
-                    Allocation report
-                  </span>
-                  <span
-                    style={{
-                      display: "block",
-                      marginTop: 4,
-                      color: "var(--muted)",
-                      fontSize: 13,
-                    }}
-                  >
-                    Planned demand versus distinct active assignments, with CSV
-                    export and TOTAL summary.
-                  </span>
-                </span>
-              </Link>
-            </li>
-          </Can>
-          <Can permission="reports.compliance.read">
-            <li>
-              <Link
-                href="/reports/compliance"
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  padding: "14px 0",
-                  borderBottom: "1px solid var(--line)",
-                  textDecoration: "none",
-                  color: "inherit",
-                }}
-              >
-                <Icon
-                  name="reports"
-                  style={{ width: 18, height: 18, marginTop: 2 }}
-                />
-                <span>
-                  <span
-                    style={{ display: "block", fontWeight: 600, fontSize: 14 }}
-                  >
-                    Induction &amp; certificate compliance
-                  </span>
-                  <span
-                    style={{
-                      display: "block",
-                      marginTop: 4,
-                      color: "var(--muted)",
-                      fontSize: 13,
-                    }}
-                  >
-                    Induction completion dates and certificate expiry (expired,
-                    expiring, missing) for any centre certificate type.
-                  </span>
-                </span>
-              </Link>
-            </li>
-          </Can>
-        </ul>
+            </Can>
+          ))}
+        </div>
       )}
     </div>
   );

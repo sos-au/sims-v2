@@ -426,7 +426,7 @@ export default function IdCardPaperPrintPage() {
 
       {items.length > 0 && (
         <div className="card" style={{ overflow: "hidden" }}>
-          <table className="table" style={{ width: "100%" }}>
+          <table className="tbl" style={{ width: "100%" }}>
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
@@ -451,7 +451,7 @@ export default function IdCardPaperPrintPage() {
                 const name =
                   [c.first_name, c.last_name].filter(Boolean).join(" ") || "—";
                 return (
-                  <tr key={c.sevadar_id}>
+                  <tr key={c.sevadar_id} style={{ cursor: "default" }}>
                     <td>
                       <input
                         type="checkbox"

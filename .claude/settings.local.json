@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c ' *)",
+      "Bash(npx tsc *)",
+      "Bash(npx eslint *)",
+      "Bash(npx prettier *)",
+      "Bash(awk '/list.map\\\\\\(\\\\\\(w\\\\\\) => \\\\{/,/^\\\\s*\\\\}\\\\\\)\\\\}/' \"src/app/\\(app\\)/waitlist/page.tsx\")"
+    ]
+  }
+}

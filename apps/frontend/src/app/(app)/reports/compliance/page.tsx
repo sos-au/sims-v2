@@ -8,7 +8,8 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
-import { Field, inputStyle } from "@/components/primitives";
+import { Badge, Field, Stat, inputStyle } from "@/components/primitives";
+import type { BadgeKind } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { useCertificateTypes } from "@/lib/certificate-types-api";
 import {
@@ -35,14 +36,13 @@ const INDUCTION_STATUSES = [
   "COMPLETE",
 ] as const;
 
-function tone(status: string): React.CSSProperties {
+function statusBadgeKind(status: string): BadgeKind {
   if (status === "EXPIRED" || status === "INCOMPLETE" || status === "MISSING") {
-    return { color: "var(--discont)", fontWeight: 600 };
+    return "danger";
   }
-  if (status === "EXPIRING" || status === "COMPLETE_NO_DATE") {
-    return { color: "var(--warn)", fontWeight: 600 };
-  }
-  return { color: "var(--ink-soft)" };
+  if (status === "EXPIRING" || status === "COMPLETE_NO_DATE") return "warn";
+  if (status === "VALID" || status === "COMPLETE") return "ok";
+  return "gray";
 }
 
 export default function ComplianceReportPage() {
@@ -107,14 +107,14 @@ export default function ComplianceReportPage() {
   }
 
   if (meLoading) {
-    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
+    return <div className="page fade-in empty">Loading…</div>;
   }
 
   if (!canRead) {
     return (
-      <div style={{ padding: 24 }}>
-        <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Compliance report</h1>
-        <p style={{ color: "var(--muted)", maxWidth: 480 }}>
+      <div className="page fade-in">
+        <h1 className="title">Compliance report</h1>
+        <p className="subtitle">
           You need <code>reports.compliance.read</code> to view this report.
         </p>
       </div>
@@ -130,44 +130,46 @@ export default function ComplianceReportPage() {
   const certificateRows = data?.certificate_rows ?? [];
 
   return (
-    <div style={{ padding: "20px 24px 48px", maxWidth: 1100 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 16,
-          marginBottom: 16,
-        }}
-      >
+    <div className="page page-wide fade-in">
+      <div className="page-head">
         <div>
-          <div className="row" style={{ gap: 8, marginBottom: 8 }}>
-            <Link className="btn btn-ghost btn-sm" href="/reports">
-              <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
-            </Link>
-          </div>
-          <h1 style={{ fontSize: 22, margin: 0 }}>
+          <Link
+            href="/reports"
+            className="row"
+            style={{ gap: 6, fontSize: 12.5, color: "var(--ink-mute)" }}
+          >
+            <Icon name="chevLeft" style={{ width: 14, height: 14 }} /> Reports
+          </Link>
+          <h1 className="title" style={{ marginTop: 8 }}>
             Induction &amp; certificate compliance
           </h1>
-          <p style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 13 }}>
+          <p className="subtitle">
             {centre?.name ?? "Centre"} — induction completion and certificate
             expiry for the selected certificate type (matched by stable code).
           </p>
         </div>
         <Can permission="reports.compliance.export">
           <button
-            className="btn"
+            type="button"
+            className="btn btn-soft"
             disabled={exporting || isLoading}
             onClick={() => void onExport()}
           >
-            <Icon name="download" /> {exporting ? "Exporting…" : "Export CSV"}
+            <Icon name="download" style={{ width: 14, height: 14 }} />
+            {exporting ? "Exporting…" : "Export CSV"}
           </button>
         </Can>
       </div>
 
       <div
-        className="row"
-        style={{ gap: 12, flexWrap: "wrap", marginBottom: 16 }}
+        className="card card-pad"
+        style={{
+          display: "flex",
+          gap: 12,
+          alignItems: "center",
+          flexWrap: "wrap",
+          marginBottom: 16,
+        }}
       >
         <Field label="Certificate type">
           <select
@@ -226,7 +228,12 @@ export default function ComplianceReportPage() {
             ))}
           </select>
         </Field>
-        <button className="btn btn-ghost" onClick={() => void refetch()}>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ marginLeft: "auto" }}
+          onClick={() => void refetch()}
+        >
           Refresh
         </button>
       </div>
@@ -236,27 +243,27 @@ export default function ComplianceReportPage() {
           className="row"
           style={{ gap: 12, flexWrap: "wrap", marginBottom: 20 }}
         >
-          <SummaryChip
+          <Stat
             label="Induction incomplete"
             value={summary.induction_incomplete}
-            danger
+            accent="var(--danger)"
           />
-          <SummaryChip
+          <Stat
             label={`${certificateLabel} expired`}
             value={summary.certificate_expired}
-            danger
+            accent="var(--danger)"
           />
-          <SummaryChip
+          <Stat
             label={`${certificateLabel} expiring`}
             value={summary.certificate_expiring}
-            warn
+            accent="var(--warn)"
           />
-          <SummaryChip
+          <Stat
             label={`${certificateLabel} missing`}
             value={summary.certificate_missing}
-            danger
+            accent="var(--danger)"
           />
-          <SummaryChip
+          <Stat
             label={`${certificateLabel} valid`}
             value={summary.certificate_valid}
           />
@@ -264,13 +271,17 @@ export default function ComplianceReportPage() {
       )}
 
       {isError && (
-        <p style={{ color: "var(--discont)" }}>Could not load report.</p>
+        <div className="empty card card-pad" style={{ marginBottom: 16 }}>
+          Could not load report.
+        </div>
       )}
-      {isLoading && <p style={{ color: "var(--muted)" }}>Loading…</p>}
+      {isLoading && <div className="empty card card-pad">Loading…</div>}
 
-      <h2 style={{ fontSize: 15, margin: "8px 0 10px" }}>Induction</h2>
+      <h2 className="sec" style={{ margin: "8px 0 10px" }}>
+        Induction
+      </h2>
       <div className="card" style={{ overflow: "auto", marginBottom: 24 }}>
-        <table className="table" style={{ width: "100%", fontSize: 13 }}>
+        <table className="tbl">
           <thead>
             <tr>
               <th>Name</th>
@@ -282,12 +293,14 @@ export default function ComplianceReportPage() {
           </thead>
           <tbody>
             {inductionRows.map((r) => (
-              <tr key={`ind-${r.sevadar_id}`}>
+              <tr key={`ind-${r.sevadar_id}`} style={{ cursor: "default" }}>
                 <td>
                   {[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}
                 </td>
                 <td>{r.legacy_sevadar_id ?? "—"}</td>
-                <td style={tone(r.status)}>{r.status}</td>
+                <td>
+                  <Badge kind={statusBadgeKind(r.status)}>{r.status}</Badge>
+                </td>
                 <td>
                   {r.induction_completed_at
                     ? (formatDisplayDate(r.induction_completed_at) ?? "—")
@@ -304,8 +317,8 @@ export default function ComplianceReportPage() {
               </tr>
             ))}
             {!isLoading && inductionRows.length === 0 && (
-              <tr>
-                <td colSpan={5} style={{ color: "var(--muted)" }}>
+              <tr style={{ cursor: "default" }}>
+                <td colSpan={5} className="faint">
                   No induction rows for this filter.
                 </td>
               </tr>
@@ -314,11 +327,11 @@ export default function ComplianceReportPage() {
         </table>
       </div>
 
-      <h2 style={{ fontSize: 15, margin: "8px 0 10px" }}>
+      <h2 className="sec" style={{ margin: "8px 0 10px" }}>
         Certificates ({summary?.certificate_code ?? resolvedCertificateCode})
       </h2>
       <div className="card" style={{ overflow: "auto" }}>
-        <table className="table" style={{ width: "100%", fontSize: 13 }}>
+        <table className="tbl">
           <thead>
             <tr>
               <th>Name</th>
@@ -331,12 +344,14 @@ export default function ComplianceReportPage() {
           </thead>
           <tbody>
             {certificateRows.map((r) => (
-              <tr key={`cert-${r.sevadar_id}`}>
+              <tr key={`cert-${r.sevadar_id}`} style={{ cursor: "default" }}>
                 <td>
                   {[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}
                 </td>
                 <td>{r.legacy_sevadar_id ?? "—"}</td>
-                <td style={tone(r.status)}>{r.status}</td>
+                <td>
+                  <Badge kind={statusBadgeKind(r.status)}>{r.status}</Badge>
+                </td>
                 <td>
                   {r.expiry_date
                     ? (formatDisplayDate(r.expiry_date) ?? "—")
@@ -356,55 +371,14 @@ export default function ComplianceReportPage() {
               </tr>
             ))}
             {!isLoading && certificateRows.length === 0 && (
-              <tr>
-                <td colSpan={6} style={{ color: "var(--muted)" }}>
+              <tr style={{ cursor: "default" }}>
+                <td colSpan={6} className="faint">
                   No certificate rows for this filter.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-      </div>
-    </div>
-  );
-}
-
-function SummaryChip({
-  label,
-  value,
-  danger,
-  warn,
-}: {
-  label: string;
-  value: number;
-  danger?: boolean;
-  warn?: boolean;
-}) {
-  return (
-    <div
-      style={{
-        padding: "10px 14px",
-        borderRadius: 10,
-        border: "1px solid var(--line)",
-        background: "var(--surface-2)",
-        minWidth: 120,
-      }}
-    >
-      <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>
-        {label}
-      </div>
-      <div
-        style={{
-          fontSize: 20,
-          fontWeight: 700,
-          color: danger
-            ? "var(--discont)"
-            : warn
-              ? "var(--warn)"
-              : "var(--ink)",
-        }}
-      >
-        {value}
       </div>
     </div>
   );
