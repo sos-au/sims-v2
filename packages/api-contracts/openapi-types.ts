@@ -927,6 +927,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Certificate Report */
+        get: operations["get_certificate_report_api_v1_reports_certificates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/certificates/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Certificate Report */
+        get: operations["export_certificate_report_api_v1_reports_certificates_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/compliance": {
         parameters: {
             query?: never;
@@ -973,6 +1007,40 @@ export interface paths {
          * @description Lightweight summary for dashboard attention cards.
          */
         get: operations["get_compliance_summary_api_v1_reports_compliance_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/induction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Induction Report */
+        get: operations["get_induction_report_api_v1_reports_induction_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/induction/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Induction Report */
+        get: operations["export_induction_report_api_v1_reports_induction_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3058,6 +3126,72 @@ export interface components {
             /** Size Bytes */
             size_bytes?: number | null;
         };
+        /** CertificateReportResponse */
+        CertificateReportResponse: {
+            /** Rows */
+            rows: components["schemas"]["CertificateReportRow"][];
+            summary: components["schemas"]["CertificateReportSummary"];
+        };
+        /** CertificateReportRow */
+        CertificateReportRow: {
+            /** Centre Id */
+            centre_id: string;
+            /** Certificate Type Code */
+            certificate_type_code?: string | null;
+            /** Certificate Type Id */
+            certificate_type_id?: string | null;
+            /** Certificate Type Name */
+            certificate_type_name?: string | null;
+            /** Days Until Expiry */
+            days_until_expiry?: number | null;
+            /** Expiry Date */
+            expiry_date?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Id Number */
+            id_number?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Sangat Id */
+            sangat_id: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE";
+        };
+        /** CertificateReportSummary */
+        CertificateReportSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Centre Id */
+            centre_id?: string | null;
+            /** Certificate Code */
+            certificate_code: string;
+            /** Certificate Status */
+            certificate_status?: string | null;
+            /** Expired */
+            expired: number;
+            /** Expiring */
+            expiring: number;
+            /** Lead Days */
+            lead_days: number;
+            /** Missing */
+            missing: number;
+            /** None */
+            none: number;
+            /** Row Count */
+            row_count: number;
+            /** Valid */
+            valid: number;
+        };
         /** CertificateTypeCreate */
         CertificateTypeCreate: {
             /** Centre Id */
@@ -4145,6 +4279,56 @@ export interface components {
          * @enum {string}
          */
         IdentifierType: "human_ref" | "legacy" | "card_code" | "card_number" | "card_code_digest" | "home_sevadar";
+        /** InductionReportResponse */
+        InductionReportResponse: {
+            /** Rows */
+            rows: components["schemas"]["InductionReportRow"][];
+            summary: components["schemas"]["InductionReportSummary"];
+        };
+        /** InductionReportRow */
+        InductionReportRow: {
+            /** Centre Id */
+            centre_id: string;
+            /** First Name */
+            first_name?: string | null;
+            /** Induction Completed */
+            induction_completed: boolean;
+            /** Induction Completed At */
+            induction_completed_at?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id?: number | null;
+            /** Sangat Id */
+            sangat_id: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE";
+        };
+        /** InductionReportSummary */
+        InductionReportSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Centre Id */
+            centre_id?: string | null;
+            /** Complete */
+            complete: number;
+            /** Complete No Date */
+            complete_no_date: number;
+            /** Incomplete */
+            incomplete: number;
+            /** Induction Status */
+            induction_status?: string | null;
+            /** Row Count */
+            row_count: number;
+        };
         /** LeadFeedbackCreate */
         LeadFeedbackCreate: {
             /** Can Attend Wednesday */
@@ -5248,6 +5432,8 @@ export interface components {
             email?: string | null;
             /** Emergency Contact */
             emergency_contact?: string | null;
+            /** Last Attended */
+            last_attended?: string | null;
             /** Phone */
             phone?: string | null;
             /** Postcode */
@@ -8448,6 +8634,79 @@ export interface operations {
             };
         };
     };
+    get_certificate_report_api_v1_reports_certificates_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                certificate_code?: string;
+                lead_days?: number;
+                certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
+                as_of?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_certificate_report_api_v1_reports_certificates_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                certificate_code?: string;
+                lead_days?: number;
+                certificate_status?: ("VALID" | "EXPIRING" | "EXPIRED" | "MISSING" | "NONE") | null;
+                as_of?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV certificate compliance report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_compliance_report_api_v1_reports_compliance_get: {
         parameters: {
             query?: {
@@ -8542,6 +8801,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComplianceReportSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_induction_report_api_v1_reports_induction_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                induction_status?: ("COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE") | null;
+                as_of?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InductionReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_induction_report_api_v1_reports_induction_export_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+                induction_status?: ("COMPLETE" | "COMPLETE_NO_DATE" | "INCOMPLETE") | null;
+                as_of?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV induction compliance report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */

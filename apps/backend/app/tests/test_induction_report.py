@@ -1,0 +1,151 @@
+"""Induction Compliance Report (Spec 10) — split from the combined compliance report."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import date, timedelta
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.centre import Centre
+from app.models.role_enum import Role
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+
+API = "/api/v1/reports/induction"
+pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
+
+
+def _make_centre(session: Session, code: str = "IND") -> Centre:
+    centre = Centre(name=f"Centre {code}", code=code, state="VIC")
+    session.add(centre)
+    session.commit()
+    session.refresh(centre)
+    return centre
+
+
+def _make_user(session: Session, username: str = "induction-admin") -> User:
+    user = User(username=username, email=f"{username}@sims.org.au")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENTRE_ADMIN) -> None:
+    role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
+    session.commit()
+
+
+def _make_sevadar(
+    session: Session,
+    centre_id: str,
+    first_name: str,
+    *,
+    induction_completed: bool = False,
+    induction_completed_at: date | None = None,
+) -> Sevadar:
+    sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Test")
+    session.add(sangat)
+    session.flush()
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevdarStatus.ACTIVE,
+        induction_completed=induction_completed,
+        induction_completed_at=induction_completed_at,
+    )
+    session.add(sd)
+    session.commit()
+    session.refresh(sd)
+    return sd
+
+
+def test_induction_report_rows_and_summary(authz_client, session: Session) -> None:
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    today = date.today()
+    _make_sevadar(session, centre.id, "Incomplete")
+    _make_sevadar(
+        session,
+        centre.id,
+        "Complete",
+        induction_completed=True,
+        induction_completed_at=today - timedelta(days=10),
+    )
+    _make_sevadar(session, centre.id, "NoDate", induction_completed=True)
+
+    response = authz_client.get(API, params={"centre_id": centre.id})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["summary"]["incomplete"] == 1
+    assert body["summary"]["complete"] == 1
+    assert body["summary"]["complete_no_date"] == 1
+    by_name = {r["first_name"]: r["status"] for r in body["rows"]}
+    assert by_name["Incomplete"] == "INCOMPLETE"
+    assert by_name["Complete"] == "COMPLETE"
+    assert by_name["NoDate"] == "COMPLETE_NO_DATE"
+
+
+def test_induction_report_filters_by_status(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "IND2")
+    user = _make_user(session, "induction-filter")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    _make_sevadar(session, centre.id, "AIncomplete")
+    _make_sevadar(
+        session,
+        centre.id,
+        "ZComplete",
+        induction_completed=True,
+        induction_completed_at=date.today(),
+    )
+
+    response = authz_client.get(
+        API, params={"centre_id": centre.id, "induction_status": "INCOMPLETE"}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [r["first_name"] for r in body["rows"]] == ["AIncomplete"]
+    assert body["summary"]["row_count"] == 1
+
+
+def test_induction_report_requires_permission(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "IND3")
+    user = _make_user(session, "induction-viewer-only")
+    _assign(session, user, centre.id, Role.VIEWER)
+    authz_client.set_user(user)
+
+    # VIEWER has reports.induction.read via READ_PERMISSIONS
+    ok = authz_client.get(API, params={"centre_id": centre.id})
+    assert ok.status_code == 200, ok.text
+
+    denied = authz_client.get(f"{API}/export", params={"centre_id": centre.id})
+    assert denied.status_code in {401, 403}
+
+
+def test_induction_export_has_provenance(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "IND4")
+    user = _make_user(session, "induction-export")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    _make_sevadar(session, centre.id, "=Formula")
+
+    response = authz_client.get(
+        f"{API}/export",
+        params={"centre_id": centre.id, "as_of": "2026-01-15", "limit": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["X-Checksum-SHA256"] == hashlib.sha256(response.content).hexdigest()
+    scope = json.loads(response.headers["X-Filter-Scope"])
+    assert scope["as_of"] == "2026-01-15"
+    assert scope["effective_centres"] == [centre.id]
+    assert "'=Formula" in response.content.decode("utf-8")

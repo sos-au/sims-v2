@@ -30,10 +30,16 @@ const REPORTS = [
     desc: "Planned demand versus distinct active assignments, with CSV export and TOTAL summary.",
   },
   {
-    href: "/reports/compliance",
-    permission: "reports.compliance.read",
-    name: "Induction & certificate compliance",
-    desc: "Induction completion dates and certificate expiry (expired, expiring, missing) for any centre certificate type.",
+    href: "/reports/induction",
+    permission: "reports.induction.read",
+    name: "Induction compliance report",
+    desc: "Which active sevadars have completed induction, with completion dates.",
+  },
+  {
+    href: "/reports/certificates",
+    permission: "reports.certificate.read",
+    name: "Certificate compliance report",
+    desc: "Certificate expiry (expired, expiring, missing) for any centre certificate type.",
   },
 ] as const;
 

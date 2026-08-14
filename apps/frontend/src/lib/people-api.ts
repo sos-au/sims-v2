@@ -248,6 +248,40 @@ export function useSevadars(params: {
   });
 }
 
+/**
+ * All sevadars in a centre, for callers building an id → field lookup map
+ * (e.g. current seva area, status) rather than rendering a paged list.
+ * /api/v1/sevadars caps `limit` at 200 per page, so this loops pages until
+ * exhausted instead of requesting one oversized page — a single request
+ * above 200 gets rejected outright (422), and even a same-size request
+ * would silently miss anyone past the cap for a centre with more sevadars
+ * than that.
+ */
+export function useAllSevadars(centreId: string | null, enabled = true) {
+  const PAGE = 200;
+  return useQuery({
+    queryKey: [...queryKeys.sevadars.all, "full", centreId],
+    enabled: enabled && !!centreId,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const items: SevadarListResponse["items"] = [];
+      let offset = 0;
+      for (;;) {
+        const { data } = await api.get<SevadarListResponse>(
+          "/api/v1/sevadars",
+          {
+            params: { centre_id: centreId, limit: PAGE, offset },
+          },
+        );
+        items.push(...data.items);
+        offset += PAGE;
+        if (data.items.length < PAGE || offset >= data.total) break;
+      }
+      return items;
+    },
+  });
+}
+
 /** Fetch one sevadar by ID — enriched, NOT centre-scoped, so a profile always loads. */
 export function useSevadar(sevadarId: string | undefined) {
   const qc = useQueryClient();

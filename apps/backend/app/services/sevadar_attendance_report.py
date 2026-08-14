@@ -59,6 +59,7 @@ class SevadarAttendanceReportRow(SQLModel):
     postcode: str | None = None
     age: int | None = None
     attendance_count: int
+    last_attended: date | None = None
     status: str
     card_id: str | None = None
     seva_areas: str
@@ -248,7 +249,10 @@ def build_sevadar_attendance_report(
     # Distinct business days per sevadar, then enrich profile fields.
     sql = f"""
         WITH day_counts AS (
-            SELECT att.sevadar_id AS sid, COUNT(DISTINCT att.business_day) AS attendance_count
+            SELECT
+                att.sevadar_id AS sid,
+                COUNT(DISTINCT att.business_day) AS attendance_count,
+                MAX(att.business_day) AS last_attended
             FROM sevadar_attendance att
             JOIN sevadar sv ON sv.id = att.sevadar_id
             JOIN sangat m ON m.id = sv.sangat_id
@@ -276,6 +280,7 @@ def build_sevadar_attendance_report(
                 ELSE NULL
             END AS age,
             dc.attendance_count AS attendance_count,
+            dc.last_attended AS last_attended,
             sv.status AS status,
             sv.legacy_sevadar_id AS legacy_sevadar_id,
             card.card_code AS card_id
@@ -317,6 +322,7 @@ def build_sevadar_attendance_report(
                 postcode=r.postcode,
                 age=int(r.age) if r.age is not None else None,
                 attendance_count=count,
+                last_attended=r.last_attended,
                 status=str(r.status) if r.status is not None else "",
                 card_id=(
                     display_card_code(

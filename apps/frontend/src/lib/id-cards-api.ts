@@ -4,6 +4,7 @@
  * Physical ID-card register API (Plan 08 Package 2a / Decision 021).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
@@ -69,6 +70,49 @@ export function useIdCards(p: IdCardFilters, enabled = true) {
         params: listParams(p),
       });
       return data;
+    },
+  });
+}
+
+/**
+ * All ID cards in a centre (optionally filtered to one status), for callers
+ * that need the complete set rather than one page — e.g. Paper Print's row
+ * set. /api/v1/id-cards caps `limit` at 500 per page, so this loops pages
+ * until exhausted instead of requesting one oversized page: a request above
+ * 500 is rejected outright (422), and even a same-size request would
+ * silently miss cards past the cap for a centre with more than 500.
+ */
+export function useAllIdCards(
+  p: { centreId: string | null; status?: string | null },
+  enabled = true,
+) {
+  const PAGE = 500;
+  return useQuery({
+    queryKey: [
+      ...queryKeys.idCards.all,
+      "full",
+      p.centreId ?? "",
+      p.status ?? "",
+    ],
+    enabled: enabled && !!p.centreId,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const items: IdCardListResponse["items"] = [];
+      let offset = 0;
+      for (;;) {
+        const { data } = await api.get<IdCardListResponse>("/api/v1/id-cards", {
+          params: {
+            centre_id: p.centreId,
+            ...(p.status ? { status: p.status } : {}),
+            limit: PAGE,
+            offset,
+          },
+        });
+        items.push(...data.items);
+        offset += PAGE;
+        if (data.items.length < PAGE || offset >= data.total) break;
+      }
+      return items;
     },
   });
 }
@@ -286,6 +330,47 @@ export function usePaperPrintCandidates(
   });
 }
 
+/** Axios blob errors hide JSON `detail`; recover it for toasts. */
+export async function printDownloadErrorMessage(
+  error: unknown,
+  fallback: string,
+): Promise<string> {
+  if (!axios.isAxiosError(error)) {
+    return error instanceof Error && error.message ? error.message : fallback;
+  }
+  const data = error.response?.data;
+  if (typeof data === "string" && data.trim()) {
+    try {
+      const parsed = JSON.parse(data) as { detail?: unknown };
+      if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+        return parsed.detail;
+      }
+    } catch {
+      return data.trim();
+    }
+  }
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    try {
+      const text = (await data.text()).trim();
+      if (text) {
+        try {
+          const parsed = JSON.parse(text) as { detail?: unknown };
+          if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+            return parsed.detail;
+          }
+        } catch {
+          return text;
+        }
+      }
+    } catch {
+      // Fall through to generic detail / fallback.
+    }
+  }
+  const detail = (data as { detail?: unknown } | undefined)?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  return fallback;
+}
+
 export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
   batchId: string;
   itemCount: number;
@@ -293,27 +378,33 @@ export async function downloadPaperPrintPdf(body: PaperPrintRequest): Promise<{
   placeholderCount: number;
   filename: string;
 }> {
-  const res = await api.post("/api/v1/id-cards/paper-print", body, {
-    responseType: "blob",
-  });
-  const cd: string = res.headers["content-disposition"] ?? "";
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-  const filename = match?.[1] ?? "paper-print.pdf";
-  const url = URL.createObjectURL(res.data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = decodeURIComponent(filename);
-  a.click();
-  URL.revokeObjectURL(url);
-  return {
-    batchId: res.headers["x-id-card-batch-id"] ?? "",
-    itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
-    skippedMissingPhoto: Number(
-      res.headers["x-id-card-skipped-missing-photo"] ?? 0,
-    ),
-    placeholderCount: Number(res.headers["x-id-card-placeholder-count"] ?? 0),
-    filename: decodeURIComponent(filename),
-  };
+  try {
+    const res = await api.post("/api/v1/id-cards/paper-print", body, {
+      responseType: "blob",
+    });
+    const cd: string = res.headers["content-disposition"] ?? "";
+    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    const filename = match?.[1] ?? "paper-print.pdf";
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = decodeURIComponent(filename);
+    a.click();
+    URL.revokeObjectURL(url);
+    return {
+      batchId: res.headers["x-id-card-batch-id"] ?? "",
+      itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
+      skippedMissingPhoto: Number(
+        res.headers["x-id-card-skipped-missing-photo"] ?? 0,
+      ),
+      placeholderCount: Number(res.headers["x-id-card-placeholder-count"] ?? 0),
+      filename: decodeURIComponent(filename),
+    };
+  } catch (error) {
+    throw new Error(
+      await printDownloadErrorMessage(error, "Paper print failed."),
+    );
+  }
 }
 
 export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
@@ -324,28 +415,34 @@ export async function downloadBadgyPackage(body: PaperPrintRequest): Promise<{
   filename: string;
   packagePassword: string;
 }> {
-  const res = await api.post("/api/v1/id-cards/badgy-print", body, {
-    responseType: "blob",
-  });
-  const cd: string = res.headers["content-disposition"] ?? "";
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-  const filename = match?.[1] ?? "badgy-print.zip";
-  const url = URL.createObjectURL(res.data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = decodeURIComponent(filename);
-  a.click();
-  URL.revokeObjectURL(url);
-  return {
-    batchId: res.headers["x-id-card-batch-id"] ?? "",
-    itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
-    skippedMissingPhoto: Number(
-      res.headers["x-id-card-skipped-missing-photo"] ?? 0,
-    ),
-    placeholderCount: Number(res.headers["x-id-card-placeholder-count"] ?? 0),
-    filename: decodeURIComponent(filename),
-    packagePassword: res.headers["x-id-card-package-password"] ?? "",
-  };
+  try {
+    const res = await api.post("/api/v1/id-cards/badgy-print", body, {
+      responseType: "blob",
+    });
+    const cd: string = res.headers["content-disposition"] ?? "";
+    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    const filename = match?.[1] ?? "badgy-print.zip";
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = decodeURIComponent(filename);
+    a.click();
+    URL.revokeObjectURL(url);
+    return {
+      batchId: res.headers["x-id-card-batch-id"] ?? "",
+      itemCount: Number(res.headers["x-id-card-item-count"] ?? 0),
+      skippedMissingPhoto: Number(
+        res.headers["x-id-card-skipped-missing-photo"] ?? 0,
+      ),
+      placeholderCount: Number(res.headers["x-id-card-placeholder-count"] ?? 0),
+      filename: decodeURIComponent(filename),
+      packagePassword: res.headers["x-id-card-package-password"] ?? "",
+    };
+  } catch (error) {
+    throw new Error(
+      await printDownloadErrorMessage(error, "Badgy print failed."),
+    );
+  }
 }
 
 /** Download ID-card register rows matching list filters (Spec 10 EXP-06). */

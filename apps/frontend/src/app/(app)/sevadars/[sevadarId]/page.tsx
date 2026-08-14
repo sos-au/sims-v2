@@ -175,13 +175,19 @@ export default function SevadarProfilePage() {
   const { centre, centres } = useCentre();
   const { canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
-  const [tab, setTab] = React.useState<Tab>("Overview");
+  const search = useSearchParams();
+  // Deep link to a specific tab (e.g. the Attendance screen's "Check in"
+  // links land straight on ?tab=Attendance instead of Overview).
+  const tabParam = search.get("tab");
+  const initialTab: Tab = (TABS as readonly string[]).includes(tabParam ?? "")
+    ? (tabParam as Tab)
+    : "Overview";
+  const [tab, setTab] = React.useState<Tab>(initialTab);
   const [exportingPdf, setExportingPdf] = React.useState(false);
 
   // Context-aware back link: pages that link here (e.g. the waitlist detail) can
   // pass ?from=<path>&fromLabel=<text> so "back" returns where the user came from.
   // Only internal paths are honoured (guards against open-redirect via the param).
-  const search = useSearchParams();
   const fromParam = search.get("from");
   const safeFrom =
     fromParam && fromParam.startsWith("/") && !fromParam.startsWith("//")
