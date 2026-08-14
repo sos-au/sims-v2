@@ -108,6 +108,12 @@ const ACTION_LABEL: Record<string, string> = {
   "reports.allocation.export.denied": "Allocation export denied",
   "reports.allocation.export.failed": "Allocation export failed",
   "reports.compliance.export": "Compliance report exported",
+  "reports.induction.export": "Induction compliance report exported",
+  "reports.induction.export.denied":
+    "Induction compliance report export denied",
+  "reports.certificate.export": "Certificate compliance report exported",
+  "reports.certificate.export.denied":
+    "Certificate compliance report export denied",
   "reports.attendance.export": "Attendance report exported",
   "reports.attendance.export.denied": "Attendance report export denied",
   "reports.seva.export": "Seva report exported",

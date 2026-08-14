@@ -340,6 +340,32 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied induction/WWCC compliance report export attempt",
         ),
         _action(
+            "reports.induction.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful induction compliance report export",
+        ),
+        _action(
+            "reports.induction.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied induction compliance report export attempt",
+        ),
+        _action(
+            "reports.certificate.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful certificate compliance report export",
+        ),
+        _action(
+            "reports.certificate.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied certificate compliance report export attempt",
+        ),
+        _action(
             "reports.attendance.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -1002,6 +1028,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.compliance_report:build_compliance_export",
         status=CoverageStatus.COVERED,
         action_codes=("reports.compliance.export", "reports.compliance.export.denied"),
+    ),
+    CoverageEntry(
+        site="app.services.induction_report:build_induction_export",
+        status=CoverageStatus.COVERED,
+        action_codes=("reports.induction.export", "reports.induction.export.denied"),
+    ),
+    CoverageEntry(
+        site="app.services.certificate_report:build_certificate_export",
+        status=CoverageStatus.COVERED,
+        action_codes=("reports.certificate.export", "reports.certificate.export.denied"),
     ),
     CoverageEntry(
         site="app.services.sevadar_attendance_report:build_sevadar_attendance_export",

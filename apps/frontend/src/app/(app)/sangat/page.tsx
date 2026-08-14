@@ -68,8 +68,15 @@ export default function SangatPage() {
   const [status, setStatus] = React.useState("");
   const [suburb, setSuburb] = React.useState("");
   const [onWaitlist, setOnWaitlist] = React.useState("");
+  const [showFilters, setShowFilters] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const familySearch = debounced.trim();
+  const activeFilterCount =
+    (filter !== "all" ? 1 : 0) +
+    (gender ? 1 : 0) +
+    (status ? 1 : 0) +
+    (onWaitlist ? 1 : 0) +
+    (suburb ? 1 : 0);
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 300);
@@ -233,25 +240,54 @@ export default function SangatPage() {
               Households
             </button>
           </div>
-          <div className="searchbar" style={{ maxWidth: 320 }}>
-            <Icon name="search" />
-            <input
-              placeholder="Search name or phone…"
-              maxLength={100}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(0);
-              }}
-            />
+          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+            <div className="searchbar" style={{ maxWidth: 320 }}>
+              <Icon name="search" />
+              <input
+                placeholder="Search name or phone…"
+                maxLength={100}
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </div>
+            {view === "sangats" && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowFilters((v) => !v)}
+              >
+                <Icon name="filter" style={{ width: 14, height: 14 }} />
+                Filters
+                {activeFilterCount > 0 && (
+                  <span
+                    style={{
+                      background: "var(--gold)",
+                      color: "var(--gold-ink)",
+                      borderRadius: 100,
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      padding: "1px 6px",
+                      marginLeft: 4,
+                    }}
+                  >
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         </div>
-        {view === "sangats" && (
+        {view === "sangats" && showFilters && (
           <div
             className="row"
             style={{
               gap: 10,
               marginTop: 14,
+              paddingTop: 14,
+              borderTop: "1px solid var(--line-soft)",
               flexWrap: "wrap",
               alignItems: "center",
             }}
