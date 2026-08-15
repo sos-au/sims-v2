@@ -144,12 +144,17 @@ export function PlacementsSection({
         )}
       </div>
 
-      <p className="faint" style={{ fontSize: 12.5, marginTop: 0, marginBottom: 16 }}>
+      <p
+        className="faint"
+        style={{ fontSize: 12.5, marginTop: 0, marginBottom: 16 }}
+      >
         <span>
           Home: {homeCentreName || "—"}
           {visitingHere ? " · Visiting here" : ""}
         </span>
-        {". Every cross-centre placement this sevadar has had, most recent first."}
+        {
+          ". Every cross-centre placement this sevadar has had, most recent first."
+        }
       </p>
 
       {adding && (
@@ -165,7 +170,9 @@ export function PlacementsSection({
             borderRadius: 8,
           }}
         >
-          <label style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-faint)" }}>
+          <label
+            style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-faint)" }}
+          >
             CENTRE
             <select
               value={targetCentreId}
@@ -180,7 +187,9 @@ export function PlacementsSection({
               ))}
             </select>
           </label>
-          <label style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-faint)" }}>
+          <label
+            style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-faint)" }}
+          >
             NOTE
             <input
               value={reason}

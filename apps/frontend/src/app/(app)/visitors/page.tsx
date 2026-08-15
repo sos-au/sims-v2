@@ -76,8 +76,7 @@ export default function VisitorsPage() {
     let packet: GuestHandoffPacket;
     try {
       const parsed = JSON.parse(jsonText) as
-        | { packet?: GuestHandoffPacket }
-        | GuestHandoffPacket;
+        { packet?: GuestHandoffPacket } | GuestHandoffPacket;
       packet =
         "packet" in parsed && parsed.packet
           ? parsed.packet
@@ -142,8 +141,8 @@ export default function VisitorsPage() {
       {showImport && (
         <div className="card card-pad" style={{ marginBottom: 20 }}>
           <p className="faint" style={{ fontSize: 12.5, marginTop: 0 }}>
-            Paste the export from the home centre to register a visiting
-            sevadar here for local attendance, seva, and QR.
+            Paste the export from the home centre to register a visiting sevadar
+            here for local attendance, seva, and QR.
           </p>
           <textarea
             aria-label="Handoff JSON"

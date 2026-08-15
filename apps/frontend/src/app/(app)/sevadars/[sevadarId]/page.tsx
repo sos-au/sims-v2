@@ -232,7 +232,8 @@ export default function SevadarProfilePage() {
     );
   }
 
-  const showPlacements = Boolean(s.centre_id) && s.profile_kind !== "HOSTED_GUEST";
+  const showPlacements =
+    Boolean(s.centre_id) && s.profile_kind !== "HOSTED_GUEST";
   const visibleTabs = TABS.filter((t) => t !== "Placements" || showPlacements);
   const centreName = s.centre_name ?? "";
   const displayTimeZone =

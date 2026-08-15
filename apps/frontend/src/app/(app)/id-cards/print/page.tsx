@@ -156,17 +156,14 @@ export default function IdCardPaperPrintPage() {
     [activeSevadarIds, alreadyGeneratedIds],
   );
 
-  // Drop stale checkboxes when a card becomes non-selectable (e.g. after print).
-  React.useEffect(() => {
-    if (isLoading) return;
-    const allowed = new Set(
-      needsPrint.filter(isSelectable).map((c) => c.sevadar_id),
-    );
-    setSelected((prev) => {
-      const next = new Set(Array.from(prev).filter((id) => allowed.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [isLoading, needsPrint, isSelectable]);
+  const selectableIds = React.useMemo(
+    () => new Set(needsPrint.filter(isSelectable).map((c) => c.sevadar_id)),
+    [needsPrint, isSelectable],
+  );
+  const effectiveSelected = React.useMemo(
+    () => new Set(Array.from(selected).filter((id) => selectableIds.has(id))),
+    [selected, selectableIds],
+  );
 
   function toggle(id: string) {
     const card = needsPrint.find((c) => c.sevadar_id === id);
@@ -186,7 +183,7 @@ export default function IdCardPaperPrintPage() {
     setBadgyPassword(null);
     if (batchId) {
       setBatchId(null);
-      setSelected(selected.has(id) ? new Set() : new Set([id]));
+      setSelected(effectiveSelected.has(id) ? new Set() : new Set([id]));
       return;
     }
     setBatchId(null);
@@ -202,9 +199,12 @@ export default function IdCardPaperPrintPage() {
     setBadgyPassword(null);
     setBatchId(null);
     const ids = items.filter(isSelectable).map((c) => c.sevadar_id);
-    const allOn = ids.length > 0 && ids.every((id) => selected.has(id));
+    const allOn =
+      ids.length > 0 && ids.every((id) => effectiveSelected.has(id));
     setSelected((prev) => {
-      const next = new Set(prev);
+      const next = new Set(
+        Array.from(prev).filter((id) => selectableIds.has(id)),
+      );
       if (allOn) ids.forEach((id) => next.delete(id));
       else ids.forEach((id) => next.add(id));
       return next;
@@ -212,19 +212,8 @@ export default function IdCardPaperPrintPage() {
   }
 
   async function onPrint(format: "paper" | "badgy") {
-    if (!centreId || selected.size === 0) return;
-    const eligibleSelected = Array.from(selected).filter((id) => {
-      const card = needsPrint.find((c) => c.sevadar_id === id);
-      if (!card) return false;
-      return (
-        notSelectableReason(
-          card.status,
-          activeSevadarIds.has(id),
-          !!card.photo_url,
-          alreadyGeneratedIds.has(id),
-        ) === null
-      );
-    });
+    if (!centreId || effectiveSelected.size === 0) return;
+    const eligibleSelected = Array.from(effectiveSelected);
     if (eligibleSelected.length === 0) {
       toast.error(
         "No selectable DRAFT cards. READY cards were already downloaded — use Download again on a batch, or mark Printed on the card detail.",
@@ -358,22 +347,26 @@ export default function IdCardPaperPrintPage() {
           <button
             className="btn btn-primary"
             type="button"
-            disabled={!canWrite || printing !== null || selected.size === 0}
+            disabled={
+              !canWrite || printing !== null || effectiveSelected.size === 0
+            }
             onClick={() => onPrint("paper")}
           >
             {printing === "paper"
               ? "Generating…"
-              : `Download PDF (${selected.size})`}
+              : `Download PDF (${effectiveSelected.size})`}
           </button>
           <button
             className="btn btn-ghost"
             type="button"
-            disabled={!canWrite || printing !== null || selected.size === 0}
+            disabled={
+              !canWrite || printing !== null || effectiveSelected.size === 0
+            }
             onClick={() => onPrint("badgy")}
           >
             {printing === "badgy"
               ? "Generating…"
-              : `Download Badgy ZIP (${selected.size})`}
+              : `Download Badgy ZIP (${effectiveSelected.size})`}
           </button>
         </Can>
       </div>
@@ -508,7 +501,7 @@ export default function IdCardPaperPrintPage() {
                       items.filter(isSelectable).length > 0 &&
                       items
                         .filter(isSelectable)
-                        .every((i) => selected.has(i.sevadar_id))
+                        .every((i) => effectiveSelected.has(i.sevadar_id))
                     }
                     onChange={togglePage}
                   />
@@ -538,7 +531,7 @@ export default function IdCardPaperPrintPage() {
                     <td>
                       <input
                         type="checkbox"
-                        checked={selected.has(c.sevadar_id)}
+                        checked={effectiveSelected.has(c.sevadar_id)}
                         onChange={() => toggle(c.sevadar_id)}
                         disabled={blockedReason !== null}
                         aria-label={`Select ${name}`}
