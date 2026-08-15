@@ -142,7 +142,7 @@ is the dark indigo sidebar, and it earns its weight by being the only fixed poin
 on the screen — the paper scrolls past it.
 
 Density is deliberate and uneven. Screens people live in daily — attendance,
-rotation, sevadar search — run tight: 13.5px table rows, tabular numerals, 8px
+rotation, sevadar search — run tight: 13.5px table rows, tabular numerals, 32–34px
 control heights. Screens people touch rarely — profile creation, imports,
 settings — open up. This is not inconsistency; it is the system reading its own
 usage. What this system rejects, in its own words: legacy government database
