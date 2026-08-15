@@ -79,8 +79,9 @@ components:
     backgroundColor: "{colors.gold}"
     textColor: "{colors.gold-ink}"
     rounded: "{rounded.md}"
-    padding: "9px 15px"
-    height: "34px"
+    padding: "8px 10px"
+    height: "32px"
+    fontWeight: 500
   button-primary-hover:
     backgroundColor: "{colors.gold-700}"
   button-ghost:
@@ -115,12 +116,12 @@ components:
     height: "22px"
   nav-item:
     backgroundColor: "transparent"
-    textColor: "oklch(0.86 0.012 274)"
+    textColor: "oklch(0.85 0.015 262)"
     rounded: "9px"
     padding: "9px 12px"
   nav-item-active:
     backgroundColor: "{colors.sidebar-primary}"
-    textColor: "#ffffff"
+    textColor: "{colors.indigo-700}"
   table-header:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.ink-mute}"
@@ -134,8 +135,8 @@ components:
 
 **Creative North Star: "The Ledger"**
 
-SIMS looks like a well-kept book of record. Warm paper, dark ink, ruled lines, a
-single reserved indigo for the things a person can act on. The token vocabulary
+SIMS looks like a well-kept book of record. Cool slate, dark ink, ruled lines, warm
+gold for primary actions and muted indigo for selection. The token vocabulary
 says this outright — `paper`, `ink`, `line`, `surface` — and the whole system
 follows from it. A ledger is not decorated. It is ruled, aligned and legible, and
 it earns trust by being the same on every page.
@@ -279,7 +280,7 @@ Border-first. Structure is carried by 1px lines in `line`, `line-soft` and
 `line-strong`; shadow is a whisper on top of that, never the mechanism. All three
 shadow tiers are indigo-tinted at very low alpha (0.05–0.14) rather than neutral
 black, so a lifted surface stays inside the palette instead of dropping a grey
-smudge on warm paper.
+smudge on cool slate.
 
 The audit test: if you remove every shadow from a screen and the layout still reads
 correctly, the elevation is right. If it collapses, the borders were doing too
@@ -318,16 +319,16 @@ records the primitive's behaviour and notes the legacy value.
 
 - **Shape:** Gently curved (`rounded.lg`, 12px on the primitive; the legacy `.btn`
   uses 10px).
-- **Primary:** Warm Gold ground, Gold Ink text, 9px×15px padding, 600 weight.
-  Hover deepens to Gold 700 and adds a soft gold-tinted lift.
+- **Primary:** Warm Gold ground, Gold Ink text, 500 weight, 32px height and 10px
+  horizontal padding on the primitive. Hover reduces the primary fill to 80% opacity.
 - **Ghost:** Transparent on a `line-strong` stroke, Ink Soft text. Hover fills to
   surface and darkens the border toward Ink Faint.
 - **Soft:** Indigo Wash ground, Indigo Deep text. For secondary actions that still
   belong to the accent family.
-- **Focus:** A 3px `ring` at 32% indigo alpha plus a border shift. Never removed,
+- **Focus:** A 3px `ring` at 50% indigo alpha plus a border shift. Never removed,
   never replaced with an outline-none.
 - **Active:** 1px downward translate. The only tactile flourish in the system.
-- **Disabled:** 55% opacity, pointer events off.
+- **Disabled:** 50% opacity, pointer events off.
 
 ### Chips
 
