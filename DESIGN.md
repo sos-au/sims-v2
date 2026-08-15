@@ -299,7 +299,7 @@ little.
 ### Named Rules
 
 **The Tinted Shadow Rule.** Every shadow is `oklch(0.3 0.02 262 / α)`. Never
-`rgba(0,0,0,α)`. A neutral black shadow on warm paper reads as dirt.
+`rgba(0,0,0,α)`. A neutral black shadow on cool slate reads as dirt.
 
 **The Two-Surface Ceiling.** Paper, then surface, then an overlay. There is no
 third resting elevation. Nested cards are prohibited outright.
@@ -318,8 +318,8 @@ records the primitive's behaviour and notes the legacy value.
 
 - **Shape:** Gently curved (`rounded.lg`, 12px on the primitive; the legacy `.btn`
   uses 10px).
-- **Primary:** Service Indigo ground, white text, 9px×15px padding, 600 weight.
-  Hover deepens to Indigo Deep and adds a soft indigo-tinted lift.
+- **Primary:** Warm Gold ground, Gold Ink text, 9px×15px padding, 600 weight.
+  Hover deepens to Gold 700 and adds a soft gold-tinted lift.
 - **Ghost:** Transparent on a `line-strong` stroke, Ink Soft text. Hover fills to
   surface and darkens the border toward Ink Faint.
 - **Soft:** Indigo Wash ground, Indigo Deep text. For secondary actions that still
@@ -360,7 +360,8 @@ records the primitive's behaviour and notes the legacy value.
   ease. Dark indigo ground, section labels in uppercase 10.5px, items at 14px/500
   with a 19px leading icon.
 - **States:** Hover fills to `sidebar-accent`. Active fills to `sidebar-primary`,
-  goes 600 weight, white text, and grows a 3px rounded marker on the left edge.
+  goes 600 weight, `sidebar-primary-foreground` text, and grows a 3px rounded
+  marker on the left edge.
 - **Mobile (≤860px):** The sidebar leaves the grid and becomes an off-canvas
   drawer at 82vw max, over a 45% black backdrop, sliding in over 260ms. Labels
   always show in the drawer regardless of the desktop collapse state.
@@ -400,7 +401,8 @@ The densest and most-used surface in SIMS, and the one that most defines it.
   indigo buttons, two of them are the wrong variant.
 - **Do** give every animation a `prefers-reduced-motion: reduce` alternative. The
   sidebar transition, the drawer slide and `.fade-in` currently have none.
-- **Do** design new surfaces with the shadcn primitives in `src/components/ui`.
+- **Do** design new surfaces with the shadcn primitives in
+  `apps/frontend/src/components/ui`.
 - **Do** test heading copy at 860px and below. The headline drops 28px → 22px
   there; long sevadar and centre names are the overflow risk.
 

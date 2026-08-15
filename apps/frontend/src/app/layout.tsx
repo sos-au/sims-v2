@@ -13,7 +13,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Public Sans is loaded via the @import in globals.css; the base layer sets
+  // Inter is loaded via the @import in globals.css; the base layer sets
   // the paper background + ink foreground, so no bg override here.
   return (
     <html lang="en" className="h-full antialiased">
