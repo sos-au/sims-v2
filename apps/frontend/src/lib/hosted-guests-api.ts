@@ -3,7 +3,12 @@
 import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 export type GuestHandoffCertificate = {
   code: string;

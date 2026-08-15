@@ -103,11 +103,11 @@ describe("Sangat attendance form", () => {
 
     expect(screen.queryByLabelText("Event")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Record attendance" }),
+      screen.getByRole("button", { name: /Record attendance/ }),
     ).toBeEnabled();
   });
 
-  it("groups fields with explicit entry centre and no event row", () => {
+  it("groups fields without an event row", () => {
     render(<SangatAttendancePage />);
     const form = document.querySelector("form");
     if (!form) throw new Error("attendance form not rendered");
@@ -117,21 +117,15 @@ describe("Sangat attendance form", () => {
 
     expect(labels).toEqual([
       "Date",
-      "Adults — main hall",
-      "Adults — family area",
-      "Children — family area",
-      "Children — story time",
-      "Children — life talk",
-      "Cars",
-      "Sangat in buses",
+      "Adults · main hall",
+      "Adults · family room",
+      "Children · family room",
+      "Children · story time",
+      "Children · life awareness",
+      "Cars parked",
+      "Buses",
       "Comments",
     ]);
-    expect(
-      screen.getByRole("combobox", { name: "Entry centre" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("combobox", { name: "Entry centre" }),
-    ).toHaveAttribute("aria-required", "true");
   });
 
   it("submits centre, date and counts without event_id", async () => {
@@ -141,11 +135,11 @@ describe("Sangat attendance form", () => {
     fireEvent.change(screen.getByLabelText("Date"), {
       target: { value: "2026-08-02" },
     });
-    fireEvent.change(screen.getByLabelText("Cars"), {
+    fireEvent.change(screen.getByLabelText("Cars parked"), {
       target: { value: "12" },
     });
     await user.type(screen.getByLabelText("Comments"), "Steady turnout");
-    await user.click(screen.getByRole("button", { name: "Record attendance" }));
+    await user.click(screen.getByRole("button", { name: /Record attendance/ }));
 
     expect(createMutate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -159,88 +153,18 @@ describe("Sangat attendance form", () => {
     expect(createMutate.mock.calls[0][0]).not.toHaveProperty("event_id");
   });
 
-  it("uses selected entry centre timezone for untouched date", async () => {
-    const user = userEvent.setup();
-    currentCentre.centres = [
-      currentCentre.centre,
-      {
-        id: "centre-2",
-        name: "Sydney",
-        timezone: "Australia/Sydney",
-      },
-    ];
+  it("loads history for the active centre", async () => {
     render(<SangatAttendancePage />);
 
-    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
-    const sydney = Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).find((option) => option.textContent === "Sydney");
-    if (!sydney) throw new Error("Sydney option not rendered");
-    await user.click(sydney);
-    await user.click(screen.getByRole("button", { name: "Record attendance" }));
-
-    expect(createMutate).toHaveBeenCalledWith(
-      expect.objectContaining({ centre_id: "centre-2" }),
-      expect.anything(),
-    );
-  });
-
-  it("loads history for selected entry centre", async () => {
-    const user = userEvent.setup();
-    currentCentre.centres = [
-      currentCentre.centre,
-      {
-        id: "centre-2",
-        name: "Sydney",
-        timezone: "Australia/Sydney",
-      },
-    ];
-    render(<SangatAttendancePage />);
-
-    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
-    const sydney = Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).find((option) => option.textContent === "Sydney");
-    if (!sydney) throw new Error("Sydney option not rendered");
-    await user.click(sydney);
-
-    expect(
-      screen.getByText("Congregation headcounts · Sydney"),
-    ).toBeInTheDocument();
     await waitFor(() =>
       expect(useSangatAttendance).toHaveBeenLastCalledWith(
-        "centre-2",
+        "centre-1",
         undefined,
         undefined,
         0,
         100,
       ),
     );
-  });
-
-  it("clears draft when entry centre changes", async () => {
-    const user = userEvent.setup();
-    currentCentre.centres = [
-      currentCentre.centre,
-      {
-        id: "centre-2",
-        name: "Sydney",
-        timezone: "Australia/Sydney",
-      },
-    ];
-    render(<SangatAttendancePage />);
-    fireEvent.change(screen.getByLabelText("Cars"), {
-      target: { value: "12" },
-    });
-
-    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
-    const sydney = Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).find((option) => option.textContent === "Sydney");
-    if (!sydney) throw new Error("Sydney option not rendered");
-    await user.click(sydney);
-
-    expect(screen.getByLabelText("Cars")).toHaveValue(0);
   });
 
   it("does not restore an event field when editing", async () => {
@@ -262,17 +186,17 @@ describe("Sangat attendance form", () => {
     createMutate.mockImplementation((_body, options) => options?.onSuccess?.());
     render(<SangatAttendancePage />);
 
-    fireEvent.change(screen.getByLabelText("Cars"), {
+    fireEvent.change(screen.getByLabelText("Cars parked"), {
       target: { value: "12" },
     });
-    await user.click(screen.getByRole("button", { name: "Record attendance" }));
+    await user.click(screen.getByRole("button", { name: /Record attendance/ }));
 
-    expect(screen.getByLabelText("Cars")).toHaveValue(0);
+    expect(screen.getByLabelText("Cars parked")).toHaveValue(0);
   });
 
   it("clears pending values after centre changes", async () => {
     const { rerender } = render(<SangatAttendancePage />);
-    fireEvent.change(screen.getByLabelText("Cars"), {
+    fireEvent.change(screen.getByLabelText("Cars parked"), {
       target: { value: "12" },
     });
 
@@ -285,7 +209,9 @@ describe("Sangat attendance form", () => {
     currentCentre.centres = [currentCentre.centre];
     rerender(<SangatAttendancePage />);
 
-    await waitFor(() => expect(screen.getByLabelText("Cars")).toHaveValue(0));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Cars parked")).toHaveValue(0),
+    );
   });
 
   it("keeps a new-centre draft when an earlier request succeeds", () => {
@@ -294,10 +220,10 @@ describe("Sangat attendance form", () => {
       completeRequest = () => options?.onSuccess?.();
     });
     const { rerender } = render(<SangatAttendancePage />);
-    fireEvent.change(screen.getByLabelText("Cars"), {
+    fireEvent.change(screen.getByLabelText("Cars parked"), {
       target: { value: "12" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Record attendance" }));
+    fireEvent.click(screen.getByRole("button", { name: /Record attendance/ }));
 
     currentCentre.centre = {
       id: "centre-2",
@@ -307,55 +233,12 @@ describe("Sangat attendance form", () => {
     currentCentre.centreId = "centre-2";
     currentCentre.centres = [currentCentre.centre];
     rerender(<SangatAttendancePage />);
-    fireEvent.change(screen.getByLabelText("Cars"), {
+    fireEvent.change(screen.getByLabelText("Cars parked"), {
       target: { value: "24" },
     });
     completeRequest?.();
 
-    expect(screen.getByLabelText("Cars")).toHaveValue(24);
-  });
-
-  it("keeps newer draft after switching centre away and back", async () => {
-    const user = userEvent.setup();
-    let completeRequest: (() => void) | undefined;
-    currentCentre.centres = [
-      currentCentre.centre,
-      {
-        id: "centre-2",
-        name: "Sydney",
-        timezone: "Australia/Sydney",
-      },
-    ];
-    createMutate.mockImplementation((_body, options) => {
-      completeRequest = () => options?.onSuccess?.();
-    });
-    render(<SangatAttendancePage />);
-    fireEvent.change(screen.getByLabelText("Cars"), {
-      target: { value: "12" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Record attendance" }));
-
-    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
-    const sydney = Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).find((option) => option.textContent === "Sydney");
-    if (!sydney) throw new Error("Sydney option not rendered");
-    fireEvent.mouseDown(sydney);
-    await user.click(screen.getByLabelText("Cars"));
-    const entryCentre = screen.getByLabelText("Entry centre");
-    fireEvent.focus(entryCentre);
-    const melbourne = Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).find((option) => option.textContent === "Melbourne");
-    if (!melbourne) throw new Error("Melbourne option not rendered");
-    fireEvent.mouseDown(melbourne);
-    fireEvent.change(screen.getByLabelText("Cars"), {
-      target: { value: "24" },
-    });
-    expect(completeRequest).toBeDefined();
-    completeRequest!();
-
-    expect(screen.getByLabelText("Cars")).toHaveValue(24);
+    expect(screen.getByLabelText("Cars parked")).toHaveValue(24);
   });
 });
 
@@ -518,29 +401,15 @@ describe("Sangat attendance export", () => {
     );
   });
 
-  it("downloads selected entry centre history", async () => {
+  it("downloads active centre history", async () => {
     const user = userEvent.setup();
-    currentCentre.centres = [
-      currentCentre.centre,
-      {
-        id: "centre-2",
-        name: "Sydney",
-        timezone: "Australia/Sydney",
-      },
-    ];
     downloadSangatAttendanceCsv.mockResolvedValue(undefined);
     render(<SangatAttendancePage />);
 
-    await user.click(screen.getByRole("combobox", { name: "Entry centre" }));
-    const sydney = Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).find((option) => option.textContent === "Sydney");
-    if (!sydney) throw new Error("Sydney option not rendered");
-    await user.click(sydney);
     await user.click(screen.getByRole("button", { name: /Download CSV/ }));
 
     expect(downloadSangatAttendanceCsv).toHaveBeenCalledWith(
-      "centre-2",
+      "centre-1",
       undefined,
       undefined,
     );
