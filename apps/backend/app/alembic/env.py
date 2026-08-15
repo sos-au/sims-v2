@@ -4,21 +4,19 @@ Imports all SQLModel table models so their metadata is registered before
 autogenerate inspects the schema.
 """
 
+import os
 import sys
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
 from sqlalchemy import engine_from_config, event, pool
 from sqlmodel import SQLModel
-from app.core.config import settings
 
-from pathlib import Path
+# Add project root to path so `app` package is importable
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
+from app.core.config import settings  # noqa: E402
 from app.core.sqlite import (  # noqa: E402
     configure_sqlite_connection,
     engine_connect_args,
@@ -33,35 +31,19 @@ from app.models.audit_log import AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.file import File  # noqa: F401
-from app.models.identifier_alias import (
-    ExternalIdentifierAlias,
-    IdentifierNamespace,
-)  # noqa: F401
+from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierNamespace  # noqa: F401
 from app.models.login_throttle import LoginThrottle  # noqa: F401
 from app.models.mfa import MfaFactor, MfaRecoveryCode  # noqa: F401
 from app.models.qr_credential import QrCredential  # noqa: F401
-from app.models.rotation import (
-    RotationCycle,
-    RotationLeadFeedback,
-    RotationProposal,
-)  # noqa: F401
+from app.models.rotation import RotationCycle, RotationLeadFeedback, RotationProposal  # noqa: F401
 from app.models.sangat import Sangat, SangatAddress  # noqa: F401
 from app.models.sangat_attendance import SangatAttendance  # noqa: F401
 from app.models.seva import Seva  # noqa: F401
 from app.models.seva_area import Event, EventType, SevaArea  # noqa: F401
 from app.models.seva_demand import SevaDemand  # noqa: F401
 from app.models.sevadar import Sevadar  # noqa: F401
-from app.models.sevadar_document import (
-    SevadarDocument,
-    SevadarDocumentType,
-)  # noqa: F401
-from app.models.user import (
-    Permission,
-    Role,
-    RolePermission,
-    User,
-    UserCentreRole,
-)  # noqa: F401
+from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
+from app.models.user import Permission, Role, RolePermission, User, UserCentreRole  # noqa: F401
 from app.models.waitlist import (  # noqa: F401
     WaitlistContactAttempt,
     WaitlistEntry,
@@ -80,15 +62,12 @@ if config.config_file_name is not None:
 
 target_metadata = SQLModel.metadata
 
-# Use the database URL resolved by the application configuration.
-#
-# This is important for both development and PyInstaller because
-# config.py determines the correct database location relative to
-# the application directory.
-config.set_main_option(
-    "sqlalchemy.url",
-    settings.DB_URL,
-)
+# The environment wins: `settings` is built once at import, so a test that sets
+# DB_URL and then runs Alembic in-process would otherwise migrate whichever
+# database was resolved first. `settings.DB_URL` is the fallback packaged builds
+# rely on, where no variable is set and paths resolve from the executable.
+db_url = os.getenv("DB_URL") or os.getenv("DATABASE_URL") or settings.DB_URL
+config.set_main_option("sqlalchemy.url", db_url)
 
 
 def run_migrations_offline() -> None:
