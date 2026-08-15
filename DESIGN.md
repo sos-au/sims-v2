@@ -1,57 +1,62 @@
 ---
 name: SIMS
-description: Sevadar Information Management System — warm paper, muted indigo, records-first admin UI
+description: Sevadar Information Management System — cool slate, warm gold, muted indigo, records-first admin UI
 colors:
-  paper: "oklch(0.968 0.009 84)"
-  paper-2: "oklch(0.951 0.011 84)"
-  surface: "oklch(0.995 0.004 84)"
-  surface-2: "oklch(0.985 0.006 84)"
-  ink: "oklch(0.275 0.018 274)"
-  ink-soft: "oklch(0.44 0.02 274)"
-  ink-mute: "oklch(0.6 0.015 274)"
-  ink-faint: "oklch(0.72 0.012 274)"
-  line: "oklch(0.9 0.01 84)"
-  line-soft: "oklch(0.93 0.008 84)"
-  line-strong: "oklch(0.84 0.014 274)"
-  indigo: "oklch(0.46 0.085 274)"
-  indigo-700: "oklch(0.4 0.082 274)"
-  indigo-tint: "oklch(0.93 0.028 274)"
-  indigo-tint2: "oklch(0.965 0.016 274)"
-  sidebar: "oklch(0.3 0.035 274)"
-  sidebar-accent: "oklch(0.36 0.035 274)"
-  sidebar-primary: "oklch(0.4 0.05 274)"
+  paper: "oklch(0.975 0.005 262)"
+  paper-2: "oklch(0.96 0.005 262)"
+  surface: "oklch(0.995 0.002 262)"
+  surface-2: "oklch(0.97 0.004 262)"
+  ink: "oklch(0.24 0.015 262)"
+  ink-soft: "oklch(0.4 0.015 262)"
+  ink-mute: "oklch(0.5 0.02 262)"
+  ink-faint: "oklch(0.52 0.012 262)"
+  line: "oklch(0.9 0.008 262)"
+  line-soft: "oklch(0.94 0.006 262)"
+  line-strong: "oklch(0.85 0.01 262)"
+  indigo: "oklch(0.48 0.11 262)"
+  indigo-700: "oklch(0.4 0.12 262)"
+  indigo-tint: "oklch(0.93 0.025 262)"
+  indigo-tint2: "oklch(0.97 0.012 262)"
+  gold: "oklch(0.68 0.11 75)"
+  gold-ink: "oklch(0.22 0.05 75)"
+  gold-700: "oklch(0.58 0.1 75)"
+  gold-tint: "oklch(0.94 0.04 75)"
+  gold-tint-ink: "oklch(0.4 0.08 70)"
+  sidebar: "oklch(0.24 0.03 262)"
+  sidebar-accent: "oklch(0.3 0.03 262)"
+  sidebar-primary: "oklch(0.93 0.025 262)"
   keep: "oklch(0.5 0.055 255)"
   rotate: "oklch(0.6 0.07 75)"
   newin: "oklch(0.52 0.055 160)"
   discont: "oklch(0.54 0.085 25)"
 typography:
   display:
-    fontFamily: "Public Sans, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "30px"
     fontWeight: 800
     lineHeight: 1.1
     letterSpacing: "-1px"
     fontFeature: "tabular-nums"
   headline:
-    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "28px"
     fontWeight: 800
     lineHeight: 1.2
     letterSpacing: "-0.5px"
   title:
-    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 700
     lineHeight: 1.35
     letterSpacing: "-0.2px"
   body:
-    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: "normal"
   label:
-    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "11.5px"
     fontWeight: 700
     lineHeight: 1.2
@@ -71,13 +76,13 @@ spacing:
   page: "30px 36px 80px"
 components:
   button-primary:
-    backgroundColor: "{colors.indigo}"
-    textColor: "#ffffff"
+    backgroundColor: "{colors.gold}"
+    textColor: "{colors.gold-ink}"
     rounded: "{rounded.md}"
     padding: "9px 15px"
     height: "34px"
   button-primary-hover:
-    backgroundColor: "{colors.indigo-700}"
+    backgroundColor: "{colors.gold-700}"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.ink-soft}"
@@ -151,8 +156,8 @@ and the generic AI admin panel with its identical card grids and uppercase eyebr
 
 **Key Characteristics:**
 
-- Warm paper ground, cool indigo ink — the two temperatures never mix into mud
-- One accent, held below roughly 10% of any screen
+- Cool slate ground, cool indigo ink and warm gold action accents
+- Gold is reserved for primary actions and brand emphasis
 - Border-first structure; shadows are barely there by design
 - Tabular numerals everywhere a number can be compared
 - A single dark anchor (the sidebar) against an otherwise light surface
@@ -160,18 +165,19 @@ and the generic AI admin panel with its identical card grids and uppercase eyebr
 
 ## 2. Colors
 
-A warm off-white ground carrying cool blue-violet ink, with one muted indigo doing
-all the work of an accent and a four-colour action palette that exists solely for
-rotation decisions.
+A cool slate ground carrying cool blue-violet ink, with warm gold for primary actions,
+muted indigo for secondary emphasis and a four-colour action palette that exists
+solely for rotation decisions.
 
 ### Primary
 
-- **Service Indigo** (`colors.indigo`): The only accent. Primary buttons, active
-  tab underlines, focus borders, progress fill, the avatar ground, the centre
-  indicator dot. Desaturated on purpose — chroma 0.085 is low enough that it reads
-  as considered rather than branded.
+- **Warm Gold** (`colors.gold`): Primary buttons, brand mark, live/progress states
+  and primary emphasis. It is warm without becoming decorative.
+- **Service Indigo** (`colors.indigo`): Secondary accent for links, selected states,
+  focus borders, avatar grounds and centre indicators. It stays muted so gold keeps
+  primary action priority.
 - **Indigo Deep** (`colors.indigo-700`): Text on tinted indigo surfaces, and the
-  hover state of the primary button. Never a fill on paper.
+  hover or active text state. Never a primary action fill.
 - **Indigo Wash** (`colors.indigo-tint`): Soft button fills and indigo badges.
 - **Indigo Breath** (`colors.indigo-tint2`): Table row hover, and nothing else.
   It is one step off the paper — that is the point.
@@ -189,7 +195,7 @@ to four decisions an operator makes about a sevadar in a rotation cycle:
 
 ### Neutral
 
-- **Warm Paper** (`colors.paper`): The page ground. Everything sits on it.
+- **Cool Slate** (`colors.paper`): The page ground. Everything sits on it.
 - **Paper Shade** (`colors.paper-2`): Recessed fills — search bar, segmented
   control track, progress track, icon-button hover.
 - **Surface** (`colors.surface`) / **Surface Shade** (`colors.surface-2`): Card
@@ -209,19 +215,19 @@ to four decisions an operator makes about a sevadar in a rotation cycle:
 
 ### Named Rules
 
-**The One Accent Rule.** Service Indigo is the only accent in the system. There is
-no secondary brand colour and none may be introduced. If a new state needs
-distinguishing, it uses weight, an icon, or a member of the rotation palette — not
-a new hue.
+**The Two-Accent Rule.** Warm Gold is the primary action and brand accent. Muted
+Indigo is the secondary navigation, link and selection accent. No additional accent
+hue may be introduced. If a new state needs distinguishing, it uses weight, an icon,
+or a member of the rotation palette.
 
 **The Rotation Palette Is Reserved.** The four action colours mean rotation
 decisions and destructive intent. Using Rotating Ochre for a general warning or
 Joining Green for a generic success drains the one place in this app where colour
 carries real meaning.
 
-**The Warm-Ground, Cool-Ink Rule.** Backgrounds and lines carry hue 84 (warm).
-Text, indigo and the sidebar carry hue 274 (cool). Never tint a background toward
-274 or text toward 84 — the split temperature is what stops the palette going grey.
+**The Slate-Ground, Cool-Ink Rule.** Backgrounds, lines, text, indigo and the sidebar
+use hue 262. Gold is reserved for primary action emphasis. Do not add warm tints to
+resting surfaces or cool tints to primary action surfaces.
 
 **The One-Off Ban.** `--blue: lab(36.54 6.99578 -30.5663)` in `globals.css` is a
 single hard-coded value outside the system, used only for the waitlist detail header
@@ -230,16 +236,15 @@ it and do not add siblings to it.
 
 ## 3. Typography
 
-**Display Font:** Public Sans (with system-ui, -apple-system, Segoe UI, sans-serif)
-**Body Font:** Public Sans — the same family, differentiated by weight
+**Display Font:** Inter (with system-ui, -apple-system, Segoe UI, sans-serif)
+**Body Font:** Inter — the same family, differentiated by weight
 **Label/Mono Font:** None. Numeric alignment is handled by `font-variant-numeric:
 tabular-nums`, not by a mono family.
 
-**Character:** One humanist sans across the entire system, carrying its hierarchy
-in weight (400 / 500 / 600 / 700 / 800) and negative tracking rather than in
-contrast between families. Public Sans is an open, plainly drawn face with a tall
-x-height — legible at 12px on a mediocre laptop screen in a hall, which is the
-actual operating condition. It is deliberately not a personality face.
+**Character:** One sans across the entire system, carrying its hierarchy in weight
+(400 / 500 / 600 / 700 / 800) and negative tracking rather than in contrast between
+families. Inter is familiar and compact at laptop sizes, which suits a centre hall
+where space and attention are limited. It is deliberately not a personality face.
 
 ### Hierarchy
 
@@ -255,7 +260,7 @@ actual operating condition. It is deliberately not a personality face.
 
 ### Named Rules
 
-**The One-Family Rule.** Public Sans only. Do not introduce a second family — no
+**The One-Family Rule.** Inter only. Do not introduce a second family — no
 serif for headings, no mono for identifiers. A second family would be the loudest
 decision in a system built to be quiet.
 
@@ -282,18 +287,18 @@ little.
 
 ### Shadow Vocabulary
 
-- **shadow-sm** (`0 1px 2px oklch(0.3 0.02 274 / 0.06), 0 1px 3px oklch(0.3 0.02
-  274 / 0.05)`): Resting cards, the sidebar collapse button, the selected segment
+- **shadow-sm** (`0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02
+  262 / 0.05)`): Resting cards, the sidebar collapse button, the selected segment
   of a segmented control. Almost imperceptible, and meant to be.
-- **shadow** (`0 2px 4px oklch(0.3 0.02 274 / 0.05), 0 6px 16px oklch(0.3 0.02 274
+- **shadow** (`0 2px 4px oklch(0.3 0.02 262 / 0.05), 0 6px 16px oklch(0.3 0.02 262
   / 0.08)`): Popovers, dropdowns, anything that overlays content in place.
-- **shadow-lg** (`0 12px 32px oklch(0.3 0.02 274 / 0.14), 0 4px 8px oklch(0.3 0.02
-  274 / 0.06)`): The mobile sidebar drawer only — the single surface that fully
+- **shadow-lg** (`0 12px 32px oklch(0.3 0.02 262 / 0.14), 0 4px 8px oklch(0.3 0.02
+  262 / 0.06)`): The mobile sidebar drawer only — the single surface that fully
   covers the page.
 
 ### Named Rules
 
-**The Tinted Shadow Rule.** Every shadow is `oklch(0.3 0.02 274 / α)`. Never
+**The Tinted Shadow Rule.** Every shadow is `oklch(0.3 0.02 262 / α)`. Never
 `rgba(0,0,0,α)`. A neutral black shadow on warm paper reads as dirt.
 
 **The Two-Surface Ceiling.** Paper, then surface, then an overlay. There is no
@@ -301,7 +306,7 @@ third resting elevation. Nested cards are prohibited outright.
 
 ## 5. Components
 
-**Canonical: the shadcn / base-ui components in `src/components/ui`.** The ~40
+**Canonical: the shadcn / base-ui components in `apps/frontend/src/components/ui`.** The ~40
 hand-rolled classes in `globals.css` (`.btn`, `.card`, `.badge`, `.tbl`, `.chip`,
 `.seg`, `.tabs`) are a ported prototype and are **legacy**. They carry the approved
 visual language but not the focus, ARIA and disabled behaviour the primitives
