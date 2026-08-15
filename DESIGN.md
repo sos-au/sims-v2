@@ -185,8 +185,10 @@ solely for rotation decisions.
 
 ### Secondary
 
-The **rotation action palette** is the only semantic colour subsystem, and it maps
-to four decisions an operator makes about a sevadar in a rotation cycle:
+The **rotation action palette** is the semantic colour subsystem for operator
+decisions, and it maps to four decisions an operator makes about a sevadar in a
+rotation cycle. Legacy `--ok`, `--warn` and `--danger` aliases remain for existing
+status classes; do not add new uses of those aliases.
 
 - **Continuing Blue** (`colors.keep`): keep in place.
 - **Rotating Ochre** (`colors.rotate`): move on.
@@ -239,8 +241,9 @@ it and do not add siblings to it.
 
 **Display Font:** Inter (with system-ui, -apple-system, Segoe UI, sans-serif)
 **Body Font:** Inter — the same family, differentiated by weight
-**Label/Mono Font:** None. Numeric alignment is handled by `font-variant-numeric:
-tabular-nums`, not by a mono family.
+**Label/Mono Font:** None for labels. Technical codes in handoff and settings
+surfaces may use the existing monospace exception. Numeric alignment is handled by
+`font-variant-numeric: tabular-nums`, not by a mono family.
 
 **Character:** One sans across the entire system, carrying its hierarchy in weight
 (400 / 500 / 600 / 700 / 800) and negative tracking rather than in contrast between
@@ -261,9 +264,9 @@ where space and attention are limited. It is deliberately not a personality face
 
 ### Named Rules
 
-**The One-Family Rule.** Inter only. Do not introduce a second family — no
-serif for headings, no mono for identifiers. A second family would be the loudest
-decision in a system built to be quiet.
+**The One-Family Rule.** Inter only for general UI. Do not introduce a second family
+for headings or ordinary identifiers. Existing technical-code surfaces may retain
+their monospace exception.
 
 **The Tabular Rule.** Any number a person might compare down a column — counts,
 dates, identifiers, cycle numbers, statistics — carries tabular numerals.
@@ -299,7 +302,8 @@ little.
 
 ### Named Rules
 
-**The Tinted Shadow Rule.** Every shadow is `oklch(0.3 0.02 262 / α)`. Never
+**The Tinted Shadow Rule.** Named elevation tiers use `oklch(0.3 0.02 262 / α)`.
+The legacy primary button has a sanctioned gold glow. Never use
 `rgba(0,0,0,α)`. A neutral black shadow on cool slate reads as dirt.
 
 **The Two-Surface Ceiling.** Paper, then surface, then an overlay. There is no
@@ -367,7 +371,8 @@ records the primitive's behaviour and notes the legacy value.
   drawer at 82vw max, over a 45% black backdrop, sliding in over 260ms. Labels
   always show in the drawer regardless of the desktop collapse state.
 - **Topbar:** 64px, translucent surface at 85% with a 10px backdrop blur, 1px
-  bottom rule. The one sanctioned use of backdrop-filter in the system.
+  bottom rule. Legacy globals use this as their only backdrop-filter; base-ui modal
+  overlays may use their own supported backdrop blur.
 - **Tabs:** 14px/600 Ink Mute on a 1px bottom rule; the active tab takes Indigo
   Deep text and a 2px Indigo underline.
 
@@ -426,8 +431,8 @@ The densest and most-used surface in SIMS, and the one that most defines it.
   sanctioned exception.
 - **Don't** use gradient text, `background-clip: text`, or glassmorphism. The
   topbar's backdrop blur is the one permitted blur in the system.
-- **Don't** add a second font family, a second accent hue, or a fourth resting
-  elevation.
+- **Don't** add a second font family for general UI, a second accent hue, or a
+  fourth resting elevation.
 - **Don't** write `rgba(0,0,0,α)` shadows. Tinted indigo only.
 - **Don't** add dark-mode utilities. The system is light-only by decision; the
   `dark:` classes currently scattered through seven files are dead code, since no
