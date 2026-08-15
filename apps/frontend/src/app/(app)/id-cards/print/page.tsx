@@ -30,6 +30,7 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { fileUrl } from "@/lib/api";
 import { displayReference } from "@/lib/id-display";
 import { formatDisplayDate } from "@/lib/utils";
+import { retainSelectableSelection } from "@/lib/id-card-print";
 
 const PAGE_SIZE = 50;
 const NEEDS_PRINT_STATUSES = new Set(["DRAFT", "READY", "PRINT_FAILED"]);
@@ -164,12 +165,7 @@ export default function IdCardPaperPrintPage() {
     React.useState(selectableIds);
   if (previousSelectableIds !== selectableIds) {
     setPreviousSelectableIds(selectableIds);
-    setSelected((prev) => {
-      const next = new Set(
-        Array.from(prev).filter((id) => selectableIds.has(id)),
-      );
-      return next.size === prev.size ? prev : next;
-    });
+    setSelected((prev) => retainSelectableSelection(prev, selectableIds));
   }
   const effectiveSelected = React.useMemo(
     () => new Set(Array.from(selected).filter((id) => selectableIds.has(id))),
