@@ -1,0 +1,438 @@
+---
+name: SIMS
+description: Sevadar Information Management System — warm paper, muted indigo, records-first admin UI
+colors:
+  paper: "oklch(0.968 0.009 84)"
+  paper-2: "oklch(0.951 0.011 84)"
+  surface: "oklch(0.995 0.004 84)"
+  surface-2: "oklch(0.985 0.006 84)"
+  ink: "oklch(0.275 0.018 274)"
+  ink-soft: "oklch(0.44 0.02 274)"
+  ink-mute: "oklch(0.6 0.015 274)"
+  ink-faint: "oklch(0.72 0.012 274)"
+  line: "oklch(0.9 0.01 84)"
+  line-soft: "oklch(0.93 0.008 84)"
+  line-strong: "oklch(0.84 0.014 274)"
+  indigo: "oklch(0.46 0.085 274)"
+  indigo-700: "oklch(0.4 0.082 274)"
+  indigo-tint: "oklch(0.93 0.028 274)"
+  indigo-tint2: "oklch(0.965 0.016 274)"
+  sidebar: "oklch(0.3 0.035 274)"
+  sidebar-accent: "oklch(0.36 0.035 274)"
+  sidebar-primary: "oklch(0.4 0.05 274)"
+  keep: "oklch(0.5 0.055 255)"
+  rotate: "oklch(0.6 0.07 75)"
+  newin: "oklch(0.52 0.055 160)"
+  discont: "oklch(0.54 0.085 25)"
+typography:
+  display:
+    fontFamily: "Public Sans, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "30px"
+    fontWeight: 800
+    lineHeight: 1.1
+    letterSpacing: "-1px"
+    fontFeature: "tabular-nums"
+  headline:
+    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontSize: "28px"
+    fontWeight: 800
+    lineHeight: 1.2
+    letterSpacing: "-0.5px"
+  title:
+    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 700
+    lineHeight: 1.35
+    letterSpacing: "-0.2px"
+  body:
+    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "normal"
+  label:
+    fontFamily: "Public Sans, system-ui, sans-serif"
+    fontSize: "11.5px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "0.5px"
+rounded:
+  sm: "8px"
+  md: "10px"
+  lg: "12px"
+  xl: "18px"
+  pill: "20px"
+spacing:
+  xs: "6px"
+  sm: "10px"
+  md: "14px"
+  lg: "20px"
+  xl: "26px"
+  page: "30px 36px 80px"
+components:
+  button-primary:
+    backgroundColor: "{colors.indigo}"
+    textColor: "#ffffff"
+    rounded: "{rounded.md}"
+    padding: "9px 15px"
+    height: "34px"
+  button-primary-hover:
+    backgroundColor: "{colors.indigo-700}"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-soft}"
+    rounded: "{rounded.md}"
+    padding: "9px 15px"
+  button-ghost-hover:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+  button-soft:
+    backgroundColor: "{colors.indigo-tint}"
+    textColor: "{colors.indigo-700}"
+    rounded: "{rounded.md}"
+    padding: "9px 15px"
+  card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: "20px 22px"
+  input:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: "4px 10px"
+    height: "32px"
+  badge-indigo:
+    backgroundColor: "{colors.indigo-tint}"
+    textColor: "{colors.indigo-700}"
+    rounded: "{rounded.pill}"
+    padding: "3px 10px"
+    height: "22px"
+  nav-item:
+    backgroundColor: "transparent"
+    textColor: "oklch(0.86 0.012 274)"
+    rounded: "9px"
+    padding: "9px 12px"
+  nav-item-active:
+    backgroundColor: "{colors.sidebar-primary}"
+    textColor: "#ffffff"
+  table-header:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink-mute}"
+    typography: "{typography.label}"
+    padding: "11px 14px"
+---
+
+# Design System: SIMS
+
+## 1. Overview
+
+**Creative North Star: "The Ledger"**
+
+SIMS looks like a well-kept book of record. Warm paper, dark ink, ruled lines, a
+single reserved indigo for the things a person can act on. The token vocabulary
+says this outright — `paper`, `ink`, `line`, `surface` — and the whole system
+follows from it. A ledger is not decorated. It is ruled, aligned and legible, and
+it earns trust by being the same on every page.
+
+The register is product: design serves the work. Structure comes from 1px lines
+and honest alignment, not from cards floating on shadows. Colour is spent almost
+entirely on state and consequence. The one theatrical element in the whole system
+is the dark indigo sidebar, and it earns its weight by being the only fixed point
+on the screen — the paper scrolls past it.
+
+Density is deliberate and uneven. Screens people live in daily — attendance,
+rotation, sevadar search — run tight: 13.5px table rows, tabular numerals, 8px
+control heights. Screens people touch rarely — profile creation, imports,
+settings — open up. This is not inconsistency; it is the system reading its own
+usage. What this system rejects, in its own words: legacy government database
+chrome, consumer SaaS dashboard theatre, corporate branding placed above the task,
+and the generic AI admin panel with its identical card grids and uppercase eyebrows.
+
+**Key Characteristics:**
+
+- Warm paper ground, cool indigo ink — the two temperatures never mix into mud
+- One accent, held below roughly 10% of any screen
+- Border-first structure; shadows are barely there by design
+- Tabular numerals everywhere a number can be compared
+- A single dark anchor (the sidebar) against an otherwise light surface
+- Light theme only, on purpose
+
+## 2. Colors
+
+A warm off-white ground carrying cool blue-violet ink, with one muted indigo doing
+all the work of an accent and a four-colour action palette that exists solely for
+rotation decisions.
+
+### Primary
+
+- **Service Indigo** (`colors.indigo`): The only accent. Primary buttons, active
+  tab underlines, focus borders, progress fill, the avatar ground, the centre
+  indicator dot. Desaturated on purpose — chroma 0.085 is low enough that it reads
+  as considered rather than branded.
+- **Indigo Deep** (`colors.indigo-700`): Text on tinted indigo surfaces, and the
+  hover state of the primary button. Never a fill on paper.
+- **Indigo Wash** (`colors.indigo-tint`): Soft button fills and indigo badges.
+- **Indigo Breath** (`colors.indigo-tint2`): Table row hover, and nothing else.
+  It is one step off the paper — that is the point.
+
+### Secondary
+
+The **rotation action palette** is the only semantic colour subsystem, and it maps
+to four decisions an operator makes about a sevadar in a rotation cycle:
+
+- **Continuing Blue** (`colors.keep`): keep in place.
+- **Rotating Ochre** (`colors.rotate`): move on.
+- **Joining Green** (`colors.newin`): new in this cycle.
+- **Ending Clay** (`colors.discont`): discontinue. Also serves as the destructive
+  colour across the app.
+
+### Neutral
+
+- **Warm Paper** (`colors.paper`): The page ground. Everything sits on it.
+- **Paper Shade** (`colors.paper-2`): Recessed fills — search bar, segmented
+  control track, progress track, icon-button hover.
+- **Surface** (`colors.surface`) / **Surface Shade** (`colors.surface-2`): Card
+  and popover grounds, and the sticky table header. Lighter than the page, not
+  darker — surfaces rise toward white, they do not sink into grey.
+- **Ink** (`colors.ink`): All primary text. 13.5:1 on paper.
+- **Ink Soft** (`colors.ink-soft`): Table body text and secondary labels. 7.1:1.
+- **Ink Mute** (`colors.ink-mute`) and **Ink Faint** (`colors.ink-faint`):
+  Currently used for subtitles, helper text, table header labels and placeholders.
+  **Both fail WCAG AA at body sizes** (3.6:1 and 2.26:1 on paper). See Do's and
+  Don'ts; treat these as non-text tokens until corrected.
+- **Line** / **Line Soft** / **Line Strong**: The ruling. `line` for card and
+  section borders, `line-soft` for table row separators, `line-strong` for input
+  strokes and anything that must read as interactive.
+- **Sidebar Ground** (`colors.sidebar`): The dark anchor. Paired with
+  `sidebar-accent` for hover and `sidebar-primary` for the active item.
+
+### Named Rules
+
+**The One Accent Rule.** Service Indigo is the only accent in the system. There is
+no secondary brand colour and none may be introduced. If a new state needs
+distinguishing, it uses weight, an icon, or a member of the rotation palette — not
+a new hue.
+
+**The Rotation Palette Is Reserved.** The four action colours mean rotation
+decisions and destructive intent. Using Rotating Ochre for a general warning or
+Joining Green for a generic success drains the one place in this app where colour
+carries real meaning.
+
+**The Warm-Ground, Cool-Ink Rule.** Backgrounds and lines carry hue 84 (warm).
+Text, indigo and the sidebar carry hue 274 (cool). Never tint a background toward
+274 or text toward 84 — the split temperature is what stops the palette going grey.
+
+**The One-Off Ban.** `--blue: lab(36.54 6.99578 -30.5663)` in `globals.css` is a
+single hard-coded value outside the system, used only for the waitlist detail
+segmented control. It is a defect, not a token. Do not reference it and do not add
+siblings to it.
+
+## 3. Typography
+
+**Display Font:** Public Sans (with system-ui, -apple-system, Segoe UI, sans-serif)
+**Body Font:** Public Sans — the same family, differentiated by weight
+**Label/Mono Font:** None. Numeric alignment is handled by `font-variant-numeric:
+tabular-nums`, not by a mono family.
+
+**Character:** One humanist sans across the entire system, carrying its hierarchy
+in weight (400 / 500 / 600 / 700 / 800) and negative tracking rather than in
+contrast between families. Public Sans is an open, plainly drawn face with a tall
+x-height — legible at 12px on a mediocre laptop screen in a hall, which is the
+actual operating condition. It is deliberately not a personality face.
+
+### Hierarchy
+
+- **Display** (800, 30px, tracking -1px, tabular): Statistic values only. The one
+  place a number is allowed to be loud.
+- **Headline** (800, 28px → 22px below 860px, tracking -0.5px): Page titles. One
+  per screen.
+- **Title** (700, 16px, tracking -0.2px): Section and card headings.
+- **Body** (400, 13.5–14.5px, line-height 1.5): Prose, form values, table cells.
+  Subtitles capped at 60ch; general prose must not exceed 75ch.
+- **Label** (700, 11.5–12px, tracking 0.5–0.8px, uppercase): Table column headers
+  and the section eyebrow.
+
+### Named Rules
+
+**The One-Family Rule.** Public Sans only. Do not introduce a second family — no
+serif for headings, no mono for identifiers. A second family would be the loudest
+decision in a system built to be quiet.
+
+**The Tabular Rule.** Any number a person might compare down a column — counts,
+dates, identifiers, cycle numbers, statistics — carries tabular numerals.
+Proportional figures in a table are a bug.
+
+**The Eyebrow Budget.** The uppercase `.eyebrow` kicker currently appears on most
+page headers. That is the AI-scaffold pattern by definition. Cap it at one per
+screen where it identifies a genuine section family, and prefer none. The page
+title already says where you are.
+
+## 4. Elevation
+
+Border-first. Structure is carried by 1px lines in `line`, `line-soft` and
+`line-strong`; shadow is a whisper on top of that, never the mechanism. All three
+shadow tiers are indigo-tinted at very low alpha (0.05–0.14) rather than neutral
+black, so a lifted surface stays inside the palette instead of dropping a grey
+smudge on warm paper.
+
+The audit test: if you remove every shadow from a screen and the layout still reads
+correctly, the elevation is right. If it collapses, the borders were doing too
+little.
+
+### Shadow Vocabulary
+
+- **shadow-sm** (`0 1px 2px oklch(0.3 0.02 274 / 0.06), 0 1px 3px oklch(0.3 0.02
+  274 / 0.05)`): Resting cards, the sidebar collapse button, the selected segment
+  of a segmented control. Almost imperceptible, and meant to be.
+- **shadow** (`0 2px 4px oklch(0.3 0.02 274 / 0.05), 0 6px 16px oklch(0.3 0.02 274
+  / 0.08)`): Popovers, dropdowns, anything that overlays content in place.
+- **shadow-lg** (`0 12px 32px oklch(0.3 0.02 274 / 0.14), 0 4px 8px oklch(0.3 0.02
+  274 / 0.06)`): The mobile sidebar drawer only — the single surface that fully
+  covers the page.
+
+### Named Rules
+
+**The Tinted Shadow Rule.** Every shadow is `oklch(0.3 0.02 274 / α)`. Never
+`rgba(0,0,0,α)`. A neutral black shadow on warm paper reads as dirt.
+
+**The Two-Surface Ceiling.** Paper, then surface, then an overlay. There is no
+third resting elevation. Nested cards are prohibited outright.
+
+## 5. Components
+
+**Canonical: the shadcn / base-ui components in `src/components/ui`.** The ~40
+hand-rolled classes in `globals.css` (`.btn`, `.card`, `.badge`, `.tbl`, `.chip`,
+`.seg`, `.tabs`) are a ported prototype and are **legacy**. They carry the approved
+visual language but not the focus, ARIA and disabled behaviour the primitives
+provide. New work uses the primitives; the legacy classes are restyling targets,
+not building blocks. Where the two disagree on a value, the specification below
+records the primitive's behaviour and notes the legacy value.
+
+### Buttons
+
+- **Shape:** Gently curved (`rounded.lg`, 12px on the primitive; the legacy `.btn`
+  uses 10px).
+- **Primary:** Service Indigo ground, white text, 9px×15px padding, 600 weight.
+  Hover deepens to Indigo Deep and adds a soft indigo-tinted lift.
+- **Ghost:** Transparent on a `line-strong` stroke, Ink Soft text. Hover fills to
+  surface and darkens the border toward Ink Faint.
+- **Soft:** Indigo Wash ground, Indigo Deep text. For secondary actions that still
+  belong to the accent family.
+- **Focus:** A 3px `ring` at 32% indigo alpha plus a border shift. Never removed,
+  never replaced with an outline-none.
+- **Active:** 1px downward translate. The only tactile flourish in the system.
+- **Disabled:** 55% opacity, pointer events off.
+
+### Chips
+
+- **Style:** Paper Shade ground, 1px `line` border, 8px radius, 12.5px/500 text,
+  Ink Soft. Leading icon at 13px in Ink Mute.
+- **State:** Selected fills to Indigo Wash with an Indigo border and 700 weight.
+  The weight change carries the state as much as the colour does.
+
+### Cards / Containers
+
+- **Corner Style:** 12px (`rounded.lg`).
+- **Background:** Surface, one step lighter than the page.
+- **Shadow Strategy:** `shadow-sm` at rest. See Elevation.
+- **Border:** 1px `line`, always. The border is the structure; the shadow is not.
+- **Internal Padding:** 20px vertical, 22px horizontal.
+
+### Inputs / Fields
+
+- **Style:** Transparent ground on a 1px `line-strong` stroke, 12px radius, 32px
+  tall, 14px text (16px on mobile to defeat iOS zoom-on-focus).
+- **Focus:** Border shifts to `ring` and a 3px indigo ring at 50% alpha appears.
+  The search bar variant additionally lifts its ground from Paper Shade to Surface.
+- **Error:** `aria-invalid` drives a destructive border and a 3px destructive ring
+  at 20% alpha. Colour is never the only signal — the field needs its message.
+- **Disabled:** 50% opacity, input ground at 50%, cursor not-allowed.
+
+### Navigation
+
+- **Sidebar:** 248px expanded, 68px collapsed, animated over 220ms on a standard
+  ease. Dark indigo ground, section labels in uppercase 10.5px, items at 14px/500
+  with a 19px leading icon.
+- **States:** Hover fills to `sidebar-accent`. Active fills to `sidebar-primary`,
+  goes 600 weight, white text, and grows a 3px rounded marker on the left edge.
+- **Mobile (≤860px):** The sidebar leaves the grid and becomes an off-canvas
+  drawer at 82vw max, over a 45% black backdrop, sliding in over 260ms. Labels
+  always show in the drawer regardless of the desktop collapse state.
+- **Topbar:** 64px, translucent surface at 85% with a 10px backdrop blur, 1px
+  bottom rule. The one sanctioned use of backdrop-filter in the system.
+- **Tabs:** 14px/600 Ink Mute on a 1px bottom rule; the active tab takes Indigo
+  Deep text and a 2px Indigo underline.
+
+### Data Table (signature component)
+
+The densest and most-used surface in SIMS, and the one that most defines it.
+
+- Sticky header on Surface Shade: 11.5px uppercase label text, 0.5px tracking,
+  1px `line` bottom rule.
+- Body rows: 13.5px, 12px×14px cells, Ink Soft text, `line-soft` separators.
+- Row hover: Indigo Breath — one step off paper, no border change, no lift.
+- Rows are clickable and must therefore be reachable and activatable by keyboard.
+- Below 860px the table scrolls horizontally inside its card at a 640px minimum
+  width rather than reflowing. The card takes `overflow-x: auto`.
+
+## 6. Do's and Don'ts
+
+### Do:
+
+- **Do** fix the two AA failures before shipping. `ink-mute` measures **3.60:1**
+  on paper and `ink-faint` **2.26:1**; both are used for readable text (subtitles,
+  helper copy, table headers, placeholders, empty states). PRODUCT.md commits to
+  WCAG 2.2 AA. Move body-level uses to `ink-soft` (7.1:1) and darken `ink-mute`
+  to at least L 0.55 before reusing it for text.
+- **Do** darken the sidebar `nav-label` (3.75:1 on the sidebar ground) or accept
+  it only as a non-text divider.
+- **Do** carry every status with a label or icon as well as its colour. The
+  rotation palette is the system's only colour language and roughly 1 in 12 men
+  cannot separate Rotating Ochre from Joining Green reliably.
+- **Do** use tabular numerals on every comparable number.
+- **Do** keep the accent under roughly 10% of any screen. If a screen has three
+  indigo buttons, two of them are the wrong variant.
+- **Do** give every animation a `prefers-reduced-motion: reduce` alternative. The
+  sidebar transition, the drawer slide and `.fade-in` currently have none.
+- **Do** design new surfaces with the shadcn primitives in `src/components/ui`.
+- **Do** test heading copy at 860px and below. The headline drops 28px → 22px
+  there; long sevadar and centre names are the overflow risk.
+
+### Don't:
+
+- **Don't** build it to look like a **legacy government database UI** — grey
+  chrome, cramped forms, cryptic codes, stacked modals, errors that surface a
+  constraint name. That is the bar to clear, not to match.
+- **Don't** build it to look like a **consumer SaaS dashboard** — gradient hero
+  metrics, celebratory empty states, marketing copy inside the product, tour
+  popovers. Nothing here is being sold.
+- **Don't** allow **corporate or branded heaviness** — logo-forward layouts,
+  colour-drenched surfaces, organisational identity placed above the task.
+- **Don't** produce a **generic AI-generated admin panel** — identical card grids,
+  an uppercase tracked eyebrow above every section, a decorative icon on every
+  heading, three-column feature rows.
+- **Don't** nest a card inside a card. Ever.
+- **Don't** use `border-left` or `border-right` above 1px as a coloured accent
+  stripe. The sidebar active marker is a positioned pseudo-element and is the sole
+  sanctioned exception.
+- **Don't** use gradient text, `background-clip: text`, or glassmorphism. The
+  topbar's backdrop blur is the one permitted blur in the system.
+- **Don't** add a second font family, a second accent hue, or a fourth resting
+  elevation.
+- **Don't** write `rgba(0,0,0,α)` shadows. Tinted indigo only.
+- **Don't** add dark-mode utilities. The system is light-only by decision; the
+  `dark:` classes currently scattered through seven files are dead code, since no
+  `.dark` token block exists.
+- **Don't** load fonts through a CSS `@import` from Google Fonts, as `globals.css`
+  does today. It blocks render on a LAN-hosted, sometimes-offline deployment where
+  the request may simply hang. Self-host through `next/font`.
+- **Don't** extend the legacy prototype classes. Restyle the primitives instead.
+
+### Anti-pattern tests
+
+- If a screen still reads correctly with every shadow removed, elevation is right.
+- If you can't name what a colour means without a legend, it shouldn't be coloured.
+- If more than one uppercase eyebrow appears on a page, delete all but one.
+- If a heading wraps to three lines at 860px, the copy is too long — not the type
+  scale too large.

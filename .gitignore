@@ -88,6 +88,12 @@ docs/_build/
 *.original.md
 .cache/
 
+# AI harness skill bundles
+/.agents/skills/
+/.claude/skills/
+/.github/skills/
+/.opencode/skills/
+
 # Editor and local project metadata
 .idea/
 .vscode/
