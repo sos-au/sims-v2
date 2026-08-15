@@ -160,6 +160,17 @@ export default function IdCardPaperPrintPage() {
     () => new Set(needsPrint.filter(isSelectable).map((c) => c.sevadar_id)),
     [needsPrint, isSelectable],
   );
+  const [previousSelectableIds, setPreviousSelectableIds] =
+    React.useState(selectableIds);
+  if (previousSelectableIds !== selectableIds) {
+    setPreviousSelectableIds(selectableIds);
+    setSelected((prev) => {
+      const next = new Set(
+        Array.from(prev).filter((id) => selectableIds.has(id)),
+      );
+      return next.size === prev.size ? prev : next;
+    });
+  }
   const effectiveSelected = React.useMemo(
     () => new Set(Array.from(selected).filter((id) => selectableIds.has(id))),
     [selected, selectableIds],
