@@ -89,10 +89,10 @@ docs/_build/
 .cache/
 
 # AI harness skill bundles
-/.agents/skills/
-/.claude/skills/
-/.github/skills/
-/.opencode/skills/
+/.agents/skills/impeccable/
+/.claude/skills/impeccable/
+/.github/skills/impeccable/
+/.opencode/skills/impeccable/
 
 # Editor and local project metadata
 .idea/

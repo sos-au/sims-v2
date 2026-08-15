@@ -224,9 +224,9 @@ Text, indigo and the sidebar carry hue 274 (cool). Never tint a background towar
 274 or text toward 84 — the split temperature is what stops the palette going grey.
 
 **The One-Off Ban.** `--blue: lab(36.54 6.99578 -30.5663)` in `globals.css` is a
-single hard-coded value outside the system, used only for the waitlist detail
-segmented control. It is a defect, not a token. Do not reference it and do not add
-siblings to it.
+single hard-coded value outside the system, used only for the waitlist detail header
+band and selected segmented control. It is a defect, not a token. Do not reference
+it and do not add siblings to it.
 
 ## 3. Typography
 
