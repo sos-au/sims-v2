@@ -1,0 +1,54 @@
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from desktop_backup import create_verified_backup, migrate_legacy_data, restore_verified_backup
+
+pytestmark = pytest.mark.runtime
+
+
+def test_verified_backup_restores_database_and_media(tmp_path: Path):
+    database = tmp_path / "sims.db"
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "headshot.txt").write_text("before", encoding="utf-8")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO sample VALUES ('before')")
+        connection.commit()
+
+    archive = create_verified_backup(database, media, tmp_path / "backups")
+    assert archive is not None
+
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("UPDATE sample SET value = 'after'")
+        connection.commit()
+    (media / "headshot.txt").write_text("after", encoding="utf-8")
+
+    restore_verified_backup(archive, database, media)
+
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT value FROM sample").fetchone() == ("before",)
+    assert (media / "headshot.txt").read_text(encoding="utf-8") == "before"
+
+
+def test_legacy_data_migrates_from_source_layout(tmp_path: Path):
+    legacy = tmp_path / "legacy"
+    legacy_database = legacy / ".local/sims-dev.db"
+    legacy_database.parent.mkdir(parents=True)
+    legacy_media = legacy / "uploads"
+    legacy_media.mkdir()
+    (legacy_media / "photo.txt").write_text("legacy", encoding="utf-8")
+    with closing(sqlite3.connect(legacy_database)) as connection:
+        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO sample VALUES ('legacy')")
+        connection.commit()
+
+    data_dir = tmp_path / "data"
+    media = data_dir / "media"
+    backup = migrate_legacy_data(legacy, data_dir, media)
+
+    assert backup is not None
+    assert (data_dir / "sims.db").is_file()
+    assert (media / "photo.txt").read_text(encoding="utf-8") == "legacy"

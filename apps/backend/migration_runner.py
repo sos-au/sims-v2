@@ -8,7 +8,7 @@ from alembic.config import Config
 from app.core.config import MEDIA_DIR, settings
 from app.core.paths import DATA_DIR
 from app.core.sqlite import is_sqlite_url
-from desktop_backup import create_verified_backup
+from desktop_backup import create_verified_backup, restore_verified_backup
 from sqlalchemy.engine import make_url
 
 
@@ -27,6 +27,7 @@ def run_migrations() -> None:
     if not alembic_dir.exists():
         raise RuntimeError(f"Alembic directory not found: {alembic_dir}")
 
+    backup = None
     if is_sqlite_url(settings.DB_URL):
         database = make_url(settings.DB_URL).database
         if database:
@@ -38,4 +39,10 @@ def run_migrations() -> None:
 
     config = Config()
     config.set_main_option("script_location", str(alembic_dir))
-    command.upgrade(config, "head")
+    try:
+        command.upgrade(config, "head")
+    except Exception:
+        if backup:
+            restore_verified_backup(backup, Path(database), MEDIA_DIR)
+            print(f"Migration failed; restored verified backup: {backup}")
+        raise
