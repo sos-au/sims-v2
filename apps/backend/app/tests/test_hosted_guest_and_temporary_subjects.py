@@ -167,6 +167,9 @@ def test_guest_handoff_import_enables_local_seva_and_qr(migrated_session: Sessio
     )
     assert replay.id == imported.id
 
+    listed = guest_service.list_hosted_guests(migrated_session, centre_id=world.centre_b.id)
+    assert any(row.id == imported.id for row in listed.items)
+
     with pytest.raises(HTTPException) as blocked:
         placement_service.create_placement(
             migrated_session,

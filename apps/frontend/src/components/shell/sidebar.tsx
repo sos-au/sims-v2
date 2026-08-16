@@ -88,6 +88,12 @@ export function Sidebar({
           badge: waitlistCount,
           perm: "waitlist.read",
         },
+        {
+          href: "/visitors",
+          label: "Visitors",
+          icon: "visitors",
+          perm: "sevadar.read",
+        },
       ],
     },
     {
@@ -132,7 +138,12 @@ export function Sidebar({
           href: "/reports",
           label: "Reports",
           icon: "reports",
-          perm: ["reports.allocation.read", "reports.compliance.read"],
+          perm: [
+            "reports.allocation.read",
+            "reports.compliance.read",
+            "reports.induction.read",
+            "reports.certificate.read",
+          ],
         },
         { href: "/settings", label: "Settings", icon: "settings" },
       ],

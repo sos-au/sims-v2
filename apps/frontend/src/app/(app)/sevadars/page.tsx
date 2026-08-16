@@ -14,15 +14,16 @@ import { Can } from "@/components/can";
 import {
   Avatar,
   Badge,
+  Field,
   GenderTag,
   fullName,
+  inputStyle,
   isLeadRole,
   roleLabel,
 } from "@/components/primitives";
 import { fileUrl } from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
-import { FilterSelect } from "@/components/filter-select";
 import { useSevaAreaGroups } from "@/lib/areas-api";
 import {
   downloadSevadarListCsv,
@@ -32,7 +33,6 @@ import {
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import type { Sevadar } from "@/lib/api-types";
 import { displayReference } from "@/lib/id-display";
-import { HostedGuestsSection } from "@/components/sevadars/hosted-guests-section";
 
 const CATEGORIES = [
   "All",
@@ -103,8 +103,15 @@ export default function SevadarsPage() {
   const [initiated, setInitiated] = React.useState("");
   const [verified, setVerified] = React.useState("");
   const [sevaAreaId, setSevaAreaId] = React.useState("");
+  const [showFilters, setShowFilters] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const areaGroups = useSevaAreaGroups();
+  const activeFilterCount =
+    (cat !== "All" ? 1 : 0) +
+    (gender ? 1 : 0) +
+    (initiated ? 1 : 0) +
+    (verified ? 1 : 0) +
+    (sevaAreaId ? 1 : 0);
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
@@ -214,130 +221,177 @@ export default function SevadarsPage() {
       </div>
 
       {/* toolbar */}
-      <div
-        className="card card-pad"
-        style={{
-          display: "flex",
-          gap: 14,
-          alignItems: "center",
-          marginBottom: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div className="searchbar" style={{ maxWidth: 320, flex: "1 1 240px" }}>
-          <Icon name="search" />
-          <input
-            placeholder="Search name or phone…"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(0);
-            }}
-          />
-        </div>
-        <div className="seg">
-          {STATUSES.map((s) => (
-            <button
-              key={s}
-              className={status === s ? "on" : ""}
-              onClick={() => {
-                setStatus(s);
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <div
+          className="row"
+          style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}
+        >
+          <div
+            className="searchbar"
+            style={{ maxWidth: 320, flex: "1 1 240px" }}
+          >
+            <Icon name="search" />
+            <input
+              placeholder="Search name or phone…"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
                 setPage(0);
               }}
-            >
-              {STATUS_LABEL[s]}
-            </button>
-          ))}
+            />
+          </div>
+          <div className="seg">
+            {STATUSES.map((s) => (
+              <button
+                key={s}
+                className={status === s ? "on" : ""}
+                onClick={() => {
+                  setStatus(s);
+                  setPage(0);
+                }}
+              >
+                {STATUS_LABEL[s]}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setShowFilters((v) => !v)}
+          >
+            <Icon name="filter" style={{ width: 14, height: 14 }} />
+            Filters
+            {activeFilterCount > 0 && (
+              <span
+                style={{
+                  background: "var(--gold)",
+                  color: "var(--gold-ink)",
+                  borderRadius: 100,
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  padding: "1px 6px",
+                  marginLeft: 4,
+                }}
+              >
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+          <span
+            className="muted"
+            style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600 }}
+          >
+            {total.toLocaleString()} results
+          </span>
         </div>
-        <div className="row" style={{ gap: 7, flexWrap: "wrap" }}>
-          {CATEGORIES.map((c) => (
-            <button
-              key={c}
-              onClick={() => {
-                setCat(c);
-                setPage(0);
-              }}
-              className={"chip" + (cat === c ? " on" : "")}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-          <FilterSelect
-            label="Gender"
-            value={gender}
-            onChange={(value) => {
-              setGender(value);
-              setPage(0);
-            }}
-            options={GENDER_OPTS}
-          />
-          <FilterSelect
-            label="Initiated"
-            value={initiated}
-            onChange={(value) => {
-              setInitiated(value);
-              setPage(0);
-            }}
-            options={YES_NO_OPTS}
-          />
-          <FilterSelect
-            label="Verified"
-            value={verified}
-            onChange={(value) => {
-              setVerified(value);
-              setPage(0);
-            }}
-            options={YES_NO_OPTS}
-          />
-          <label
-            className="row"
+
+        {showFilters && (
+          <div
             style={{
-              gap: 6,
-              fontSize: 12.5,
-              fontWeight: 700,
-              color: "var(--ink-soft)",
-              alignItems: "center",
+              marginTop: 14,
+              paddingTop: 14,
+              borderTop: "1px solid var(--line-soft)",
             }}
           >
-            Seva area
-            <select
-              value={sevaAreaId}
-              onChange={(e) => {
-                setSevaAreaId(e.target.value);
-                setPage(0);
-              }}
+            <div
+              className="row"
+              style={{ gap: 7, flexWrap: "wrap", marginBottom: 12 }}
+            >
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => {
+                    setCat(c);
+                    setPage(0);
+                  }}
+                  className={"chip" + (cat === c ? " on" : "")}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+            <div
               style={{
-                height: 34,
-                padding: "0 8px",
-                borderRadius: 8,
-                border: "1px solid var(--line)",
-                background: "var(--surface)",
-                fontSize: 13,
-                color: "var(--ink)",
-                maxWidth: 200,
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+                gap: 12,
               }}
             >
-              <option value="">All</option>
-              {areaGroups.map((g) => (
-                <optgroup key={g.category} label={g.category}>
-                  {g.areas.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
+              <Field label="Gender">
+                <select
+                  style={inputStyle}
+                  value={gender}
+                  onChange={(e) => {
+                    setGender(e.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">All</option>
+                  {GENDER_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
                     </option>
                   ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-        </div>
-        <span
-          className="muted grow"
-          style={{ flex: 1, textAlign: "right", fontSize: 13, fontWeight: 600 }}
-        >
-          {total.toLocaleString()} results
-        </span>
+                </select>
+              </Field>
+              <Field label="Initiated">
+                <select
+                  style={inputStyle}
+                  value={initiated}
+                  onChange={(e) => {
+                    setInitiated(e.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">All</option>
+                  {YES_NO_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Verified">
+                <select
+                  style={inputStyle}
+                  value={verified}
+                  onChange={(e) => {
+                    setVerified(e.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">All</option>
+                  {YES_NO_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Seva area">
+                <select
+                  style={inputStyle}
+                  value={sevaAreaId}
+                  onChange={(e) => {
+                    setSevaAreaId(e.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">All</option>
+                  {areaGroups.map((g) => (
+                    <optgroup key={g.category} label={g.category}>
+                      {g.areas.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </div>
+        )}
       </div>
 
       <Pagination
@@ -479,7 +533,14 @@ export default function SevadarsPage() {
         style={{ marginTop: 16 }}
       />
 
-      <HostedGuestsSection />
+      <div style={{ marginTop: 18 }}>
+        <Link
+          href="/visitors"
+          style={{ fontSize: 12.5, fontWeight: 600, color: "var(--indigo)" }}
+        >
+          Hosted guests (cross-centre) →
+        </Link>
+      </div>
     </div>
   );
 }

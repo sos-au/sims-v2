@@ -21,6 +21,7 @@ export interface SevadarAttendanceReportRow {
   postcode: string | null;
   age: number | null;
   attendance_count: number;
+  last_attended: string | null;
   status: string;
   card_id: string | null;
   seva_areas: string;

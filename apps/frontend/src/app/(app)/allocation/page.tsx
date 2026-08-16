@@ -1,18 +1,24 @@
 "use client";
 
 /**
- * Seva demand planning (Spec 06 / Decision 029) — create, edit, soft-delete.
- * Allocation-gap report lives at /reports/allocation (Spec 10).
+ * Allocation — seva demand planning (Spec 06 / Decision 029) with the
+ * allocation-gap read-through (Spec 10) inlined per row, matching the design's
+ * single combined screen. The read-only, export-friendly breakdown with KPI
+ * tiles still lives at /reports/allocation; this page is the operational one
+ * (create/edit/soft-delete demand), just enriched with each row's live
+ * Allocated/Variance/Status from the same report data source.
  */
 import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
-import { Field, inputStyle } from "@/components/primitives";
+import { Badge, Field, inputStyle } from "@/components/primitives";
+import type { BadgeKind } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
 import {
+  useAllocationReport,
   useCreateSevaDemand,
   useReportEvents,
   useSevaDemandList,
@@ -23,13 +29,25 @@ import {
 import { flattenLeaves } from "@/lib/allocation-ui";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
+function statusBadgeKind(status: string): BadgeKind {
+  if (status === "Met") return "ok";
+  if (status.startsWith("Over")) return "warn";
+  if (status.startsWith("Short")) return "danger";
+  return "gray";
+}
+
 export default function AllocationDemandPage() {
   const { centre, centreId } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("seva_demand.read");
   const canWrite = can("seva_demand.write");
+  const canReadReport = can("reports.allocation.read");
 
   const { data: events = [] } = useReportEvents(centreId);
+  const eventNameById = React.useMemo(
+    () => new Map(events.map((ev) => [ev.id, ev.name])),
+    [events],
+  );
   const { data: tree = [] } = useSevaAreaFullTree();
   const leaves = React.useMemo(() => flattenLeaves(tree), [tree]);
 
@@ -37,6 +55,24 @@ export default function AllocationDemandPage() {
   const createDemand = useCreateSevaDemand(centreId);
   const updateDemand = useUpdateSevaDemand(centreId);
   const deleteDemand = useSoftDeleteSevaDemand(centreId);
+
+  // Live Allocated/Variance/Status per (event, seva area) — same source as
+  // /reports/allocation, joined onto each demand row below.
+  const { data: reportData } = useAllocationReport({ centreId }, canReadReport);
+  const gapByKey = React.useMemo(() => {
+    const m = new Map<
+      string,
+      { allocated: number; variance: number; status: string }
+    >();
+    for (const r of reportData?.rows ?? []) {
+      m.set(`${r.event_id}:${r.seva_area_id}`, {
+        allocated: r.allocated,
+        variance: r.variance,
+        status: r.status,
+      });
+    }
+    return m;
+  }, [reportData]);
 
   const [showAddDemand, setShowAddDemand] = React.useState(false);
   const [demandEventId, setDemandEventId] = React.useState("");
@@ -47,6 +83,10 @@ export default function AllocationDemandPage() {
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editCount, setEditCount] = React.useState("");
   const [editNotes, setEditNotes] = React.useState("");
+
+  const [search, setSearch] = React.useState("");
+  const [eventFilter, setEventFilter] = React.useState("");
+  const [areaFilter, setAreaFilter] = React.useState("");
 
   const demandEventTypeId = React.useMemo(
     () => events.find((ev) => ev.id === demandEventId)?.event_type_id ?? null,
@@ -120,6 +160,45 @@ export default function AllocationDemandPage() {
     }
   }
 
+  const allRows = React.useMemo(() => demandList.data ?? [], [demandList.data]);
+
+  // Faceted filter options — only events/areas that currently have demand
+  // rows, matching the design's dynamically-derived filter lists.
+  const eventOptions = React.useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const d of allRows) {
+      if (!seen.has(d.event_id)) {
+        seen.set(d.event_id, eventNameById.get(d.event_id) ?? "Unknown event");
+      }
+    }
+    return Array.from(seen, ([value, label]) => ({ value, label }));
+  }, [allRows, eventNameById]);
+  const areaOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const d of allRows) {
+      const label = d.sub_area_name ?? d.area_name;
+      if (label) seen.add(label);
+    }
+    return Array.from(seen).sort();
+  }, [allRows]);
+
+  const q = search.trim().toLowerCase();
+  const rows = allRows.filter((d) => {
+    if (eventFilter && d.event_id !== eventFilter) return false;
+    const areaLabel = d.sub_area_name ?? d.area_name ?? "";
+    if (areaFilter && areaLabel !== areaFilter) return false;
+    if (q) {
+      const eventName = eventNameById.get(d.event_id) ?? "";
+      if (
+        !eventName.toLowerCase().includes(q) &&
+        !areaLabel.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
+
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
   }
@@ -135,16 +214,14 @@ export default function AllocationDemandPage() {
     );
   }
 
-  const rows = demandList.data ?? [];
-
   return (
     <div className="page fade-in">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Allocation</div>
-          <h1 className="title">Allocation demand</h1>
+          <h1 className="title">Allocation</h1>
           <p className="subtitle">
-            Plan seva headcount per event and sub-area.{" "}
+            Required vs allocated sevadars, by event and sub-area.{" "}
             <Link href="/reports/allocation">Open allocation report</Link>
           </p>
         </div>
@@ -237,10 +314,56 @@ export default function AllocationDemandPage() {
         </Can>
       )}
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <span className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
-          {rows.length.toLocaleString()} demand row
-          {rows.length === 1 ? "" : "s"}
+      <div
+        className="card card-pad"
+        style={{
+          display: "flex",
+          gap: 12,
+          alignItems: "center",
+          flexWrap: "wrap",
+          marginBottom: 16,
+        }}
+      >
+        <div
+          className="searchbar"
+          style={{ flex: "1 1 auto", maxWidth: "none" }}
+        >
+          <Icon name="search" />
+          <input
+            placeholder="Search event or area…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <select
+          style={{ ...inputStyle, height: "auto", flex: "0 0 200px" }}
+          value={eventFilter}
+          onChange={(e) => setEventFilter(e.target.value)}
+        >
+          <option value="">All events</option>
+          {eventOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <select
+          style={{ ...inputStyle, height: "auto", flex: "0 0 200px" }}
+          value={areaFilter}
+          onChange={(e) => setAreaFilter(e.target.value)}
+        >
+          <option value="">All areas</option>
+          {areaOptions.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+        <span
+          className="muted"
+          style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
+        >
+          {rows.length.toLocaleString()} results
         </span>
       </div>
 
@@ -262,7 +385,7 @@ export default function AllocationDemandPage() {
       )}
       {!demandList.isLoading && !demandList.isError && rows.length === 0 && (
         <div className="empty card card-pad">
-          No active demand rows for this centre.
+          No allocation demand matches these filters.
         </div>
       )}
 
@@ -272,25 +395,35 @@ export default function AllocationDemandPage() {
             <thead>
               <tr>
                 <th>Event</th>
-                <th>Category</th>
                 <th>Area</th>
-                <th>Sub-area</th>
-                <th>Required</th>
+                <th>Req.</th>
+                <th>Alloc.</th>
+                <th>Var.</th>
+                <th>Status</th>
                 <th>Notes</th>
-                {canWrite && <th style={{ width: 40 }} />}
+                {canWrite && <th style={{ width: 70 }} />}
               </tr>
             </thead>
             <tbody>
               {rows.map((d) => {
-                const ev = events.find((e) => e.id === d.event_id);
                 const leaf = leaves.find((l) => l.id === d.seva_area_id);
                 const editing = editingId === d.id;
+                const gap = gapByKey.get(`${d.event_id}:${d.seva_area_id}`);
+                const allocated = gap?.allocated ?? 0;
+                const variance = gap?.variance ?? allocated - d.required_count;
+                const status =
+                  gap?.status ??
+                  (d.required_count === 0
+                    ? "Met"
+                    : `Short (${d.required_count})`);
                 return (
                   <tr key={d.id} style={{ cursor: "default" }}>
-                    <td>{ev?.name ?? "Unknown event"}</td>
-                    <td>{d.category_name ?? leaf?.categoryName ?? "—"}</td>
-                    <td>{d.area_name ?? leaf?.areaName ?? "—"}</td>
-                    <td>{d.sub_area_name ?? leaf?.leafName ?? "—"}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      {eventNameById.get(d.event_id) ?? "Unknown event"}
+                    </td>
+                    <td>
+                      {d.sub_area_name ?? leaf?.leafName ?? d.area_name ?? "—"}
+                    </td>
                     <td>
                       {editing ? (
                         <input
@@ -303,6 +436,15 @@ export default function AllocationDemandPage() {
                         />
                       ) : (
                         d.required_count
+                      )}
+                    </td>
+                    <td>{canReadReport ? allocated : "—"}</td>
+                    <td>{canReadReport ? variance : "—"}</td>
+                    <td>
+                      {canReadReport ? (
+                        <Badge kind={statusBadgeKind(status)}>{status}</Badge>
+                      ) : (
+                        "—"
                       )}
                     </td>
                     <td>
@@ -338,17 +480,24 @@ export default function AllocationDemandPage() {
                             </button>
                           </div>
                         ) : (
-                          <div className="row" style={{ gap: 6 }}>
+                          <div className="row" style={{ gap: 4 }}>
                             <button
                               type="button"
-                              className="btn btn-ghost btn-sm"
+                              className="icon-btn"
+                              aria-label="Edit demand"
+                              title="Edit"
                               onClick={() => startEdit(d)}
                             >
-                              Edit
+                              <Icon
+                                name="edit"
+                                style={{ width: 14, height: 14 }}
+                              />
                             </button>
                             <button
                               type="button"
-                              className="btn btn-ghost btn-sm"
+                              className="icon-btn"
+                              aria-label="Remove demand"
+                              title="Remove"
                               disabled={deleteDemand.isPending}
                               onClick={async () => {
                                 try {
@@ -359,7 +508,10 @@ export default function AllocationDemandPage() {
                                 }
                               }}
                             >
-                              Remove
+                              <Icon
+                                name="x"
+                                style={{ width: 14, height: 14 }}
+                              />
                             </button>
                           </div>
                         )}

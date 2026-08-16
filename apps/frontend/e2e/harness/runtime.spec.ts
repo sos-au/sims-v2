@@ -135,7 +135,9 @@ harness.describe("generic browser runtime harness", () => {
           name: centreNameMatcher,
         }),
       ).toBeVisible();
-      await expect(page.getByText(/Active sevadars/i)).toBeVisible();
+      await expect(
+        page.getByText("Active sevadars", { exact: true }),
+      ).toBeVisible();
 
       const accessibility = await new AxeBuilder({ page })
         .include(".content")

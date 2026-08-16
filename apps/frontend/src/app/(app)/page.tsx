@@ -38,7 +38,7 @@ export default function DashboardPage() {
   });
   const { data: compliance } = useComplianceSummary(
     centreId,
-    can("reports.compliance.read"),
+    can("reports.certificate.read") || can("reports.induction.read"),
   );
 
   const total = proposals?.length ?? cycle?.total_proposals ?? 0;
@@ -266,7 +266,7 @@ export default function DashboardPage() {
               Needs attention
             </h2>
             <div className="col" style={{ gap: 10 }}>
-              {can("reports.compliance.read") && (
+              {can("reports.certificate.read") && (
                 <Attn
                   icon="warning"
                   color="var(--danger)"
@@ -277,10 +277,23 @@ export default function DashboardPage() {
                   }
                   sub={
                     compliance
-                      ? `${compliance.certificate_expired} expired · ${compliance.certificate_expiring} expiring · ${compliance.certificate_missing} missing · ${inductionAttention} induction incomplete`
+                      ? `${compliance.certificate_expired} expired · ${compliance.certificate_expiring} expiring · ${compliance.certificate_missing} missing`
                       : "Loading compliance summary…"
                   }
-                  href="/reports/compliance"
+                  href="/reports/certificates"
+                />
+              )}
+              {can("reports.induction.read") && (
+                <Attn
+                  icon="warning"
+                  color="var(--danger)"
+                  title={
+                    inductionAttention === 0
+                      ? "Induction up to date"
+                      : `${inductionAttention} induction incomplete`
+                  }
+                  sub="Active sevadars who haven't completed induction"
+                  href="/reports/induction"
                 />
               )}
               <Attn

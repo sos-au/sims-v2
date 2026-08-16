@@ -2,7 +2,12 @@
 
 /**
  * Allocation-gap report (Spec 10 / Decision 029) — read-only Met/Over/Short + CSV.
- * Demand planning lives at /allocation (Spec 06).
+ * Demand planning lives at /allocation (Spec 06). Default filter row mirrors
+ * the design (search + Event + Area); Category/Sub-area the design doesn't
+ * have live behind "More filters" instead of being dropped. Table columns
+ * trimmed to match the design (Event/Area/Req./Alloc./Status) — the KPI
+ * tiles above already are the totals, so the old table-footer TOTAL row is
+ * redundant with them and dropped.
  */
 import * as React from "react";
 import Link from "next/link";
@@ -21,6 +26,15 @@ import {
 import { flattenLeaves } from "@/lib/allocation-ui";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
+const filterSelectStyle: React.CSSProperties = {
+  padding: "8px 10px",
+  border: "1px solid var(--line-strong)",
+  borderRadius: 7,
+  fontSize: 12.5,
+  background: "var(--surface)",
+  color: "var(--ink)",
+};
+
 function statusBadgeKind(status: string): BadgeKind {
   if (status === "Met") return "ok";
   if (status.startsWith("Over")) return "warn";
@@ -33,10 +47,12 @@ export default function AllocationReportPage() {
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.allocation.read");
 
+  const [search, setSearch] = React.useState("");
   const [eventId, setEventId] = React.useState("");
-  const [categoryId, setCategoryId] = React.useState("");
   const [areaId, setAreaId] = React.useState("");
+  const [categoryId, setCategoryId] = React.useState("");
   const [subAreaId, setSubAreaId] = React.useState("");
+  const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
   const { data: events = [] } = useReportEvents(centreId);
   const { data: tree = [] } = useSevaAreaFullTree();
@@ -65,10 +81,14 @@ export default function AllocationReportPage() {
     canRead,
   );
   const leaves = React.useMemo(() => flattenLeaves(eventTree), [eventTree]);
-  const areas = React.useMemo(() => {
-    if (!categoryId) return eventTree.flatMap((c) => c.children ?? []);
-    return eventTree.find((c) => c.id === categoryId)?.children ?? [];
-  }, [eventTree, categoryId]);
+  const areas = React.useMemo(
+    () => eventTree.flatMap((c) => c.children ?? []),
+    [eventTree],
+  );
+  const subAreaOptions = React.useMemo(() => {
+    if (!areaId) return leaves;
+    return leaves.filter((l) => l.areaId === areaId);
+  }, [leaves, areaId]);
 
   async function onExport() {
     setExporting(true);
@@ -98,7 +118,17 @@ export default function AllocationReportPage() {
   }
 
   const summary = data?.summary;
-  const rows = data?.rows ?? [];
+  const allRows = data?.rows ?? [];
+  const q = search.trim().toLowerCase();
+  const rows = q
+    ? allRows.filter((row) => {
+        const area = row.sub_area_name ?? row.seva_area_name;
+        return (
+          row.event_name.toLowerCase().includes(q) ||
+          area.toLowerCase().includes(q)
+        );
+      })
+    : allRows;
 
   return (
     <div className="page fade-in">
@@ -114,28 +144,34 @@ export default function AllocationReportPage() {
         <Can permission="reports.allocation.export" centreId={centreId}>
           <button
             type="button"
-            className="btn btn-soft"
+            className="btn btn-ghost"
             onClick={onExport}
             disabled={exporting || isLoading}
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
-            {exporting ? "Exporting…" : "Export CSV"}
+            {exporting ? "Exporting…" : "Download CSV"}
           </button>
         </Can>
       </div>
 
-      <div
-        className="card card-pad"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
-        <Field label="Event">
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <div
+          className="row"
+          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
+        >
+          <div
+            className="searchbar"
+            style={{ flex: "1 1 auto", maxWidth: "none" }}
+          >
+            <Icon name="search" />
+            <input
+              placeholder="Search event or area…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
           <select
-            style={inputStyle}
+            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
             value={eventId}
             onChange={(e) => {
               setEventId(e.target.value);
@@ -151,28 +187,8 @@ export default function AllocationReportPage() {
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Category">
           <select
-            style={inputStyle}
-            value={categoryId}
-            onChange={(e) => {
-              setCategoryId(e.target.value);
-              setAreaId("");
-              setSubAreaId("");
-            }}
-          >
-            <option value="">All categories</option>
-            {eventTree.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Area">
-          <select
-            style={inputStyle}
+            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
             value={areaId}
             onChange={(e) => {
               setAreaId(e.target.value);
@@ -186,27 +202,66 @@ export default function AllocationReportPage() {
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Sub-area">
-          <select
-            style={inputStyle}
-            value={subAreaId}
-            onChange={(e) => setSubAreaId(e.target.value)}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setMoreOpen((v) => !v)}
           >
-            <option value="">All sub-areas</option>
-            {leaves
-              .filter((l) => {
-                if (areaId && l.areaId !== areaId) return false;
-                if (categoryId && l.categoryId !== categoryId) return false;
-                return true;
-              })
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-          </select>
-        </Field>
+            More filters
+          </button>
+          <span
+            className="muted"
+            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
+          >
+            {rows.length.toLocaleString()} results
+          </span>
+        </div>
+
+        {moreOpen && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+              gap: 12,
+              marginTop: 14,
+              paddingTop: 14,
+              borderTop: "1px solid var(--line-soft)",
+            }}
+          >
+            <Field label="Category">
+              <select
+                style={inputStyle}
+                value={categoryId}
+                onChange={(e) => {
+                  setCategoryId(e.target.value);
+                  setAreaId("");
+                  setSubAreaId("");
+                }}
+              >
+                <option value="">All categories</option>
+                {eventTree.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Sub-area">
+              <select
+                style={inputStyle}
+                value={subAreaId}
+                onChange={(e) => setSubAreaId(e.target.value)}
+              >
+                <option value="">All sub-areas</option>
+                {subAreaOptions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        )}
       </div>
 
       {isError && (
@@ -261,85 +316,41 @@ export default function AllocationReportPage() {
             </div>
           </div>
 
-          <div className="card" style={{ overflow: "auto" }}>
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Category</th>
-                  <th>Area</th>
-                  <th>Sub-area</th>
-                  <th>Required</th>
-                  <th>Allocated</th>
-                  <th>Variance</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={`${row.event_id}:${row.seva_area_id}`}
-                    style={{ cursor: "default" }}
-                  >
-                    <td>{row.event_name}</td>
-                    <td>{row.category_name ?? "—"}</td>
-                    <td>{row.area_name ?? "—"}</td>
-                    <td>{row.sub_area_name ?? row.seva_area_name}</td>
-                    <td>{row.required_count}</td>
-                    <td>{row.allocated}</td>
-                    <td>{row.variance}</td>
-                    <td>
-                      <Badge kind={statusBadgeKind(row.status)}>
-                        {row.status}
-                      </Badge>
-                    </td>
+          {rows.length > 0 && (
+            <div className="card" style={{ overflow: "auto" }}>
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Area</th>
+                    <th>Req.</th>
+                    <th>Alloc.</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr style={{ cursor: "default" }}>
-                  <td
-                    colSpan={4}
-                    style={{
-                      fontWeight: 700,
-                      borderTop: "2px solid var(--line)",
-                    }}
-                  >
-                    TOTAL
-                  </td>
-                  <td
-                    style={{
-                      fontWeight: 700,
-                      borderTop: "2px solid var(--line)",
-                    }}
-                  >
-                    {summary.required_count}
-                  </td>
-                  <td
-                    style={{
-                      fontWeight: 700,
-                      borderTop: "2px solid var(--line)",
-                    }}
-                  >
-                    {summary.allocated}
-                  </td>
-                  <td
-                    style={{
-                      fontWeight: 700,
-                      borderTop: "2px solid var(--line)",
-                    }}
-                  >
-                    {summary.variance}
-                  </td>
-                  <td style={{ borderTop: "2px solid var(--line)" }}>
-                    <Badge kind={statusBadgeKind(summary.status)}>
-                      {summary.status}
-                    </Badge>
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr
+                      key={`${row.event_id}:${row.seva_area_id}`}
+                      style={{ cursor: "default" }}
+                    >
+                      <td style={{ fontWeight: 600 }}>{row.event_name}</td>
+                      <td className="faint">
+                        {row.sub_area_name ?? row.seva_area_name}
+                      </td>
+                      <td>{row.required_count}</td>
+                      <td>{row.allocated}</td>
+                      <td>
+                        <Badge kind={statusBadgeKind(row.status)}>
+                          {row.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
             Summary · {summary.row_count} row
             {summary.row_count === 1 ? "" : "s"} (filters apply before totals)

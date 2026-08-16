@@ -2,17 +2,23 @@
 
 /**
  * Seva Report — Spec 10 RPT-04 (v1 Seva Report with dynamic certificate columns).
+ * Default filter row mirrors the design (search + Category + Area); the
+ * dynamic certificate columns and Role filter the design doesn't have live
+ * behind "More filters" instead of being dropped, and the table itself
+ * collapses those into a single CERTS health badge per the design.
  */
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
-import { Field, inputStyle } from "@/components/primitives";
+import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
+import { useSevaAreaFullTree } from "@/lib/areas-api";
 import { downloadSevaReportCsv, useSevaReport } from "@/lib/seva-report-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { formatDisplayDate } from "@/lib/utils";
+import { getTodayIsoDate } from "@/lib/utils";
 
 const ROLES = [
   { value: "", label: "Any role" },
@@ -22,16 +28,44 @@ const ROLES = [
   { value: "ASSISTANT_COORDINATOR", label: "Assistant coordinator" },
 ] as const;
 
+const filterSelectStyle: React.CSSProperties = {
+  padding: "8px 10px",
+  border: "1px solid var(--line-strong)",
+  borderRadius: 7,
+  fontSize: 12.5,
+  background: "var(--surface)",
+  color: "var(--ink)",
+};
+
 export default function SevaReportPage() {
+  const router = useRouter();
   const { centre, centreId } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.seva.read");
 
+  const [search, setSearch] = React.useState("");
+  const [categoryId, setCategoryId] = React.useState("");
+  const [areaId, setAreaId] = React.useState("");
   const [role, setRole] = React.useState("");
+  const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
+
+  const { data: tree = [] } = useSevaAreaFullTree();
+  const categoryOptions = React.useMemo(
+    () => tree.map((c) => ({ value: c.id, label: c.name })),
+    [tree],
+  );
+  const areaOptions = React.useMemo(() => {
+    const source = categoryId
+      ? (tree.find((c) => c.id === categoryId)?.children ?? [])
+      : tree.flatMap((c) => c.children ?? []);
+    return source.map((a) => ({ value: a.id, label: a.name }));
+  }, [tree, categoryId]);
 
   const filters = {
     centreId,
+    categoryId: categoryId || null,
+    areaId: areaId || null,
     role: role || null,
   };
 
@@ -65,9 +99,19 @@ export default function SevaReportPage() {
     );
   }
 
-  const rows = data?.rows ?? [];
-  const certCols = data?.certificate_columns ?? [];
+  const allRows = data?.rows ?? [];
+  const q = search.trim().toLowerCase();
+  const rows = q
+    ? allRows.filter((r) =>
+        [r.first_name, r.last_name]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(q),
+      )
+    : allRows;
   const summary = data?.summary;
+  const today = getTodayIsoDate();
 
   return (
     <div className="page page-wide fade-in">
@@ -84,54 +128,109 @@ export default function SevaReportPage() {
             Seva report
           </h1>
           <p className="subtitle">
-            {centre?.name ?? "Centre"} — active seva assignments with category,
-            area, team, role and dynamic certificate columns.
+            {centre?.name ?? "Centre"} — active seva assignments by category and
+            area, with certificate health.
           </p>
         </div>
         <Can permission="reports.seva.export" centreId={centreId}>
           <button
             type="button"
-            className="btn btn-soft"
+            className="btn btn-ghost"
             disabled={exporting || isLoading}
             onClick={() => void onExport()}
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
-            {exporting ? "Exporting…" : "Export CSV"}
+            {exporting ? "Exporting…" : "Download CSV"}
           </button>
         </Can>
       </div>
 
-      <div
-        className="card card-pad"
-        style={{
-          display: "flex",
-          gap: 14,
-          alignItems: "center",
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
-      >
-        <Field label="Role">
-          <select
-            style={{ ...inputStyle, minWidth: 200 }}
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <div
+          className="row"
+          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
+        >
+          <div
+            className="searchbar"
+            style={{ flex: "1 1 auto", maxWidth: "none" }}
           >
-            {ROLES.map((r) => (
-              <option key={r.value || "any"} value={r.value}>
-                {r.label}
+            <Icon name="search" />
+            <input
+              placeholder="Search sevadar…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <select
+            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            value={categoryId}
+            onChange={(e) => {
+              setCategoryId(e.target.value);
+              setAreaId("");
+            }}
+          >
+            <option value="">All categories</option>
+            {categoryOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
               </option>
             ))}
           </select>
-        </Field>
-        <span
-          className="muted"
-          style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600 }}
-        >
-          {summary
-            ? `${summary.truncated ? `${summary.row_count} of ${summary.total_count}` : summary.row_count} assignment${summary.row_count === 1 ? "" : "s"}${certCols.length ? ` · ${certCols.length} certificate column${certCols.length === 1 ? "" : "s"}` : ""}`
-            : ""}
-        </span>
+          <select
+            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            value={areaId}
+            onChange={(e) => setAreaId(e.target.value)}
+          >
+            <option value="">All areas</option>
+            {areaOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            More filters
+          </button>
+          <span
+            className="muted"
+            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
+          >
+            {summary
+              ? `${rows.length.toLocaleString()} of ${(summary.truncated ? summary.total_count : summary.row_count).toLocaleString()} results`
+              : ""}
+          </span>
+        </div>
+
+        {moreOpen && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+              gap: 12,
+              marginTop: 14,
+              paddingTop: 14,
+              borderTop: "1px solid var(--line-soft)",
+            }}
+          >
+            <Field label="Role">
+              <select
+                style={inputStyle}
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+              >
+                {ROLES.map((r) => (
+                  <option key={r.value || "any"} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        )}
       </div>
       {summary?.truncated && (
         <div className="faint" style={{ fontSize: 13, marginBottom: 12 }}>
@@ -163,63 +262,45 @@ export default function SevaReportPage() {
           <table className="tbl">
             <thead>
               <tr>
-                {[
-                  "#",
-                  "Title",
-                  "First",
-                  "Last",
-                  "Centre",
-                  "Suburb",
-                  "Category",
-                  "Area",
-                  "Team",
-                  "Role",
-                  "In seva since",
-                  "Mobile",
-                  "Email",
-                  ...certCols.flatMap((c) => [c, `${c} expiry`]),
-                ].map((h) => (
-                  <th key={h} style={{ whiteSpace: "nowrap" }}>
-                    {h}
-                  </th>
-                ))}
+                <th>Sevadar</th>
+                <th>Category</th>
+                <th>Area</th>
+                <th>Certs</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.seva_id} style={{ cursor: "default" }}>
-                  <td>{r.serial_no}</td>
-                  <td>{r.title ?? "—"}</td>
-                  <td>
-                    <Link href={`/sevadars/${r.sevadar_id}`}>
-                      {r.first_name ?? "—"}
-                    </Link>
-                  </td>
-                  <td>{r.last_name ?? "—"}</td>
-                  <td>{r.centre_name}</td>
-                  <td>{r.suburb ?? "—"}</td>
-                  <td>{r.category_name}</td>
-                  <td>{r.area_name}</td>
-                  <td>{r.team_name}</td>
-                  <td>{r.role}</td>
-                  <td>{r.in_seva_since}</td>
-                  <td>{r.mobile ?? "—"}</td>
-                  <td>{r.email ?? "—"}</td>
-                  {certCols.map((c) => {
-                    const cell = r.certificates[c];
-                    return (
-                      <React.Fragment key={`${r.seva_id}-${c}`}>
-                        <td>{cell?.id_number ?? "—"}</td>
-                        <td>
-                          {cell?.expiry_date
-                            ? formatDisplayDate(cell.expiry_date)
-                            : "—"}
-                        </td>
-                      </React.Fragment>
-                    );
-                  })}
-                </tr>
-              ))}
+              {rows.map((r) => {
+                const name =
+                  [r.first_name, r.last_name].filter(Boolean).join(" ") || "—";
+                const certs = Object.values(r.certificates);
+                const hasExpired = certs.some(
+                  (c) => c.expiry_date && c.expiry_date < today,
+                );
+                return (
+                  <tr
+                    key={r.seva_id}
+                    onClick={() =>
+                      router.push(
+                        `/sevadars/${r.sevadar_id}?tab=${encodeURIComponent("Seva history")}`,
+                      )
+                    }
+                  >
+                    <td>
+                      <div className="row" style={{ gap: 10 }}>
+                        <Avatar name={name} size={26} />
+                        <b style={{ color: "var(--indigo)" }}>{name}</b>
+                      </div>
+                    </td>
+                    <td className="faint">{r.category_name}</td>
+                    <td className="faint">{r.area_name}</td>
+                    <td>
+                      <Badge kind={hasExpired ? "danger" : "ok"}>
+                        {hasExpired ? "Attention" : "OK"}
+                      </Badge>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

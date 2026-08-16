@@ -307,7 +307,7 @@ def test_print_candidates_and_paper_print(authz_client, session: Session) -> Non
 
     cards = session.exec(select(IdCard).where(IdCard.sevadar_id == with_photo.id)).all()
     assert len(cards) == 1
-    assert cards[0].status == IdCardStatus.DRAFT
+    assert cards[0].status == IdCardStatus.READY
     assert cards[0].active_key == with_photo.id
 
     batches = session.exec(select(IdCardBatch)).all()

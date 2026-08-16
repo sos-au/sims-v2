@@ -5,7 +5,21 @@
       "Bash(npx tsc *)",
       "Bash(npx eslint *)",
       "Bash(npx prettier *)",
-      "Bash(awk '/list.map\\\\\\(\\\\\\(w\\\\\\) => \\\\{/,/^\\\\s*\\\\}\\\\\\)\\\\}/' \"src/app/\\(app\\)/waitlist/page.tsx\")"
+      "Bash(awk '/list.map\\\\\\(\\\\\\(w\\\\\\) => \\\\{/,/^\\\\s*\\\\}\\\\\\)\\\\}/' \"src/app/\\(app\\)/waitlist/page.tsx\")",
+      "Bash(grep -n \"filterSelectStyle}\\\\s*$\\\\|value={sevaAreaId}\" -B2 -A6 \"/Users/sumant/workspace/RSSB/SIMS/sims-v2/apps/frontend/src/app/\\(app\\)/attendance/page.tsx\")",
+      "Bash(python3 -m pytest app/tests/test_sevadar_attendance_report.py -q)",
+      "Bash(python -m pytest app/tests/test_sevadar_attendance_report.py -v)",
+      "Bash(npm run *)",
+      "Bash(python -m pytest app/tests/test_compliance_report.py -q)",
+      "Bash(./.venv/bin/python -m pytest app/tests/test_compliance_report.py -q)",
+      "Bash(./.venv/bin/python -c \"import fastapi, app.main; print\\('ok'\\)\")",
+      "Bash(git checkout *)",
+      "Bash(./.venv/bin/python -m ruff check app/services/induction_report.py app/services/certificate_report.py app/api/routes/reports_induction.py app/api/routes/reports_certificate.py app/api/main.py app/models/role_enum.py app/services/audit_registry.py app/alembic/versions/0097_induction_certificate_report_permissions.py)",
+      "Bash(./.venv/bin/python -m ruff format app/services/induction_report.py app/services/certificate_report.py app/api/routes/reports_induction.py app/api/routes/reports_certificate.py app/api/main.py app/models/role_enum.py app/services/audit_registry.py app/alembic/versions/0097_induction_certificate_report_permissions.py)",
+      "Bash(./.venv/bin/python -m pytest app/tests/test_compliance_report.py app/tests/test_audit_registry.py -q)",
+      "Bash(./.venv/bin/python -m pytest app/tests/test_privileged_assurance.py app/tests/test_audit_service.py app/tests/test_audit_history_convergence.py app/tests/test_auth_service.py -q)",
+      "Bash(./.venv/bin/python -c ' *)",
+      "Bash(SECRET_KEY=12345678901234567890123456789012 DB_URL=sqlite:///./.local/tmp-check.db APP_ENV=development ./.venv/bin/python -c ' *)"
     ]
   }
 }

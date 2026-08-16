@@ -312,6 +312,21 @@ export const queryKeys = {
     ] as const,
   complianceSummary: (centreId: string | null) =>
     ["compliance-summary", centreId] as const,
+  inductionReport: (centreId: string | null, inductionStatus: string) =>
+    ["induction-report", centreId, inductionStatus] as const,
+  certificateReport: (
+    centreId: string | null,
+    certificateCode: string,
+    leadDays: number,
+    certificateStatus: string,
+  ) =>
+    [
+      "certificate-report",
+      centreId,
+      certificateCode,
+      leadDays,
+      certificateStatus,
+    ] as const,
 
   areas: {
     all: ["seva-areas"] as const,

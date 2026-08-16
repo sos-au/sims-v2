@@ -7,7 +7,8 @@ import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Can } from "@/components/can";
-import { Avatar, Badge, Field, inputStyle } from "@/components/primitives";
+import { Icon } from "@/components/icon";
+import { Avatar, Badge } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import {
@@ -38,6 +39,15 @@ const STATUS_OPTS = [
   "VOID",
 ] as const;
 
+const filterSelectStyle: React.CSSProperties = {
+  padding: "8px 10px",
+  border: "1px solid var(--line-strong)",
+  borderRadius: 7,
+  fontSize: 12.5,
+  background: "var(--surface)",
+  color: "var(--ink)",
+};
+
 function statusKind(
   status: string,
 ): "ok" | "warn" | "danger" | "gray" | "indigo" {
@@ -64,6 +74,9 @@ export default function IdCardsPage() {
   const [page, setPage] = React.useState(0);
   const [downloading, setDownloading] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [voidReason, setVoidReason] = React.useState(
+    "Generated output was not physically printed",
+  );
   const bulkTransition = useBulkTransitionIdCards();
 
   React.useEffect(() => {
@@ -120,16 +133,15 @@ export default function IdCardsPage() {
   }
 
   async function handleBulkVoid() {
-    const reason = window.prompt(
-      `Reason for voiding ${selected.size} card${selected.size === 1 ? "" : "s"}`,
-      "Generated output was not physically printed",
-    );
-    if (!reason?.trim()) return;
+    if (!voidReason.trim()) {
+      toast.error("Enter a reason before voiding");
+      return;
+    }
     try {
       await bulkTransition.mutateAsync({
         card_ids: Array.from(selected),
         to_status: "VOID",
-        reason: reason.trim(),
+        reason: voidReason.trim(),
       });
       setSelected(new Set());
       toast.success("Selected cards marked VOID");
@@ -139,13 +151,13 @@ export default function IdCardsPage() {
   }
 
   if (meLoading) {
-    return <div style={{ padding: 24, color: "var(--muted)" }}>Loading…</div>;
+    return <div className="page fade-in empty">Loading…</div>;
   }
   if (!canRead) {
     return (
-      <div style={{ padding: 24 }}>
-        <p className="faint">
-          You need id_cards.read to view the ID-card register.
+      <div className="page fade-in">
+        <p className="subtitle">
+          You need <code>id_cards.read</code> to view the ID-card register.
         </p>
       </div>
     );
@@ -155,26 +167,25 @@ export default function IdCardsPage() {
   const total = data?.total ?? 0;
 
   return (
-    <div style={{ padding: "20px 24px 40px", maxWidth: 1100 }}>
-      <div
-        className="row"
-        style={{ justifyContent: "space-between", marginBottom: 16, gap: 12 }}
-      >
+    <div className="page fade-in">
+      <div className="page-head">
         <div>
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 750 }}>ID cards</h1>
-          <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>
+          <div className="eyebrow">{centre?.name ?? "…"} · ID cards</div>
+          <h1 className="title">ID cards</h1>
+          <p className="subtitle">
             Physical card register for {centre?.name ?? "this centre"} — issue,
-            distribution and handover (PAR-014).
+            distribution and handover.
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>
           <Can permission="id_cards.export" centreId={centreId}>
             <button
               type="button"
-              className="btn"
+              className="btn btn-ghost"
               onClick={handleDownloadCsv}
               disabled={downloading}
             >
+              <Icon name="download" style={{ width: 14, height: 14 }} />
               {downloading ? "Downloading…" : "Download CSV"}
             </button>
           </Can>
@@ -182,7 +193,7 @@ export default function IdCardsPage() {
             <Link className="btn btn-primary" href="/id-cards/print">
               Paper Print (PDF)
             </Link>
-            <Link className="btn" href="/id-cards/print">
+            <Link className="btn btn-ghost" href="/id-cards/print">
               Badgy Print (XLSX)
             </Link>
           </Can>
@@ -190,35 +201,37 @@ export default function IdCardsPage() {
       </div>
 
       <div
-        className="row"
+        className="card card-pad"
         style={{
-          gap: 10,
+          display: "flex",
+          gap: 12,
+          alignItems: "center",
           flexWrap: "wrap",
           marginBottom: 16,
-          alignItems: "flex-end",
         }}
       >
-        <Field label="Search">
+        <div
+          className="searchbar"
+          style={{ flex: "1 1 auto", maxWidth: "none" }}
+        >
+          <Icon name="search" />
           <input
-            style={{ ...inputStyle, minWidth: 200 }}
             placeholder="Name or card code…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-        </Field>
-        <Field label="Status">
-          <select
-            style={inputStyle}
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            {STATUS_OPTS.map((s) => (
-              <option key={s || "all"} value={s}>
-                {s || "All statuses"}
-              </option>
-            ))}
-          </select>
-        </Field>
+        </div>
+        <select
+          style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          {STATUS_OPTS.map((s) => (
+            <option key={s || "all"} value={s}>
+              {s || "All statuses"}
+            </option>
+          ))}
+        </select>
         <button
           className="btn btn-ghost btn-sm"
           type="button"
@@ -226,41 +239,67 @@ export default function IdCardsPage() {
         >
           Refresh
         </button>
-        {selected.size > 0 && (
-          <Can permission="id_cards.revoke" centreId={centreId}>
+        <span
+          className="muted"
+          style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
+        >
+          {total.toLocaleString()} results
+        </span>
+      </div>
+
+      {selected.size > 0 && (
+        <Can permission="id_cards.revoke" centreId={centreId}>
+          <div
+            className="card card-pad"
+            style={{
+              display: "flex",
+              gap: 10,
+              alignItems: "center",
+              flexWrap: "wrap",
+              marginBottom: 16,
+              background: "oklch(0.97 0.03 25)",
+              border: "1px solid oklch(0.85 0.05 25)",
+            }}
+          >
+            <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+              {selected.size} selected
+            </span>
+            <input
+              style={{ ...filterSelectStyle, flex: "1 1 260px" }}
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+              placeholder="Reason (e.g. Generated output was not physically printed)"
+            />
             <button
-              className="btn btn-ghost btn-sm"
               type="button"
+              className="btn btn-sm"
+              style={{ background: "oklch(0.5 0.15 25)", color: "white" }}
               onClick={() => void handleBulkVoid()}
               disabled={bulkTransition.isPending}
             >
-              {bulkTransition.isPending
-                ? "Voiding…"
-                : `Void selected (${selected.size})`}
+              {bulkTransition.isPending ? "Voiding…" : "Void selected"}
             </button>
-          </Can>
-        )}
-      </div>
-
-      {isLoading && <p className="faint">Loading…</p>}
-      {isError && (
-        <p style={{ color: "var(--discont)" }}>Could not load ID cards.</p>
+          </div>
+        </Can>
       )}
-      {!isLoading && items.length === 0 && (
-        <div className="card card-pad faint" style={{ textAlign: "center" }}>
-          No ID cards match these filters. Issue a card from a sevadar’s ID
-          &amp; QR tab, or open the print screen to select eligible active
+
+      {isLoading && <div className="empty card card-pad">Loading…</div>}
+      {isError && (
+        <div className="empty card card-pad">Could not load ID cards.</div>
+      )}
+      {!isLoading && !isError && items.length === 0 && (
+        <div className="empty card card-pad">
+          No ID cards match these filters. Issue a card from a sevadar&rsquo;s
+          ID &amp; QR tab, or open the print screen to select eligible active
           sevadars.
           <br />
-          <Link href="/id-cards/print" style={{ color: "var(--accent)" }}>
-            Open card print
-          </Link>
+          <Link href="/id-cards/print">Open card print</Link>
         </div>
       )}
 
       {items.length > 0 && (
         <div className="card" style={{ overflow: "hidden" }}>
-          <table className="tbl" style={{ width: "100%" }}>
+          <table className="tbl">
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
@@ -276,8 +315,8 @@ export default function IdCardsPage() {
                 </th>
                 <th>Sevadar</th>
                 <th>Card</th>
-                <th>Status</th>
                 <th>Issued</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -288,7 +327,7 @@ export default function IdCardsPage() {
                     .join(" ") || "—";
                 return (
                   <tr key={c.id} style={{ cursor: "default" }}>
-                    <td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         aria-label={`Select ${name}`}
@@ -311,13 +350,20 @@ export default function IdCardsPage() {
                         <div className="row" style={{ gap: 10 }}>
                           <Avatar
                             name={name}
-                            size={32}
+                            size={30}
                             square
                             src={fileUrl(c.photo_url)}
                           />
                           <div>
-                            <div style={{ fontWeight: 600 }}>{name}</div>
-                            <div className="faint" style={{ fontSize: 12 }}>
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                color: "var(--indigo)",
+                              }}
+                            >
+                              {name}
+                            </div>
+                            <div className="faint" style={{ fontSize: 11 }}>
                               {displayReference(
                                 c.sevadar_human_ref,
                                 c.legacy_sevadar_id,
@@ -330,11 +376,11 @@ export default function IdCardsPage() {
                     <td>
                       <code style={{ fontSize: 12.5 }}>{c.card_code}</code>
                     </td>
-                    <td>
-                      <Badge kind={statusKind(c.status)}>{c.status}</Badge>
-                    </td>
                     <td className="faint" style={{ fontSize: 13 }}>
                       {formatDisplayDate(c.issued_at.slice(0, 10)) ?? "—"}
+                    </td>
+                    <td>
+                      <Badge kind={statusKind(c.status)}>{c.status}</Badge>
                     </td>
                   </tr>
                 );
@@ -349,15 +395,13 @@ export default function IdCardsPage() {
         pageSize={PAGE_SIZE}
         total={total}
         onPage={setPage}
+        style={{ marginTop: 16 }}
       />
 
       <Can permission="id_cards.write" centreId={centreId}>
-        <p className="faint" style={{ marginTop: 16, fontSize: 12.5 }}>
-          Tip: open a{" "}
-          <Link href="/sevadars" style={{ color: "var(--accent)" }}>
-            sevadar profile
-          </Link>{" "}
-          → ID &amp; QR to issue the first card.
+        <p className="faint" style={{ marginTop: 16, fontSize: 11.5 }}>
+          Tip: open a <Link href="/sevadars">sevadar profile</Link> → ID &amp;
+          QR to issue the first card.
         </p>
       </Can>
     </div>
