@@ -230,7 +230,12 @@ def start_runtime() -> None:
         raise SystemExit(0)
     if getattr(sys, "frozen", False):
         legacy_root = Path(os.environ.get("SIMS_LEGACY_DATA_DIR", packaged_root()))
-        migrated_backup = migrate_legacy_data(legacy_root, DATA_DIR, settings.local_storage_root)
+        migrated_backup = migrate_legacy_data(
+            legacy_root,
+            DATA_DIR,
+            settings.local_storage_root,
+            local_database_path(),
+        )
         if migrated_backup:
             print(f"Migrated verified legacy data backup: {migrated_backup}")
     if settings.APP_ENV == "development":

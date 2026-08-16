@@ -24,6 +24,8 @@ def get_alembic_directory() -> Path:
 
 def run_migrations() -> None:
     """Upgrade the database to the latest Alembic revision."""
+    if getattr(sys, "frozen", False) and not is_sqlite_url(settings.DB_URL):
+        raise RuntimeError("packaged desktop runtime requires a file-backed SQLite database")
     alembic_dir = get_alembic_directory()
     if not alembic_dir.exists():
         raise RuntimeError(f"Alembic directory not found: {alembic_dir}")

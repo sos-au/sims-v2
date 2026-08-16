@@ -56,6 +56,8 @@ Windows uses `--target windows-x86_64`. macOS Intel uses `--target macos-x86_64`
 
 The packaged backend records SQLite WAL/SHM sidecars seen before backup. It uses the
 SQLite backup API, not raw live-file copying, so committed data is captured safely.
+Backup archives include the install secret so restored QR credentials remain valid.
+Protect backup archives as credentials and do not distribute them with test packages.
 
 ## Release workflow
 
@@ -89,4 +91,5 @@ xcrun notarytool history --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
 ```
 
 The exact signed bytes must pass install, upgrade, migration, rollback and smoke tests
-before RC approval. Stable promotion reuses those bytes.
+before RC approval. Approval JSON must bind `rc_manifest_sha256` by target name for
+all three manifests. Stable promotion reuses those bytes.

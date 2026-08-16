@@ -31,7 +31,7 @@ env:
 
 jobs:
   package:
-    if: ${{ vars.RUN_REMOTE_CI == 'true' && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target) }}
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +71,7 @@ jobs:
         run: uv sync --project apps/backend --locked --group package
 
       - name: Build unsigned package
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         shell: bash
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
@@ -84,12 +85,14 @@ jobs:
             --output "dist/${{ matrix.target }}"
 
       - name: Verify package manifest
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         shell: bash
         run: |
           uv run --project apps/backend --locked python scripts/verify_release_manifest.py \
             "dist/${{ matrix.target }}/release-manifest.json" --commit "$GITHUB_SHA"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         with:
           name: sims-desktop-${{ matrix.target }}-unsigned-test
           path: dist/${{ matrix.target }}

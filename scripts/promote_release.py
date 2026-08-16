@@ -45,7 +45,12 @@ def promote(args: argparse.Namespace) -> Path:
         raise ValueError("go/no-go approval is not true")
     if approval.get("source_sha") != rc["source_sha"]:
         raise ValueError("approval source SHA does not match RC")
-    if approval.get("rc_manifest_sha256") != sha256_file(rc_path):
+    target = rc["target"]["name"]
+    approved_hashes = approval.get("rc_manifest_sha256")
+    if isinstance(approved_hashes, dict):
+        if approved_hashes.get(target) != sha256_file(rc_path):
+            raise ValueError("approval does not bind the exact target RC manifest")
+    elif approved_hashes != sha256_file(rc_path):
         raise ValueError("approval does not bind the exact RC manifest")
     approvers = {
         value.strip()
