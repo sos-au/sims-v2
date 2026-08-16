@@ -224,6 +224,24 @@ def validate_manifest(
         if artifact["path"].endswith((".zip", ".tar.gz"))
     )
     verify_archive_metadata(archive, manifest)
+    sbom_artifact = next(
+        artifact for artifact in artifacts if artifact["path"].endswith(".sbom.cdx.json")
+    )
+    sbom = load_manifest(safe_artifact_path(root, sbom_artifact["path"]))
+    properties = {
+        item.get("name"): item.get("value")
+        for item in sbom.get("properties", [])
+        if isinstance(item, dict)
+    }
+    component = sbom.get("metadata", {}).get("component", {})
+    if (
+        properties.get("package_sha256") != next(
+            artifact["sha256"] for artifact in artifacts if artifact["path"] == archive.name
+        )
+        or properties.get("target") != manifest["target"]["name"]
+        or component.get("version") != manifest["version"]
+    ):
+        raise ValueError("SBOM metadata does not match release manifest")
     provenance = next(
         safe_artifact_path(root, artifact["path"])
         for artifact in artifacts

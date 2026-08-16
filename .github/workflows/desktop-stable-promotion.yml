@@ -92,12 +92,19 @@ jobs:
       - name: Verify stable tag binds RC source
         env:
           GH_TOKEN: ${{ github.token }}
+          RC_RUN_ID: ${{ inputs.rc_run_id }}
           STABLE_VERSION: ${{ inputs.stable_version }}
         run: |
           git fetch origin --tags --force
           mapfile -t manifests < <(find dist -name release-manifest.json -type f | sort)
           source_sha=$(jq -r '.source_sha' "${manifests[0]}")
-          test "$(git rev-parse "refs/tags/v$STABLE_VERSION")" = "$source_sha"
+          run_json=$(gh run view "$RC_RUN_ID" --repo "$GITHUB_REPOSITORY" --json workflowName,status,conclusion,event,headSha)
+          test "$(jq -r '.workflowName' <<<"$run_json")" = "Desktop Release"
+          test "$(jq -r '.status' <<<"$run_json")" = "completed"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.event' <<<"$run_json")" = "push"
+          test "$(jq -r '.headSha' <<<"$run_json")" = "$source_sha"
+          test "$(git rev-parse "refs/tags/v$STABLE_VERSION^{commit}")" = "$source_sha"
 
       - name: Publish immutable stable release
         env:

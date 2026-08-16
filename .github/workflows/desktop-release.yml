@@ -160,6 +160,7 @@ jobs:
           name: sims-desktop-${{ matrix.target }}-rc
           path: dist/${{ matrix.target }}
           if-no-files-found: error
+          retention-days: 90
 
   qa-fixture:
     if: ${{ vars.RUN_REMOTE_CI == 'true' }}
@@ -224,3 +225,4 @@ jobs:
             ${{ runner.temp }}/build-manifest.json
             ${{ runner.temp }}/publication-envelope.json
           if-no-files-found: error
+          retention-days: 90
