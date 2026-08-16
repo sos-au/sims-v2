@@ -19,16 +19,6 @@ on:
         default: 0.1.0
   push:
     branches: [main]
-    paths:
-      - .github/workflows/desktop-development.yml
-      - apps/backend/**
-      - apps/frontend/**
-      - packaging/**
-      - scripts/build_desktop.py
-      - scripts/desktop_common.py
-      - scripts/verify_release_manifest.py
-      - apps/backend/pyproject.toml
-      - uv.lock
 
 permissions:
   contents: read
@@ -82,8 +72,10 @@ jobs:
 
       - name: Build unsigned package
         shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${{ inputs.version }}"
+          VERSION="$REQUESTED_VERSION"
           if [ -z "$VERSION" ]; then VERSION="0.1.0-dev.${GITHUB_RUN_NUMBER}"; fi
           uv run --project apps/backend --locked python scripts/build_desktop.py \
             --source-sha "$GITHUB_SHA" \

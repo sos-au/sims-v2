@@ -6,16 +6,23 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import tarfile
+import tempfile
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 try:
-    from scripts.desktop_common import SEMVER, sha256_file
+    from scripts.desktop_common import (
+        SEMVER,
+        safe_extract_tar,
+        safe_extract_zip,
+        sha256_file,
+    )
 except ModuleNotFoundError:
-    from desktop_common import SEMVER, sha256_file
+    from desktop_common import SEMVER, safe_extract_tar, safe_extract_zip, sha256_file
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
@@ -58,6 +65,31 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     }
     if {key: metadata.get(key) for key in expected} != expected:
         raise ValueError("package metadata does not match release manifest")
+
+
+def verify_signatures(archive: Path, manifest: dict[str, Any]) -> None:
+    paths = manifest["signing"].get("paths", [])
+    if not paths or not manifest["signing"].get("signer"):
+        raise ValueError("signed manifest must list signer and signed paths")
+    with tempfile.TemporaryDirectory(prefix="sims-release-verify-") as temporary:
+        root = Path(temporary)
+        if archive.suffix == ".zip":
+            with zipfile.ZipFile(archive) as source:
+                safe_extract_zip(source, root)
+        else:
+            with tarfile.open(archive, "r:gz") as source:
+                safe_extract_tar(source, root)
+        package_root = root / manifest["package_root"]
+        for relative in paths:
+            path = package_root / relative
+            if not path.is_file():
+                raise ValueError(f"signed package path missing: {relative}")
+            if manifest["target"]["os"] == "windows":
+                subprocess.run(["signtool", "verify", "/pa", "/all", "/v", str(path)], check=True)
+            else:
+                subprocess.run(
+                    ["codesign", "--verify", "--deep", "--strict", str(path)], check=True
+                )
 
 
 def validate_manifest(
@@ -104,6 +136,8 @@ def validate_manifest(
             raise ValueError("development artefact must be labelled UNSIGNED-TEST")
     elif manifest.get("signing", {}).get("status") != "signed":
         raise ValueError("RC and stable artefacts must be signed")
+    elif not manifest.get("signing", {}).get("signer"):
+        raise ValueError("signed artefact must identify signer")
     if commit and manifest["source_sha"] != commit:
         raise ValueError("manifest source SHA does not match requested commit")
 
@@ -117,6 +151,23 @@ def validate_manifest(
             raise ValueError(f"artifact missing: {artifact['path']}")
         if path.stat().st_size != artifact["size"] or sha256_file(path) != artifact["sha256"]:
             raise ValueError(f"artifact checksum mismatch: {artifact['path']}")
+    checksum_artifact = next(
+        (artifact for artifact in artifacts if artifact["path"].endswith("checksums.sha256")),
+        None,
+    )
+    if checksum_artifact is None:
+        raise ValueError("manifest must include checksums.sha256")
+    checksum_path = safe_artifact_path(root, checksum_artifact["path"])
+    checksums = {
+        line.split(maxsplit=1)[1]: line.split(maxsplit=1)[0]
+        for line in checksum_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    for artifact in artifacts:
+        if artifact["path"] == checksum_artifact["path"]:
+            continue
+        if checksums.get(artifact["path"]) != artifact["sha256"]:
+            raise ValueError(f"checksums file does not bind {artifact['path']}")
     archive = next(
         safe_artifact_path(root, artifact["path"])
         for artifact in artifacts
@@ -131,6 +182,14 @@ def validate_manifest(
     provenance_data = load_manifest(provenance)
     if provenance_data.get("source_sha") != manifest["source_sha"]:
         raise ValueError("provenance source SHA mismatch")
+    for artifact_path, digest in provenance_data.get("asset_sha256", {}).items():
+        matching = next((item for item in artifacts if item["path"] == artifact_path), None)
+        if matching is None or matching["sha256"] != digest:
+            raise ValueError(f"provenance asset digest mismatch: {artifact_path}")
+    if manifest["channel"] in {"rc", "stable"}:
+        if provenance_data.get("workflow") != "Desktop Release":
+            raise ValueError("RC/stable provenance must come from Desktop Release workflow")
+        verify_signatures(archive, manifest)
     return manifest
 
 

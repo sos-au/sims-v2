@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 from pathlib import Path
 
 try:
@@ -20,6 +22,8 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--rc-manifest", type=Path, required=True)
     parser.add_argument("--stable-version", required=True)
     parser.add_argument("--approval", type=Path, required=True)
+    parser.add_argument("--approval-signature", type=Path, required=True)
+    parser.add_argument("--approval-public-key", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args()
 
@@ -38,6 +42,25 @@ def promote(args: argparse.Namespace) -> Path:
         raise ValueError("approval source SHA does not match RC")
     if approval.get("rc_manifest_sha256") != sha256_file(rc_path):
         raise ValueError("approval does not bind the exact RC manifest")
+    approvers = {
+        value.strip()
+        for value in os.getenv("SIMS_RELEASE_APPROVERS", "").split(",")
+        if value.strip()
+    }
+    if not approval.get("signer") or approval["signer"] not in approvers:
+        raise ValueError("approval signer is not allowlisted")
+    subprocess.run(
+        [
+            "cosign",
+            "verify-blob",
+            "--key",
+            str(args.approval_public_key.resolve()),
+            "--signature",
+            str(args.approval_signature.resolve()),
+            str(args.approval.resolve()),
+        ],
+        check=True,
+    )
     args.output.mkdir(parents=True, exist_ok=True)
     promotion = args.output / "stable-promotion.json"
     write_json(

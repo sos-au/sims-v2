@@ -5,12 +5,8 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
 from scripts.desktop_common import deterministic_zip, sha256_file, write_json
 from scripts.verify_release_manifest import validate_manifest
-
-pytestmark = pytest.mark.runtime
 
 
 class DesktopReleaseTests(unittest.TestCase):
@@ -28,7 +24,23 @@ class DesktopReleaseTests(unittest.TestCase):
             sbom = root / "package.sbom.cdx.json"
             write_json(sbom, {"bomFormat": "CycloneDX", "specVersion": "1.5"})
             provenance = root / "package.provenance.json"
-            write_json(provenance, {"source_sha": "a" * 40})
+            write_json(
+                provenance,
+                {
+                    "source_sha": "a" * 40,
+                    "asset_sha256": {
+                        archive.name: sha256_file(archive),
+                        sbom.name: sha256_file(sbom),
+                    },
+                },
+            )
+            checksums = root / "checksums.sha256"
+            checksums.write_text(
+                f"{sha256_file(archive)}  {archive.name}\n"
+                f"{sha256_file(sbom)}  {sbom.name}\n"
+                f"{sha256_file(provenance)}  {provenance.name}\n",
+                encoding="utf-8",
+            )
             created = datetime.now(UTC).replace(microsecond=0)
             manifest = root / "release-manifest.json"
             write_json(
@@ -60,6 +72,11 @@ class DesktopReleaseTests(unittest.TestCase):
                             "path": provenance.name,
                             "sha256": sha256_file(provenance),
                             "size": provenance.stat().st_size,
+                        },
+                        {
+                            "path": checksums.name,
+                            "sha256": sha256_file(checksums),
+                            "size": checksums.stat().st_size,
                         },
                     ],
                 },

@@ -2,17 +2,7 @@ name: Desktop Release
 
 on:
   push:
-    tags: ["v*.*.*"]
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Final SemVer embedded in RC packages
-        required: true
-        type: string
-      source_sha:
-        description: Immutable source SHA to release
-        required: true
-        type: string
+    tags: ["v*.*.*-rc.*"]
 
 permissions:
   contents: read
@@ -41,7 +31,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.source_sha || github.sha }}
           fetch-depth: 0
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
@@ -63,11 +52,20 @@ jobs:
 
       - name: Stage RC package
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
-          VERSION="${{ inputs.version || github.ref_name }}"
+          VERSION="$RELEASE_TAG"
           VERSION="${VERSION#v}"
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-rc\.[0-9]+$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+          else
+            echo "invalid RC tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
           uv run --project apps/backend --locked python scripts/build_desktop.py \
-            --source-sha "${{ inputs.source_sha || github.sha }}" \
+            --source-sha "$SOURCE_SHA" \
             --version "$VERSION" \
             --target "${{ matrix.target }}" \
             --channel rc \
@@ -85,33 +83,63 @@ jobs:
           [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\sims-signing.pfx", [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_BASE64))
           $package = Get-ChildItem "dist\windows-x86_64" -Directory | Where-Object { $_.Name -like "SIMS-*" } | Select-Object -First 1
           signtool sign /fd SHA256 /f "$env:RUNNER_TEMP\sims-signing.pfx" /p "$env:WINDOWS_SIGNING_CERT_PASSWORD" /tr http://timestamp.entrust.net/TSS/ "$package\backend\sims-backend.exe"
+          signtool sign /fd SHA256 /f "$env:RUNNER_TEMP\sims-signing.pfx" /p "$env:WINDOWS_SIGNING_CERT_PASSWORD" /tr http://timestamp.entrust.net/TSS/ "$package\node\node.exe"
+          signtool verify /pa /all /v "$package\backend\sims-backend.exe"
+          signtool verify /pa /all /v "$package\node\node.exe"
 
       - name: Sign macOS binaries
         if: runner.os == 'macOS'
         env:
           MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          MACOS_SIGNING_CERT_BASE64: ${{ secrets.MACOS_SIGNING_CERT_BASE64 }}
+          MACOS_SIGNING_CERT_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
         run: |
-          test -n "$MACOS_SIGNING_IDENTITY"
+          test -n "$MACOS_SIGNING_IDENTITY" -a -n "$MACOS_SIGNING_CERT_BASE64"
+          KEYCHAIN="$RUNNER_TEMP/sims-signing.keychain-db"
+          security create-keychain -p "$RUNNER_TEMP" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$RUNNER_TEMP" "$KEYCHAIN"
+          printf '%s' "$MACOS_SIGNING_CERT_BASE64" | base64 -D > "$RUNNER_TEMP/sims-signing.p12"
+          security import "$RUNNER_TEMP/sims-signing.p12" -k "$KEYCHAIN" -P "$MACOS_SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          security list-keychains -d user -s "$KEYCHAIN"
           codesign --force --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "dist/${{ matrix.target }}"/*/backend/sims-backend
           codesign --force --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "dist/${{ matrix.target }}"/*/node/bin/node
+          codesign --verify --deep --strict "dist/${{ matrix.target }}"/*/backend/sims-backend
+          codesign --verify --deep --strict "dist/${{ matrix.target }}"/*/node/bin/node
 
       - name: Finalise signed RC
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
-          VERSION="${{ inputs.version || github.ref_name }}"
+          VERSION="$RELEASE_TAG"
           VERSION="${VERSION#v}"
+          VERSION="${VERSION%-rc.*}"
           PACKAGE_DIR=$(find "dist/${{ matrix.target }}" -maxdepth 1 -type d -name 'SIMS-*' -print -quit)
           uv run --project apps/backend --locked python scripts/finalize_desktop.py \
             --package-dir "$PACKAGE_DIR" \
             --output "dist/${{ matrix.target }}" \
-            --source-sha "${{ inputs.source_sha || github.sha }}" \
+            --source-sha "$SOURCE_SHA" \
             --version "$VERSION" \
             --target "${{ matrix.target }}" \
             --channel rc \
             --signer "${{ github.workflow }}"
           uv run --project apps/backend --locked python scripts/verify_release_manifest.py \
             "dist/${{ matrix.target }}/release-manifest.json" \
-            --commit "${{ inputs.source_sha || github.sha }}" --channel rc
+            --commit "$SOURCE_SHA" --channel rc
+
+      - name: Notarise macOS package
+        if: runner.os == 'macOS'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        shell: bash
+        run: |
+          test -n "$APPLE_ID" -a -n "$APPLE_TEAM_ID" -a -n "$APPLE_APP_PASSWORD"
+          ARCHIVE=$(find "dist/${{ matrix.target }}" -maxdepth 1 -name '*.zip' -print -quit)
+          xcrun notarytool submit "$ARCHIVE" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
+import re
 import shutil
 import sys
 import tarfile
@@ -17,6 +19,7 @@ try:
     from scripts.desktop_common import (
         NODE_VERSION,
         TARGETS,
+        capture,
         copy_tree,
         finalise_release,
         package_name,
@@ -30,6 +33,7 @@ except ModuleNotFoundError:
     from desktop_common import (
         NODE_VERSION,
         TARGETS,
+        capture,
         copy_tree,
         finalise_release,
         package_name,
@@ -73,6 +77,21 @@ def validate_host(target: str) -> None:
         raise RuntimeError("Windows packages must be built on a Windows runner")
     if target_os == "macos" and sys.platform != "darwin":
         raise RuntimeError("macOS packages must be built on a macOS runner")
+    machine = platform.machine().lower().replace("amd64", "x86_64")
+    expected = TARGETS[target]["architecture"]
+    if machine != expected:
+        raise RuntimeError(f"target {target} requires {expected}, found {machine}")
+
+
+def validate_source(repo_root: Path, source_sha: str) -> None:
+    if not re.fullmatch(r"[0-9a-f]{40}", source_sha):
+        raise ValueError("source SHA must be a full Git commit SHA")
+    actual = capture(["git", "rev-parse", "HEAD"], cwd=repo_root)
+    if actual != source_sha:
+        raise ValueError(f"source SHA does not match checkout: {actual}")
+    dirty = capture(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo_root)
+    if dirty:
+        raise ValueError("desktop build requires a clean tracked checkout")
 
 
 def download_node(target: str, cache_dir: Path) -> Path:
@@ -146,6 +165,7 @@ def build_backend(repo_root: Path, package_dir: Path, target: str) -> None:
 def build_frontend(repo_root: Path, package_dir: Path, version: str, source_sha: str) -> None:
     frontend = repo_root / "apps/frontend"
     run(["npm", "ci", "--ignore-scripts"], cwd=frontend)
+    run(["npm", "rebuild"], cwd=frontend)
     environment = os.environ.copy()
     environment["NEXT_PUBLIC_APP_VERSION"] = version
     environment["NEXT_PUBLIC_BUILD_ID"] = source_sha[:12]
@@ -206,6 +226,7 @@ def write_launchers(package_dir: Path, target: str) -> None:
 def build(args: argparse.Namespace) -> Path | None:
     repo_root = Path(__file__).resolve().parents[1]
     validate_version(args.version)
+    validate_source(repo_root, args.source_sha)
     validate_host(args.target)
     if args.channel != "development" and args.signing_status != "signed" and not args.stage_only:
         raise ValueError("RC and stable packages require signing before finalisation")

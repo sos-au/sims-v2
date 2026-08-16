@@ -17,7 +17,12 @@ from pathlib import Path
 from typing import Any
 
 NODE_VERSION = "24.18.0"
-SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$")
+SEMVER = re.compile(
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\."
+    r"(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
+)
 TARGETS: dict[str, dict[str, str]] = {
     "windows-x86_64": {
         "os": "windows",
@@ -31,14 +36,14 @@ TARGETS: dict[str, dict[str, str]] = {
         "architecture": "arm64",
         "node_archive": f"node-v{NODE_VERSION}-darwin-arm64.tar.gz",
         "node_sha256": "e1a97e14c99c803e96c7339403282ea05a499c32f8d83defe9ef5ec66f979ed1",
-        "archive_suffix": ".tar.gz",
+        "archive_suffix": ".zip",
     },
     "macos-x86_64": {
         "os": "macos",
         "architecture": "x86_64",
         "node_archive": f"node-v{NODE_VERSION}-darwin-x64.tar.gz",
         "node_sha256": "dfd0dbd3e721503434df7b7205e719f61b3a3a31b2bcf9729b8b91fea240f080",
-        "archive_suffix": ".tar.gz",
+        "archive_suffix": ".zip",
     },
 }
 
@@ -141,13 +146,20 @@ def package_name(version: str, target: str, channel: str) -> str:
     return f"SIMS-{version}-{target}-{label}"
 
 
-def make_sbom(repo_root: Path, target: str, version: str) -> dict[str, Any]:
+def make_sbom(
+    repo_root: Path,
+    target: str,
+    version: str,
+    package_sha256: str,
+) -> dict[str, Any]:
     backend_lock = tomllib.loads((repo_root / "apps/backend/uv.lock").read_text())
     frontend_lock = json.loads(
         (repo_root / "apps/frontend/package-lock.json").read_text(encoding="utf-8")
     )
     components: list[dict[str, str]] = []
     for package in backend_lock.get("package", []):
+        if package["name"] == "sims-backend" or "source" in package:
+            continue
         components.append(
             {
                 "type": "library",
@@ -174,7 +186,10 @@ def make_sbom(repo_root: Path, target: str, version: str) -> dict[str, Any]:
         "specVersion": "1.5",
         "version": 1,
         "metadata": {"component": {"type": "application", "name": "SIMS", "version": version}},
-        "properties": [{"name": "target", "value": target}],
+        "properties": [
+            {"name": "target", "value": target},
+            {"name": "package_sha256", "value": package_sha256},
+        ],
         "components": sorted(components, key=lambda item: (item["name"], item["version"])),
     }
 
@@ -200,8 +215,9 @@ def finalise_release(
     else:
         deterministic_tar_gz(package_dir, archive, epoch)
 
+    package_sha256 = sha256_file(archive)
     sbom = output_dir / f"{package_dir.name}.sbom.cdx.json"
-    write_json(sbom, make_sbom(repo_root, target, version))
+    write_json(sbom, make_sbom(repo_root, target, version, package_sha256))
     provenance = output_dir / f"{package_dir.name}.provenance.json"
     write_json(
         provenance,
@@ -213,10 +229,22 @@ def finalise_release(
             "workflow_ref": os.getenv("GITHUB_WORKFLOW_REF", "local"),
             "run_id": os.getenv("GITHUB_RUN_ID", "local"),
             "builder": os.getenv("GITHUB_ACTOR", "local"),
+            "asset_sha256": {
+                archive.name: sha256_file(archive),
+                sbom.name: sha256_file(sbom),
+            },
         },
     )
-    created = iso_time(epoch)
-    expires = iso_time(epoch + 7 * 24 * 60 * 60) if channel == "development" else None
+    created_epoch = int(datetime.now(UTC).timestamp())
+    created = iso_time(created_epoch)
+    expires = iso_time(created_epoch + 7 * 24 * 60 * 60) if channel == "development" else None
+    signed_paths = []
+    if signing_status == "signed":
+        signed_paths = (
+            ["backend/sims-backend.exe", "node/node.exe"]
+            if target_info["os"] == "windows"
+            else ["backend/sims-backend", "node/bin/node"]
+        )
     manifest = {
         "schema_version": 1,
         "kind": "sims-desktop-release",
@@ -228,7 +256,7 @@ def finalise_release(
         "created_at": created,
         "expires_at": expires,
         "package_root": package_dir.name,
-        "signing": {"status": signing_status, "signer": signer},
+        "signing": {"status": signing_status, "signer": signer, "paths": signed_paths},
         "artifacts": [
             {"path": archive.name, "sha256": sha256_file(archive), "size": archive.stat().st_size},
             {"path": sbom.name, "sha256": sha256_file(sbom), "size": sbom.stat().st_size},
@@ -244,9 +272,12 @@ def finalise_release(
     checksums = output_dir / "checksums.sha256"
     checksums.write_text(
         "".join(
-            f"{sha256_file(path)}  {path.name}\n"
-            for path in sorted([archive, sbom, provenance, manifest_path])
+            f"{sha256_file(path)}  {path.name}\n" for path in sorted([archive, sbom, provenance])
         ),
         encoding="utf-8",
     )
+    manifest["artifacts"].append(
+        {"path": checksums.name, "sha256": sha256_file(checksums), "size": checksums.stat().st_size}
+    )
+    write_json(manifest_path, manifest)
     return manifest_path
