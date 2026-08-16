@@ -1,4 +1,5 @@
 import sqlite3
+import zipfile
 from contextlib import closing
 from pathlib import Path
 
@@ -53,3 +54,41 @@ def test_legacy_data_migrates_from_source_layout(tmp_path: Path):
     assert backup is not None
     assert (data_dir / "sims.db").is_file()
     assert (media / "photo.txt").read_text(encoding="utf-8") == "legacy"
+
+
+def test_restore_keeps_existing_data_when_media_copy_fails(tmp_path: Path, monkeypatch):
+    database = tmp_path / "sims.db"
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "photo.txt").write_text("before", encoding="utf-8")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO sample VALUES ('before')")
+        connection.commit()
+    archive = create_verified_backup(database, media, tmp_path / "backups")
+    assert archive is not None
+
+    (media / "photo.txt").write_text("after", encoding="utf-8")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("UPDATE sample SET value = 'after'")
+        connection.commit()
+
+    def fail_copy(*args, **kwargs):
+        raise OSError("simulated media copy failure")
+
+    monkeypatch.setattr("desktop_backup.shutil.copytree", fail_copy)
+    with pytest.raises(OSError, match="simulated media copy failure"):
+        restore_verified_backup(archive, database, media)
+
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT value FROM sample").fetchone() == ("after",)
+    assert (media / "photo.txt").read_text(encoding="utf-8") == "after"
+
+
+def test_restore_rejects_incomplete_manifest(tmp_path: Path):
+    archive = tmp_path / "invalid.zip"
+    with zipfile.ZipFile(archive, "w") as output:
+        output.writestr("backup-manifest.json", '{"schema_version": 1, "files": []}')
+
+    with pytest.raises(RuntimeError, match="manifest"):
+        restore_verified_backup(archive, tmp_path / "sims.db", tmp_path / "media")

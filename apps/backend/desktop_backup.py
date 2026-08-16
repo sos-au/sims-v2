@@ -8,9 +8,12 @@ import shutil
 import sqlite3
 import tempfile
 import zipfile
+from collections.abc import Iterable
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+from pathlib import PurePosixPath
+from uuid import uuid4
 
 MAX_BACKUP_FILES = 10_000
 MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
@@ -20,6 +23,8 @@ def _file_records(root: Path) -> list[dict[str, int | str]]:
     _check_tree_limits(root)
     records: list[dict[str, int | str]] = []
     for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise RuntimeError("desktop backup cannot contain symbolic links")
         if not path.is_file():
             continue
         size = path.stat().st_size
@@ -37,6 +42,8 @@ def _check_tree_limits(root: Path) -> None:
     count = 0
     total = 0
     for path in root.rglob("*"):
+        if path.is_symlink():
+            raise RuntimeError("desktop backup cannot contain symbolic links")
         if not path.is_file():
             continue
         count += 1
@@ -53,25 +60,98 @@ def _hash_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _validated_members(source: zipfile.ZipFile) -> Iterable[zipfile.ZipInfo]:
+    names: set[str] = set()
+    file_count = 0
+    total_bytes = 0
+    for member in source.infolist():
+        name = member.filename.replace("\\", "/")
+        if not name or name in names:
+            raise RuntimeError("desktop backup contains an empty or duplicate archive path")
+        names.add(name)
+        path = PurePosixPath(name)
+        if path.is_absolute() or ".." in path.parts:
+            raise RuntimeError("desktop backup contains an unsafe archive path")
+        if member.is_dir():
+            continue
+        file_count += 1
+        total_bytes += member.file_size
+        if file_count > MAX_BACKUP_FILES or total_bytes > MAX_BACKUP_BYTES:
+            raise RuntimeError("desktop backup exceeds bounded archive limits")
+        mode = (member.external_attr >> 16) & 0o170000
+        if mode == 0o120000:
+            raise RuntimeError("desktop backup cannot contain symbolic links")
+        yield member
+
+
 def _extract_archive(archive: Path, destination: Path) -> None:
     root = destination.resolve()
     with zipfile.ZipFile(archive) as source:
-        for member in source.infolist():
-            target = (destination / member.filename).resolve()
+        for member in _validated_members(source):
+            name = member.filename.replace("\\", "/")
+            target = (destination / name).resolve()
             if root != target and root not in target.parents:
                 raise RuntimeError("desktop backup contains an unsafe archive path")
-        source.extractall(destination)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source.open(member) as compressed, target.open("wb") as extracted:
+                shutil.copyfileobj(compressed, extracted, length=1024 * 1024)
+
+
+def _manifest_records(root: Path) -> list[dict[str, int | str]]:
+    manifest_path = root / "backup-manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict):
+            raise TypeError("manifest must be an object")
+        records = manifest["files"]
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError("desktop backup manifest is invalid") from exc
+    if manifest.get("schema_version") != 1 or not isinstance(records, list) or not records:
+        raise RuntimeError("desktop backup manifest is incomplete")
+    return records
 
 
 def _verify_archive(archive: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="sims-backup-verify-") as temporary:
         root = Path(temporary)
         _extract_archive(archive, root)
-        manifest = json.loads((root / "backup-manifest.json").read_text(encoding="utf-8"))
-        for record in manifest["files"]:
-            path = root / record["path"]
-            if path.stat().st_size != record["size"] or _hash_file(path) != record["sha256"]:
-                raise RuntimeError(f"desktop backup checksum mismatch: {record['path']}")
+        records = _manifest_records(root)
+        expected_paths: set[str] = set()
+        for record in records:
+            if not isinstance(record, dict):
+                raise RuntimeError("desktop backup manifest contains an invalid file record")
+            relative_path = record.get("path")
+            size = record.get("size")
+            digest = record.get("sha256")
+            if (
+                not isinstance(relative_path, str)
+                or not isinstance(size, int)
+                or isinstance(size, bool)
+                or size < 0
+                or not isinstance(digest, str)
+                or relative_path == "backup-manifest.json"
+                or "\\" in relative_path
+                or Path(relative_path).is_absolute()
+                or ".." in Path(relative_path).parts
+            ):
+                raise RuntimeError("desktop backup manifest contains an invalid file record")
+            if relative_path in expected_paths:
+                raise RuntimeError("desktop backup manifest contains duplicate file records")
+            expected_paths.add(relative_path)
+            path = root / relative_path
+            if not path.is_file() or path.stat().st_size != size or _hash_file(path) != digest:
+                raise RuntimeError(f"desktop backup checksum mismatch: {relative_path}")
+        actual_paths = {
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file() and path.name != "backup-manifest.json"
+        }
+        if expected_paths != actual_paths or "database.sqlite" not in expected_paths:
+            raise RuntimeError("desktop backup manifest does not describe complete contents")
+        with closing(sqlite3.connect(root / "database.sqlite")) as connection:
+            result = connection.execute("PRAGMA integrity_check").fetchone()
+            if result is None or result[0] != "ok":
+                raise RuntimeError("desktop backup database failed integrity check")
 
 
 def prune_backups(backup_dir: Path, keep: int = 5) -> None:
@@ -89,7 +169,7 @@ def create_verified_backup(
         return None
     backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    archive = backup_dir / f"sims-backup-{stamp}.zip"
+    archive = backup_dir / f"sims-backup-{stamp}-{uuid4().hex}.zip"
     temp_root = Path(tempfile.mkdtemp(prefix=".sims-backup-", dir=backup_dir))
     try:
         snapshot = temp_root / "database.sqlite"
@@ -118,7 +198,7 @@ def create_verified_backup(
         (temp_root / "backup-manifest.json").write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
-        temporary_archive = archive.with_suffix(".tmp")
+        temporary_archive = backup_dir / f".{archive.stem}-{uuid4().hex}.tmp"
         with zipfile.ZipFile(temporary_archive, "w", zipfile.ZIP_DEFLATED) as output:
             for path in sorted(temp_root.rglob("*")):
                 if path.is_file():
@@ -138,18 +218,49 @@ def restore_verified_backup(archive: Path, database: Path, media_dir: Path) -> N
         _verify_archive(archive)
         snapshot = root / "database.sqlite"
         database.parent.mkdir(parents=True, exist_ok=True)
-        temporary_database = database.with_name(f".{database.name}.restore")
-        with (
-            closing(sqlite3.connect(snapshot)) as source,
-            closing(sqlite3.connect(temporary_database)) as target,
-        ):
-            source.backup(target)
-        temporary_database.replace(database)
+        with tempfile.NamedTemporaryFile(
+            prefix=f".{database.name}.restore-",
+            suffix=".tmp",
+            dir=database.parent,
+            delete=False,
+        ) as temporary_file:
+            temporary_database = Path(temporary_file.name)
+        staged_media = None
+        staging_root = None
+        previous_media = None
         restored_media = root / "media"
-        if restored_media.exists():
-            if media_dir.exists():
-                shutil.rmtree(media_dir)
-            shutil.copytree(restored_media, media_dir)
+        try:
+            with (
+                closing(sqlite3.connect(snapshot)) as source,
+                closing(sqlite3.connect(temporary_database)) as target,
+            ):
+                source.backup(target)
+            if restored_media.exists():
+                media_dir.parent.mkdir(parents=True, exist_ok=True)
+                staging_root = Path(
+                    tempfile.mkdtemp(prefix=f".{media_dir.name}.restore-", dir=media_dir.parent)
+                )
+                staged_media = staging_root / media_dir.name
+                shutil.copytree(restored_media, staged_media)
+                if media_dir.exists():
+                    previous_media = media_dir.with_name(
+                        f".{media_dir.name}.previous-{uuid4().hex}"
+                    )
+                    media_dir.replace(previous_media)
+                staged_media.replace(media_dir)
+            for suffix in ("-wal", "-shm", "-journal"):
+                Path(f"{database}{suffix}").unlink(missing_ok=True)
+            temporary_database.replace(database)
+        except Exception:
+            if previous_media and previous_media.exists() and not media_dir.exists():
+                previous_media.replace(media_dir)
+            raise
+        finally:
+            temporary_database.unlink(missing_ok=True)
+            if previous_media:
+                shutil.rmtree(previous_media, ignore_errors=True)
+            if staging_root:
+                shutil.rmtree(staging_root, ignore_errors=True)
 
 
 def migrate_legacy_data(legacy_root: Path, data_dir: Path, media_dir: Path) -> Path | None:
@@ -164,12 +275,5 @@ def migrate_legacy_data(legacy_root: Path, data_dir: Path, media_dir: Path) -> P
     if backup is None:
         raise RuntimeError("legacy data was found but could not be backed up")
     data_dir.mkdir(parents=True, exist_ok=True)
-    target_database = data_dir / "sims.db"
-    with (
-        closing(sqlite3.connect(legacy_database)) as source,
-        closing(sqlite3.connect(target_database)) as target,
-    ):
-        source.backup(target)
-    if legacy_media.exists():
-        shutil.copytree(legacy_media, media_dir, dirs_exist_ok=True)
+    restore_verified_backup(backup, data_dir / "sims.db", media_dir)
     return backup

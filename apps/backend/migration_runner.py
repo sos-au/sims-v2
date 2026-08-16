@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy.engine import make_url
 
-from app.core.config import MEDIA_DIR, settings
+from app.core.config import settings
 from app.core.paths import DATA_DIR
 from app.core.sqlite import is_sqlite_url
 from desktop_backup import create_verified_backup, restore_verified_backup
@@ -33,7 +33,7 @@ def run_migrations() -> None:
         database = make_url(settings.DB_URL).database
         if database:
             backup = create_verified_backup(
-                Path(database).expanduser(), MEDIA_DIR, DATA_DIR / "backups"
+                Path(database).expanduser(), settings.local_storage_root, DATA_DIR / "backups"
             )
             if backup:
                 print(f"Verified pre-migration backup: {backup}")
@@ -44,6 +44,6 @@ def run_migrations() -> None:
         command.upgrade(config, "head")
     except Exception:
         if backup:
-            restore_verified_backup(backup, Path(database), MEDIA_DIR)
+            restore_verified_backup(backup, Path(database), settings.local_storage_root)
             print(f"Migration failed; restored verified backup: {backup}")
         raise

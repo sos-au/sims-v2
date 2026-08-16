@@ -10,12 +10,19 @@ import time
 import urllib.error
 import urllib.request
 import webbrowser
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from subprocess import Popen
 
 import uvicorn
 
 from app.core.paths import DATA_DIR
+
+
+def _is_strong_secret(value: str) -> bool:
+    return len(value) >= 32 and len(set(value)) >= 16 and value not in {"change-me", "test-only"}
+
 
 if getattr(sys, "frozen", False):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -36,19 +43,27 @@ if getattr(sys, "frozen", False):
             except OSError:
                 pass
         os.environ["SECRET_KEY"] = secret
+    if not _is_strong_secret(os.environ["SECRET_KEY"].strip()):
+        raise RuntimeError(
+            "SIMS secret key is missing or too weak; replace .secret-key before starting"
+        )
 
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import make_url  # noqa: E402
 
-from app.core.config import LOCAL_DIR, MEDIA_DIR, settings
-from app.main import app
-from desktop_backup import create_verified_backup, migrate_legacy_data, restore_verified_backup
-from migration_runner import run_migrations
+from app.core.config import LOCAL_DIR, settings  # noqa: E402
+from app.main import app  # noqa: E402
+from desktop_backup import (  # noqa: E402
+    create_verified_backup,
+    migrate_legacy_data,
+    restore_verified_backup,
+)
+from migration_runner import run_migrations  # noqa: E402
 
 
 def prepare_data_directories() -> None:
     """Created here, not on import, so importing settings has no side effects."""
     LOCAL_DIR.mkdir(parents=True, exist_ok=True)
-    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    settings.local_storage_root.mkdir(parents=True, exist_ok=True)
 
 
 def print_startup_diagnostics() -> None:
@@ -59,7 +74,7 @@ def print_startup_diagnostics() -> None:
     print("Executable           :", sys.executable)
     print("Database URL         :", settings.DB_URL)
     print("Database directory   :", LOCAL_DIR)
-    print("Media directory      :", MEDIA_DIR)
+    print("Media directory      :", settings.local_storage_root)
     print("APP_ENV              :", settings.APP_ENV)
     print("=" * 60)
 
@@ -74,6 +89,64 @@ def packaged_frontend() -> tuple[Path, Path] | None:
     node = package_dir / "node" / node_relative
     server = package_dir / "frontend" / "server.js"
     return (node, server) if node.is_file() and server.is_file() else None
+
+
+@contextmanager
+def instance_lock(data_dir: Path) -> Iterator[None]:
+    lock_path = data_dir / ".instance.lock"
+    handle = lock_path.open("a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            handle.write("0")
+            handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, OSError) as exc:
+        handle.close()
+        raise RuntimeError("another SIMS instance is already using this data directory") from exc
+    try:
+        yield
+    finally:
+        if os.name == "nt":
+            import msvcrt
+
+            try:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
+
+
+def prepare_secret(data_dir: Path) -> None:
+    secret_file = data_dir / ".secret-key"
+    secret = os.environ.get("SECRET_KEY", "").strip()
+    if not secret:
+        if not secret_file.is_file():
+            secret = secrets.token_urlsafe(48)
+            secret_file.write_text(secret + "\n", encoding="utf-8")
+            try:
+                secret_file.chmod(0o600)
+            except OSError:
+                pass
+        else:
+            secret = secret_file.read_text(encoding="utf-8").strip()
+    if not _is_strong_secret(secret):
+        raise RuntimeError(
+            "SIMS secret key is missing or too weak; replace .secret-key before starting"
+        )
+    os.environ["SECRET_KEY"] = secret
 
 
 def open_frontend_when_ready(url: str) -> None:
@@ -133,32 +206,38 @@ def maintenance_command() -> bool:
     if not args.backup and args.restore is None:
         return False
     database = local_database_path()
+    media_dir = settings.local_storage_root
     if args.backup:
-        backup = create_verified_backup(database, MEDIA_DIR, DATA_DIR / "backups")
+        backup = create_verified_backup(database, media_dir, DATA_DIR / "backups")
         if backup is None:
             raise RuntimeError("no local SQLite database exists to back up")
         print(f"Verified backup: {backup}")
         return True
-    restore_verified_backup(args.restore.resolve(), database, MEDIA_DIR)
+    restore_verified_backup(args.restore.resolve(), database, media_dir)
     print(f"Restored verified backup: {args.restore}")
     return True
 
 
 if __name__ == "__main__":
     prepare_data_directories()
-    if maintenance_command():
-        raise SystemExit(0)
-    if getattr(sys, "frozen", False):
-        legacy_root = Path(os.environ.get("SIMS_LEGACY_DATA_DIR", packaged_root()))
-        migrated_backup = migrate_legacy_data(legacy_root, DATA_DIR, MEDIA_DIR)
-        if migrated_backup:
-            print(f"Migrated verified legacy data backup: {migrated_backup}")
-    if settings.APP_ENV == "development":
-        print_startup_diagnostics()
+    with instance_lock(DATA_DIR):
+        if getattr(sys, "frozen", False):
+            prepare_secret(DATA_DIR)
+        if maintenance_command():
+            raise SystemExit(0)
+        if getattr(sys, "frozen", False):
+            legacy_root = Path(os.environ.get("SIMS_LEGACY_DATA_DIR", packaged_root()))
+            migrated_backup = migrate_legacy_data(
+                legacy_root, DATA_DIR, settings.local_storage_root
+            )
+            if migrated_backup:
+                print(f"Migrated verified legacy data backup: {migrated_backup}")
+        if settings.APP_ENV == "development":
+            print_startup_diagnostics()
 
-    run_migrations()
-    frontend_process = start_frontend()
-    try:
-        uvicorn.run(app, host=settings.BIND_HOST, port=settings.BIND_PORT)
-    finally:
-        stop_frontend(frontend_process)
+        run_migrations()
+        frontend_process = start_frontend()
+        try:
+            uvicorn.run(app, host=settings.BIND_HOST, port=settings.BIND_PORT)
+        finally:
+            stop_frontend(frontend_process)

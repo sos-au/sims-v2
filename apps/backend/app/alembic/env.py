@@ -4,7 +4,6 @@ Imports all SQLModel table models so their metadata is registered before
 autogenerate inspects the schema.
 """
 
-import os
 import sys
 from logging.config import fileConfig
 from pathlib import Path
@@ -62,11 +61,9 @@ if config.config_file_name is not None:
 
 target_metadata = SQLModel.metadata
 
-# The environment wins: `settings` is built once at import, so a test that sets
-# DB_URL and then runs Alembic in-process would otherwise migrate whichever
-# database was resolved first. `settings.DB_URL` is the fallback packaged builds
-# rely on, where no variable is set and paths resolve from the executable.
-db_url = os.getenv("DB_URL") or os.getenv("DATABASE_URL") or settings.DB_URL
+# `DB_URL` is already resolved by `settings`, which is also used by the app and
+# desktop backup code. Do not let a second environment variable target another DB.
+db_url = settings.DB_URL
 config.set_main_option("sqlalchemy.url", db_url)
 
 

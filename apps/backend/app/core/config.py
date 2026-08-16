@@ -99,6 +99,12 @@ class Settings(BaseSettings):
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
 
+    @property
+    def local_storage_root(self) -> Path:
+        if self.STORAGE_BACKEND.strip().lower() != "local":
+            raise RuntimeError("desktop backup requires local file storage")
+        return Path(self.STORAGE_LOCAL_ROOT).expanduser()
+
     def is_allowed_origin(self, origin: str) -> bool:
         if origin in self.allowed_origins_list:
             return True
