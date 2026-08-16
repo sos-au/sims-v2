@@ -33,6 +33,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify protected RC source
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: |
+          test "$REF_PROTECTED" = "true"
+          test "$(git rev-parse "$GITHUB_REF")" = "$SOURCE_SHA"
+          git fetch origin main --no-tags --depth=1
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
+
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -145,4 +156,59 @@ jobs:
         with:
           name: sims-desktop-${{ matrix.target }}-rc
           path: dist/${{ matrix.target }}
+          if-no-files-found: error
+
+  qa-fixture:
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install locked backend dependencies
+        run: |
+          python -m pip install "uv==${UV_VERSION}"
+          uv sync --project apps/backend --locked
+
+      - name: Build seeded RC QA fixture
+        working-directory: apps/backend
+        env:
+          APP_ENV: development
+          DB_URL: sqlite:///${{ runner.temp }}/sims-qa.db
+        run: |
+          uv run --locked python -m app.cli db reset --profile qa
+          uv run --locked alembic upgrade head
+          uv run --locked python -m app.cli seed reference
+          uv run --locked python -m app.cli seed demo
+
+      - name: Package and verify RC QA fixture
+        env:
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          python scripts/build_qa_fixture.py \
+            --database "${RUNNER_TEMP}/sims-qa.db" \
+            --output "${RUNNER_TEMP}/sims-qa-${TESTED_SHA}.zip" \
+            --manifest "${RUNNER_TEMP}/build-manifest.json" \
+            --publication-envelope "${RUNNER_TEMP}/publication-envelope.json" \
+            --tested-sha "$TESTED_SHA" \
+            --trust-class "TRUSTED-RC" \
+            --artifact-name "sims-qa-sqlite-${TESTED_SHA}"
+          python scripts/verify_qa_fixture.py \
+            "${RUNNER_TEMP}/sims-qa-${TESTED_SHA}.zip" \
+            "${RUNNER_TEMP}/build-manifest.json" \
+            "${RUNNER_TEMP}/publication-envelope.json" \
+            --allow-trust-class "TRUSTED-RC"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: sims-desktop-qa-${{ github.ref_name }}-rc
+          path: |
+            ${{ runner.temp }}/sims-qa-${{ github.sha }}.zip
+            ${{ runner.temp }}/build-manifest.json
+            ${{ runner.temp }}/publication-envelope.json
           if-no-files-found: error

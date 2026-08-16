@@ -224,8 +224,9 @@ changed byte/version or failed health threshold.
   the lower-bound supported hardware for each Windows/macOS OS/architecture
   target. Test proves no live database file copy and no app-package data loss.
 - Promotion: `uv run python scripts/promote_release.py --rc-manifest <signed-json>
-  --stable-version <semver> --approval <signed-go-no-go>`; source SHA, embedded
-  version and all digests match, zero byte/version change.
+  --stable-version <semver> --approval <signed-go-no-go>
+  --approval-signature <signature> --approval-public-key <public-key>`; source SHA,
+  embedded version and all digests match, zero byte/version change.
 - Independent QA report binds immutable RC SHA/tag, signed manifest, installer/
   fixture/SBOM/checksum/provenance digests. Every correction creates new RC and
   reruns full required suite on those exact bytes before PASS.

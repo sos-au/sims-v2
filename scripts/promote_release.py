@@ -24,6 +24,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--approval", type=Path, required=True)
     parser.add_argument("--approval-signature", type=Path, required=True)
     parser.add_argument("--approval-public-key", type=Path, required=True)
+    parser.add_argument("--signature-run-id")
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args()
 
@@ -32,7 +33,11 @@ def promote(args: argparse.Namespace) -> Path:
     if not SEMVER.fullmatch(args.stable_version):
         raise ValueError("stable version must be SemVer")
     rc_path = args.rc_manifest.resolve()
-    rc = validate_manifest(rc_path, expected_channel="rc")
+    rc = validate_manifest(
+        rc_path,
+        expected_channel="rc",
+        preverified_signature_run_id=args.signature_run_id,
+    )
     if rc["version"] != args.stable_version:
         raise ValueError("stable version must match embedded RC version")
     approval = json.loads(args.approval.read_text(encoding="utf-8"))
@@ -49,6 +54,15 @@ def promote(args: argparse.Namespace) -> Path:
     }
     if not approval.get("signer") or approval["signer"] not in approvers:
         raise ValueError("approval signer is not allowlisted")
+    expected_key_digest = (
+        os.getenv("SIMS_RELEASE_APPROVAL_KEY_SHA256", "").strip().lower()
+    )
+    if not expected_key_digest:
+        raise ValueError("trusted approval public-key digest is not configured")
+    if sha256_file(args.approval_public_key) != expected_key_digest:
+        raise ValueError(
+            "approval public key does not match trusted release configuration"
+        )
     subprocess.run(
         [
             "cosign",

@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 NODE_VERSION = "24.18.0"
+MAX_PACKAGE_FILES = 100_000
+MAX_PACKAGE_BYTES = 10 * 1024 * 1024 * 1024
 SEMVER = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\."
@@ -53,7 +55,9 @@ def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> 
 
 
 def capture(command: list[str], *, cwd: Path) -> str:
-    result = subprocess.run(command, cwd=cwd, check=True, text=True, capture_output=True)
+    result = subprocess.run(
+        command, cwd=cwd, check=True, text=True, capture_output=True
+    )
     return result.stdout.strip()
 
 
@@ -66,11 +70,15 @@ def sha256_file(path: Path) -> str:
 
 
 def write_json(path: Path, value: Any) -> None:
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 def source_epoch(repo_root: Path, source_sha: str) -> int:
-    return int(capture(["git", "show", "-s", "--format=%ct", source_sha], cwd=repo_root))
+    return int(
+        capture(["git", "show", "-s", "--format=%ct", source_sha], cwd=repo_root)
+    )
 
 
 def iso_time(epoch: int) -> str:
@@ -83,7 +91,9 @@ def fixed_zip_datetime(epoch: int) -> tuple[int, int, int, int, int, int]:
 
 
 def deterministic_zip(source: Path, destination: Path, epoch: int) -> None:
-    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with zipfile.ZipFile(
+        destination, "w", zipfile.ZIP_DEFLATED, compresslevel=9
+    ) as archive:
         for path in sorted(source.rglob("*")):
             if not path.is_file():
                 continue
@@ -105,7 +115,8 @@ def deterministic_tar_gz(source: Path, destination: Path, epoch: int) -> None:
                     if not path.is_file():
                         continue
                     info = archive.gettarinfo(
-                        str(path), arcname=f"{source.name}/{path.relative_to(source).as_posix()}"
+                        str(path),
+                        arcname=f"{source.name}/{path.relative_to(source).as_posix()}",
                     )
                     info.mtime = epoch
                     info.uid = info.gid = 0
@@ -116,19 +127,49 @@ def deterministic_tar_gz(source: Path, destination: Path, epoch: int) -> None:
 
 def safe_extract_zip(archive: zipfile.ZipFile, destination: Path) -> None:
     root = destination.resolve()
+    names: set[str] = set()
+    file_count = 0
+    total_bytes = 0
     for member in archive.infolist():
-        target = (destination / member.filename).resolve()
+        name = member.filename.replace("\\", "/")
+        if not name or name in names:
+            raise ValueError(
+                f"archive contains an empty or duplicate path: {member.filename}"
+            )
+        names.add(name)
+        target = (destination / name).resolve()
         if root != target and root not in target.parents:
             raise ValueError(f"archive path escapes destination: {member.filename}")
-    archive.extractall(destination)
+        if member.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+        file_count += 1
+        total_bytes += member.file_size
+        if file_count > MAX_PACKAGE_FILES or total_bytes > MAX_PACKAGE_BYTES:
+            raise ValueError("archive exceeds bounded extraction limits")
+        mode = (member.external_attr >> 16) & 0o170000
+        if mode == 0o120000:
+            raise ValueError("archive contains a symbolic link")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(member) as source, target.open("wb") as output:
+            shutil.copyfileobj(source, output, length=1024 * 1024)
 
 
 def safe_extract_tar(archive: tarfile.TarFile, destination: Path) -> None:
     root = destination.resolve()
+    file_count = 0
+    total_bytes = 0
     for member in archive.getmembers():
         target = (destination / member.name).resolve()
         if root != target and root not in target.parents:
             raise ValueError(f"archive path escapes destination: {member.name}")
+        if member.issym() or member.islnk() or not (member.isdir() or member.isreg()):
+            raise ValueError(f"archive contains an unsupported entry: {member.name}")
+        if member.isfile():
+            file_count += 1
+            total_bytes += member.size
+            if file_count > MAX_PACKAGE_FILES or total_bytes > MAX_PACKAGE_BYTES:
+                raise ValueError("archive exceeds bounded extraction limits")
     archive.extractall(destination, filter="data")
 
 
@@ -158,7 +199,7 @@ def make_sbom(
     )
     components: list[dict[str, str]] = []
     for package in backend_lock.get("package", []):
-        if package["name"] == "sims-backend" or "source" in package:
+        if package["name"] == "sims-backend":
             continue
         components.append(
             {
@@ -185,12 +226,16 @@ def make_sbom(
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
         "version": 1,
-        "metadata": {"component": {"type": "application", "name": "SIMS", "version": version}},
+        "metadata": {
+            "component": {"type": "application", "name": "SIMS", "version": version}
+        },
         "properties": [
             {"name": "target", "value": target},
             {"name": "package_sha256", "value": package_sha256},
         ],
-        "components": sorted(components, key=lambda item: (item["name"], item["version"])),
+        "components": sorted(
+            components, key=lambda item: (item["name"], item["version"])
+        ),
     }
 
 
@@ -233,11 +278,16 @@ def finalise_release(
                 archive.name: sha256_file(archive),
                 sbom.name: sha256_file(sbom),
             },
+            "repository": os.getenv("GITHUB_REPOSITORY", "local"),
+            "ref": os.getenv("GITHUB_REF", "local"),
+            "commit": source_sha,
         },
     )
     created_epoch = int(datetime.now(UTC).timestamp())
     created = iso_time(created_epoch)
-    expires = iso_time(created_epoch + 7 * 24 * 60 * 60) if channel == "development" else None
+    expires = (
+        iso_time(created_epoch + 7 * 24 * 60 * 60) if channel == "development" else None
+    )
     signed_paths = []
     if signing_status == "signed":
         signed_paths = (
@@ -258,8 +308,16 @@ def finalise_release(
         "package_root": package_dir.name,
         "signing": {"status": signing_status, "signer": signer, "paths": signed_paths},
         "artifacts": [
-            {"path": archive.name, "sha256": sha256_file(archive), "size": archive.stat().st_size},
-            {"path": sbom.name, "sha256": sha256_file(sbom), "size": sbom.stat().st_size},
+            {
+                "path": archive.name,
+                "sha256": sha256_file(archive),
+                "size": archive.stat().st_size,
+            },
+            {
+                "path": sbom.name,
+                "sha256": sha256_file(sbom),
+                "size": sbom.stat().st_size,
+            },
             {
                 "path": provenance.name,
                 "sha256": sha256_file(provenance),
@@ -272,12 +330,17 @@ def finalise_release(
     checksums = output_dir / "checksums.sha256"
     checksums.write_text(
         "".join(
-            f"{sha256_file(path)}  {path.name}\n" for path in sorted([archive, sbom, provenance])
+            f"{sha256_file(path)}  {path.name}\n"
+            for path in sorted([archive, sbom, provenance])
         ),
         encoding="utf-8",
     )
     manifest["artifacts"].append(
-        {"path": checksums.name, "sha256": sha256_file(checksums), "size": checksums.stat().st_size}
+        {
+            "path": checksums.name,
+            "sha256": sha256_file(checksums),
+            "size": checksums.stat().st_size,
+        }
     )
     write_json(manifest_path, manifest)
     return manifest_path

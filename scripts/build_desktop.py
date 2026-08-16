@@ -54,8 +54,12 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--target", choices=sorted(TARGETS), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--node-cache", type=Path, default=Path(".cache/desktop-node"))
-    parser.add_argument("--channel", choices=("development", "rc", "stable"), default="development")
-    parser.add_argument("--signing-status", choices=("unsigned", "signed"), default="unsigned")
+    parser.add_argument(
+        "--channel", choices=("development", "rc", "stable"), default="development"
+    )
+    parser.add_argument(
+        "--signing-status", choices=("unsigned", "signed"), default="unsigned"
+    )
     parser.add_argument("--signer", default="")
     parser.add_argument("--stage-only", action="store_true")
     return parser.parse_args()
@@ -89,9 +93,27 @@ def validate_source(repo_root: Path, source_sha: str) -> None:
     actual = capture(["git", "rev-parse", "HEAD"], cwd=repo_root)
     if actual != source_sha:
         raise ValueError(f"source SHA does not match checkout: {actual}")
-    dirty = capture(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo_root)
+    dirty = capture(
+        ["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo_root
+    )
     if dirty:
         raise ValueError("desktop build requires a clean tracked checkout")
+    untracked = capture(
+        [
+            "git",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "apps/backend",
+            "apps/frontend",
+            "packaging",
+            "packages",
+        ],
+        cwd=repo_root,
+    )
+    if untracked:
+        raise ValueError("desktop build inputs contain untracked files")
 
 
 def download_node(target: str, cache_dir: Path) -> Path:
@@ -100,7 +122,10 @@ def download_node(target: str, cache_dir: Path) -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     if not archive.exists():
         url = NODE_BASE_URL + archive.name
-        with urllib.request.urlopen(url, timeout=120) as response, archive.open("wb") as output:
+        with (
+            urllib.request.urlopen(url, timeout=120) as response,
+            archive.open("wb") as output,
+        ):
             shutil.copyfileobj(response, output)
     if sha256_file(archive) != target_info["node_sha256"]:
         raise ValueError(f"Node archive checksum mismatch: {archive}")
@@ -162,7 +187,9 @@ def build_backend(repo_root: Path, package_dir: Path, target: str) -> None:
     shutil.copy2(executable, destination)
 
 
-def build_frontend(repo_root: Path, package_dir: Path, version: str, source_sha: str) -> None:
+def build_frontend(
+    repo_root: Path, package_dir: Path, version: str, source_sha: str
+) -> None:
     frontend = repo_root / "apps/frontend"
     run(["npm", "ci", "--ignore-scripts"], cwd=frontend)
     run(["npm", "rebuild"], cwd=frontend)
@@ -173,7 +200,9 @@ def build_frontend(repo_root: Path, package_dir: Path, version: str, source_sha:
     standalone = frontend / ".next/standalone"
     static = frontend / ".next/static"
     if not (standalone / "server.js").is_file() or not static.is_dir():
-        raise RuntimeError("Next standalone build did not produce server.js and static assets")
+        raise RuntimeError(
+            "Next standalone build did not produce server.js and static assets"
+        )
     destination = package_dir / "frontend"
     copy_tree(standalone, destination)
     copy_tree(static, destination / ".next/static")
@@ -228,7 +257,11 @@ def build(args: argparse.Namespace) -> Path | None:
     validate_version(args.version)
     validate_source(repo_root, args.source_sha)
     validate_host(args.target)
-    if args.channel != "development" and args.signing_status != "signed" and not args.stage_only:
+    if (
+        args.channel != "development"
+        and args.signing_status != "signed"
+        and not args.stage_only
+    ):
         raise ValueError("RC and stable packages require signing before finalisation")
     package_dir = args.output / package_name(args.version, args.target, args.channel)
     if args.output.exists() and any(args.output.iterdir()):
@@ -237,8 +270,12 @@ def build(args: argparse.Namespace) -> Path | None:
     package_dir.mkdir()
     build_backend(repo_root, package_dir, args.target)
     build_frontend(repo_root, package_dir, args.version, args.source_sha)
-    extract_node(download_node(args.target, args.node_cache), args.target, package_dir / "node")
-    write_package_metadata(package_dir, args.source_sha, args.version, args.target, args.channel)
+    extract_node(
+        download_node(args.target, args.node_cache), args.target, package_dir / "node"
+    )
+    write_package_metadata(
+        package_dir, args.source_sha, args.version, args.target, args.channel
+    )
     write_launchers(package_dir, args.target)
     copy_tree(repo_root / "packaging/desktop", package_dir / "docs")
     if args.stage_only:

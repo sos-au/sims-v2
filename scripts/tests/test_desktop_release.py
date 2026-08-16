@@ -5,11 +5,20 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from scripts.desktop_common import deterministic_zip, sha256_file, write_json
+from scripts.desktop_common import deterministic_zip, make_sbom, sha256_file, write_json
 from scripts.verify_release_manifest import validate_manifest
 
 
 class DesktopReleaseTests(unittest.TestCase):
+    def test_sbom_includes_registry_backend_dependencies(self):
+        root = Path(__file__).resolve().parents[2]
+        sbom = make_sbom(root, "macos-arm64", "0.1.0", "a" * 64)
+        names = {component["name"] for component in sbom["components"]}
+
+        self.assertIn("alembic", names)
+        self.assertIn("fastapi", names)
+        self.assertNotIn("sims-backend", names)
+
     def test_manifest_validates_archive_metadata_and_provenance(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -54,7 +63,9 @@ class DesktopReleaseTests(unittest.TestCase):
                     "version": "0.1.0",
                     "target": {"name": "macos-arm64"},
                     "created_at": created.isoformat().replace("+00:00", "Z"),
-                    "expires_at": (created + timedelta(days=7)).isoformat().replace("+00:00", "Z"),
+                    "expires_at": (created + timedelta(days=7))
+                    .isoformat()
+                    .replace("+00:00", "Z"),
                     "package_root": package.name,
                     "signing": {"status": "unsigned"},
                     "artifacts": [
