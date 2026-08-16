@@ -11,8 +11,7 @@ import zipfile
 from collections.abc import Iterable
 from contextlib import closing
 from datetime import UTC, datetime
-from pathlib import Path
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 MAX_BACKUP_FILES = 10_000
