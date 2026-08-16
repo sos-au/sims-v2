@@ -31,7 +31,18 @@ class DesktopReleaseTests(unittest.TestCase):
             archive = root / "package.tar.zip"
             deterministic_zip(package, archive, int(datetime.now(UTC).timestamp()))
             sbom = root / "package.sbom.cdx.json"
-            write_json(sbom, {"bomFormat": "CycloneDX", "specVersion": "1.5"})
+            write_json(
+                sbom,
+                {
+                    "bomFormat": "CycloneDX",
+                    "specVersion": "1.5",
+                    "metadata": {"component": {"version": "0.1.0"}},
+                    "properties": [
+                        {"name": "package_sha256", "value": sha256_file(archive)},
+                        {"name": "target", "value": "macos-arm64"},
+                    ],
+                },
+            )
             provenance = root / "package.provenance.json"
             write_json(
                 provenance,
