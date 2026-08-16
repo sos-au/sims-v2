@@ -71,17 +71,21 @@ accounts are ready, only the `UNSIGNED-TEST` development exception may be used.
 
 ## Required signing checks
 
-Windows: Authenticode signing with RFC 3161 timestamp, then:
+Windows: Authenticode-sign both embedded PE files with an RFC 3161 timestamp, then:
 
 ```powershell
-signtool verify /pa /all /v SIMS-*.zip
+signtool verify /pa /all /v backend\sims-backend.exe
+signtool verify /pa /all /v node\node.exe
 ```
 
-macOS: Developer ID signing and notarisation, then:
+macOS: import the Developer ID certificate, sign both embedded executables and submit
+the final zip with `notarytool`, then:
 
 ```sh
-codesign --verify --deep --strict SIMS.app
-spctl --assess --type execute SIMS.app
+codesign --verify --deep --strict backend/sims-backend
+codesign --verify --deep --strict node/bin/node
+xcrun notarytool history --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+  --password "$APPLE_APP_PASSWORD"
 ```
 
 The exact signed bytes must pass install, upgrade, migration, rollback and smoke tests

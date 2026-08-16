@@ -11,7 +11,7 @@ or replace it when installing a new package.
 ## Before upgrade
 
 1. Stop SIMS and confirm no `sims-backend` or Node process remains.
-2. Create a verified backup from the package or copy the generated archive to protected
+2. Run `backend/sims-backend --backup` and copy the verified archive to protected
    backup storage.
 3. Record package version, source SHA and backup checksum.
 
@@ -31,3 +31,6 @@ or replace it when installing a new package.
 
 Never downgrade SQLite schema by deleting migration rows or by copying live database
 files. Report migration or backup failure before using the application.
+
+To restore a verified archive after stopping SIMS, run
+`backend/sims-backend --restore /path/to/sims-backup-YYYYMMDDTHHMMSSZ.zip`.

@@ -214,8 +214,9 @@ changed byte/version or failed health threshold.
   installer, while Package 2/3 expect signed installers, SBOM, checksums and
   provenance subjects in `dist/release-manifest.json`.
 - Verify: `uv run python scripts/verify_release_manifest.py
-  dist/release-manifest.json`; `signtool verify /pa <installer>` on Windows;
-  `codesign --verify --deep --strict <app>` and `spctl --assess <app>` on macOS.
+  dist/release-manifest.json`; `signtool verify /pa /all <embedded-executable>` on
+  Windows; `codesign --verify --deep --strict <embedded-executable>` and
+  `xcrun notarytool history` on macOS.
 - Workflow: permission/action-pin/cache isolation tests fail unsafe fixtures, pass reviewed workflow; no PR execution/shared writable cache, and attestation subject SHA/digests and allowlisted repository/workflow producer identity match.
 - Windows/macOS: clean install, upgrade from supported prior version with existing
   SQLite database and media folder, backup, migration, launch/smoke, auth
