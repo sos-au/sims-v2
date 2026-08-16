@@ -1,0 +1,88 @@
+# SIMS desktop packaging
+
+SIMS desktop packages contain:
+
+- PyInstaller backend executable.
+- Next.js standalone frontend.
+- Pinned Node `24.18.0` runtime.
+- Migration runner and verified pre-migration backup.
+- Release metadata, CycloneDX SBOM, checksums and provenance.
+
+Docker Compose remains development/server packaging. Desktop packages use local SQLite
+and local media storage. They do not require Docker, uv or Node on operator machines.
+
+## Supported paths
+
+- Windows data root: `%LOCALAPPDATA%\SIMS`
+- macOS data root: `~/Library/Application Support/SIMS`
+- Override for controlled testing: absolute `SIMS_DATA_DIR` only.
+
+The replaceable package never stores the database or media folder. Source development
+continues to use `apps/backend/.local` and `apps/backend/uploads`.
+
+## Development package
+
+Build on the target operating system. PyInstaller and Node do not cross-compile in this
+workflow.
+
+```sh
+uv run --project apps/backend --group package --locked python scripts/build_desktop.py \
+  --source-sha "$(git rev-parse HEAD)" \
+  --version 0.1.0 \
+  --target macos-arm64 \
+  --output dist/macos-arm64
+uv run --project apps/backend --locked python scripts/verify_release_manifest.py \
+  dist/macos-arm64/release-manifest.json \
+  --commit "$(git rev-parse HEAD)"
+```
+
+Development packages are labelled `UNSIGNED-TEST`, expire after seven days and are for
+nominated internal testers only. They are not stable release inputs.
+
+Windows uses `--target windows-x86_64`. macOS Intel uses `--target macos-x86_64`.
+
+## Upgrade and rollback
+
+1. Stop SIMS. Do not copy live SQLite files.
+2. Run the packaged backup command or allow launcher migration to create its verified
+   pre-migration backup.
+3. Confirm the backup archive and its manifest checksum.
+4. Install the new package without replacing the data root.
+5. Start SIMS. The launcher runs Alembic migrations after backup succeeds.
+6. Smoke-test sign-in, a centre-scoped read, one write and media access.
+7. For rollback, stop SIMS, install the previous package and restore only from a
+   verified pre-upgrade backup. Do not downgrade the database without an approved
+   compatibility decision.
+
+The packaged backend records SQLite WAL/SHM sidecars seen before backup. It uses the
+SQLite backup API, not raw live-file copying, so committed data is captured safely.
+
+## Release workflow
+
+- `desktop-development.yml` builds unsigned target packages on demand or for approved
+  packaging-sensitive changes.
+- `desktop-release.yml` builds RC packages from an immutable tag, signs them on the
+  native runner, verifies signatures and manifests, and uploads immutable assets.
+- `promote_release.py` creates stable promotion metadata from the exact signed RC
+  manifest. It never rebuilds package bytes.
+
+Signing is mandatory for RC and stable releases. Until Apple and Microsoft developer
+accounts are ready, only the `UNSIGNED-TEST` development exception may be used.
+
+## Required signing checks
+
+Windows: Authenticode signing with RFC 3161 timestamp, then:
+
+```powershell
+signtool verify /pa /all /v SIMS-*.zip
+```
+
+macOS: Developer ID signing and notarisation, then:
+
+```sh
+codesign --verify --deep --strict SIMS.app
+spctl --assess --type execute SIMS.app
+```
+
+The exact signed bytes must pass install, upgrade, migration, rollback and smoke tests
+before RC approval. Stable promotion reuses those bytes.

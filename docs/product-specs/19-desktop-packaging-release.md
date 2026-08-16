@@ -1,10 +1,11 @@
 # Windows/macOS Packaging and Release Automation
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Product, Platform, Security, QA
-Last reviewed: 2026-07-27
-Approval evidence:
+Last reviewed: 2026-08-16
+Approval evidence: User approved implementation; unsigned internal packages remain
+allowed until Apple and Microsoft signing accounts are ready.
 Primary scope label: reliability
 Target phase: Pre-release
 Authority: `decisions/008-desktop-packaging-release-trains.md`,
@@ -28,14 +29,14 @@ feature branch -> PR gates -> protected main -> development artefact
 - [ ] Every `main` merge creates versioned immutable dev artefact + metadata in declared
   store. API `created_at`/`expires_at` diff = 7 days within platform timestamp precision;
   size/quota owner and fail-loud recovery defined.
-- [ ] App UI show release version + bounded build ID from same metadata installer/package use.
+- [x] App UI shows release version + bounded build ID from the same package metadata.
 - [ ] Stable release use SemVer tag + changelog.
 - [ ] Windows/macOS RC/stable installers signed, checksummed, reproducible.
-- [ ] Initial cross-OS development packages may use the Decision 008
+- [x] Initial cross-OS development packages may use the Decision 008
   `UNSIGNED-TEST` exception only for nominated internal testers, with immutable
   source/digest/SBOM/provenance metadata and an explicit expiry before external
   or production release.
-- [ ] Package keeps SQLite database and media folder in a stable data directory
+- [x] Package keeps SQLite database and media folder in a stable data directory
   outside the replaceable app package.
 - [ ] Release target matrix declares minimum supported local hardware for each
   Windows/macOS OS/architecture target, and records launch, auth password-hash and
