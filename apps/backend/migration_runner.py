@@ -5,13 +5,19 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy.engine import make_url
+
+from app.core.config import DATA_DIR, MEDIA_DIR, settings
+from app.core.sqlite import is_sqlite_url
+from desktop_backup import create_verified_backup
 
 
 def get_alembic_directory() -> Path:
     """Return the Alembic directory for source or PyInstaller execution."""
     if getattr(sys, "frozen", False):
         # PyInstaller --onefile extracts bundled files under _MEIPASS.
-        return Path(sys._MEIPASS) / "app" / "alembic"
+        extraction_dir = Path(getattr(sys, "_MEIPASS", ""))
+        return extraction_dir / "app" / "alembic"
     return Path(__file__).resolve().parent / "app" / "alembic"
 
 
@@ -20,6 +26,15 @@ def run_migrations() -> None:
     alembic_dir = get_alembic_directory()
     if not alembic_dir.exists():
         raise RuntimeError(f"Alembic directory not found: {alembic_dir}")
+
+    if is_sqlite_url(settings.DB_URL):
+        database = make_url(settings.DB_URL).database
+        if database:
+            backup = create_verified_backup(
+                Path(database).expanduser(), MEDIA_DIR, DATA_DIR / "backups"
+            )
+            if backup:
+                print(f"Verified pre-migration backup: {backup}")
 
     config = Config()
     config.set_main_option("script_location", str(alembic_dir))

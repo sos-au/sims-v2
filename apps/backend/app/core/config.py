@@ -1,11 +1,13 @@
 """Application settings loaded from environment variables via pydantic-settings."""
 
-import sys
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.paths import ENV_FILE, FROZEN, LOCAL_DIR, MEDIA_DIR
 
 
 def _has_repeated_block(value: str) -> bool:
@@ -17,33 +19,13 @@ def _has_repeated_block(value: str) -> bool:
     return False
 
 
-# Determine the application directory.
-#
-# Development:
-#   <project>/apps/backend/
-#
-# PyInstaller:
-#   <installation folder>/backend.exe
-#
-# In both cases, application data such as .env, .local and uploads
-# are kept outside the PyInstaller temporary extraction directory.
-if getattr(sys, "frozen", False):
-    APP_DIR = Path(sys.executable).resolve().parent
-else:
-    APP_DIR = Path(__file__).resolve().parents[2]
-
-ENV_FILE = APP_DIR / ".env"
-LOCAL_DIR = APP_DIR / ".local"
-UPLOADS_DIR = APP_DIR / "uploads"
-
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE),
         extra="ignore",
     )
     # Database
-    DB_URL: str = f"sqlite:///{(LOCAL_DIR / 'sims-dev.db').as_posix()}"
+    DB_URL: str = f"sqlite:///{(LOCAL_DIR / ('sims.db' if FROZEN else 'sims-dev.db')).as_posix()}"
 
     # App. Default to production so an unset env var never enables dev-only behaviour.
     APP_ENV: str = "production"
@@ -52,6 +34,8 @@ class Settings(BaseSettings):
     PUBLIC_APP_ORIGIN: str = "http://localhost:3000"
     TRUSTED_PROXY_IPS: str = ""
     SESSION_COOKIE_DOMAIN: str = ""
+    BIND_HOST: str = "127.0.0.1"
+    BIND_PORT: int = 8000
     # Temporarily disabled pending review of offline Badgy package handling.
     BADGY_PACKAGE_PASSWORD_ENABLED: bool = False
 
@@ -91,6 +75,13 @@ class Settings(BaseSettings):
             raise ValueError("SECRET_KEY must be a unique 32-character production secret")
         if production_environment and public_origin.scheme != "https":
             raise ValueError("PUBLIC_APP_ORIGIN must use HTTPS in production")
+        if FROZEN and os.getenv("DB_URL") and self.DB_URL.startswith("sqlite:///"):
+            database = self.DB_URL.removeprefix("sqlite:///").split("?", 1)[0]
+            if not Path(database).expanduser().is_absolute():
+                raise ValueError("DB_URL must use an absolute SQLite path in a packaged app")
+        if FROZEN and os.getenv("STORAGE_LOCAL_ROOT"):
+            if not Path(self.STORAGE_LOCAL_ROOT).expanduser().is_absolute():
+                raise ValueError("STORAGE_LOCAL_ROOT must use an absolute path in a packaged app")
         return self
 
     # Bootstrap: comma-separated usernames eligible for one-time founding admin
@@ -100,7 +91,7 @@ class Settings(BaseSettings):
     # File storage — backend-agnostic blob store (sangat photos, documents).
     # STORAGE_BACKEND: local (disk, for laptop deployments) | azure | s3.
     STORAGE_BACKEND: str = "local"
-    STORAGE_LOCAL_ROOT: str = str(UPLOADS_DIR)  # used when STORAGE_BACKEND=local
+    STORAGE_LOCAL_ROOT: str = str(MEDIA_DIR)  # used when STORAGE_BACKEND=local
     MAX_UPLOAD_MB: int = 25  # hard cap on any single upload
     AZURE_STORAGE_CONNECTION_STRING: str = ""  # used when STORAGE_BACKEND=azure
     AZURE_STORAGE_CONTAINER: str = "sims-files"

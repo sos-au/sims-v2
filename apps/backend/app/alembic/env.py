@@ -14,7 +14,7 @@ from sqlalchemy import engine_from_config, event, pool
 from sqlmodel import SQLModel
 
 # Add project root to path so `app` package is importable
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.core.config import settings  # noqa: E402
 from app.core.sqlite import (  # noqa: E402
