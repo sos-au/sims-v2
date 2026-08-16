@@ -4,6 +4,7 @@ Imports all SQLModel table models so their metadata is registered before
 autogenerate inspects the schema.
 """
 
+import os
 import sys
 from logging.config import fileConfig
 from pathlib import Path
@@ -61,9 +62,8 @@ if config.config_file_name is not None:
 
 target_metadata = SQLModel.metadata
 
-# `DB_URL` is already resolved by `settings`, which is also used by the app and
-# desktop backup code. Do not let a second environment variable target another DB.
-db_url = settings.DB_URL
+# Keep the supported test override, but do not accept a second DATABASE_URL source.
+db_url = os.getenv("DB_URL") or settings.DB_URL
 config.set_main_option("sqlalchemy.url", db_url)
 
 
