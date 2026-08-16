@@ -13,7 +13,7 @@ import tarfile
 import tomllib
 import zipfile
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 NODE_VERSION = "24.18.0"
@@ -163,8 +163,12 @@ def safe_extract_tar(archive: tarfile.TarFile, destination: Path) -> None:
         target = (destination / member.name).resolve()
         if root != target and root not in target.parents:
             raise ValueError(f"archive path escapes destination: {member.name}")
-        if member.issym() or member.islnk() or not (member.isdir() or member.isreg()):
+        if member.islnk() or not (member.isdir() or member.isreg() or member.issym()):
             raise ValueError(f"archive contains an unsupported entry: {member.name}")
+        if member.issym():
+            link_target = PurePosixPath(member.linkname)
+            if link_target.is_absolute() or ".." in link_target.parts:
+                raise ValueError(f"archive contains an unsafe symbolic link: {member.name}")
         if member.isfile():
             file_count += 1
             total_bytes += member.size
