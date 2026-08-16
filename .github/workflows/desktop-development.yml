@@ -1,0 +1,105 @@
+name: Desktop Development Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Target package
+        required: true
+        type: choice
+        options:
+          - all
+          - windows-x86_64
+          - macos-arm64
+          - macos-x86_64
+        default: all
+      version:
+        description: SemVer development version
+        required: false
+        default: 0.1.0
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/desktop-development.yml
+      - apps/backend/**
+      - apps/frontend/**
+      - packaging/**
+      - scripts/build_desktop.py
+      - scripts/desktop_common.py
+      - scripts/verify_release_manifest.py
+      - apps/backend/pyproject.toml
+      - uv.lock
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14.6"
+  UV_VERSION: "0.12.0"
+  NODE_VERSION: "24.18.0"
+  NPM_VERSION: "12.0.1"
+
+jobs:
+  package:
+    if: ${{ vars.RUN_REMOTE_CI == 'true' && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x86_64
+            os: windows-2022
+          - target: macos-arm64
+            os: macos-14
+          - target: macos-x86_64
+            os: macos-13
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+
+      - name: Install uv
+        run: python -m pip install "uv==${UV_VERSION}"
+
+      - name: Assert tool versions
+        shell: bash
+        run: |
+          test "$(uv --version)" = "uv ${UV_VERSION}"
+          test "$(node --version)" = "v${NODE_VERSION}"
+          npm install --global "npm@${NPM_VERSION}"
+          test "$(npm --version)" = "${NPM_VERSION}"
+
+      - name: Install locked packaging dependencies
+        run: uv sync --project apps/backend --locked --group package
+
+      - name: Build unsigned package
+        shell: bash
+        run: |
+          VERSION="${{ inputs.version }}"
+          if [ -z "$VERSION" ]; then VERSION="0.1.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          uv run --project apps/backend --locked python scripts/build_desktop.py \
+            --source-sha "$GITHUB_SHA" \
+            --version "$VERSION" \
+            --target "${{ matrix.target }}" \
+            --output "dist/${{ matrix.target }}"
+
+      - name: Verify package manifest
+        shell: bash
+        run: |
+          uv run --project apps/backend --locked python scripts/verify_release_manifest.py \
+            "dist/${{ matrix.target }}/release-manifest.json" --commit "$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: sims-desktop-${{ matrix.target }}-unsigned-test
+          path: dist/${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 7
