@@ -252,6 +252,7 @@ def restore_verified_backup(
         restored_secret = root / "runtime/secret-key"
         previous_secret = None
         staged_secret = None
+        secret_replaced = False
         staged_sidecars: list[tuple[Path, Path]] = []
         try:
             with (
@@ -286,6 +287,7 @@ def restore_verified_backup(
                     secret_file.replace(previous_secret)
                 staged_secret.replace(secret_file)
                 staged_secret = None
+                secret_replaced = True
                 try:
                     secret_file.chmod(0o600)
                 except OSError:
@@ -304,9 +306,10 @@ def restore_verified_backup(
             for staged, original in reversed(staged_sidecars):
                 if staged.exists() and not original.exists():
                     staged.replace(original)
-            if previous_secret and previous_secret.exists() and secret_file:
+            if secret_replaced and secret_file:
                 _remove_path(secret_file)
-                previous_secret.replace(secret_file)
+                if previous_secret and previous_secret.exists():
+                    previous_secret.replace(secret_file)
             if previous_media and previous_media.exists():
                 _remove_path(media_dir)
                 previous_media.replace(media_dir)
