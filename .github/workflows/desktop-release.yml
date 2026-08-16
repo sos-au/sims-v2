@@ -34,15 +34,18 @@ jobs:
           fetch-depth: 0
 
       - name: Verify protected RC source
+        id: verify-source
         shell: bash
         env:
           SOURCE_SHA: ${{ github.sha }}
           REF_PROTECTED: ${{ github.ref_protected }}
         run: |
           test "$REF_PROTECTED" = "true"
-          test "$(git rev-parse "$GITHUB_REF")" = "$SOURCE_SHA"
+          tag_sha=$(git rev-parse "$GITHUB_REF^{commit}")
+          test "$tag_sha" = "$SOURCE_SHA"
           git fetch origin main --no-tags --depth=1
-          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
+          git merge-base --is-ancestor "$tag_sha" origin/main
+          printf 'source_sha=%s\n' "$tag_sha" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -65,7 +68,7 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_SHA: ${{ steps.verify-source.outputs.source_sha }}
         run: |
           VERSION="$RELEASE_TAG"
           VERSION="${VERSION#v}"
@@ -122,7 +125,7 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_SHA: ${{ steps.verify-source.outputs.source_sha }}
         run: |
           VERSION="$RELEASE_TAG"
           VERSION="${VERSION#v}"
@@ -166,6 +169,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve protected RC source
+        id: verify-source
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          tag_sha=$(git rev-parse "$GITHUB_REF^{commit}")
+          test "$tag_sha" = "$SOURCE_SHA"
+          printf 'source_sha=%s\n' "$tag_sha" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -188,7 +200,7 @@ jobs:
 
       - name: Package and verify RC QA fixture
         env:
-          TESTED_SHA: ${{ github.sha }}
+          TESTED_SHA: ${{ steps.verify-source.outputs.source_sha }}
         run: |
           python scripts/build_qa_fixture.py \
             --database "${RUNNER_TEMP}/sims-qa.db" \
@@ -208,7 +220,7 @@ jobs:
         with:
           name: sims-desktop-qa-${{ github.ref_name }}-rc
           path: |
-            ${{ runner.temp }}/sims-qa-${{ github.sha }}.zip
+            ${{ runner.temp }}/sims-qa-${{ steps.verify-source.outputs.source_sha }}.zip
             ${{ runner.temp }}/build-manifest.json
             ${{ runner.temp }}/publication-envelope.json
           if-no-files-found: error

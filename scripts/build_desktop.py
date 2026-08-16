@@ -109,6 +109,7 @@ def validate_source(repo_root: Path, source_sha: str) -> None:
             "apps/frontend",
             "packaging",
             "packages",
+            "scripts",
         ],
         cwd=repo_root,
     )
