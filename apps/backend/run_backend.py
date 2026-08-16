@@ -24,8 +24,49 @@ def _is_strong_secret(value: str) -> bool:
     return len(value) >= 32 and len(set(value)) >= 16 and value not in {"change-me", "test-only"}
 
 
+@contextmanager
+def instance_lock(data_dir: Path) -> Iterator[None]:
+    lock_path = data_dir / ".instance.lock"
+    handle = lock_path.open("a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            handle.write("0")
+            handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, OSError) as exc:
+        handle.close()
+        raise RuntimeError("another SIMS instance is already using this data directory") from exc
+    try:
+        yield
+    finally:
+        if os.name == "nt":
+            import msvcrt
+
+            try:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
+
+
+startup_lock = None
 if getattr(sys, "frozen", False):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    startup_lock = instance_lock(DATA_DIR)
+    startup_lock.__enter__()
     os.environ["BIND_HOST"] = "127.0.0.1"
     os.environ["BIND_PORT"] = "8000"
     os.environ.setdefault("APP_ENV", "development")
@@ -89,44 +130,6 @@ def packaged_frontend() -> tuple[Path, Path] | None:
     node = package_dir / "node" / node_relative
     server = package_dir / "frontend" / "server.js"
     return (node, server) if node.is_file() and server.is_file() else None
-
-
-@contextmanager
-def instance_lock(data_dir: Path) -> Iterator[None]:
-    lock_path = data_dir / ".instance.lock"
-    handle = lock_path.open("a+")
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0)
-            handle.write("0")
-            handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except (BlockingIOError, OSError) as exc:
-        handle.close()
-        raise RuntimeError("another SIMS instance is already using this data directory") from exc
-    try:
-        yield
-    finally:
-        if os.name == "nt":
-            import msvcrt
-
-            try:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            except OSError:
-                pass
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-        handle.close()
 
 
 def prepare_secret(data_dir: Path) -> None:
@@ -220,26 +223,34 @@ def maintenance_command() -> bool:
     return True
 
 
+def start_runtime() -> None:
+    if getattr(sys, "frozen", False):
+        prepare_secret(DATA_DIR)
+    if maintenance_command():
+        raise SystemExit(0)
+    if getattr(sys, "frozen", False):
+        legacy_root = Path(os.environ.get("SIMS_LEGACY_DATA_DIR", packaged_root()))
+        migrated_backup = migrate_legacy_data(legacy_root, DATA_DIR, settings.local_storage_root)
+        if migrated_backup:
+            print(f"Migrated verified legacy data backup: {migrated_backup}")
+    if settings.APP_ENV == "development":
+        print_startup_diagnostics()
+
+    run_migrations()
+    frontend_process = start_frontend()
+    try:
+        uvicorn.run(app, host=settings.BIND_HOST, port=settings.BIND_PORT)
+    finally:
+        stop_frontend(frontend_process)
+
+
 if __name__ == "__main__":
     prepare_data_directories()
-    with instance_lock(DATA_DIR):
-        if getattr(sys, "frozen", False):
-            prepare_secret(DATA_DIR)
-        if maintenance_command():
-            raise SystemExit(0)
-        if getattr(sys, "frozen", False):
-            legacy_root = Path(os.environ.get("SIMS_LEGACY_DATA_DIR", packaged_root()))
-            migrated_backup = migrate_legacy_data(
-                legacy_root, DATA_DIR, settings.local_storage_root
-            )
-            if migrated_backup:
-                print(f"Migrated verified legacy data backup: {migrated_backup}")
-        if settings.APP_ENV == "development":
-            print_startup_diagnostics()
-
-        run_migrations()
-        frontend_process = start_frontend()
+    if startup_lock is None:
+        with instance_lock(DATA_DIR):
+            start_runtime()
+    else:
         try:
-            uvicorn.run(app, host=settings.BIND_HOST, port=settings.BIND_PORT)
+            start_runtime()
         finally:
-            stop_frontend(frontend_process)
+            startup_lock.__exit__(None, None, None)

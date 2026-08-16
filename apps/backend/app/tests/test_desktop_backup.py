@@ -29,7 +29,7 @@ def test_verified_backup_restores_database_and_media(tmp_path: Path):
         connection.execute("UPDATE sample SET value = 'after'")
         connection.commit()
     (media / "headshot.txt").write_text("after", encoding="utf-8")
-    secret.unlink()
+    secret.write_text("secret-after\n", encoding="utf-8")
 
     restore_verified_backup(archive, database, media, secret)
 

@@ -59,6 +59,13 @@ def _hash_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _remove_path(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
 def _validated_members(source: zipfile.ZipFile) -> Iterable[zipfile.ZipInfo]:
     names: set[str] = set()
     file_count = 0
@@ -243,6 +250,8 @@ def restore_verified_backup(
         previous_media = None
         restored_media = root / "media"
         restored_secret = root / "runtime/secret-key"
+        previous_secret = None
+        staged_secret = None
         staged_sidecars: list[tuple[Path, Path]] = []
         try:
             with (
@@ -263,6 +272,24 @@ def restore_verified_backup(
                     )
                     media_dir.replace(previous_media)
                 staged_media.replace(media_dir)
+            elif media_dir.exists():
+                previous_media = media_dir.with_name(f".{media_dir.name}.previous-{uuid4().hex}")
+                media_dir.replace(previous_media)
+            if secret_file and restored_secret.is_file():
+                secret_file.parent.mkdir(parents=True, exist_ok=True)
+                staged_secret = secret_file.with_name(f".{secret_file.name}.restore-{uuid4().hex}")
+                shutil.copy2(restored_secret, staged_secret)
+                if secret_file.exists():
+                    previous_secret = secret_file.with_name(
+                        f".{secret_file.name}.previous-{uuid4().hex}"
+                    )
+                    secret_file.replace(previous_secret)
+                staged_secret.replace(secret_file)
+                staged_secret = None
+                try:
+                    secret_file.chmod(0o600)
+                except OSError:
+                    pass
             for suffix in ("-wal", "-shm", "-journal"):
                 sidecar = Path(f"{database}{suffix}")
                 if sidecar.exists():
@@ -273,28 +300,25 @@ def restore_verified_backup(
             for staged, _ in staged_sidecars:
                 staged.unlink(missing_ok=True)
             staged_sidecars.clear()
-            if secret_file and restored_secret.is_file() and not secret_file.exists():
-                secret_file.parent.mkdir(parents=True, exist_ok=True)
-                temporary_secret = secret_file.with_name(
-                    f".{secret_file.name}.restore-{uuid4().hex}"
-                )
-                shutil.copy2(restored_secret, temporary_secret)
-                temporary_secret.replace(secret_file)
-                try:
-                    secret_file.chmod(0o600)
-                except OSError:
-                    pass
         except Exception:
             for staged, original in reversed(staged_sidecars):
                 if staged.exists() and not original.exists():
                     staged.replace(original)
-            if previous_media and previous_media.exists() and not media_dir.exists():
+            if previous_secret and previous_secret.exists() and secret_file:
+                _remove_path(secret_file)
+                previous_secret.replace(secret_file)
+            if previous_media and previous_media.exists():
+                _remove_path(media_dir)
                 previous_media.replace(media_dir)
             raise
         finally:
             temporary_database.unlink(missing_ok=True)
             if previous_media:
-                shutil.rmtree(previous_media, ignore_errors=True)
+                _remove_path(previous_media)
+            if previous_secret:
+                previous_secret.unlink(missing_ok=True)
+            if staged_secret:
+                staged_secret.unlink(missing_ok=True)
             if staging_root:
                 shutil.rmtree(staging_root, ignore_errors=True)
 
