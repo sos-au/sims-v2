@@ -1,6 +1,5 @@
 """Application settings loaded from environment variables via pydantic-settings."""
 
-import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -75,11 +74,11 @@ class Settings(BaseSettings):
             raise ValueError("SECRET_KEY must be a unique 32-character production secret")
         if production_environment and public_origin.scheme != "https":
             raise ValueError("PUBLIC_APP_ORIGIN must use HTTPS in production")
-        if FROZEN and os.getenv("DB_URL") and self.DB_URL.startswith("sqlite:///"):
+        if FROZEN and self.DB_URL.startswith("sqlite:///"):
             database = self.DB_URL.removeprefix("sqlite:///").split("?", 1)[0]
             if not Path(database).expanduser().is_absolute():
                 raise ValueError("DB_URL must use an absolute SQLite path in a packaged app")
-        if FROZEN and os.getenv("STORAGE_LOCAL_ROOT"):
+        if FROZEN:
             if not Path(self.STORAGE_LOCAL_ROOT).expanduser().is_absolute():
                 raise ValueError("STORAGE_LOCAL_ROOT must use an absolute path in a packaged app")
         return self

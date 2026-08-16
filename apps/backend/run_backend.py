@@ -45,7 +45,8 @@ def print_startup_diagnostics() -> None:
 def packaged_frontend() -> tuple[Path, Path] | None:
     if not getattr(sys, "frozen", False):
         return None
-    package_dir = Path(sys.executable).resolve().parent
+    executable_dir = Path(sys.executable).resolve().parent
+    package_dir = executable_dir.parent if executable_dir.name == "backend" else executable_dir
     node_name = "node.exe" if os.name == "nt" else "node"
     node_relative = node_name if os.name == "nt" else Path("bin") / node_name
     node = package_dir / "node" / node_relative

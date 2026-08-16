@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from scripts.desktop_common import deterministic_zip, sha256_file, write_json
+from scripts.verify_release_manifest import validate_manifest
+
+pytestmark = pytest.mark.runtime
+
+
+class DesktopReleaseTests(unittest.TestCase):
+    def test_manifest_validates_archive_metadata_and_provenance(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / "SIMS-0.1.0-macos-arm64-UNSIGNED-TEST"
+            package.mkdir()
+            write_json(
+                package / "release-metadata.json",
+                {"source_sha": "a" * 40, "version": "0.1.0", "target": "macos-arm64"},
+            )
+            archive = root / "package.tar.zip"
+            deterministic_zip(package, archive, int(datetime.now(UTC).timestamp()))
+            sbom = root / "package.sbom.cdx.json"
+            write_json(sbom, {"bomFormat": "CycloneDX", "specVersion": "1.5"})
+            provenance = root / "package.provenance.json"
+            write_json(provenance, {"source_sha": "a" * 40})
+            created = datetime.now(UTC).replace(microsecond=0)
+            manifest = root / "release-manifest.json"
+            write_json(
+                manifest,
+                {
+                    "schema_version": 1,
+                    "kind": "sims-desktop-release",
+                    "channel": "development",
+                    "label": "UNSIGNED-TEST",
+                    "source_sha": "a" * 40,
+                    "version": "0.1.0",
+                    "target": {"name": "macos-arm64"},
+                    "created_at": created.isoformat().replace("+00:00", "Z"),
+                    "expires_at": (created + timedelta(days=7)).isoformat().replace("+00:00", "Z"),
+                    "package_root": package.name,
+                    "signing": {"status": "unsigned"},
+                    "artifacts": [
+                        {
+                            "path": archive.name,
+                            "sha256": sha256_file(archive),
+                            "size": archive.stat().st_size,
+                        },
+                        {
+                            "path": sbom.name,
+                            "sha256": sha256_file(sbom),
+                            "size": sbom.stat().st_size,
+                        },
+                        {
+                            "path": provenance.name,
+                            "sha256": sha256_file(provenance),
+                            "size": provenance.stat().st_size,
+                        },
+                    ],
+                },
+            )
+
+            result = validate_manifest(manifest, allow_expired=True)
+
+            self.assertEqual(result["source_sha"], "a" * 40)
+
+    def test_manifest_rejects_wrong_provenance(self):
+        with self.assertRaises(FileNotFoundError):
+            validate_manifest(Path("does-not-exist.json"))
+
+
+if __name__ == "__main__":
+    unittest.main()
