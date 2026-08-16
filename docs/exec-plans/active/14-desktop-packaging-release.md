@@ -1,6 +1,6 @@
 # Desktop Packaging and Release
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Product, Platform, Security, QA
 Date: 2026-07-27
@@ -10,7 +10,7 @@ Authority/spec: [Spec 19](../../product-specs/19-desktop-packaging-release.md),
 [Decision 023](../../decisions/023-stable-dependency-baseline-and-upgrade-governance.md)
 Scope label: reliability
 Approval evidence:
-Feature branch:
+Feature branch: `feat/pyinstaller-packaging-paths`
 
 ## Purpose
 
@@ -24,16 +24,25 @@ Build, attest, test, promote signed Windows/macOS releases from one immutable mo
 - [ ] Stable promotion equality + rollout controls proved.
 - [ ] Independent QA/rerun + release handoff complete.
 
+Implementation baseline now present:
+
+- Stable Windows/macOS data roots outside replaceable package.
+- Backup-gated local migration runner with SQLite backup API.
+- Native-target PyInstaller backend, Next standalone frontend and pinned Node runtime.
+- Deterministic archive, SBOM, checksum and provenance manifest generation.
+- Release manifest verification and byte-preserving RC promotion checks.
+- Unsigned internal development workflow and signed RC workflow hooks.
+
 ## Discoveries
 
 Record only facts changing target matrix, signing, provenance, rollout or recovery.
 
 ## Decision Log
 
-| Date | Decision | Reason | Consequence |
-|---|---|---|---|
-| 2026-07-27 | Release work removed from Plan 05. | Fixture generation and release promotion have different authority/risk. | Plan 05 supplies verified fixture input only. |
-| 2026-07-29 | Windows/macOS packages must support existing local data upgrades. | Centres may run SIMS from local laptops without Docker or hosted SSO. | Installer design keeps SQLite/media data outside replaceable app package and ships upgrade instructions. |
+| Date       | Decision                                                               | Reason                                                                                   | Consequence                                                                                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-27 | Release work removed from Plan 05.                                     | Fixture generation and release promotion have different authority/risk.                  | Plan 05 supplies verified fixture input only.                                                                                                                                                         |
+| 2026-07-29 | Windows/macOS packages must support existing local data upgrades.      | Centres may run SIMS from local laptops without Docker or hosted SSO.                    | Installer design keeps SQLite/media data outside replaceable app package and ships upgrade instructions.                                                                                              |
 | 2026-07-29 | Restricted unsigned packages are allowed for initial cross-OS testing. | Signing accounts and identities may not be ready before package install/upgrade testing. | Label `UNSIGNED-TEST`, restrict to nominated internal testers, retain immutable metadata, expire the exception at signed RC approval and never use unsigned packages for external/production release. |
 
 ## Review Note: Selective Development Builds
@@ -205,8 +214,9 @@ changed byte/version or failed health threshold.
   installer, while Package 2/3 expect signed installers, SBOM, checksums and
   provenance subjects in `dist/release-manifest.json`.
 - Verify: `uv run python scripts/verify_release_manifest.py
-  dist/release-manifest.json`; `signtool verify /pa <installer>` on Windows;
-  `codesign --verify --deep --strict <app>` and `spctl --assess <app>` on macOS.
+  dist/release-manifest.json`; `signtool verify /pa /all <embedded-executable>` on
+  Windows; `codesign --verify --deep --strict <embedded-executable>` and
+  `xcrun notarytool history` on macOS.
 - Workflow: permission/action-pin/cache isolation tests fail unsafe fixtures, pass reviewed workflow; no PR execution/shared writable cache, and attestation subject SHA/digests and allowlisted repository/workflow producer identity match.
 - Windows/macOS: clean install, upgrade from supported prior version with existing
   SQLite database and media folder, backup, migration, launch/smoke, auth
@@ -214,8 +224,9 @@ changed byte/version or failed health threshold.
   the lower-bound supported hardware for each Windows/macOS OS/architecture
   target. Test proves no live database file copy and no app-package data loss.
 - Promotion: `uv run python scripts/promote_release.py --rc-manifest <signed-json>
-  --stable-version <semver> --approval <signed-go-no-go>`; source SHA, embedded
-  version and all digests match, zero byte/version change.
+  --stable-version <semver> --approval <signed-go-no-go>
+  --approval-signature <signature> --approval-public-key <public-key>`; source SHA,
+  embedded version and all digests match, zero byte/version change.
 - Independent QA report binds immutable RC SHA/tag, signed manifest, installer/
   fixture/SBOM/checksum/provenance digests. Every correction creates new RC and
   reruns full required suite on those exact bytes before PASS.

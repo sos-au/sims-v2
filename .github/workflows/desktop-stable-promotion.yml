@@ -1,0 +1,115 @@
+name: Desktop Stable Promotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      rc_run_id:
+        description: Completed Desktop Release workflow run ID
+        required: true
+        type: string
+      stable_version:
+        description: Final SemVer without an rc suffix
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  PYTHON_VERSION: "3.14.6"
+  UV_VERSION: "0.12.0"
+
+jobs:
+  promote:
+    if: ${{ vars.RUN_REMOTE_CI == 'true' }}
+    runs-on: ubuntu-latest
+    environment: stable-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install locked verification dependencies
+        run: |
+          python -m pip install "uv==${UV_VERSION}"
+          uv sync --project apps/backend --locked
+
+      - name: Install cosign
+        run: go install github.com/sigstore/cosign/v2/cmd/cosign@v2.4.1
+
+      - name: Download exact RC artefacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC_RUN_ID: ${{ inputs.rc_run_id }}
+        run: gh run download "$RC_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'sims-desktop-*-rc' --dir dist
+
+      - name: Verify and promote each target
+        shell: bash
+        env:
+          APPROVAL_JSON_B64: ${{ secrets.SIMS_RELEASE_APPROVAL_JSON_B64 }}
+          APPROVAL_SIGNATURE_B64: ${{ secrets.SIMS_RELEASE_APPROVAL_SIGNATURE_B64 }}
+          APPROVAL_PUBLIC_KEY_B64: ${{ secrets.SIMS_RELEASE_APPROVAL_PUBLIC_KEY_B64 }}
+          SIMS_RELEASE_APPROVERS: ${{ vars.SIMS_RELEASE_APPROVERS }}
+          SIMS_RELEASE_APPROVAL_KEY_SHA256: ${{ vars.SIMS_RELEASE_APPROVAL_KEY_SHA256 }}
+          RC_RUN_ID: ${{ inputs.rc_run_id }}
+          STABLE_VERSION: ${{ inputs.stable_version }}
+        run: |
+          test -n "$APPROVAL_JSON_B64" -a -n "$APPROVAL_SIGNATURE_B64" -a -n "$APPROVAL_PUBLIC_KEY_B64"
+          printf '%s' "$APPROVAL_JSON_B64" | base64 --decode > "$RUNNER_TEMP/approval.json"
+          printf '%s' "$APPROVAL_SIGNATURE_B64" | base64 --decode > "$RUNNER_TEMP/approval.sig"
+          printf '%s' "$APPROVAL_PUBLIC_KEY_B64" | base64 --decode > "$RUNNER_TEMP/approval.pub"
+          mkdir -p dist/stable
+          mapfile -t manifests < <(find dist -name release-manifest.json -type f | sort)
+          test "${#manifests[@]}" -eq 3
+          for manifest in "${manifests[@]}"; do
+            target=$(jq -r '.target.name' "$manifest")
+            uv run --project apps/backend --locked python scripts/promote_release.py \
+              --rc-manifest "$manifest" \
+              --stable-version "$STABLE_VERSION" \
+              --approval "$RUNNER_TEMP/approval.json" \
+              --approval-signature "$RUNNER_TEMP/approval.sig" \
+              --approval-public-key "$RUNNER_TEMP/approval.pub" \
+              --signature-run-id "$RC_RUN_ID" \
+              --output "dist/stable/$target"
+            mv "dist/stable/$target/stable-promotion.json" \
+              "dist/stable/sims-desktop-$target-stable-promotion.json"
+            cp "$manifest" "dist/stable/sims-desktop-$target-release-manifest.json"
+            cp "$(dirname "$manifest")"/*.zip "dist/stable/"
+            cp "$(dirname "$manifest")"/*.sbom.cdx.json "dist/stable/"
+            cp "$(dirname "$manifest")"/*.provenance.json "dist/stable/"
+            cp "$(dirname "$manifest")"/checksums.sha256 "dist/stable/sims-desktop-$target-checksums.sha256"
+          done
+          qa_dir=$(dirname "$(find dist -name 'sims-qa-*.zip' -type f -print -quit)")
+          cp "$qa_dir"/sims-qa-*.zip dist/stable/
+          cp "$qa_dir"/build-manifest.json dist/stable/sims-qa-build-manifest.json
+          cp "$qa_dir"/publication-envelope.json dist/stable/sims-qa-publication-envelope.json
+
+      - name: Verify stable tag binds RC source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC_RUN_ID: ${{ inputs.rc_run_id }}
+          STABLE_VERSION: ${{ inputs.stable_version }}
+        run: |
+          git fetch origin --tags --force
+          mapfile -t manifests < <(find dist -name release-manifest.json -type f | sort)
+          source_sha=$(jq -r '.source_sha' "${manifests[0]}")
+          run_json=$(gh run view "$RC_RUN_ID" --repo "$GITHUB_REPOSITORY" --json workflowName,status,conclusion,event,headSha)
+          test "$(jq -r '.workflowName' <<<"$run_json")" = "Desktop Release"
+          test "$(jq -r '.status' <<<"$run_json")" = "completed"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.event' <<<"$run_json")" = "push"
+          test "$(jq -r '.headSha' <<<"$run_json")" = "$source_sha"
+          test "$(git rev-parse "refs/tags/v$STABLE_VERSION^{commit}")" = "$source_sha"
+
+      - name: Publish immutable stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_VERSION: ${{ inputs.stable_version }}
+        run: |
+          gh release create "v$STABLE_VERSION" --verify-tag --title "SIMS $STABLE_VERSION" --notes "Byte-identical promotion from signed RC."
+          find dist/stable -type f -print0 | xargs -0 gh release upload "v$STABLE_VERSION"

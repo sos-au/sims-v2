@@ -32,6 +32,9 @@ dev = [
     "pytest-cov==6.2.1",
     "ruff==0.16.0",
 ]
+package = [
+    "pyinstaller==6.16.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

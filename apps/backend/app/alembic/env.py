@@ -7,14 +7,16 @@ autogenerate inspects the schema.
 import os
 import sys
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
 from sqlalchemy import engine_from_config, event, pool
 from sqlmodel import SQLModel
 
 # Add project root to path so `app` package is importable
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from app.core.config import settings  # noqa: E402
 from app.core.sqlite import (  # noqa: E402
     configure_sqlite_connection,
     engine_connect_args,
@@ -60,10 +62,9 @@ if config.config_file_name is not None:
 
 target_metadata = SQLModel.metadata
 
-# Override sqlalchemy.url from environment if set
-db_url = os.getenv("DB_URL") or os.getenv("DATABASE_URL")
-if db_url:
-    config.set_main_option("sqlalchemy.url", db_url)
+# Keep the supported test override, but do not accept a second DATABASE_URL source.
+db_url = os.getenv("DB_URL") or settings.DB_URL
+config.set_main_option("sqlalchemy.url", db_url)
 
 
 def run_migrations_offline() -> None:

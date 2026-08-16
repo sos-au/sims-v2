@@ -15,6 +15,9 @@ import { useWaitlistCount } from "@/lib/people-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { logout } from "@/lib/api";
 
+const RELEASE_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "dev";
+const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || "local";
+
 interface NavItem {
   href: string;
   label: string;
@@ -251,6 +254,17 @@ export function Sidebar({
             </span>
           </span>
         </button>
+        <div
+          title={`Build ${BUILD_ID}`}
+          style={{
+            padding: "0 12px 10px",
+            color: "oklch(0.62 0.02 262)",
+            fontSize: 10,
+            letterSpacing: "0.04em",
+          }}
+        >
+          v{RELEASE_VERSION} - {BUILD_ID}
+        </div>
       </div>
     </aside>
   );
