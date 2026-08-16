@@ -68,10 +68,11 @@ if getattr(sys, "frozen", False):
     startup_lock = instance_lock(DATA_DIR)
     startup_lock.__enter__()
     os.environ["BIND_HOST"] = "127.0.0.1"
-    os.environ["BIND_PORT"] = "8000"
+    os.environ.setdefault("BIND_PORT", "8000")
     os.environ.setdefault("APP_ENV", "development")
-    os.environ.setdefault("PUBLIC_APP_ORIGIN", "http://localhost:3000")
-    os.environ.setdefault("ALLOWED_ORIGINS", "http://localhost:3000")
+    frontend_port = os.environ.get("SIMS_FRONTEND_PORT", "3000")
+    os.environ.setdefault("PUBLIC_APP_ORIGIN", f"http://localhost:{frontend_port}")
+    os.environ.setdefault("ALLOWED_ORIGINS", f"http://localhost:{frontend_port}")
     secret_file = DATA_DIR / ".secret-key"
     if not os.environ.get("SECRET_KEY"):
         if secret_file.is_file():
@@ -169,11 +170,12 @@ def start_frontend() -> Popen[bytes] | None:
     node, server = paths
     environment = os.environ.copy()
     environment["HOSTNAME"] = "127.0.0.1"
-    environment["PORT"] = "3000"
+    frontend_port = environment.get("SIMS_FRONTEND_PORT", "3000")
+    environment["PORT"] = frontend_port
     process = Popen([str(node), str(server)], cwd=server.parent, env=environment)
     threading.Thread(
         target=open_frontend_when_ready,
-        args=("http://localhost:3000",),
+        args=(f"http://localhost:{frontend_port}",),
         daemon=True,
     ).start()
     return process
