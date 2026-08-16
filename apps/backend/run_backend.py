@@ -208,12 +208,14 @@ def maintenance_command() -> bool:
     database = local_database_path()
     media_dir = settings.local_storage_root
     if args.backup:
-        backup = create_verified_backup(database, media_dir, DATA_DIR / "backups")
+        backup = create_verified_backup(
+            database, media_dir, DATA_DIR / "backups", DATA_DIR / ".secret-key"
+        )
         if backup is None:
             raise RuntimeError("no local SQLite database exists to back up")
         print(f"Verified backup: {backup}")
         return True
-    restore_verified_backup(args.restore.resolve(), database, media_dir)
+    restore_verified_backup(args.restore.resolve(), database, media_dir, DATA_DIR / ".secret-key")
     print(f"Restored verified backup: {args.restore}")
     return True
 

@@ -13,26 +13,30 @@ pytestmark = pytest.mark.runtime
 def test_verified_backup_restores_database_and_media(tmp_path: Path):
     database = tmp_path / "sims.db"
     media = tmp_path / "media"
+    secret = tmp_path / ".secret-key"
     media.mkdir()
     (media / "headshot.txt").write_text("before", encoding="utf-8")
+    secret.write_text("secret-before\n", encoding="utf-8")
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
         connection.execute("INSERT INTO sample VALUES ('before')")
         connection.commit()
 
-    archive = create_verified_backup(database, media, tmp_path / "backups")
+    archive = create_verified_backup(database, media, tmp_path / "backups", secret)
     assert archive is not None
 
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("UPDATE sample SET value = 'after'")
         connection.commit()
     (media / "headshot.txt").write_text("after", encoding="utf-8")
+    secret.unlink()
 
-    restore_verified_backup(archive, database, media)
+    restore_verified_backup(archive, database, media, secret)
 
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("SELECT value FROM sample").fetchone() == ("before",)
     assert (media / "headshot.txt").read_text(encoding="utf-8") == "before"
+    assert secret.read_text(encoding="utf-8") == "secret-before\n"
 
 
 def test_legacy_data_migrates_from_source_layout(tmp_path: Path):

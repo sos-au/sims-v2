@@ -33,7 +33,10 @@ def run_migrations() -> None:
         database = make_url(settings.DB_URL).database
         if database:
             backup = create_verified_backup(
-                Path(database).expanduser(), settings.local_storage_root, DATA_DIR / "backups"
+                Path(database).expanduser(),
+                settings.local_storage_root,
+                DATA_DIR / "backups",
+                DATA_DIR / ".secret-key",
             )
             if backup:
                 print(f"Verified pre-migration backup: {backup}")
@@ -44,6 +47,11 @@ def run_migrations() -> None:
         command.upgrade(config, "head")
     except Exception:
         if backup:
-            restore_verified_backup(backup, Path(database), settings.local_storage_root)
+            restore_verified_backup(
+                backup,
+                Path(database),
+                settings.local_storage_root,
+                DATA_DIR / ".secret-key",
+            )
             print(f"Migration failed; restored verified backup: {backup}")
         raise
