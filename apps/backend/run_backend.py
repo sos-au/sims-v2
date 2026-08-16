@@ -14,6 +14,7 @@ from pathlib import Path
 from subprocess import Popen
 
 import uvicorn
+
 from app.core.paths import DATA_DIR
 
 if getattr(sys, "frozen", False):
@@ -36,11 +37,12 @@ if getattr(sys, "frozen", False):
                 pass
         os.environ["SECRET_KEY"] = secret
 
+from sqlalchemy.engine import make_url
+
 from app.core.config import LOCAL_DIR, MEDIA_DIR, settings
 from app.main import app
 from desktop_backup import create_verified_backup, migrate_legacy_data, restore_verified_backup
 from migration_runner import run_migrations
-from sqlalchemy.engine import make_url
 
 
 def prepare_data_directories() -> None:

@@ -5,11 +5,12 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy.engine import make_url
+
 from app.core.config import MEDIA_DIR, settings
 from app.core.paths import DATA_DIR
 from app.core.sqlite import is_sqlite_url
 from desktop_backup import create_verified_backup, restore_verified_backup
-from sqlalchemy.engine import make_url
 
 
 def get_alembic_directory() -> Path:

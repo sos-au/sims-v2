@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+
 from desktop_backup import create_verified_backup, migrate_legacy_data, restore_verified_backup
 
 pytestmark = pytest.mark.runtime
