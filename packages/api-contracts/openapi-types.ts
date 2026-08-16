@@ -1903,26 +1903,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sevadars/skill-catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Skill Catalog
-         * @description All active skills, for the edit-form picker.
-         */
-        get: operations["skill_catalog_api_v1_sevadars_skill_catalog_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/sevadars/{sevadar_id}": {
         parameters: {
             query?: never;
@@ -5594,11 +5574,6 @@ export interface components {
              * @default []
              */
             seva_history: components["schemas"]["SevaHistoryItem"][];
-            /**
-             * Skills
-             * @default []
-             */
-            skills: string[];
             /** State */
             state?: string | null;
             /** Status */
@@ -5796,8 +5771,6 @@ export interface components {
             previous_occupation?: string | null;
             /** Sangat Id */
             sangat_id?: string | null;
-            /** Skill Ids */
-            skill_ids?: string[] | null;
             /**
              * Status
              * @default ACTIVE
@@ -5819,7 +5792,7 @@ export interface components {
          * @description Editable fields across the whole sevadar profile.
          *
          *     All optional — only fields present in the request are updated. The list
-         *     fields (skill_ids, certificates), when present, REPLACE the sevadar's
+         *     fields (certificates), when present, REPLACE the sevadar's
          *     existing rows. Weekday availability is retired (Decision 028).
          */
         SevadarUpdate: {
@@ -5859,8 +5832,6 @@ export interface components {
             mobile?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
-            /** Skill Ids */
-            skill_ids?: string[] | null;
             /** Status */
             status?: string | null;
             /** Suburb */
@@ -10740,26 +10711,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    skill_catalog_api_v1_sevadars_skill_catalog_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CatalogItem"][];
                 };
             };
         };

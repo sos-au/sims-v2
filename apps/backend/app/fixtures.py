@@ -50,7 +50,7 @@ from app.models.sangat import (
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Language, Sevadar, SevdarStatus, Skill
+from app.models.sevadar import CertificateType, Language, Sevadar, SevdarStatus
 from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.waitlist import (
@@ -222,6 +222,10 @@ def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
         raise ValueError("legacy configuration fixture has unexpected provenance")
     if provenance.get("contains_person_data") is not False:
         raise ValueError("legacy configuration fixture must contain no person data")
+    if "skills" in payload or any(
+        row.get("field_name") == "Skill Type" for row in payload.get("codes", [])
+    ):
+        raise ValueError("legacy skill configuration is retired")
     forbidden_keys = {
         "email",
         "mobile",
@@ -260,7 +264,6 @@ def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
         "centres": {"code", "name", "type_code"},
         "certificates": {"add_to_seva_report", "id", "name", "requires_exp_dt", "requires_id"},
         "documents": {"doc_name", "id"},
-        "skills": {"demand", "id", "name", "status", "type_id"},
         "seva_area_details": {
             "category_id",
             "event_type_id",
@@ -537,27 +540,6 @@ def _seed_legacy_catalogues(
     payload: dict[str, Any],
     centre_ids: dict[str, str],
 ) -> None:
-    skill_type_names = {
-        str(row["field_value"]): row.get("long_description") or row.get("short_description")
-        for row in payload["codes"]
-        if row.get("field_name") == "Skill Type"
-    }
-    for row in payload["skills"]:
-        code = str(row["id"])
-        skill_id = fixture_id("legacy-skill", code)
-        skill = session.get(Skill, skill_id)
-        existing = session.exec(select(Skill).where(Skill.code == code)).first()
-        if existing is not None and existing.id != skill_id:
-            raise RuntimeError(f"legacy skill code collides with existing fixture ID: {code}")
-        if skill is None:
-            skill = Skill(id=skill_id, code=code, name=str(row["name"]))
-        skill.code = code
-        skill.name = str(row["name"])
-        skill.category = skill_type_names.get(str(row.get("type_id")), row.get("type_id"))
-        skill.is_active = _legacy_status_active(row.get("status"))
-        _set_audit(skill)
-        session.add(skill)
-
     for centre_code, centre_id in centre_ids.items():
         for row in payload["certificates"]:
             source_id = str(row["id"])

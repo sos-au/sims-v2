@@ -35,7 +35,8 @@ parallel error files. No Excel as source of truth.
 - Card-ID, external-ID, name, email, mobile, cardless/interstate reconciliation.
 - Bulk-reviewed matching, per-row decisions, reversals.
 - Attendance eligibility criteria by dates, days, sessions, hours, source, confidence.
-- Skills, experience, qualifications, WWCC/other certificates, prior tour seva and event capacity requirements. Retired availability is not a criterion.
+- Experience, qualifications, WWCC/other certificates, prior tour seva and event
+  capacity requirements. Retired availability and skills are not criteria.
 - Versioned final candidate list, requirements, allocations, Excel artefacts.
 - Prashad quantity/unit allocation and distribution status for selected sevadars.
 

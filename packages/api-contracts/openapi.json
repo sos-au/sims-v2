@@ -9927,14 +9927,6 @@
             "title": "Seva History",
             "type": "array"
           },
-          "skills": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Skills",
-            "type": "array"
-          },
           "state": {
             "anyOf": [
               {
@@ -10654,20 +10646,6 @@
             ],
             "title": "Sangat Id"
           },
-          "skill_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Skill Ids"
-          },
           "status": {
             "default": "ACTIVE",
             "title": "Status",
@@ -10719,7 +10697,7 @@
         "type": "object"
       },
       "SevadarUpdate": {
-        "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (skill_ids, certificates), when present, REPLACE the sevadar's\nexisting rows. Weekday availability is retired (Decision 028).",
+        "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (certificates), when present, REPLACE the sevadar's\nexisting rows. Weekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -10937,20 +10915,6 @@
               }
             ],
             "title": "Previous Occupation"
-          },
-          "skill_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Skill Ids"
           },
           "status": {
             "anyOf": [
@@ -21927,32 +21891,6 @@
           }
         },
         "summary": "Register Sevadar",
-        "tags": [
-          "sevadars"
-        ]
-      }
-    },
-    "/api/v1/sevadars/skill-catalog": {
-      "get": {
-        "description": "All active skills, for the edit-form picker.",
-        "operationId": "skill_catalog_api_v1_sevadars_skill_catalog_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CatalogItem"
-                  },
-                  "title": "Response Skill Catalog Api V1 Sevadars Skill Catalog Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Skill Catalog",
         "tags": [
           "sevadars"
         ]

@@ -20,6 +20,7 @@ FORBIDDEN_TABLES = frozenset(
         "sevamgmt_sevadar_document",
         "sevamgmt_sevadar_languages",
         "sevamgmt_sevadar_skills",
+        "sevamgmt_skill",
         "sevamgmt_sevadar_idcard",
         "sangat_family",
         "sangat_family_member",
@@ -47,10 +48,6 @@ QUERIES = {
     "documents": (
         "sevamgmt_sevadardoc",
         "SELECT id, doc_name FROM sevamgmt_sevadardoc ORDER BY id",
-    ),
-    "skills": (
-        "sevamgmt_skill",
-        "SELECT id, name, demand, status, type_id FROM sevamgmt_skill ORDER BY id",
     ),
     "seva_area_details": (
         "sevamgmt_seva_area_detail",
@@ -153,7 +150,6 @@ def extract(source: Path) -> dict[str, Any]:
         ],
         "certificates": data["certificates"],
         "documents": data["documents"],
-        "skills": data["skills"],
         "seva_area_details": data["seva_area_details"],
         "events": events,
         "corrections": corrections,

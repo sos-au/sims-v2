@@ -2,7 +2,8 @@
 
 Status: Approved
 Approval evidence: User approved Spec 04 on 2026-08-01 under Decision 019; current defaults remain in force pending implementation evidence.
-Retirement amendment: Decision 028 (`Accepted`) retires v2 availability scope;
+Retirement amendments: Decision 028 (`Accepted`) retires v2 availability scope;
+Decision 032 (`Accepted`) retires v2 skills;
 current approved contract remains only until AV-02-07 `RETIREMENT_ACTIVE`. No further
 availability development or Django-to-v2 migration is authorised.
 Primary scope label: parity/enhancement
@@ -11,7 +12,7 @@ Target phase: v1 parity
 ## Outcome
 
 Operators can register, verify, update, search and retire sevadars with complete
-skills, languages, certificates, emergency contacts and seva history while preserving
+    languages, certificates, emergency contacts and seva history while preserving
 member identity and centre boundaries. After AV-02-07 `RETIREMENT_ACTIVE`, the
 retirement target removes weekday availability from v2; genuine v1 rows remain only
 as controlled migration evidence.
@@ -20,7 +21,8 @@ as controlled migration evidence.
 
 - Register from existing member or create new member after duplicate review.
 - Status, initiation, induction and verification.
-- Skills, languages, certificate metadata and expiry queries.
+- Languages, certificate metadata and expiry queries. Skills are retired by
+  Decision 032 and are not part of the v2 profile.
 - Emergency contacts and person-level attributes.
 - Retirement target, effective only after AV-02-07
   `RETIREMENT_ACTIVE`: availability is removed from v2 target scope. After that
@@ -84,7 +86,7 @@ as controlled migration evidence.
 - [ ] Sevadar records retain explicit home and operational centre context;
   parent-inherited satellite access cannot silently move ownership.
 - [ ] Search is paginated and bounded.
-- [ ] Skills remain available in UI or an explicit retirement decision is approved.
+- [x] Skills are removed from v2 by Decision 032; no skill rows are migrated.
 - [ ] All profile mutations have change history.
 - [ ] Profile, team board and assignment report agree on scheduled/current/ending/
   past/cancelled assignments, including future-ending `CLOSED` rows.
