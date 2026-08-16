@@ -3,7 +3,12 @@ from pathlib import Path
 from PyInstaller.building.build_main import EXE, PYZ, Analysis
 from PyInstaller.utils.hooks import collect_submodules
 
-ROOT = Path(__file__).resolve().parents[2]
+SPEC_DIR = Path(globals().get("SPECPATH", Path.cwd())).resolve()
+ROOT = (
+    SPEC_DIR.parents[1]
+    if SPEC_DIR.name == "pyinstaller"
+    else Path.cwd().resolve().parents[1]
+)
 BACKEND = ROOT / "apps" / "backend"
 
 
