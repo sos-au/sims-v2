@@ -4,115 +4,280 @@ Legacy skills are intentionally excluded. Skills are retired and must not be
 written to the v2 database.
 """
 
-import os
-import sqlite3
-from datetime import date
+from __future__ import annotations
 
-from sqlalchemy import text
+import os
+import re
+import sqlite3
+from collections.abc import Iterable, Mapping
+from datetime import date
+from typing import Any
+
+from sqlalchemy import Connection, text
 
 from app.core.database import create_configured_engine
 from app.models.base import new_uuid
 
-lite = sqlite3.connect("/app/legacy_db.sqlite3")
-lite.row_factory = sqlite3.Row
-engine = create_configured_engine(os.environ["DB_URL"])
+MAX_CERTIFICATE_CODE_LENGTH = 32
 
-legacy_certs = lite.execute(
-    "SELECT id, name, requires_id, requires_exp_dt, add_to_seva_report FROM sevamgmt_certificate"
-).fetchall()
 
-cert_type_uuid_by_legacy_id: dict[tuple[int, str], str] = {}
-with engine.begin() as conn:
-    centre_ids = [row[0] for row in conn.execute(text("SELECT id FROM centre"))]
-    for centre_id in centre_ids:
-        for row in legacy_certs:
-            new_id = new_uuid()
-            conn.execute(
-                text(
-                    "INSERT INTO certificate_type "
-                    "(id, centre_id, name, requires_id_number, requires_expiry, "
-                    "show_on_report, created_at, updated_at) "
-                    "VALUES (:id, :centre_id, :name, :req_id, :req_exp, :report, "
-                    "NOW(), NOW())"
-                ),
-                {
-                    "id": new_id,
-                    "centre_id": centre_id,
-                    "name": row["name"],
-                    "req_id": bool(row["requires_id"]),
-                    "req_exp": bool(row["requires_exp_dt"]),
-                    "report": bool(row["add_to_seva_report"]),
-                },
-            )
-            cert_type_uuid_by_legacy_id[(row["id"], centre_id)] = new_id
+def stable_certificate_code(
+    name: str | None,
+    legacy_id: int,
+    used_codes: Mapping[str, int],
+) -> str:
+    """Build deterministic, bounded codes for imported certificate types."""
+    compact_name = re.sub(r"[^A-Z0-9]", "", (name or "").upper())
+    if compact_name == "WWCC" or "WORKINGWITHCHILDREN" in compact_name:
+        base = "WWCC"
+    else:
+        base = re.sub(r"[^A-Z0-9]+", "_", (name or "").upper()).strip("_")
+        base = base or f"CERT_{legacy_id}"
+        base = base[:MAX_CERTIFICATE_CODE_LENGTH].rstrip("_")
 
-print(f"certificate types inserted: {len(cert_type_uuid_by_legacy_id)}")
+    if base not in used_codes or used_codes[base] == legacy_id:
+        return base
 
-sevadar_by_key: dict[tuple[str | None, str | None], tuple[str, str]] = {}
-with engine.connect() as conn:
-    for row in conn.execute(
+    suffix = f"_{legacy_id}"
+    prefix_length = MAX_CERTIFICATE_CODE_LENGTH - len(suffix)
+    if prefix_length < 1:
+        return f"CERT_{legacy_id}"[:MAX_CERTIFICATE_CODE_LENGTH]
+    return f"{base[:prefix_length].rstrip('_')}{suffix}"
+
+
+def build_certificate_codes(rows: Iterable[Mapping[str, Any]]) -> dict[int, str]:
+    """Map legacy certificate IDs to stable unique codes."""
+    codes: dict[int, str] = {}
+    used_codes: dict[str, int] = {}
+    for row in sorted(rows, key=lambda item: int(item["id"])):
+        legacy_id = int(row["id"])
+        code = stable_certificate_code(row["name"], legacy_id, used_codes)
+        codes[legacy_id] = code
+        used_codes[code] = legacy_id
+    return codes
+
+
+def build_sevadar_map(rows: Iterable[Mapping[str, Any]]) -> dict[int, tuple[str, str]]:
+    """Map unique legacy sevadar IDs to target IDs and centre IDs."""
+    result: dict[int, tuple[str, str]] = {}
+    for row in rows:
+        legacy_id = int(row["legacy_sevadar_id"])
+        current = (str(row["sid"]), str(row["centre_id"]))
+        existing = result.get(legacy_id)
+        if existing and existing != current:
+            raise RuntimeError(f"Ambiguous target sevadar mapping for legacy ID {legacy_id}")
+        result[legacy_id] = current
+    return result
+
+
+def _certificate_exists(
+    conn: Connection,
+    *,
+    sevadar_id: str,
+    certificate_type_id: str,
+    id_number: str | None,
+    expiry_date: date | None,
+) -> bool:
+    row = conn.execute(
         text(
-            "SELECT sv.id AS sid, m.first_name AS fn, m.mobile AS mob, m.centre_id AS centre_id "
-            "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id"
-        )
-    ):
-        sevadar_by_key[(row.fn, row.mob)] = (row.sid, row.centre_id)
+            "SELECT 1 FROM sevadar_certificate "
+            "WHERE sevadar_id = :sevadar_id "
+            "AND certificate_type_id = :certificate_type_id "
+            "AND (id_number = :id_number OR (:id_number IS NULL AND id_number IS NULL)) "
+            "AND (expiry_date = :expiry_date OR (:expiry_date IS NULL AND expiry_date IS NULL)) "
+            "LIMIT 1"
+        ),
+        {
+            "sevadar_id": sevadar_id,
+            "certificate_type_id": certificate_type_id,
+            "id_number": id_number,
+            "expiry_date": expiry_date,
+        },
+    ).first()
+    return row is not None
 
-cert_rows = lite.execute(
-    """
-    SELECT p.first_name AS first_name, p.mobile AS mobile,
-           sc.cert_name_id AS cert_type_legacy_id,
-           sc.cert_id AS cert_id_str,
-           sc.expiry_date AS expiry_date
-    FROM sevamgmt_sevadar_certificate sc
-    JOIN sevamgmt_sevadar sv ON sv.id = sc.sevadar_id
-    JOIN sangat_person p ON p.id = sv.person_id
-    """
-).fetchall()
 
-certs_inserted = 0
-certs_unmatched = 0
-with engine.begin() as conn:
-    for row in cert_rows:
-        sevadar = sevadar_by_key.get((row["first_name"], row["mobile"]))
-        if not sevadar:
-            certs_unmatched += 1
-            continue
-        sevadar_id, centre_id = sevadar
-        certificate_type_id = cert_type_uuid_by_legacy_id.get(
-            (row["cert_type_legacy_id"], centre_id)
-        )
-        if not certificate_type_id:
-            continue
+def main() -> None:
+    lite = sqlite3.connect("/app/legacy_db.sqlite3")
+    lite.row_factory = sqlite3.Row
+    engine = create_configured_engine(os.environ["DB_URL"])
+    try:
+        legacy_certs = lite.execute(
+            "SELECT id, name, requires_id, requires_exp_dt, add_to_seva_report "
+            "FROM sevamgmt_certificate ORDER BY id"
+        ).fetchall()
+        certificate_codes = build_certificate_codes(legacy_certs)
+        cert_type_uuid_by_legacy_id: dict[tuple[int, str], str] = {}
+        cert_types_inserted = 0
+        cert_types_reused = 0
 
-        id_number = row["cert_id_str"]
-        if id_number is not None:
-            id_number = id_number.strip() or None
-        expiry_date = None
-        if row["expiry_date"]:
-            try:
-                expiry_date = date.fromisoformat(str(row["expiry_date"])[:10])
-            except ValueError:
+        with engine.begin() as conn:
+            centre_ids = [row[0] for row in conn.execute(text("SELECT id FROM centre"))]
+            existing_types = conn.execute(
+                text("SELECT id, centre_id, name, code FROM certificate_type")
+            ).mappings()
+            types_by_code = {
+                (row["centre_id"], row["code"]): row for row in existing_types if row["code"]
+            }
+            existing_types = conn.execute(
+                text("SELECT id, centre_id, name, code FROM certificate_type")
+            ).mappings()
+            types_by_name = {(row["centre_id"], row["name"]): row for row in existing_types}
+
+            for centre_id in centre_ids:
+                for row in legacy_certs:
+                    legacy_id = int(row["id"])
+                    name = str(row["name"] or "").strip()
+                    code = certificate_codes[legacy_id]
+                    existing = types_by_code.get((centre_id, code))
+                    if existing is None:
+                        existing = types_by_name.get((centre_id, name))
+                    if existing is not None:
+                        existing_code = existing["code"]
+                        if existing_code and existing_code != code:
+                            code = existing_code
+                        elif not existing_code:
+                            conflicting = types_by_code.get((centre_id, code))
+                            if conflicting and conflicting["id"] != existing["id"]:
+                                raise RuntimeError(
+                                    f"Certificate code collision for centre {centre_id}: {code}"
+                                )
+                            conn.execute(
+                                text(
+                                    "UPDATE certificate_type SET code = :code, "
+                                    "updated_at = CURRENT_TIMESTAMP WHERE id = :id"
+                                ),
+                                {"code": code, "id": existing["id"]},
+                            )
+                        cert_type_uuid_by_legacy_id[(legacy_id, centre_id)] = existing["id"]
+                        types_by_code[(centre_id, code)] = {
+                            **existing,
+                            "code": code,
+                        }
+                        types_by_name[(centre_id, name)] = {
+                            **existing,
+                            "code": code,
+                        }
+                        cert_types_reused += 1
+                        continue
+
+                    new_id = new_uuid()
+                    conn.execute(
+                        text(
+                            "INSERT INTO certificate_type "
+                            "(id, centre_id, name, code, requires_id_number, requires_expiry, "
+                            "show_on_report, created_at, updated_at) "
+                            "VALUES (:id, :centre_id, :name, :code, :req_id, :req_exp, "
+                            ":report, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                        ),
+                        {
+                            "id": new_id,
+                            "centre_id": centre_id,
+                            "name": name,
+                            "code": code,
+                            "req_id": bool(row["requires_id"]),
+                            "req_exp": bool(row["requires_exp_dt"]),
+                            "report": bool(row["add_to_seva_report"]),
+                        },
+                    )
+                    cert_type_uuid_by_legacy_id[(legacy_id, centre_id)] = new_id
+                    types_by_code[(centre_id, code)] = {
+                        "id": new_id,
+                        "centre_id": centre_id,
+                        "name": name,
+                        "code": code,
+                    }
+                    types_by_name[(centre_id, name)] = types_by_code[(centre_id, code)]
+                    cert_types_inserted += 1
+
+        print(f"certificate types inserted: {cert_types_inserted}; reused: {cert_types_reused}")
+
+        with engine.connect() as conn:
+            sevadar_by_legacy_id = build_sevadar_map(
+                conn.execute(
+                    text(
+                        "SELECT sv.id AS sid, sv.legacy_sevadar_id, m.centre_id "
+                        "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id "
+                        "WHERE sv.legacy_sevadar_id IS NOT NULL"
+                    )
+                ).mappings()
+            )
+
+        cert_rows = lite.execute(
+            """
+            SELECT sc.sevadar_id AS legacy_sevadar_id,
+                   sc.cert_name_id AS cert_type_legacy_id,
+                   sc.cert_id AS cert_id_str,
+                   sc.expiry_date AS expiry_date
+            FROM sevamgmt_sevadar_certificate sc
+            """
+        ).fetchall()
+
+        certs_inserted = 0
+        certs_existing = 0
+        certs_unmatched = 0
+        cert_types_unmatched = 0
+        with engine.begin() as conn:
+            for row in cert_rows:
+                legacy_sevadar_id = int(row["legacy_sevadar_id"])
+                sevadar = sevadar_by_legacy_id.get(legacy_sevadar_id)
+                if not sevadar:
+                    certs_unmatched += 1
+                    continue
+                sevadar_id, centre_id = sevadar
+                certificate_type_id = cert_type_uuid_by_legacy_id.get(
+                    (int(row["cert_type_legacy_id"]), centre_id)
+                )
+                if not certificate_type_id:
+                    cert_types_unmatched += 1
+                    continue
+
+                id_number = row["cert_id_str"]
+                if id_number is not None:
+                    id_number = str(id_number).strip() or None
                 expiry_date = None
+                if row["expiry_date"]:
+                    try:
+                        expiry_date = date.fromisoformat(str(row["expiry_date"])[:10])
+                    except ValueError:
+                        expiry_date = None
 
-        conn.execute(
-            text(
-                "INSERT INTO sevadar_certificate "
-                "(id, sevadar_id, certificate_type_id, id_number, expiry_date, file_id, "
-                "created_at, updated_at) "
-                "VALUES (:id, :sid, :ctid, :id_num, :exp_dt, NULL, NOW(), NOW())"
-            ),
-            {
-                "id": new_uuid(),
-                "sid": sevadar_id,
-                "ctid": certificate_type_id,
-                "id_num": id_number,
-                "exp_dt": expiry_date,
-            },
-        )
-        certs_inserted += 1
+                if _certificate_exists(
+                    conn,
+                    sevadar_id=sevadar_id,
+                    certificate_type_id=certificate_type_id,
+                    id_number=id_number,
+                    expiry_date=expiry_date,
+                ):
+                    certs_existing += 1
+                    continue
 
-lite.close()
-print(f"legacy sevadar_cert rows: {len(cert_rows)}")
-print(f"sevadar_certs inserted:   {certs_inserted}")
-print(f"sevadar_certs unmatched:   {certs_unmatched}")
+                conn.execute(
+                    text(
+                        "INSERT INTO sevadar_certificate "
+                        "(id, sevadar_id, certificate_type_id, id_number, expiry_date, file_id, "
+                        "created_at, updated_at) "
+                        "VALUES (:id, :sid, :ctid, :id_num, :exp_dt, NULL, "
+                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {
+                        "id": new_uuid(),
+                        "sid": sevadar_id,
+                        "ctid": certificate_type_id,
+                        "id_num": id_number,
+                        "exp_dt": expiry_date,
+                    },
+                )
+                certs_inserted += 1
+
+        print(f"legacy sevadar_cert rows: {len(cert_rows)}")
+        print(f"sevadar_certs inserted:   {certs_inserted}")
+        print(f"sevadar_certs existing:   {certs_existing}")
+        print(f"sevadar_certs unmatched:   {certs_unmatched}")
+        print(f"certificate types missing: {cert_types_unmatched}")
+    finally:
+        lite.close()
+
+
+if __name__ == "__main__":
+    main()
