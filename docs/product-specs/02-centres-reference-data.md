@@ -19,7 +19,7 @@ use it.
   records; satellite data remains centre-linked without requiring a separate
   deployment.
 - Event types, seva-area category/area/sub-area hierarchy and ordering.
-- Languages, skills, certificate types, document types and attendance zones.
+- Languages, certificate types, document types and attendance zones.
 - Centre-scoped catalogues where local requirements differ.
 - Seed/reference-data migration from v1 and current v2 tables.
 
@@ -56,9 +56,9 @@ use it.
 
 - [ ] Full CRUD API and admin UI exists for approved catalogues.
 - [ ] Cross-centre catalogue use is denied.
-- [ ] Skills, languages, certificates and document types each have an explicit
-  scope decision; current certificate/document catalogues are centre-scoped,
-  while skills require migration review before changing from global scope.
+- [ ] Languages, certificates and document types each have an explicit scope
+  decision; current certificate/document catalogues are centre-scoped. Skills
+  are retired from v2 by Decision 032 and have no catalogue scope.
 - [ ] Centre type, parent/satellite inherited scope and selected-centre entry
   behaviour have schema and policy tests before rollout.
 - [ ] Parent operators can enter satellite attendance and maintain satellite
@@ -73,8 +73,7 @@ use it.
 1. Add typed reference models, constraints and migration seed policy.
 2. Implement approved centre type values, parent/satellite inherited scope and
    selected-centre entry semantics.
-3. Decide whether skills become centre-scoped; map existing assignments before
-   any catalogue migration.
+3. Apply Decision 032 skill retirement; do not migrate the retired catalogue.
 4. Add scoped selectors and admin services.
 5. Add API/OpenAPI and admin UI.
 6. Sweep all existing consumers and fixtures.

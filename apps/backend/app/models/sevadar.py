@@ -58,27 +58,6 @@ class Sevadar(AuditBase, table=True):
 
 
 # ---------------------------------------------------------------------------
-# Skill models
-# ---------------------------------------------------------------------------
-
-
-class Skill(AuditBase, table=True):
-    __tablename__ = "skill"
-
-    code: str = Field(max_length=20, unique=True, index=True, nullable=False)
-    name: str = Field(max_length=100, nullable=False)
-    category: Optional[str] = Field(default=None, max_length=50, nullable=True)
-    is_active: bool = Field(default=True, nullable=False)
-
-
-class SevadarSkill(AuditBase, table=True):
-    __tablename__ = "sevadar_skill"
-
-    sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
-    skill_id: str = Field(foreign_key="skill.id", max_length=36, nullable=False, index=True)
-
-
-# ---------------------------------------------------------------------------
 # Language models (clean catalog + multi-select; replaces the legacy free-text)
 # ---------------------------------------------------------------------------
 

@@ -37,6 +37,7 @@ Questions in product notes stay questions until answered. Proposed direction ≠
 - [`029-seva-demand-and-allocation-report.md`](029-seva-demand-and-allocation-report.md)
 - [`030-default-assignable-seva-area-leaf.md`](030-default-assignable-seva-area-leaf.md)
 - [`031-family-owned-household-address.md`](031-family-owned-household-address.md)
+- [`032-retire-sevadar-skills.md`](032-retire-sevadar-skills.md)
 
 ## Decision States
 
@@ -72,7 +73,7 @@ Proposed amendments no effect until accepted. Affected specs stay blocked or use
 | Ordinary seva staffing and allocation | 025, 029, 030 |
 | Contact audience exports | 026 |
 | Physical card eligibility and paper printing | 021, 027 |
-| Retired v2 scope | 028 |
+| Retired v2 scope | 028, 032 |
 | Seva demand and allocation report | 029, 030 |
 | Families and household address | 031 |
 
@@ -80,4 +81,3 @@ Before `Accepted`, record alternatives, consequences, migration impact, open ris
 owner/approvers and approval evidence. `Amends`/`Amended by` and `Supersedes`/
 `Superseded by` must be reciprocal backlink pairs. Older accepted records missing
 these fields require ratification.
-

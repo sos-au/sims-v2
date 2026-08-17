@@ -19,7 +19,7 @@ from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
 from app.models.sangat import Sangat, SangatAddress
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Sevadar, Skill
+from app.models.sevadar import CertificateType, Sevadar
 from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
@@ -249,7 +249,6 @@ def test_reference_seed_imports_legacy_non_person_configuration(session: Session
     )
 
     assert len(session.exec(select(LegacyConfigurationCode)).all()) == len(payload["codes"])
-    assert len(session.exec(select(Skill)).all()) == len(payload["skills"])
     assert len(session.exec(select(CertificateType)).all()) == len(payload["certificates"]) * 6
     assert len(session.exec(select(SevadarDocumentType)).all()) == len(payload["documents"]) * 6
     assert session.exec(select(Centre).where(Centre.code == "ADL")).one().name == "Adelaide"
@@ -259,7 +258,6 @@ def test_reference_seed_imports_legacy_non_person_configuration(session: Session
         select(Event).where(Event.name == "Master Tour Sydney 1996")
     ).one()
     assert not historical_event.is_active
-    assert session.exec(select(Skill).where(Skill.code == "ADM")).one().category == "Administration"
     assert session.exec(select(SevaArea).where(SevaArea.name == "Administration")).first()
 
 
@@ -271,14 +269,6 @@ def test_legacy_configuration_rejects_unapproved_person_fields():
 
     with pytest.raises(ValueError, match="unexpected fields"):
         fixtures._validate_legacy_configuration_payload(payload)
-
-
-def test_reference_seed_rejects_legacy_skill_id_collision(session: Session):
-    session.add(Skill(id="existing-skill", code="ACC", name="Existing skill"))
-    session.commit()
-
-    with pytest.raises(RuntimeError, match="skill code collides"):
-        seed_reference_data(session)
 
 
 def test_operational_fixture_contact_policy_rejects_source_like_values():

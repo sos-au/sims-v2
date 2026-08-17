@@ -48,8 +48,6 @@ from app.models.sevadar import (  # noqa: F401
     CertificateType,
     Sevadar,
     SevadarCertificate,
-    SevadarSkill,
-    Skill,
 )
 from app.models.sevadar_document import SevadarDocument, SevadarDocumentType  # noqa: F401
 from app.models.suburb import Suburb  # noqa: F401

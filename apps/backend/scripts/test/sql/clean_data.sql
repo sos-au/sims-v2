@@ -14,7 +14,6 @@ DELETE FROM event;
 DELETE FROM family_sangat;
 DELETE FROM family;
 DELETE FROM emergency_contact;
-DELETE FROM sevadar_skill;
 DELETE FROM sevadar_certificate;
 DELETE FROM sevadar_language;
 DELETE FROM sevadar_document;

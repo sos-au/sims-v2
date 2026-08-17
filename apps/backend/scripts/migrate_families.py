@@ -1,7 +1,7 @@
 """Migrate legacy sangat_family / sangat_family_member into family / family_sangat.
 
 Matching pattern: legacy sangat_person (first_name, mobile) -> new sangat, identical to
-migrate_availability.py and migrate_skills_certs.py.
+migrate_availability.py and migrate_certificates.py.
 
 Centre derivation: after inserting family_sangats, set each family.centre_id to the
 most common centre_id among its sangat rows.

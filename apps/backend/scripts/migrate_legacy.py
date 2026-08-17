@@ -12,7 +12,7 @@ Scope: this migrates the full breadth the CURRENT schema supports —
 events, seva assignments, and the waitlist — across every centre.
 
 Deferred (no target tables yet, or retired from v2 scope): emergency contacts,
-skills, certificates, documents, languages, ID cards, families, attendance,
+certificates, documents, languages, ID cards, families, attendance,
 tours. Sevadar weekday availability is retired (Decision 028 / Plan 24): do not
 import ``sevamgmt_sevadar_availability``; ``scripts/migrate_availability.py``
 is import-deny only.

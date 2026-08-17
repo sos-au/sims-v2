@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ from pathlib import Path
 
 MAX_COMPRESSED_BYTES = 20 * 1024 * 1024
 MAX_EXPANDED_BYTES = 50 * 1024 * 1024
+RETIRED_TABLES = ("skill", "sevadar_skill")
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = ROOT / "apps" / "backend" / "fixtures"
 
@@ -77,7 +79,6 @@ def expected_row_counts() -> dict[str, int]:
     counts["event_type"] += len(legacy_event_types)
     counts["seva_area"] += legacy_seva_areas
     counts["legacy_configuration_code"] = len(legacy["codes"])
-    counts["skill"] = len(legacy["skills"])
     counts["certificate_type"] = len(legacy["certificates"]) * len(centres["centres"])
     counts["sevadar_document_type"] = len(legacy["documents"]) * len(centres["centres"])
     return dict(sorted(counts.items()))
@@ -147,11 +148,21 @@ def migration_head() -> str:
 
 
 def prepare_database(path: Path, expected_counts: dict[str, int]) -> dict[str, int]:
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
         if integrity is None or integrity[0] != "ok":
             raise RuntimeError(f"SQLite integrity check failed: {integrity}")
+        for table in RETIRED_TABLES:
+            present = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                (table,),
+            ).fetchone()
+            if present:
+                count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                raise RuntimeError(
+                    f"QA database contains retired table {table} with {count} row(s)"
+                )
         counts: dict[str, int] = {}
         for table in expected_counts:
             row = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()

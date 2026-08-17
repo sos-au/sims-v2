@@ -1193,24 +1193,6 @@
     {
       "effective_date": "2020-05-29",
       "effective_status": "A",
-      "field_name": "Skill Type",
-      "field_value": "ADMINS",
-      "long_description": "Administration",
-      "sequence": 1,
-      "short_description": "Administration"
-    },
-    {
-      "effective_date": "2020-05-29",
-      "effective_status": "A",
-      "field_name": "Skill Type",
-      "field_value": "TRADE",
-      "long_description": "Trade",
-      "sequence": 2,
-      "short_description": "Trade"
-    },
-    {
-      "effective_date": "2020-05-29",
-      "effective_status": "A",
       "field_name": "State",
       "field_value": "VIC",
       "long_description": "Victoria",
@@ -1768,7 +1750,8 @@
       "sevamgmt_sevadar_document",
       "sevamgmt_sevadar_idcard",
       "sevamgmt_sevadar_languages",
-      "sevamgmt_sevadar_skills"
+      "sevamgmt_sevadar_skills",
+      "sevamgmt_skill"
     ],
     "source": "legacy_django_configuration"
   },
@@ -2973,134 +2956,6 @@
       "seva_area_id": "SECUR",
       "seva_sub_area": "Control Room Security",
       "status_id": "ACTV"
-    }
-  ],
-  "skills": [
-    {
-      "demand": "Normal",
-      "id": "ACC",
-      "name": "Accountant",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "ADM",
-      "name": "Administration",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "AUD",
-      "name": "Audio / Visual / Networking skills",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "CHE",
-      "name": "Chef / Cook",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "CON",
-      "name": "Construction Management and Architecture",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "DRI",
-      "name": "Driver (Taxi / Bus / Truck)",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "FAR",
-      "name": "Farming / Gardener / Horticulture / Landscape",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "FIN",
-      "name": "Finance / Insurance",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "HEA",
-      "name": "Heavy Equipment Operator (Forklift / Crane)",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "INF",
-      "name": "Information Technology",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "INT",
-      "name": "Interpreter / Translator",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "LEG",
-      "name": "Legal",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "MDP",
-      "name": "Media / Photography",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "MED",
-      "name": "Medical (Doctor / Nurse / First Aid)",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "SEW",
-      "name": "Sewing / Tailoring",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "TEA",
-      "name": "Teacher / Academic / Child Carer",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "TRA",
-      "name": "Trade Skills (e.g. electrician, fencing, plumbing)",
-      "status": 1,
-      "type_id": "ADMINS"
-    },
-    {
-      "demand": "Normal",
-      "id": "WOR",
-      "name": "Work Health & Safety (WHS)",
-      "status": 1,
-      "type_id": "ADMINS"
     }
   ]
 }

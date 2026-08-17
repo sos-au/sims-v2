@@ -15,7 +15,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-001 | Sangat members and person records | Members CRUD exists | Enhance | `03-community-members-families.md` |
 | PAR-002 | Families/households and phone-tree data | Families exist; phone-tree documents incomplete | Enhance | `03-community-members-families.md` |
 | PAR-003 | Sevadar profiles and lifecycle | Register/edit/profile exists | Enhance | `04-sevadar-lifecycle.md` |
-| PAR-004 | Skills | Backend catalogue exists; UI/query coverage incomplete | Enhance | `04-sevadar-lifecycle.md` |
+| PAR-004 | Skills | Retired from v2 by Decision 032; historical migration evidence remains archived | Retire from v2; do not migrate | `04-sevadar-lifecycle.md`, `../decisions/032-retire-sevadar-skills.md` |
 | PAR-005 | Languages | Catalogue and many-to-many exists | Keep | `04-sevadar-lifecycle.md` |
 | PAR-006 | Certificates/licences and scans | Metadata exists; secure document flow incomplete | Enhance; owned by Plan 200 (Active). Evidence: File-first `file_id` only (PR #113); presentation download names `SVD-{number}-{typecode}-v{NN}.{ext}` (Plan 200 Package 3) | `05-documents-certificates-id-cards.md` |
 | PAR-007 | Weekday availability | Genuine v1 capability confirmed in Decision 028; [`database-schema-draft-202606.md`](../archive/database-schema-draft-202606.md#sevadar_availability) records historical table shape; v2 runtime drop is merged, while frozen Django revision/workflow, row/hash verification and communication remain pending | Retire from v2; no Django-to-v2 migration or new v2 development. Final status waits for current-main QA and disposal evidence | `04-sevadar-lifecycle.md`, `../decisions/028-retire-availability.md` |

@@ -101,6 +101,7 @@ from app.services.sevadar_profile_pdf import (
     ProfileSevaHistoryItem,
     SevadarProfilePdfInput,
 )
+from app.services.skill_retirement import reject_retired_skill_payload
 
 router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 
@@ -112,7 +113,6 @@ router = APIRouter(prefix="/sevadars", tags=["sevadars"])
 EXCLUDED_AREA_NAMES = {"Attendance Register"}
 EXCLUDED_EVENT_TYPE_CODES = {"MASTR"}
 _SEVADAR_RESOURCE_SPECS = (
-    ("skill_ids", "sevadar_skill", ("skill_id",)),
     ("language_ids", "sevadar_language", ("language_id",)),
     (
         "certificates",
@@ -294,7 +294,6 @@ class SevadarDetail(SQLModel):
     general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
-    skills: list[str] = []  # skill names, sorted
     languages: list[str] = []  # language names, sorted
     certificates: list[CertItem] = []
     emergency_contacts: list[EmergencyContactItem] = []
@@ -331,7 +330,7 @@ def _validate_resource_collections(data: Any) -> Any:
         total += len(value)
         if len(value) > _RESOURCE_DIGEST_MAX_ROWS:
             raise ValueError("Resource collection is too large to audit safely.")
-        if field in {"skill_ids", "language_ids"}:
+        if field == "language_ids":
             if any(not isinstance(item, str) for item in value):
                 raise ValueError("Resource references must be strings.")
             if len(set(value)) != len(value):
@@ -344,7 +343,7 @@ def _validate_resource_collections(data: Any) -> Any:
                 raise ValueError("Certificate references must contain string identifiers.")
             if len(certificate_ids) != len(set(certificate_ids)):
                 raise ValueError("Certificate references must be unique.")
-        if field in {"skill_ids", "language_ids"} and any(
+        if field == "language_ids" and any(
             isinstance(item, str) and len(item) > 36 for item in value
         ):
             raise ValueError("Resource identifiers must not exceed 36 characters.")
@@ -355,7 +354,6 @@ def _validate_resource_collections(data: Any) -> Any:
 
 def _validate_resource_references(db: SessionDep, *, centre_id: str, data: dict[str, Any]) -> None:
     resource_queries = (
-        ("skill_ids", "skill", None),
         ("language_ids", "language", None),
         ("certificates", "certificate_type", centre_id),
     )
@@ -391,7 +389,7 @@ class SevadarUpdate(SQLModel):
     """Editable fields across the whole sevadar profile.
 
     All optional — only fields present in the request are updated. The list
-    fields (skill_ids, certificates), when present, REPLACE the sevadar's
+    fields (certificates), when present, REPLACE the sevadar's
     existing rows. Weekday availability is retired (Decision 028).
     """
 
@@ -419,7 +417,6 @@ class SevadarUpdate(SQLModel):
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
     # sub-resources (replace-on-present)
-    skill_ids: Optional[list[str]] = None
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
     emergency_contacts: Optional[list[EmergencyContactEdit]] = None
@@ -427,6 +424,7 @@ class SevadarUpdate(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
+        data = reject_retired_skill_payload(data)
         return _validate_resource_collections(reject_retired_availability_payload(data))
 
 
@@ -466,7 +464,6 @@ class SevadarRegister(SQLModel):
     general_comments: Optional[str] = None
     status: str = "ACTIVE"
     # sub-resources — inserted on create when provided
-    skill_ids: Optional[list[str]] = None
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
     emergency_contacts: Optional[list[EmergencyContactEdit]] = None
@@ -474,6 +471,7 @@ class SevadarRegister(SQLModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_retired_availability(cls, data: Any) -> Any:
+        data = reject_retired_skill_payload(data)
         return _validate_resource_collections(reject_retired_availability_payload(data))
 
 
@@ -580,20 +578,6 @@ def _get_active_seva_for_sevadar(
             return area_id, root_id, seva.role.value
 
     return None, None, None
-
-
-def _get_skills_for_sevadar(db, sevadar_id: str) -> list[str]:
-    """Return sorted list of skill names for the given sevadar."""
-    rows = db.execute(
-        text(
-            "SELECT sk.name FROM sevadar_skill ss "
-            "JOIN skill sk ON sk.id = ss.skill_id "
-            "WHERE ss.sevadar_id = :sid "
-            "ORDER BY sk.name"
-        ),
-        {"sid": sevadar_id},
-    ).all()
-    return [r[0] for r in rows]
 
 
 def _get_languages_for_sevadar(db, sevadar_id: str) -> list[str]:
@@ -1236,17 +1220,6 @@ def create_sevadar(
 
 
 @router.get(
-    "/skill-catalog",
-    response_model=list[CatalogItem],
-    dependencies=[Depends(require_permission("sevadar.read"))],
-)
-def skill_catalog(*, db: SessionDep, current_user: CurrentUser) -> list[CatalogItem]:
-    """All active skills, for the edit-form picker."""
-    rows = db.execute(text("SELECT id, name FROM skill WHERE is_active = 1 ORDER BY name")).all()
-    return [CatalogItem(id=r[0], name=r[1]) for r in rows]
-
-
-@router.get(
     "/language-catalog",
     response_model=list[CatalogItem],
     dependencies=[Depends(require_permission("sevadar.read"))],
@@ -1466,7 +1439,6 @@ def get_sevadar(
     area_id, _, role = _get_active_seva_for_sevadar(db, sd.id, None, exclude_event_type_ids)
     current_seva = _resolve_area_names(db, area_id) if area_id else None
 
-    skills = _get_skills_for_sevadar(db, sd.id)
     languages = _get_languages_for_sevadar(db, sd.id)
     certificates = _get_certificates_for_sevadar(db, sd.id)
     active_credential = active_qr_credential(db, sd.id)
@@ -1517,7 +1489,6 @@ def get_sevadar(
             sd.seva_continuous_start_date.isoformat() if sd.seva_continuous_start_date else None
         ),
         current_seva=current_seva,
-        skills=skills,
         languages=languages,
         certificates=certificates,
         emergency_contacts=_get_emergency_contacts_for_sevadar(db, sd.id),
@@ -1693,18 +1664,6 @@ def update_sevadar(
     db.add(sd)
 
     # Sub-resources — when present, REPLACE existing rows
-    if data.get("skill_ids") is not None:
-        db.execute(text("DELETE FROM sevadar_skill WHERE sevadar_id = :sid"), {"sid": sd.id})
-        for skid in data["skill_ids"]:
-            db.execute(
-                text(
-                    "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
-                    "created_at, updated_at) VALUES (:id, :sid, :skid, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {"id": new_uuid(), "sid": sd.id, "skid": skid},
-            )
-
     if data.get("language_ids") is not None:
         db.execute(text("DELETE FROM sevadar_language WHERE sevadar_id = :sid"), {"sid": sd.id})
         for lid in data["language_ids"]:
@@ -1755,19 +1714,6 @@ def update_sevadar(
             field="emergency_contacts",
             old_value="replaced",
             new_value=len(data["emergency_contacts"]),
-        )
-
-    if data.get("skill_ids") is not None:
-        audit_service.record_registered(
-            db,
-            action="sevadar.subresource_update",
-            entity_type="sevadar",
-            entity_id=sd.id,
-            actor_id=current_user.id,
-            centre_id=centre_id,
-            field="skill_ids",
-            old_value="replaced",
-            new_value=len(data["skill_ids"]),
         )
 
     if data.get("language_ids") is not None:
@@ -2114,17 +2060,6 @@ def register_sevadar(
     db.refresh(sd)
 
     # Sub-resources — insert rows when provided (same SQL as update_sevadar).
-    if body.skill_ids:
-        for skid in body.skill_ids:
-            db.execute(
-                text(
-                    "INSERT INTO sevadar_skill (id, sevadar_id, skill_id, "
-                    "created_at, updated_at) VALUES (:id, :sid, :skid, "
-                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                ),
-                {"id": new_uuid(), "sid": sd.id, "skid": skid},
-            )
-
     if body.language_ids:
         for lid in body.language_ids:
             db.execute(
