@@ -328,7 +328,7 @@ Default view shows what needs attention, not raw rows:
 - Retention tests prove legal-hold precedence, normal terminal +12-month purge,
   absolute first-collection +24-month erasure despite missing source receipt and
   redacted published history.
-- Skills, experience, qualifications, certificates, WWCC and prior seva affect explainable allocation checks. Retired availability does not.
+- Experience, qualifications, certificates, WWCC and prior seva affect explainable allocation checks. Retired availability and skills do not.
 - Negative bundle tests reject unsigned, wrong-issuer, revoked-key, downgraded inputs. Replayed or sequence-gap-overflow bundles quarantined as non-processable with zero row effects; key rotation and explicit gap closure tested. Same-revision hash conflicts quarantine; monotonic revisions, normal gap buffering, gap fill, signed gap closure tested.
 - Final allocation versioned in SIMS; Excel never the only authoritative copy.
 - Prashad tests reject non-published/non-selected sevadars, non-positive quantities,
