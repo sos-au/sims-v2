@@ -118,10 +118,10 @@ describe("Sangat attendance form", () => {
     expect(labels).toEqual([
       "Date",
       "Adults · main hall",
-      "Adults · family room",
-      "Children · family room",
+      "Adults · family area",
+      "Children · family area",
       "Children · story time",
-      "Children · life awareness",
+      "Children · life talk",
       "Cars parked",
       "Buses",
       "Comments",
@@ -377,6 +377,8 @@ describe("Sangat attendance entries", () => {
         100,
       ),
     );
+    expect(screen.getByText("Older entries")).toBeInTheDocument();
+    expect(screen.queryByText(/Last entry/)).not.toBeInTheDocument();
   });
 });
 

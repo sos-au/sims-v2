@@ -79,10 +79,16 @@ harness.describe("generic browser runtime harness", () => {
 
       await expect(page.getByRole("heading", { name: "SIMS" })).toBeVisible();
       await expect(page.getByLabel("Username")).toBeVisible();
-      await expect(page.getByLabel("Password")).toBeVisible();
+      const password = page.getByLabel("Password");
+      await expect(password).toBeVisible();
+      await expect(password).toHaveAttribute("type", "password");
       await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
       await page.keyboard.press("Tab");
       await expect(page.getByLabel("Username")).toBeFocused();
+      await page.getByRole("button", { name: "Show secret" }).click();
+      await expect(password).toHaveAttribute("type", "text");
+      await page.getByRole("button", { name: "Hide secret" }).click();
+      await expect(password).toHaveAttribute("type", "password");
 
       const accessibility = await new AxeBuilder({ page })
         .include("form")
@@ -92,7 +98,7 @@ harness.describe("generic browser runtime harness", () => {
   );
 
   harness(
-    "seeded runtime serves dashboard shell and API data",
+    "seeded runtime serves primary shell and attendance data",
     async ({ page }) => {
       const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
         data: { username, password },
@@ -128,15 +134,25 @@ harness.describe("generic browser runtime harness", () => {
       );
 
       await expect(
-        page.getByRole("heading", { name: "Dashboard" }),
+        page.getByRole("heading", { name: "Sangat Attendance" }),
       ).toBeVisible();
       await expect(
         page.getByRole("button", {
           name: centreNameMatcher,
         }),
       ).toBeVisible();
+      const centreSwitcher = page.getByRole("button", {
+        name: centreNameMatcher,
+      });
+      await centreSwitcher.click();
+      const switchCentreLabel = page.getByText("Switch centre", {
+        exact: true,
+      });
+      await expect(switchCentreLabel).toBeVisible();
+      await page.locator(".content").click({ position: { x: 12, y: 110 } });
+      await expect(switchCentreLabel).toBeHidden();
       await expect(
-        page.getByText("Active sevadars", { exact: true }),
+        page.getByRole("button", { name: "Record attendance" }),
       ).toBeVisible();
 
       const accessibility = await new AxeBuilder({ page })

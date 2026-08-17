@@ -13,6 +13,7 @@ import type {
   SangatDetail,
   SangatUpdate,
   SangatListResponse,
+  PhoneTreeFile,
 } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
@@ -20,6 +21,16 @@ import { queryKeys } from "@/lib/query-keys";
 export type { SangatCreate, SangatUpdate } from "@/lib/api-types";
 
 export type SangatFilter = "all" | "sevadars" | "non_sevadars";
+
+function invalidatePhoneTreeCaches(
+  qc: ReturnType<typeof useQueryClient>,
+  sangatId?: string,
+) {
+  if (sangatId) qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+  qc.invalidateQueries({ queryKey: queryKeys.sangatAll });
+  qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+  qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
+}
 
 /** Create a new sangat person (POST /sangat). Mirrors useRegisterSevadar. */
 export function useCreateSangat() {
@@ -215,6 +226,68 @@ export function useAssignFamily(sangatId: string) {
       qc.invalidateQueries({ queryKey: queryKeys.familySuburbsAll });
       qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
+  });
+}
+
+export async function uploadFamilyPhoneTree(
+  familyId: string,
+  file: File,
+): Promise<PhoneTreeFile> {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post<PhoneTreeFile>(
+    `/api/v1/families/${familyId}/phone-tree`,
+    form,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return data;
+}
+
+export function useUploadFamilyPhoneTree(
+  familyId: string | null,
+  sangatId?: string,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => {
+      if (!familyId)
+        throw new Error("Assign a family before uploading a phone-tree form.");
+      return uploadFamilyPhoneTree(familyId, file);
+    },
+    onSuccess: (data) => {
+      if (sangatId) {
+        qc.setQueryData(
+          queryKeys.sangat(sangatId),
+          (current: SangatDetail | undefined) =>
+            current ? { ...current, phone_tree: data } : current,
+        );
+        qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+      }
+      invalidatePhoneTreeCaches(qc, sangatId);
+    },
+    onError: () => invalidatePhoneTreeCaches(qc, sangatId),
+  });
+}
+
+export function useDeleteFamilyPhoneTree(
+  familyId: string | null,
+  sangatId?: string,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      if (!familyId) throw new Error("No family is assigned.");
+      const { data } = await api.delete<{ deleted: boolean }>(
+        `/api/v1/families/${familyId}/phone-tree`,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      if (sangatId)
+        qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+      invalidatePhoneTreeCaches(qc, sangatId);
+    },
+    onError: () => invalidatePhoneTreeCaches(qc, sangatId),
   });
 }
 

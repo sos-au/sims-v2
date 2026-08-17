@@ -10,14 +10,10 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
+import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 import { useCentre } from "@/components/centre-context";
-import { Avatar, fullName } from "@/components/primitives";
+import { fullName } from "@/components/primitives";
 import { SuburbInput } from "@/components/suburb-input";
-import {
-  HeadshotEditor,
-  type HeadshotSelection,
-} from "@/components/sevadars/headshot-editor";
-import { fileUrl } from "@/lib/api";
 import {
   useSangat,
   useUpdateSangat,
@@ -36,7 +32,6 @@ import {
   householdDisplayLabel,
   surnameFromMembers,
 } from "@/lib/family-utils";
-import { useUploadSangatPhoto } from "@/lib/people-api";
 
 const inputStyle: React.CSSProperties = {
   border: "1px solid var(--line-strong)",
@@ -74,7 +69,7 @@ export default function EditSangatPage() {
 
   if (isLoading || !sangat) {
     return (
-      <div className="page fade-in">
+      <div className="page fade-in field-sheet field-sheet-form">
         <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
           <span className="faint">Loading…</span>
         </div>
@@ -123,19 +118,11 @@ function EditSangatForm({
   const { centre, centreId } = useCentre();
   const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(sangatId);
-  const uploadPhoto = useUploadSangatPhoto(sangatId);
   const [famChoice, setFamChoice] = React.useState("");
   const [newSuburb, setNewSuburb] = React.useState("");
   const [form, setForm] = React.useState<SangatUpdate>(() =>
     sangatToForm(sangat),
   );
-
-  const onPhotoUpload = (selection: HeadshotSelection) => {
-    uploadPhoto.mutate(selection, {
-      onSuccess: () => toast.success("Photo updated"),
-      onError: () => toast.error("Could not upload photo"),
-    });
-  };
 
   const set = <K extends keyof SangatUpdate>(k: K, v: SangatUpdate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -171,7 +158,7 @@ function EditSangatForm({
   };
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-form">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href={`/sangat/${sangatId}`}>
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to
@@ -187,45 +174,6 @@ function EditSangatForm({
       </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ gap: 16, alignItems: "center", marginBottom: 18 }}
-        >
-          <HeadshotEditor
-            name={displayName}
-            onUpload={onPhotoUpload}
-            disabled={uploadPhoto.isPending}
-            style={{
-              border: "1px solid var(--line-strong)",
-              borderRadius: 10,
-              padding: 6,
-              background: "var(--surface)",
-              cursor: "pointer",
-            }}
-          >
-            <span className="row" style={{ gap: 10 }}>
-              <Avatar
-                name={displayName}
-                size={58}
-                square
-                src={fileUrl(sangat.photo_url)}
-                tone="brand"
-              />
-              <span className="btn btn-ghost btn-sm" aria-hidden="true">
-                {uploadPhoto.isPending ? "Uploading…" : "Change photo"}
-              </span>
-            </span>
-          </HeadshotEditor>
-          <div>
-            <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
-              Profile photo
-            </h2>
-            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
-              Choose a portrait image. You can adjust the 4:5 crop before
-              upload.
-            </p>
-          </div>
-        </div>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
@@ -506,6 +454,21 @@ function EditSangatForm({
             <Icon name="plus" /> New family
           </button>
         </div>
+      </div>
+
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
+          Phone-tree form
+        </h2>
+        <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
+          Keep current household phone-tree form with this family record.
+        </p>
+        <PhoneTreeUpload
+          familyId={sangat.family_id ?? null}
+          sangatId={sangatId}
+          centreId={sangat.centre_id}
+          current={sangat.phone_tree}
+        />
       </div>
 
       {/* sticky footer */}

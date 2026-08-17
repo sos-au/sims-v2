@@ -10,6 +10,7 @@ from PIL import Image
 from app.models.centre import Centre
 from app.models.file import File
 from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar
 from app.services.headshot_backfill import backfill_headshots
 
 pytestmark = [pytest.mark.unit, pytest.mark.regression]
@@ -54,10 +55,14 @@ def test_backfill_dry_run_then_apply_is_idempotent(session, monkeypatch) -> None
     sangat = Sangat(centre_id=centre.id, first_name="Legacy", last_name="Photo")
     session.add(sangat)
     session.commit()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    session.add(sevadar)
+    session.commit()
+    session.refresh(sevadar)
     raw = _legacy_photo()
     legacy = File(
-        entity_type="sangat",
-        entity_id=sangat.id,
+        entity_type="sevadar",
+        entity_id=sevadar.id,
         document_type="profile_photo",
         storage_key="sangat/legacy.jpg",
         content_type="image/jpeg",
@@ -66,8 +71,8 @@ def test_backfill_dry_run_then_apply_is_idempotent(session, monkeypatch) -> None
     )
     session.add(legacy)
     session.commit()
-    sangat.photo_file_id = legacy.id
-    session.add(sangat)
+    sevadar.photo_file_id = legacy.id
+    session.add(sevadar)
     session.commit()
     storage.save(legacy.storage_key, raw, legacy.content_type)
 
@@ -77,7 +82,7 @@ def test_backfill_dry_run_then_apply_is_idempotent(session, monkeypatch) -> None
     assert dry_run.would_normalise == 1
     assert dry_run.would_generate_derivatives == 3
     assert dry_run.normalised == 0
-    assert session.get(Sangat, sangat.id).photo_file_id == legacy.id
+    assert session.get(Sevadar, sevadar.id).photo_file_id == legacy.id
     assert set(storage.blobs) == {legacy.storage_key}
 
     applied = backfill_headshots(session, limit=1, dry_run=False)
@@ -85,7 +90,7 @@ def test_backfill_dry_run_then_apply_is_idempotent(session, monkeypatch) -> None
     assert applied.normalised == 1
     assert applied.generated_derivatives == 3
     assert applied.errors == []
-    assert sangat.photo_file_id != legacy.id
+    assert sevadar.photo_file_id != legacy.id
     session.refresh(legacy)
     assert legacy.deleted_at is not None
     assert len(storage.blobs) == 5

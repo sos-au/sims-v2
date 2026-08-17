@@ -1,7 +1,7 @@
 # File storage & profile photos
 
-Backend-agnostic blob storage for SIMS, plus the first consumer: sevadar/member
-profile photos. Designed to fix the legacy "orphaned files + manual renaming"
+Backend-agnostic blob storage for SIMS, plus Sevadar profile photos and household
+phone-tree forms. Designed to fix the legacy "orphaned files + manual renaming"
 problems and to run unchanged on a laptop (local disk) or in the cloud (Azure
 Blob, later S3).
 
@@ -26,11 +26,12 @@ Blob, later S3).
 | Azure Blob backend (lazy SDK import) | `app/storage/azure.py` |
 | Backend factory (`get_storage()`, by `STORAGE_BACKEND`) | `app/storage/__init__.py` |
 | `file` table (authoritative row) | `app/models/file.py` + migrations `0017`, `0038` |
-| `member.photo_file_id` FK | `app/models/member.py` |
+| `sevadar.photo_file_id` FK (written only by Sevadar photo flow) | `app/models/sevadar.py` |
 | Ingest / serve / replace / GC | `app/services/files.py` |
 | Serve route `GET /api/v1/files/{id}` | `app/api/routes/files.py` |
-| Member photo upload/delete | `POST/DELETE /api/v1/members/{id}/photo` |
-| `photo_url` in responses | members + sevadars list/detail |
+| Sevadar photo upload/delete | `POST/DELETE /api/v1/sevadars/{id}/photo` |
+| Family phone-tree upload/delete | `POST/DELETE /api/v1/families/{id}/phone-tree` |
+| `photo_url` in responses | sangat lists + sevadars list/detail for Sevadar records |
 | Frontend: `fileUrl()`, upload hooks, Avatar `src` | `src/lib/api.ts`, `people-api.ts`, profile/list pages |
 | Bulk import | `scripts/import_sevadar_photos.py` |
 | Legacy headshot backfill | `scripts/backfill_headshots.py` + `app/services/headshot_backfill.py` |

@@ -11,7 +11,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
-import { useWaitlistCount } from "@/lib/people-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { logout } from "@/lib/api";
 
@@ -44,7 +43,6 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
-  const waitlistCount = useWaitlistCount();
   const { can, fullName, highestRoleLabel } = useCurrentUser();
 
   async function handleLogout() {
@@ -57,18 +55,8 @@ export function Sidebar({
 
   const NAV: NavSection[] = [
     {
-      section: "Overview",
-      items: [{ href: "/", label: "Dashboard", icon: "dashboard" }],
-    },
-    {
       section: "People",
       items: [
-        {
-          href: "/sevadars",
-          label: "Sevadars",
-          icon: "people",
-          perm: "sevadar.read",
-        },
         {
           href: "/sangat",
           label: "Sangat",
@@ -76,22 +64,32 @@ export function Sidebar({
           perm: "sangat.read",
         },
         {
+          href: "/sevadars",
+          label: "Sevadars",
+          icon: "people",
+          perm: "sevadar.read",
+        },
+        {
+          href: "/visitors",
+          label: "Interstate Sevadars",
+          icon: "globe",
+          perm: "sevadar.read",
+        },
+      ],
+    },
+    {
+      section: "Attendance",
+      items: [
+        {
           href: "/sangat-attendance",
           label: "Sangat Attendance",
           icon: "attendance",
           perm: "sangat_attendance.read",
         },
         {
-          href: "/waitlist",
-          label: "Waitlist",
-          icon: "waitlist",
-          badge: waitlistCount,
-          perm: "waitlist.read",
-        },
-        {
-          href: "/visitors",
-          label: "Visitors",
-          icon: "visitors",
+          href: "/attendance",
+          label: "Attendance",
+          icon: "attendance",
           perm: "sevadar.read",
         },
       ],
@@ -99,12 +97,6 @@ export function Sidebar({
     {
       section: "Seva",
       items: [
-        {
-          href: "/attendance",
-          label: "Attendance",
-          icon: "attendance",
-          perm: "sevadar.read",
-        },
         {
           href: "/allocation",
           label: "Allocation",
@@ -160,6 +152,9 @@ export function Sidebar({
     if (href === "/") return pathname === "/";
     // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
     if (href === "/reports") return pathname === "/reports";
+    if (href === "/sangat-attendance") {
+      return pathname === "/" || pathname === "/sangat-attendance";
+    }
     if (href === "/id-cards")
       return pathname === "/id-cards" || pathname.startsWith("/id-cards/");
     return pathname === href || pathname.startsWith(href + "/");
@@ -168,7 +163,6 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <div className="brand-mark">S</div>
         <div style={{ minWidth: 0 }}>
           <div className="brand-name">SIMS</div>
           <div className="brand-sub">Sevadar Info Mgmt</div>
@@ -234,7 +228,7 @@ export function Sidebar({
           aria-label={isLoggingOut ? "Signing out" : "Sign out"}
           title="Sign out"
         >
-          <Avatar name={fullName || "User"} size={28} tone="gold" />
+          <Avatar name={fullName || "User"} size={28} tone="brand" />
           <span
             className="nav-text"
             style={{

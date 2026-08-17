@@ -119,14 +119,17 @@ def _make_sevadar_with_photo(
     sangat = Sangat(centre_id=centre_id, first_name=first_name, last_name="Print")
     session.add(sangat)
     session.flush()
+    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, legacy_sevadar_id=9001)
+    session.add(sd)
+    session.flush()
     if with_photo:
         raw = _jpeg_bytes()
         storage = get_storage()
         key = f"test/{sangat.id}/photo.jpg"
         storage.save(key, raw, "image/jpeg")
         photo = File(
-            entity_type="sangat",
-            entity_id=sangat.id,
+            entity_type="sevadar",
+            entity_id=sd.id,
             document_type="photo",
             storage_key=key,
             original_filename="photo.jpg",
@@ -139,10 +142,8 @@ def _make_sevadar_with_photo(
         )
         session.add(photo)
         session.flush()
-        sangat.photo_file_id = photo.id
-        session.add(sangat)
-    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, legacy_sevadar_id=9001)
-    session.add(sd)
+        sd.photo_file_id = photo.id
+        session.add(sd)
     session.commit()
     session.refresh(sd)
     return sd
@@ -474,7 +475,7 @@ def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
     assert snapshot["placeholder_reason"] == "urgent batch before photo appointment"
     item = session.exec(select(IdCardBatchItem).where(IdCardBatchItem.batch_id == batch.id)).one()
     assert item.photo_source == PLACEHOLDER_FEMALE
-    assert session.get(Sangat, sevadar.sangat_id).photo_file_id is None
+    assert session.get(Sevadar, sevadar.id).photo_file_id is None
 
     badgy = authz_client.post(
         f"{API}/badgy-print",

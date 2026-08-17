@@ -41,10 +41,10 @@ type NumberFieldKey = Exclude<keyof FormState, "attendance_date" | "comments">;
 
 const FIELD_LABELS: Record<NumberFieldKey, string> = {
   adults_main_hall: "Adults · main hall",
-  adults_family_area: "Adults · family room",
-  children_family_area: "Children · family room",
+  adults_family_area: "Adults · family area",
+  children_family_area: "Children · family area",
   children_story_time: "Children · story time",
-  children_life_talk: "Children · life awareness",
+  children_life_talk: "Children · life talk",
   cars: "Cars parked",
   sangat_in_buses: "Buses",
 };
@@ -62,9 +62,7 @@ const NUMBER_FIELDS: { key: NumberFieldKey; label: string }[] = (
   ] as NumberFieldKey[]
 ).map((key) => ({ key, label: FIELD_LABELS[key] }));
 
-// Entry-form field order, split to mirror the design's two grids exactly:
-// a 3-column grid (Date + the 5 hall/room counts) then a 2-column grid
-// (Cars parked, Buses).
+// Entry-form field order, split into attendance groups while preserving API order.
 const HALL_FIELDS: NumberFieldKey[] = [
   "adults_main_hall",
   "adults_family_area",
@@ -74,16 +72,6 @@ const HALL_FIELDS: NumberFieldKey[] = [
 ];
 const TRANSPORT_FIELDS: NumberFieldKey[] = ["cars", "sangat_in_buses"];
 
-const formGrid3Style: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(3, minmax(160px, 1fr))",
-  gap: 14,
-};
-const formGrid2Style: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(2, minmax(160px, 1fr))",
-  gap: 14,
-};
 const PAGE_SIZE = 100;
 const MAX_ATTENDANCE_OFFSET = 100_000;
 const MAX_ATTENDANCE_ITEMS = MAX_ATTENDANCE_OFFSET + PAGE_SIZE;
@@ -292,6 +280,7 @@ export default function SangatAttendancePage() {
   };
 
   const items = data?.items ?? [];
+  const latestEntry = page === 0 ? items[0] : undefined;
   const visibleAttendanceTotal = Math.min(
     data?.total ?? 0,
     MAX_ATTENDANCE_ITEMS,
@@ -320,23 +309,35 @@ export default function SangatAttendancePage() {
   }
 
   return (
-    <div className="page fade-in">
-      <div className="page-head">
+    <div className="page fade-in attendance-page field-sheet">
+      <div className="attendance-titlebar">
         <div>
-          <h1 className="title">Sangat Attendance</h1>
-          <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Congregation headcounts
-            {centre ? ` · ${centre.name}` : ""}
-          </p>
+          <h1>Sangat Attendance</h1>
+          <p>Centre-wide headcounts for each satsang date.</p>
         </div>
+        <div className="attendance-title-meta">
+          <span>Centre</span>
+          <strong>{centre?.name ?? "No centre selected"}</strong>
+          <span>
+            {latestEntry
+              ? `Last entry ${formatDisplayDate(latestEntry.attendance_date)}`
+              : page > 0
+                ? "Older entries"
+                : "No entries recorded"}
+          </span>
+        </div>
+      </div>
+
+      <div className="attendance-tools">
+        <p>
+          Record one count after each satsang. Edit history when figures change.
+        </p>
         <Can permission="sangat_attendance.export" centreId={centreId}>
-          <div
-            className="row"
-            style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}
-          >
+          <div className="attendance-export">
             <Field label="Export from">
               <input
                 type="date"
+                className="attendance-tool-input"
                 style={{ ...inputStyle, width: 150 }}
                 value={exportFrom}
                 onChange={(e) => setExportFrom(e.target.value)}
@@ -346,6 +347,7 @@ export default function SangatAttendancePage() {
             <Field label="Export to">
               <input
                 type="date"
+                className="attendance-tool-input"
                 style={{ ...inputStyle, width: 150 }}
                 value={exportTo}
                 onChange={(e) => setExportTo(e.target.value)}
@@ -357,30 +359,23 @@ export default function SangatAttendancePage() {
               onClick={handleDownloadCsv}
               disabled={downloading}
             >
-              <Icon name="download" />{" "}
+              <Icon name="download" />
               {downloading ? "Downloading…" : "Download CSV"}
             </button>
           </div>
         </Can>
       </div>
 
-      <form
-        onSubmit={submit}
-        className="card card-pad"
-        style={{
-          marginBottom: 18,
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-        }}
-      >
-        <div className="sec" style={{ marginBottom: 2 }}>
-          Record attendance
-        </div>
-        <div style={formGrid3Style}>
+      <form onSubmit={submit} className="attendance-entry">
+        <div className="attendance-entry-head">
+          <div>
+            <h2>Record attendance</h2>
+            <p>Enter totals from this centre&apos;s count sheet.</p>
+          </div>
           <Field label="Date">
             <input
               type="date"
+              className="attendance-date-input"
               style={inputStyle}
               value={attendanceDate}
               onChange={(e) => {
@@ -391,119 +386,159 @@ export default function SangatAttendancePage() {
               required
             />
           </Field>
-          {HALL_FIELDS.map((key) => (
-            <Field key={key} label={FIELD_LABELS[key]}>
-              <input
-                type="number"
-                min={0}
-                style={{ ...inputStyle, width: "100%" }}
-                value={form[key]}
-                onChange={(e) => set(key, e.target.value)}
-              />
-            </Field>
-          ))}
         </div>
-        <div style={formGrid2Style}>
-          {TRANSPORT_FIELDS.map((key) => (
-            <Field key={key} label={FIELD_LABELS[key]}>
-              <input
-                type="number"
-                min={0}
-                style={{ ...inputStyle, width: "100%" }}
-                value={form[key]}
-                onChange={(e) => set(key, e.target.value)}
-              />
-            </Field>
-          ))}
+        <div className="attendance-count-groups">
+          <fieldset className="attendance-count-group">
+            <legend>Adults</legend>
+            {HALL_FIELDS.slice(0, 2).map((key) => (
+              <Field key={key} label={FIELD_LABELS[key]}>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  style={{ ...inputStyle, width: "100%" }}
+                  value={form[key]}
+                  onChange={(e) => set(key, e.target.value)}
+                />
+              </Field>
+            ))}
+          </fieldset>
+          <fieldset className="attendance-count-group">
+            <legend>Children</legend>
+            {HALL_FIELDS.slice(2).map((key) => (
+              <Field key={key} label={FIELD_LABELS[key]}>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  style={{ ...inputStyle, width: "100%" }}
+                  value={form[key]}
+                  onChange={(e) => set(key, e.target.value)}
+                />
+              </Field>
+            ))}
+          </fieldset>
+          <fieldset className="attendance-count-group">
+            <legend>Transport</legend>
+            {TRANSPORT_FIELDS.map((key) => (
+              <Field key={key} label={FIELD_LABELS[key]}>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  style={{ ...inputStyle, width: "100%" }}
+                  value={form[key]}
+                  onChange={(e) => set(key, e.target.value)}
+                />
+              </Field>
+            ))}
+          </fieldset>
         </div>
-        <Field label="Comments">
-          <textarea
-            rows={2}
-            style={{ ...inputStyle, width: "100%", resize: "vertical" }}
-            value={form.comments}
-            onChange={(e) => set("comments", e.target.value)}
-            maxLength={250}
-          />
-        </Field>
-        <div>
+        <div className="attendance-comments">
+          <Field label="Comments">
+            <textarea
+              rows={2}
+              style={{ ...inputStyle, width: "100%", resize: "vertical" }}
+              value={form.comments}
+              onChange={(e) => set("comments", e.target.value)}
+              maxLength={250}
+            />
+          </Field>
+        </div>
+        <div className="attendance-entry-foot">
+          <p>Saved against the selected centre and date.</p>
           <button
             className="btn btn-primary"
             type="submit"
             disabled={create.isPending}
           >
-            {create.isPending ? "Saving…" : "✓ Record attendance"}
+            {create.isPending ? "Saving…" : "Record attendance"}
           </button>
         </div>
       </form>
 
-      <div className="card" style={{ overflowX: "auto" }}>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Cars</th>
-              <th>Main hall</th>
-              <th>Family area (ad.)</th>
-              <th>Family area (ch.)</th>
-              <th>Story time</th>
-              <th>Life talk</th>
-              <th>Buses</th>
-              <th>Total adults</th>
-              <th>Total children</th>
-              <th>Comments</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && (
+      <section className="attendance-history">
+        <div className="attendance-history-head">
+          <div>
+            <h2>Recorded counts</h2>
+            <p>Previous entries for {centre?.name ?? "this centre"}.</p>
+          </div>
+          <span>{(data?.total ?? 0).toLocaleString()} entries</span>
+        </div>
+        <div
+          className="attendance-table-wrap"
+          role="region"
+          aria-label="Recorded attendance table"
+          tabIndex={0}
+        >
+          <table className="tbl attendance-table">
+            <thead>
               <tr>
-                <td colSpan={12} className="faint" style={{ padding: 16 }}>
-                  Loading…
-                </td>
+                <th>Date</th>
+                <th>Cars</th>
+                <th>Main hall</th>
+                <th>Family area (ad.)</th>
+                <th>Family area (ch.)</th>
+                <th>Story time</th>
+                <th>Life talk</th>
+                <th>Buses</th>
+                <th>Total adults</th>
+                <th>Total children</th>
+                <th>Comments</th>
+                <th>Actions</th>
               </tr>
-            )}
-            {!isLoading && items.length === 0 && (
-              <tr>
-                <td colSpan={12} className="faint" style={{ padding: 16 }}>
-                  No attendance recorded yet.
-                </td>
-              </tr>
-            )}
-            {items.map((r) =>
-              editingId === r.id ? (
-                <EditRow
-                  key={r.id}
-                  record={r}
-                  maxDate={today}
-                  onDone={() => setEditingId(null)}
-                />
-              ) : (
-                <tr key={r.id}>
-                  <td>{formatDisplayDate(r.attendance_date) ?? "—"}</td>
-                  <td>{r.cars}</td>
-                  <td>{r.adults_main_hall}</td>
-                  <td>{r.adults_family_area}</td>
-                  <td>{r.children_family_area}</td>
-                  <td>{r.children_story_time}</td>
-                  <td>{r.children_life_talk}</td>
-                  <td>{r.sangat_in_buses}</td>
-                  <td>{r.total_adults}</td>
-                  <td>{r.total_children}</td>
-                  <td className="faint">{r.comments}</td>
-                  <td>
-                    <button
-                      className="btn btn-ghost"
-                      onClick={() => setEditingId(r.id)}
-                    >
-                      Edit
-                    </button>
+            </thead>
+            <tbody>
+              {isLoading && (
+                <tr>
+                  <td colSpan={12} className="attendance-empty">
+                    Loading…
                   </td>
                 </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      </div>
+              )}
+              {!isLoading && items.length === 0 && (
+                <tr>
+                  <td colSpan={12} className="attendance-empty">
+                    No attendance recorded yet.
+                  </td>
+                </tr>
+              )}
+              {items.map((r) =>
+                editingId === r.id ? (
+                  <EditRow
+                    key={r.id}
+                    record={r}
+                    maxDate={today}
+                    onDone={() => setEditingId(null)}
+                  />
+                ) : (
+                  <tr key={r.id}>
+                    <td>{formatDisplayDate(r.attendance_date) ?? "—"}</td>
+                    <td>{r.cars}</td>
+                    <td>{r.adults_main_hall}</td>
+                    <td>{r.adults_family_area}</td>
+                    <td>{r.children_family_area}</td>
+                    <td>{r.children_story_time}</td>
+                    <td>{r.children_life_talk}</td>
+                    <td>{r.sangat_in_buses}</td>
+                    <td>{r.total_adults}</td>
+                    <td>{r.total_children}</td>
+                    <td className="faint">{r.comments}</td>
+                    <td>
+                      <button
+                        className="btn btn-ghost"
+                        onClick={() => setEditingId(r.id)}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
       <Pagination
         page={page}
         pageSize={PAGE_SIZE}
@@ -520,7 +555,7 @@ export default function SangatAttendancePage() {
         style={{ marginTop: 12 }}
       />
       {(data?.total ?? 0) > MAX_ATTENDANCE_ITEMS && (
-        <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>
+        <p className="attendance-limit-note">
           Browse is limited to the most recent{" "}
           {MAX_ATTENDANCE_ITEMS.toLocaleString()} entries. Use the CSV date
           range for older records.

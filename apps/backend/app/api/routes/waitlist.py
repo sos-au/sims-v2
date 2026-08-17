@@ -208,8 +208,10 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     # Sangat projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     mrow = db.execute(
         text(
-            "SELECT first_name, last_name, gender, mobile, email, birth_year, photo_file_id "
-            "FROM sangat WHERE id = :sid"
+            "SELECT m.first_name, m.last_name, m.gender, m.mobile, m.email, m.birth_year, "
+            "sd.photo_file_id FROM sangat m "
+            "LEFT JOIN sevadar sd ON sd.sangat_id = m.id AND sd.deleted_at IS NULL "
+            "WHERE m.id = :sid AND m.deleted_at IS NULL"
         ),
         {"sid": entry.sangat_id},
     ).first()
@@ -233,7 +235,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     suburb = sub_row[0] if sub_row else None
 
     sev_row = db.execute(
-        text("SELECT id FROM sevadar WHERE sangat_id = :sid LIMIT 1"),
+        text("SELECT id FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
         {"sid": entry.sangat_id},
     ).first()
     sevadar_id = sev_row[0] if sev_row else None
@@ -303,7 +305,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         email=email,
         suburb=suburb,
         birth_year=birth_year,
-        photo_url=_photo_url(photo_file_id),
+        photo_url=_photo_url(photo_file_id if sevadar_id else None),
         is_sevadar=sevadar_id is not None,
         sevadar_id=sevadar_id,
         assigned_caller=assigned_caller,
@@ -425,12 +427,24 @@ def list_waitlist(
         placeholders = ",".join(f"'{sid}'" for sid in entry_sangat_ids)
         mrows = db.execute(
             text(
-                f"SELECT id, first_name, last_name, gender, birth_year, photo_file_id "
-                f"FROM sangat WHERE id IN ({placeholders})"
+                f"SELECT m.id, m.first_name, m.last_name, m.gender, m.birth_year, "
+                f"sd.photo_file_id, "
+                f"EXISTS (SELECT 1 FROM sevadar sv WHERE sv.sangat_id = m.id "
+                f"AND sv.deleted_at IS NULL) AS is_sevadar "
+                f"FROM sangat m LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
+                f"AND sd.deleted_at IS NULL "
+                f"WHERE m.deleted_at IS NULL AND m.id IN ({placeholders})"
             )
         ).all()
         for mrow in mrows:
-            sangat_lookup[mrow[0]] = (mrow[1], mrow[2], mrow[3], mrow[4], mrow[5])
+            sangat_lookup[mrow[0]] = (
+                mrow[1],
+                mrow[2],
+                mrow[3],
+                mrow[4],
+                mrow[5],
+                bool(mrow[6]),
+            )
         srows = db.execute(
             text(
                 f"SELECT fm.sangat_id, f.suburb FROM family_sangat fm "
@@ -492,8 +506,8 @@ def list_waitlist(
 
     items: list[WaitlistListItem] = []
     for entry in entries:
-        minfo = sangat_lookup.get(entry.sangat_id, (None, None, None, None, None))
-        first_name, last_name, gender_raw, birth_year, photo_file_id = minfo
+        minfo = sangat_lookup.get(entry.sangat_id, (None, None, None, None, None, False))
+        first_name, last_name, gender_raw, birth_year, photo_file_id, is_sevadar = minfo
         try:
             gender = GenderEnum(gender_raw) if gender_raw else None
         except ValueError:
@@ -508,7 +522,7 @@ def list_waitlist(
                 gender=gender,
                 birth_year=birth_year,
                 suburb=suburb_lookup.get(entry.sangat_id),
-                photo_url=_photo_url(photo_file_id),
+                photo_url=_photo_url(photo_file_id if is_sevadar else None),
                 centre_id=entry.centre_id,
                 waitlist_type_id=entry.waitlist_type_id,
                 position=_queue_rank(entry),

@@ -31,6 +31,9 @@ class Sevadar(AuditBase, table=True):
     sangat_id: str = Field(
         foreign_key="sangat.id", max_length=36, unique=True, nullable=False, index=True
     )
+    photo_file_id: Optional[str] = Field(
+        default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
+    )
     # The numeric sevadar id from the legacy Django system, backed out of the
     # migrated card token — kept as its own column so it survives QR changes.
     legacy_sevadar_id: Optional[int] = Field(default=None, nullable=True, index=True)

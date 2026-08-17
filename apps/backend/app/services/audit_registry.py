@@ -610,16 +610,6 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Assign sangat person to a family",
         ),
         _action(
-            "sangat.photo_set",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Set or replace sangat profile photo",
-        ),
-        _action(
-            "sangat.photo_clear",
-            event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Clear sangat profile photo",
-        ),
-        _action(
             "sevadar.document_upload",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Upload a sevadar named document",
@@ -638,6 +628,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             "sevadar.document_delete",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Delete or retire a sevadar named document",
+        ),
+        _action(
+            "sevadar.photo_set",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Set or replace a Sevadar profile photo",
+        ),
+        _action(
+            "sevadar.photo_clear",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Clear a Sevadar profile photo",
         ),
         _action(
             "sevadar.certificate_evidence_upload",
@@ -663,6 +663,21 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             "family.update",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Update family household address fields",
+        ),
+        _action(
+            "family.phone_tree_upload",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Upload a household phone-tree form",
+        ),
+        _action(
+            "family.phone_tree_replace",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Replace a household phone-tree form",
+        ),
+        _action(
+            "family.phone_tree_delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Remove a household phone-tree form",
         ),
         _action(
             "sevadar.create",
@@ -1233,14 +1248,24 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("family.update", "family.create", "sangat.family_assign"),
     ),
     CoverageEntry(
-        site="app.api.routes.sangat:upload_sangat_photo",
+        site="app.api.routes.sangat:upload_family_phone_tree",
         status=CoverageStatus.COVERED,
-        action_codes=("sangat.photo_set",),
+        action_codes=("family.phone_tree_upload", "family.phone_tree_replace"),
     ),
     CoverageEntry(
-        site="app.api.routes.sangat:delete_sangat_photo",
+        site="app.api.routes.sangat:delete_family_phone_tree",
         status=CoverageStatus.COVERED,
-        action_codes=("sangat.photo_clear",),
+        action_codes=("family.phone_tree_delete",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:upload_sevadar_photo",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.photo_set",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:delete_sevadar_photo",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.photo_clear",),
     ),
     CoverageEntry(
         site="app.api.routes.sevadar_documents:upload_sevadar_document",

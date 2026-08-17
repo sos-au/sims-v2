@@ -8,14 +8,17 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
 import {
   useCreateSangat,
   useFamilies,
+  uploadFamilyPhoneTree,
   type SangatCreate,
 } from "@/lib/sangat-api";
+import { queryKeys } from "@/lib/query-keys";
 import { familyOptionLabel } from "@/lib/family-utils";
 import type {
   ContactPreference,
@@ -63,7 +66,12 @@ const FAMILY_OPTION_LIMIT = 50;
 export default function AddSangatPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
+  const queryClient = useQueryClient();
   const create = useCreateSangat();
+  const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
+    null,
+  );
+  const [isUploadingPhoneTree, setIsUploadingPhoneTree] = React.useState(false);
   const [familySearchInput, setFamilySearchInput] = React.useState("");
   const [familySearch, setFamilySearch] = React.useState("");
   const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
@@ -129,7 +137,6 @@ export default function AddSangatPage() {
     (familyMode === "new"
       ? !!(form.new_suburb ?? "").trim()
       : !familyLookupError && !!familyId);
-
   const onSave = () => {
     if (!centreId) return toast.error("Select a centre first");
     if (familyMode === "existing" && familyLookupError)
@@ -163,6 +170,30 @@ export default function AddSangatPage() {
 
     create.mutate(body, {
       onSuccess: (data) => {
+        if (pendingPhoneTree && data.family_id) {
+          setIsUploadingPhoneTree(true);
+          void uploadFamilyPhoneTree(data.family_id, pendingPhoneTree)
+            .then(() => {
+              queryClient.invalidateQueries({
+                queryKey: queryKeys.familiesAll,
+              });
+              queryClient.invalidateQueries({
+                queryKey: queryKeys.sangatAll,
+              });
+              queryClient.invalidateQueries({
+                queryKey: queryKeys.sangats.all,
+              });
+              toast.success("Sangat person and phone-tree form created");
+            })
+            .catch(() =>
+              toast.error("Person created, but phone-tree upload failed"),
+            )
+            .finally(() => {
+              setIsUploadingPhoneTree(false);
+              router.push(`/sangat/${data.id}`);
+            });
+          return;
+        }
         toast.success("Sangat person created");
         router.push(`/sangat/${data.id}`);
       },
@@ -179,7 +210,7 @@ export default function AddSangatPage() {
   };
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-form">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href="/sangat">
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Sangat
@@ -197,10 +228,15 @@ export default function AddSangatPage() {
         </div>
         <button
           className="btn btn-primary"
-          disabled={!canSave || create.isPending}
+          disabled={!canSave || create.isPending || isUploadingPhoneTree}
           onClick={onSave}
         >
-          <Icon name="check" /> {create.isPending ? "Saving…" : "Save"}
+          <Icon name="check" />
+          {isUploadingPhoneTree
+            ? "Uploading form…"
+            : create.isPending
+              ? "Saving…"
+              : "Save"}
         </button>
       </div>
 
@@ -454,6 +490,25 @@ export default function AddSangatPage() {
               Suburb comes from the selected family.
             </p>
           )}
+          <label className="phone-tree-pending">
+            <span className="row" style={{ gap: 8 }}>
+              <Icon name="file" style={{ width: 16, height: 16 }} />
+              <strong>Phone-tree form</strong>
+            </span>
+            <span className="faint">
+              {pendingPhoneTree
+                ? pendingPhoneTree.name
+                : "Optional. Upload after creating this person."}
+            </span>
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+              aria-label="Upload household phone-tree form"
+              onChange={(event) =>
+                setPendingPhoneTree(event.target.files?.[0] ?? null)
+              }
+            />
+          </label>
         </div>
 
         <label className="row" style={{ gap: 8, alignItems: "center" }}>

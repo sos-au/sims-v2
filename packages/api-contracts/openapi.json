@@ -884,6 +884,20 @@
         "title": "Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post",
         "type": "object"
       },
+      "Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post",
+        "type": "object"
+      },
       "Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post": {
         "properties": {
           "file": {
@@ -896,48 +910,6 @@
           "file"
         ],
         "title": "Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post",
-        "type": "object"
-      },
-      "Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post": {
-        "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "title": "File",
-            "type": "string"
-          },
-          "height": {
-            "default": 1,
-            "exclusiveMinimum": 0.0,
-            "maximum": 1.0,
-            "title": "Height",
-            "type": "number"
-          },
-          "width": {
-            "default": 1,
-            "exclusiveMinimum": 0.0,
-            "maximum": 1.0,
-            "title": "Width",
-            "type": "number"
-          },
-          "x": {
-            "default": 0,
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "X",
-            "type": "number"
-          },
-          "y": {
-            "default": 0,
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Y",
-            "type": "number"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post",
         "type": "object"
       },
       "Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post": {
@@ -981,6 +953,48 @@
           "file"
         ],
         "title": "Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post",
+        "type": "object"
+      },
+      "Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "height": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post",
         "type": "object"
       },
       "CallerRef": {
@@ -3260,6 +3274,16 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "phone_tree": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhoneTreeFileRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "postcode": {
             "anyOf": [
@@ -6065,6 +6089,45 @@
         "title": "PasswordChangeRequest",
         "type": "object"
       },
+      "PhoneTreeFileRead": {
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "original_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Filename"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "size_bytes",
+          "uploaded_at",
+          "url"
+        ],
+        "title": "PhoneTreeFileRead",
+        "type": "object"
+      },
       "PlacementCentreOption": {
         "properties": {
           "id": {
@@ -7742,6 +7805,17 @@
             ],
             "title": "Birth Year"
           },
+          "centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
           "comments": {
             "anyOf": [
               {
@@ -7894,6 +7968,16 @@
             "default": false,
             "title": "On Waitlist",
             "type": "boolean"
+          },
+          "phone_tree": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhoneTreeFileRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "photo_url": {
             "anyOf": [
@@ -15314,6 +15398,104 @@
         ]
       }
     },
+    "/api/v1/families/{family_id}/phone-tree": {
+      "delete": {
+        "description": "Remove current household phone-tree form while retaining audit history.",
+        "operationId": "delete_family_phone_tree_api_v1_families__family_id__phone_tree_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family_id",
+            "required": true,
+            "schema": {
+              "title": "Family Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Family Phone Tree Api V1 Families  Family Id  Phone Tree Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Family Phone Tree",
+        "tags": [
+          "families"
+        ]
+      },
+      "post": {
+        "description": "Upload or replace household phone-tree form.",
+        "operationId": "upload_family_phone_tree_api_v1_families__family_id__phone_tree_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family_id",
+            "required": true,
+            "schema": {
+              "title": "Family Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneTreeFileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Family Phone Tree",
+        "tags": [
+          "families"
+        ]
+      }
+    },
     "/api/v1/files/{file_id}": {
       "get": {
         "operationId": "serve_file_api_v1_files__file_id__get",
@@ -20354,100 +20536,6 @@
         ]
       }
     },
-    "/api/v1/sangat/{sangat_id}/photo": {
-      "delete": {
-        "description": "Remove a sangat person's profile photo (soft-deletes the file; reverts to initials).",
-        "operationId": "delete_sangat_photo_api_v1_sangat__sangat_id__photo_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sangat_id",
-            "required": true,
-            "schema": {
-              "title": "Sangat Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SangatDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Sangat Photo",
-        "tags": [
-          "sangat"
-        ]
-      },
-      "post": {
-        "description": "Set/replace a sangat person's profile photo (validated + normalized server-side).",
-        "operationId": "upload_sangat_photo_api_v1_sangat__sangat_id__photo_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sangat_id",
-            "required": true,
-            "schema": {
-              "title": "Sangat Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SangatDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Upload Sangat Photo",
-        "tags": [
-          "sangat"
-        ]
-      }
-    },
     "/api/v1/seva-areas": {
       "get": {
         "description": "Return the seva area tree.\n\nBy default returns depth-0 categories with their full nested children\n(selectin-loaded via the relationship).  Use ?flat=true for a flat list,\n?depth=0 for categories only, or ?category=Satsang to restrict to one subtree.",
@@ -22580,6 +22668,100 @@
         "summary": "Delete Sevadar Document",
         "tags": [
           "sevadar-documents"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/photo": {
+      "delete": {
+        "description": "Remove a Sevadar photo and return the updated profile.",
+        "operationId": "delete_sevadar_photo_api_v1_sevadars__sevadar_id__photo_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SevadarDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sevadar Photo",
+        "tags": [
+          "sevadars"
+        ]
+      },
+      "post": {
+        "description": "Set or replace photo for a Sevadar's linked person record.",
+        "operationId": "upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SevadarDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Sevadar Photo",
+        "tags": [
+          "sevadars"
         ]
       }
     },

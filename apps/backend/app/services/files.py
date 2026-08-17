@@ -254,6 +254,7 @@ def ingest_document(
     raw: bytes,
     original_filename: str | None,
     created_by: str | None,
+    commit: bool = True,
 ) -> File:
     """Store a general document (PDF/Word/scan).
 
@@ -341,7 +342,10 @@ def ingest_document(
             updated_by=created_by,
         )
         db.add(f)
-        db.commit()
+        if commit:
+            db.commit()
+        else:
+            db.flush()
         db.refresh(f)
         return f
     except Exception:
@@ -370,7 +374,13 @@ def open_file(file: File):
     return stream, file.content_type
 
 
-def soft_delete_file(db: Session, file_id: str | None, by: str | None) -> None:
+def soft_delete_file(
+    db: Session,
+    file_id: str | None,
+    by: str | None,
+    *,
+    commit: bool = True,
+) -> None:
     if not file_id:
         return
     f = db.get(File, file_id)
@@ -391,20 +401,20 @@ def soft_delete_file(db: Session, file_id: str | None, by: str | None) -> None:
             row.deleted_at = deleted_at
             row.updated_by = by
             db.add(row)
-    if files:
+    if files and commit:
         db.commit()
 
 
-def _sangat_photo_file_id(db: Session, sangat_id: str) -> str | None:
+def _sevadar_photo_file_id(db: Session, sevadar_id: str) -> str | None:
     row = db.execute(
-        text("SELECT photo_file_id FROM sangat WHERE id = :sid"), {"sid": sangat_id}
+        text("SELECT photo_file_id FROM sevadar WHERE id = :sid"), {"sid": sevadar_id}
     ).first()
     return row[0] if row else None
 
 
-def set_sangat_photo(
+def set_sevadar_photo(
     db: Session,
-    sangat_id: str,
+    sevadar_id: str,
     raw: bytes,
     original_filename: str | None,
     by: str | None,
@@ -414,16 +424,13 @@ def set_sangat_photo(
     width: float = 1,
     height: float = 1,
     expected_old_id: str | None = None,
+    require_expected_old: bool = False,
 ) -> File:
-    """Replace a sangat person's profile photo; soft-deletes previous one.
-
-    Sangat is updated via raw SQL — loading the Sangat ORM object breaks on
-    legacy mixed-case ``title`` enum values ('Mr' vs 'MR'), same as elsewhere.
-    """
+    """Replace linked Sevadar profile photo; soft-deletes previous one."""
     f = ingest_image(
         db,
-        entity_type="sangat",
-        entity_id=sangat_id,
+        entity_type="sevadar",
+        entity_id=sevadar_id,
         document_type="profile_photo",
         raw=raw,
         original_filename=original_filename,
@@ -436,21 +443,26 @@ def set_sangat_photo(
     derivatives: list[File] = []
     try:
         derivatives = ensure_headshot_derivatives(db, f, commit=False)
-        old_id = _sangat_photo_file_id(db, sangat_id)
+        old_id = _sevadar_photo_file_id(db, sevadar_id)
         update_sql = (
-            "UPDATE sangat SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
+            "UPDATE sevadar SET photo_file_id = :fid, updated_by = :by, updated_at = :now "
             "WHERE id = :sid AND deleted_at IS NULL"
         )
-        update_params = {"fid": f.id, "by": by, "now": utc_now_naive(), "sid": sangat_id}
-        if expected_old_id is not None:
-            update_sql += " AND photo_file_id = :expected_old_id"
+        update_params = {"fid": f.id, "by": by, "now": utc_now_naive(), "sid": sevadar_id}
+        if expected_old_id is not None or require_expected_old:
+            update_sql += (
+                " AND ((photo_file_id = :expected_old_id) "
+                "OR (:expected_old_id IS NULL AND photo_file_id IS NULL))"
+            )
             update_params["expected_old_id"] = expected_old_id
         updated = db.execute(
             text(update_sql),
             update_params,
         )
         if updated.rowcount != 1:
-            raise RuntimeError("Sangat photo changed during backfill")
+            raise RuntimeError("Sevadar photo changed during backfill")
+        if old_id and old_id != f.id:
+            soft_delete_file(db, old_id, by, commit=False)
         db.commit()
     except Exception:
         # The file row + blob already committed; mark the new file for GC so a
@@ -470,56 +482,72 @@ def set_sangat_photo(
                     extra={"storage_key": derivative.storage_key},
                 )
         raise
-    if old_id and old_id != f.id:
-        try:
-            soft_delete_file(db, old_id, by)
-        except Exception:
-            logger.exception("Failed to retire replaced headshot", extra={"file_id": old_id})
-            try:
-                db.rollback()
-                db.execute(
-                    text(
-                        "UPDATE sangat SET photo_file_id = :old_id, updated_by = :by, "
-                        "updated_at = :now WHERE id = :sid"
-                    ),
-                    {"old_id": old_id, "by": by, "now": utc_now_naive(), "sid": sangat_id},
-                )
-                db.commit()
-                soft_delete_file(db, f.id, by)
-            except Exception:
-                logger.exception(
-                    "Failed to restore previous headshot pointer", extra={"sangat_id": sangat_id}
-                )
-            raise
     return f
 
 
-def clear_sangat_photo(db: Session, sangat_id: str, by: str | None) -> None:
-    old_id = _sangat_photo_file_id(db, sangat_id)
+def clear_sevadar_photo(
+    db: Session,
+    sevadar_id: str,
+    by: str | None,
+    *,
+    expected_old_id: str | None = None,
+    require_expected_old: bool = False,
+) -> None:
+    old_id = _sevadar_photo_file_id(db, sevadar_id)
     if old_id is None:
+        if not require_expected_old:
+            return
+        if expected_old_id is not None:
+            raise RuntimeError("Sevadar photo changed during clear")
+        updated = db.execute(
+            text(
+                "UPDATE sevadar SET updated_by = :by, updated_at = :now "
+                "WHERE id = :sid AND deleted_at IS NULL AND photo_file_id IS NULL"
+            ),
+            {"by": by, "now": utc_now_naive(), "sid": sevadar_id},
+        )
+        if updated.rowcount != 1:
+            db.rollback()
+            raise RuntimeError("Sevadar photo changed during clear")
+        db.commit()
         return
-    db.execute(
+    expected_id = expected_old_id if require_expected_old else (expected_old_id or old_id)
+    where_sql = "photo_file_id = :expected_old_id"
+    if require_expected_old:
+        where_sql = (
+            "((photo_file_id = :expected_old_id) "
+            "OR (:expected_old_id IS NULL AND photo_file_id IS NULL))"
+        )
+    updated = db.execute(
         text(
-            "UPDATE sangat SET photo_file_id = NULL, updated_by = :by, "
-            "updated_at = :now WHERE id = :sid"
+            "UPDATE sevadar SET photo_file_id = NULL, updated_by = :by, "
+            f"updated_at = :now WHERE id = :sid AND {where_sql}"
         ),
-        {"by": by, "now": utc_now_naive(), "sid": sangat_id},
+        {
+            "by": by,
+            "now": utc_now_naive(),
+            "sid": sevadar_id,
+            "expected_old_id": expected_id,
+        },
     )
+    if updated.rowcount != 1:
+        db.rollback()
+        raise RuntimeError("Sevadar photo changed during clear")
+    soft_delete_file(db, old_id, by, commit=False)
     db.commit()
-    soft_delete_file(db, old_id, by)
 
 
-def retire_file_if_not_current(db: Session, file_id: str, sangat_id: str, by: str) -> None:
-    """Retire master and variants only while sangat person points elsewhere."""
+def retire_file_if_not_current(db: Session, file_id: str, sevadar_id: str, by: str) -> None:
+    """Retire master and variants only while Sevadar points elsewhere."""
     db.execute(
         text(
             "UPDATE file SET deleted_at = :now, updated_by = :by "
             "WHERE (id = :file_id OR source_file_id = :file_id) "
             "AND deleted_at IS NULL "
-            "AND NOT EXISTS (SELECT 1 FROM sangat WHERE id = :sangat_id "
+            "AND NOT EXISTS (SELECT 1 FROM sevadar WHERE id = :sevadar_id "
             "AND photo_file_id = :file_id AND deleted_at IS NULL)"
         ),
-        {"now": utc_now_naive(), "by": by, "file_id": file_id, "sangat_id": sangat_id},
+        {"now": utc_now_naive(), "by": by, "file_id": file_id, "sevadar_id": sevadar_id},
     )
     db.commit()
 
@@ -529,6 +557,24 @@ def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False)
     and remove orphan blobs (keys in storage with no File row at all)."""
     storage = get_storage()
     cutoff = utc_now_naive() - timedelta(days=older_than_days)
+
+    if not dry_run:
+        db.execute(
+            text(
+                "UPDATE file SET deleted_at = :now "
+                "WHERE entity_type = 'sevadar' "
+                "AND document_type LIKE 'profile_photo%' AND deleted_at IS NULL "
+                "AND created_at < :cutoff "
+                "AND NOT EXISTS ("
+                "SELECT 1 FROM sevadar s "
+                "JOIN sangat m ON m.id = s.sangat_id AND m.deleted_at IS NULL "
+                "WHERE s.id = file.entity_id AND s.deleted_at IS NULL "
+                "AND (s.photo_file_id = file.id OR s.photo_file_id = file.source_file_id)"
+                ")"
+            ),
+            {"now": utc_now_naive(), "cutoff": cutoff},
+        )
+        db.commit()
 
     purged = 0
     stale = sorted(

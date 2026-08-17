@@ -16,9 +16,18 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, date
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -32,10 +41,12 @@ from app.api.deps import (
     allowed_centre_ids,
     allowed_centre_ids_for_permission,
     assert_centre_access,
+    assert_centre_permission,
     require_permission,
     require_privileged_permission,
     require_totp_assurance,
 )
+from app.api.headshot import HeadshotCrop, headshot_crop_from_form
 from app.core.config import settings
 from app.core.time import centre_timezone, centre_today
 from app.models.base import new_uuid
@@ -62,7 +73,12 @@ from app.services.family_household import (
     link_sangat_to_family,
     set_family_suburb_for_sangat,
 )
-from app.services.files import ingest_document, soft_delete_file
+from app.services.files import (
+    clear_sevadar_photo,
+    ingest_document,
+    set_sevadar_photo,
+    soft_delete_file,
+)
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import (
     allocate_human_reference_for_request,
@@ -869,7 +885,11 @@ def list_sevadars(
         category_leaf_ids = set(leaf_ids_list) | set(area_ids)
 
     # Build base sevadar query
-    stmt = select(Sevadar).join(Sangat, Sangat.id == Sevadar.sangat_id)
+    stmt = (
+        select(Sevadar)
+        .join(Sangat, Sangat.id == Sevadar.sangat_id)
+        .where(Sevadar.deleted_at.is_(None), Sangat.deleted_at.is_(None))
+    )
 
     # Centre scoping (via the sevadar's sangat person): national users see all.
     scoped_ids = allowed_centre_ids(access, centre_id)
@@ -946,8 +966,10 @@ def list_sevadars(
         placeholders = ",".join(f"'{sid}'" for sid in sangat_ids)
         rows = db.execute(
             text(
-                f"SELECT id, first_name, last_name, gender, centre_id, mobile, photo_file_id "
-                f"FROM sangat WHERE id IN ({placeholders})"
+                f"SELECT m.id, m.first_name, m.last_name, m.gender, m.centre_id, m.mobile, "
+                f"sd.photo_file_id FROM sangat m "
+                f"JOIN sevadar sd ON sd.sangat_id = m.id "
+                f"WHERE m.id IN ({placeholders})"
             )
         ).all()
         for row in rows:
@@ -1269,6 +1291,124 @@ def _missing_required_documents(db, sevadar_id: str, centre_id: str) -> list[str
     return [r[0] for r in rows]
 
 
+def _sevadar_photo_row(db, sevadar_id: str):
+    return db.execute(
+        text(
+            "SELECT s.id, m.centre_id, s.photo_file_id "
+            "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
+            "WHERE s.id = :sid AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+
+
+@router.post(
+    "/{sevadar_id}/photo",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def upload_sevadar_photo(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    file: UploadFile = File(...),
+    crop: Annotated[HeadshotCrop, Depends(headshot_crop_from_form)],
+) -> SevadarDetail:
+    """Set or replace photo for a Sevadar's linked person record."""
+    row = _sevadar_photo_row(db, sevadar_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    owner_id, centre_id, old_file_id = row
+    assert_centre_permission(access, "sevadar.write", centre_id)
+    assert_centre_permission(access, "sevadar.read", centre_id)
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    raw = file.file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
+        )
+    try:
+        set_sevadar_photo(
+            db,
+            owner_id,
+            raw,
+            file.filename,
+            current_user.id,
+            x=crop.x,
+            y=crop.y,
+            width=crop.width,
+            height=crop.height,
+            expected_old_id=old_file_id,
+            require_expected_old=True,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=409, detail="Photo changed; refresh and try again."
+        ) from exc
+    audit_service.record_registered(
+        db,
+        action="sevadar.photo_set",
+        entity_type="sevadar",
+        entity_id=sevadar_id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="photo_file_id",
+        old_value="set" if old_file_id else None,
+        new_value="set",
+    )
+    db.commit()
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+
+
+@router.delete(
+    "/{sevadar_id}/photo",
+    response_model=SevadarDetail,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def delete_sevadar_photo(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+) -> SevadarDetail:
+    """Remove a Sevadar photo and return the updated profile."""
+    row = _sevadar_photo_row(db, sevadar_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    owner_id, centre_id, old_file_id = row
+    assert_centre_permission(access, "sevadar.write", centre_id)
+    assert_centre_permission(access, "sevadar.read", centre_id)
+    try:
+        clear_sevadar_photo(
+            db,
+            owner_id,
+            current_user.id,
+            expected_old_id=old_file_id,
+            require_expected_old=True,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=409, detail="Photo changed; refresh and try again."
+        ) from exc
+    audit_service.record_registered(
+        db,
+        action="sevadar.photo_clear",
+        entity_type="sevadar",
+        entity_id=sevadar_id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="photo_file_id",
+        old_value="set" if old_file_id else None,
+        new_value=None,
+    )
+    db.commit()
+    return get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
+
+
 @router.get(
     "/{sevadar_id}/profile/export",
     responses={
@@ -1288,7 +1428,7 @@ def export_sevadar_profile_pdf(
 ) -> Response:
     """Export a sevadar profile sheet as PDF (Spec 10 RPT-07)."""
     sd = db.get(Sevadar, sevadar_id)
-    if sd is None:
+    if sd is None or sd.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
 
     centre_id = _sevadar_centre_id(db, sevadar_id)
@@ -1323,8 +1463,8 @@ def export_sevadar_profile_pdf(
     detail = get_sevadar(db=db, current_user=current_user, access=access, sevadar_id=sevadar_id)
     assert centre_id is not None
     photo_file_id = db.execute(
-        text("SELECT photo_file_id FROM sangat WHERE id = :sid"),
-        {"sid": sd.sangat_id},
+        text("SELECT photo_file_id FROM sevadar WHERE id = :sid"),
+        {"sid": sevadar_id},
     ).scalar()
     photo_bytes, photo_suffix = load_profile_photo_bytes(db, photo_file_id)
     profile = _detail_to_profile_pdf_input(
@@ -1380,7 +1520,13 @@ def get_sevadar(
     centre-scoped user can't pull a profile from another centre.
     """
     sd = db.get(Sevadar, sevadar_id)
-    if sd is None:
+    if sd is None or sd.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    sangat_row = db.execute(
+        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        {"sid": sd.sangat_id},
+    ).first()
+    if sangat_row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     assert_centre_access(access, _sevadar_centre_id(db, sevadar_id))
 
@@ -1388,15 +1534,15 @@ def get_sevadar(
     row = db.execute(
         text(
             "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, email, "
-            "centre_id, birth_year, current_occupation, contact_preference, comments, "
-            "photo_file_id "
+            "centre_id, birth_year, current_occupation, contact_preference, comments "
             "FROM sangat WHERE id = :sid"
         ),
         {"sid": sd.sangat_id},
     ).first()
     first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = email = None
     centre_id = contact_preference = comments = None
-    m_birth_year = m_current_occupation = photo_file_id = None
+    m_birth_year = m_current_occupation = None
+    photo_file_id = sd.photo_file_id
     if row is not None:
         (
             first_name,
@@ -1412,7 +1558,6 @@ def get_sevadar(
             m_current_occupation,
             contact_preference,
             comments,
-            photo_file_id,
         ) = row
 
     try:

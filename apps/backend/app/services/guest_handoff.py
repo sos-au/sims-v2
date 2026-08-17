@@ -37,7 +37,7 @@ from app.models.sevadar import (
     SevdarStatus,
 )
 from app.services import audit_service
-from app.services.files import set_sangat_photo
+from app.services.files import set_sevadar_photo
 from app.services.identifiers import IdentifierAliasConflict, create_external_alias
 from app.services.presentation_filenames import (
     build_guest_handoff_filename,
@@ -252,7 +252,7 @@ def build_handoff_packet(
     row = db.execute(
         text(
             "SELECT s.first_name, s.last_name, s.preferred_name, s.title, s.gender, "
-            "s.mobile, s.email, s.birth_year, s.photo_file_id, "
+            "s.mobile, s.email, s.birth_year, sd.photo_file_id, "
             "sd.is_initiated, sd.year_initiated "
             "FROM sevadar sd JOIN sangat s ON s.id = sd.sangat_id WHERE sd.id = :sid"
         ),
@@ -593,9 +593,9 @@ def import_hosted_guest(
     if packet.photo_base64:
         try:
             raw = base64.b64decode(packet.photo_base64, validate=True)
-            set_sangat_photo(
+            set_sevadar_photo(
                 db,
-                sangat.id,
+                sevadar.id,
                 raw,
                 packet.photo_filename or "profile.jpg",
                 actor_id,

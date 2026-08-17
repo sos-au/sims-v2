@@ -27,7 +27,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
       <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />
       <div className="main">
         <Topbar onMenu={() => setMobileOpen((o) => !o)} />
-        <div className="content">{children}</div>
+        <div className="content field-sheet app-field-sheet">{children}</div>
       </div>
     </div>
   );

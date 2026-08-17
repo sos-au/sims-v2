@@ -22,6 +22,7 @@ from app.models.role_enum import Role
 from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva_area import EventType, SevaArea
+from app.models.sevadar import Sevadar
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
@@ -66,11 +67,20 @@ def _make_centre(session: Session, code: str, name: str) -> Centre:
     return centre
 
 
-def _make_sangat(session: Session, centre_id: str, first_name: str = "Test") -> Sangat:
+def _make_sangat(
+    session: Session,
+    centre_id: str,
+    first_name: str = "Test",
+    *,
+    with_sevadar: bool = False,
+) -> Sangat:
     sangat = Sangat(centre_id=centre_id, first_name=first_name)
     session.add(sangat)
     session.commit()
     session.refresh(sangat)
+    if with_sevadar:
+        session.add(Sevadar(sangat_id=sangat.id))
+        session.commit()
     return sangat
 
 
@@ -206,10 +216,11 @@ def test_user_picker_allows_coordinator(authz_client, session):
 
 def test_file_access_requires_authentication(client, session):
     centre = _make_centre(session, "FC", "File Centre")
-    sangat = _make_sangat(session, centre.id)
+    sangat = _make_sangat(session, centre.id, with_sevadar=True)
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).one()
     file_row = File(
-        entity_type="sangat",
-        entity_id=sangat.id,
+        entity_type="sevadar",
+        entity_id=sevadar.id,
         document_type="profile_photo",
         storage_key="sangat/photo.jpg",
         content_type="image/jpeg",
@@ -223,18 +234,19 @@ def test_file_access_requires_authentication(client, session):
 def test_centre_admin_cannot_read_file_from_other_centre(authz_client, session):
     centre_x = _make_centre(session, "FX", "File Centre X")
     centre_y = _make_centre(session, "FY", "File Centre Y")
-    sangat_y = _make_sangat(session, centre_y.id)
+    sangat_y = _make_sangat(session, centre_y.id, with_sevadar=True)
+    sevadar_y = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat_y.id)).one()
     file_row = File(
-        entity_type="sangat",
-        entity_id=sangat_y.id,
+        entity_type="sevadar",
+        entity_id=sevadar_y.id,
         document_type="profile_photo",
         storage_key="sangat/photo.jpg",
         content_type="image/jpeg",
     )
     session.add(file_row)
     session.commit()
-    sangat_y.photo_file_id = file_row.id
-    session.add(sangat_y)
+    sevadar_y.photo_file_id = file_row.id
+    session.add(sevadar_y)
     user = _make_user(session, "file-admin@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre_x.id)
     session.commit()
@@ -245,18 +257,19 @@ def test_centre_admin_cannot_read_file_from_other_centre(authz_client, session):
 
 def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monkeypatch):
     centre = _make_centre(session, "FO", "File Centre Own")
-    sangat = _make_sangat(session, centre.id)
+    sangat = _make_sangat(session, centre.id, with_sevadar=True)
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).one()
     file_row = File(
-        entity_type="sangat",
-        entity_id=sangat.id,
+        entity_type="sevadar",
+        entity_id=sevadar.id,
         document_type="profile_photo",
         storage_key="sangat/photo.jpg",
         content_type="image/jpeg",
     )
     session.add(file_row)
     session.commit()
-    sangat.photo_file_id = file_row.id
-    session.add(sangat)
+    sevadar.photo_file_id = file_row.id
+    session.add(sevadar)
     user = _make_user(session, "file-owner@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
     session.commit()
@@ -275,10 +288,11 @@ def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monke
 
 def test_centre_admin_can_read_current_photo_derivative(authz_client, session, monkeypatch):
     centre = _make_centre(session, "FD", "File Derivative Centre")
-    sangat = _make_sangat(session, centre.id)
+    sangat = _make_sangat(session, centre.id, with_sevadar=True)
+    sevadar = session.exec(select(Sevadar).where(Sevadar.sangat_id == sangat.id)).one()
     master = File(
-        entity_type="sangat",
-        entity_id=sangat.id,
+        entity_type="sevadar",
+        entity_id=sevadar.id,
         document_type="profile_photo",
         storage_key="sangat/master.jpg",
         content_type="image/jpeg",
@@ -287,8 +301,8 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
     session.add(master)
     session.commit()
     derivative = File(
-        entity_type="sangat",
-        entity_id=sangat.id,
+        entity_type="sevadar",
+        entity_id=sevadar.id,
         document_type="profile_photo_thumbnail",
         storage_key="sangat/thumbnail.jpg",
         content_type="image/jpeg",
@@ -298,8 +312,8 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
         image_height=200,
     )
     session.add(derivative)
-    sangat.photo_file_id = master.id
-    session.add(sangat)
+    sevadar.photo_file_id = master.id
+    session.add(sevadar)
     user = _make_user(session, "file-derivative@sims.org.au")
     _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
     session.commit()
@@ -315,16 +329,16 @@ def test_centre_admin_can_read_current_photo_derivative(authz_client, session, m
     assert response.content == b"thumbnail"
 
     replacement = File(
-        entity_type="sangat",
-        entity_id=sangat.id,
+        entity_type="sevadar",
+        entity_id=sevadar.id,
         document_type="profile_photo",
         storage_key="sangat/replacement.jpg",
         content_type="image/jpeg",
         variant="master",
     )
     session.add(replacement)
-    sangat.photo_file_id = replacement.id
-    session.add(sangat)
+    sevadar.photo_file_id = replacement.id
+    session.add(sevadar)
     session.commit()
     assert authz_client.get(f"{API}/files/{derivative.id}").status_code == 404
 

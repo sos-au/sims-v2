@@ -17,6 +17,7 @@ from sqlmodel import Session, create_engine
 
 from app import fixtures
 from app.api.routes.sevadars import SevadarRegister, SevadarUpdate
+from app.cli import CliError, dispose_retired_skills
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
 from app.services.skill_retirement import (
     ARCHIVE_IMPORT_DENY_WRITERS,
@@ -67,6 +68,51 @@ def test_cleanup_migration_refuses_existing_skill_rows(tmp_path: Path):
 
     with pytest.raises(RuntimeError, match="explicit disposal"):
         _run_migrations(db_url)
+
+
+@pytest.mark.parametrize("db_name", ["sims-dev.db", "sims-e2e.db"])
+def test_development_cli_disposes_retired_skill_rows(tmp_path: Path, monkeypatch, db_name: str):
+    backend_root = Path.cwd()
+    monkeypatch.setenv("APP_ENV", "development")
+    db_path = tmp_path / ".local" / db_name
+    db_path.parent.mkdir()
+    db_url = f"sqlite:///{db_path}"
+    _run_migrations(db_url, "0097_induction_certificate_report_permissions")
+    engine = create_engine(db_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO skill "
+                    "(id, code, name, is_active, created_at, updated_at) "
+                    "VALUES ('retired-skill', 'RET', 'Retired', 1, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
+    finally:
+        engine.dispose()
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DB_URL", db_url)
+    assert dispose_retired_skills() == 0
+    monkeypatch.chdir(backend_root)
+    _run_migrations(db_url)
+
+    engine = create_engine(db_url)
+    try:
+        with engine.connect() as connection:
+            assert not inspect(connection).has_table("skill")
+            assert not inspect(connection).has_table("sevadar_skill")
+    finally:
+        engine.dispose()
+
+
+def test_development_cli_refuses_retired_skill_disposal_outside_development(
+    monkeypatch,
+):
+    monkeypatch.setenv("APP_ENV", "production")
+    with pytest.raises(CliError, match="APP_ENV=development"):
+        dispose_retired_skills()
 
 
 def test_cleanup_migration_downgrade_recreates_empty_archive_tables(tmp_path: Path):
@@ -166,6 +212,7 @@ def test_skill_retirement_source_tree_has_no_operational_references():
         "apps/backend/app/alembic/versions/0004_families.py",
         "apps/backend/app/alembic/versions/0029_types_per_centre.py",
         "apps/backend/app/alembic/versions/0098_retire_skills.py",
+        "apps/backend/app/alembic/versions/0099_family_phone_tree.py",
     }
     test_files = {
         "apps/backend/app/tests/test_availability_retirement.py",
@@ -182,6 +229,19 @@ def test_skill_retirement_source_tree_has_no_operational_references():
             'if "skills" in payload or any(_is_retired_skill_code(row) for row in '
             'payload.get("codes", [])):',
             'raise ValueError("legacy skill configuration is retired")',
+        ),
+        "apps/backend/app/cli.py": (
+            'RETIRED_SKILL_TABLES = ("sevadar_skill", "skill")',
+            "def dispose_retired_skills() -> int:",
+            '"""Remove retired skill rows from approved local development SQLite only."""',
+            'raise CliError("retired skill disposal requires APP_ENV=development")',
+            'raise CliError("retired skill disposal requires an approved local SQLite database")',
+            "for table_name in RETIRED_SKILL_TABLES:",
+            'details = ", ".join(f"{table}={counts[table]}" for table in RETIRED_SKILL_TABLES)',
+            'print(f"PASS: disposed retired skill rows: {details}")',
+            'db_subparsers.add_parser("dispose-retired-skills")',
+            'if args.command == "db" and args.db_command == "dispose-retired-skills":',
+            "return dispose_retired_skills()",
         ),
         "apps/backend/app/services/skill_retirement.py": (
             '"""Retirement guard for sevadar skills.',

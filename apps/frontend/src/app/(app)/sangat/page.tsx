@@ -159,7 +159,7 @@ export default function SangatPage() {
   }
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name}</div>
@@ -264,8 +264,8 @@ export default function SangatPage() {
                 {activeFilterCount > 0 && (
                   <span
                     style={{
-                      background: "var(--gold)",
-                      color: "var(--gold-ink)",
+                      background: "var(--brand)",
+                      color: "var(--brand-ink)",
                       borderRadius: 100,
                       fontSize: 10.5,
                       fontWeight: 700,

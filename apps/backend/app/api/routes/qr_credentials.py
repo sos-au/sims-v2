@@ -92,8 +92,8 @@ def _preview_person(db: Session, sevadar_id: str) -> CheckInPersonRead:
     row = db.execute(
         text(
             "SELECT s.legacy_sevadar_id, m.first_name, m.last_name, m.preferred_name, "
-            "m.photo_file_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE s.id = :sid"
+            "s.photo_file_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
+            "WHERE s.id = :sid AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
         ),
         {"sid": sevadar_id},
     ).first()

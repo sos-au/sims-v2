@@ -22,6 +22,13 @@ class Family(AuditBase, table=True):
     state: Optional[AustralianState] = Field(default=None, nullable=True)
     postcode: Optional[str] = Field(default=None, max_length=4, nullable=True)
     comments: Optional[str] = Field(default=None, nullable=True)
+    phone_tree_file_id: Optional[str] = Field(
+        default=None,
+        foreign_key="file.id",
+        max_length=36,
+        nullable=True,
+        index=True,
+    )
 
 
 class FamilySangat(AuditBase, table=True):
@@ -58,6 +65,14 @@ class FamilySangatItem(SQLModel):
     relationship: Optional[str] = None
 
 
+class PhoneTreeFileRead(SQLModel):
+    file_id: str
+    original_filename: Optional[str] = None
+    size_bytes: int
+    uploaded_at: str
+    url: str
+
+
 class FamilyItem(SQLModel):
     id: str
     human_ref: Optional[str] = None
@@ -68,3 +83,4 @@ class FamilyItem(SQLModel):
     sangat_count: int
     sevadar_count: int
     sangats: list[FamilySangatItem] = []
+    phone_tree: Optional[PhoneTreeFileRead] = None

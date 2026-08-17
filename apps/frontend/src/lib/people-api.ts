@@ -5,7 +5,12 @@
  *  - GET /sevadars?centre_id=&category=&search=  -> { total, items: Sevadar[] }
  *  - GET /waitlist?centre_id=                     -> WaitlistEntry[]
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import type {
@@ -42,6 +47,32 @@ function preserveIssuedQrToken(
 
 function qrTokenKey(sevadarId: string, credentialId: string) {
   return queryKeys.sevadarQrToken(sevadarId, credentialId);
+}
+
+function invalidateSevadarPhotoCaches(
+  qc: QueryClient,
+  sevadarId: string,
+  sangatId?: string,
+) {
+  if (sangatId) qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
+  qc.invalidateQueries({ queryKey: queryKeys.sangatAll });
+  qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+  qc.invalidateQueries({ queryKey: queryKeys.sevadarAll });
+  qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+  qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+  qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
+  qc.invalidateQueries({ queryKey: queryKeys.rotation.all });
+  qc.invalidateQueries({ queryKey: queryKeys.seva(sevadarId) });
+  qc.invalidateQueries({ queryKey: queryKeys.idCards.all });
+  qc.invalidateQueries({ queryKey: queryKeys.idCards.detailAll });
+  qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
+}
+
+function mergeSevadarPhotoResponse(
+  data: SevadarDetail,
+  cached: SevadarDetail | undefined,
+): SevadarDetail {
+  return cached ? { ...cached, photo_url: data.photo_url } : data;
 }
 
 /** A catalog entry — used for languages and certificate types. */
@@ -132,58 +163,85 @@ export function useRevertQrCode(sevadarId: string) {
   });
 }
 
-/** Upload/replace a sangat person's profile photo. Pass SANGAT id. */
-export function useUploadSangatPhoto(sangatId: string) {
+/** Upload/replace a Sevadar profile photo. Pass SEVADAR id. */
+export async function uploadSevadarPhoto(
+  sevadarId: string,
+  selection: {
+    file: File;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  },
+) {
+  const fd = new FormData();
+  fd.append("file", selection.file);
+  fd.append("x", String(selection.x));
+  fd.append("y", String(selection.y));
+  fd.append("width", String(selection.width));
+  fd.append("height", String(selection.height));
+  const { data } = await api.post<SevadarDetail>(
+    `/api/v1/sevadars/${sevadarId}/photo`,
+    fd,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return data;
+}
+
+export function useUploadSevadarPhoto(sevadarId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      file,
-      x,
-      y,
-      width,
-      height,
-    }: {
+    mutationFn: (selection: {
       file: File;
       x: number;
       y: number;
       width: number;
       height: number;
-    }) => {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("x", String(x));
-      fd.append("y", String(y));
-      fd.append("width", String(width));
-      fd.append("height", String(height));
-      const { data } = await api.post(`/api/v1/sangat/${sangatId}/photo`, fd, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      return data;
+    }) => uploadSevadarPhoto(sevadarId, selection),
+    onSuccess: (data) => {
+      const cached = qc.getQueryData<SevadarDetail>(
+        queryKeys.sevadar(sevadarId),
+      );
+      qc.setQueryData(
+        queryKeys.sevadar(sevadarId),
+        mergeSevadarPhotoResponse(data, cached),
+      );
+      invalidateSevadarPhotoCaches(qc, sevadarId, data.sangat_id);
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
-      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
-      qc.invalidateQueries({ queryKey: queryKeys.sevadarAll });
-      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
+    onError: () => {
+      const cached = qc.getQueryData<SevadarDetail>(
+        queryKeys.sevadar(sevadarId),
+      );
+      invalidateSevadarPhotoCaches(qc, sevadarId, cached?.sangat_id);
     },
   });
 }
 
-/** Remove a sangat person's profile photo. Pass SANGAT id. */
-export function useDeleteSangatPhoto(sangatId: string) {
+/** Remove a Sevadar profile photo. Pass SEVADAR id. */
+export function useDeleteSevadarPhoto(sevadarId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { data } = await api.delete(`/api/v1/sangat/${sangatId}/photo`);
+      const { data } = await api.delete<SevadarDetail>(
+        `/api/v1/sevadars/${sevadarId}/photo`,
+      );
       return data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.sangat(sangatId) });
-      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
-      qc.invalidateQueries({ queryKey: queryKeys.sevadarAll });
-      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
-      qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
+    onSuccess: (data) => {
+      const cached = qc.getQueryData<SevadarDetail>(
+        queryKeys.sevadar(sevadarId),
+      );
+      qc.setQueryData(
+        queryKeys.sevadar(sevadarId),
+        mergeSevadarPhotoResponse(data, cached),
+      );
+      invalidateSevadarPhotoCaches(qc, sevadarId, data.sangat_id);
+    },
+    onError: () => {
+      const cached = qc.getQueryData<SevadarDetail>(
+        queryKeys.sevadar(sevadarId),
+      );
+      invalidateSevadarPhotoCaches(qc, sevadarId, cached?.sangat_id);
     },
   });
 }

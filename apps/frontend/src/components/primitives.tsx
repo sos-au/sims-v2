@@ -26,11 +26,9 @@ export function Avatar({
   size?: number;
   square?: boolean;
   src?: string;
-  /** "gold" pins the brand accent colour instead of the per-name hue — used
-   * for brand/hero avatars (signed-in user chip, profile hero) per the
-   * design, which reserves gold for those and the per-name tint for
-   * everything else (list rows, household members). */
-  tone?: "gold";
+  /** "brand" pins the brand accent colour instead of the per-name hue — used
+   * for brand/hero avatars (signed-in user chip, profile hero) per the design. */
+  tone?: "brand";
 }) {
   const safe = name || "?";
   const initials = safe
@@ -45,7 +43,7 @@ export function Avatar({
   const h = hueFor(safe);
   const l = 0.46 + ((h % 100) / 100) * 0.12;
   const bg =
-    tone === "gold" ? "var(--gold)" : `oklch(${l.toFixed(3)} 0.03 262)`;
+    tone === "brand" ? "var(--brand)" : `oklch(${l.toFixed(3)} 0.03 262)`;
   return (
     <div
       className={"avatar" + (square ? " sq" : "")}
@@ -54,7 +52,7 @@ export function Avatar({
         height: size,
         fontSize: size * 0.38,
         background: bg,
-        color: tone === "gold" ? "var(--gold-ink)" : undefined,
+        color: tone === "brand" ? "var(--brand-ink)" : undefined,
       }}
     >
       {src && !failed ? (

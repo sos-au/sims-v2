@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import api, { applyAuthenticatedSession } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Icon } from "@/components/icon";
 
 interface LoginResponse {
   csrf_token: string;
@@ -22,6 +23,7 @@ export default function SignInPage() {
   const router = useRouter();
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, setIsPending] = React.useState(false);
 
@@ -54,23 +56,15 @@ export default function SignInPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-8 text-center">
-          <div className="brand-mark mx-auto mb-4">S</div>
-          <h1 className="text-2xl font-bold text-brand-navy">SIMS</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Sevadar Information Management System
-          </p>
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-heading">
+          <h1>SIMS</h1>
+          <p>Sevadar Information Management System</p>
         </div>
-        <form className="space-y-4" onSubmit={onSubmit}>
-          <div className="space-y-1.5">
-            <label
-              className="text-sm font-medium text-slate-700"
-              htmlFor="username"
-            >
-              Username
-            </label>
+        <form className="auth-form" onSubmit={onSubmit}>
+          <div className="auth-field">
+            <label htmlFor="username">Username</label>
             <Input
               id="username"
               name="username"
@@ -81,29 +75,32 @@ export default function SignInPage() {
               onChange={(event) => setUsername(event.target.value)}
             />
           </div>
-          <div className="space-y-1.5">
-            <label
-              className="text-sm font-medium text-slate-700"
-              htmlFor="password"
-            >
-              Password
-            </label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
+          <div className="auth-field">
+            <label htmlFor="password">Password</label>
+            <div className="auth-password-field">
+              <Input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <button
+                type="button"
+                className="auth-password-toggle"
+                aria-label={showPassword ? "Hide secret" : "Show secret"}
+                title={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                <Icon name={showPassword ? "eyeOff" : "eye"} />
+              </button>
+            </div>
           </div>
-          {error && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-          <Button className="h-10 w-full" disabled={isPending} type="submit">
+          {error && <p className="auth-error">{error}</p>}
+          <Button className="auth-submit" disabled={isPending} type="submit">
             {isPending ? "Signing in..." : "Sign in"}
           </Button>
         </form>

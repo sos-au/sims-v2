@@ -78,7 +78,7 @@ export default function WaitlistDetailPage() {
 
   if (!w) {
     return (
-      <div className="page page-wide fade-in">
+      <div className="page page-wide fade-in field-sheet field-sheet-profile">
         <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
           <Link className="btn btn-ghost btn-sm" href="/waitlist">
             <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Waitlist
@@ -104,7 +104,7 @@ export default function WaitlistDetailPage() {
     : null;
 
   return (
-    <div className="page page-wide fade-in wl-detail">
+    <div className="page page-wide fade-in field-sheet field-sheet-profile wl-detail">
       {/* breadcrumb */}
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href="/waitlist">
@@ -117,11 +117,13 @@ export default function WaitlistDetailPage() {
       </div>
 
       {/* header band */}
-      <div className="card" style={{ overflow: "hidden", marginBottom: 20 }}>
+      <div
+        className="card wl-detail-header"
+        style={{ overflow: "hidden", marginBottom: 20 }}
+      >
         <div
+          className="wl-detail-hero"
           style={{
-            background: "var(--blue)",
-            color: "white",
             padding: "24px 28px",
           }}
         >
@@ -132,73 +134,27 @@ export default function WaitlistDetailPage() {
             <Avatar name={name} size={76} square src={fileUrl(w.photo_url)} />
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-                <h1
-                  style={{
-                    fontSize: 24,
-                    fontWeight: 800,
-                    margin: 0,
-                    letterSpacing: "-0.4px",
-                  }}
-                >
-                  {name}
-                </h1>
+                <h1 className="wl-detail-name">{name}</h1>
                 <GenderTag g={w.gender} />
                 {w.mobile ? (
-                  <a
-                    href={`tel:${w.mobile}`}
-                    className="row"
-                    style={{
-                      gap: 6,
-                      fontSize: 14,
-                      fontWeight: 700,
-                      color: "white",
-                      textDecoration: "none",
-                      background: "oklch(0 0 0 / 0.2)",
-                      padding: "5px 11px",
-                      borderRadius: 8,
-                    }}
-                  >
+                  <a href={`tel:${w.mobile}`} className="row wl-detail-phone">
                     <Icon name="phone" style={{ width: 14, height: 14 }} />
                     {w.mobile}
                   </a>
                 ) : (
-                  <span
-                    className="row"
-                    style={{
-                      gap: 6,
-                      fontSize: 13,
-                      color: "oklch(0.9 0.04 253)",
-                    }}
-                  >
+                  <span className="row wl-detail-muted">
                     <Icon name="phone" style={{ width: 13, height: 13 }} /> No
                     phone on file
                   </span>
                 )}
                 {w.suburb && (
-                  <span
-                    className="row"
-                    style={{
-                      gap: 5,
-                      fontSize: 13.5,
-                      fontWeight: 600,
-                      color: "oklch(0.9 0.04 253)",
-                    }}
-                  >
+                  <span className="row wl-detail-muted">
                     <Icon name="mapPin" style={{ width: 14, height: 14 }} />{" "}
                     {w.suburb}
                   </span>
                 )}
               </div>
-              <div
-                className="row"
-                style={{
-                  gap: 14,
-                  marginTop: 8,
-                  fontSize: 13,
-                  color: "oklch(0.88 0.04 253)",
-                  flexWrap: "wrap",
-                }}
-              >
+              <div className="row wl-detail-meta">
                 <span>Waitlist position #{w.position}</span>
                 {age != null && (
                   <>
@@ -245,20 +201,18 @@ export default function WaitlistDetailPage() {
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <Link
-                className="btn btn-sm"
                 href={`/sangat/${w.sangat_id}`}
-                style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
+                className="btn btn-sm wl-detail-action"
               >
                 <Icon name="user" style={{ width: 15, height: 15 }} /> View
                 sangat profile
               </Link>
               {w.is_sevadar && w.sevadar_id && (
                 <Link
-                  className="btn btn-sm"
                   href={`/sevadars/${w.sevadar_id}?from=${encodeURIComponent(
                     `/waitlist/${w.id}`,
                   )}&fromLabel=Waitlist`}
-                  style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
+                  className="btn btn-sm wl-detail-action"
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
                   Sevadar profile
@@ -266,7 +220,6 @@ export default function WaitlistDetailPage() {
               )}
               {!closed ? (
                 <button
-                  className="btn btn-sm"
                   onClick={() => {
                     if (confirm(`Remove ${name} from the waitlist?`))
                       update.mutate(
@@ -280,14 +233,13 @@ export default function WaitlistDetailPage() {
                       );
                   }}
                   disabled={update.isPending}
-                  style={{ color: "white", background: "oklch(0.5 0.16 25)" }}
+                  className="btn btn-sm wl-detail-danger"
                 >
                   <Icon name="x" style={{ width: 15, height: 15 }} /> Remove
                   from waitlist
                 </button>
               ) : (
                 <button
-                  className="btn btn-sm"
                   onClick={() => {
                     if (confirm(`Restore ${name} to the waitlist?`))
                       update.mutate(
@@ -301,7 +253,7 @@ export default function WaitlistDetailPage() {
                       );
                   }}
                   disabled={update.isPending}
-                  style={{ color: "white", background: "var(--ok)" }}
+                  className="btn btn-sm wl-detail-restore"
                 >
                   <Icon name="check" style={{ width: 15, height: 15 }} />{" "}
                   Restore to waitlist

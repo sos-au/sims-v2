@@ -7,7 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlmodel import Session, create_engine
 
@@ -21,6 +21,8 @@ from app.fixtures import seed_demo_data, seed_reference_data
 
 UNSAFE_DB_NAMES = {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}
 DEVELOPMENT_DB_NAMES = {"sims-dev.db"}
+LOCAL_RETIREMENT_DB_NAMES = {"sims-dev.db", "sims-e2e.db"}
+RETIRED_SKILL_TABLES = ("sevadar_skill", "skill")
 
 
 class CliError(RuntimeError):
@@ -94,6 +96,41 @@ def reset_database() -> int:
     return 0
 
 
+def dispose_retired_skills() -> int:
+    """Remove retired skill rows from approved local development SQLite only."""
+    app_env = os.getenv("APP_ENV")
+    if app_env is None:
+        app_env = Settings().APP_ENV
+    if app_env.strip().lower() != "development":
+        raise CliError("retired skill disposal requires APP_ENV=development")
+
+    db_url = current_db_url()
+    path = assert_disposable_sqlite(db_url)
+    approved_root = (Path.cwd() / ".local").resolve()
+    if path.name not in LOCAL_RETIREMENT_DB_NAMES or path.parent != approved_root:
+        raise CliError("retired skill disposal requires an approved local SQLite database")
+
+    engine = create_cli_engine(db_url)
+    counts: dict[str, int] = {}
+    try:
+        with engine.begin() as connection:
+            tables = set(inspect(connection).get_table_names())
+            for table_name in RETIRED_SKILL_TABLES:
+                if table_name not in tables:
+                    counts[table_name] = 0
+                    continue
+                counts[table_name] = int(
+                    connection.execute(text(f"SELECT COUNT(*) FROM {table_name}")).scalar_one()
+                )
+                connection.execute(text(f"DELETE FROM {table_name}"))
+    finally:
+        engine.dispose()
+
+    details = ", ".join(f"{table}={counts[table]}" for table in RETIRED_SKILL_TABLES)
+    print(f"PASS: disposed retired skill rows: {details}")
+    return 0
+
+
 def seed_reference() -> int:
     db_url = current_db_url()
     assert_test_database(db_url)
@@ -139,6 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
     db_subparsers = db_parser.add_subparsers(dest="db_command", required=True)
     reset_parser = db_subparsers.add_parser("reset")
     reset_parser.add_argument("--profile", choices=("development", "qa"), required=True)
+    db_subparsers.add_parser("dispose-retired-skills")
 
     seed_parser = subparsers.add_parser("seed")
     seed_subparsers = seed_parser.add_subparsers(dest="seed_command", required=True)
@@ -154,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
             return verify_test_database()
         if args.command == "db" and args.db_command == "reset":
             return reset_database()
+        if args.command == "db" and args.db_command == "dispose-retired-skills":
+            return dispose_retired_skills()
         if args.command == "seed" and args.seed_command == "reference":
             return seed_reference()
         if args.command == "seed" and args.seed_command == "demo":

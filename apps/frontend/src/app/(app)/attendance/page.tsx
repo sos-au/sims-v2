@@ -278,7 +278,7 @@ export default function AttendancePage() {
   const periodLabel = PRESETS.find((p) => p.key === preset)?.label ?? "Period";
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Attendance</div>

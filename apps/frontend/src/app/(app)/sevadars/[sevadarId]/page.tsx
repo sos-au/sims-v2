@@ -29,7 +29,7 @@ import {
   useRegenerateQrCode,
   useRevertQrCode,
   useSevadar,
-  useUploadSangatPhoto,
+  useUploadSevadarPhoto,
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { displayReference } from "@/lib/id-display";
@@ -155,13 +155,9 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
 
   return (
     <button
-      className="btn btn-sm"
+      className={`btn btn-sm sevadar-check-in ${checkedIn ? "is-checked-in" : ""}`}
       onClick={act}
       disabled={busy}
-      style={{
-        color: "white",
-        background: checkedIn ? "oklch(0.58 0.14 55)" : "oklch(0.5 0.13 155)",
-      }}
     >
       <Icon
         name={checkedIn ? "clock" : "check"}
@@ -200,9 +196,8 @@ export default function SevadarProfilePage() {
     ? search.get("fromLabel") || "Back"
     : "All sevadars";
 
-  // Profile photo upload (lives on the sangat person; '' until sevadar loads — the
-  // upload control only renders once `s` exists, so it never fires with an empty id).
-  const uploadPhoto = useUploadSangatPhoto(s?.sangat_id ?? "");
+  // Profile photo belongs to Sevadar workflow; storage resolves through linked Sangat.
+  const uploadPhoto = useUploadSevadarPhoto(s?.id ?? "");
   const onPhotoUpload = (selection: HeadshotSelection) => {
     uploadPhoto.mutate(selection, {
       onSuccess: () => toast.success("Photo updated"),
@@ -212,7 +207,7 @@ export default function SevadarProfilePage() {
 
   if (!s) {
     return (
-      <div className="page page-wide fade-in">
+      <div className="page page-wide fade-in field-sheet field-sheet-profile">
         <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
           <Link className="btn btn-ghost btn-sm" href={backHref}>
             <Icon name="chevLeft" style={{ width: 15, height: 15 }} />{" "}
@@ -246,7 +241,7 @@ export default function SevadarProfilePage() {
     : null;
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in field-sheet field-sheet-profile">
       {/* breadcrumb */}
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href={backHref}>
@@ -259,16 +254,18 @@ export default function SevadarProfilePage() {
       </div>
 
       {/* header card */}
-      <div className="card" style={{ overflow: "hidden", marginBottom: 20 }}>
+      <div
+        className="card sevadar-profile-header"
+        style={{ overflow: "hidden", marginBottom: 20 }}
+      >
         <div
+          className="sevadar-profile-hero"
           style={{
-            background: "oklch(0.32 0.035 262)",
-            color: "white",
             padding: "24px 28px 0",
           }}
         >
           <div
-            className="row"
+            className="row sevadar-profile-hero-row"
             style={{ gap: 18, paddingBottom: 20, alignItems: "flex-start" }}
           >
             <HeadshotEditor
@@ -290,9 +287,10 @@ export default function SevadarProfilePage() {
                 size={84}
                 square
                 src={fileUrl(s.photo_url)}
-                tone="gold"
+                tone="brand"
               />
               <span
+                className="sevadar-profile-upload"
                 aria-hidden
                 style={{
                   position: "absolute",
@@ -314,20 +312,11 @@ export default function SevadarProfilePage() {
             </HeadshotEditor>
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
-                <h1
-                  style={{
-                    fontSize: 26,
-                    fontWeight: 800,
-                    margin: 0,
-                    letterSpacing: "-0.4px",
-                  }}
-                >
-                  {name}
-                </h1>
+                <h1 className="sevadar-profile-name">{name}</h1>
                 <GenderTag g={s.gender} />
               </div>
               <div
-                className="row"
+                className="row sevadar-profile-meta"
                 style={{
                   gap: 14,
                   marginTop: 8,
@@ -370,7 +359,7 @@ export default function SevadarProfilePage() {
             <div className="row" style={{ gap: 8 }}>
               {canExportProfile && (
                 <button
-                  className="btn btn-sm"
+                  className="btn btn-sm sevadar-profile-action"
                   disabled={exportingPdf}
                   onClick={async () => {
                     setExportingPdf(true);
@@ -384,7 +373,6 @@ export default function SevadarProfilePage() {
                       setExportingPdf(false);
                     }
                   }}
-                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="download" style={{ width: 15, height: 15 }} />{" "}
                   {exportingPdf ? "Exporting…" : "PDF"}
@@ -392,19 +380,17 @@ export default function SevadarProfilePage() {
               )}
               <CheckInButton sevadarId={s.id} />
               <Link
-                className="btn btn-sm"
+                className="btn btn-sm sevadar-profile-action"
                 href={`/sevadars/${s.id}/edit`}
-                style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
             </div>
           </div>
           <div
-            className="tabs"
+            className="tabs sevadar-profile-tabs"
             role="tablist"
             aria-label="Sevadar profile sections"
-            style={{ borderBottom: "none" }}
           >
             {visibleTabs.map((t) => (
               <button
@@ -413,12 +399,7 @@ export default function SevadarProfilePage() {
                 role="tab"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className="tab"
-                style={{
-                  color: tab === t ? "white" : "oklch(0.72 0.03 262)",
-                  borderBottomColor:
-                    tab === t ? "oklch(0.7 0.1 262)" : "transparent",
-                }}
+                className={`tab ${tab === t ? "on" : ""}`}
               >
                 {t}
                 {t === "Documents" &&
@@ -496,9 +477,9 @@ function Section({
   action?: React.ReactNode;
 }) {
   return (
-    <div style={{ marginBottom: 22 }}>
+    <div className="sevadar-profile-section" style={{ marginBottom: 22 }}>
       <div
-        className="row"
+        className="row sevadar-profile-section-heading"
         style={{ justifyContent: "space-between", marginBottom: 11 }}
       >
         <h2 className="sec" style={{ fontSize: 14 }}>
@@ -522,7 +503,7 @@ function Row({
 }) {
   return (
     <div
-      className="row"
+      className="row sevadar-profile-row"
       style={{
         gap: 12,
         padding: "9px 0",
@@ -564,7 +545,7 @@ function Overview({
     ? Number(getTodayIsoDate(timeZone).slice(0, 4)) - s.birth_year
     : null;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
+    <div className="sevadar-profile-grid">
       <div>
         <Section title="Personal details">
           <Row
@@ -855,7 +836,7 @@ function CertsLangs({
   );
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
+    <div className="sevadar-profile-grid">
       <Section title="Languages">
         {languages.length === 0 ? (
           <div className="card card-pad">
@@ -1723,7 +1704,7 @@ function IdQr({
   const badgeKind = live?.status === "ACTIVE" ? "ok" : live ? "indigo" : "gray";
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
+    <div className="sevadar-profile-grid">
       <Section title="ID Card">
         <div
           style={{
@@ -1758,7 +1739,7 @@ function IdQr({
               size={62}
               square
               src={fileUrl(s.photo_url)}
-              tone="gold"
+              tone="brand"
             />
             <div>
               <div style={{ fontWeight: 800, fontSize: 17 }}>{name}</div>

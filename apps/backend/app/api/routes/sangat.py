@@ -13,23 +13,25 @@ GET   /families/export    — CSV of families matching list filters (Spec 10 EXP
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, date
-from typing import Annotated, Optional
+from typing import Optional
 
 from fastapi import (
     APIRouter,
     Depends,
-    File,
-    Form,
     HTTPException,
     Query,
     Response,
     UploadFile,
     status,
 )
+from fastapi import (
+    File as FileParam,
+)
 from pydantic import ConfigDict, field_validator, model_validator
 from sqlalchemy import text
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, SQLModel, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -39,6 +41,7 @@ from app.api.deps import (
     allowed_centre_ids,
     allowed_centre_ids_for_permission,
     assert_centre_access,
+    assert_centre_permission,
     require_permission,
     require_totp_assurance,
 )
@@ -46,6 +49,8 @@ from app.core.config import settings
 from app.core.time import centre_today, utc_now_naive
 from app.models.base import new_uuid
 from app.models.centre import AustralianState, Centre
+from app.models.family import PhoneTreeFileRead
+from app.models.file import File as StoredFile
 from app.models.sangat import (
     ContactPreference,
     GenderEnum,
@@ -70,7 +75,7 @@ from app.services.family_list_export import (
 from app.services.family_list_export import (
     record_export_denied as record_family_export_denied,
 )
-from app.services.files import clear_sangat_photo, set_sangat_photo
+from app.services.files import get_storage, ingest_document, soft_delete_file
 from app.services.files import photo_url as _photo_url
 from app.services.identifiers import (
     allocate_human_reference_for_request,
@@ -85,6 +90,7 @@ from app.services.sangat_list_export import (
 )
 
 router = APIRouter(prefix="/sangat", tags=["sangat"])
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Response schemas
@@ -124,6 +130,7 @@ class HouseholdSangat(SQLModel):
 
 class SangatDetail(SQLModel):
     id: str
+    centre_id: Optional[str] = None
     human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
@@ -149,31 +156,8 @@ class SangatDetail(SQLModel):
     on_waitlist: bool = False
     waitlist_entry_id: Optional[str] = None
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
+    phone_tree: Optional[PhoneTreeFileRead] = None
     household: list[HouseholdSangat] = []
-
-
-class HeadshotCrop(SQLModel):
-    x: float = Field(default=0, ge=0, le=1)
-    y: float = Field(default=0, ge=0, le=1)
-    width: float = Field(default=1, gt=0, le=1)
-    height: float = Field(default=1, gt=0, le=1)
-
-    @model_validator(mode="after")
-    def validate_bounds(self) -> "HeadshotCrop":
-        if self.x + self.width > 1 or self.y + self.height > 1:
-            raise ValueError("Crop rectangle is outside image bounds.")
-        return self
-
-
-def _headshot_crop_from_form(
-    x: Annotated[float, Form(ge=0, le=1)] = 0,
-    y: Annotated[float, Form(ge=0, le=1)] = 0,
-    width: Annotated[float, Form(gt=0, le=1)] = 1,
-    height: Annotated[float, Form(gt=0, le=1)] = 1,
-) -> HeadshotCrop:
-    if x + width > 1 or y + height > 1:
-        raise HTTPException(status_code=422, detail="Crop rectangle is outside image bounds.")
-    return HeadshotCrop(x=x, y=y, width=width, height=height)
 
 
 class SangatUpdate(SQLModel):
@@ -318,6 +302,7 @@ class FamilyItem(SQLModel):
     sangat_count: int
     sevadar_count: int
     sangats: list[FamilySangatItem] = []
+    phone_tree: Optional[PhoneTreeFileRead] = None
 
 
 # ---------------------------------------------------------------------------
@@ -682,9 +667,12 @@ def list_sangats(
         entity_uuids=[value[0] for value in sangat_family.values()],
     )
 
-    # Batch-load current photo file id for all returned sangat people
+    # Batch-load current Sevadar photo file id for all returned people
     photo_rows = db.execute(
-        text(f"SELECT id, photo_file_id FROM sangat WHERE id IN ({placeholders})")
+        text(
+            f"SELECT s.sangat_id, s.photo_file_id FROM sevadar s "
+            f"WHERE s.sangat_id IN ({placeholders}) AND s.deleted_at IS NULL"
+        )
     ).all()
     sangat_photo: dict[str, str] = {r[0]: r[1] for r in photo_rows if r[1]}
 
@@ -721,7 +709,7 @@ def list_sangats(
                 family_id=family_id,
                 family_label=family_label,
                 age=age,
-                photo_url=_photo_url(sangat_photo.get(sid)),
+                photo_url=_photo_url(sangat_photo.get(sid) if is_sevadar else None),
             )
         )
 
@@ -861,6 +849,42 @@ def export_sangats_csv(
 # ---------------------------------------------------------------------------
 
 
+def _phone_tree_file_read(file_row: StoredFile) -> PhoneTreeFileRead:
+    uploaded_at = (
+        file_row.created_at.isoformat()
+        if hasattr(file_row.created_at, "isoformat")
+        else str(file_row.created_at)
+    )
+    return PhoneTreeFileRead(
+        file_id=file_row.id,
+        original_filename=file_row.original_filename,
+        size_bytes=file_row.size_bytes,
+        uploaded_at=uploaded_at,
+        url=f"/api/v1/files/{file_row.id}",
+    )
+
+
+def _phone_tree_read(db, file_id: str | None) -> PhoneTreeFileRead | None:
+    if not file_id:
+        return None
+    file_row = db.get(StoredFile, file_id)
+    if file_row is None or file_row.deleted_at is not None:
+        return None
+    return _phone_tree_file_read(file_row)
+
+
+def _phone_tree_reads(db, file_ids: list[str]) -> dict[str, PhoneTreeFileRead]:
+    if not file_ids:
+        return {}
+    files = db.exec(
+        select(StoredFile).where(
+            StoredFile.id.in_(file_ids),
+            StoredFile.deleted_at.is_(None),
+        )
+    ).all()
+    return {file_row.id: _phone_tree_file_read(file_row) for file_row in files}
+
+
 def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     """Assemble the full SangatDetail (contact + sevadar + family + household).
 
@@ -872,10 +896,11 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     row = db.execute(
         text(
-            "SELECT m.id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
+            "SELECT m.id, m.centre_id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
-            "m.birth_year, m.current_occupation, m.title, m.middle_name, m.photo_file_id "
-            "FROM sangat m WHERE m.id = :sid"
+            "m.birth_year, m.current_occupation, m.title, m.middle_name, sv.photo_file_id "
+            "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
+            "AND sv.deleted_at IS NULL WHERE m.id = :sid"
         ),
         {"sid": sangat_id},
     ).first()
@@ -885,6 +910,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     (
         mid,
+        centre_id,
         first_name,
         last_name,
         gender_raw,
@@ -927,7 +953,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     # Family membership + household suburb (Decision 031)
     fam_row = db.execute(
         text(
-            "SELECT fm.family_id, f.suburb AS f_suburb "
+            "SELECT fm.family_id, f.suburb AS f_suburb, f.phone_tree_file_id "
             "FROM family_sangat fm JOIN family f ON f.id = fm.family_id "
             "WHERE fm.sangat_id = :sid LIMIT 1"
         ),
@@ -936,6 +962,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     family_id: Optional[str] = None
     family_label: Optional[str] = None
     suburb: Optional[str] = None
+    phone_tree_file_id: Optional[str] = None
     household: list[HouseholdSangat] = []
 
     if fam_row:
@@ -946,6 +973,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             entity_uuids=[family_id],
         ).get(family_id)
         suburb = fam_row[1]
+        phone_tree_file_id = fam_row[2]
 
         # Household = other sangat people in same family
         hh_rows = db.execute(
@@ -992,6 +1020,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     return SangatDetail(
         id=mid,
+        centre_id=centre_id,
         human_ref=sangat_ref,
         first_name=first_name,
         last_name=last_name,
@@ -1016,7 +1045,8 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         age=age,
         on_waitlist=on_waitlist,
         waitlist_entry_id=waitlist_entry_id,
-        photo_url=_photo_url(photo_file_id),
+        photo_url=_photo_url(photo_file_id if is_sevadar else None),
+        phone_tree=_phone_tree_read(db, phone_tree_file_id),
         household=household,
     )
 
@@ -1041,100 +1071,6 @@ def get_sangat(
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     assert_centre_access(access, row[0])
-    return _build_sangat_detail(db, sangat_id)
-
-
-@router.post(
-    "/{sangat_id}/photo",
-    response_model=SangatDetail,
-    dependencies=[Depends(require_permission("sangat.write"))],
-)
-def upload_sangat_photo(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    sangat_id: str,
-    file: UploadFile = File(...),
-    crop: Annotated[HeadshotCrop, Depends(_headshot_crop_from_form)],
-) -> SangatDetail:
-    """Set/replace a sangat person's profile photo (validated + normalized server-side)."""
-    row = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
-        {"sid": sangat_id},
-    ).first()
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    assert_centre_access(access, row[0])
-    # Bound the read so an oversized body can't be slurped fully into RAM (the
-    # cap is also re-checked in the service). Reverse-proxy body limits are the
-    # first line of defence; this is app-level defence-in-depth.
-    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
-    raw = file.file.read(max_bytes + 1)
-    if len(raw) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
-        )
-    set_sangat_photo(
-        db,
-        sangat_id,
-        raw,
-        file.filename,
-        current_user.id,
-        x=crop.x,
-        y=crop.y,
-        width=crop.width,
-        height=crop.height,
-    )
-    audit_service.record_registered(
-        db,
-        action="sangat.photo_set",
-        entity_type="sangat",
-        entity_id=sangat_id,
-        actor_id=current_user.id,
-        centre_id=row[0],
-        field="photo_file_id",
-        old_value=None,
-        new_value="set",
-    )
-    db.commit()
-    return _build_sangat_detail(db, sangat_id)
-
-
-@router.delete(
-    "/{sangat_id}/photo",
-    response_model=SangatDetail,
-    dependencies=[Depends(require_permission("sangat.write"))],
-)
-def delete_sangat_photo(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    sangat_id: str,
-) -> SangatDetail:
-    """Remove a sangat person's profile photo (soft-deletes the file; reverts to initials)."""
-    row = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
-        {"sid": sangat_id},
-    ).first()
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    assert_centre_access(access, row[0])
-    clear_sangat_photo(db, sangat_id, current_user.id)
-    audit_service.record_registered(
-        db,
-        action="sangat.photo_clear",
-        entity_type="sangat",
-        entity_id=sangat_id,
-        actor_id=current_user.id,
-        centre_id=row[0],
-        field="photo_file_id",
-        old_value="set",
-        new_value=None,
-    )
-    db.commit()
     return _build_sangat_detail(db, sangat_id)
 
 
@@ -1540,6 +1476,152 @@ def assign_family(
     return _build_sangat_detail(db, sangat_id)
 
 
+def _family_phone_tree_row(db, family_id: str):
+    return db.execute(
+        text("SELECT centre_id, phone_tree_file_id FROM family WHERE id = :fid"),
+        {"fid": family_id},
+    ).first()
+
+
+def _read_bounded_upload(file: UploadFile) -> bytes:
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    raw = file.file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File too large — max {settings.MAX_UPLOAD_MB} MB.",
+        )
+    return raw
+
+
+@families_router.post(
+    "/{family_id}/phone-tree",
+    response_model=PhoneTreeFileRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sangat.write"))],
+)
+def upload_family_phone_tree(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    family_id: str,
+    file: UploadFile = FileParam(...),
+) -> PhoneTreeFileRead:
+    """Upload or replace household phone-tree form."""
+    row = _family_phone_tree_row(db, family_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    centre_id, old_file_id = row
+    assert_centre_permission(access, "sangat.write", centre_id)
+    stored = ingest_document(
+        db,
+        entity_type="family",
+        entity_id=family_id,
+        document_type="phone_tree",
+        raw=_read_bounded_upload(file),
+        original_filename=file.filename,
+        created_by=current_user.id,
+        commit=False,
+    )
+    try:
+        updated = db.execute(
+            text(
+                "UPDATE family SET phone_tree_file_id = :file_id, updated_by = :user_id, "
+                "updated_at = CURRENT_TIMESTAMP WHERE id = :family_id "
+                "AND ((phone_tree_file_id = :old_file_id) "
+                "OR (:old_file_id IS NULL AND phone_tree_file_id IS NULL))"
+            ),
+            {
+                "file_id": stored.id,
+                "user_id": current_user.id,
+                "family_id": family_id,
+                "old_file_id": old_file_id,
+            },
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(
+                status_code=409, detail="Phone-tree changed; refresh and try again."
+            )
+        audit_service.record_registered(
+            db,
+            action="family.phone_tree_replace" if old_file_id else "family.phone_tree_upload",
+            entity_type="family",
+            entity_id=family_id,
+            actor_id=current_user.id,
+            centre_id=centre_id,
+            field="phone_tree_file_id",
+            old_value="set" if old_file_id else None,
+            new_value="set",
+        )
+        if old_file_id:
+            soft_delete_file(db, old_file_id, current_user.id, commit=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        if db.get(StoredFile, stored.id) is None:
+            try:
+                get_storage().delete(stored.storage_key)
+            except Exception:
+                logger.exception(
+                    "Failed to remove unattached phone-tree blob",
+                    extra={"storage_key": stored.storage_key},
+                )
+        else:
+            soft_delete_file(db, stored.id, current_user.id)
+        raise
+    return _phone_tree_file_read(stored)
+
+
+@families_router.delete(
+    "/{family_id}/phone-tree",
+    dependencies=[Depends(require_permission("sangat.write"))],
+)
+def delete_family_phone_tree(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    family_id: str,
+) -> dict[str, bool]:
+    """Remove current household phone-tree form while retaining audit history."""
+    row = _family_phone_tree_row(db, family_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+    centre_id, old_file_id = row
+    assert_centre_permission(access, "sangat.write", centre_id)
+    if old_file_id is None:
+        return {"deleted": False}
+    updated = db.execute(
+        text(
+            "UPDATE family SET phone_tree_file_id = NULL, updated_by = :user_id, "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = :family_id "
+            "AND phone_tree_file_id = :old_file_id"
+        ),
+        {
+            "user_id": current_user.id,
+            "family_id": family_id,
+            "old_file_id": old_file_id,
+        },
+    )
+    if updated.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Phone-tree changed; refresh and try again.")
+    audit_service.record_registered(
+        db,
+        action="family.phone_tree_delete",
+        entity_type="family",
+        entity_id=family_id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="phone_tree_file_id",
+        old_value="set",
+        new_value=None,
+    )
+    soft_delete_file(db, old_file_id, current_user.id, commit=False)
+    db.commit()
+    return {"deleted": True}
+
+
 # ---------------------------------------------------------------------------
 # GET /families
 # ---------------------------------------------------------------------------
@@ -1768,7 +1850,8 @@ def list_families(
 
     family_rows = db.execute(
         text(
-            f"SELECT f.id, f.suburb, f.state, f.postcode, f.centre_id "
+            f"SELECT f.id, f.suburb, f.state, f.postcode, f.centre_id, "
+            f"f.phone_tree_file_id "
             f"FROM family f "
             f"{where_sql} "
             f"ORDER BY f.suburb, f.id"
@@ -1785,6 +1868,10 @@ def list_families(
         db,
         entity_type="family",
         entity_uuids=family_ids,
+    )
+    phone_tree_files = _phone_tree_reads(
+        db,
+        [row[5] for row in family_rows if row[5]],
     )
     placeholders = ",".join(f"'{fid}'" for fid in family_ids)
 
@@ -1818,7 +1905,7 @@ def list_families(
 
     result: list[FamilyItem] = []
     for frow in family_rows:
-        fid, suburb, state_raw, postcode, f_centre_id = frow
+        fid, suburb, state_raw, postcode, f_centre_id, phone_tree_file_id = frow
         sangats_data = family_sangats_map.get(fid, [])
 
         try:
@@ -1855,6 +1942,7 @@ def list_families(
                 sangat_count=len(sangat_list),
                 sevadar_count=sevadar_count,
                 sangats=sangat_list,
+                phone_tree=phone_tree_files.get(phone_tree_file_id),
             )
         )
 

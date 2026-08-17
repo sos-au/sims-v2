@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.models.file import File
-from app.services.files import retire_file_if_not_current, set_sangat_photo
+from app.services.files import retire_file_if_not_current, set_sevadar_photo
 from app.services.headshots import ensure_headshot_derivatives
 from app.storage import get_storage
 
@@ -47,9 +47,10 @@ def _current_master_ids(db: Session, after_id: str | None, batch_size: int = 100
     rows = db.execute(
         text(
             "SELECT f.id FROM file f "
-            "JOIN sangat m ON m.id = f.entity_id AND m.photo_file_id = f.id "
-            "WHERE f.entity_type = 'sangat' AND f.document_type = 'profile_photo' "
-            "AND f.variant = 'master' AND f.deleted_at IS NULL AND m.deleted_at IS NULL "
+            "JOIN sevadar s ON s.id = f.entity_id AND s.photo_file_id = f.id "
+            "JOIN sangat m ON m.id = s.sangat_id AND m.deleted_at IS NULL "
+            "WHERE f.entity_type = 'sevadar' AND f.document_type = 'profile_photo' "
+            "AND f.variant = 'master' AND f.deleted_at IS NULL AND s.deleted_at IS NULL "
             "AND (:after_id IS NULL OR f.id > :after_id) "
             "ORDER BY f.id LIMIT :limit"
         ),
@@ -189,10 +190,10 @@ def _collect_candidates(
     return candidates, inspected, truncated, retry_cursor if retry_cursor is not None else cursor
 
 
-def _sangat_points_to_master(db: Session, master: File) -> bool:
+def _sevadar_points_to_master(db: Session, master: File) -> bool:
     row = db.execute(
-        text("SELECT photo_file_id FROM sangat WHERE id = :sangat_id AND deleted_at IS NULL"),
-        {"sangat_id": master.entity_id},
+        text("SELECT photo_file_id FROM sevadar WHERE id = :sevadar_id AND deleted_at IS NULL"),
+        {"sevadar_id": master.entity_id},
     ).first()
     return bool(row and row[0] == master.id)
 
@@ -232,12 +233,12 @@ def backfill_headshots(
             continue
 
         try:
-            if not _sangat_points_to_master(db, master):
+            if not _sevadar_points_to_master(db, master):
                 report.skipped_stale += 1
                 continue
             if needs_normalisation:
                 raw = _read_bounded(storage, master.storage_key)
-                set_sangat_photo(
+                set_sevadar_photo(
                     db,
                     master.entity_id,
                     raw,
@@ -253,7 +254,7 @@ def backfill_headshots(
                     master,
                     master_data=_read_bounded(storage, master.storage_key),
                 )
-                if not _sangat_points_to_master(db, master):
+                if not _sevadar_points_to_master(db, master):
                     retire_file_if_not_current(db, master.id, master.entity_id, actor)
                     report.skipped_stale += 1
                 else:

@@ -17,6 +17,7 @@ services:
       - sqlite_data:/app/.local
     command: >
       sh -c "set -e;
+      case \"$$DB_URL\" in sqlite*://*) uv run --locked python -m app.cli db dispose-retired-skills ;; esac;
       uv run --locked alembic upgrade head;
       case \"$$DB_URL\" in sqlite:*) uv run --locked python -m app.cli seed demo ;; esac;
       exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
