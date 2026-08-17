@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Visitors — full-page home for cross-centre hosted guests. Was previously a
+ * Interstate Sevadars — full-page home for cross-centre hosted guests. Was previously a
  * collapsible disclosure at the bottom of the Sevadars list; promoted to its
  * own PEOPLE nav item + page per the updated design. Sevadars list and each
  * sevadar profile's Placements tab both link here.
@@ -44,7 +44,7 @@ function errDetail(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export default function VisitorsPage() {
+export default function InterstateSevadarsPage() {
   const { centre, centreId } = useCentre();
   const { canInCentre } = useCurrentUser();
   const canWrite = Boolean(centreId && canInCentre("sevadar.write", centreId));
@@ -116,11 +116,11 @@ export default function VisitorsPage() {
   }
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"}</div>
-          <h1 className="title">Visitors</h1>
+          <h1 className="title">Interstate Sevadars</h1>
           <p className="subtitle">
             Sevadars hosted here from other centres during events like Master
             Tour or National Satsang — registered from a home-centre handoff
@@ -241,7 +241,7 @@ export default function VisitorsPage() {
                     cursor: "default",
                   }}
                 >
-                  <span className="faint">Loading visitors…</span>
+                  <span className="faint">Loading interstate sevadars…</span>
                 </td>
               </tr>
             )}
@@ -256,7 +256,7 @@ export default function VisitorsPage() {
                   }}
                 >
                   <span className="faint">
-                    {errDetail(error, "Could not load visitors.")}
+                    {errDetail(error, "Could not load interstate sevadars.")}
                   </span>
                 </td>
               </tr>
@@ -274,7 +274,7 @@ export default function VisitorsPage() {
                   <span className="faint">
                     {items.length === 0
                       ? "No hosted guests at this centre yet."
-                      : "No visitors match these filters."}
+                      : "No interstate sevadars match these filters."}
                   </span>
                 </td>
               </tr>

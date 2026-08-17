@@ -14,28 +14,8 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 function CenteredCard({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "grid",
-        placeItems: "center",
-        padding: 24,
-        background: "var(--paper, #f7f7f8)",
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 460,
-          textAlign: "center",
-          background: "white",
-          border: "1px solid oklch(0.92 0.01 262)",
-          borderRadius: 16,
-          padding: "40px 32px",
-          boxShadow: "0 1px 3px oklch(0 0 0 / 0.06)",
-        }}
-      >
-        {children}
-      </div>
+    <div className="auth-page">
+      <div className="auth-card auth-card-centred">{children}</div>
     </div>
   );
 }
@@ -56,10 +36,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (isLoading) {
     return (
       <CenteredCard>
-        <div style={{ fontWeight: 700, fontSize: 18 }}>SIMS</div>
-        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 262)" }}>
-          Loading your workspace…
-        </div>
+        <h1 className="auth-status-title">SIMS</h1>
+        <p className="auth-status-copy">Loading your workspace…</p>
       </CenteredCard>
     );
   }
@@ -67,10 +45,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (isError) {
     return (
       <CenteredCard>
-        <div style={{ fontWeight: 700, fontSize: 18 }}>SIMS</div>
-        <div style={{ marginTop: 8, color: "oklch(0.55 0.02 262)" }}>
-          Session expired. Redirecting to sign in...
-        </div>
+        <h1 className="auth-status-title">SIMS</h1>
+        <p className="auth-status-copy">
+          Session expired. Redirecting to sign in…
+        </p>
       </CenteredCard>
     );
   }
@@ -78,22 +56,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (hasNoAccess) {
     return (
       <CenteredCard>
-        <div
-          className="brand-mark"
-          style={{ margin: "0 auto 16px", width: 48, height: 48 }}
-        >
-          S
-        </div>
-        <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>
-          Pending role assignment
-        </h1>
-        <p
-          style={{
-            marginTop: 12,
-            color: "oklch(0.45 0.02 262)",
-            lineHeight: 1.5,
-          }}
-        >
+        <h1 className="auth-card-title">Pending role assignment</h1>
+        <p className="auth-card-copy">
           {fullName ? `Hi ${fullName} — your` : "Your"} account is set up, but
           you don&apos;t have access to any centre yet. Please contact your
           administrator to be assigned a role.

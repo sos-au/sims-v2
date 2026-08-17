@@ -31,6 +31,7 @@ export type HouseholdSangat = ApiSchema<"HouseholdSangat">;
 export type FamilySangatRef = ApiSchema<"FamilySangatItem">;
 export type SangatDetail = ApiSchema<"SangatDetail">;
 export type FamilyItem = ApiSchema<"FamilyItem">;
+export type PhoneTreeFile = ApiSchema<"PhoneTreeFileRead">;
 export type WaitlistAllocation = ApiSchema<"WaitlistAllocation">;
 export type WaitlistEntry = ApiSchema<"WaitlistListItem">;
 export type WaitlistListResponse = ApiSchema<"WaitlistListResponse">;

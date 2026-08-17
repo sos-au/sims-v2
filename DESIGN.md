@@ -1,6 +1,7 @@
 ---
 name: SIMS
-description: Sevadar Information Management System — cool slate, warm gold, muted indigo, records-first admin UI
+description: Sevadar Information Management System — teal actions, cool-cyan surfaces, graphite records-first admin UI
+rollout: "The Field Sheet is the system-wide visual language; remaining legacy markup uses shared tokens and primitives."
 colors:
   paper: "oklch(0.975 0.005 262)"
   paper-2: "oklch(0.96 0.005 262)"
@@ -22,6 +23,11 @@ colors:
   gold-700: "oklch(0.58 0.1 75)"
   gold-tint: "oklch(0.94 0.04 75)"
   gold-tint-ink: "oklch(0.4 0.08 70)"
+  action: "#2a7f88"
+  action-hover: "#174b57"
+  action-ink: "#ffffff"
+  brand: "#56679f"
+  brand-ink: "#ffffff"
   sidebar: "oklch(0.24 0.03 262)"
   sidebar-accent: "oklch(0.3 0.03 262)"
   sidebar-primary: "oklch(0.93 0.025 262)"
@@ -31,32 +37,32 @@ colors:
   discont: "oklch(0.54 0.085 25)"
 typography:
   display:
-    fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Source Sans 3, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "30px"
     fontWeight: 800
     lineHeight: 1.1
     letterSpacing: "-1px"
     fontFeature: "tabular-nums"
   headline:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
     fontSize: "28px"
     fontWeight: 800
     lineHeight: 1.2
     letterSpacing: "-0.5px"
   title:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 700
     lineHeight: 1.35
     letterSpacing: "-0.2px"
   body:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: "normal"
   label:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
     fontSize: "11.5px"
     fontWeight: 700
     lineHeight: 1.2
@@ -76,14 +82,14 @@ spacing:
   page: "30px 36px 80px"
 components:
   button-primary:
-    backgroundColor: "{colors.gold}"
-    textColor: "{colors.gold-ink}"
+    backgroundColor: "{colors.action}"
+    textColor: "{colors.action-ink}"
     rounded: "{rounded.md}"
     padding: "8px 10px"
     height: "32px"
     fontWeight: 500
   button-primary-hover:
-    backgroundColor: "{colors.gold-700}"
+    backgroundColor: "{colors.action-hover}"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.ink-soft}"
@@ -133,10 +139,31 @@ components:
 
 ## 1. Overview
 
-**Creative North Star: "The Ledger"**
+### Current rollout
 
-SIMS looks like a well-kept book of record. Cool slate, dark ink, ruled lines, warm
-gold for primary actions and muted indigo for selection. The token vocabulary
+`Sangat Attendance`, the Sevadar register and the Sevadar profile established **The
+Field Sheet**: an open cool-cyan register with graphite ink, teal rules, grouped
+record fields and restrained closing action bands. This is now the system-wide visual
+language, including navigation, authentication, creation forms, reports and settings.
+The app remains built for a coordinator or administrator recording and checking centre
+data, not for a live event control room. Existing field, table and profile values
+remain product data and must not be renamed during visual work.
+
+The pilot's direction contract is recorded in `apps/frontend/src/app/layout.tsx`.
+Seed key: `14e5118e`. The frontend can adopt this world screen by screen; the old
+Ledger description below remains the incumbent reference for surfaces not yet
+migrated.
+
+The earlier Ledger, coral-action and ultramarine/lilac palettes were draft options,
+not binding product decisions. The current pilot uses graphite for information,
+cool cyan for structure, teal for action and no warm accent in its visual world.
+Legacy rotation colours remain only where existing status meaning requires them.
+
+**Legacy Visual Reference: "The Ledger"**
+
+The former SIMS direction looked like a well-kept book of record. Cool slate, dark
+ink, ruled lines, warm gold for primary actions and muted indigo for selection. This
+remains evidence for migrated surfaces, not authority for the replacement world. The token vocabulary
 says this outright — `paper`, `ink`, `line`, `surface` — and the whole system
 follows from it. A ledger is not decorated. It is ruled, aligned and legible, and
 it earns trust by being the same on every page.
@@ -155,28 +182,31 @@ usage. What this system rejects, in its own words: legacy government database
 chrome, consumer SaaS dashboard theatre, corporate branding placed above the task,
 and the generic AI admin panel with its identical card grids and uppercase eyebrows.
 
-**Key Characteristics:**
+**Key Characteristics of the Pilot:**
 
-- Cool slate ground, cool indigo ink and warm gold action accents
-- Gold is reserved for primary actions and brand emphasis
+- Cool cyan paper, graphite ink and white working surfaces
+- Teal is reserved for primary actions, focus and structural rules
+- No orange, red or warm accent in resting pilot surfaces
 - Border-first structure; shadows are barely there by design
 - Tabular numerals everywhere a number can be compared
-- A single dark anchor (the sidebar) against an otherwise light surface
+- An open masthead instead of a dominant hero block
 - Light theme only, on purpose
 
 ## 2. Colors
 
-A cool slate ground carrying cool blue-violet ink, with warm gold for primary actions,
-muted indigo for secondary emphasis and a four-colour action palette that exists
-solely for rotation decisions.
+A cool-cyan ground carrying graphite ink, with teal for primary actions and focus,
+white for working surfaces, and a four-colour action palette that exists solely for
+rotation decisions. No warm accent owns the pilot.
 
 ### Primary
 
-- **Warm Gold** (`colors.gold`): Primary buttons, brand mark, live/progress states
-  and primary emphasis. It is warm without becoming decorative.
-- **Service Indigo** (`colors.indigo`): Secondary accent for links, selected states,
-  focus borders, avatar grounds and centre indicators. It stays muted so gold keeps
-  primary action priority.
+- **Teal Action** (`colors.action`): Primary buttons, save actions and focus. It stays
+  distinct from legacy warning and destructive hues.
+- **Cool Cyan Wash** (`colors.indigo-tint`): Working surfaces, soft controls and
+  active table states. It carries structure without competing with action.
+- **Brand Slate** (`colors.brand`): SIMS mark and identity accent. It stays quiet so
+  the task remains more prominent than branding.
+- **Graphite Ink** (`colors.ink`): Primary information text and record values.
 - **Indigo Deep** (`colors.indigo-700`): Text on tinted indigo surfaces, and the
   hover or active text state. Never a primary action fill.
 - **Indigo Wash** (`colors.indigo-tint`): Soft button fills and indigo badges.
@@ -218,19 +248,19 @@ status classes; do not add new uses of those aliases.
 
 ### Named Rules
 
-**The Two-Accent Rule.** Warm Gold is the primary action and brand accent. Muted
-Indigo is the secondary navigation, link and selection accent. No additional accent
-hue may be introduced. If a new state needs distinguishing, it uses weight, an icon,
-or a member of the rotation palette.
+**The Field Sheet Rule.** Teal is the primary action and structural accent. Cool cyan
+is its working-surface companion. No orange, red or warm accent enters resting pilot
+surfaces. If a new state needs distinguishing, it uses weight, an icon, or a member
+of the legacy rotation palette.
 
 **The Rotation Palette Is Reserved.** The four action colours mean rotation
 decisions and destructive intent. Using Rotating Ochre for a general warning or
 Joining Green for a generic success drains the one place in this app where colour
 carries real meaning.
 
-**The Slate-Ground, Cool-Ink Rule.** Backgrounds, lines, text, indigo and the sidebar
-use hue 262. Gold is reserved for primary action emphasis. Do not add warm tints to
-resting surfaces or cool tints to primary action surfaces.
+**The Cool-Ground, Graphite-Ink Rule.** Backgrounds, lines and surfaces stay cool and
+near-neutral. Teal carries action and focus. Do not add warm tints to resting surfaces
+or use action colour as a status shortcut.
 
 **The One-Off Ban.** `--blue: lab(36.54 6.99578 -30.5663)` in `globals.css` is a
 single hard-coded value outside the system, used only for the waitlist detail header
@@ -239,16 +269,17 @@ it and do not add siblings to it.
 
 ## 3. Typography
 
-**Display Font:** Inter (with system-ui, -apple-system, Segoe UI, sans-serif)
-**Body Font:** Inter — the same family, differentiated by weight
+**Display Font:** Source Sans 3 (with system-ui, -apple-system, Segoe UI, sans-serif)
+**Body Font:** Source Sans 3 — the same family, differentiated by weight
 **Label/Mono Font:** None for labels. Technical codes in handoff and settings
 surfaces may use the existing monospace exception. Numeric alignment is handled by
 `font-variant-numeric: tabular-nums`, not by a mono family.
 
 **Character:** One sans across the entire system, carrying its hierarchy in weight
 (400 / 500 / 600 / 700 / 800) and negative tracking rather than in contrast between
-families. Inter is familiar and compact at laptop sizes, which suits a centre hall
-where space and attention are limited. It is deliberately not a personality face.
+families. Source Sans 3 has open shapes and clear numerals at laptop and phone sizes,
+which suits a centre hall where space and attention are limited. It is deliberately
+not a personality face.
 
 ### Hierarchy
 
@@ -264,9 +295,9 @@ where space and attention are limited. It is deliberately not a personality face
 
 ### Named Rules
 
-**The One-Family Rule.** Inter only for general UI. Do not introduce a second family
-for headings or ordinary identifiers. Existing technical-code surfaces may retain
-their monospace exception.
+**The One-Family Rule.** Source Sans 3 only for general UI. Do not introduce a second
+family for headings or ordinary identifiers. Existing technical-code surfaces may
+retain their monospace exception.
 
 **The Tabular Rule.** Any number a person might compare down a column — counts,
 dates, identifiers, cycle numbers, statistics — carries tabular numerals.
@@ -303,7 +334,7 @@ little.
 ### Named Rules
 
 **The Tinted Shadow Rule.** Named elevation tiers use `oklch(0.3 0.02 262 / α)`.
-The legacy primary button has a sanctioned gold glow. Never use
+The primary button uses a restrained teal shadow. Never use
 `rgba(0,0,0,α)`. A neutral black shadow on cool slate reads as dirt.
 
 **The Two-Surface Ceiling.** Paper, then surface, then an overlay. There is no
@@ -437,9 +468,9 @@ The densest and most-used surface in SIMS, and the one that most defines it.
 - **Don't** add dark-mode utilities. The system is light-only by decision; the
   `dark:` classes currently scattered through seven files are dead code, since no
   `.dark` token block exists.
-- **Don't** load fonts through a CSS `@import` from Google Fonts, as `globals.css`
-  does today. It blocks render on a LAN-hosted, sometimes-offline deployment where
-  the request may simply hang. Self-host through `next/font`.
+- **Don't** load fonts through a remote CSS `@import`. It blocks render on a
+  LAN-hosted, sometimes-offline deployment where the request may simply hang.
+  Source Sans 3 is bundled locally through Fontsource.
 - **Don't** extend the legacy prototype classes. Restyle the primitives instead.
 
 ### Anti-pattern tests
@@ -449,3 +480,30 @@ The densest and most-used surface in SIMS, and the one that most defines it.
 - If more than one uppercase eyebrow appears on a page, delete all but one.
 - If a heading wraps to three lines at 860px, the copy is too long — not the type
   scale too large.
+
+## 7. Field Sheet System
+
+- **Scene:** a centre laptop after satsang, with a count sheet beside it and no
+  requirement for live-event monitoring.
+- **Colour:** `#eef5f5` cool-cyan paper for the page, `#ffffff` for working surfaces,
+  `#1c3039` graphite ink, `#2a7f88` teal for action and focus, and `#e2f0f0` for
+  the form's closing band. No orange, red or warm accent appears in pilot surfaces.
+- **Composition:** one title rail, one grouped entry form, then one history ledger;
+  no dashboard metrics, decorative hero, or equal card grid.
+- **Header:** use an open masthead with a thin teal rule and moderate title weight;
+  reserve teal for action and focus so the first glance feels calm rather than urgent.
+- **Type:** self-hosted Source Sans 3 at 400, 600 and 700; large title only to
+  establish the surface, tabular numerals for counts, readable labels at 12px or
+  above.
+- **Controls:** square 3px corners, 44–46px inputs, visible teal focus ring,
+  keyboard-focusable horizontal table region on narrow screens.
+- **States:** labels and text carry meaning with colour; empty, loading, saving,
+  export and edit states remain explicit.
+- **Responsive rule:** desktop groups related record fields in columns;
+  mobile stacks those groups and keeps export controls reachable without horizontal
+  page overflow.
+- **First viewport:** keep primary Record attendance action visible in a common
+  desktop viewport without avoidable scrolling; reduce spacing before reducing input
+  size or hiding content.
+- **Entry order:** Date is the first form context and aligns with the form's left
+  edge. Keep Save after the final field so completion order matches visual order.

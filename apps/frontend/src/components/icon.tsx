@@ -47,6 +47,8 @@ import {
   Columns2,
   MessageSquareText,
   Handshake,
+  Eye,
+  EyeOff,
   type LucideIcon,
 } from "lucide-react";
 
@@ -61,6 +63,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   rotation: RotateCw,
   demand: BarChart3,
   reports: FileText,
+  file: FileText,
   settings: Settings,
   search: Search,
   chevDown: ChevronDown,
@@ -95,6 +98,8 @@ const REGISTRY: Record<string, LucideIcon> = {
   list: List,
   columns: Columns2,
   split: Columns2,
+  eye: Eye,
+  eyeOff: EyeOff,
 };
 
 export type IconName = keyof typeof REGISTRY;

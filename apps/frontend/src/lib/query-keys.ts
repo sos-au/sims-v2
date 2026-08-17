@@ -32,6 +32,7 @@ export const queryKeys = {
         limit,
       ] as const,
   },
+  sangatAll: ["sangat"] as const,
   sangat: (sangatId: string | undefined) => ["sangat", sangatId] as const,
   families: (centreId: string | null, search: string, limit: number | string) =>
     ["families", centreId, search, limit] as const,
@@ -103,6 +104,7 @@ export const queryKeys = {
       offset: number,
     ) => ["id-cards", centreId, sevadarId, status, q, limit, offset] as const,
     detail: (cardId: string | null) => ["id-card", cardId] as const,
+    detailAll: ["id-card"] as const,
     templates: (centreId: string) => ["id-card-templates", centreId] as const,
     batches: (centreId: string) => ["id-card-batches", centreId] as const,
     printCandidatesAll: ["id-card-print-candidates"] as const,
@@ -175,6 +177,7 @@ export const queryKeys = {
   },
   waitlist: {
     all: ["waitlist"] as const,
+    entriesAll: ["waitlist-entry"] as const,
     entry: (entryId: string | undefined) =>
       ["waitlist-entry", entryId] as const,
     allocated: ["waitlist-allocated"] as const,

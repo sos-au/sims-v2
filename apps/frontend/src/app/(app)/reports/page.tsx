@@ -53,7 +53,7 @@ export default function ReportsHubPage() {
   }
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Reports</div>

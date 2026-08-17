@@ -3,12 +3,17 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PlacementsSection } from "./placements-section";
+import {
+  PlacementVisitBadge,
+  PlacementsSection,
+  PlacementsSummary,
+} from "./placements-section";
 
 const useSevadarPlacements = vi.fn();
 const useEligiblePlacementCentres = vi.fn();
 const createMutate = vi.fn();
 const endMutate = vi.fn();
+const exportHandoff = vi.fn();
 
 vi.mock("@/lib/sevadar-placements-api", () => ({
   useSevadarPlacements: (...args: unknown[]) => useSevadarPlacements(...args),
@@ -19,6 +24,10 @@ vi.mock("@/lib/sevadar-placements-api", () => ({
     isPending: false,
   }),
   useEndSevadarPlacement: () => ({ mutate: endMutate, isPending: false }),
+}));
+
+vi.mock("@/lib/hosted-guests-api", () => ({
+  exportPlacementHandoff: (...args: unknown[]) => exportHandoff(...args),
 }));
 
 vi.mock("@/components/centre-context", () => ({
@@ -115,5 +124,30 @@ describe("PlacementsSection", () => {
       { centre_id: "ops", reason: null },
       expect.any(Object),
     );
+  });
+
+  it("shows summary actions and exports handoff", async () => {
+    const user = userEvent.setup();
+    const onViewAll = vi.fn();
+    exportHandoff.mockResolvedValue({ packet: {}, filename: "handoff.json" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:handoff");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    wrap(
+      <>
+        <PlacementsSummary
+          sevadarId="s1"
+          homeCentreId="home"
+          homeCentreName="Melbourne"
+          onViewAll={onViewAll}
+        />
+        <PlacementVisitBadge sevadarId="s1" homeCentreId="home" />
+      </>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add placement" }));
+    await user.click(screen.getByRole("button", { name: "Export handoff" }));
+
+    expect(onViewAll).toHaveBeenCalledOnce();
+    expect(exportHandoff).toHaveBeenCalledWith("s1", "p1");
   });
 });

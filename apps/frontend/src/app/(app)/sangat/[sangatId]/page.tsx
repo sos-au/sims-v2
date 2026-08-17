@@ -13,16 +13,12 @@ import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { fileUrl } from "@/lib/api";
 import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
-import { useUploadSangatPhoto } from "@/lib/people-api";
 import {
   familyOptionLabel,
   householdDisplayLabel,
   surnameFromMembers,
 } from "@/lib/family-utils";
-import {
-  HeadshotEditor,
-  type HeadshotSelection,
-} from "@/components/sevadars/headshot-editor";
+import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: "Active",
@@ -50,7 +46,7 @@ function Row({
 }) {
   return (
     <div
-      className="row"
+      className="row sangat-profile-row"
       style={{
         gap: 12,
         padding: "9px 0",
@@ -81,17 +77,9 @@ export default function SangatProfilePage() {
   const [showFam, setShowFam] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
   const [newSuburb, setNewSuburb] = React.useState("");
-  const uploadPhoto = useUploadSangatPhoto(params.sangatId);
-  const onPhotoUpload = (selection: HeadshotSelection) => {
-    uploadPhoto.mutate(selection, {
-      onSuccess: () => toast.success("Photo updated"),
-      onError: () => toast.error("Could not upload photo"),
-    });
-  };
-
   if (!m) {
     return (
-      <div className="page page-wide fade-in">
+      <div className="page page-wide fade-in field-sheet field-sheet-profile">
         <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
           <Link className="btn btn-ghost btn-sm" href="/sangat">
             <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Sangat
@@ -117,7 +105,7 @@ export default function SangatProfilePage() {
   });
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in field-sheet field-sheet-profile">
       {/* breadcrumb */}
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href="/sangat">
@@ -130,77 +118,38 @@ export default function SangatProfilePage() {
       </div>
 
       {/* header card */}
-      <div className="card" style={{ overflow: "hidden", marginBottom: 20 }}>
+      <div
+        className="card sangat-profile-header"
+        style={{ overflow: "hidden", marginBottom: 20 }}
+      >
         <div
+          className="sangat-profile-hero"
           style={{
-            background: "oklch(0.32 0.035 262)",
-            color: "white",
-            padding: "24px 28px",
+            padding: "24px 28px 20px",
           }}
         >
-          <div className="row" style={{ gap: 18, alignItems: "flex-start" }}>
-            <HeadshotEditor
+          <div
+            className="row sangat-profile-hero-row"
+            style={{ gap: 18, alignItems: "flex-start" }}
+          >
+            <Avatar
               name={name}
-              onUpload={onPhotoUpload}
-              disabled={uploadPhoto.isPending}
-              style={{
-                position: "relative",
-                border: "none",
-                padding: 0,
-                background: "none",
-                cursor: "pointer",
-                borderRadius: 14,
-                flexShrink: 0,
-              }}
-            >
-              <Avatar
-                name={name}
-                size={76}
-                square
-                src={fileUrl(m.photo_url)}
-                tone="gold"
-              />
-              <span
-                aria-hidden
-                style={{
-                  position: "absolute",
-                  right: -4,
-                  bottom: -4,
-                  width: 24,
-                  height: 24,
-                  borderRadius: "50%",
-                  background: "var(--surface)",
-                  color: "var(--indigo)",
-                  display: "grid",
-                  placeItems: "center",
-                  boxShadow: "var(--shadow-sm)",
-                  border: "1px solid var(--line)",
-                }}
-              >
-                <Icon name="upload" style={{ width: 12, height: 12 }} />
-              </span>
-            </HeadshotEditor>
+              size={84}
+              square
+              src={m.is_sevadar ? fileUrl(m.photo_url) : undefined}
+              tone="brand"
+            />
             <div className="grow" style={{ flex: 1 }}>
               <div className="row" style={{ gap: 10 }}>
-                <h1
-                  style={{
-                    fontSize: 24,
-                    fontWeight: 800,
-                    margin: 0,
-                    letterSpacing: "-0.4px",
-                  }}
-                >
-                  {name}
-                </h1>
+                <h1 className="sangat-profile-name">{name}</h1>
                 <GenderTag g={m.gender} />
               </div>
               <div
-                className="row"
+                className="row sangat-profile-meta"
                 style={{
                   gap: 14,
                   marginTop: 8,
                   fontSize: 13,
-                  color: "oklch(0.82 0.02 262)",
                   flexWrap: "wrap",
                 }}
               >
@@ -231,19 +180,17 @@ export default function SangatProfilePage() {
                 <Badge kind="gray">{STATUS_LABEL[m.status] ?? m.status}</Badge>
               </div>
             </div>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row sangat-profile-actions" style={{ gap: 8 }}>
               <Link
-                className="btn btn-sm"
+                className="btn btn-sm sangat-profile-action"
                 href={`/sangat/${m.id}/edit`}
-                style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
               {!m.is_sevadar && (
                 <Link
-                  className="btn btn-sm"
+                  className="btn btn-sm sangat-profile-action"
                   href={`/sevadars/new?sangat_id=${m.id}`}
-                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
                   Create sevadar
@@ -251,9 +198,8 @@ export default function SangatProfilePage() {
               )}
               {m.is_sevadar && m.sevadar_id && (
                 <Link
-                  className="btn btn-sm"
+                  className="btn btn-sm sangat-profile-action"
                   href={`/sevadars/${m.sevadar_id}`}
-                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
                   Sevadar profile
@@ -265,9 +211,9 @@ export default function SangatProfilePage() {
       </div>
 
       {/* body */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
+      <div className="sangat-profile-grid">
         <div>
-          <h2 className="sec" style={{ fontSize: 14, marginBottom: 11 }}>
+          <h2 className="sec sangat-profile-section-heading">
             Contact details
           </h2>
           <Row label="Title" value={m.title || "—"} />
@@ -291,6 +237,17 @@ export default function SangatProfilePage() {
         </div>
 
         <div>
+          <div className="sangat-profile-section-heading">
+            <h2 className="sec">Phone-tree form</h2>
+          </div>
+          <div className="card card-pad sangat-profile-file-card">
+            <PhoneTreeUpload
+              familyId={m.family_id ?? null}
+              sangatId={m.id}
+              centreId={m.centre_id}
+              current={m.phone_tree}
+            />
+          </div>
           <div
             className="row"
             style={{
@@ -299,7 +256,7 @@ export default function SangatProfilePage() {
               marginBottom: 11,
             }}
           >
-            <h2 className="sec" style={{ fontSize: 14, margin: 0 }}>
+            <h2 className="sec">
               Household{householdLabel ? ` · ${householdLabel}` : ""}
             </h2>
             <button

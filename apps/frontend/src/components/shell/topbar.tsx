@@ -12,6 +12,28 @@ import { useCentre } from "@/components/centre-context";
 export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const { centres, centre, setCentre } = useCentre();
   const [open, setOpen] = React.useState(false);
+  const switcherRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    function closeOnOutsidePointer(event: PointerEvent) {
+      if (!switcherRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
 
   return (
     <header className="topbar">
@@ -36,8 +58,14 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         </svg>
       </button>
       {/* centre switcher */}
-      <div style={{ position: "relative" }}>
-        <button className="centre-switch" onClick={() => setOpen((o) => !o)}>
+      <div ref={switcherRef} style={{ position: "relative" }}>
+        <button
+          className="centre-switch"
+          type="button"
+          aria-expanded={open}
+          aria-haspopup="menu"
+          onClick={() => setOpen((o) => !o)}
+        >
           <span className="centre-dot" />
           <span className="city">
             <span>{centre?.name ?? "Select centre"}</span>
@@ -50,11 +78,13 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         {open && (
           <>
             <div
+              aria-hidden="true"
               style={{ position: "fixed", inset: 0, zIndex: 40 }}
               onClick={() => setOpen(false)}
             />
             <div
               className="fade-in card"
+              role="menu"
               style={{
                 position: "absolute",
                 top: 48,
@@ -79,6 +109,8 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                   <button
                     key={c.id}
                     className="row"
+                    type="button"
+                    role="menuitem"
                     style={{
                       width: "100%",
                       gap: 11,

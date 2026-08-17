@@ -1,0 +1,107 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AddSangatPage from "./page";
+
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock("@/components/centre-context", () => ({
+  useCentre: () => ({
+    centre: { id: "centre-1", name: "Melbourne", state: "VIC" },
+    centreId: "centre-1",
+  }),
+}));
+
+vi.mock("@/lib/sangat-api", () => ({
+  useCreateSangat: () => ({ mutate: mocks.create, isPending: false }),
+  useFamilies: () => ({
+    data: [],
+    isFetching: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  uploadFamilyPhoneTree: vi.fn(),
+}));
+
+vi.mock("@/components/suburb-input", () => ({
+  SuburbInput: (props: {
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+  }) => (
+    <input
+      value={props.value}
+      onChange={(event) => props.onChange(event.target.value)}
+      placeholder={props.placeholder}
+    />
+  ),
+}));
+
+afterEach(() => cleanup());
+beforeEach(() => mocks.create.mockReset());
+
+describe("Sangat creation form", () => {
+  it("offers phone-tree form upload but no member photo upload", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("Phone-tree form")).toBeInTheDocument();
+    expect(
+      screen.getByText("Optional. Upload after creating this person."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/profile photo/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /change photo/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("enables save after first name and suburb are provided", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddSangatPage />
+      </QueryClientProvider>,
+    );
+
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    const firstName = screen
+      .getByText("First name")
+      .closest("label")
+      ?.querySelector("input");
+    const suburb = screen
+      .getByText("Suburb")
+      .closest("label")
+      ?.querySelector("input");
+    expect(firstName).not.toBeNull();
+    expect(suburb).not.toBeNull();
+    await user.type(firstName as HTMLInputElement, "Amar");
+    await user.type(suburb as HTMLInputElement, "Beas");
+    expect(save).toBeEnabled();
+    await user.click(save);
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        first_name: "Amar",
+        family: { suburb: "Beas" },
+      }),
+      expect.any(Object),
+    );
+  });
+});

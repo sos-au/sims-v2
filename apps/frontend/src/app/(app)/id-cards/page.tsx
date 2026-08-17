@@ -155,7 +155,7 @@ export default function IdCardsPage() {
   }
   if (!canRead) {
     return (
-      <div className="page fade-in">
+      <div className="page fade-in field-sheet field-sheet-list">
         <p className="subtitle">
           You need <code>id_cards.read</code> to view the ID-card register.
         </p>
@@ -167,7 +167,7 @@ export default function IdCardsPage() {
   const total = data?.total ?? 0;
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · ID cards</div>

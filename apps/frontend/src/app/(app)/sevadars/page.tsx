@@ -179,7 +179,7 @@ export default function SevadarsPage() {
   }
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"}</div>
@@ -264,8 +264,8 @@ export default function SevadarsPage() {
             {activeFilterCount > 0 && (
               <span
                 style={{
-                  background: "var(--gold)",
-                  color: "var(--gold-ink)",
+                  background: "var(--brand)",
+                  color: "var(--brand-ink)",
                   borderRadius: 100,
                   fontSize: 10.5,
                   fontWeight: 700,
@@ -533,12 +533,12 @@ export default function SevadarsPage() {
         style={{ marginTop: 16 }}
       />
 
-      <div style={{ marginTop: 18 }}>
+      <div className="field-sheet-list-footer-link" style={{ marginTop: 18 }}>
         <Link
           href="/visitors"
           style={{ fontSize: 12.5, fontWeight: 600, color: "var(--indigo)" }}
         >
-          Hosted guests (cross-centre) →
+          Interstate sevadars (cross-centre) →
         </Link>
       </div>
     </div>

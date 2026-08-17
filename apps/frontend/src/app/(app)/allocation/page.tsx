@@ -205,7 +205,7 @@ export default function AllocationDemandPage() {
 
   if (!canRead) {
     return (
-      <div className="page fade-in">
+      <div className="page fade-in field-sheet field-sheet-list">
         <h1 className="title">Allocation</h1>
         <p className="subtitle">
           You need <code>seva_demand.read</code> to view planned demand.
@@ -215,7 +215,7 @@ export default function AllocationDemandPage() {
   }
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Allocation</div>
