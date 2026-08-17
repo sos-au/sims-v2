@@ -147,11 +147,12 @@ function EditSangatForm({
     ]),
     humanRef: sangat.family_label,
   });
-  const displayName = fullName(
-    form.first_name,
-    form.last_name,
-    form.middle_name,
-  );
+  const firstName = form.first_name?.trim() || null;
+  const lastName = form.last_name?.trim() || null;
+  const middleName = form.middle_name?.trim() || null;
+  const displayName = [firstName, middleName, lastName].some(Boolean)
+    ? fullName(firstName, lastName, middleName)
+    : "Sangat";
 
   const onSave = () => {
     update.mutate(form, {
