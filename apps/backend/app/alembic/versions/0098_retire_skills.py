@@ -14,11 +14,6 @@ depends_on = None
 CHAR36 = sa.String(36)
 _RELATION_TABLE = "sevadar_skill"
 _CATALOG_TABLE = "skill"
-_INDEXES = (
-    ("ix_sevadar_skill_skill_id", _RELATION_TABLE),
-    ("ix_sevadar_skill_sevadar_id", _RELATION_TABLE),
-    ("ix_skill_code", _CATALOG_TABLE),
-)
 
 
 def _has_table(bind, table_name: str) -> bool:
@@ -29,33 +24,44 @@ def _row_count(bind, table_name: str) -> int:
     return int(bind.execute(sa.text(f"SELECT COUNT(*) FROM {table_name}")).scalar_one())
 
 
-def _has_index(bind, table_name: str, index_name: str) -> bool:
-    if not _has_table(bind, table_name):
-        return False
-    return any(index.get("name") == index_name for index in inspect(bind).get_indexes(table_name))
-
-
 def upgrade() -> None:
     bind = op.get_bind()
-    existing = [
-        (table_name, _row_count(bind, table_name))
+    tables = [
+        table_name
         for table_name in (_RELATION_TABLE, _CATALOG_TABLE)
         if _has_table(bind, table_name)
     ]
-    populated = [(table_name, count) for table_name, count in existing if count]
-    if populated:
-        details = ", ".join(f"{table}={count}" for table, count in populated)
-        raise RuntimeError(
-            "Cannot retire skill tables: "
-            f"{details} row(s) require explicit disposal before migration"
-        )
+    if not tables:
+        return
 
-    for index_name, table_name in _INDEXES:
-        if _has_index(bind, table_name, index_name):
-            op.drop_index(index_name, table_name=table_name)
-    for table_name in (_RELATION_TABLE, _CATALOG_TABLE):
-        if _has_table(bind, table_name):
-            op.drop_table(table_name)
+    mysql_locked = bind.dialect.name == "mysql"
+    if bind.dialect.name == "sqlite":
+        for table_name in tables:
+            bind.execute(sa.text(f"UPDATE {table_name} SET id = id WHERE 1 = 0"))
+    elif bind.dialect.name == "postgresql":
+        for table_name in tables:
+            bind.execute(sa.text(f"LOCK TABLE {table_name} IN ACCESS EXCLUSIVE MODE"))
+    elif mysql_locked:
+        lock_list = ", ".join(f"{table_name} WRITE" for table_name in tables)
+        bind.execute(sa.text(f"LOCK TABLES {lock_list}"))
+
+    try:
+        existing = [(table_name, _row_count(bind, table_name)) for table_name in tables]
+        populated = [(table_name, count) for table_name, count in existing if count]
+        if populated:
+            details = ", ".join(f"{table}={count}" for table, count in populated)
+            raise RuntimeError(
+                "Cannot retire skill tables: "
+                f"{details} row(s) require explicit disposal before migration"
+            )
+
+        # Drop child relation before catalogue so foreign keys are valid on MySQL.
+        for table_name in (_RELATION_TABLE, _CATALOG_TABLE):
+            if _has_table(bind, table_name):
+                op.drop_table(table_name)
+    finally:
+        if mysql_locked:
+            bind.execute(sa.text("UNLOCK TABLES"))
 
 
 def downgrade() -> None:
