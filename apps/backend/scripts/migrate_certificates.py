@@ -62,6 +62,41 @@ def build_certificate_codes(rows: Iterable[Mapping[str, Any]]) -> dict[int, str]
     return codes
 
 
+def validate_legacy_certificate_catalog(rows: Iterable[Mapping[str, Any]]) -> None:
+    """Reject duplicate legacy names before target catalogue writes."""
+    seen_names: dict[str, int] = {}
+    for row in rows:
+        name = str(row["name"] or "").strip().casefold()
+        legacy_id = int(row["id"])
+        if name in seen_names:
+            raise RuntimeError(
+                "Cannot migrate certificates: duplicate legacy certificate name "
+                f"{row['name']!r} for IDs {seen_names[name]} and {legacy_id}"
+            )
+        seen_names[name] = legacy_id
+
+
+def require_complete_certificate_type_mapping(
+    certificate_rows: Iterable[Mapping[str, Any]],
+    catalogue_rows: Iterable[Mapping[str, Any]],
+) -> None:
+    """Reject source certificate rows whose type is absent from the catalogue."""
+    catalogue_ids = {int(row["id"]) for row in catalogue_rows}
+    source_ids: set[int] = set()
+    for row in certificate_rows:
+        if row["cert_type_legacy_id"] is None:
+            raise RuntimeError("Cannot migrate certificates: legacy row has no certificate type")
+        source_ids.add(int(row["cert_type_legacy_id"]))
+    missing_ids = sorted(source_ids - catalogue_ids)
+    if missing_ids:
+        values = ", ".join(str(value) for value in missing_ids[:20])
+        suffix = "..." if len(missing_ids) > 20 else ""
+        raise RuntimeError(
+            "Cannot migrate certificates: source rows reference missing certificate types "
+            f"({values}{suffix})"
+        )
+
+
 def build_sevadar_map(rows: Iterable[Mapping[str, Any]]) -> dict[int, tuple[str, str]]:
     """Map unique legacy sevadar IDs to target IDs and centre IDs."""
     result: dict[int, tuple[str, str]] = {}
@@ -131,6 +166,7 @@ def main() -> None:
             "FROM sevamgmt_certificate ORDER BY id"
         ).fetchall()
         certificate_codes = build_certificate_codes(legacy_certs)
+        validate_legacy_certificate_catalog(legacy_certs)
         cert_rows = lite.execute(
             """
             SELECT sc.sevadar_id AS legacy_sevadar_id,
@@ -140,6 +176,7 @@ def main() -> None:
             FROM sevamgmt_sevadar_certificate sc
             """
         ).fetchall()
+        require_complete_certificate_type_mapping(cert_rows, legacy_certs)
 
         with engine.connect() as conn:
             sevadar_by_legacy_id = build_sevadar_map(
@@ -240,7 +277,6 @@ def main() -> None:
 
         certs_inserted = 0
         certs_existing = 0
-        cert_types_unmatched = 0
         with engine.begin() as conn:
             for row in cert_rows:
                 legacy_sevadar_id = int(row["legacy_sevadar_id"])
@@ -255,8 +291,10 @@ def main() -> None:
                     (int(row["cert_type_legacy_id"]), centre_id)
                 )
                 if not certificate_type_id:
-                    cert_types_unmatched += 1
-                    continue
+                    raise RuntimeError(
+                        "Cannot migrate certificates: target certificate type missing for "
+                        f"legacy type {row['cert_type_legacy_id']} and centre {centre_id}"
+                    )
 
                 id_number = row["cert_id_str"]
                 if id_number is not None:
@@ -299,7 +337,6 @@ def main() -> None:
         print(f"legacy sevadar_cert rows: {len(cert_rows)}")
         print(f"sevadar_certs inserted:   {certs_inserted}")
         print(f"sevadar_certs existing:   {certs_existing}")
-        print(f"certificate types missing: {cert_types_unmatched}")
     finally:
         lite.close()
 

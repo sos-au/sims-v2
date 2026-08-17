@@ -9,8 +9,10 @@ from scripts.migrate_certificates import (
     _certificate_exists,
     build_certificate_codes,
     build_sevadar_map,
+    require_complete_certificate_type_mapping,
     require_complete_sevadar_mapping,
     stable_certificate_code,
+    validate_legacy_certificate_catalog,
 )
 
 
@@ -50,6 +52,23 @@ def test_sevadar_mapping_rejects_ambiguous_legacy_ids() -> None:
                 {"legacy_sevadar_id": 42, "sid": "target-1", "centre_id": "centre-1"},
                 {"legacy_sevadar_id": 42, "sid": "target-2", "centre_id": "centre-1"},
             ]
+        )
+
+
+@pytest.mark.unit
+def test_duplicate_legacy_certificate_names_fail_before_writes() -> None:
+    with pytest.raises(RuntimeError, match="duplicate legacy certificate name"):
+        validate_legacy_certificate_catalog(
+            [{"id": 1, "name": "Police Check"}, {"id": 2, "name": "Police Check"}]
+        )
+
+
+@pytest.mark.unit
+def test_certificate_type_mapping_rejects_missing_source_type() -> None:
+    with pytest.raises(RuntimeError, match=r"missing certificate types \(99\)"):
+        require_complete_certificate_type_mapping(
+            [{"cert_type_legacy_id": 99}],
+            [{"id": 1}],
         )
 
 
