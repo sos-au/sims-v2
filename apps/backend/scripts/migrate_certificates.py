@@ -156,10 +156,10 @@ def _certificate_exists(
     return row is not None
 
 
-def main() -> None:
-    lite = sqlite3.connect("/app/legacy_db.sqlite3")
+def main(*, legacy_path: str = "/app/legacy_db.sqlite3", db_url: str | None = None) -> None:
+    lite = sqlite3.connect(legacy_path)
     lite.row_factory = sqlite3.Row
-    engine = create_configured_engine(os.environ["DB_URL"])
+    engine = create_configured_engine(db_url or os.environ["DB_URL"])
     try:
         legacy_certs = lite.execute(
             "SELECT id, name, requires_id, requires_exp_dt, add_to_seva_report "
@@ -339,6 +339,7 @@ def main() -> None:
         print(f"sevadar_certs existing:   {certs_existing}")
     finally:
         lite.close()
+        engine.dispose()
 
 
 if __name__ == "__main__":

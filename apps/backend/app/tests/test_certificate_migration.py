@@ -1,10 +1,12 @@
 """Regression tests for legacy certificate migration helpers."""
 
+import sqlite3
 from datetime import date
 
 import pytest
 from sqlalchemy import create_engine, text
 
+from scripts import migrate_certificates
 from scripts.migrate_certificates import (
     _certificate_exists,
     build_certificate_codes,
@@ -116,3 +118,71 @@ def test_certificate_rerun_detects_existing_exact_row() -> None:
             )
     finally:
         engine.dispose()
+
+
+@pytest.mark.unit
+def test_certificate_migration_main_is_idempotent(tmp_path) -> None:
+    legacy_path = tmp_path / "legacy.db"
+    legacy = sqlite3.connect(legacy_path)
+    try:
+        legacy.executescript(
+            """
+            CREATE TABLE sevamgmt_certificate (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                requires_id INTEGER NOT NULL,
+                requires_exp_dt INTEGER NOT NULL,
+                add_to_seva_report INTEGER NOT NULL
+            );
+            CREATE TABLE sevamgmt_sevadar_certificate (
+                sevadar_id INTEGER NOT NULL,
+                cert_name_id INTEGER NOT NULL,
+                cert_id TEXT,
+                expiry_date TEXT
+            );
+            INSERT INTO sevamgmt_certificate VALUES (7, 'Working With Children Check', 1, 1, 1);
+            INSERT INTO sevamgmt_sevadar_certificate VALUES (42, 7, 'WWCC-42', '2030-01-01');
+            """
+        )
+        legacy.commit()
+    finally:
+        legacy.close()
+
+    target_url = f"sqlite:///{tmp_path / 'target.db'}"
+    target = create_engine(target_url)
+    try:
+        with target.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE centre (id TEXT PRIMARY KEY)")
+            conn.exec_driver_sql("CREATE TABLE sangat (id TEXT PRIMARY KEY, centre_id TEXT)")
+            conn.exec_driver_sql(
+                "CREATE TABLE sevadar ("
+                "id TEXT PRIMARY KEY, sangat_id TEXT, legacy_sevadar_id INTEGER)"
+            )
+            conn.exec_driver_sql(
+                "CREATE TABLE certificate_type ("
+                "id TEXT PRIMARY KEY, centre_id TEXT, name TEXT, code TEXT, "
+                "requires_id_number INTEGER, requires_expiry INTEGER, show_on_report INTEGER, "
+                "created_at TEXT, updated_at TEXT)"
+            )
+            conn.exec_driver_sql(
+                "CREATE TABLE sevadar_certificate ("
+                "id TEXT PRIMARY KEY, sevadar_id TEXT, certificate_type_id TEXT, "
+                "id_number TEXT, expiry_date DATE, file_id TEXT, created_at TEXT, updated_at TEXT)"
+            )
+            conn.exec_driver_sql("INSERT INTO centre VALUES ('centre-1')")
+            conn.exec_driver_sql("INSERT INTO sangat VALUES ('sangat-1', 'centre-1')")
+            conn.exec_driver_sql("INSERT INTO sevadar VALUES ('sevadar-1', 'sangat-1', 42)")
+    finally:
+        target.dispose()
+
+    migrate_certificates.main(legacy_path=str(legacy_path), db_url=target_url)
+    migrate_certificates.main(legacy_path=str(legacy_path), db_url=target_url)
+
+    target = create_engine(target_url)
+    try:
+        with target.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(*) FROM certificate_type")).scalar_one() == 1
+            assert conn.execute(text("SELECT code FROM certificate_type")).scalar_one() == "WWCC"
+            assert conn.execute(text("SELECT COUNT(*) FROM sevadar_certificate")).scalar_one() == 1
+    finally:
+        target.dispose()
