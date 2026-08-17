@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
+import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -25,6 +28,16 @@ pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BACKEND_APP = REPO_ROOT / "apps" / "backend" / "app"
+
+
+def _load_root_script(name: str) -> Any:
+    path = REPO_ROOT / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load script: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_skill_tables_are_dropped_after_cleanup_migration(migrated_session: Session):
@@ -81,6 +94,25 @@ def test_reference_fixture_contains_no_skills():
     )
     assert "skills" not in payload
     assert not any(row.get("field_name") == "Skill Type" for row in payload["codes"])
+
+
+def test_legacy_configuration_import_filters_retired_skill_codes():
+    importer = _load_root_script("import_legacy_configuration")
+    assert importer._is_retired_code({"field_name": "Skill Type"})
+    assert not importer._is_retired_code({"field_name": "Centre Type"})
+
+
+def test_qa_fixture_rejects_retired_skill_tables(tmp_path: Path):
+    database = tmp_path / "stale-qa.db"
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("CREATE TABLE skill (id TEXT)")
+    finally:
+        connection.close()
+
+    builder = _load_root_script("build_qa_fixture")
+    with pytest.raises(RuntimeError, match="retired table skill"):
+        builder.prepare_database(database, {})
 
 
 def test_skill_retirement_source_tree_has_no_operational_references():

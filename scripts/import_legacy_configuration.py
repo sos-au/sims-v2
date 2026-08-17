@@ -74,6 +74,7 @@ APPROVED_EVENT_NAME = re.compile(
     r"^(?:Master Tour|Regular Satsang|Regular Seva|Annual Satsang) "
     r"(?:Sydney|Melbourne|Darwin|Launceston|Hobart)(?: \d{4})?$|^National Seva Day$"
 )
+RETIRED_CODE_FIELDS = frozenset({"skill", "skill type", "skill_type"})
 
 
 def _rows(connection: sqlite3.Connection, table: str, query: str) -> list[dict[str, Any]]:
@@ -91,6 +92,11 @@ def _centre_code(name: str) -> str:
     if code is None:
         raise ValueError(f"unmapped legacy centre: {name}")
     return code
+
+
+def _is_retired_code(row: dict[str, Any]) -> bool:
+    field_name = str(row.get("field_name", "")).strip().casefold()
+    return field_name in RETIRED_CODE_FIELDS
 
 
 def extract(source: Path) -> dict[str, Any]:
@@ -139,7 +145,7 @@ def extract(source: Path) -> dict[str, Any]:
             "contains_person_data": False,
             "excluded_tables": sorted(FORBIDDEN_TABLES),
         },
-        "codes": data["codes"],
+        "codes": [row for row in data["codes"] if not _is_retired_code(row)],
         "centres": [
             {
                 "code": _centre_code(row["centre_name"]),
