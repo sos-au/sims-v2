@@ -9,6 +9,7 @@ from scripts.migrate_certificates import (
     _certificate_exists,
     build_certificate_codes,
     build_sevadar_map,
+    require_complete_sevadar_mapping,
     stable_certificate_code,
 )
 
@@ -49,6 +50,15 @@ def test_sevadar_mapping_rejects_ambiguous_legacy_ids() -> None:
                 {"legacy_sevadar_id": 42, "sid": "target-1", "centre_id": "centre-1"},
                 {"legacy_sevadar_id": 42, "sid": "target-2", "centre_id": "centre-1"},
             ]
+        )
+
+
+@pytest.mark.unit
+def test_certificate_migration_requires_complete_sevadar_mapping() -> None:
+    with pytest.raises(RuntimeError, match=r"missing legacy IDs \(42\)"):
+        require_complete_sevadar_mapping(
+            [{"legacy_sevadar_id": 42}],
+            {},
         )
 
 

@@ -75,6 +75,25 @@ def build_sevadar_map(rows: Iterable[Mapping[str, Any]]) -> dict[int, tuple[str,
     return result
 
 
+def require_complete_sevadar_mapping(
+    certificate_rows: Iterable[Mapping[str, Any]],
+    sevadar_by_legacy_id: Mapping[int, tuple[str, str]],
+) -> None:
+    """Reject certificate migration when any source sevadar cannot be resolved."""
+    legacy_ids: set[int] = set()
+    for row in certificate_rows:
+        if row["legacy_sevadar_id"] is None:
+            raise RuntimeError("Cannot migrate certificates: legacy row has no sevadar ID")
+        legacy_ids.add(int(row["legacy_sevadar_id"]))
+    missing_ids = sorted(legacy_ids - sevadar_by_legacy_id.keys())
+    if missing_ids:
+        preview = ", ".join(str(value) for value in missing_ids[:20])
+        suffix = "..." if len(missing_ids) > 20 else ""
+        raise RuntimeError(
+            f"Cannot migrate certificates: target sevadars missing legacy IDs ({preview}{suffix})"
+        )
+
+
 def _certificate_exists(
     conn: Connection,
     *,
@@ -112,6 +131,28 @@ def main() -> None:
             "FROM sevamgmt_certificate ORDER BY id"
         ).fetchall()
         certificate_codes = build_certificate_codes(legacy_certs)
+        cert_rows = lite.execute(
+            """
+            SELECT sc.sevadar_id AS legacy_sevadar_id,
+                   sc.cert_name_id AS cert_type_legacy_id,
+                   sc.cert_id AS cert_id_str,
+                   sc.expiry_date AS expiry_date
+            FROM sevamgmt_sevadar_certificate sc
+            """
+        ).fetchall()
+
+        with engine.connect() as conn:
+            sevadar_by_legacy_id = build_sevadar_map(
+                conn.execute(
+                    text(
+                        "SELECT sv.id AS sid, sv.legacy_sevadar_id, m.centre_id "
+                        "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id "
+                        "WHERE sv.legacy_sevadar_id IS NOT NULL"
+                    )
+                ).mappings()
+            )
+        require_complete_sevadar_mapping(cert_rows, sevadar_by_legacy_id)
+
         cert_type_uuid_by_legacy_id: dict[tuple[int, str], str] = {}
         cert_types_inserted = 0
         cert_types_reused = 0
@@ -197,38 +238,18 @@ def main() -> None:
 
         print(f"certificate types inserted: {cert_types_inserted}; reused: {cert_types_reused}")
 
-        with engine.connect() as conn:
-            sevadar_by_legacy_id = build_sevadar_map(
-                conn.execute(
-                    text(
-                        "SELECT sv.id AS sid, sv.legacy_sevadar_id, m.centre_id "
-                        "FROM sevadar sv JOIN sangat m ON m.id = sv.sangat_id "
-                        "WHERE sv.legacy_sevadar_id IS NOT NULL"
-                    )
-                ).mappings()
-            )
-
-        cert_rows = lite.execute(
-            """
-            SELECT sc.sevadar_id AS legacy_sevadar_id,
-                   sc.cert_name_id AS cert_type_legacy_id,
-                   sc.cert_id AS cert_id_str,
-                   sc.expiry_date AS expiry_date
-            FROM sevamgmt_sevadar_certificate sc
-            """
-        ).fetchall()
-
         certs_inserted = 0
         certs_existing = 0
-        certs_unmatched = 0
         cert_types_unmatched = 0
         with engine.begin() as conn:
             for row in cert_rows:
                 legacy_sevadar_id = int(row["legacy_sevadar_id"])
                 sevadar = sevadar_by_legacy_id.get(legacy_sevadar_id)
                 if not sevadar:
-                    certs_unmatched += 1
-                    continue
+                    raise RuntimeError(
+                        f"Cannot migrate certificates: target sevadar disappeared for legacy ID "
+                        f"{legacy_sevadar_id}"
+                    )
                 sevadar_id, centre_id = sevadar
                 certificate_type_id = cert_type_uuid_by_legacy_id.get(
                     (int(row["cert_type_legacy_id"]), centre_id)
@@ -278,7 +299,6 @@ def main() -> None:
         print(f"legacy sevadar_cert rows: {len(cert_rows)}")
         print(f"sevadar_certs inserted:   {certs_inserted}")
         print(f"sevadar_certs existing:   {certs_existing}")
-        print(f"sevadar_certs unmatched:   {certs_unmatched}")
         print(f"certificate types missing: {cert_types_unmatched}")
     finally:
         lite.close()
