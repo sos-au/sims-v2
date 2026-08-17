@@ -677,7 +677,7 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
         _action(
             "sevadar.subresource_update",
             event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Replace sevadar skills/languages/certs/contacts/suburb",
+            description="Replace sevadar languages/certs/contacts/suburb",
         ),
         _action(
             "attendance.record",

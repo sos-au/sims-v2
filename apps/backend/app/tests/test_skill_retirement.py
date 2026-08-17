@@ -134,6 +134,7 @@ def test_reference_fixture_contains_no_skills():
     )
     assert "skills" not in payload
     assert not any(row.get("field_name") == "Skill Type" for row in payload["codes"])
+    assert "sevamgmt_skill" in payload["provenance"]["excluded_tables"]
 
 
 def test_legacy_configuration_import_filters_retired_skill_codes():
@@ -160,23 +161,86 @@ def test_qa_fixture_rejects_retired_skill_tables(tmp_path: Path):
 
 
 def test_skill_retirement_source_tree_has_no_operational_references():
-    allowed = {
-        "services/skill_retirement.py",
-        "fixtures.py",
-        "tests/test_skill_retirement.py",
-        "alembic/versions/0003_skills_certs.py",
-        "alembic/versions/0029_types_per_centre.py",
-        "alembic/versions/0098_retire_skills.py",
+    historical_files = {
+        "apps/backend/app/alembic/versions/0003_skills_certs.py",
+        "apps/backend/app/alembic/versions/0004_families.py",
+        "apps/backend/app/alembic/versions/0029_types_per_centre.py",
+        "apps/backend/app/alembic/versions/0098_retire_skills.py",
     }
-    needles = ("Skill", "skill_ids", "skill-catalog", "sevadar_skill")
+    test_files = {
+        "apps/backend/app/tests/test_availability_retirement.py",
+        "apps/backend/app/tests/test_skill_retirement.py",
+    }
+    allowed_fragments = {
+        "apps/backend/app/api/routes/sevadars.py": (
+            "from app.services.skill_retirement import reject_retired_skill_payload",
+            "data = reject_retired_skill_payload(data)",
+        ),
+        "apps/backend/app/fixtures.py": (
+            "def _is_retired_skill_code(row: dict[str, Any]) -> bool:",
+            'return field_name in {"skill", "skill type"}',
+            'if "skills" in payload or any(_is_retired_skill_code(row) for row in '
+            'payload.get("codes", [])):',
+            'raise ValueError("legacy skill configuration is retired")',
+        ),
+        "apps/backend/app/services/skill_retirement.py": (
+            '"""Retirement guard for sevadar skills.',
+            "Skills are no longer part of SIMS operational data. Historical migration",
+            "evidence may mention them, but no runtime writer may recreate skill rows.",
+            'SKILLS_RETIRED_DETAIL = "Sevadar skills are retired and are not supported by SIMS."',
+            '"scripts/migrate_skills_certs.py",',
+            '"POST/PATCH /api/v1/sevadars (skill_ids field)",',
+            "def reject_retired_skill_payload(data: Any) -> Any:",
+            '"""Fail closed when a request body still carries retired skill fields."""',
+            'if isinstance(data, dict) and {"skill_ids", "skills"}.intersection(data):',
+            "raise ValueError(SKILLS_RETIRED_DETAIL)",
+            "def deny_skill_import(*, writer: str) -> None:",
+            '"""Refuse legacy, fixture or script writers that would recreate skill rows."""',
+            'f"{writer}: sevadar skill import/write is denied "',
+            '"(retired schema; no skill data is migrated)."',
+            "deny_skill_import(writer=writer)",
+        ),
+        "apps/backend/scripts/migrate_certificates.py": (
+            "Legacy skills are intentionally excluded. Skills are retired and must not be",
+        ),
+        "apps/backend/scripts/migrate_skills_certs.py": (
+            '"""Retired legacy skill migration entrypoint.',
+            "Skills are retired. Use ``migrate_certificates.py`` for the supported",
+            "from app.services.skill_retirement import deny_skill_import",
+            'deny_skill_import(writer="scripts/migrate_skills_certs.py")',
+        ),
+        "scripts/build_qa_fixture.py": ('RETIRED_TABLES = ("skill", "sevadar_skill")',),
+        "scripts/import_legacy_configuration.py": (
+            '"sevamgmt_sevadar_skills",',
+            '"sevamgmt_skill",',
+            'RETIRED_CODE_FIELDS = frozenset({"skill", "skill type", "skill_type"})',
+        ),
+        "apps/backend/fixtures/reference/legacy_configuration.json": (
+            '"sevamgmt_sevadar_skills",',
+            '"sevamgmt_skill"',
+        ),
+    }
+    needles = ("skill", "skill_ids", "skill-catalog", "sevadar_skill")
     offenders: list[str] = []
-    for path in BACKEND_APP.rglob("*.py"):
-        relative = path.relative_to(BACKEND_APP).as_posix()
-        if relative in allowed:
-            continue
-        source = path.read_text(encoding="utf-8")
-        if any(needle in source for needle in needles):
-            offenders.append(relative)
+    roots = (
+        REPO_ROOT / "apps/backend/app",
+        REPO_ROOT / "apps/backend/fixtures",
+        REPO_ROOT / "apps/backend/scripts",
+        REPO_ROOT / "apps/frontend/src",
+        REPO_ROOT / "scripts",
+    )
+    for root in roots:
+        for path in root.rglob("*"):
+            if path.suffix not in {".py", ".sql", ".ts", ".tsx", ".json", ".yaml", ".yml"}:
+                continue
+            relative = path.relative_to(REPO_ROOT).as_posix()
+            source = path.read_text(encoding="utf-8").casefold()
+            if relative in historical_files or relative in test_files:
+                continue
+            for fragment in allowed_fragments.get(relative, ()):
+                source = source.replace(fragment.casefold(), "")
+            if any(needle in source for needle in needles):
+                offenders.append(relative)
     assert offenders == []
 
 

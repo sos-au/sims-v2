@@ -10,7 +10,7 @@ import os
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -95,6 +95,25 @@ def require_complete_certificate_type_mapping(
             "Cannot migrate certificates: source rows reference missing certificate types "
             f"({values}{suffix})"
         )
+
+
+def parse_legacy_expiry(value: object, legacy_certificate_id: object) -> date | None:
+    """Parse source expiry dates without silently discarding malformed values."""
+    if value is None:
+        return None
+    raw_value = str(value).strip()
+    if not raw_value:
+        return None
+    try:
+        return date.fromisoformat(raw_value)
+    except ValueError as exc:
+        try:
+            return datetime.fromisoformat(raw_value).date()
+        except ValueError:
+            raise RuntimeError(
+                "Cannot migrate certificates: invalid expiry date for legacy certificate "
+                f"{legacy_certificate_id}"
+            ) from exc
 
 
 def build_sevadar_map(rows: Iterable[Mapping[str, Any]]) -> dict[int, tuple[str, str]]:
@@ -183,12 +202,7 @@ def _insert_certificate_rows(
         id_number = row["cert_id_str"]
         if id_number is not None:
             id_number = str(id_number).strip() or None
-        expiry_date = None
-        if row["expiry_date"]:
-            try:
-                expiry_date = date.fromisoformat(str(row["expiry_date"])[:10])
-            except ValueError:
-                expiry_date = None
+        expiry_date = parse_legacy_expiry(row["expiry_date"], row["legacy_certificate_id"])
 
         if _certificate_exists(
             conn,
@@ -234,6 +248,7 @@ def main(*, legacy_path: str = "/app/legacy_db.sqlite3", db_url: str | None = No
         cert_rows = lite.execute(
             """
             SELECT sc.sevadar_id AS legacy_sevadar_id,
+                   sc.id AS legacy_certificate_id,
                    sc.cert_name_id AS cert_type_legacy_id,
                    sc.cert_id AS cert_id_str,
                    sc.expiry_date AS expiry_date
