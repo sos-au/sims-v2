@@ -16,10 +16,11 @@ records across centres.
 - Implemented today: sangat, family and centre-linked profile foundations;
   household suburb/state/postcode owned on `family` (Decision 031); every
   sangat person must belong to a family; `birth_year` and `current_occupation`
-  are person-level sources, while duplicate Sevadar columns remain in schema.
+  are person-level sources, while duplicate Sevadar columns remain in schema;
+  family phone-tree forms use protected File storage with replacement history.
 - Specified but not implemented: complete duplicate candidate review, provisional
   attendance-subject linking and reversible merge coverage; dedicated family
-  address PATCH; phone-tree documents.
+  address PATCH.
 - Known gap: current identity matching and merge evidence do not yet cover every
   attendance, intake, card and temporary-subject relationship. Legacy
   `sangat_address` rows may still exist but are not the suburb authority.
@@ -109,6 +110,7 @@ records across centres.
 - Show likely matches before save with reason and confidence.
 - Require explicit "none of these are the same person" confirmation.
 - Family roster supports add/remove with clear centre and relationship context.
+- Family record supports one current phone-tree form with replacement and removal.
 - Family roster shows current and historical household periods; move closes current
   period instead of erasing it.
 - Forms preserve entered values after validation errors.
@@ -149,7 +151,8 @@ records across centres.
 - [ ] Cross-home-centre merges and temporary-subject promotions require explicit
   authorised review of both centres, preserve home-centre ownership and produce
   dual-centre audit evidence; default behaviour is deny.
-- [ ] Family/phone-tree document requirement is either implemented or explicitly deferred.
+- [x] Family/phone-tree document is uploaded, replaced, protected and removed through
+  the family-scoped API and Sangat screens.
 - [ ] Sensitive contact data is masked for roles without permission.
 - [ ] Australian local and `+61` forms resolve to same E.164 value only under explicit
   Australian parsing basis; valid Indian/other international numbers retain their
@@ -177,7 +180,7 @@ records across centres.
 6. Add effective-dated family membership, close/move workflow and no-overlap guard.
 7. Fan legacy shared addresses out to owners after schema review; add no new street
    capture.
-8. Add document/phone-tree relationship after document spec approval.
+8. Add the approved family phone-tree document relationship and protected file flow.
 9. Add two-centre and migration reconciliation tests.
 10. Add versioned phone parsing, purpose/preference and shared-number review contract;
     migrate raw values without inventing country codes.

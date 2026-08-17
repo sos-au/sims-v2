@@ -2,8 +2,9 @@
 
 GET /files/{id} streams a stored blob through the app (works identically for
 every storage backend). Profile photos require the authenticated user's centre
-scope; same-origin ``<img src>`` requests carry the local session cookie. Today
-sangat profile photos, sevadar documents and certificate scans are served.
+scope and Sevadar read permission; same-origin ``<img src>`` requests carry the
+local session cookie. Today Sevadar profile photos, household phone-tree forms,
+sevadar documents and certificate scans are served.
 
 Sevadar document and certificate evidence downloads use Plan 200 presentation
 filenames (``SVD-{number}-{typecode}-v{NN}.{ext}``) via Content-Disposition.
@@ -31,36 +32,36 @@ router = APIRouter(prefix="/files", tags=["files"])
 @router.get("/{file_id}")
 def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> StreamingResponse:
     f = db.get(File, file_id)
-    if f is None or f.deleted_at is not None or f.entity_type not in {"sangat", "sevadar"}:
+    if f is None or f.deleted_at is not None or f.entity_type not in {"sevadar", "family"}:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     owner_centre: str | None = None
-    if f.entity_type == "sangat":
-        owner = db.execute(
-            text(
-                "SELECT centre_id FROM sangat "
-                "WHERE id = :sangat_id AND deleted_at IS NULL "
-                "AND (photo_file_id = :file_id OR photo_file_id = :source_file_id)"
-            ),
-            {
-                "sangat_id": f.entity_id,
-                "file_id": f.id,
-                "source_file_id": f.source_file_id,
-            },
-        ).first()
-        if owner is not None:
-            owner_centre = owner[0]
-    else:
+    if f.entity_type == "sevadar":
         owner = db.execute(
             text(
                 "SELECT m.centre_id FROM sevadar s "
                 "JOIN sangat m ON m.id = s.sangat_id "
-                "JOIN sevadar_document sd ON sd.sevadar_id = s.id AND sd.file_id = :file_id "
                 "WHERE s.id = :sevadar_id AND s.deleted_at IS NULL AND m.deleted_at IS NULL "
-                "AND sd.superseded_at IS NULL"
+                "AND (s.photo_file_id = :file_id OR s.photo_file_id = :source_file_id)"
             ),
-            {"sevadar_id": f.entity_id, "file_id": f.id},
+            {
+                "sevadar_id": f.entity_id,
+                "file_id": f.id,
+                "source_file_id": f.source_file_id,
+            },
         ).first()
+        if owner is None:
+            owner = db.execute(
+                text(
+                    "SELECT m.centre_id FROM sevadar s "
+                    "JOIN sangat m ON m.id = s.sangat_id "
+                    "JOIN sevadar_document sd ON sd.sevadar_id = s.id "
+                    "AND sd.file_id = :file_id "
+                    "WHERE s.id = :sevadar_id AND s.deleted_at IS NULL "
+                    "AND m.deleted_at IS NULL AND sd.superseded_at IS NULL"
+                ),
+                {"sevadar_id": f.entity_id, "file_id": f.id},
+            ).first()
         if owner is None:
             owner = db.execute(
                 text(
@@ -74,11 +75,29 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
             ).first()
         if owner is not None:
             owner_centre = owner[0]
+    else:
+        owner = db.execute(
+            text(
+                "SELECT centre_id FROM family "
+                "WHERE id = :family_id "
+                "AND phone_tree_file_id IN (:file_id, :source_file_id) "
+                "AND EXISTS (SELECT 1 FROM file current_file "
+                "WHERE current_file.id = family.phone_tree_file_id "
+                "AND current_file.deleted_at IS NULL)"
+            ),
+            {
+                "family_id": f.entity_id,
+                "file_id": f.id,
+                "source_file_id": f.source_file_id,
+            },
+        ).first()
+        if owner is not None:
+            owner_centre = owner[0]
 
     if owner_centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
-    required_permission = "sangat.read" if f.entity_type == "sangat" else "sevadar.read"
+    required_permission = "sevadar.read" if f.entity_type == "sevadar" else "sangat.read"
     if required_permission not in access.permissions_for(owner_centre):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -94,6 +113,9 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
         "Content-Disposition": "inline",
         "ETag": f'"{f.checksum or f.id}"',
     }
+    if f.entity_type in {"family", "sevadar"}:
+        headers["Cache-Control"] = "private, no-store"
+        headers.pop("ETag", None)
     if f.entity_type == "sevadar":
         presentation = resolve_sevadar_evidence_filename(db, f)
         if presentation:

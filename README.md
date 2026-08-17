@@ -30,6 +30,9 @@ file from `apps/backend/.env.example` only for non-Compose local runs or local
 overrides.
 
 SQLite data stays in the `sqlite_data` Docker volume at `/app/.local/sims-dev.db`.
+Compose removes retired skill rows from this approved development database before
+running migration `0098`; other database profiles still fail closed and require
+explicit disposal.
 To use the optional MySQL profile, set `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`
 in an untracked root `.env`, then run:
 

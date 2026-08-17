@@ -13,7 +13,7 @@ cite capability-specific code/workflow evidence within it.
 | ID | Capability / scope item | Current v2 evidence | Proposed disposition | Planned spec |
 |---|---|---|---|---|
 | PAR-001 | Sangat members and person records | Members CRUD exists | Enhance | `03-community-members-families.md` |
-| PAR-002 | Families/households and phone-tree data | Families exist; phone-tree documents incomplete | Enhance | `03-community-members-families.md` |
+| PAR-002 | Families/households and phone-tree data | Families and protected phone-tree upload/replace/delete exist | Keep; extend historical membership later | `03-community-members-families.md` |
 | PAR-003 | Sevadar profiles and lifecycle | Register/edit/profile exists | Enhance | `04-sevadar-lifecycle.md` |
 | PAR-004 | Skills | Retired from v2 by Decision 032; historical migration evidence remains archived | Retire from v2; do not migrate | `04-sevadar-lifecycle.md`, `../decisions/032-retire-sevadar-skills.md` |
 | PAR-005 | Languages | Catalogue and many-to-many exists | Keep | `04-sevadar-lifecycle.md` |
@@ -28,7 +28,7 @@ cite capability-specific code/workflow evidence within it.
 | PAR-014 | ID-card register | Physical register shipped; Paper Print PDF shipped (PAR-015 partial); Badgy still open | Keep | `05-documents-certificates-id-cards.md` |
 | PAR-015 | Card print extracts/templates | Partial — **Paper Print (PDF)** shipped (Plan 08 2b-paper); **Badgy Print (XLSX)** open | Keep | `05-documents-certificates-id-cards.md` |
 | PAR-016 | Sangat attendance headcounts | Implemented fixed-zone version | Enhance | `07-attendance-qr.md` |
-| PAR-017 | Photos/documents/media | File metadata, photo path and sevadar upload exist; protected access and full lifecycle incomplete | Enhance; document slots/ingest (PR #112) + presentation download names (Plan 200 Package 3); headshots/cards remain Plan 08; doc/cert bulk zip deferred | `05-documents-certificates-id-cards.md` |
+| PAR-017 | Photos/documents/media | Sevadar photo path and family phone-tree files use protected File storage; broader document lifecycle remains | Enhance; document slots/ingest (PR #112) + presentation download names (Plan 200 Package 3); headshots/cards remain Plan 08; doc/cert bulk zip deferred | `05-documents-certificates-id-cards.md` |
 | PAR-018 | PDF profile summary | Server profile PDF with provenance headers shipped (RPT-07); Decision 013 RECORD immutable artefact still open | Partial | `10-reports-exports.md` |
 | PAR-019 | Operational reports | Spec 10: RPT-01 + RPT-04 + RPT-07 + **RPT-08** shipped 2026-08-06. Hub also has allocation + compliance. **Gaps** date-range ranking UI (RPT-02), dedicated today’s count (RPT-03). Live-event/allocation dashboard cards still static | Keep all v1 `master` outputs before retirement; enhance later | `10-reports-exports.md` |
 | PAR-020 | Allocation/demand planning | Missing: no effective-dated staffing requirements, derived vacancies, team allocation board or owned vacancy follow-up | Keep; bounded Plan 25 adapter/report slice is accepted under Decision 029, while canonical staffing writes remain gated on Decision 025; team-board gaps remain open | `06-events-seva-taxonomy-assignments.md`, `10-reports-exports.md` |

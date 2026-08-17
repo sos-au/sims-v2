@@ -243,12 +243,18 @@ def _fetch_sangat_basic(
 ) -> tuple[str | None, str | None, str | None, str | None]:
     """Return basic sangat display fields without loading legacy title enums."""
     row = db.execute(
-        text("SELECT first_name, last_name, gender, photo_file_id FROM sangat WHERE id = :sid"),
+        text(
+            "SELECT m.first_name, m.last_name, m.gender, sv.photo_file_id, "
+            "sv.id IS NOT NULL "
+            "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
+            "AND sv.deleted_at IS NULL "
+            "WHERE m.id = :sid AND m.deleted_at IS NULL"
+        ),
         {"sid": sangat_id},
     ).first()
     if row is None:
         return None, None, None, None
-    return row[0], row[1], row[2], _photo_url(row[3])
+    return row[0], row[1], row[2], _photo_url(row[3] if row[4] else None)
 
 
 # Seva continuity from the curated yearly registers (2016-2025) — the verified,

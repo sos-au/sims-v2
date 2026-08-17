@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlmodel import Session, create_engine, select
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
@@ -45,6 +45,12 @@ def _assign(session: Session, user: User, centre_id: str) -> None:
     ).one()
     session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
     session.commit()
+
+
+def _add_current_phone_tree_column(engine) -> None:
+    """Keep historical migration fixtures usable with current SQLModel metadata."""
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE family ADD COLUMN phone_tree_file_id VARCHAR(36)"))
 
 
 def _make_sangat(session: Session, centre_id: str, first_name: str = "Orphan") -> Sangat:
@@ -370,6 +376,7 @@ def test_family_migration_uses_one_address_row(tmp_path: Path) -> None:
     _run_migrations(db_url, "0063_user_mfa_throttle")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
+    _add_current_phone_tree_column(engine)
 
     with Session(engine) as session:
         centre = Centre(name="Migration Centre", code="MIG", state="VIC")
@@ -466,6 +473,7 @@ def test_family_followup_ignores_deleted_member_address(tmp_path: Path) -> None:
     _run_migrations(db_url, "0063_user_mfa_throttle")
     engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(engine, "connect", configure_sqlite_connection)
+    _add_current_phone_tree_column(engine)
 
     with Session(engine) as session:
         centre = _make_centre(session, "DEL")

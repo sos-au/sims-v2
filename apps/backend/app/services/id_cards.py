@@ -129,7 +129,7 @@ def _to_read(
     if first_name is None:
         row = db.execute(
             text(
-                "SELECT m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
+                "SELECT m.first_name, m.last_name, sd.legacy_sevadar_id, sd.photo_file_id "
                 "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
                 "WHERE sd.id = :sid"
             ),
@@ -676,7 +676,7 @@ def list_id_cards(
     ).scalar_one()
     rows = db.execute(
         text(
-            "SELECT c.id, sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id "
+            "SELECT c.id, sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, sd.photo_file_id "
             "FROM id_card c "
             "JOIN sevadar sd ON sd.id = c.sevadar_id "
             "JOIN sangat m ON m.id = sd.sangat_id "

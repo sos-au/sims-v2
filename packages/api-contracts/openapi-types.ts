@@ -442,6 +442,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/families/{family_id}/phone-tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Family Phone Tree
+         * @description Upload or replace household phone-tree form.
+         */
+        post: operations["upload_family_phone_tree_api_v1_families__family_id__phone_tree_post"];
+        /**
+         * Delete Family Phone Tree
+         * @description Remove current household phone-tree form while retaining audit history.
+         */
+        delete: operations["delete_family_phone_tree_api_v1_families__family_id__phone_tree_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{file_id}": {
         parameters: {
             query?: never;
@@ -1590,30 +1614,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sangat/{sangat_id}/photo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload Sangat Photo
-         * @description Set/replace a sangat person's profile photo (validated + normalized server-side).
-         */
-        post: operations["upload_sangat_photo_api_v1_sangat__sangat_id__photo_post"];
-        /**
-         * Delete Sangat Photo
-         * @description Remove a sangat person's profile photo (soft-deletes the file; reverts to initials).
-         */
-        delete: operations["delete_sangat_photo_api_v1_sangat__sangat_id__photo_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/seva-areas": {
         parameters: {
             query?: never;
@@ -2085,6 +2085,30 @@ export interface paths {
         post?: never;
         /** Delete Sevadar Document */
         delete: operations["delete_sevadar_document_api_v1_sevadars__sevadar_id__documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/{sevadar_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Sevadar Photo
+         * @description Set or replace photo for a Sevadar's linked person record.
+         */
+        post: operations["upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post"];
+        /**
+         * Delete Sevadar Photo
+         * @description Remove a Sevadar photo and return the updated profile.
+         */
+        delete: operations["delete_sevadar_photo_api_v1_sevadars__sevadar_id__photo_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2945,13 +2969,29 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post */
+        Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post: {
+            /** File */
+            file: string;
+        };
         /** Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post */
         Body_upload_feedback_api_v1_rotation_cycles__cycle_id__feedback_upload_post: {
             /** File */
             file: string;
         };
-        /** Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post */
-        Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post: {
+        /** Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post */
+        Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post: {
+            /** Document Date */
+            document_date?: string | null;
+            /** Document Type Id */
+            document_type_id: string;
+            /** Expiry Date */
+            expiry_date?: string | null;
+            /** File */
+            file: string;
+        };
+        /** Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post */
+        Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post: {
             /** File */
             file: string;
             /**
@@ -2974,17 +3014,6 @@ export interface components {
              * @default 0
              */
             y: number;
-        };
-        /** Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post */
-        Body_upload_sevadar_document_api_v1_sevadars__sevadar_id__documents_post: {
-            /** Document Date */
-            document_date?: string | null;
-            /** Document Type Id */
-            document_type_id: string;
-            /** Expiry Date */
-            expiry_date?: string | null;
-            /** File */
-            file: string;
         };
         /** CallerRef */
         CallerRef: {
@@ -3671,6 +3700,7 @@ export interface components {
             human_ref?: string | null;
             /** Id */
             id: string;
+            phone_tree?: components["schemas"]["PhoneTreeFileRead"] | null;
             /** Postcode */
             postcode?: string | null;
             /** Sangat Count */
@@ -4521,6 +4551,19 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PhoneTreeFileRead */
+        PhoneTreeFileRead: {
+            /** File Id */
+            file_id: string;
+            /** Original Filename */
+            original_filename?: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Uploaded At */
+            uploaded_at: string;
+            /** Url */
+            url: string;
+        };
         /** PlacementCentreOption */
         PlacementCentreOption: {
             /** Id */
@@ -4992,6 +5035,8 @@ export interface components {
             alt_phone?: string | null;
             /** Birth Year */
             birth_year?: number | null;
+            /** Centre Id */
+            centre_id?: string | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
@@ -5030,6 +5075,7 @@ export interface components {
              * @default false
              */
             on_waitlist: boolean;
+            phone_tree?: components["schemas"]["PhoneTreeFileRead"] | null;
             /** Photo Url */
             photo_url?: string | null;
             /** Seva Area */
@@ -7461,6 +7507,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_family_phone_tree_api_v1_families__family_id__phone_tree_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_family_phone_tree_api_v1_families__family_id__phone_tree_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneTreeFileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_family_phone_tree_api_v1_families__family_id__phone_tree_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -9945,72 +10059,6 @@ export interface operations {
             };
         };
     };
-    upload_sangat_photo_api_v1_sangat__sangat_id__photo_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sangat_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_upload_sangat_photo_api_v1_sangat__sangat_id__photo_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SangatDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_sangat_photo_api_v1_sangat__sangat_id__photo_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sangat_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SangatDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_seva_areas_api_v1_seva_areas_get: {
         parameters: {
             query?: {
@@ -11139,6 +11187,72 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevadarDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sevadar_photo_api_v1_sevadars__sevadar_id__photo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SevadarDetail"];
                 };
             };
             /** @description Validation Error */

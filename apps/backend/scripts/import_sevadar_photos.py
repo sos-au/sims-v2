@@ -2,8 +2,8 @@
 
 Source files are named ``{number}_{Centre}_{First}_{Last}.jpg`` (Django re-upload
 suffixes like ``_8jCYk9O`` are tolerated). The number maps to a sevadar via the
-non-secret card-number alias, and we attach the photo to that sevadar's SANGAT
-(sangat.photo_file_id).
+non-secret card-number alias, and we attach the photo to that sevadar
+(``sevadar.photo_file_id``).
 
 Each photo goes through the normal ingest path (validate + EXIF-strip + downscale
 + re-encode + checksum + store + File row), so imported photos are identical to
@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app.models  # noqa: E402, F401 — register metadata / resolve FKs
 from app.core.database import engine
-from app.services.files import set_sangat_photo
+from app.services.files import set_sevadar_photo
 
 FILENAME_RE = re.compile(
     r"^(?P<num>\d+)_(?P<centre>[A-Za-z]+)_(?P<name>.+?)(?:_[A-Za-z0-9]{7})?\.(?:jpg|jpeg|png)$",
@@ -83,10 +83,10 @@ def _names_agree(a: str, b: str) -> bool:
     return len(shorter) >= 5 and (ca in cb or cb in ca)
 
 
-def build_number_to_sangat(
+def build_number_to_sevadar(
     db: Session,
 ) -> tuple[dict[tuple[str, int], tuple[str, str]], set[tuple[str, int]]]:
-    """(centre, qr-number) -> (sangat_id, "first last"), plus collisions.
+    """(centre, qr-number) -> (sevadar_id, "first last"), plus collisions.
 
     Two sevadars can decode to the same legacy card number. Such numbers are
     ambiguous, so we EXCLUDE them from the map rather than attaching a photo to
@@ -94,7 +94,7 @@ def build_number_to_sangat(
     """
     rows = db.execute(
         text(
-            "SELECT alias.external_id, s.sangat_id, m.first_name, m.last_name, "
+            "SELECT alias.external_id, s.id, m.first_name, m.last_name, "
             "c.code, c.name "
             "FROM external_identifier_alias alias "
             "JOIN sevadar s ON s.id = alias.entity_uuid "
@@ -153,9 +153,9 @@ def choose_best_files(photo_dir: str, min_bytes: int) -> dict[tuple[str, int], t
     return {key: (path, name) for key, (_mt, path, name) in best.items()}
 
 
-def sangat_has_photo(db: Session, sangat_id: str) -> bool:
+def sevadar_has_photo(db: Session, sevadar_id: str) -> bool:
     row = db.execute(
-        text("SELECT photo_file_id FROM sangat WHERE id = :sid"), {"sid": sangat_id}
+        text("SELECT photo_file_id FROM sevadar WHERE id = :sid"), {"sid": sevadar_id}
     ).first()
     return bool(row and row[0])
 
@@ -180,12 +180,12 @@ def main() -> int:
         return 2
 
     with Session(engine) as db:
-        num_to_sangat, collisions = build_number_to_sangat(db)
+        num_to_sevadar, collisions = build_number_to_sevadar(db)
         chosen = choose_best_files(args.photo_dir, args.min_bytes)
 
         print(
             f"photos (best per number): {len(chosen)} | "
-            f"sevadars with qr-number: {len(num_to_sangat)} "
+            f"sevadars with qr-number: {len(num_to_sevadar)} "
             f"| ambiguous (colliding) numbers excluded: {len(collisions)}",
             flush=True,
         )
@@ -201,12 +201,12 @@ def main() -> int:
             if key in collisions:
                 stats["skipped_collision"] += 1  # number maps to >1 sevadar — ambiguous
                 continue
-            match = num_to_sangat.get(key)
+            match = num_to_sevadar.get(key)
             if match is None:
                 stats["unmatched_no_sangat"] += 1
                 no_sangat.append(key)
                 continue
-            sangat_id, sangat_name = match
+            sevadar_id, sangat_name = match
 
             # Name sanity check — guard against number drift attaching the wrong face.
             if not _names_agree(fname_name, sangat_name):
@@ -214,7 +214,7 @@ def main() -> int:
                 mismatches.append(f"{num}: file='{fname_name}' db='{sangat_name}'")
                 continue
 
-            if not args.no_skip_existing and sangat_has_photo(db, sangat_id):
+            if not args.no_skip_existing and sevadar_has_photo(db, sevadar_id):
                 stats["skipped_existing"] += 1
                 continue
 
@@ -225,12 +225,12 @@ def main() -> int:
                 try:
                     with open(path, "rb") as fh:
                         raw = fh.read()
-                    set_sangat_photo(db, sangat_id, raw, os.path.basename(path), "photo-import")
+                    set_sevadar_photo(db, sevadar_id, raw, os.path.basename(path), "photo-import")
                     stats["imported"] += 1
                     done += 1
                 except Exception as exc:  # noqa: BLE001
                     stats["errors"] += 1
-                    print(f"  ERROR num={num} {sangat_id}: {exc}", flush=True)
+                    print(f"  ERROR num={num} {sevadar_id}: {exc}", flush=True)
 
             if done and done % 200 == 0:
                 print(f"  ...{done} processed", flush=True)

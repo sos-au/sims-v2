@@ -19,5 +19,7 @@ rows are not migrated into another structure.
 - Historical migration revisions remain archive evidence and are not rewritten.
 - The retirement migration fails when existing skill rows need explicit disposal;
   it must not silently lose or copy those rows.
+- Compose development startup explicitly disposes retired rows from approved
+  `.local/sims-dev.db` before migration; other environments remain fail-closed.
 - Languages, certificates, documents, experience and seva history remain supported
   through their existing paths.

@@ -223,7 +223,7 @@ def list_paper_print_candidates(
     ).scalar_one()
     rows = db.execute(
         text(
-            "SELECT sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, m.photo_file_id, "
+            "SELECT sd.id, m.first_name, m.last_name, sd.legacy_sevadar_id, sd.photo_file_id, "
             "m.gender, "
             "EXISTS ("
             "  SELECT 1 FROM qr_credential q "
@@ -551,11 +551,12 @@ def _prepare_existing_print_batch(
             )
         centre_row = db.execute(
             text(
-                "SELECT centre_id, status, deleted_at, first_name, last_name, photo_file_id, "
-                "gender "
-                "FROM sangat WHERE id = :sid"
+                "SELECT m.centre_id, m.status, m.deleted_at, m.first_name, m.last_name, "
+                "sd.photo_file_id, m.gender "
+                "FROM sangat m JOIN sevadar sd ON sd.sangat_id = m.id "
+                "WHERE m.id = :sid AND sd.id = :sevadar_id"
             ),
-            {"sid": sevadar.sangat_id},
+            {"sid": sevadar.sangat_id, "sevadar_id": sevadar.id},
         ).first()
         if (
             centre_row is None
@@ -718,11 +719,12 @@ def prepare_print_batch(
             )
         centre_row = db.execute(
             text(
-                "SELECT centre_id, status, deleted_at, first_name, last_name, photo_file_id, "
-                "gender "
-                "FROM sangat WHERE id = :sid"
+                "SELECT m.centre_id, m.status, m.deleted_at, m.first_name, m.last_name, "
+                "sd.photo_file_id, m.gender "
+                "FROM sangat m JOIN sevadar sd ON sd.sangat_id = m.id "
+                "WHERE m.id = :sid AND sd.id = :sevadar_id"
             ),
-            {"sid": sevadar.sangat_id},
+            {"sid": sevadar.sangat_id, "sevadar_id": sevadar.id},
         ).first()
         if centre_row is None:
             raise HTTPException(

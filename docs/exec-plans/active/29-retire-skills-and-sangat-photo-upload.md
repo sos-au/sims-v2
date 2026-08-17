@@ -1,4 +1,4 @@
-# Retire skills and complete Sangat photo upload
+# Retire skills and implement household phone-tree files
 
 Status: In progress
 Owner: SIMS development
@@ -10,9 +10,11 @@ persist skill catalog or sevadar-skill data. Historical migrations remain as
 archive evidence only. The retirement migration must not copy skill rows into
 another structure.
 
-Existing Sangat profile view already uses the approved headshot upload contract.
-The Sangat edit form must expose the same crop-aware photo upload control so an
-operator can update member details and photo from one form flow.
+Profile photos belong to Sevadars only. Sangat creation, edit and profile screens
+must not offer photo capture or upload. Sevadar owns profile-photo storage, while
+Sangat consumers resolve linked Sevadar photos.
+Families require one current protected phone-tree form with replacement and
+removal history.
 
 ## Scope
 
@@ -32,13 +34,21 @@ operator can update member details and photo from one form flow.
   silent data loss and silent migration are prohibited.
 - Keep historical revisions and decision evidence immutable.
 
-### Sangat photo upload
+### Sevadar photo upload
 
-- Add `HeadshotEditor` to the Sangat edit form.
-- Use existing `/api/v1/sangat/{sangat_id}/photo` endpoint and storage service.
+- Remove Sangat photo controls and `/api/v1/sangat/{sangat_id}/photo` writes.
+- Use `/api/v1/sevadars/{sevadar_id}/photo` for Sevadar photo writes.
 - Keep JPEG/PNG/WEBP validation, mobile capture, 4:5 crop, server normalisation,
   replacement audit and cache invalidation unchanged.
-- Expose an accessible upload trigger and preserve loading/error feedback.
+- Store Sevadar profile ownership in `sevadar.photo_file_id`; Sangat records only
+  expose the linked Sevadar photo.
+
+### Household phone-tree form
+
+- Store one current `phone_tree_file_id` on `family`.
+- Add protected family-scoped upload, replace and delete routes.
+- Reuse document validation, storage, centre scope, audit and soft-delete behaviour.
+- Expose upload during Sangat creation, edit and profile flows.
 
 ## Acceptance
 
@@ -50,8 +60,11 @@ operator can update member details and photo from one form flow.
 - Non-empty retired skill tables make the cleanup migration fail with a clear
   reconciliation message.
 - Stale skill payloads fail at the API boundary.
-- Sangat edit form exposes `Change photo for <name>` and the crop dialog works
+- Sangat screens expose no photo write control.
+- Sevadar profile exposes `Change photo for <name>` and the crop dialog works
   with keyboard and mobile file capture.
+- Household phone-tree upload, replacement, protected download and removal work
+  from the Sangat flows.
 - Existing profile-view upload and all certificate/language flows remain intact.
 
 ## Verification
@@ -68,7 +81,7 @@ operator can update member details and photo from one form flow.
 
 - Feature branch: `feat/retire-skills-photo-upload`.
 - Atomic commit 1: skill retirement and contract/migration coverage.
-- Atomic commit 2: Sangat edit-form photo upload and focused coverage.
+- Atomic commit 2: Sevadar photo boundary and household phone-tree files.
 - Push once after local gates pass. Merge through PR only after hosted checks and
   independent review pass. Delete local and remote feature branches after merge.
 
@@ -76,5 +89,4 @@ operator can update member details and photo from one form flow.
 
 - Existing environments with skill rows will stop at the cleanup migration until
   an operator explicitly disposes of those rows.
-- The term “phontree” has no matching repository feature. This plan treats it as
-  the requested Sangat photo upload option.
+- Phone-tree forms are family documents, not Sangat profile photos.

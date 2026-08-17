@@ -12,8 +12,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
 def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) -> None:
     master = File(
-        entity_type="sangat",
-        entity_id="sangat-1",
+        entity_type="sevadar",
+        entity_id="sevadar-1",
         document_type="profile_photo",
         storage_key="sangat/master.jpg",
         content_type="image/jpeg",
@@ -23,8 +23,8 @@ def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) 
     migrated_session.commit()
 
     first = File(
-        entity_type="sangat",
-        entity_id="sangat-1",
+        entity_type="sevadar",
+        entity_id="sevadar-1",
         document_type="profile_photo_thumbnail",
         storage_key="sangat/thumbnail.jpg",
         content_type="image/jpeg",
@@ -35,8 +35,8 @@ def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) 
     migrated_session.commit()
 
     duplicate = File(
-        entity_type="sangat",
-        entity_id="sangat-1",
+        entity_type="sevadar",
+        entity_id="sevadar-1",
         document_type="profile_photo_thumbnail",
         storage_key="sangat/thumbnail-duplicate.jpg",
         content_type="image/jpeg",
@@ -49,8 +49,8 @@ def test_migrated_schema_rejects_duplicate_derivative_variant(migrated_session) 
 
     migrated_session.rollback()
     invalid_source = File(
-        entity_type="sangat",
-        entity_id="sangat-1",
+        entity_type="sevadar",
+        entity_id="sevadar-1",
         document_type="profile_photo_profile",
         storage_key="sangat/profile.jpg",
         content_type="image/jpeg",
