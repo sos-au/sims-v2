@@ -216,6 +216,11 @@ def _require_allowed_fields(row: dict[str, Any], allowed: set[str], label: str) 
         raise ValueError(f"{label} contains unexpected fields: {sorted(unexpected)}")
 
 
+def _is_retired_skill_code(row: dict[str, Any]) -> bool:
+    field_name = re.sub(r"[_\s]+", " ", str(row.get("field_name", "")).strip().casefold())
+    return field_name in {"skill", "skill type"}
+
+
 def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
     provenance = payload.get("provenance", {})
     if provenance.get("source") != "legacy_django_configuration":

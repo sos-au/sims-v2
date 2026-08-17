@@ -99,7 +99,11 @@ def test_reference_fixture_contains_no_skills():
 def test_legacy_configuration_import_filters_retired_skill_codes():
     importer = _load_root_script("import_legacy_configuration")
     assert importer._is_retired_code({"field_name": "Skill Type"})
+    assert importer._is_retired_code({"field_name": "skill_type"})
     assert not importer._is_retired_code({"field_name": "Centre Type"})
+
+    assert fixtures._is_retired_skill_code({"field_name": "Skill Type"})
+    assert fixtures._is_retired_skill_code({"field_name": "skill_type"})
 
 
 def test_qa_fixture_rejects_retired_skill_tables(tmp_path: Path):
