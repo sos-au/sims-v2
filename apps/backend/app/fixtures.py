@@ -227,9 +227,7 @@ def _validate_legacy_configuration_payload(payload: dict[str, Any]) -> None:
         raise ValueError("legacy configuration fixture has unexpected provenance")
     if provenance.get("contains_person_data") is not False:
         raise ValueError("legacy configuration fixture must contain no person data")
-    if "skills" in payload or any(
-        row.get("field_name") == "Skill Type" for row in payload.get("codes", [])
-    ):
+    if "skills" in payload or any(_is_retired_skill_code(row) for row in payload.get("codes", [])):
         raise ValueError("legacy skill configuration is retired")
     forbidden_keys = {
         "email",

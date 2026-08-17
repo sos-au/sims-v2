@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from pydantic import ValidationError
 from sqlalchemy import event, inspect, text
 from sqlmodel import Session, create_engine
@@ -64,6 +67,43 @@ def test_cleanup_migration_refuses_existing_skill_rows(tmp_path: Path):
 
     with pytest.raises(RuntimeError, match="explicit disposal"):
         _run_migrations(db_url)
+
+
+def test_cleanup_migration_downgrade_recreates_empty_archive_tables(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'skill-retirement-downgrade.db'}"
+    _run_migrations(db_url)
+
+    previous_db_url = os.environ.get("DB_URL")
+    os.environ["DB_URL"] = db_url
+    try:
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", db_url)
+        command.downgrade(config, "0097_induction_certificate_report_permissions")
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("DB_URL", None)
+        else:
+            os.environ["DB_URL"] = previous_db_url
+
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        bind = inspect(engine)
+        assert bind.has_table("skill")
+        assert bind.has_table("sevadar_skill")
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT COUNT(*) FROM skill")).scalar_one() == 0
+            assert connection.execute(text("SELECT COUNT(*) FROM sevadar_skill")).scalar_one() == 0
+    finally:
+        engine.dispose()
+
+    _run_migrations(db_url)
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    try:
+        assert not inspect(engine).has_table("skill")
+        assert not inspect(engine).has_table("sevadar_skill")
+    finally:
+        engine.dispose()
 
 
 def test_skill_retirement_rejects_stale_payloads():
