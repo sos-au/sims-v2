@@ -26,13 +26,17 @@ def test_certificate_codes_are_stable_and_include_wwcc() -> None:
 @pytest.mark.unit
 def test_duplicate_certificate_names_get_stable_bounded_codes() -> None:
     rows = [
-        {"id": 1, "name": "A certificate name that is far too long " * 2},
-        {"id": 2, "name": "A certificate name that is far too long " * 2},
+        {"id": 1, "name": "A_3"},
+        {"id": 2, "name": "A"},
+        {"id": 3, "name": "A"},
+        {"id": 4, "name": "A certificate name that is far too long " * 2},
+        {"id": 5, "name": "A certificate name that is far too long " * 2},
     ]
 
     codes = build_certificate_codes(rows)
 
-    assert codes[1] != codes[2]
+    assert len(codes) == 5
+    assert len(set(codes.values())) == 5
     assert all(len(code) <= 32 for code in codes.values())
     assert stable_certificate_code("Working With Children", 3, {}) == "WWCC"
 

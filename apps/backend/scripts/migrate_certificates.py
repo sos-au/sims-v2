@@ -38,11 +38,16 @@ def stable_certificate_code(
     if base not in used_codes or used_codes[base] == legacy_id:
         return base
 
-    suffix = f"_{legacy_id}"
-    prefix_length = MAX_CERTIFICATE_CODE_LENGTH - len(suffix)
-    if prefix_length < 1:
-        return f"CERT_{legacy_id}"[:MAX_CERTIFICATE_CODE_LENGTH]
-    return f"{base[:prefix_length].rstrip('_')}{suffix}"
+    for attempt in range(1000):
+        suffix = f"_{legacy_id}" if attempt == 0 else f"_{legacy_id}_{attempt}"
+        prefix_length = MAX_CERTIFICATE_CODE_LENGTH - len(suffix)
+        if prefix_length < 1:
+            candidate = f"CERT_{legacy_id}_{attempt}"[:MAX_CERTIFICATE_CODE_LENGTH]
+        else:
+            candidate = f"{base[:prefix_length].rstrip('_')}{suffix}"
+        if candidate not in used_codes or used_codes[candidate] == legacy_id:
+            return candidate
+    raise RuntimeError(f"Could not allocate certificate code for legacy ID {legacy_id}")
 
 
 def build_certificate_codes(rows: Iterable[Mapping[str, Any]]) -> dict[int, str]:
