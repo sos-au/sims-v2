@@ -16,7 +16,6 @@ DELETE FROM event;
 DELETE FROM family_sangat;
 DELETE FROM family;
 DELETE FROM emergency_contact;
-DELETE FROM sevadar_skill;
 DELETE FROM sevadar_certificate;
 DELETE FROM sevadar_language;
 DELETE FROM sevadar_document;
@@ -28,7 +27,6 @@ DELETE FROM certificate_type;
 DELETE FROM sevadar_document_type;
 DELETE FROM seva_area;
 DELETE FROM event_type;
-DELETE FROM skill;
 DELETE FROM language;
 DELETE FROM suburb;
 DELETE FROM centre;
@@ -269,27 +267,6 @@ INSERT INTO seva_area (id, parent_id, event_type_id, name, code, depth, is_activ
 ('6ac94992-4792-4bdb-a60b-d0963ef07513', 'f5c1c3f3-549a-4a61-ab3a-cd380265b67a', '3a220216-e868-43f1-aef7-e39152df7894', 'Watering', 'SAD1119', 2, 1, NULL, '2026-07-26 15:42:18.345276', NULL, '2026-07-26 15:42:18.345299'),
 ('1611d734-8902-4df9-8c0c-49ba3d966ffc', 'a61bee5b-3645-46f2-bdbf-624e47f4330a', '3a220216-e868-43f1-aef7-e39152df7894', 'FA', 'SAD1120', 2, 1, NULL, '2026-07-26 15:42:18.352657', NULL, '2026-07-26 15:42:18.352684'),
 ('b3be5365-70d5-4246-a771-512616f3fa68', 'b8aba73b-e6f8-419c-80c8-8b01f3fcc826', '3a220216-e868-43f1-aef7-e39152df7894', 'IT Committee', 'SAD1121', 2, 1, NULL, '2026-07-26 15:42:18.336593', NULL, '2026-07-26 15:42:18.336617');
-
--- skill: 18 rows
-INSERT INTO skill (id, code, name, category, is_active, created_by, created_at, updated_by, updated_at) VALUES
-('38088952-0a3b-4ac3-956a-9d2d032ef285', 'ACC', 'Accountant', 'Administration', 1, NULL, '2026-07-26 15:42:18.414897', NULL, '2026-07-26 15:42:18.414975'),
-('17e0797a-cd13-4efe-aa0b-04623022a0d8', 'ADM', 'Administration', 'Administration', 1, NULL, '2026-07-26 15:42:18.415456', NULL, '2026-07-26 15:42:18.415482'),
-('f0223779-1728-4d87-830e-46937ab4a58d', 'INF', 'Information Technology', 'Administration', 1, NULL, '2026-07-26 15:42:18.415668', NULL, '2026-07-26 15:42:18.415692'),
-('8e99279d-32d1-4dc7-88aa-514caffecd7f', 'FIN', 'Finance / Insurance', 'Administration', 1, NULL, '2026-07-26 15:42:18.415865', NULL, '2026-07-26 15:42:18.415888'),
-('dfb76e08-3be6-4e84-b88a-0efffa6adbc6', 'INT', 'Interpreter / Translator', 'Administration', 1, NULL, '2026-07-26 15:42:18.416054', NULL, '2026-07-26 15:42:18.416077'),
-('208394dc-f6e7-40ee-b885-60e8cb4e4816', 'LEG', 'Legal', 'Administration', 1, NULL, '2026-07-26 15:42:18.416315', NULL, '2026-07-26 15:42:18.416338'),
-('17a0e93c-a697-49df-9fe1-45900e09dd2c', 'MDP', 'Media / Photography', 'Administration', 1, NULL, '2026-07-26 15:42:18.416502', NULL, '2026-07-26 15:42:18.416525'),
-('11969a24-99d7-4321-b5f2-c38376d837b0', 'MED', 'Medical (Doctor / Nurse / First Aid)', 'Administration', 1, NULL, '2026-07-26 15:42:18.416698', NULL, '2026-07-26 15:42:18.416732'),
-('5fbcfe8d-e11a-43fe-8700-63ad5abaad55', 'TEA', 'Teacher/Accademic/Child Carer', 'Administration', 1, NULL, '2026-07-26 15:42:18.416920', NULL, '2026-07-26 15:42:18.416944'),
-('66198578-febf-4a39-8d4c-1027cf4c3d77', 'TRA', 'Trade Skills (e.g. electrician, fencing, plumbing)', 'Administration', 1, NULL, '2026-07-26 15:42:18.417227', NULL, '2026-07-26 15:42:18.417257'),
-('8230f8c4-4b12-4edf-8d87-2c94fb1111a8', 'AUD', 'Audio / Visual / Networking skills', 'Administration', 1, NULL, '2026-07-26 15:42:18.417582', NULL, '2026-07-26 15:42:18.417617'),
-('776fd889-215a-4dfb-96fc-dba88a755743', 'CON', 'Construction Management and Architecture', 'Administration', 1, NULL, '2026-07-26 15:42:18.417849', NULL, '2026-07-26 15:42:18.417873'),
-('4e0551e9-dd1f-4c5c-ae93-8bdb0b775d01', 'DRI', 'Driver (Taxi / Bus / Truck)', 'Administration', 1, NULL, '2026-07-26 15:42:18.418289', NULL, '2026-07-26 15:42:18.418329'),
-('bbf94d2b-840b-44fa-8f63-40bfa9d12c31', 'WOR', 'Work Health & Safety (WHS)', 'Administration', 1, NULL, '2026-07-26 15:42:18.418622', NULL, '2026-07-26 15:42:18.418686'),
-('811f97b5-e814-4bc5-98c8-0aacad47ccad', 'FAR', 'Farming / Gardener / Horticulture / Landscape', 'Administration', 1, NULL, '2026-07-26 15:42:18.418909', NULL, '2026-07-26 15:42:18.418938'),
-('bf4e8d90-5fc0-4087-bb50-92f41db1b2e4', 'HEA', 'Heavy Equipment Operator (Forklift / Crane)', 'Administration', 1, NULL, '2026-07-26 15:42:18.419305', NULL, '2026-07-26 15:42:18.419435'),
-('aabb7c88-c90b-4ff8-b3c6-47d8953f4a09', 'CHE', 'Chef / Cook', 'Administration', 1, NULL, '2026-07-26 15:42:18.419896', NULL, '2026-07-26 15:42:18.419924'),
-('f5dee639-d560-4d8b-aca4-5e13b3dea768', 'SEW', 'Sewing / Tailoring', 'Administration', 1, NULL, '2026-07-26 15:42:18.420274', NULL, '2026-07-26 15:42:18.420304');
 
 -- language: 35 rows
 INSERT INTO language (id, code, name, is_active, created_by, created_at, updated_by, updated_at) VALUES
