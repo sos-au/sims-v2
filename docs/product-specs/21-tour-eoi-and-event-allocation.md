@@ -71,7 +71,7 @@ parallel error files. No Excel as source of truth.
 - Reconciliation queue: raw values, normalised values, candidate reasons, conflicts, random-card warnings, bulk-safe actions.
 - Freeze dialog: EOI/attendance counts, timestamps, hashes, criteria before approval.
 - Eligibility view explain every included/excluded event and threshold result.
-- Allocation view: required vs available headcount, skills/certificates, prior seva and override reasons.
+- Allocation view: required vs available headcount, certificates, prior seva and override reasons.
 - Finalise/publish create new version, keep prior versions.
 - Published-cycle Prashad view records allocation, pending/distributed/cancelled state,
   actor/time and correction history.
@@ -146,12 +146,12 @@ parallel error files. No Excel as source of truth.
   superseded EOI rows, keeping explainable exclusion evidence.
 - [ ] Eligibility records EOI, attendance, subject-link snapshot hashes. Later
   identity promotion cannot silently change existing result.
-- [ ] Eligibility records capability snapshot and independent hashes for skills,
-  experience, qualifications, certificate/WWCC status and expiry, prior-seva
+- [ ] Eligibility records capability snapshot and independent hashes for experience,
+  qualifications, certificate/WWCC status and expiry, prior-seva
   evidence, each source revision. Later edits force new run. Availability is retired
   and cannot appear in capability snapshot.
-- [ ] Capacity and allocation checks cover skills, experience, qualifications,
-  certificates/WWCC, prior seva and headcount. Availability is not an input.
+- [ ] Capacity and allocation checks cover experience, qualifications, certificates/WWCC,
+  prior seva and headcount. Availability is not an input.
 - [ ] Allocation override tests prove `allocation.override`, independent approval,
   no self-approval, bounded reasons, scope checks, immutable before/after
   evidence.

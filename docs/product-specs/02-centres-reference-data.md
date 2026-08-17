@@ -19,7 +19,7 @@ use it.
   records; satellite data remains centre-linked without requiring a separate
   deployment.
 - Event types, seva-area category/area/sub-area hierarchy and ordering.
-- Languages, skills, certificate types, document types and attendance zones.
+- Languages, certificate types, document types and attendance zones.
 - Centre-scoped catalogues where local requirements differ.
 - Seed/reference-data migration from v1 and current v2 tables.
 

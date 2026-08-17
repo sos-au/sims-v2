@@ -57,7 +57,7 @@ Frontend derived view. Backend own users, roles, centre scope, domain records, d
 | `identity` | Principals, credentials, sessions, authentication adapters, MFA/SSO contracts | Centre roles or domain mutations. |
 | `access` | Roles, permissions, centre assignments and all policy resolution | Authentication-provider implementation. |
 | `community` | Members, families, addresses and duplicate review | Sevadar-only workflow state. |
-| `sevadars` | Sevadar lifecycle, skills, certificate catalogue, generic validity/expiry evidence and profile state | Retired availability scope, Tour-specific requirement rules or generic file storage authority. |
+| `sevadars` | Sevadar lifecycle, certificate catalogue, generic validity/expiry evidence and profile state | Retired availability and skills scope, Tour-specific requirement rules or generic file storage authority. |
 | `taxonomy` | Centres, event types and hierarchical seva areas | Assignment history. |
 | `seva` | Ordinary event assignments, roles, status and history; final handoff target for approved cross-module assignments | Tour allocation authority or rotation decisions. |
 | `waitlist` | Entries, types, restrictions, caller assignments and contact history | Direct rotation mutation. |
