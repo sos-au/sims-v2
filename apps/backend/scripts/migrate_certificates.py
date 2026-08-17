@@ -156,6 +156,70 @@ def _certificate_exists(
     return row is not None
 
 
+def _insert_certificate_rows(
+    conn: Connection,
+    rows: Iterable[Mapping[str, Any]],
+    sevadar_by_legacy_id: Mapping[int, tuple[str, str]],
+    certificate_type_ids: Mapping[tuple[int, str], str],
+) -> tuple[int, int]:
+    inserted = 0
+    existing = 0
+    for row in rows:
+        legacy_sevadar_id = int(row["legacy_sevadar_id"])
+        sevadar = sevadar_by_legacy_id.get(legacy_sevadar_id)
+        if not sevadar:
+            raise RuntimeError(
+                "Cannot migrate certificates: target sevadar disappeared for legacy ID "
+                f"{legacy_sevadar_id}"
+            )
+        sevadar_id, centre_id = sevadar
+        certificate_type_id = certificate_type_ids.get((int(row["cert_type_legacy_id"]), centre_id))
+        if not certificate_type_id:
+            raise RuntimeError(
+                "Cannot migrate certificates: target certificate type missing for "
+                f"legacy type {row['cert_type_legacy_id']} and centre {centre_id}"
+            )
+
+        id_number = row["cert_id_str"]
+        if id_number is not None:
+            id_number = str(id_number).strip() or None
+        expiry_date = None
+        if row["expiry_date"]:
+            try:
+                expiry_date = date.fromisoformat(str(row["expiry_date"])[:10])
+            except ValueError:
+                expiry_date = None
+
+        if _certificate_exists(
+            conn,
+            sevadar_id=sevadar_id,
+            certificate_type_id=certificate_type_id,
+            id_number=id_number,
+            expiry_date=expiry_date,
+        ):
+            existing += 1
+            continue
+
+        conn.execute(
+            text(
+                "INSERT INTO sevadar_certificate "
+                "(id, sevadar_id, certificate_type_id, id_number, expiry_date, file_id, "
+                "created_at, updated_at) "
+                "VALUES (:id, :sid, :ctid, :id_num, :exp_dt, NULL, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            {
+                "id": new_uuid(),
+                "sid": sevadar_id,
+                "ctid": certificate_type_id,
+                "id_num": id_number,
+                "exp_dt": expiry_date,
+            },
+        )
+        inserted += 1
+    return inserted, existing
+
+
 def main(*, legacy_path: str = "/app/legacy_db.sqlite3", db_url: str | None = None) -> None:
     lite = sqlite3.connect(legacy_path)
     lite.row_factory = sqlite3.Row
@@ -213,6 +277,14 @@ def main(*, legacy_path: str = "/app/legacy_db.sqlite3", db_url: str | None = No
                     name = str(row["name"] or "").strip()
                     code = certificate_codes[legacy_id]
                     existing = types_by_code.get((centre_id, code))
+                    if (
+                        existing is not None
+                        and str(existing["name"]).strip().casefold() != name.casefold()
+                    ):
+                        raise RuntimeError(
+                            "Certificate code collision with unrelated target name: "
+                            f"centre {centre_id}, code {code}"
+                        )
                     if existing is None:
                         existing = types_by_name.get((centre_id, name))
                     if existing is not None:
@@ -273,66 +345,12 @@ def main(*, legacy_path: str = "/app/legacy_db.sqlite3", db_url: str | None = No
                     types_by_name[(centre_id, name)] = types_by_code[(centre_id, code)]
                     cert_types_inserted += 1
 
-        print(f"certificate types inserted: {cert_types_inserted}; reused: {cert_types_reused}")
-
-        certs_inserted = 0
-        certs_existing = 0
-        with engine.begin() as conn:
-            for row in cert_rows:
-                legacy_sevadar_id = int(row["legacy_sevadar_id"])
-                sevadar = sevadar_by_legacy_id.get(legacy_sevadar_id)
-                if not sevadar:
-                    raise RuntimeError(
-                        f"Cannot migrate certificates: target sevadar disappeared for legacy ID "
-                        f"{legacy_sevadar_id}"
-                    )
-                sevadar_id, centre_id = sevadar
-                certificate_type_id = cert_type_uuid_by_legacy_id.get(
-                    (int(row["cert_type_legacy_id"]), centre_id)
-                )
-                if not certificate_type_id:
-                    raise RuntimeError(
-                        "Cannot migrate certificates: target certificate type missing for "
-                        f"legacy type {row['cert_type_legacy_id']} and centre {centre_id}"
-                    )
-
-                id_number = row["cert_id_str"]
-                if id_number is not None:
-                    id_number = str(id_number).strip() or None
-                expiry_date = None
-                if row["expiry_date"]:
-                    try:
-                        expiry_date = date.fromisoformat(str(row["expiry_date"])[:10])
-                    except ValueError:
-                        expiry_date = None
-
-                if _certificate_exists(
-                    conn,
-                    sevadar_id=sevadar_id,
-                    certificate_type_id=certificate_type_id,
-                    id_number=id_number,
-                    expiry_date=expiry_date,
-                ):
-                    certs_existing += 1
-                    continue
-
-                conn.execute(
-                    text(
-                        "INSERT INTO sevadar_certificate "
-                        "(id, sevadar_id, certificate_type_id, id_number, expiry_date, file_id, "
-                        "created_at, updated_at) "
-                        "VALUES (:id, :sid, :ctid, :id_num, :exp_dt, NULL, "
-                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-                    ),
-                    {
-                        "id": new_uuid(),
-                        "sid": sevadar_id,
-                        "ctid": certificate_type_id,
-                        "id_num": id_number,
-                        "exp_dt": expiry_date,
-                    },
-                )
-                certs_inserted += 1
+            certs_inserted, certs_existing = _insert_certificate_rows(
+                conn,
+                cert_rows,
+                sevadar_by_legacy_id,
+                cert_type_uuid_by_legacy_id,
+            )
 
         print(f"legacy sevadar_cert rows: {len(cert_rows)}")
         print(f"sevadar_certs inserted:   {certs_inserted}")
