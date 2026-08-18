@@ -241,11 +241,13 @@ First red / gate: focused browser harness +
 
 ## Concrete Steps
 
-1. Obtain plan approval; set Status Approved then Active; open feature branch.
-2. Capture Package 1 first-red command/result.
-3. Ship one package per PR; merge main before each push; full local CI gate.
-4. Hand schema ownership note to Plan 12; audit actions to Plan 10 registry.
-5. Independent QA on immutable SHA; update parity register.
+1. Historical: obtain plan approval; set Status Approved then Active; open feature
+   branch.
+2. Historical: capture Package 1 first-red command/result.
+3. For any reopened package, obtain scoped approval; merge main before each push;
+   pass the full local CI gate.
+4. Complete protected-read audit handoff through the Plan 10 registry.
+5. Complete independent QA on an immutable SHA and update the parity register.
 
 ## Validation
 
