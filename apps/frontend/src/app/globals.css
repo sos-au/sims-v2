@@ -1852,7 +1852,7 @@ h2.sec,
   color: var(--field-teal-dark);
 }
 .settings-register-row:focus-visible {
-  outline: 3px solid #bfe0e1;
+  outline: 3px solid var(--field-teal-dark);
   outline-offset: -3px;
 }
 .settings-register-icon {
