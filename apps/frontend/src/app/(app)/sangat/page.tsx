@@ -207,7 +207,7 @@ export default function SangatPage() {
         style={{ gap: 14, marginBottom: 20, flexWrap: "wrap" }}
       >
         <Stat
-          label="Sangat people"
+          label="Sangat Members"
           value={total ? total.toLocaleString() : "—"}
         />
         <Stat

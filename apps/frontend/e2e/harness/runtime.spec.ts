@@ -368,7 +368,7 @@ harness.describe("generic browser runtime harness", () => {
   );
 
   harness(
-    "rotation and settings use Field Sheet surfaces",
+    "Field Sheet list headers fit desktop and stay usable on mobile",
     async ({ page }, testInfo) => {
       const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
         data: { username, password },
@@ -379,11 +379,89 @@ harness.describe("generic browser runtime harness", () => {
         window.sessionStorage.setItem("sims.csrfToken", csrfToken);
       }, loginBody.csrf_token);
 
+      const assertHeaderCopyFits = async (
+        selector: string,
+        actionName?: string,
+      ) => {
+        const headerCopy = page.locator(selector);
+        await expect(headerCopy).toBeVisible();
+        if (actionName) {
+          const pageHead = page.locator(".field-sheet-list .page-head");
+          await expect(
+            pageHead.getByRole("button", { name: actionName, exact: true }).or(
+              pageHead.getByRole("link", {
+                name: actionName,
+                exact: true,
+              }),
+            ),
+          ).toBeVisible();
+        }
+        expect(
+          await page.evaluate((copySelector) => {
+            const content = document.querySelector<HTMLElement>(".content");
+            const copy = document.querySelector<HTMLElement>(copySelector);
+            const header = copy?.closest<HTMLElement>(".page-head");
+            const copyRect = copy?.getBoundingClientRect();
+            const actionRects = header
+              ? Array.from(header.children)
+                  .slice(1)
+                  .map((child) => child.getBoundingClientRect())
+              : [];
+            const actionsAvoidCopy = actionRects.every(
+              (actionRect) =>
+                !copyRect ||
+                actionRect.right <= copyRect.left ||
+                actionRect.left >= copyRect.right ||
+                actionRect.bottom <= copyRect.top ||
+                actionRect.top >= copyRect.bottom,
+            );
+            return (
+              document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+              (!content || content.scrollWidth <= content.clientWidth + 1) &&
+              actionsAvoidCopy
+            );
+          }, selector),
+        ).toBe(true);
+
+        if (testInfo.project.name === "chromium-desktop") {
+          const metrics = await headerCopy.evaluate((element) => {
+            const lineHeight = Number.parseFloat(
+              window.getComputedStyle(element).lineHeight,
+            );
+            return {
+              height: element.getBoundingClientRect().height,
+              lineHeight,
+            };
+          });
+          expect(metrics.height).toBeLessThanOrEqual(metrics.lineHeight + 1);
+        }
+      };
+
+      const headerRoutes = [
+        ["/sangat", "Sangat", "Download CSV"],
+        ["/waitlist", "Seva waitlist", "Download CSV"],
+        ["/visitors", "Interstate Sevadars", "Import handoff"],
+        ["/allocation", "Allocation", "Add allocation demand"],
+        ["/rotation", "Rotation planner", "New rotation"],
+        ["/sevadars", "Sevadars", "Add sevadar"],
+      ] as const;
+
+      for (const [route, heading, actionName] of headerRoutes) {
+        await page.goto(route);
+        await expect(
+          page.getByRole("heading", { name: heading }),
+        ).toBeVisible();
+        await expect(page.locator(".field-sheet-list")).toBeVisible();
+        await assertHeaderCopyFits(
+          ".field-sheet-list .page-head .subtitle",
+          actionName,
+        );
+      }
+
       await page.goto("/rotation");
       await expect(
         page.getByRole("heading", { name: "Rotation planner" }),
       ).toBeVisible();
-      await expect(page.locator(".field-sheet-list")).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath("rotation-field-sheet.png"),
         fullPage: true,
@@ -397,6 +475,7 @@ harness.describe("generic browser runtime harness", () => {
       await expect(
         page.locator(".settings-register-row").first(),
       ).toBeVisible();
+      await assertHeaderCopyFits(".field-sheet-list .page-head .faint");
       await page.screenshot({
         path: testInfo.outputPath("settings-field-sheet.png"),
         fullPage: true,
