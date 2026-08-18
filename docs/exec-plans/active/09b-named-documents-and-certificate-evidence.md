@@ -47,7 +47,7 @@ Does **not** own ID-card batch/print/Badgy (Plan 08 Package 2b), headshots
 
 ## Gate
 
-Plan is **Active**. Package 1 first-red recorded 2026-08-07. Implement one
+Plan is **Review**. Package 1 first-red recorded 2026-08-07. Implement one
 package per PR; merge `origin/main` and pass local CI before each push.
 
 Required before Active (met):

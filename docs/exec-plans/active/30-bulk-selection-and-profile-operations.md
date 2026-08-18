@@ -137,7 +137,8 @@ Update each checkpoint. Leave unchecked until evidence exists.
   contract. Do not duplicate PDF layout or weaken its Latin-character, TOTP or
   centre-scope checks.
 - Consume Decision 021 and Plan 08 card-batch APIs when the handoff package is
-  approved. The handoff must create or preflight a server batch; it must not pass a
+  approved. Plan 30 performs selection snapshot and preflight only. Plan 08 owns
+  any batch creation and returns the batch identifier; Plan 30 must not pass a
   critical selection only through a URL or React state.
 - All new mutation routes, if later approved, use Pydantic request models,
   operation keys, revision checks, centre checks and explicit transaction rules.
@@ -225,10 +226,14 @@ Decision 021 preflight and batch-creation contract. If that dependency is not re
 this package remains blocked; do not duplicate its incomplete lifecycle here.
 
 Add an explicit action from selected active sevadars to the ID-card batch workspace.
-The server creates or preflights the batch and returns a bounded batch identifier;
-the UI then opens the existing batch workflow. The operation reports missing photo,
+Plan 30 snapshots the selection and runs preflight. If the approved Plan 08 contract
+creates a batch, Plan 08 owns that mutation and returns a bounded batch identifier;
+otherwise Plan 30 returns preflight findings without creating a batch. The UI then
+opens the existing batch workflow only when a batch identifier is returned;
+otherwise it displays preflight findings. The operation reports missing photo,
 live-card, QR, template and centre-scope exclusions before generation. It does not
-mark cards printed, change physical status or create a second batch model.
+create card or QR records, mark cards printed, change physical status or create a
+second batch model.
 
 First red: backend and browser tests fail selected-ID handoff, duplicate selection,
 missing-photo warning, cross-centre denial, batch-limit, changed-source revision,
