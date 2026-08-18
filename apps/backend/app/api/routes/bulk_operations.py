@@ -58,8 +58,15 @@ logger = logging.getLogger(__name__)
 
 class BulkSelectionRequest(BaseModel):
     centre_id: str = Field(min_length=1, max_length=36)
-    ids: list[Annotated[str, Field(min_length=1, max_length=36)]] = Field(
-        min_length=1, max_length=MAX_SELECTION
+    ids: list[
+        Annotated[
+            str,
+            Field(min_length=1, max_length=36, json_schema_extra={"format": "uuid"}),
+        ]
+    ] = Field(
+        min_length=1,
+        max_length=MAX_SELECTION,
+        json_schema_extra={"uniqueItems": True},
     )
 
     @field_validator("ids")

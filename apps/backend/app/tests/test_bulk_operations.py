@@ -11,6 +11,7 @@ import pytest
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
+from app.api.routes import bulk_operations as bulk_routes
 from app.api.routes.bulk_operations import _require_totp
 from app.core.time import utc_now
 from app.models.audit_log import AuditLog
@@ -24,7 +25,7 @@ from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import AuthSession, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.services import id_card_paper_print, privileged_assurance
-from app.services.bulk_operations import archive_entry_name
+from app.services.bulk_operations import SelectionResolution, archive_entry_name
 from app.services.mfa_totp import ASSURANCE_PASSWORD
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -156,6 +157,39 @@ def test_bulk_permission_denial_audits_redacted_scope(authz_client, session: Ses
         "centre_id": "<redacted>",
         "selection_count": 1,
     }
+
+
+def test_selected_csv_rejects_changed_selection(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    centre = _centre(session, "STALE")
+    user = _admin(session, centre.id, "bulk-stale-admin")
+    selected = _sangat(session, centre.id, "Stale")
+    authz_client.set_user(user)
+    original_resolve = bulk_routes.resolve_sangat_selection
+    resolve_calls = 0
+
+    def resolve_with_change(db: Session, *, centre_id: str, ids: list[str]) -> SelectionResolution:
+        nonlocal resolve_calls
+        resolve_calls += 1
+        resolution = original_resolve(db, centre_id=centre_id, ids=ids)
+        if resolve_calls == 2:
+            return SelectionResolution(
+                resolution.requested_ids,
+                resolution.included_ids,
+                resolution.exclusions,
+                "changed-selection-revision",
+            )
+        return resolution
+
+    monkeypatch.setattr(bulk_routes, "resolve_sangat_selection", resolve_with_change)
+    response = authz_client.post(
+        f"{API}/sangat/bulk/export",
+        json={"centre_id": centre.id, "ids": [selected.id]},
+    )
+
+    assert response.status_code == 409
+    assert resolve_calls == 2
 
 
 def test_totp_denial_audits_centre_and_selection_count(

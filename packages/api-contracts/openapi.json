@@ -1025,6 +1025,7 @@
           },
           "ids": {
             "items": {
+              "format": "uuid",
               "maxLength": 36,
               "minLength": 1,
               "type": "string"
@@ -1032,7 +1033,8 @@
             "maxItems": 500,
             "minItems": 1,
             "title": "Ids",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
