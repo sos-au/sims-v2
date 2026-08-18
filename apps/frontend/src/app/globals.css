@@ -1730,11 +1730,29 @@ h2.sec,
 }
 
 .field-sheet-list .page-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: flex-end;
   gap: 28px;
   margin-bottom: 14px;
   padding: 18px 0 16px;
   border-bottom: 2px solid var(--field-teal);
+}
+.field-sheet-list .page-head > div:first-child {
+  display: contents;
+}
+.field-sheet-list .page-head > div:first-child .eyebrow,
+.field-sheet-list .page-head > div:first-child .subtitle,
+.field-sheet-list .page-head > div:first-child .faint {
+  grid-column: 1 / -1;
+}
+.field-sheet-list .page-head > div:first-child .title {
+  grid-column: 1;
+}
+.field-sheet-list .page-head > :not(:first-child) {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
 }
 .field-sheet-list .eyebrow {
   margin-bottom: 6px;
@@ -1751,6 +1769,7 @@ h2.sec,
 .field-sheet-list .subtitle {
   color: var(--field-ink-soft);
   margin-top: 8px;
+  max-width: none;
 }
 .field-sheet-list > .card,
 .field-sheet-profile .card {
@@ -2216,9 +2235,16 @@ h2.sec,
 
 @media (max-width: 860px) {
   .field-sheet-list .page-head {
+    display: flex;
     align-items: stretch;
     flex-direction: column;
     gap: 16px;
+  }
+  .field-sheet-list .page-head > div:first-child {
+    display: block;
+  }
+  .field-sheet-list .page-head > :not(:first-child) {
+    align-self: stretch;
   }
   .field-sheet-list .page-head > .row {
     flex-wrap: wrap;
