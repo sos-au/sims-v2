@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.models.id_card import IdCardOutputFormat
+from app.models.id_card import IdCardOutputFormat, IdCardTemplate
 from app.services.id_card_paper_pdf import return_address_for_centre
 from app.services.id_card_paper_print import (
     PreparedPrintBatch,
@@ -82,6 +82,13 @@ def _barcode_value(template: str, token: str) -> str:
     return token
 
 
+def validate_template_fields(template: IdCardTemplate) -> None:
+    validate_local_root(template.badgy_local_root)
+    _barcode_value(template.badgy_barcode_template, "token")
+    if template.card_id_column not in {"Text4", "Text5"}:
+        raise ValueError("Card ID column must be Text4 or Text5.")
+
+
 def _address_text(prepared: PreparedPrintBatch) -> str:
     centre = prepared.centre
     state = centre.state.value if hasattr(centre.state, "value") else str(centre.state or "")
@@ -105,9 +112,8 @@ def _build_workbook(
     import openpyxl
     from openpyxl.styles import Alignment, Font
 
+    validate_template_fields(prepared.template)
     card_id_column = prepared.template.card_id_column
-    if card_id_column not in {"Text4", "Text5"}:
-        raise ValueError("Card ID column must be Text4 or Text5.")
 
     workbook = openpyxl.Workbook()
     worksheet = workbook.active

@@ -104,10 +104,19 @@ def get_approved_template(db: Session, *, centre_id: str) -> IdCardTemplate:
 
 def validate_paper_print_preflight(db: Session, *, centre_id: str) -> None:
     """Validate centre and approved template without creating card records."""
+    from app.services.id_card_badgy import validate_template_fields
+
     centre = db.get(Centre, centre_id)
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
     template = get_approved_template(db, centre_id=centre_id)
+    try:
+        validate_template_fields(template)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
     if not centre.name.strip() or not template.sos_label.strip():
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -363,12 +372,14 @@ def paper_print_selection_revision(
     *,
     centre_id: str,
     sevadar_ids: list[str],
+    preflight: list[dict[str, object]] | None = None,
 ) -> str:
-    preflight = preflight_paper_print_selection(
-        db,
-        centre_id=centre_id,
-        sevadar_ids=sevadar_ids,
-    )
+    if preflight is None:
+        preflight = preflight_paper_print_selection(
+            db,
+            centre_id=centre_id,
+            sevadar_ids=sevadar_ids,
+        )
     centre = db.get(Centre, centre_id)
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
@@ -52,6 +53,7 @@ from app.services.sevadar_profile_pdf import render_sevadar_profile_pdf
 
 router = APIRouter()
 PROFILE_STREAM_TTL = timedelta(minutes=15)
+logger = logging.getLogger(__name__)
 
 
 class BulkSelectionRequest(BaseModel):
@@ -210,6 +212,7 @@ def _require_export_permission(
     access: CurrentAccess,
     permission: str,
     centre_id: str,
+    selection_count: int,
 ) -> list[str] | None:
     try:
         return allowed_centre_ids_for_permission(access, permission, centre_id)
@@ -222,7 +225,7 @@ def _require_export_permission(
             actor_id=current_user.id,
             centre_id=None,
             field="selection",
-            old_value={"selection_count": 0},
+            old_value={"centre_id": "<redacted>", "selection_count": selection_count},
             new_value=str(exc.detail),
         )
         db.commit()
@@ -245,7 +248,7 @@ def _require_totp(
             entity_id=new_uuid(),
             action=f"{permission}.denied",
             actor_id=current_user.id,
-            centre_id=None,
+            centre_id=centre_id if db.get(Centre, centre_id) is not None else None,
             field="selection",
             old_value={"selection_count": selection_count},
             new_value="totp_assurance",
@@ -266,7 +269,9 @@ def _require_totp(
         200: {
             "description": "Selected Sangat CSV export",
             "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
-        }
+        },
+        403: {"description": "Export permission or TOTP assurance denied"},
+        409: {"description": "Selected records changed during export"},
     },
 )
 def export_selected_sangat_csv(
@@ -277,7 +282,14 @@ def export_selected_sangat_csv(
     auth_session: CurrentAuthSession,
     body: BulkSelectionRequest,
 ) -> Response:
-    allowed = _require_export_permission(db, current_user, access, "sangat.export", body.centre_id)
+    allowed = _require_export_permission(
+        db,
+        current_user,
+        access,
+        "sangat.export",
+        body.centre_id,
+        len(body.ids),
+    )
     _validate_centre(db, body.centre_id)
     resolution = resolve_sangat_selection(db, centre_id=body.centre_id, ids=body.ids)
     if not resolution.included_ids:
@@ -340,7 +352,9 @@ def export_selected_sangat_csv(
         200: {
             "description": "Selected Sevadar CSV export",
             "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
-        }
+        },
+        403: {"description": "Export permission or TOTP assurance denied"},
+        409: {"description": "Selected records changed during export"},
     },
 )
 def export_selected_sevadar_csv(
@@ -351,7 +365,14 @@ def export_selected_sevadar_csv(
     auth_session: CurrentAuthSession,
     body: BulkSelectionRequest,
 ) -> Response:
-    allowed = _require_export_permission(db, current_user, access, "sevadar.export", body.centre_id)
+    allowed = _require_export_permission(
+        db,
+        current_user,
+        access,
+        "sevadar.export",
+        body.centre_id,
+        len(body.ids),
+    )
     _validate_centre(db, body.centre_id)
     resolution = resolve_sevadar_selection(db, centre_id=body.centre_id, ids=body.ids)
     if not resolution.included_ids:
@@ -443,11 +464,16 @@ def _profile_archive_entries(
                 photo_bytes=photo_bytes,
                 photo_suffix=photo_suffix,
             )
-            body = render_sevadar_profile_pdf(
-                profile,
-                generated_at=generated_at,
-                display_timezone=centre_timezone(db, centre_id),
-            )
+            try:
+                body = render_sevadar_profile_pdf(
+                    profile,
+                    generated_at=generated_at,
+                    display_timezone=centre_timezone(db, centre_id),
+                )
+            except Exception:
+                logger.exception("Profile PDF render failed", extra={"sevadar_id": sevadar_id})
+                excluded.append({"id": sevadar_id, "reason": "render_failed"})
+                continue
             rendered_bytes += len(body)
             if rendered_bytes > MAX_PROFILE_ARCHIVE_BYTES:
                 raise ProfileArchiveLimitError("Profile archive exceeds the 25 MB limit.")
@@ -470,7 +496,10 @@ def _profile_archive_entries(
         200: {
             "description": "Selected Sevadar profile archive",
             "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
-        }
+        },
+        403: {"description": "Export permission or TOTP assurance denied"},
+        409: {"description": "Selected records changed during export"},
+        413: {"description": "Profile archive exceeds the 25 MB limit"},
     },
 )
 def export_selected_sevadar_profiles(
@@ -481,7 +510,14 @@ def export_selected_sevadar_profiles(
     auth_session: CurrentAuthSession,
     body: BulkSelectionRequest,
 ) -> Response:
-    _require_export_permission(db, current_user, access, "sevadar.profile.export", body.centre_id)
+    _require_export_permission(
+        db,
+        current_user,
+        access,
+        "sevadar.profile.export",
+        body.centre_id,
+        len(body.ids),
+    )
     _validate_centre(db, body.centre_id)
     resolution = resolve_sevadar_selection(db, centre_id=body.centre_id, ids=body.ids)
     if not resolution.included_ids:
@@ -645,7 +681,13 @@ def export_selected_sevadar_profiles(
     )
 
 
-@router.post("/sevadars/bulk/id-card-preflight", response_model=CardPreflightResponse)
+@router.post(
+    "/sevadars/bulk/id-card-preflight",
+    response_model=CardPreflightResponse,
+    responses={
+        403: {"description": "ID-card read permission denied"},
+    },
+)
 def preflight_selected_id_cards(
     *,
     db: SessionDep,
@@ -664,7 +706,7 @@ def preflight_selected_id_cards(
             actor_id=current_user.id,
             centre_id=None,
             field="selection",
-            old_value={"selection_count": len(body.ids)},
+            old_value={"centre_id": "<redacted>", "selection_count": len(body.ids)},
             new_value=str(exc.detail),
         )
         db.commit()
@@ -707,6 +749,7 @@ def preflight_selected_id_cards(
         db,
         centre_id=body.centre_id,
         sevadar_ids=eligible_ids,
+        preflight=[item for item in preflight if item["eligible"]],
     )
     exclusion_reasons = Counter(item.reason for item in excluded)
     audit_service.record_audit(

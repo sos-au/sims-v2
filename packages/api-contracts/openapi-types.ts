@@ -10043,6 +10043,20 @@ export interface operations {
                     "text/csv": string;
                 };
             };
+            /** @description Export permission or TOTP assurance denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Selected records changed during export */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -10794,6 +10808,20 @@ export interface operations {
                     "text/csv": string;
                 };
             };
+            /** @description Export permission or TOTP assurance denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Selected records changed during export */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -10827,6 +10855,13 @@ export interface operations {
                     "application/json": components["schemas"]["CardPreflightResponse"];
                 };
             };
+            /** @description ID-card read permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -10859,6 +10894,27 @@ export interface operations {
                 content: {
                     "application/zip": string;
                 };
+            };
+            /** @description Export permission or TOTP assurance denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Selected records changed during export */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Profile archive exceeds the 25 MB limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

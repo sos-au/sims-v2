@@ -20355,6 +20355,12 @@
             },
             "description": "Selected Sangat CSV export"
           },
+          "403": {
+            "description": "Export permission or TOTP assurance denied"
+          },
+          "409": {
+            "description": "Selected records changed during export"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -21855,6 +21861,12 @@
             },
             "description": "Selected Sevadar CSV export"
           },
+          "403": {
+            "description": "Export permission or TOTP assurance denied"
+          },
+          "409": {
+            "description": "Selected records changed during export"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -21892,6 +21904,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "ID-card read permission denied"
           },
           "422": {
             "content": {
@@ -21931,6 +21946,15 @@
               }
             },
             "description": "Selected Sevadar profile archive"
+          },
+          "403": {
+            "description": "Export permission or TOTP assurance denied"
+          },
+          "409": {
+            "description": "Selected records changed during export"
+          },
+          "413": {
+            "description": "Profile archive exceeds the 25 MB limit"
           },
           "422": {
             "content": {
