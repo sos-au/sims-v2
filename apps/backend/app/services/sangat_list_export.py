@@ -433,6 +433,7 @@ def build_sangat_list_export(
     centre_id_for_audit: str | None = None,
     selected_ids: list[str] | None = None,
     selection_manifest: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> SangatExportResult:
     filter_scope = freeze_filter_scope(
         allowed_centres=allowed_centres,
@@ -491,7 +492,8 @@ def build_sangat_list_export(
             "classification": CLASSIFICATION,
         },
     )
-    db.commit()
+    if commit:
+        db.commit()
     return SangatExportResult(
         body=body,
         generation_id=generation_id,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import io
 import json
+from typing import Any
 from zipfile import ZipFile
 
 import pytest
@@ -25,7 +26,7 @@ from app.models.sevadar import Sevadar, SevdarStatus
 from app.models.user import AuthSession, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.services import id_card_paper_print, privileged_assurance
-from app.services.bulk_operations import SelectionResolution, archive_entry_name
+from app.services.bulk_operations import archive_entry_name
 from app.services.mfa_totp import ASSURANCE_PASSWORD
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -166,30 +167,25 @@ def test_selected_csv_rejects_changed_selection(
     user = _admin(session, centre.id, "bulk-stale-admin")
     selected = _sangat(session, centre.id, "Stale")
     authz_client.set_user(user)
-    original_resolve = bulk_routes.resolve_sangat_selection
-    resolve_calls = 0
+    original_build = bulk_routes.build_sangat_list_export
 
-    def resolve_with_change(db: Session, *, centre_id: str, ids: list[str]) -> SelectionResolution:
-        nonlocal resolve_calls
-        resolve_calls += 1
-        resolution = original_resolve(db, centre_id=centre_id, ids=ids)
-        if resolve_calls == 2:
-            return SelectionResolution(
-                resolution.requested_ids,
-                resolution.included_ids,
-                resolution.exclusions,
-                "changed-selection-revision",
-            )
-        return resolution
+    def build_then_mutate(db: Session, **kwargs: Any) -> Any:
+        result = original_build(db, **kwargs)
+        selected.first_name = "Changed after export"
+        selected.updated_at = utc_now()
+        session.add(selected)
+        session.flush()
+        return result
 
-    monkeypatch.setattr(bulk_routes, "resolve_sangat_selection", resolve_with_change)
+    monkeypatch.setattr(bulk_routes, "build_sangat_list_export", build_then_mutate)
     response = authz_client.post(
         f"{API}/sangat/bulk/export",
         json={"centre_id": centre.id, "ids": [selected.id]},
     )
 
     assert response.status_code == 409
-    assert resolve_calls == 2
+    assert not session.exec(select(AuditLog).where(AuditLog.action == "sangat.export")).all()
+    assert session.exec(select(AuditLog).where(AuditLog.action == "sangat.export.failed")).all()
 
 
 def test_totp_denial_audits_centre_and_selection_count(

@@ -1015,6 +1015,27 @@
         "title": "BulkExclusion",
         "type": "object"
       },
+      "BulkOperationError": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "BulkOperationError",
+        "type": "object"
+      },
       "BulkSelectionRequest": {
         "properties": {
           "centre_id": {
@@ -20358,9 +20379,23 @@
             "description": "Selected Sangat CSV export"
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "Export permission or TOTP assurance denied"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "Selected records changed during export"
           },
           "422": {
@@ -21864,9 +21899,23 @@
             "description": "Selected Sevadar CSV export"
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "Export permission or TOTP assurance denied"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "Selected records changed during export"
           },
           "422": {
@@ -21908,6 +21957,13 @@
             "description": "Successful Response"
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "ID-card read permission denied"
           },
           "422": {
@@ -21950,12 +22006,33 @@
             "description": "Selected Sevadar profile archive"
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "Export permission or TOTP assurance denied"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "Selected records changed during export"
           },
           "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOperationError"
+                }
+              }
+            },
             "description": "Profile archive exceeds the 25 MB limit"
           },
           "422": {

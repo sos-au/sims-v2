@@ -3090,6 +3090,13 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** BulkOperationError */
+        BulkOperationError: {
+            /** Detail */
+            detail: string | {
+                [key: string]: unknown;
+            };
+        };
         /** BulkSelectionRequest */
         BulkSelectionRequest: {
             /** Centre Id */
@@ -10048,14 +10055,18 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Selected records changed during export */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -10813,14 +10824,18 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Selected records changed during export */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -10860,7 +10875,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -10900,21 +10917,27 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Selected records changed during export */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Profile archive exceeds the 25 MB limit */
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkOperationError"];
+                };
             };
             /** @description Validation Error */
             422: {

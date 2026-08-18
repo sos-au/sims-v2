@@ -427,6 +427,7 @@ def build_sevadar_list_export(
     centre_id_for_audit: str | None = None,
     selected_ids: list[str] | None = None,
     selection_manifest: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> SevadarExportResult:
     filter_scope = freeze_filter_scope(
         allowed_centres=allowed_centres,
@@ -487,7 +488,8 @@ def build_sevadar_list_export(
             "classification": CLASSIFICATION,
         },
     )
-    db.commit()
+    if commit:
+        db.commit()
     return SevadarExportResult(
         body=body,
         generation_id=generation_id,

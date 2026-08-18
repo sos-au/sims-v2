@@ -89,6 +89,10 @@ class BulkExclusion(BaseModel):
     reason: str
 
 
+class BulkOperationError(BaseModel):
+    detail: str | dict[str, Any]
+
+
 class CardPreflightResponse(BaseModel):
     centre_id: str
     requested_count: int
@@ -199,6 +203,7 @@ def _assert_current_resolution(
         and expected.selection_input_revision == current.selection_input_revision
     ):
         return
+    db.rollback()
     _record_failed_operation(
         db,
         action=action,
@@ -277,8 +282,11 @@ def _require_totp(
             "description": "Selected Sangat CSV export",
             "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
         },
-        403: {"description": "Export permission or TOTP assurance denied"},
-        409: {"description": "Selected records changed during export"},
+        403: {
+            "model": BulkOperationError,
+            "description": "Export permission or TOTP assurance denied",
+        },
+        409: {"model": BulkOperationError, "description": "Selected records changed during export"},
     },
 )
 def export_selected_sangat_csv(
@@ -326,6 +334,7 @@ def export_selected_sangat_csv(
             limit=MAX_SELECTION,
             centre_id_for_audit=body.centre_id,
             selection_manifest=resolution.manifest(),
+            commit=False,
         )
     except Exception:
         _record_failed_operation(
@@ -345,6 +354,7 @@ def export_selected_sangat_csv(
         actor_id=current_user.id,
         centre_id=body.centre_id,
     )
+    db.commit()
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
@@ -360,8 +370,11 @@ def export_selected_sangat_csv(
             "description": "Selected Sevadar CSV export",
             "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
         },
-        403: {"description": "Export permission or TOTP assurance denied"},
-        409: {"description": "Selected records changed during export"},
+        403: {
+            "model": BulkOperationError,
+            "description": "Export permission or TOTP assurance denied",
+        },
+        409: {"model": BulkOperationError, "description": "Selected records changed during export"},
     },
 )
 def export_selected_sevadar_csv(
@@ -409,6 +422,7 @@ def export_selected_sevadar_csv(
             limit=MAX_SELECTION,
             centre_id_for_audit=body.centre_id,
             selection_manifest=resolution.manifest(),
+            commit=False,
         )
     except Exception:
         _record_failed_operation(
@@ -428,6 +442,7 @@ def export_selected_sevadar_csv(
         actor_id=current_user.id,
         centre_id=body.centre_id,
     )
+    db.commit()
     return Response(
         content=result.body,
         media_type="text/csv; charset=utf-8",
@@ -504,9 +519,15 @@ def _profile_archive_entries(
             "description": "Selected Sevadar profile archive",
             "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
         },
-        403: {"description": "Export permission or TOTP assurance denied"},
-        409: {"description": "Selected records changed during export"},
-        413: {"description": "Profile archive exceeds the 25 MB limit"},
+        403: {
+            "model": BulkOperationError,
+            "description": "Export permission or TOTP assurance denied",
+        },
+        409: {"model": BulkOperationError, "description": "Selected records changed during export"},
+        413: {
+            "model": BulkOperationError,
+            "description": "Profile archive exceeds the 25 MB limit",
+        },
     },
 )
 def export_selected_sevadar_profiles(
@@ -692,7 +713,7 @@ def export_selected_sevadar_profiles(
     "/sevadars/bulk/id-card-preflight",
     response_model=CardPreflightResponse,
     responses={
-        403: {"description": "ID-card read permission denied"},
+        403: {"model": BulkOperationError, "description": "ID-card read permission denied"},
     },
 )
 def preflight_selected_id_cards(

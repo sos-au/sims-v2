@@ -97,6 +97,15 @@ def _selection_revision(db: Session, *, entity: str, ids: list[str]) -> str:
         if entity == "sangat"
         else f"SELECT sangat_id FROM sevadar WHERE id IN ({id_filter})"
     )
+    seva_area_tree = (
+        "WITH RECURSIVE selected_seva_area(id) AS ("
+        f"SELECT seva_area_id FROM seva WHERE sevadar_id IN ({sevadar_filter}) "
+        "UNION "
+        "SELECT area.parent_id FROM seva_area area "
+        "JOIN selected_seva_area selected ON area.id = selected.id "
+        "WHERE area.parent_id IS NOT NULL"
+        ") "
+    )
     if entity == "sangat":
         queries = {
             "sangat": f"SELECT * FROM sangat WHERE id IN ({id_filter})",
@@ -181,8 +190,14 @@ def _selection_revision(db: Session, *, entity: str, ids: list[str]) -> str:
         }
     else:
         raise ValueError(f"Unsupported selection entity: {entity}")
-    queries["seva_area"] = "SELECT * FROM seva_area"
-    queries["event_type"] = "SELECT * FROM event_type"
+    queries["seva_area"] = (
+        seva_area_tree + "SELECT * FROM seva_area WHERE id IN (SELECT id FROM selected_seva_area)"
+    )
+    queries["event_type"] = (
+        seva_area_tree + "SELECT * FROM event_type WHERE id IN ("
+        "SELECT event_type_id FROM seva_area WHERE id IN (SELECT id FROM selected_seva_area)"
+        ")"
+    )
     snapshots = {name: _snapshot_rows(db, sql, params) for name, sql in queries.items()}
     payload = {"entity": entity, "ids": ids, "snapshots": snapshots}
     return hashlib.sha256(
