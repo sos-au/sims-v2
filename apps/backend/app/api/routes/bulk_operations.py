@@ -90,7 +90,7 @@ class BulkExclusion(BaseModel):
 
 
 class BulkOperationError(BaseModel):
-    detail: str | dict[str, Any]
+    detail: str | dict[str, Any] | list[dict[str, Any]]
 
 
 class CardPreflightResponse(BaseModel):
@@ -287,6 +287,7 @@ def _require_totp(
             "description": "Export permission or TOTP assurance denied",
         },
         409: {"model": BulkOperationError, "description": "Selected records changed during export"},
+        422: {"model": BulkOperationError, "description": "Invalid bulk selection"},
     },
 )
 def export_selected_sangat_csv(
@@ -375,6 +376,7 @@ def export_selected_sangat_csv(
             "description": "Export permission or TOTP assurance denied",
         },
         409: {"model": BulkOperationError, "description": "Selected records changed during export"},
+        422: {"model": BulkOperationError, "description": "Invalid bulk selection"},
     },
 )
 def export_selected_sevadar_csv(
@@ -528,6 +530,7 @@ def _profile_archive_entries(
             "model": BulkOperationError,
             "description": "Profile archive exceeds the 25 MB limit",
         },
+        422: {"model": BulkOperationError, "description": "Invalid bulk selection"},
     },
 )
 def export_selected_sevadar_profiles(
@@ -714,6 +717,7 @@ def export_selected_sevadar_profiles(
     response_model=CardPreflightResponse,
     responses={
         403: {"model": BulkOperationError, "description": "ID-card read permission denied"},
+        422: {"model": BulkOperationError, "description": "Invalid bulk selection"},
     },
 )
 def preflight_selected_id_cards(

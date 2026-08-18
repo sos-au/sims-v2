@@ -3095,7 +3095,9 @@ export interface components {
             /** Detail */
             detail: string | {
                 [key: string]: unknown;
-            };
+            } | {
+                [key: string]: unknown;
+            }[];
         };
         /** BulkSelectionRequest */
         BulkSelectionRequest: {
@@ -10068,13 +10070,13 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Invalid bulk selection */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
         };
@@ -10837,13 +10839,13 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Invalid bulk selection */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
         };
@@ -10879,13 +10881,13 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Invalid bulk selection */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
         };
@@ -10939,13 +10941,13 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Invalid bulk selection */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["BulkOperationError"];
                 };
             };
         };
