@@ -25,6 +25,12 @@ class SevadarProfileKind(str, Enum):
     HOSTED_GUEST = "HOSTED_GUEST"
 
 
+class CertificateReviewStatus(str, Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
 class Sevadar(AuditBase, table=True):
     __tablename__ = "sevadar"
 
@@ -111,6 +117,11 @@ class SevadarCertificate(AuditBase, table=True):
     )
     id_number: Optional[str] = Field(default=None, max_length=100, nullable=True)
     expiry_date: Optional[date] = Field(default=None, nullable=True)
+    review_status: CertificateReviewStatus = Field(
+        default=CertificateReviewStatus.APPROVED, max_length=16, nullable=False
+    )
+    waived_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    waiver_note: Optional[str] = Field(default=None, max_length=255, nullable=True)
     # Protected scan via File store (Plan 09b) — replaces legacy document_url.
     file_id: Optional[str] = Field(
         default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
@@ -149,6 +160,16 @@ class CertificateTypeRead(SQLModel):
     requires_expiry: bool
     show_on_report: bool
     is_active: bool
+
+
+class CertificateWaiverCreate(SQLModel):
+    waiver_note: str = Field(min_length=1, max_length=255)
+
+
+class CertificateWaiverRead(SQLModel):
+    certificate_id: str
+    waived_at: datetime
+    waiver_note: str
 
 
 # ---------------------------------------------------------------------------

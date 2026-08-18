@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
@@ -360,16 +361,32 @@ def test_updated_at_authority_downgrade_restores_conditional_trigger(tmp_path: P
                     text("SELECT name FROM sqlite_master WHERE type = 'trigger'")
                 )
             }
-            centre = Centre(name="Melbourne", code="MEL")
-            session.add(centre)
+            centre_id = new_uuid()
+            session.execute(
+                text(
+                    "INSERT INTO centre "
+                    "(id, name, code, state, street_address, suburb, postcode, is_active, "
+                    "notes, created_at, updated_at, centre_type, parent_centre_id, timezone) "
+                    "VALUES (:id, :name, :code, :state, NULL, NULL, NULL, 1, NULL, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :centre_type, NULL, :timezone)"
+                ),
+                {
+                    "id": centre_id,
+                    "name": "Melbourne",
+                    "code": "MEL",
+                    "state": "VIC",
+                    "centre_type": "PARENT",
+                    "timezone": "Australia/Melbourne",
+                },
+            )
             session.commit()
             session.execute(
                 text("UPDATE centre SET updated_at = :updated_at WHERE id = :id"),
-                {"updated_at": future_timestamp, "id": centre.id},
+                {"updated_at": future_timestamp, "id": centre_id},
             )
             session.commit()
             stored = session.execute(
-                text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre.id}
+                text("SELECT updated_at FROM centre WHERE id = :id"), {"id": centre_id}
             ).scalar_one()
         assert "trg_centre_updated_at_not_null" not in trigger_names
         assert "trg_seva_demand_updated_at" not in trigger_names

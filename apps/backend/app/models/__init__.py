@@ -11,6 +11,17 @@ from app.models.attendance_intake import (  # noqa: F401
     TemporaryCardAssignment,
     TemporarySubjectAttendance,
 )
+from app.models.attendance_reconciliation import (  # noqa: F401
+    AttendanceBulkChunk,
+    AttendanceBulkOperation,
+    AttendanceImportBatch,
+    AttendanceIntakeRecord,
+    AttendanceMatchCandidate,
+    AttendanceReconciliationDecision,
+    AttendanceSubjectLink,
+    TemporaryCardOperation,
+    TemporaryCardTransition,
+)
 from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.check_in import CheckInRule  # noqa: F401

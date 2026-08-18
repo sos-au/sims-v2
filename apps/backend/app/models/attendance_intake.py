@@ -33,7 +33,10 @@ class TemporaryCardStatus(str, Enum):
 
 class TemporaryAttendanceSubject(AuditBase, table=True):
     __tablename__ = "temporary_attendance_subject"
-    __table_args__ = (Index("ix_temp_subject_centre_status", "centre_id", "status"),)
+    __table_args__ = (
+        Index("ix_temp_subject_centre_status", "centre_id", "status"),
+        Index("ix_temp_subject_review_due", "centre_id", "review_due_at"),
+    )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     first_name: Optional[str] = Field(default=None, max_length=100, nullable=True)
@@ -46,11 +49,19 @@ class TemporaryAttendanceSubject(AuditBase, table=True):
     )
     collected_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime, nullable=False)
     notes: Optional[str] = Field(default=None, max_length=500, nullable=True)
+    source_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
+    assurance_state: str = Field(default="PROVISIONAL", max_length=24, nullable=False)
+    review_due_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    revision: int = Field(default=1, nullable=False)
+    purged_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
 
 class TemporaryCardAssignment(AuditBase, table=True):
     __tablename__ = "temporary_card_assignment"
-    __table_args__ = (Index("ix_temp_card_centre_code", "centre_id", "display_code"),)
+    __table_args__ = (
+        Index("ix_temp_card_centre_code", "centre_id", "display_code"),
+        Index("ix_temp_card_active_scope", "centre_id", "status", "expires_at"),
+    )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     temporary_subject_id: str = Field(
@@ -61,6 +72,12 @@ class TemporaryCardAssignment(AuditBase, table=True):
     status: str = Field(default=TemporaryCardStatus.ASSIGNED.value, max_length=16, nullable=False)
     assigned_from: datetime = Field(sa_type=UTCDateTime, nullable=False)
     assigned_to: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    issuer_namespace: str = Field(default="SIMS", max_length=64, nullable=False)
+    event_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
+    session_key: Optional[str] = Field(default=None, max_length=128, nullable=True)
+    bearer_nonce_digest: Optional[str] = Field(default=None, max_length=64, nullable=True)
+    expires_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
+    revision: int = Field(default=1, nullable=False)
 
 
 class TemporarySubjectAttendance(AuditBase, table=True):
@@ -92,6 +109,13 @@ class TemporarySubjectAttendance(AuditBase, table=True):
         default_factory=utc_now, sa_type=UTCDateTime, nullable=False, index=True
     )
     card_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
+    assignment_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
+    import_batch_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
+    source_row_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
+    logical_event_key: Optional[str] = Field(
+        default=None, max_length=255, nullable=True, index=True
+    )
+    subject_link_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
     manual_reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
     deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
@@ -103,11 +127,15 @@ class TemporarySubjectCreate(SQLModel):
     mobile: Optional[str] = Field(default=None, max_length=20)
     email: Optional[str] = Field(default=None, max_length=255)
     notes: Optional[str] = Field(default=None, max_length=500)
+    source_reference: Optional[str] = Field(default=None, max_length=128)
 
 
 class TemporaryCardIssueRequest(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
     check_in: bool = False
+    event_id: Optional[str] = Field(default=None, max_length=36)
+    session_key: Optional[str] = Field(default=None, max_length=128)
+    idempotency_key: Optional[str] = Field(default=None, min_length=16, max_length=128)
 
 
 class TemporarySubjectRecord(SQLModel):
@@ -122,6 +150,7 @@ class TemporarySubjectRecord(SQLModel):
     collected_at: datetime
     notes: Optional[str] = None
     active_card_code: Optional[str] = None
+    active_card_assignment_id: Optional[str] = None
 
 
 class TemporarySubjectListResponse(SQLModel):
@@ -133,3 +162,5 @@ class TemporaryCardIssueResponse(SQLModel):
     display_code: str
     bearer_token: str
     attendance_id: Optional[str] = None
+    assignment_id: Optional[str] = None
+    replayed: bool = False

@@ -22,6 +22,22 @@ from app.core.sqlite import (  # noqa: E402
     engine_connect_args,
     is_sqlite_url,
 )
+from app.models.attendance_intake import (  # noqa: F401
+    TemporaryAttendanceSubject,
+    TemporaryCardAssignment,
+    TemporarySubjectAttendance,
+)
+from app.models.attendance_reconciliation import (  # noqa: F401
+    AttendanceBulkChunk,
+    AttendanceBulkOperation,
+    AttendanceImportBatch,
+    AttendanceIntakeRecord,
+    AttendanceMatchCandidate,
+    AttendanceReconciliationDecision,
+    AttendanceSubjectLink,
+    TemporaryCardOperation,
+    TemporaryCardTransition,
+)
 
 # ---------------------------------------------------------------------------
 # Import all models to register their metadata

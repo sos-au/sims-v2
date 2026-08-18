@@ -21,7 +21,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
-from app.tests.conftest import _run_migrations
+from app.tests.conftest import _run_migrations, insert_historical_centre
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 _utc_from_local = import_module("app.alembic.versions.0053_utc_datetime_authority")._utc_from_local
@@ -42,9 +42,7 @@ def _sevadar(session: Session) -> tuple[Sevadar, Centre]:
 
 def _insert_sevadar_pre_profile_kind(session: Session) -> str:
     """Seed a sevadar on schemas that predate ``profile_kind``."""
-    centre = Centre(name="UTC Centre", code="UTC-DT", state="VIC")
-    session.add(centre)
-    session.flush()
+    centre = insert_historical_centre(session, name="UTC Centre", code="UTC-DT", state="VIC")
     sangat = Sangat(centre_id=centre.id, first_name="UTC")
     session.add(sangat)
     session.flush()

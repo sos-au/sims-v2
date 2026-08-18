@@ -1,6 +1,6 @@
 # Centre-Scoped Profile and Check-in Operations
 
-Status: Draft
+Status: Active
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Centre Operations, QA
 Date: 2026-07-27
@@ -18,15 +18,16 @@ Authority/spec: [Spec 01](../../product-specs/01-identity-access.md),
 [Decision 020](../../decisions/020-legacy-identifiers-and-compact-file-locators.md),
 [Decision 022](../../decisions/022-attendance-intake-reconciliation-and-temporary-cards.md)
 Scope label: security/migration
-Approval evidence:
-Feature branch:
+Approval evidence: Decision 022 and all four packages approved for implementation by
+project direction on 2026-08-19.
+Feature branch: `feat/implement-plan-07`
 
 Retirement gate: Plan 07 cannot remove availability profile paths until Decision 028
 is Accepted and AV-02-07 is `RETIREMENT_ACTIVE`
 (`evidence/retirement/plan-24-availability-retirement-active.json`).
 
-Decisions 005, 012, 017, 018 and 020 are Accepted. Each package waits for its own
-approved specs/dependency handoffs. Decision 022 remains Review and blocks Package 3.
+Decisions 005, 012, 017, 018 and 020 are Accepted. Decision 022 is approved for this
+implementation and governs Package 3 state, bounds and retention.
 
 ## Purpose
 
@@ -37,7 +38,8 @@ One centre-scoped operational path: profile lookup, centre config, certificate-g
 - [ ] Authorities approved; Plans 01, 02 profile/migration, 10, 12 Package 1, 15
   handoffs accepted.
 - [ ] Red centre/profile/check-in/intake baselines captured.
-- [ ] Packages 1-4 done with migration/browser evidence.
+- [ ] Packages 1, 2 and 4 backend changes done with focused evidence.
+- [ ] Package 3 backend/API/UI implementation and migration/browser evidence done.
 - [ ] Independent QA/rerun and Plan 13 handoff done.
 
 ## Discoveries
@@ -117,6 +119,11 @@ chunk/fence/cancel/replay, temporary-card nonce/return races, atomic issue-only 
 issue-and-check-in bind-failure/retry/concurrency, unknown-field/template,
 link/promote/merge and retention cases. Handoff: schema/
 state contract, migration counts, Plan 13 interface and operator browser evidence.
+
+- CSV attendance staging stores the supplied export columns. Candidate matching uses
+  first name, last name, phone and optional email; publication records check-in and
+  check-out times, with nullable check-out when source data has no timestamp.
+  Other supplied columns remain source evidence and are not attendance fields.
 
 - Define versioned table-driven check-in/check-out outcomes across permanent/
   temporary/no subject, current session state, manual/QR/import path, duplicate/

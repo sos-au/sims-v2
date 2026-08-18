@@ -168,6 +168,70 @@ harness.describe("generic browser runtime harness", () => {
     },
   );
 
+  harness(
+    "attendance import workspace loads with centre-scoped review controls",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+
+      await page.goto("/attendance-intake");
+      await expect(
+        page.getByRole("heading", { name: "Attendance Import" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Stage CSV file" }),
+      ).toBeVisible();
+      await expect(
+        page.locator(".sidebar").getByRole("link", {
+          name: "Attendance Import",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.locator(".sidebar").getByRole("link", {
+          name: "Sevadar Attendance",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Sign out", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Attendance CSV file")).toBeAttached();
+      await expect(
+        page.getByRole("button", { name: "Stage CSV import" }),
+      ).toBeVisible();
+      const reviewState = page.getByRole("combobox", {
+        name: "Review state",
+      });
+      await reviewState.click();
+      const statusMenu = page.locator('[data-slot="select-content"]');
+      await expect(statusMenu).toBeVisible();
+      const triggerBox = await reviewState.boundingBox();
+      const menuBox = await statusMenu.boundingBox();
+      expect(triggerBox).not.toBeNull();
+      expect(menuBox).not.toBeNull();
+      const menuBelow = menuBox!.y >= triggerBox!.y + triggerBox!.height - 1;
+      const menuAbove = menuBox!.y + menuBox!.height <= triggerBox!.y + 1;
+      expect(menuBelow || menuAbove).toBe(true);
+      const menuBackground = await statusMenu.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      );
+      expect(menuBackground).not.toBe("rgba(0, 0, 0, 0)");
+      await page.getByRole("option", { name: "all review states" }).click();
+
+      const accessibility = await new AxeBuilder({ page })
+        .include(".content")
+        .analyze();
+      expect(accessibility.violations).toEqual([]);
+    },
+  );
+
   harness("household search reports no matches", async ({ page }) => {
     const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
       data: { username, password },

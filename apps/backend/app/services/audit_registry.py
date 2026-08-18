@@ -187,6 +187,36 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Check in temporary attendance subject",
         ),
         _action(
+            "temp.card.transition",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Return, revoke or expire temporary card assignment",
+        ),
+        _action(
+            "attendance.import.receive",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Receive and stage an attendance import batch",
+        ),
+        _action(
+            "attendance.import.decision",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Record an attendance reconciliation decision",
+        ),
+        _action(
+            "attendance.import.publish",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Publish an intake record to attendance",
+        ),
+        _action(
+            "attendance.bulk.preview",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create bounded attendance bulk assignment preview",
+        ),
+        _action(
+            "attendance.bulk.apply",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Apply bounded attendance bulk assignment",
+        ),
+        _action(
             "qr_credential.issue",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
@@ -647,6 +677,26 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Assign sangat person to a family",
         ),
         _action(
+            "sangat.duplicate_candidates.review",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            description="Review likely duplicate sangat candidates",
+        ),
+        _action(
+            "sangat.duplicate_candidates.blocked",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            description="Block very likely duplicate sangat creation",
+        ),
+        _action(
+            "sevadar.duplicate_candidates.blocked",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            description="Block very likely duplicate sevadar registration",
+        ),
+        _action(
+            "sevadar.certificate_waive",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            description="Approve a sevadar certificate check-in waiver",
+        ),
+        _action(
             "sevadar.document_upload",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Upload a sevadar named document",
@@ -845,6 +895,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             "centre.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create centre reference row",
+        ),
+        _action(
+            "centre.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update centre reference row",
+        ),
+        _action(
+            "centre.deactivate",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Deactivate centre reference row",
         ),
         _action(
             "seva_area.create",
@@ -1437,6 +1497,24 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.centres:create_centre",
         status=CoverageStatus.COVERED,
         action_codes=("centre.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.centres:update_centre",
+        status=CoverageStatus.COVERED,
+        action_codes=("centre.update", "centre.deactivate"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sangat:review_duplicate_candidates",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "sangat.duplicate_candidates.review",
+            "sangat.duplicate_candidates.blocked",
+        ),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:register_sevadar",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.duplicate_candidates.blocked", "sevadar.certificate_waive"),
     ),
     CoverageEntry(
         site="app.api.routes.seva_areas:create_seva_area",

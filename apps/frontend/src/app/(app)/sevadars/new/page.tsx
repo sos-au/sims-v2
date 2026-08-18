@@ -48,6 +48,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
+  review_status: "PENDING" | "APPROVED" | "REJECTED";
 }
 
 let certKeySeq = 0;
@@ -58,6 +59,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
+    review_status: "PENDING",
   };
 }
 
@@ -306,6 +308,7 @@ function AddSevadarForm({
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
+          review_status: r.review_status,
         })),
       emergency_contacts: contacts
         .filter((r) => r.name.trim())
@@ -619,7 +622,7 @@ function AddSevadarForm({
                 key={row.key}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr auto",
+                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr auto",
                   gap: 10,
                   alignItems: "end",
                 }}
@@ -658,6 +661,22 @@ function AddSevadarForm({
                       setCert(row.key, { expiry_date: e.target.value })
                     }
                   />
+                </Field>
+                <Field label="Review status">
+                  <select
+                    style={inputStyle}
+                    value={row.review_status}
+                    onChange={(e) =>
+                      setCert(row.key, {
+                        review_status: e.target
+                          .value as CertRow["review_status"],
+                      })
+                    }
+                  >
+                    <option value="PENDING">Pending</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="REJECTED">Rejected</option>
+                  </select>
                 </Field>
                 <button
                   type="button"

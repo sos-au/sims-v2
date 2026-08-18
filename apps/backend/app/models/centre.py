@@ -64,6 +64,7 @@ class Centre(AuditBase, table=True):
     suburb: Optional[str] = Field(default=None, max_length=100)
     postcode: Optional[str] = Field(default=None, max_length=4)
     is_active: bool = Field(default=True, nullable=False)
+    topology_version: int = Field(default=1, nullable=False)
     notes: Optional[str] = Field(default=None, nullable=True)
 
     def __init__(self, **data: Any) -> None:
@@ -107,6 +108,29 @@ class CentreCreate(SQLModel):
         super().__init__(**data)
 
 
+class CentreUpdate(SQLModel):
+    name: Optional[str] = None
+    code: Optional[str] = None
+    state: Optional[AustralianState] = None
+    centre_type: Optional[CentreType] = None
+    parent_centre_id: Optional[str] = None
+    timezone: Optional[str] = None
+    street_address: Optional[str] = None
+    suburb: Optional[str] = None
+    postcode: Optional[str] = None
+    notes: Optional[str] = None
+    is_active: Optional[bool] = None
+
+    @field_validator("code")
+    @classmethod
+    def normalise_code(cls, value: str | None) -> str | None:
+        return _normalise_centre_code(value) if value is not None else None
+
+
+class CentreDeactivateRequest(SQLModel):
+    reason: str = Field(default="Centre deactivated", min_length=1, max_length=255)
+
+
 class CentreRead(SQLModel):
     id: str
     name: str
@@ -119,4 +143,5 @@ class CentreRead(SQLModel):
     suburb: Optional[str]
     postcode: Optional[str]
     is_active: bool
+    topology_version: int
     notes: Optional[str]

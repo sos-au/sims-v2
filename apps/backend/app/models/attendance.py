@@ -23,6 +23,7 @@ class AttendanceSource(str, Enum):
     MANUAL = "MANUAL"  # recorded by hand in the UI
     QR = "QR"  # captured via a QR check-in
     LEGACY = "LEGACY"  # migrated from the legacy attendance register
+    IMPORT = "IMPORT"  # published from immutable attendance intake
 
 
 class AttendanceCaptureMethod(str, Enum):
@@ -73,6 +74,9 @@ class SevadarAttendance(AuditBase, table=True):
     )
     card_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
     import_batch_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
+    logical_event_key: Optional[str] = Field(
+        default=None, max_length=255, nullable=True, index=True
+    )
     manual_reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
     deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
@@ -101,6 +105,7 @@ class AttendanceRecord(SQLModel):
     recorded_at: datetime
     card_reference: Optional[str] = None
     import_batch_id: Optional[str] = None
+    logical_event_key: Optional[str] = None
     manual_reason: Optional[str] = None
 
 

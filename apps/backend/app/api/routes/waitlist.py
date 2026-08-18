@@ -33,6 +33,7 @@ from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.rotation import RotationCycle, RotationProposal
 from app.models.sangat import GenderEnum, Sangat
+from app.models.user import User
 from app.models.waitlist import (
     ContactMethod,
     ContactOutcome,
@@ -42,8 +43,10 @@ from app.models.waitlist import (
     WaitlistEntryCreate,
     WaitlistEntryRead,
     WaitlistStatus,
+    WaitlistType,
 )
 from app.services import audit_service
+from app.services.auth import get_effective_access
 from app.services.files import photo_url as _photo_url
 from app.services.people_search import apply_search
 from app.services.waitlist_list_export import (
@@ -165,6 +168,55 @@ class WaitlistEntryUpdate(SQLModel):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _require_waitlist_type_for_centre(db: SessionDep, *, type_id: str, centre_id: str) -> None:
+    waitlist_type = db.get(WaitlistType, type_id)
+    if waitlist_type is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist type not found")
+    if waitlist_type.centre_id is not None and waitlist_type.centre_id != centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Waitlist type and entry must belong to the same centre.",
+        )
+
+
+def _require_waitlist_create_relationships(db: SessionDep, body: WaitlistEntryCreate) -> None:
+    centre = db.get(Centre, body.centre_id)
+    if centre is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+    if not centre.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Centre is inactive"
+        )
+    sangat = db.get(Sangat, body.sangat_id)
+    if sangat is None or sangat.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
+    if sangat.centre_id != body.centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sangat person and waitlist entry must belong to the same centre.",
+        )
+    if sangat.status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sangat person is not active.",
+        )
+    _require_waitlist_type_for_centre(db, type_id=body.waitlist_type_id, centre_id=body.centre_id)
+
+
+def _require_assignable_caller(db: SessionDep, *, user_id: str, centre_id: str) -> None:
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Caller not found")
+    access = get_effective_access(db, user.id)
+    if not access.can_access_centre(centre_id) or "waitlist.write" not in access.permissions_for(
+        centre_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Assigned caller is not authorised for this centre.",
+        )
 
 
 def _allocation_lookup(db, entry_ids: list[str]) -> dict[str, WaitlistAllocation]:
@@ -362,6 +414,13 @@ def list_waitlist(
             return WaitlistListResponse(total=0, items=[])
         stmt = stmt.where(WaitlistEntry.centre_id.in_(scoped_ids))
     if waitlist_type_id is not None:
+        filter_centre_id = centre_id or (
+            scoped_ids[0] if scoped_ids and len(scoped_ids) == 1 else None
+        )
+        if filter_centre_id is not None:
+            _require_waitlist_type_for_centre(
+                db, type_id=waitlist_type_id, centre_id=filter_centre_id
+            )
         stmt = stmt.where(WaitlistEntry.waitlist_type_id == waitlist_type_id)
     if status_filter is not None:
         stmt = stmt.where(WaitlistEntry.status == status_filter)
@@ -685,6 +744,7 @@ def add_to_waitlist(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: WaitlistEntryCreate
 ) -> WaitlistEntryRead:
     assert_centre_access(access, body.centre_id)
+    _require_waitlist_create_relationships(db, body)
     entry = WaitlistEntry(
         **body.model_dump(),
         created_by=current_user.id,
@@ -829,6 +889,12 @@ def update_waitlist_entry(
     }
 
     if "assigned_caller_id" in data:
+        if data["assigned_caller_id"] is not None:
+            _require_assignable_caller(
+                db,
+                user_id=data["assigned_caller_id"],
+                centre_id=entry.centre_id,
+            )
         entry.assigned_caller_id = data["assigned_caller_id"]  # may be None to clear
 
     if "status" in data and data["status"] is not None:

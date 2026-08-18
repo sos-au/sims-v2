@@ -82,7 +82,11 @@ from app.services.identifiers import (
     current_human_references,
 )
 from app.services.people_search import build_search_clauses
-from app.services.sangat_identity import find_duplicate_sangat_id
+from app.services.sangat_identity import (
+    duplicate_candidate_payload,
+    find_duplicate_candidates,
+    find_duplicate_sangat_id,
+)
 from app.services.sangat_list_export import (
     build_sangat_list_export,
     freeze_filter_scope,
@@ -118,6 +122,25 @@ class SangatListItem(SQLModel):
 class SangatListResponse(SQLModel):
     total: int
     items: list[SangatListItem]
+
+
+class DuplicateCandidateRequest(SQLModel):
+    centre_id: str = Field(min_length=1, max_length=36)
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=255)
+    mobile: Optional[str] = Field(default=None, max_length=20)
+    email: Optional[str] = Field(default=None, max_length=255)
+    exclude_sangat_id: Optional[str] = Field(default=None, max_length=36)
+
+
+class DuplicateCandidateRead(SQLModel):
+    candidate_id: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    mobile: Optional[str] = None
+    email: Optional[str] = None
+    score: float
+    reasons: list[str]
 
 
 class HouseholdSangat(SQLModel):
@@ -511,6 +534,47 @@ def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# POST /sangat/duplicate-candidates
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/duplicate-candidates",
+    response_model=list[DuplicateCandidateRead],
+    dependencies=[Depends(require_permission("sangat.read"))],
+)
+def review_duplicate_candidates(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    body: DuplicateCandidateRequest,
+) -> list[DuplicateCandidateRead]:
+    assert_centre_access(access, body.centre_id)
+    candidates = find_duplicate_candidates(
+        db,
+        centre_id=body.centre_id,
+        first_name=body.first_name,
+        last_name=body.last_name,
+        mobile=body.mobile,
+        email=body.email,
+        exclude_sangat_id=body.exclude_sangat_id,
+    )
+    audit_service.record_registered(
+        db,
+        action="sangat.duplicate_candidates.review",
+        entity_type="centre",
+        entity_id=body.centre_id,
+        actor_id=current_user.id,
+        centre_id=body.centre_id,
+        field="candidate_count",
+        old_value=None,
+        new_value=len(candidates),
+    )
+    db.commit()
+    return [DuplicateCandidateRead(**duplicate_candidate_payload(item)) for item in candidates]
+
+
 # GET /sangat
 # ---------------------------------------------------------------------------
 
@@ -1105,12 +1169,56 @@ def create_sangat(
         mobile=body.mobile,
     )
     if duplicate_id is not None:
+        audit_service.record_registered(
+            db,
+            action="sangat.duplicate_candidates.blocked",
+            entity_type="centre",
+            entity_id=body.centre_id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="candidate_count",
+            old_value=None,
+            new_value=1,
+            reason="exact_match",
+        )
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
                 "A sangat person with the same first name, last name and mobile "
                 f"already exists in this centre (id={duplicate_id})."
             ),
+        )
+    candidates = find_duplicate_candidates(
+        db,
+        centre_id=body.centre_id,
+        first_name=body.first_name,
+        last_name=body.last_name,
+        mobile=body.mobile,
+        email=body.email,
+    )
+    likely = [candidate for candidate in candidates if candidate.score >= 0.9]
+    if likely:
+        audit_service.record_registered(
+            db,
+            action="sangat.duplicate_candidates.blocked",
+            entity_type="centre",
+            entity_id=body.centre_id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="candidate_count",
+            old_value=None,
+            new_value=len(likely),
+            reason="review_required",
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "DUPLICATE_REVIEW_REQUIRED",
+                "message": "Review likely duplicate profiles before creating a new person.",
+                "candidates": [duplicate_candidate_payload(item) for item in likely],
+            },
         )
     if body.family_id:
         require_family_in_centre(

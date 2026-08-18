@@ -1221,6 +1221,7 @@ const ATT_BADGE: Record<
   MANUAL: { kind: "ok", label: "Manual" },
   QR: { kind: "indigo", label: "QR" },
   LEGACY: { kind: "gray", label: "Imported" },
+  IMPORT: { kind: "gray", label: "Imported" },
 };
 
 function AttStat({ label, value }: { label: string; value: React.ReactNode }) {

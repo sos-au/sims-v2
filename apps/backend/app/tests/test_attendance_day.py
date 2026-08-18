@@ -22,7 +22,7 @@ from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
 from app.services.rotation_service import _sunday_days
-from app.tests.conftest import _run_migrations
+from app.tests.conftest import _run_migrations, insert_historical_centre
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
@@ -118,9 +118,7 @@ def test_attendance_day_migration_preserves_rows_and_reverses_shape(tmp_path: Pa
     event.listen(engine, "connect", configure_sqlite_connection)
     with Session(engine) as session:
         now = datetime(2026, 1, 1)
-        centre = Centre(name="Melbourne", code="MEL", state="VIC")
-        session.add(centre)
-        session.flush()
+        centre = insert_historical_centre(session, name="Melbourne", code="MEL", state="VIC")
         sevadar_id = _insert_sevadar_pre_profile_kind(session, centre_id=centre.id)
         columns = session.execute(text("PRAGMA table_xinfo('sevadar_attendance')")).all()
         index_rows = session.execute(text("PRAGMA index_list('sevadar_attendance')")).all()
