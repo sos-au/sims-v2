@@ -154,6 +154,12 @@ harness.describe("generic browser runtime harness", () => {
       await expect(
         page.getByRole("button", { name: "Record attendance" }),
       ).toBeVisible();
+      await expect(
+        page.locator(".sidebar").getByRole("link", {
+          name: "Waitlist",
+          exact: true,
+        }),
+      ).toHaveCount(1);
 
       const accessibility = await new AxeBuilder({ page })
         .include(".content")
@@ -358,6 +364,48 @@ harness.describe("generic browser runtime harness", () => {
       await page.getByLabel("First name").fill("Lookup");
       await page.getByLabel("Suburb").fill("Carlton");
       await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+    },
+  );
+
+  harness(
+    "rotation and settings use Field Sheet surfaces",
+    async ({ page }, testInfo) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+
+      await page.goto("/rotation");
+      await expect(
+        page.getByRole("heading", { name: "Rotation planner" }),
+      ).toBeVisible();
+      await expect(page.locator(".field-sheet-list")).toBeVisible();
+      await page.screenshot({
+        path: testInfo.outputPath("rotation-field-sheet.png"),
+        fullPage: true,
+      });
+
+      await page.goto("/settings");
+      await expect(
+        page.getByRole("heading", { name: "Settings" }),
+      ).toBeVisible();
+      await expect(page.locator(".settings-register")).toBeVisible();
+      await expect(
+        page.locator(".settings-register-row").first(),
+      ).toBeVisible();
+      await page.screenshot({
+        path: testInfo.outputPath("settings-field-sheet.png"),
+        fullPage: true,
+      });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+        ),
+      ).toBe(true);
     },
   );
 });

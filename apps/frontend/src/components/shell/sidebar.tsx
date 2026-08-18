@@ -64,6 +64,12 @@ export function Sidebar({
           perm: "sangat.read",
         },
         {
+          href: "/waitlist",
+          label: "Waitlist",
+          icon: "waitlist",
+          perm: "waitlist.read",
+        },
+        {
           href: "/sevadars",
           label: "Sevadars",
           icon: "people",

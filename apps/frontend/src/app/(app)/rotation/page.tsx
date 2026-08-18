@@ -48,7 +48,7 @@ export default function RotationIndexPage() {
   };
 
   return (
-    <div className="page page-wide fade-in">
+    <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Rotation</div>

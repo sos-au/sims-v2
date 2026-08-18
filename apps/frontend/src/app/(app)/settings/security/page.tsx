@@ -73,7 +73,7 @@ export default function SecuritySettingsPage() {
   }
 
   return (
-    <div>
+    <div className="page field-sheet field-sheet-form">
       <div className="page-head" style={{ marginBottom: 18 }}>
         <div>
           <div className="eyebrow">Settings</div>

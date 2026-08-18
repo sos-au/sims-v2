@@ -92,7 +92,7 @@ export default function SettingsPage() {
   );
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">Admin</div>
@@ -104,51 +104,26 @@ export default function SettingsPage() {
       </div>
 
       {visible.length === 0 && (
-        <div className="card card-pad faint" style={{ textAlign: "center" }}>
+        <div className="settings-empty faint">
           Nothing to configure here yet — none of the settings sections apply to
           your role.
         </div>
       )}
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-          gap: 14,
-        }}
-      >
+      <nav className="settings-register" aria-label="Settings sections">
         {visible.map((c) => (
-          <Link
-            key={c.href}
-            href={c.href}
-            className="card card-pad"
-            style={{
-              display: "block",
-              textDecoration: "none",
-              color: "inherit",
-            }}
-          >
-            <div
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 10,
-                background: "var(--indigo-tint2)",
-                color: "var(--indigo)",
-                display: "grid",
-                placeItems: "center",
-                marginBottom: 12,
-              }}
-            >
+          <Link key={c.href} href={c.href} className="settings-register-row">
+            <span className="settings-register-icon" aria-hidden="true">
               <Icon name={c.icon} style={{ width: 20, height: 20 }} />
-            </div>
-            <div style={{ fontWeight: 700, fontSize: 14.5 }}>{c.title}</div>
-            <p className="faint" style={{ fontSize: 12.5, marginTop: 4 }}>
-              {c.desc}
-            </p>
+            </span>
+            <span className="settings-register-copy">
+              <strong>{c.title}</strong>
+              <span>{c.desc}</span>
+            </span>
+            <Icon name="chevRight" className="settings-register-arrow" />
           </Link>
         ))}
-      </div>
+      </nav>
     </div>
   );
 }

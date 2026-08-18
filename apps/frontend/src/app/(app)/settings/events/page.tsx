@@ -167,7 +167,7 @@ export default function EventsPage() {
   }
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-list">
       <div className="page-head">
         <div>
           <div className="eyebrow">Admin</div>
