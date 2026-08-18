@@ -47,10 +47,11 @@ Does **not** own ID-card batch/print/Badgy (Plan 08 Package 2b), headshots
 
 ## Gate
 
-Plan is **Review**. Package 1 first-red recorded 2026-08-07. Implement one
-package per PR; merge `origin/main` and pass local CI before each push.
+Plan is **Review**. Package 1 first-red recorded 2026-08-07. Review gate is the
+protected-read audit handoff and independent QA. Any further package work needs
+scoped approval; merge `origin/main` and pass local CI before each push.
 
-Required before Active (met):
+Historical activation requirements (met):
 
 1. Spec 05 remains Approved for the document/certificate acceptance rows this
    plan owns (see Packages below).
