@@ -462,6 +462,7 @@ harness.describe("generic browser runtime harness", () => {
       await expect(
         page.getByRole("heading", { name: "Rotation planner" }),
       ).toBeVisible();
+      await expect(page.getByTitle("Rotation in progress")).toHaveCount(0);
       await page.screenshot({
         path: testInfo.outputPath("rotation-field-sheet.png"),
         fullPage: true,
@@ -485,6 +486,52 @@ harness.describe("generic browser runtime harness", () => {
           () => document.documentElement.scrollWidth <= window.innerWidth + 1,
         ),
       ).toBe(true);
+    },
+  );
+
+  harness(
+    "selected Sangat and Sevadar actions stay bounded and clearable",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const loginBody = (await login.json()) as { csrf_token: string };
+      await page.addInitScript((csrfToken) => {
+        window.sessionStorage.setItem("sims.csrfToken", csrfToken);
+      }, loginBody.csrf_token);
+
+      await page.goto("/sangat");
+      await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
+      const sangatSelectAll = page.getByRole("checkbox", {
+        name: "Select all Sangat on page",
+      });
+      await expect(sangatSelectAll).toBeVisible();
+      await sangatSelectAll.check();
+      await expect(
+        page.getByRole("region", { name: "Selected record actions" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Export selected CSV" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Clear selection" }).click();
+      await expect(
+        page.getByRole("region", { name: "Selected record actions" }),
+      ).toHaveCount(0);
+
+      await page.goto("/sevadars");
+      await expect(
+        page.getByRole("heading", { name: "Sevadars" }),
+      ).toBeVisible();
+      await page
+        .getByRole("checkbox", { name: "Select all Sevadars on page" })
+        .check();
+      await expect(
+        page.getByRole("button", { name: "Profile archive" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "ID-card preflight" }),
+      ).toBeVisible();
     },
   );
 });

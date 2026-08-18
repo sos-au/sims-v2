@@ -382,6 +382,7 @@ class PaperPrintCandidateList(SQLModel):
 class PaperPrintRequest(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
     sevadar_ids: list[str] = Field(min_length=1, max_length=500)
+    selection_revision: Optional[str] = Field(default=None, min_length=1, max_length=64)
     batch_id: Optional[str] = Field(default=None, max_length=36)
     placeholder_sevadar_ids: list[str] = Field(default_factory=list, max_length=500)
     placeholder_reason: Optional[str] = Field(default=None, max_length=500)

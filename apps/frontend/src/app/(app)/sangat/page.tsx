@@ -17,8 +17,10 @@ import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { FilterCombobox } from "@/components/filter-combobox";
+import { SelectionActionBar } from "@/components/selection-action-bar";
 import {
   downloadFamilyListCsv,
+  downloadSelectedSangatCsv,
   downloadSangatListCsv,
   useFamilies,
   useFamilySuburbs,
@@ -38,6 +40,8 @@ function fmtPhone(p?: string | null) {
 
 type View = "sangats" | "households";
 const PAGE_SIZE = 50;
+const MAX_SELECTION = 500;
+const EMPTY_SELECTION = new Set<string>();
 const FAMILY_SEARCH_LIMIT = 50;
 
 const GENDER_OPTS = [
@@ -70,6 +74,10 @@ export default function SangatPage() {
   const [onWaitlist, setOnWaitlist] = React.useState("");
   const [showFilters, setShowFilters] = React.useState(false);
   const [page, setPage] = React.useState(0);
+  const [selection, setSelection] = React.useState({
+    key: "",
+    ids: EMPTY_SELECTION,
+  });
   const familySearch = debounced.trim();
   const activeFilterCount =
     (filter !== "all" ? 1 : 0) +
@@ -95,6 +103,40 @@ export default function SangatPage() {
     suburb && centreSuburbsData != null && centreSuburbsData.includes(suburb)
       ? suburb
       : "";
+  const selectionKey = [
+    centreId,
+    search,
+    filter,
+    gender,
+    status,
+    activeSuburb,
+    onWaitlist,
+    page,
+    view,
+  ].join("|");
+  const selected =
+    selection.key === selectionKey ? selection.ids : EMPTY_SELECTION;
+
+  React.useEffect(() => {
+    React.startTransition(() => {
+      setSelection((current) =>
+        current.key === selectionKey
+          ? current
+          : { key: selectionKey, ids: EMPTY_SELECTION },
+      );
+    });
+  }, [selectionKey]);
+
+  function updateSelection(updater: (current: Set<string>) => Set<string>) {
+    setSelection((current) => ({
+      key: selectionKey,
+      ids: updater(current.key === selectionKey ? current.ids : new Set()),
+    }));
+  }
+
+  function clearSelection() {
+    setSelection({ key: selectionKey, ids: EMPTY_SELECTION });
+  }
 
   const {
     data: sangats,
@@ -158,6 +200,48 @@ export default function SangatPage() {
     }
   }
 
+  function toggleSelected(id: string) {
+    updateSelection((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < MAX_SELECTION) next.add(id);
+      else toast.error(`Select no more than ${MAX_SELECTION} records.`);
+      return next;
+    });
+  }
+
+  function togglePageSelection() {
+    const ids = sangats?.items.map((item) => item.id) ?? [];
+    const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
+    updateSelection((current) => {
+      const next = new Set(current);
+      if (allSelected) ids.forEach((id) => next.delete(id));
+      else {
+        for (const id of ids) {
+          if (next.size >= MAX_SELECTION) break;
+          next.add(id);
+        }
+      }
+      return next;
+    });
+  }
+
+  async function handleSelectedCsv() {
+    if (!centreId || selected.size === 0) return;
+    setDownloading(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadSelectedSangatCsv(centreId, Array.from(selected)),
+      );
+      toast.success("Selected Sangat CSV downloaded");
+      clearSelection();
+    } catch {
+      toast.error("Could not download selected Sangat CSV");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return (
     <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
@@ -200,6 +284,21 @@ export default function SangatPage() {
           </Can>
         </div>
       </div>
+
+      {view === "sangats" && selected.size > 0 && (
+        <SelectionActionBar count={selected.size} onClear={clearSelection}>
+          <Can permission="sangat.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={downloading}
+              onClick={handleSelectedCsv}
+            >
+              {downloading ? "Preparing…" : "Export selected CSV"}
+            </button>
+          </Can>
+        </SelectionActionBar>
+      )}
 
       {/* stat strip */}
       <div
@@ -376,6 +475,21 @@ export default function SangatPage() {
             <table className="tbl">
               <thead>
                 <tr>
+                  <th style={{ width: 42 }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all Sangat on page"
+                      checked={
+                        (sangats?.items?.length ?? 0) > 0 &&
+                        (sangats?.items?.every((item) =>
+                          selected.has(item.id),
+                        ) ??
+                          false)
+                      }
+                      onChange={togglePageSelection}
+                      onClick={(event) => event.stopPropagation()}
+                    />
+                  </th>
                   <th>Sangat person</th>
                   <th>Household</th>
                   <th>Seva status</th>
@@ -387,7 +501,7 @@ export default function SangatPage() {
                 {sangatsLoading && (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       style={{
                         textAlign: "center",
                         padding: 32,
@@ -398,10 +512,10 @@ export default function SangatPage() {
                     </td>
                   </tr>
                 )}
-                {!sangatsLoading && (sangats?.items.length ?? 0) === 0 && (
+                {!sangatsLoading && (sangats?.items?.length ?? 0) === 0 && (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       style={{
                         textAlign: "center",
                         padding: 32,
@@ -421,6 +535,14 @@ export default function SangatPage() {
                       key={m.id}
                       onClick={() => router.push(`/sangat/${m.id}`)}
                     >
+                      <td onClick={(event) => event.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${fullName(m.first_name, m.last_name)}`}
+                          checked={selected.has(m.id)}
+                          onChange={() => toggleSelected(m.id)}
+                        />
+                      </td>
                       <td>
                         <div className="row" style={{ gap: 11 }}>
                           <Avatar

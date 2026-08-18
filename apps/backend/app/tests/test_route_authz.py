@@ -15,11 +15,17 @@ import pytest
 from sqlmodel import Session, select
 
 from app.api.routes.rotation import _feedback_roster_indexes
+from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
 from app.models.role_enum import Role
-from app.models.rotation import ProposalAction, RotationCycle, RotationProposal
+from app.models.rotation import (
+    ProposalAction,
+    RotationCycle,
+    RotationLeadFeedback,
+    RotationProposal,
+)
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar
@@ -529,3 +535,47 @@ def test_rotation_proposal_rejects_inactive_sangat(authz_client, session):
     )
 
     assert response.status_code == 404
+
+
+def test_rotation_cycle_delete_removes_proposals_and_feedback(authz_client, session):
+    centre = _make_centre(session, "DEL", "Delete Rotation Centre")
+    cycle = _make_rotation_cycle(session, centre.id, "DELETE")
+    sangat = _make_sangat(session, centre.id, "Delete Me")
+    user = _make_user(session, "rotation-delete-admin@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    proposal = RotationProposal(
+        rotation_cycle_id=cycle.id,
+        sangat_id=sangat.id,
+        action=ProposalAction.KEEP,
+    )
+    session.add(proposal)
+    session.commit()
+    session.refresh(proposal)
+    session.add(
+        RotationLeadFeedback(
+            rotation_proposal_id=proposal.id,
+            sangat_id=sangat.id,
+            lead_id=user.id,
+            seva_area_id=cycle.category_area_id,
+            submitted_at=utc_now(),
+        )
+    )
+    session.commit()
+    cycle_id = cycle.id
+    proposal_id = proposal.id
+    authz_client.set_user(user)
+
+    response = authz_client.delete(f"{API}/rotation/cycles/{cycle_id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"deleted": True}
+    assert session.get(RotationCycle, cycle_id) is None
+    assert session.get(RotationProposal, proposal_id) is None
+    assert (
+        session.exec(
+            select(RotationLeadFeedback).where(
+                RotationLeadFeedback.rotation_proposal_id == proposal_id
+            )
+        ).first()
+        is None
+    )

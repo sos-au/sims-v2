@@ -25,6 +25,7 @@ from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import EventType, SevaArea
 from app.models.sevadar import Sevadar
 from app.services import audit_service
+from app.services.bulk_operations import compact_selection_manifest
 from app.services.export_bounds import mark_limit_reached
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import apply_search
@@ -110,8 +111,9 @@ def freeze_filter_scope(
     seva_area_id: str | None,
     search: str | None,
     limit: int,
+    selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    scope = {
         "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
         "centre_id": centre_id,
         "category": category,
@@ -123,6 +125,9 @@ def freeze_filter_scope(
         "search": search,
         "limit": limit,
     }
+    if selection is not None:
+        scope["selection"] = selection
+    return scope
 
 
 def _resolve_area_names(
@@ -193,9 +198,13 @@ def build_sevadar_export_rows(
     seva_area_id: str | None = None,
     search: str | None = None,
     limit: int = 10000,
+    selected_ids: list[str] | None = None,
 ) -> list[SevadarExportRow]:
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
+    if selected_ids is not None:
+        if not selected_ids or len(selected_ids) > 500:
+            raise ValueError("selected_ids must contain between 1 and 500 IDs")
 
     exclude_event_type_ids = {
         et.id
@@ -224,6 +233,10 @@ def build_sevadar_export_rows(
         category_leaf_ids = set(leaf_ids_list) | set(area_ids)
 
     stmt = select(Sevadar).join(Sangat, Sangat.id == Sevadar.sangat_id)
+
+    if selected_ids is not None:
+        stmt = stmt.where(Sevadar.id.in_(selected_ids))
+        limit = min(limit, len(selected_ids))
 
     if allowed_centres is not None:
         if not allowed_centres:
@@ -412,6 +425,9 @@ def build_sevadar_list_export(
     search: str | None = None,
     limit: int = 10000,
     centre_id_for_audit: str | None = None,
+    selected_ids: list[str] | None = None,
+    selection_manifest: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> SevadarExportResult:
     filter_scope = freeze_filter_scope(
         allowed_centres=allowed_centres,
@@ -424,6 +440,7 @@ def build_sevadar_list_export(
         seva_area_id=seva_area_id,
         search=search,
         limit=limit,
+        selection=selection_manifest,
     )
     rows = build_sevadar_export_rows(
         db,
@@ -437,6 +454,7 @@ def build_sevadar_list_export(
         seva_area_id=seva_area_id,
         search=search,
         limit=limit,
+        selected_ids=selected_ids,
     )
     mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
@@ -456,14 +474,22 @@ def build_sevadar_list_export(
         actor_id=actor_id,
         centre_id=centre_id_for_audit,
         field="export",
-        old_value=filter_scope,
+        old_value={
+            **filter_scope,
+            "selection": (
+                compact_selection_manifest(selection_manifest)
+                if selection_manifest is not None
+                else None
+            ),
+        },
         new_value={
             "rows": len(rows),
             "checksum_sha256": checksum,
             "classification": CLASSIFICATION,
         },
     )
-    db.commit()
+    if commit:
+        db.commit()
     return SevadarExportResult(
         body=body,
         generation_id=generation_id,

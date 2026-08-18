@@ -1,7 +1,11 @@
 # Retire skills and implement household phone-tree files
 
-Status: In progress
+Status: Completed
 Owner: SIMS development
+Approvers: Product, Security, Privacy, Operations, QA
+Date: 2026-08-17
+Completion evidence: PR #145 merged at `a20d37d`; final seed, migration,
+contract, backend, frontend and browser validation completed on current main.
 
 ## Decision
 
@@ -67,6 +71,15 @@ removal history.
   from the Sangat flows.
 - Existing profile-view upload and all certificate/language flows remain intact.
 
+## Progress
+
+- [x] Skills removed from operational models, APIs, fixtures, imports and contracts.
+- [x] Retirement migration and explicit local-development disposal guard shipped.
+- [x] Sangat photo writes removed; Sevadar photo ownership and linked projection shipped.
+- [x] Family phone-tree upload, replacement, protected read and removal shipped.
+- [x] Reference seed data contains no retired skill table entries.
+- [x] Independent review, full rerun and handoff evidence complete.
+
 ## Verification
 
 - Backend: disposable SQLite migration run, contract verification, Ruff check,
@@ -84,6 +97,22 @@ removal history.
 - Atomic commit 2: Sevadar photo boundary and household phone-tree files.
 - Push once after local gates pass. Merge through PR only after hosted checks and
   independent review pass. Delete local and remote feature branches after merge.
+
+## Final Evidence
+
+- PR #145 merged skill retirement, Sevadar photo ownership and phone-tree runtime.
+- Alembic revisions `0098_retire_skills`, `0099_family_phone_tree`,
+  `0100_retire_non_sevadar_photos` and `0101_sevadar_photo_pointer` are applied
+  and covered by migration tests.
+- `test_skill_retirement.py`, `test_member_photo_phone_tree.py` and certificate
+  migration tests pass; source scan rejects operational skill writers.
+- `apps/backend/fixtures/reference/legacy_configuration.json` contains no skill
+  seed or excluded-table entries. Historical migration revisions remain archive
+  evidence only.
+- Main baseline and current feature branch full backend, frontend, Compose and
+  browser validation passed.
+- Residual risk: existing local databases with skill rows still require explicit
+  `APP_ENV=development` disposal before cleanup migration.
 
 ## Risks
 

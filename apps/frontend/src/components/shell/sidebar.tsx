@@ -118,7 +118,6 @@ export function Sidebar({
           href: "/rotation",
           label: "Rotation planner",
           icon: "rotation",
-          badge: "live",
           perm: "rotation.read",
         },
       ],

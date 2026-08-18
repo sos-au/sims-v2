@@ -1749,9 +1749,7 @@
       "sevamgmt_sevadar_certificate",
       "sevamgmt_sevadar_document",
       "sevamgmt_sevadar_idcard",
-      "sevamgmt_sevadar_languages",
-      "sevamgmt_sevadar_skills",
-      "sevamgmt_skill"
+      "sevamgmt_sevadar_languages"
     ],
     "source": "legacy_django_configuration"
   },
