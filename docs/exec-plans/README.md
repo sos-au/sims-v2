@@ -46,6 +46,7 @@ Filename prefixes = stable plan IDs, not order.
 | 9 | Media/documents/reports | [08](active/08-media-documents-reporting-runtime.md) |
 | 9a | Seva demand and allocation report (PAR-020) | [25](active/25-seva-demand-and-allocation-report.md) |
 | 9b | Named documents and certificate evidence (PAR-006 / PAR-017 / ENH-005) | [09b](active/09b-named-documents-and-certificate-evidence.md) (Review) |
+| 9c | Retire skills, enforce Sevadar photo ownership and add family phone-tree files | [29](completed/29-retire-skills-and-sangat-photo-upload.md) (Completed) |
 | 10 | Attendance provenance/LAN HTTPS/local recovery | [09](active/09-attendance-provenance-and-lan-https.md) |
 | 11 | Final cross-cutting integrity/freeze | [12 Packages 2-4](active/12-schema-foundation-and-reconciliation.md#package-2-time-and-integrity) |
 | 12 | Packaging/release foundation | [14](active/14-desktop-packaging-release.md) |
@@ -62,8 +63,8 @@ them into the required sequence.
 | Monthly contact-audience snapshots/deltas and Google Contacts export | [21](active/21-recurring-contact-audience-exports.md) |
 | PVC request eligibility and calibrated paper printing | [22](active/22-card-eligibility-and-paper-printing.md) |
 | Offline in-app notification task inbox | [23](active/23-notification-task-inbox.md) |
-| Bounded bulk selection and profile/card operations | [30](active/30-bulk-selection-and-profile-operations.md) (Draft) |
-Plans 21-23 and Plan 30 are Draft and non-blocking for v1 parity. ACS/SES delivery and digital
+| Bounded bulk selection and profile/card operations | [30](completed/30-bulk-selection-and-profile-operations.md) (Completed) |
+Plans 21-23 remain Draft and non-blocking for v1 parity. ACS/SES delivery and digital
 forms are outside Plan 23; Product may promote approved in-app task work separately.
 
 Spec-to-plan coverage and decision authority live in [`product-specs/README.md`](../product-specs/README.md). `None` = deliberately deferred; every non-deferred spec needs at least one owning plan before approval.

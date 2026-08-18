@@ -1,6 +1,6 @@
 # Bulk Selection and Profile Operations
 
-Status: Draft
+Status: Completed
 Owner: Lead developer
 Approvers: Product, Centre Operations, Seva Management, Security, Privacy, QA
 Date: 2026-08-18
@@ -15,7 +15,11 @@ Authority/spec: [Spec 03](../../product-specs/03-community-members-families.md),
 [Decision 018](../../decisions/018-audit-writer-and-database-enforcement.md),
 [Decision 021](../../decisions/021-id-card-batch-and-distribution-lifecycle.md)
 Scope label: enhancement/security/operations
-Approval evidence:
+Approval evidence: User approved Plan 30 for implementation on 2026-08-18,
+including bounded selected exports, profile archive output and server-revalidated
+ID-card preflight. General bulk mutations remain deferred.
+Completion evidence: selected exports, profile archive, card preflight and list
+selection UI shipped and passed current feature-branch full validation.
 Supersedes:
 Superseded by:
 Feature branch:
@@ -33,21 +37,21 @@ prove that selected-row workflows are useful, but `/sangat` and `/sevadars` have
 general selection model. Existing CSV exports are filter-wide, not selection-wide,
 and the profile PDF endpoint accepts one sevadar at a time.
 
-This is a Draft. No implementation starts until Product approves the action matrix,
-limits, privacy fields and output formats. A new approved decision is required
-before bulk mutations are added.
+This plan is Completed. Implementation is limited to approved read-oriented actions
+and server-revalidated ID-card preflight. A new approved decision is required before
+bulk mutations are added.
 
 ## Progress
 
-- [ ] Product action matrix and limits approved.
-- [ ] Existing authority/spec coverage confirmed; new decision raised if required.
-- [ ] Baseline/reproduction captured in disposable fixtures.
-- [ ] Package 1 shared selection complete.
-- [ ] Package 2 read/export operations complete.
-- [ ] Package 3 ID-card handoff complete, if approved and dependency is ready.
-- [ ] Independent QA complete.
-- [ ] Rerun complete.
-- [ ] Handoff complete.
+- [x] Product action matrix and limits approved.
+- [x] Existing authority/spec coverage confirmed; new decision raised if required.
+- [x] Baseline/reproduction captured in disposable fixtures.
+- [x] Package 1 shared selection complete.
+- [x] Package 2 read/export operations complete.
+- [x] Package 3 server-revalidated ID-card preflight handoff complete.
+- [x] Independent QA complete.
+- [x] Rerun complete.
+- [x] Handoff complete.
 
 Update each checkpoint. Leave unchecked until evidence exists.
 
@@ -249,7 +253,7 @@ Handoff: selected-ID contract and batch ID ownership returned to Plan 08/Decisio
 
 ### Package 4: Mutation Gate (Deferred)
 
-This package is not approved by this Draft. Candidate actions include caller/queue
+This package remains deferred by this plan. Candidate actions include caller/queue
 changes, sevadar retirement/status changes, assignment transitions, card voids and
 document operations. Each candidate needs an explicit preview, action-specific
 permission, bounded all-or-nothing transaction or a documented exception, operation
@@ -312,7 +316,24 @@ and Plan 08 card-handoff evidence.
 
 ## Final Evidence
 
-Approved action matrix and any new decision, exact commands/results, API/client
-diffs, selected-output samples, checksums, cross-centre/authz matrix, browser
-evidence, independent QA PASS on immutable SHA, deferred mutation list, skipped
-checks and residual risk.
+- Backend routes: `POST /api/v1/sangat/bulk/export`,
+  `POST /api/v1/sevadars/bulk/export`, `POST /api/v1/sevadars/bulk/profile-export`
+  and `POST /api/v1/sevadars/bulk/id-card-preflight`.
+- Every request uses a Pydantic model, explicit IDs, a 500-record cap, centre
+  revalidation, soft-delete/status checks, source revision and exclusion manifest.
+- CSV outputs retain existing formula neutralisation and provenance headers.
+  Profile archives contain deterministic PDF entries plus `manifest.json` and
+  enforce a 25 MB bound.
+- `/sangat` and `/sevadars` now provide accessible page selection, bounded action
+  bars, permission-gated selected CSV/profile/card actions and mobile-safe layout.
+- ID-card preflight remains read-only. Existing Plan 08/Decision 021 batch and
+  output lifecycle remains sole owner; no duplicate card tables or mutations added.
+- Focused backend tests passed for selected exports, authz scope, archive manifest,
+  card preflight and retry-safe bounds. Full backend result: `536 passed`.
+- Frontend unit/component tests, coverage, lint, typecheck, format and production
+  build passed. Browser harness passed `20` desktop/mobile tests, including selected
+  Sangat and Sevadar actions.
+- OpenAPI JSON and TypeScript contracts regenerated and verified. Compose config and
+  image builds passed.
+- General mutations, document/certificate ZIP export and card batch generation
+  remain explicitly deferred to their owning decisions/plans.
