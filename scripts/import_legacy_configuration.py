@@ -75,6 +75,9 @@ APPROVED_EVENT_NAME = re.compile(
     r"(?:Sydney|Melbourne|Darwin|Launceston|Hobart)(?: \d{4})?$|^National Seva Day$"
 )
 RETIRED_CODE_FIELDS = frozenset({"skill", "skill type", "skill_type"})
+PROVENANCE_EXCLUDED_TABLES = frozenset(
+    table for table in FORBIDDEN_TABLES if "skill" not in table.casefold()
+)
 
 
 def _rows(connection: sqlite3.Connection, table: str, query: str) -> list[dict[str, Any]]:
@@ -143,7 +146,7 @@ def extract(source: Path) -> dict[str, Any]:
         "provenance": {
             "source": "legacy_django_configuration",
             "contains_person_data": False,
-            "excluded_tables": sorted(FORBIDDEN_TABLES),
+            "excluded_tables": sorted(PROVENANCE_EXCLUDED_TABLES),
         },
         "codes": [row for row in data["codes"] if not _is_retired_code(row)],
         "centres": [

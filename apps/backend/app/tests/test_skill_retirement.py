@@ -180,7 +180,9 @@ def test_reference_fixture_contains_no_skills():
     )
     assert "skills" not in payload
     assert not any(row.get("field_name") == "Skill Type" for row in payload["codes"])
-    assert "sevamgmt_skill" in payload["provenance"]["excluded_tables"]
+    assert not any(
+        "skill" in table.casefold() for table in payload["provenance"]["excluded_tables"]
+    )
 
 
 def test_legacy_configuration_import_filters_retired_skill_codes():
@@ -274,10 +276,8 @@ def test_skill_retirement_source_tree_has_no_operational_references():
             '"sevamgmt_sevadar_skills",',
             '"sevamgmt_skill",',
             'RETIRED_CODE_FIELDS = frozenset({"skill", "skill type", "skill_type"})',
-        ),
-        "apps/backend/fixtures/reference/legacy_configuration.json": (
-            '"sevamgmt_sevadar_skills",',
-            '"sevamgmt_skill"',
+            "PROVENANCE_EXCLUDED_TABLES = frozenset(",
+            'table for table in FORBIDDEN_TABLES if "skill" not in table.casefold()',
         ),
     }
     needles = ("skill", "skill_ids", "skill-catalog", "sevadar_skill")
