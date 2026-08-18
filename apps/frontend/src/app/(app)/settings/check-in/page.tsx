@@ -103,7 +103,7 @@ export default function CheckInSettingsPage() {
   }
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-form">
       <div className="page-head">
         <div>
           <div className="eyebrow">Settings</div>

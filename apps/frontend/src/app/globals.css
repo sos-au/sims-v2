@@ -1761,6 +1761,17 @@ h2.sec,
 .field-sheet-list > .card.card-pad {
   padding: 14px 18px;
 }
+.field-sheet-list .rotation-board,
+.field-sheet-list .rotation-board-split {
+  border-color: var(--field-rule);
+  border-radius: 0;
+  box-shadow: none;
+}
+.field-sheet-list .rotation-board-split > .row {
+  color: var(--field-teal-dark) !important;
+  background: #edf6f6 !important;
+  border-bottom-color: #b8d0d2 !important;
+}
 .field-sheet-list .searchbar {
   background: var(--field-surface);
   border-color: var(--field-rule);
@@ -1811,6 +1822,93 @@ h2.sec,
 }
 .field-sheet-list .field-sheet-list-footer-link a {
   color: var(--field-teal-dark) !important;
+}
+
+.settings-register {
+  overflow: hidden;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+}
+.settings-register-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 16px;
+  min-height: 82px;
+  padding: 16px 20px;
+  color: var(--field-ink);
+  text-decoration: none;
+  border-bottom: 1px solid #e0ebec;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.settings-register-row:last-child {
+  border-bottom: 0;
+}
+.settings-register-row:hover,
+.settings-register-row:focus-visible {
+  background: #f2f9f9;
+  color: var(--field-teal-dark);
+}
+.settings-register-row:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: -3px;
+}
+.settings-register-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: var(--field-teal-dark);
+  border: 1px solid var(--field-rule);
+  background: var(--field-teal-wash);
+}
+.settings-register-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.settings-register-copy strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+.settings-register-copy span {
+  overflow-wrap: anywhere;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.settings-register-arrow {
+  width: 18px;
+  height: 18px;
+  color: var(--field-teal);
+}
+.settings-empty {
+  padding: 22px 20px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+  color: var(--field-ink-soft);
+  text-align: center;
+}
+
+@media (max-width: 620px) {
+  .settings-register-row {
+    grid-template-columns: 38px minmax(0, 1fr) 18px;
+    gap: 12px;
+    min-height: 76px;
+    padding: 14px 15px;
+  }
+  .settings-register-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .settings-register-copy strong {
+    font-size: 14px;
+  }
+  .settings-register-copy span {
+    font-size: 12.5px;
+  }
 }
 
 .field-sheet-profile .sevadar-profile-header {

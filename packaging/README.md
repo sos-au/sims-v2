@@ -23,7 +23,8 @@ continues to use `apps/backend/.local` and `apps/backend/uploads`.
 ## Development package
 
 Build on the target operating system. PyInstaller and Node do not cross-compile in this
-workflow.
+workflow. The builder requires Node `24.18.0` and npm `12.0.1`; it resolves relative
+`--output` and `--node-cache` paths from the calling directory before invoking tools.
 
 ```sh
 uv run --project apps/backend --group package --locked python scripts/build_desktop.py \

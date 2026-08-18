@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 NODE_VERSION = "24.18.0"
+NPM_VERSION = "12.0.1"
 MAX_PACKAGE_FILES = 100_000
 MAX_PACKAGE_BYTES = 10 * 1024 * 1024 * 1024
 SEMVER = re.compile(
@@ -51,13 +52,22 @@ TARGETS: dict[str, dict[str, str]] = {
 }
 
 
+def resolve_command(command: list[str]) -> list[str]:
+    if os.name == "nt" and command and command[0].lower() in {"npm", "npx"}:
+        executable = command[0]
+        if not executable.lower().endswith(".cmd"):
+            executable += ".cmd"
+        return [executable, *command[1:]]
+    return command
+
+
 def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> None:
-    subprocess.run(command, cwd=cwd, check=True, env=env)
+    subprocess.run(resolve_command(command), cwd=cwd, check=True, env=env)
 
 
 def capture(command: list[str], *, cwd: Path) -> str:
     result = subprocess.run(
-        command, cwd=cwd, check=True, text=True, capture_output=True
+        resolve_command(command), cwd=cwd, check=True, text=True, capture_output=True
     )
     return result.stdout.strip()
 
@@ -225,13 +235,13 @@ def make_sbom(
     for path, package in frontend_lock.get("packages", {}).items():
         if not path.startswith("node_modules/") or "version" not in package:
             continue
-        name = path.removeprefix("node_modules/")
+        name = path.removeprefix("node_modules/").rsplit("/node_modules/", 1)[-1]
         components.append(
             {
                 "type": "library",
                 "name": name,
                 "version": package["version"],
-                "purl": f"pkg:npm/{name}@{package['version']}",
+                "purl": f"pkg:npm/{name.replace('@', '%40', 1)}@{package['version']}",
             }
         )
     components.append({"type": "framework", "name": "node", "version": NODE_VERSION})

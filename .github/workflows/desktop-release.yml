@@ -64,6 +64,10 @@ jobs:
           npm install --global "npm@${NPM_VERSION}"
           uv sync --project apps/backend --locked --group package
 
+      - name: Test packaging helpers
+        shell: bash
+        run: PYTHONPATH=. uv run --project apps/backend --locked pytest -c apps/backend/pyproject.toml scripts/tests/test_desktop_release.py
+
       - name: Stage RC package
         shell: bash
         env:

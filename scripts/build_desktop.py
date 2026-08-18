@@ -18,6 +18,7 @@ from pathlib import Path
 try:
     from scripts.desktop_common import (
         NODE_VERSION,
+        NPM_VERSION,
         TARGETS,
         capture,
         copy_tree,
@@ -32,6 +33,7 @@ try:
 except ModuleNotFoundError:
     from desktop_common import (
         NODE_VERSION,
+        NPM_VERSION,
         TARGETS,
         capture,
         copy_tree,
@@ -192,6 +194,16 @@ def build_frontend(
     repo_root: Path, package_dir: Path, version: str, source_sha: str
 ) -> None:
     frontend = repo_root / "apps/frontend"
+    node_version = capture(["node", "--version"], cwd=frontend)
+    if node_version != f"v{NODE_VERSION}":
+        raise RuntimeError(
+            f"desktop build requires Node v{NODE_VERSION}, found {node_version}"
+        )
+    npm_version = capture(["npm", "--version"], cwd=frontend)
+    if npm_version != NPM_VERSION:
+        raise RuntimeError(
+            f"desktop build requires npm {NPM_VERSION}, found {npm_version}"
+        )
     run(["npm", "ci", "--ignore-scripts"], cwd=frontend)
     run(["npm", "rebuild"], cwd=frontend)
     environment = os.environ.copy()
@@ -255,6 +267,8 @@ def write_launchers(package_dir: Path, target: str) -> None:
 
 def build(args: argparse.Namespace) -> Path | None:
     repo_root = Path(__file__).resolve().parents[1]
+    args.output = args.output.expanduser().resolve()
+    args.node_cache = args.node_cache.expanduser().resolve()
     validate_version(args.version)
     validate_source(repo_root, args.source_sha)
     validate_host(args.target)

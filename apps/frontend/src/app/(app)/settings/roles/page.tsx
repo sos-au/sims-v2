@@ -67,7 +67,7 @@ export default function RolesPage() {
   }
 
   return (
-    <div>
+    <div className="page field-sheet field-sheet-list">
       <div className="page-head" style={{ marginBottom: 18 }}>
         <div>
           <div className="eyebrow">Settings</div>

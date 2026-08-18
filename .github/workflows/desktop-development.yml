@@ -70,6 +70,10 @@ jobs:
       - name: Install locked packaging dependencies
         run: uv sync --project apps/backend --locked --group package
 
+      - name: Test packaging helpers
+        shell: bash
+        run: PYTHONPATH=. uv run --project apps/backend --locked pytest -c apps/backend/pyproject.toml scripts/tests/test_desktop_release.py
+
       - name: Build unsigned package
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
         shell: bash

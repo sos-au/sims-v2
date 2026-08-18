@@ -160,7 +160,7 @@ export default function NewRotationPage() {
     });
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-form">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href="/rotation">
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Rotation

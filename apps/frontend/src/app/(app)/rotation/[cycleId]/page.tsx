@@ -302,7 +302,7 @@ export default function RotationBoardPage() {
 
   if (cycleLoading) {
     return (
-      <div className="page page-wide fade-in">
+      <div className="page page-wide fade-in field-sheet field-sheet-list">
         {back}
         <div className="empty card card-pad" style={{ padding: "70px 30px" }}>
           <span className="faint">Loading rotation…</span>
@@ -313,7 +313,7 @@ export default function RotationBoardPage() {
 
   if (!cycle) {
     return (
-      <div className="page page-wide fade-in">
+      <div className="page page-wide fade-in field-sheet field-sheet-list">
         {back}
         <div className="empty card card-pad" style={{ padding: "70px 30px" }}>
           <h1 className="title" style={{ marginBottom: 8 }}>
@@ -328,7 +328,10 @@ export default function RotationBoardPage() {
   }
 
   return (
-    <div className="page page-wide fade-in" style={{ paddingBottom: 40 }}>
+    <div
+      className="page page-wide fade-in field-sheet field-sheet-list"
+      style={{ paddingBottom: 40 }}
+    >
       {back}
       {/* header */}
       <div className="page-head" style={{ marginBottom: 18 }}>

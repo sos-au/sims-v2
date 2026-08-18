@@ -460,7 +460,7 @@ function KanbanCard({
       style={{
         padding: "11px 12px",
         boxShadow: "var(--shadow-sm)",
-        borderLeft: "3px solid " + M[p.action].color,
+        borderTop: "2px solid " + M[p.action].color,
         cursor: "pointer",
         position: "relative",
       }}
@@ -872,7 +872,7 @@ export function TableView({
     .map((id) => byId.get(id))
     .filter((p): p is RotationProposal => !!p);
   return (
-    <div className="card" style={{ overflow: "hidden" }}>
+    <div className="card rotation-board" style={{ overflow: "hidden" }}>
       <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
         <table className="tbl" style={{ minWidth: 1100 }}>
           <thead>
@@ -1121,7 +1121,7 @@ export function SplitView({
 }: ViewProps & { areaNames: string[] }) {
   const back = backHref ?? `/rotation/${cycleId}`;
   return (
-    <div className="card" style={{ overflow: "hidden" }}>
+    <div className="card rotation-board-split" style={{ overflow: "hidden" }}>
       <div
         className="row"
         style={{
@@ -1244,7 +1244,7 @@ function MiniCard({
         borderRadius: 9,
         background: "var(--surface)",
         border: "1px solid var(--line)",
-        borderLeft: "3px solid " + M[p.action].color,
+        borderTop: "2px solid " + M[p.action].color,
         cursor: "pointer",
       }}
     >

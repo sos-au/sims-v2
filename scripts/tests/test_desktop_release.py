@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.desktop_common import deterministic_zip, make_sbom, sha256_file, write_json
+from scripts.build_desktop import build, build_frontend
+from scripts.desktop_common import (
+    deterministic_zip,
+    make_sbom,
+    resolve_command,
+    sha256_file,
+    write_json,
+)
 from scripts.verify_release_manifest import validate_manifest
 
 
@@ -18,6 +27,54 @@ class DesktopReleaseTests(unittest.TestCase):
         self.assertIn("alembic", names)
         self.assertIn("fastapi", names)
         self.assertNotIn("sims-backend", names)
+        self.assertTrue(all("node_modules" not in name for name in names))
+
+    def test_windows_resolves_npm_and_npx_command_files(self):
+        with patch("scripts.desktop_common.os.name", "nt"):
+            self.assertEqual(resolve_command(["npm", "ci"]), ["npm.cmd", "ci"])
+            self.assertEqual(resolve_command(["npx", "tool"]), ["npx.cmd", "tool"])
+            self.assertEqual(resolve_command(["uv", "run"]), ["uv", "run"])
+
+    def test_build_resolves_relative_output_and_cache_paths(self):
+        import scripts.build_desktop as build_desktop
+
+        with tempfile.TemporaryDirectory() as temporary:
+            previous = os.getcwd()
+            os.chdir(temporary)
+            try:
+                args = type("Args", (), {})()
+                args.source_sha = "a" * 40
+                args.version = "0.1.0"
+                args.target = "macos-arm64"
+                args.output = Path("dist/macos-arm64")
+                args.node_cache = Path(".cache/node")
+                args.channel = "development"
+                args.signing_status = "unsigned"
+                args.signer = ""
+                args.stage_only = True
+                with (
+                    patch.object(build_desktop, "validate_version"),
+                    patch.object(build_desktop, "validate_source"),
+                    patch.object(build_desktop, "validate_host"),
+                    patch.object(build_desktop, "build_backend"),
+                    patch.object(build_desktop, "build_frontend"),
+                    patch.object(
+                        build_desktop, "download_node", return_value=Path("node")
+                    ),
+                    patch.object(build_desktop, "extract_node"),
+                    patch.object(build_desktop, "copy_tree"),
+                ):
+                    build(args)
+                self.assertTrue(args.output.is_absolute())
+                self.assertTrue(args.node_cache.is_absolute())
+            finally:
+                os.chdir(previous)
+
+    def test_build_rejects_wrong_node_version(self):
+        root = Path(__file__).resolve().parents[2]
+        with patch("scripts.build_desktop.capture", return_value="v26.5.0"):
+            with self.assertRaisesRegex(RuntimeError, "requires Node"):
+                build_frontend(root, root / "tmp-package", "0.1.0", "a" * 40)
 
     def test_manifest_validates_archive_metadata_and_provenance(self):
         with tempfile.TemporaryDirectory() as temporary:
