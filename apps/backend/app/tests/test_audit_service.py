@@ -172,7 +172,7 @@ def test_action_catalog_has_unique_codes_and_covers_sites() -> None:
     gaps = deferred_or_gap_sites()
     assert gaps
     assert any(e.status is CoverageStatus.DEFERRED for e in gaps)
-    # No open GAP rows remain after Plan 200 Package 2; deferred inventory only.
+    # No open GAP rows remain after Plan 09b Package 2; deferred inventory only.
     assert not any(e.status is CoverageStatus.GAP for e in gaps)
     assert not any(e.site == "domain:documents_protected_reads" for e in gaps)
     assert any(

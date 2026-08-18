@@ -37,7 +37,7 @@ retention.
   operator crop request now apply to new uploads; named derivatives are emitted.
   Bounded legacy backfill command is available; card batch and report workflows
   remain open. Named document versioning, centre requirement rules beyond
-  `is_required`, and certificate protected uploads moved to Plan 200 (2026-08-06).
+  `is_required`, and certificate protected uploads moved to Plan 09b (2026-08-06).
 - Plan 15 owns identifier aliases/QR credentials. Plan 10 owns audit writer/journal.
 - Decision 010 accepted with pinned 800x1000 v1 headshot dimensions.
 
@@ -56,7 +56,7 @@ retention.
 | 2026-07-27 | Plan 08 owns card/media domain tables. | Kill migration overlap with Plans 15/12. | Other plans consume this handoff. |
 | 2026-07-29 | Initial release uses local disk and a 4:5 headshot master. | Local laptop/server deployments do not need hosted storage or malware scanning before release. | Azure/S3, hosted scanning and retention automation remain later milestones; centre-specific card fields stay configurable. |
 | 2026-08-05 | Name Package 2b formats Paper Print (PDF) and Badgy Print (XLSX); keep ownership in Plan 08. | Product supplied legacy PDF + Badgy sample; Plan 22 was then blocked on Decision 027. | PAR-015 proceeds as 2b after 2a; Spec 23 stays Draft. |
-| 2026-08-06 | Hand Spec 05 named-document requirements, document-version lifecycle, certificate protected uploads and protected-read evidence to [Plan 200](200-named-documents-and-certificate-evidence.md). | Package 2 delivered ID-card register/print; `test_document_versions.py` and ENH-005 never shipped under Plan 08. | Plan 08 keeps headshots, ID-card batches/print and report provenance; Plan 200 owns PAR-006 / PAR-017 document remainder / ENH-005. |
+| 2026-08-06 | Hand Spec 05 named-document requirements, document-version lifecycle, certificate protected uploads and protected-read evidence to [Plan 09b](09b-named-documents-and-certificate-evidence.md). | Package 2 delivered ID-card register/print; `test_document_versions.py` and ENH-005 never shipped under Plan 08. | Plan 08 keeps headshots, ID-card batches/print and report provenance; Plan 09b owns PAR-006 / PAR-017 document remainder / ENH-005. |
 
 ## Non-goals
 
@@ -71,7 +71,7 @@ retention.
   Plan 10 append-only audit interface. Do not redefine their tables/services.
 - Plan 08 owns `media_asset`, card-batch/item/output, generated-artefact
   models/migrations. Document-version / named-requirement / certificate-evidence
-  schema is owned by [Plan 200](200-named-documents-and-certificate-evidence.md)
+  schema is owned by [Plan 09b](09b-named-documents-and-certificate-evidence.md)
   after the Package 1 storage contract. Plan 12 adds cross-cutting integrity
   constraints only after domain schema handoff.
 - Every route: Pydantic request/response models, centre policy, bounded sizes.
@@ -104,16 +104,16 @@ Prerequisite: Package 1 storage contract, Plan 15 alias/QR handoff.
 **Ownership split (2026-08-06):** named document requirements, document
 slot/version lifecycle, certificate protected uploads and document/certificate
 protected-read audit evidence moved to
-[Plan 200](200-named-documents-and-certificate-evidence.md). Plan 08 Package 2
+ [Plan 09b](09b-named-documents-and-certificate-evidence.md). Plan 08 Package 2
 retains ID-card register and print adapters only. Existing sevadar document upload
 foundation (centre types, `is_required`, basic ingest) remains the Package 1
-storage consumer Plan 200 extends — do not regress those routes under Plan 08.
+ storage consumer Plan 09b extends — do not regress those routes under Plan 08.
 
 Historical first-red referenced `test_document_versions.py`; that file was never
 shipped here. Allowed current paths for remaining Package 2 work: new/updated
 `app/models/id_card.py`, `app/services/id_cards.py`, `app/api/routes/id_cards.py`,
 card UI/tests, forward migrations only. Never rewrite existing revisions.
-No-touch: QR credential/token-history, audit journal tables, and Plan 200
+No-touch: QR credential/token-history, audit journal tables, and Plan 09b
 document/certificate schema once Active.
 
 #### Package 2a (done): physical-card register only

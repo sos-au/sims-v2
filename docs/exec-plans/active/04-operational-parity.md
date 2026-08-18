@@ -15,7 +15,7 @@ Decision 028 is Accepted and AV-04-04 is `RETIREMENT_ACTIVE`
 1. Audit/access policy and file storage contract.
 2. Documents, certificates and ID-card metadata — ID cards / print remain
    Plan 08; named documents + certificate evidence owned by
-   [Plan 200](200-named-documents-and-certificate-evidence.md) (Active).
+   [Plan 09b](09b-named-documents-and-certificate-evidence.md) (Review).
 3. QR/token history and attendance resolver.
 4. Sangat attendance zones and bulk roll-call.
 5. Reports, exports and print artefacts — Spec 10 Plan step 1 catalogue

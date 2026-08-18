@@ -2352,7 +2352,7 @@ def upload_certificate_evidence(
     certificate_id: str,
     file: UploadFile = File(...),
 ) -> CertificateEvidenceRead:
-    """Upload or replace a protected certificate scan (Plan 200 Package 2)."""
+    """Upload or replace a protected certificate scan (Plan 09b Package 2)."""
     centre_id = _sevadar_centre_id(db, sevadar_id)
     if centre_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")

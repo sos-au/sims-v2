@@ -6,7 +6,7 @@ scope and Sevadar read permission; same-origin ``<img src>`` requests carry the
 local session cookie. Today Sevadar profile photos, household phone-tree forms,
 sevadar documents and certificate scans are served.
 
-Sevadar document and certificate evidence downloads use Plan 200 presentation
+Sevadar document and certificate evidence downloads use Plan 09b presentation
 filenames (``SVD-{number}-{typecode}-v{NN}.{ext}``) via Content-Disposition.
 Profile photos stay ``inline`` without a presentation name.
 """

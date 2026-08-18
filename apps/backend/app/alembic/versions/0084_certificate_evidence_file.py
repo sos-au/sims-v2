@@ -1,4 +1,4 @@
-"""Certificate evidence as protected File uploads (Plan 200 Package 2).
+"""Certificate evidence as protected File uploads (Plan 09b Package 2).
 
 Revision ID: 0084_certificate_evidence_file
 Revises: 0083_document_slots_and_codes

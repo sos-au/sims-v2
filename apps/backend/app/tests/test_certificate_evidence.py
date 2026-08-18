@@ -1,4 +1,4 @@
-"""Certificate scan evidence as protected File uploads (Plan 200 Package 2)."""
+"""Certificate scan evidence as protected File uploads (Plan 09b Package 2)."""
 
 from __future__ import annotations
 

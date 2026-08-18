@@ -209,7 +209,7 @@ _EXT_CONTENT_TYPE = {
     "jpeg": "image/jpeg",
     "png": "image/png",
 }
-# Spec 05 / Plan 200: reject oversized multi-page scans by default.
+# Spec 05 / Plan 09b: reject oversized multi-page scans by default.
 MAX_DOCUMENT_PDF_PAGES = 50
 
 _MAGIC_SIGNATURES: tuple[tuple[bytes, str, frozenset[str]], ...] = (

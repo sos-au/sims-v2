@@ -1,6 +1,6 @@
 # Drop event from Sangat attendance
 
-Status: Implemented on `fix/merge-sangat-attendance`
+Status: Review
 Scope: Sangat headcount schema, API, UI and legacy import
 
 Sangat headcount is one aggregate record per centre and attendance date. It no

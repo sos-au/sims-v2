@@ -2011,7 +2011,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Certificate Evidence
-         * @description Upload or replace a protected certificate scan (Plan 200 Package 2).
+         * @description Upload or replace a protected certificate scan (Plan 09b Package 2).
          */
         post: operations["upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post"];
         /** Delete Certificate Evidence */
