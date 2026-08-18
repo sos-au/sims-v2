@@ -227,8 +227,9 @@ Decision 021 preflight and batch-creation contract. If that dependency is not re
 this package remains blocked; do not duplicate its incomplete lifecycle here.
 
 Add an explicit action from selected active sevadars to the ID-card batch workspace.
-Plan 30 snapshots the selection and runs preflight. If the approved Plan 08 contract
-creates a batch, Plan 08 owns that mutation and returns a bounded batch identifier;
+Plan 30 snapshots the selection and invokes Plan 08 preflight. If the approved Plan
+08 contract creates a batch, Plan 08 owns that mutation and returns a bounded batch
+identifier;
 otherwise Plan 30 returns preflight findings without creating a batch. The UI then
 opens the existing batch workflow only when a batch identifier is returned;
 otherwise it displays preflight findings. The operation reports missing photo,
