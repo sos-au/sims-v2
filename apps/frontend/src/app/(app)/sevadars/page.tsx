@@ -24,10 +24,14 @@ import {
 import { fileUrl } from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
+import { SelectionActionBar } from "@/components/selection-action-bar";
 import { useSevaAreaGroups } from "@/lib/areas-api";
 import {
   downloadSevadarListCsv,
   downloadSevaAssignmentListCsv,
+  downloadSelectedProfileArchive,
+  downloadSelectedSevadarCsv,
+  preflightSelectedIdCards,
   useSevadars,
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
@@ -62,6 +66,8 @@ const YES_NO_OPTS = [
   { value: "false", label: "No" },
 ];
 const PAGE_SIZE = 50;
+const MAX_SELECTION = 500;
+const EMPTY_SELECTION = new Set<string>();
 
 function fmtPhone(p?: string | null) {
   if (!p) return "";
@@ -105,6 +111,10 @@ export default function SevadarsPage() {
   const [sevaAreaId, setSevaAreaId] = React.useState("");
   const [showFilters, setShowFilters] = React.useState(false);
   const [page, setPage] = React.useState(0);
+  const [selection, setSelection] = React.useState({
+    key: "",
+    ids: EMPTY_SELECTION,
+  });
   const areaGroups = useSevaAreaGroups();
   const activeFilterCount =
     (cat !== "All" ? 1 : 0) +
@@ -132,6 +142,40 @@ export default function SevadarsPage() {
   });
   const items: Sevadar[] = data?.items ?? [];
   const total = data?.total ?? 0;
+  const selectionKey = [
+    centreId,
+    q,
+    cat,
+    status,
+    gender,
+    initiated,
+    verified,
+    sevaAreaId,
+    page,
+  ].join("|");
+  const selected =
+    selection.key === selectionKey ? selection.ids : EMPTY_SELECTION;
+
+  React.useEffect(() => {
+    React.startTransition(() => {
+      setSelection((current) =>
+        current.key === selectionKey
+          ? current
+          : { key: selectionKey, ids: EMPTY_SELECTION },
+      );
+    });
+  }, [selectionKey]);
+
+  function updateSelection(updater: (current: Set<string>) => Set<string>) {
+    setSelection((current) => ({
+      key: selectionKey,
+      ids: updater(current.key === selectionKey ? current.ids : new Set()),
+    }));
+  }
+
+  function clearSelection() {
+    setSelection({ key: selectionKey, ids: EMPTY_SELECTION });
+  }
   const [downloading, setDownloading] = React.useState(false);
   const [downloadingAssignments, setDownloadingAssignments] =
     React.useState(false);
@@ -178,6 +222,115 @@ export default function SevadarsPage() {
     }
   }
 
+  function toggleSelected(id: string) {
+    updateSelection((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < MAX_SELECTION) next.add(id);
+      else toast.error(`Select no more than ${MAX_SELECTION} records.`);
+      return next;
+    });
+  }
+
+  function togglePageSelection() {
+    const ids = items.map((item) => item.id);
+    const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
+    updateSelection((current) => {
+      const next = new Set(current);
+      if (allSelected) ids.forEach((id) => next.delete(id));
+      else {
+        for (const id of ids) {
+          if (next.size >= MAX_SELECTION) break;
+          next.add(id);
+        }
+      }
+      return next;
+    });
+  }
+
+  async function handleSelectedCsv() {
+    if (!centreId || selected.size === 0) return;
+    setDownloading(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadSelectedSevadarCsv(centreId, Array.from(selected)),
+      );
+      toast.success("Selected Sevadar CSV downloaded");
+      clearSelection();
+    } catch {
+      toast.error("Could not download selected Sevadar CSV");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  async function handleSelectedProfiles() {
+    if (!centreId || selected.size === 0) return;
+    setDownloading(true);
+    try {
+      await withTotpStepUp(() =>
+        downloadSelectedProfileArchive(centreId, Array.from(selected)),
+      );
+      toast.success("Selected profile archive downloaded");
+      clearSelection();
+    } catch {
+      toast.error("Could not download selected profile archive");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  async function handleCardPreflight() {
+    if (!centreId || selected.size === 0) return;
+    setDownloading(true);
+    try {
+      const result = await preflightSelectedIdCards(
+        centreId,
+        Array.from(selected),
+      );
+      if (result.eligible_ids.length === 0) {
+        sessionStorage.removeItem("sims.card.handoff");
+        const reasons = Array.from(
+          new Set(result.excluded.map((item) => item.reason)),
+        ).join(", ");
+        toast.error(
+          `No selected cards are eligible${reasons ? `: ${reasons}` : "."}`,
+        );
+        return;
+      }
+      const warnings = Object.entries(result.warnings)
+        .map(([reason, ids]) => `${reason.replaceAll("_", " ")}: ${ids.length}`)
+        .join(", ");
+      sessionStorage.setItem(
+        "sims.card.handoff",
+        JSON.stringify({
+          centreId,
+          ids: result.eligible_ids,
+          revision: result.selection_revision,
+        }),
+      );
+      if (result.excluded.length > 0) {
+        const reasons = Array.from(
+          new Set(result.excluded.map((item) => item.reason)),
+        ).join(", ");
+        toast.warning(
+          `${result.excluded.length} selected records need attention${reasons ? `: ${reasons}` : ""}${warnings ? `; ${warnings}` : ""}`,
+        );
+      } else if (warnings) {
+        toast.warning(`Card preflight warnings: ${warnings}`);
+      } else {
+        toast.success(
+          `${result.eligible_ids.length} cards ready for preflight`,
+        );
+      }
+      router.push(result.handoff_url);
+    } catch {
+      toast.error("Could not preflight selected cards");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return (
     <div className="page page-wide fade-in field-sheet field-sheet-list">
       <div className="page-head">
@@ -219,6 +372,41 @@ export default function SevadarsPage() {
           </Can>
         </div>
       </div>
+
+      {selected.size > 0 && (
+        <SelectionActionBar count={selected.size} onClear={clearSelection}>
+          <Can permission="sevadar.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={downloading}
+              onClick={handleSelectedCsv}
+            >
+              {downloading ? "Preparing…" : "Export selected CSV"}
+            </button>
+          </Can>
+          <Can permission="sevadar.profile.export" centreId={centreId}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={downloading}
+              onClick={handleSelectedProfiles}
+            >
+              Profile archive
+            </button>
+          </Can>
+          <Can permission="id_cards.read" centreId={centreId}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={downloading}
+              onClick={handleCardPreflight}
+            >
+              ID-card preflight
+            </button>
+          </Can>
+        </SelectionActionBar>
+      )}
 
       {/* toolbar */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
@@ -408,6 +596,18 @@ export default function SevadarsPage() {
         <table className="tbl">
           <thead>
             <tr>
+              <th style={{ width: 42 }}>
+                <input
+                  type="checkbox"
+                  aria-label="Select all Sevadars on page"
+                  checked={
+                    items.length > 0 &&
+                    items.every((item) => selected.has(item.id))
+                  }
+                  onChange={togglePageSelection}
+                  onClick={(event) => event.stopPropagation()}
+                />
+              </th>
               <th style={{ width: "24%" }}>Sevadar</th>
               <th>Seva area</th>
               <th>Status</th>
@@ -419,7 +619,7 @@ export default function SevadarsPage() {
             {isLoading && (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   style={{
                     textAlign: "center",
                     padding: "32px",
@@ -433,7 +633,7 @@ export default function SevadarsPage() {
             {!isLoading && items.length === 0 && (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   style={{
                     textAlign: "center",
                     padding: "32px",
@@ -450,6 +650,14 @@ export default function SevadarsPage() {
               const name = fullName(s.first_name, s.last_name);
               return (
                 <tr key={s.id} onClick={() => router.push(`/sevadars/${s.id}`)}>
+                  <td onClick={(event) => event.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${name}`}
+                      checked={selected.has(s.id)}
+                      onChange={() => toggleSelected(s.id)}
+                    />
+                  </td>
                   <td>
                     <div className="row" style={{ gap: 11 }}>
                       <Avatar

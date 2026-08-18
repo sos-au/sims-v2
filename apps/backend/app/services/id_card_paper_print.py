@@ -102,6 +102,32 @@ def get_approved_template(db: Session, *, centre_id: str) -> IdCardTemplate:
     return max(templates, key=_template_version_key)
 
 
+def validate_paper_print_preflight(db: Session, *, centre_id: str) -> None:
+    """Validate centre and approved template without creating card records."""
+    centre = db.get(Centre, centre_id)
+    if centre is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+    template = get_approved_template(db, centre_id=centre_id)
+    if not centre.name.strip() or not template.sos_label.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Centre name and SOS label are required by the approved template.",
+        )
+    try:
+        return_address_for_centre(
+            label=template.return_address_label,
+            street_address=centre.street_address,
+            suburb=centre.suburb,
+            state=_centre_state_value(centre),
+            postcode=centre.postcode,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
 def _template_version_key(template: IdCardTemplate) -> tuple[int, int | str]:
     match = re.fullmatch(r"v?(\d+)", template.version.strip(), re.IGNORECASE)
     if match:
@@ -257,6 +283,106 @@ def list_paper_print_candidates(
         for row in rows
     ]
     return PaperPrintCandidateList(total=int(total), items=items)
+
+
+def preflight_paper_print_selection(
+    db: Session,
+    *,
+    centre_id: str,
+    sevadar_ids: list[str],
+) -> list[dict[str, object]]:
+    """Check selected card inputs without issuing QR or card records."""
+    if not sevadar_ids:
+        return []
+    keys = [f"sid{i}" for i in range(len(sevadar_ids))]
+    rows = db.execute(
+        text(
+            "SELECT sd.id, sd.status, sd.deleted_at, m.centre_id, m.status, "
+            "m.deleted_at, sd.photo_file_id, "
+            "EXISTS (SELECT 1 FROM qr_credential q "
+            "WHERE q.sevadar_id = sd.id AND q.status = 'ACTIVE'), "
+            "(SELECT q.id FROM qr_credential q WHERE q.sevadar_id = sd.id "
+            "ORDER BY q.updated_at DESC LIMIT 1), "
+            "(SELECT q.expires_at FROM qr_credential q WHERE q.sevadar_id = sd.id "
+            "ORDER BY q.updated_at DESC LIMIT 1), "
+            "(SELECT q.updated_at FROM qr_credential q WHERE q.sevadar_id = sd.id "
+            "ORDER BY q.updated_at DESC LIMIT 1), "
+            "c.centre_id, c.status, EXISTS (SELECT 1 FROM id_card_batch_item bi "
+            "WHERE bi.card_id = c.id), m.first_name, m.last_name, m.gender, "
+            "sd.updated_at, m.updated_at, c.updated_at "
+            "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
+            "LEFT JOIN id_card c ON c.active_key = sd.id "
+            "WHERE sd.id IN (" + ",".join(f":{key}" for key in keys) + ")"
+        ),
+        dict(zip(keys, sevadar_ids, strict=True)),
+    ).all()
+    by_id = {row[0]: row for row in rows}
+    result: list[dict[str, object]] = []
+    photo_bytes_total = 0
+    for sevadar_id in sevadar_ids:
+        row = by_id.get(sevadar_id)
+        if row is None:
+            result.append({"sevadar_id": sevadar_id, "eligible": False, "reason": "not_found"})
+            continue
+        reason: str | None = None
+        photo_bytes: bytes | None = None
+        if row[3] != centre_id:
+            reason = "not_accessible"
+        elif row[2] is not None or row[5] is not None:
+            reason = "deleted"
+        elif row[1] != "ACTIVE" or row[4] != "ACTIVE":
+            reason = "not_active"
+        elif row[11] not in (None, centre_id):
+            reason = "card_other_centre"
+        elif row[12] not in (None, "DRAFT", "READY") or row[13]:
+            reason = "already_generated"
+        else:
+            photo_bytes, _ = _load_card_print_bytes(db, row[6])
+            if not photo_bytes:
+                reason = "missing_photo"
+            elif photo_bytes_total + len(photo_bytes) > MAX_PRINT_PHOTO_BYTES:
+                reason = "photo_bytes_limit"
+            else:
+                photo_bytes_total += len(photo_bytes)
+        photo_checksum = hashlib.sha256(photo_bytes).hexdigest() if photo_bytes else None
+        result.append(
+            {
+                "sevadar_id": sevadar_id,
+                "eligible": reason is None,
+                "reason": reason or "",
+                "has_active_qr": bool(row[7]),
+                "photo_checksum": photo_checksum,
+                "source_fields": [str(row[index]) for index in range(8, 20)],
+            }
+        )
+    return result
+
+
+def paper_print_selection_revision(
+    db: Session,
+    *,
+    centre_id: str,
+    sevadar_ids: list[str],
+) -> str:
+    preflight = preflight_paper_print_selection(
+        db,
+        centre_id=centre_id,
+        sevadar_ids=sevadar_ids,
+    )
+    centre = db.get(Centre, centre_id)
+    if centre is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
+    template = get_approved_template(db, centre_id=centre_id)
+    payload = {
+        "centre_id": centre_id,
+        "centre": {key: str(value) for key, value in centre.model_dump().items()},
+        "qr_origin": public_app_origin(),
+        "template": template_snapshot_hash(template),
+        "items": preflight,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
 
 def list_print_batches(
@@ -1020,7 +1146,19 @@ def render_paper_print(
     placeholder_sevadar_ids: list[str] | None = None,
     placeholder_reason: str | None = None,
     allow_placeholder: bool = False,
+    expected_selection_revision: str | None = None,
 ) -> PaperPrintRenderResult:
+    if expected_selection_revision is not None:
+        current_revision = paper_print_selection_revision(
+            db,
+            centre_id=centre_id,
+            sevadar_ids=sevadar_ids,
+        )
+        if current_revision != expected_selection_revision:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Selected card inputs changed. Run preflight again.",
+            )
     prepared = prepare_print_batch(
         db,
         centre_id=centre_id,

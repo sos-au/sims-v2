@@ -1546,6 +1546,23 @@ export interface paths {
         patch: operations["update_sangat_attendance_api_v1_sangat_attendance__entry_id__patch"];
         trace?: never;
     };
+    "/api/v1/sangat/bulk/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Selected Sangat Csv */
+        post: operations["export_selected_sangat_csv_api_v1_sangat_bulk_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sangat/export": {
         parameters: {
             query?: never;
@@ -1816,6 +1833,57 @@ export interface paths {
         put?: never;
         /** Create Sevadar */
         post: operations["create_sevadar_api_v1_sevadars_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/bulk/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Selected Sevadar Csv */
+        post: operations["export_selected_sevadar_csv_api_v1_sevadars_bulk_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/bulk/id-card-preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight Selected Id Cards */
+        post: operations["preflight_selected_id_cards_api_v1_sevadars_bulk_id_card_preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sevadars/bulk/profile-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Selected Sevadar Profiles */
+        post: operations["export_selected_sevadar_profiles_api_v1_sevadars_bulk_profile_export_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3015,12 +3083,48 @@ export interface components {
              */
             y: number;
         };
+        /** BulkExclusion */
+        BulkExclusion: {
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
+        /** BulkSelectionRequest */
+        BulkSelectionRequest: {
+            /** Centre Id */
+            centre_id: string;
+            /** Ids */
+            ids: string[];
+        };
         /** CallerRef */
         CallerRef: {
             /** Id */
             id: string;
             /** Name */
             name: string;
+        };
+        /** CardPreflightResponse */
+        CardPreflightResponse: {
+            /** Centre Id */
+            centre_id: string;
+            /** Eligible Ids */
+            eligible_ids: string[];
+            /** Excluded */
+            excluded: components["schemas"]["BulkExclusion"][];
+            /**
+             * Handoff Url
+             * @default /id-cards/print
+             */
+            handoff_url: string;
+            /** Requested Count */
+            requested_count: number;
+            /** Selection Revision */
+            selection_revision: string;
+            /** Warnings */
+            warnings: {
+                [key: string]: string[];
+            };
         };
         /** CatalogItem */
         CatalogItem: {
@@ -4541,6 +4645,8 @@ export interface components {
              * @constant
              */
             require_photo: true;
+            /** Selection Revision */
+            selection_revision?: string | null;
             /** Sevadar Ids */
             sevadar_ids: string[];
         };
@@ -9915,6 +10021,39 @@ export interface operations {
             };
         };
     };
+    export_selected_sangat_csv_api_v1_sangat_bulk_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Selected Sangat CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_sangats_csv_api_v1_sangat_export_get: {
         parameters: {
             query?: {
@@ -10620,6 +10759,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SevdarRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_selected_sevadar_csv_api_v1_sevadars_bulk_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Selected Sevadar CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preflight_selected_id_cards_api_v1_sevadars_bulk_id_card_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPreflightResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_selected_sevadar_profiles_api_v1_sevadars_bulk_profile_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Selected Sevadar profile archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             /** @description Validation Error */

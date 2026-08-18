@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import Session, select
 
 from app.api.deps import (
     CurrentAccess,
@@ -79,6 +79,29 @@ class PaperPrintCandidateFilters(BaseModel):
     q: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
+
+
+def _validate_selection_revision(db: Session, body: PaperPrintRequest) -> None:
+    if not body.selection_revision:
+        return
+    try:
+        revision = id_card_paper_print.paper_print_selection_revision(
+            db,
+            centre_id=body.centre_id,
+            sevadar_ids=body.sevadar_ids,
+        )
+    except (HTTPException, ValueError) as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    if revision != body.selection_revision:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Selected card inputs changed. Run preflight again.",
+        )
 
 
 class IdCardBatchFilters(BaseModel):
@@ -301,6 +324,7 @@ def paper_print(
 ) -> StreamingResponse:
     """Stream Paper Print (PDF) for new or unprinted register cards."""
     allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
+    _validate_selection_revision(db, body)
     try:
         result = id_card_paper_print.render_paper_print(
             db,
@@ -311,6 +335,7 @@ def paper_print(
             batch_id=body.batch_id,
             placeholder_sevadar_ids=body.placeholder_sevadar_ids,
             placeholder_reason=body.placeholder_reason,
+            expected_selection_revision=body.selection_revision,
             allow_placeholder=(
                 "id_cards.placeholder_photo.approve" in access.permissions_for(body.centre_id)
             ),
@@ -371,6 +396,7 @@ def badgy_print(
 ) -> Response:
     """Download a Badgy workstation package without marking cards printed."""
     allowed_centre_ids_for_permission(access, "id_cards.write", body.centre_id)
+    _validate_selection_revision(db, body)
     try:
         result = id_card_badgy.render_badgy_print(
             db,
@@ -381,6 +407,7 @@ def badgy_print(
             batch_id=body.batch_id,
             placeholder_sevadar_ids=body.placeholder_sevadar_ids,
             placeholder_reason=body.placeholder_reason,
+            expected_selection_revision=body.selection_revision,
             allow_placeholder=(
                 "id_cards.placeholder_photo.approve" in access.permissions_for(body.centre_id)
             ),

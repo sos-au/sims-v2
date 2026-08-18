@@ -68,6 +68,10 @@ export default function IdCardPaperPrintPage() {
   const [debounced, setDebounced] = React.useState("");
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [handoffIds, setHandoffIds] = React.useState<Set<string>>(new Set());
+  const [handoffRevision, setHandoffRevision] = React.useState<string | null>(
+    null,
+  );
   const [batchId, setBatchId] = React.useState<string | null>(null);
   const [badgyPassword, setBadgyPassword] = React.useState<string | null>(null);
   const [printing, setPrinting] = React.useState<"paper" | "badgy" | null>(
@@ -85,6 +89,8 @@ export default function IdCardPaperPrintPage() {
     setPrevKey(filterKey);
     setPage(0);
     setSelected(new Set());
+    setHandoffIds(new Set());
+    setHandoffRevision(null);
     setBatchId(null);
     setBadgyPassword(null);
   }
@@ -158,8 +164,12 @@ export default function IdCardPaperPrintPage() {
   );
 
   const selectableIds = React.useMemo(
-    () => new Set(needsPrint.filter(isSelectable).map((c) => c.sevadar_id)),
-    [needsPrint, isSelectable],
+    () =>
+      new Set([
+        ...needsPrint.filter(isSelectable).map((c) => c.sevadar_id),
+        ...handoffIds,
+      ]),
+    [handoffIds, needsPrint, isSelectable],
   );
   const [previousSelectableIds, setPreviousSelectableIds] =
     React.useState(selectableIds);
@@ -171,6 +181,42 @@ export default function IdCardPaperPrintPage() {
     () => new Set(Array.from(selected).filter((id) => selectableIds.has(id))),
     [selected, selectableIds],
   );
+  const registerSevadarIds = React.useMemo(
+    () => new Set(needsPrint.map((card) => card.sevadar_id)),
+    [needsPrint],
+  );
+  const handoffOnlyCount = Array.from(handoffIds).filter(
+    (id) => !registerSevadarIds.has(id),
+  ).length;
+
+  React.useEffect(() => {
+    if (!centreId) return;
+    const raw = sessionStorage.getItem("sims.card.handoff");
+    if (!raw) return;
+    try {
+      const handoff = JSON.parse(raw) as {
+        centreId?: string;
+        ids?: string[];
+        revision?: string;
+      };
+      if (
+        handoff.centreId !== centreId ||
+        !handoff.ids?.length ||
+        !handoff.revision
+      ) {
+        sessionStorage.removeItem("sims.card.handoff");
+        return;
+      }
+      React.startTransition(() => {
+        setHandoffIds(new Set(handoff.ids));
+        setSelected(new Set(handoff.ids));
+        setHandoffRevision(handoff.revision ?? null);
+      });
+      sessionStorage.removeItem("sims.card.handoff");
+    } catch {
+      sessionStorage.removeItem("sims.card.handoff");
+    }
+  }, [centreId, selectableIds]);
 
   function toggle(id: string) {
     const card = needsPrint.find((c) => c.sevadar_id === id);
@@ -188,6 +234,7 @@ export default function IdCardPaperPrintPage() {
       return;
     }
     setBadgyPassword(null);
+    setHandoffRevision(null);
     if (batchId) {
       setBatchId(null);
       setSelected(effectiveSelected.has(id) ? new Set() : new Set([id]));
@@ -204,6 +251,7 @@ export default function IdCardPaperPrintPage() {
 
   function togglePage() {
     setBadgyPassword(null);
+    setHandoffRevision(null);
     setBatchId(null);
     const ids = items.filter(isSelectable).map((c) => c.sevadar_id);
     const allOn =
@@ -236,6 +284,7 @@ export default function IdCardPaperPrintPage() {
       const body = {
         centre_id: centreId,
         sevadar_ids: eligibleSelected,
+        ...(handoffRevision ? { selection_revision: handoffRevision } : {}),
         require_photo: true as const,
       };
       const meta =
@@ -250,6 +299,8 @@ export default function IdCardPaperPrintPage() {
       );
       setBatchId(null);
       setSelected(new Set());
+      setHandoffIds(new Set());
+      setHandoffRevision(null);
       if (format === "badgy" && meta.packagePassword) {
         setBadgyPassword(meta.packagePassword);
       } else {
@@ -377,6 +428,36 @@ export default function IdCardPaperPrintPage() {
           </button>
         </Can>
       </div>
+
+      {handoffOnlyCount > 0 && (
+        <div
+          className="card card-pad"
+          role="status"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            marginBottom: 16,
+          }}
+        >
+          <span>
+            {handoffOnlyCount} preflight-eligible record
+            {handoffOnlyCount === 1 ? " has" : "s have"} no existing card row.
+            They remain selected for first card generation.
+          </span>
+          <button
+            className="btn btn-ghost btn-sm"
+            type="button"
+            onClick={() => {
+              setSelected(new Set());
+              setHandoffIds(new Set());
+              setHandoffRevision(null);
+            }}
+          >
+            Clear preflight selection
+          </button>
+        </div>
+      )}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <div

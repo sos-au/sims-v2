@@ -997,6 +997,51 @@
         "title": "Body_upload_sevadar_photo_api_v1_sevadars__sevadar_id__photo_post",
         "type": "object"
       },
+      "BulkExclusion": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "title": "BulkExclusion",
+        "type": "object"
+      },
+      "BulkSelectionRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "maxLength": 36,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "centre_id",
+          "ids"
+        ],
+        "title": "BulkSelectionRequest",
+        "type": "object"
+      },
       "CallerRef": {
         "properties": {
           "id": {
@@ -1013,6 +1058,61 @@
           "name"
         ],
         "title": "CallerRef",
+        "type": "object"
+      },
+      "CardPreflightResponse": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "eligible_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Eligible Ids",
+            "type": "array"
+          },
+          "excluded": {
+            "items": {
+              "$ref": "#/components/schemas/BulkExclusion"
+            },
+            "title": "Excluded",
+            "type": "array"
+          },
+          "handoff_url": {
+            "default": "/id-cards/print",
+            "title": "Handoff Url",
+            "type": "string"
+          },
+          "requested_count": {
+            "title": "Requested Count",
+            "type": "integer"
+          },
+          "selection_revision": {
+            "title": "Selection Revision",
+            "type": "string"
+          },
+          "warnings": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Warnings",
+            "type": "object"
+          }
+        },
+        "required": [
+          "centre_id",
+          "requested_count",
+          "eligible_ids",
+          "excluded",
+          "warnings",
+          "selection_revision"
+        ],
+        "title": "CardPreflightResponse",
         "type": "object"
       },
       "CatalogItem": {
@@ -6053,6 +6153,19 @@
             "default": true,
             "title": "Require Photo",
             "type": "boolean"
+          },
+          "selection_revision": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection Revision"
           },
           "sevadar_ids": {
             "items": {
@@ -20217,6 +20330,45 @@
         ]
       }
     },
+    "/api/v1/sangat/bulk/export": {
+      "post": {
+        "operationId": "export_selected_sangat_csv_api_v1_sangat_bulk_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Selected Sangat CSV export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Selected Sangat Csv"
+      }
+    },
     "/api/v1/sangat/export": {
       "get": {
         "description": "Export sangat people matching the list filters (Spec 10 EXP-02).",
@@ -21676,6 +21828,122 @@
         "tags": [
           "sevadars"
         ]
+      }
+    },
+    "/api/v1/sevadars/bulk/export": {
+      "post": {
+        "operationId": "export_selected_sevadar_csv_api_v1_sevadars_bulk_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Selected Sevadar CSV export"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Selected Sevadar Csv"
+      }
+    },
+    "/api/v1/sevadars/bulk/id-card-preflight": {
+      "post": {
+        "operationId": "preflight_selected_id_cards_api_v1_sevadars_bulk_id_card_preflight_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardPreflightResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preflight Selected Id Cards"
+      }
+    },
+    "/api/v1/sevadars/bulk/profile-export": {
+      "post": {
+        "operationId": "export_selected_sevadar_profiles_api_v1_sevadars_bulk_profile_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Selected Sevadar profile archive"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Selected Sevadar Profiles"
       }
     },
     "/api/v1/sevadars/cert-type-catalog": {

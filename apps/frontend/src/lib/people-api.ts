@@ -558,6 +558,83 @@ export async function downloadSevadarListCsv(params: {
   window.URL.revokeObjectURL(url);
 }
 
+function downloadBlob(
+  response: { data: Blob; headers: Record<string, string> },
+  fallback: string,
+) {
+  const cd = response.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename = (match && decodeURIComponent(match[1])) || fallback;
+  const url = window.URL.createObjectURL(response.data);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+/** Download a server-validated selected Sevadar CSV (Plan 30). */
+export async function downloadSelectedSevadarCsv(
+  centreId: string,
+  ids: string[],
+): Promise<void> {
+  const response = await api.post<Blob>(
+    "/api/v1/sevadars/bulk/export",
+    { centre_id: centreId, ids },
+    { responseType: "blob" },
+  );
+  downloadBlob(
+    {
+      data: response.data,
+      headers: response.headers as Record<string, string>,
+    },
+    "sevadar_selected.csv",
+  );
+}
+
+/** Download a bounded selected profile archive (Plan 30). */
+export async function downloadSelectedProfileArchive(
+  centreId: string,
+  ids: string[],
+): Promise<void> {
+  const response = await api.post<Blob>(
+    "/api/v1/sevadars/bulk/profile-export",
+    { centre_id: centreId, ids },
+    { responseType: "blob" },
+  );
+  downloadBlob(
+    {
+      data: response.data,
+      headers: response.headers as Record<string, string>,
+    },
+    "sevadar_profiles.zip",
+  );
+}
+
+export type IdCardPreflight = {
+  centre_id: string;
+  requested_count: number;
+  eligible_ids: string[];
+  excluded: Array<{ id: string; reason: string }>;
+  warnings: Record<string, string[]>;
+  selection_revision: string;
+  handoff_url: string;
+};
+
+/** Run server-side ID-card eligibility before opening existing print workflow. */
+export async function preflightSelectedIdCards(
+  centreId: string,
+  ids: string[],
+): Promise<IdCardPreflight> {
+  const { data } = await api.post<IdCardPreflight>(
+    "/api/v1/sevadars/bulk/id-card-preflight",
+    { centre_id: centreId, ids },
+  );
+  return data;
+}
+
 /** Download server-generated sevadar profile PDF (Spec 10 RPT-07). */
 export async function downloadSevadarProfilePdf(
   sevadarId: string,

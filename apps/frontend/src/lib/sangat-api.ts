@@ -176,6 +176,30 @@ export async function downloadSangatListCsv(params: {
   window.URL.revokeObjectURL(url);
 }
 
+/** Download a server-validated selected Sangat CSV (Plan 30). */
+export async function downloadSelectedSangatCsv(
+  centreId: string,
+  ids: string[],
+): Promise<void> {
+  const res = await api.post(
+    "/api/v1/sangat/bulk/export",
+    { centre_id: centreId, ids },
+    { responseType: "blob" },
+  );
+  const cd: string = res.headers["content-disposition"] ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const filename =
+    (match && decodeURIComponent(match[1])) || "sangat_selected.csv";
+  const url = window.URL.createObjectURL(res.data as Blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 /** Download families/households matching suburb search (Spec 10 EXP-03). */
 export async function downloadFamilyListCsv(params: {
   centreId?: string | null;

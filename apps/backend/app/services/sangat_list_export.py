@@ -21,6 +21,7 @@ from sqlmodel import Session, select
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.bulk_operations import compact_selection_manifest
 from app.services.export_bounds import mark_limit_reached
 from app.services.family_household import suburb_contains_param, suburb_contains_sql
 from app.services.identifiers import current_human_references, display_reference
@@ -102,8 +103,9 @@ def freeze_filter_scope(
     suburb: str | None,
     on_waitlist: bool | None,
     limit: int,
+    selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    scope = {
         "allowed_centres": None if allowed_centres is None else sorted(allowed_centres),
         "centre_id": centre_id,
         "search": search,
@@ -114,6 +116,9 @@ def freeze_filter_scope(
         "on_waitlist": on_waitlist,
         "limit": limit,
     }
+    if selection is not None:
+        scope["selection"] = selection
+    return scope
 
 
 def _get_exclude_et_ids(db: Session) -> set[str]:
@@ -183,15 +188,25 @@ def build_sangat_export_rows(
     suburb: str | None = None,
     on_waitlist: bool | None = None,
     limit: int = 10000,
+    selected_ids: list[str] | None = None,
 ) -> list[SangatExportRow]:
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
+    if selected_ids is not None:
+        if not selected_ids or len(selected_ids) > 500:
+            raise ValueError("selected_ids must contain between 1 and 500 IDs")
 
     exclude_et_ids = _get_exclude_et_ids(db)
     current_year = date.today().year
 
     where_parts: list[str] = ["m.deleted_at IS NULL"]
     params: dict[str, Any] = {}
+
+    if selected_ids is not None:
+        keys = [f"selected{i}" for i in range(len(selected_ids))]
+        where_parts.append("m.id IN (" + ",".join(f":{key}" for key in keys) + ")")
+        params.update(dict(zip(keys, selected_ids, strict=True)))
+        limit = min(limit, len(selected_ids))
 
     if allowed_centres is not None:
         if not allowed_centres:
@@ -416,6 +431,8 @@ def build_sangat_list_export(
     on_waitlist: bool | None = None,
     limit: int = 10000,
     centre_id_for_audit: str | None = None,
+    selected_ids: list[str] | None = None,
+    selection_manifest: dict[str, Any] | None = None,
 ) -> SangatExportResult:
     filter_scope = freeze_filter_scope(
         allowed_centres=allowed_centres,
@@ -427,6 +444,7 @@ def build_sangat_list_export(
         suburb=suburb,
         on_waitlist=on_waitlist,
         limit=limit,
+        selection=selection_manifest,
     )
     rows = build_sangat_export_rows(
         db,
@@ -439,6 +457,7 @@ def build_sangat_list_export(
         suburb=suburb,
         on_waitlist=on_waitlist,
         limit=limit,
+        selected_ids=selected_ids,
     )
     mark_limit_reached(filter_scope, row_count=len(rows), limit=limit)
     generation_id = new_uuid()
@@ -458,7 +477,14 @@ def build_sangat_list_export(
         actor_id=actor_id,
         centre_id=centre_id_for_audit,
         field="export",
-        old_value=filter_scope,
+        old_value={
+            **filter_scope,
+            "selection": (
+                compact_selection_manifest(selection_manifest)
+                if selection_manifest is not None
+                else None
+            ),
+        },
         new_value={
             "rows": len(rows),
             "checksum_sha256": checksum,

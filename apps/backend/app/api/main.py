@@ -6,6 +6,7 @@ from app.api.routes import (
     attendance,
     audit,
     auth,
+    bulk_operations,
     centres,
     certificate_types,
     check_in_policy,
@@ -41,6 +42,7 @@ api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
 api_router.include_router(centres.router)
 api_router.include_router(events.router)
+api_router.include_router(bulk_operations.router)
 api_router.include_router(sangat.router)
 api_router.include_router(sangat.families_router)
 api_router.include_router(sevadars.router)

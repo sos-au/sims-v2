@@ -405,6 +405,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied sevadar list CSV export attempt",
         ),
         _action(
+            "sevadar.export.failed",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Failed sevadar list CSV export attempt",
+        ),
+        _action(
             "sevadar.profile.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -418,6 +424,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied sevadar profile PDF export attempt",
         ),
         _action(
+            "sevadar.profile.export.failed",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Failed sevadar profile archive export attempt",
+        ),
+        _action(
             "sangat.export",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -429,6 +441,12 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             redaction_policy="security-v2",
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Denied sangat person list CSV export attempt",
+        ),
+        _action(
+            "sangat.export.failed",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Failed sangat person list CSV export attempt",
         ),
         _action(
             "family.export",
@@ -523,6 +541,25 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Badgy workstation package downloaded",
+        ),
+        _action(
+            "id_card.preflight",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Selected ID-card handoff preflight evaluated",
+        ),
+        _action(
+            "id_card.preflight.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied selected ID-card handoff preflight attempt",
+        ),
+        _action(
+            "id_card.preflight.failed",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Failed selected ID-card handoff preflight attempt",
         ),
         _action(
             "id_card.template.create",
@@ -1156,6 +1193,26 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.id_cards:badgy_print",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.badgy_print.download",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.bulk_operations:preflight_selected_id_cards",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.preflight", "id_card.preflight.denied", "id_card.preflight.failed"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.bulk_operations:export_selected_sevadar_profiles",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.profile.export.failed",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.bulk_operations:export_selected_sangat_csv",
+        status=CoverageStatus.COVERED,
+        action_codes=("sangat.export.failed",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.bulk_operations:export_selected_sevadar_csv",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.export.failed",),
     ),
     CoverageEntry(
         site="app.api.routes.id_cards:create_id_card_template",
