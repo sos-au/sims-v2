@@ -1,6 +1,6 @@
 """Server-generated presentation filenames for document/certificate downloads.
 
-Plan 200 Package 3 / Decision 020: storage keys stay UUID-based; download
+Plan 09b Package 3 / Decision 020: storage keys stay UUID-based; download
 names use ``SVD-{number}-{typecode}-v{NN}.{ext}`` (no centre namespace).
 """
 

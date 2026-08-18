@@ -1,6 +1,6 @@
 # Named Documents and Certificate Evidence
 
-Status: Active
+Status: Review
 Owner: Lead developer
 Approvers: Product, Security, Privacy, Operations, QA
 Date: 2026-08-06
@@ -11,13 +11,14 @@ Authority/spec: [Spec 05](../../product-specs/05-documents-certificates-id-cards
 [Decision 020](../../decisions/020-legacy-identifiers-and-compact-file-locators.md);
 PAR-006, PAR-017, ENH-005 in [parity register](../../parity/v1-v2-register.md)
 Scope label: parity/security
-Approval evidence: Product approved Plan 200 on 2026-08-07 (chat), including
+Approval evidence: Product approved Plan 09b on 2026-08-07 (chat), including
 catalogue model (admin-configured + optional stable codes), certificate
 File-first evidence (replace `document_url`, same as sevadar documents), and
 presentation pattern `SVD-{number}-{typecode}-v{NN}.{ext}` on single download
 (UUID storage keys). Document/certificate **bulk zip export deferred**
 2026-08-07 (Product: more useful later for photos/QR / Badgy than for docs).
-Feature branch: feat/plan200-named-documents-certificate-evidence
+Feature branch history (original Plan 200 naming; retained for audit):
+`feat/plan200-named-documents-certificate-evidence`
 Package 1 first-red (2026-08-07):
 `uv run --env-file .env.test pytest app/tests/test_document_versions.py
 app/tests/test_document_ingest.py -q` → 5 failed, 2 passed (pre-implementation).
@@ -70,24 +71,26 @@ Required before Active (met):
 - [x] Product approved this plan (Draft → Approved) on 2026-08-07.
 - [x] Status set Active; feature branch + Package 1 first-red recorded.
 - [x] Package 1 done (merged PR #112): slots, codes, ingest, checklist/waiver.
-- [x] Package 2 implemented on feat/plan200-package2-certificate-evidence
-      (certificate `file_id`, evidence upload/serve, drop `document_url`).
+- [x] Package 2 implemented on historical branch
+      `feat/plan200-package2-certificate-evidence` (certificate `file_id`,
+      evidence upload/serve, drop `document_url`).
 - [x] Product confirmed presentation vs storage split: UUID storage keys stay;
       readable presentation names on single download (2026-08-07).
 - [x] Product confirmed presentation pattern: `SVD-{number}-{typecode}-v{NN}.{ext}`
       only (no centre namespace) (2026-08-07).
 - [x] Product deferred document/certificate filtered bulk zip export (2026-08-07);
       revisit with photo/QR automation (Badgy / Decision 021) if needed.
-- [x] Package 3 done (presentation names on download + parity evidence) —
-      `test_document_presentation_filenames.py` on
-      `feat/plan200-package3-presentation-filenames`.
+- [x] Package 3 done (presentation names on download + parity evidence) on
+      historical branch `feat/plan200-package3-presentation-filenames`.
+- [ ] Protected document/certificate read audit GAP closed with Plan 10 handoff.
 - [ ] Independent QA, rerun, handoff done.
 - [x] Parity register: PAR-006 / PAR-017 / ENH-005 updated with Package 3
       evidence (QA disposition still open).
 
 ## Discoveries
 
-- Centre-scoped `sevadar_document_type` (`is_required`) and
+- Historical first-red (2026-08-07) found centre-scoped
+  `sevadar_document_type` (`is_required`) and
 `POST /sevadars/{id}/documents` already exist; profile surfaces
 `missing_required_documents` from active required types without uploads.
 - `File` uses server storage keys
@@ -96,13 +99,13 @@ metadata only (Decision 011).
 - `GET /files/{id}` enforces centre + `sevadar.read` / `sangat.read` before
 streaming; audit registry still marks `domain:documents_protected_reads` as
 GAP (Plan 08 residual / Plan 10 consumer).
-- `ingest_document` today: size + extension allowlist only — no MIME sniff,
-no PDF page bounds, no type-specific compression policy.
-- `SevadarCertificate` stores `id_number`, `expiry_date`, `document_url`
-(legacy string); sevadar edit APIs do not write `document_url`; no
-certificate scan upload route through `File`. Sevadar documents already
-use required `file_id` with no URL coexistence — Product 2026-08-07 aligns
-certificates to that pattern.
+- Before Package 1, `ingest_document` accepted size and extension only. Package 1
+  now applies MIME sniffing, PDF page bounds and checksums; type-specific
+  compression remains outside this plan.
+- Before Package 2, `SevadarCertificate` stored `document_url` and had no
+  certificate scan route through `File`. Package 2 now uses `file_id` and the
+  protected file path; legacy URL migration remains a documented compatibility
+  concern.
 - Plan 08 Package 2 first-red named `test_document_versions.py` — that file
 was never shipped; Package 2 delivered ID-card register (2a) and Paper Print
 (2b-paper) instead. Document versioning + requirements remain open and are
@@ -116,12 +119,12 @@ expands attention selectors later.
 
 | Date       | Decision                                                                                                                                                                                              | Reason                                                                                                                                                                                    | Consequence                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-08-06 | Carve document/certificate evidence from Plan 08 Package 2 into Plan 200.                                                                                                                             | Plan 08 Package 2 became ID-card-heavy; document versioning/requirements stalled.                                                                                                         | Plan 08 keeps media/card/report artefacts; Plan 200 owns named docs + cert scans.                                                                                                                                                                                                                                                                                                                                                 |
+| 2026-08-06 | Carve document/certificate evidence from Plan 08 Package 2 into Plan 09b.                                                                                                                               | Plan 08 Package 2 became ID-card-heavy; document versioning/requirements stalled.                                                                                                         | Plan 08 keeps media/card/report artefacts; Plan 09b owns named docs + cert scans.                                                                                                                                                                                                                                                                                                                                               |
 | 2026-08-07 | **Catalogue model (Product):** admin-configured document (and certificate) types with **optional stable `code`**. Reject hard-coded national type enums in the application binary.                    | Spec 05 / ENH-005 centre checklists; cloud multi-centre deploy needs config-in-data; cross-centre reports need shared codes without forcing every centre’s local paperwork into one enum. | Types live in DB per centre; `code` unique per `(centre_id, code)` when set; display names editable. Platform/recommended codes may be seeded as data and grow over time (today only `WWCC` is product-known for certificates). Centre-local types may omit codes or use non-reportable local codes; multi-centre rollups use platform/reportable codes only. Align document types with existing certificate_type `code` pattern. |
 | 2026-08-07 | **Certificate evidence (Product):** same path as sevadar documents — **File-first only**. Authority is `file_id` → protected `File`; do **not** coexist with `document_url` as a second live channel. | Avoid operator/security confusion; documents already rejected URL authority; API never wrote `document_url` for new work.                                                                 | Add `file_id` (nullable until scan uploaded); upload/replace/delete/serve via same ingest + `/files/{id}` authz as documents. Stop treating `document_url` as evidence; deprecate and drop (or leave unread until schema cleanup). Legacy imported URL strings are not served — operators re-upload (optional one-time blob→`File` import is out of scope unless Product later requests it).                                      |
 | 2026-08-07 | **Presentation names (Product):** keep UUID storage keys; do **not** make physical object names match human names. Apply server-generated presentation names on **single-file download** (`Content-Disposition`). | Readable UI downloads without operator rename; coupling human names to storage recreates v1 rename/orphan pain (Decision 011 / 020). | Package 3 owns presentation filename generator + `Content-Disposition` on document/certificate `/files/{id}` (and attachment downloads). Raw bucket browse remains unsupported as an operator path. |
 | 2026-08-07 | **Presentation pattern (Product):** Decision 020 example only — `{SVD}-{number}-{typecode}-v{NN}.{ext}` (e.g. `SVD-0123-wwcc-v02.pdf`). **No** centre namespace in the filename (`SVD-MEL-…` rejected for presentation names). | Matches accepted Decision 020 illustration; shorter offline names; centre already implied by authz scope. | Generator uses sevadar display number (zero-padded as stored/alias), lowercased type/certificate `code` (fallback: sanitized type name slug if code absent), zero-padded version `vNN`, canonical extension. |
-| 2026-08-07 | **Defer document/certificate bulk zip export (Product).** | Primary offline/automation need is photos + QR for temp ID / Badgy-style packaging, not bulk named docs or cert scans. | Out of Plan 200 Package 3. Non-goal until Product reopens; photo/QR package naming stays Decision 021 / Plan 08 Badgy (or a later media-export plan). Single-download presentation names still ship. |
+| 2026-08-07 | **Defer document/certificate bulk zip export (Product).** | Primary offline/automation need is photos + QR for temp ID / Badgy-style packaging, not bulk named docs or cert scans. | Out of Plan 09b Package 3. Non-goal until Product reopens; photo/QR package naming stays Decision 021 / Plan 08 Badgy (or a later media-export plan). Single-download presentation names still ship. |
 
 
 ## Non-goals
@@ -130,7 +133,7 @@ expands attention selectors later.
 - Filtered **bulk zip export** of sevadar documents / certificate scans
   (deferred 2026-08-07; revisit with photo/QR automation if Product reopens).
 - Photo/QR bulk packaging and Badgy workstation filenames (Decision 021 /
-  Plan 08 Package 2b-badgy — not Plan 200).
+  Plan 08 Package 2b-badgy — not Plan 09b).
 - PVC eligibility / duplex paper profiles (Plan 22 / Spec 23).
 - Mobile wallet (Plan 19).
 - Hosted Azure/S3 adapters and malware-scanning SaaS (later Plan 08 milestones).
@@ -146,7 +149,7 @@ replace, delete, download/deny.
 - Consume Plan 01 centre-scoped permissions; may add narrowly scoped document
 manage/read permissions only if Product rejects reuse of
 `document_type.manage` / `sevadar.read|write`.
-- Plan 12 may add FK/integrity constraints after schema handoff; Plan 200 owns
+- Plan 12 may add FK/integrity constraints after schema handoff; Plan 09b owns
 document-version and certificate-file schema.
 - Original filename never addresses blobs (Decision 011 / 020).
 

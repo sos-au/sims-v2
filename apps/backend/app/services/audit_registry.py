@@ -1414,7 +1414,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
             "sevadar.document_delete",
         ),
         note=(
-            "Plan 200: upload/replace/delete audited; GET /files/{id} enforces "
+            "Plan 09b: upload/replace/delete audited; GET /files/{id} enforces "
             "centre + permission for document and certificate scans"
         ),
     ),

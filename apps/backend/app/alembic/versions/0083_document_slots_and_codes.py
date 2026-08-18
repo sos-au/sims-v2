@@ -1,4 +1,4 @@
-"""Plan 200 Package 1: document type codes, slot supersession, ingest fields.
+"""Plan 09b Package 1: document type codes, slot supersession, ingest fields.
 
 Revision ID: 0083_document_slots_and_codes
 Revises: 0082_event_permissions

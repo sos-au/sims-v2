@@ -60,11 +60,11 @@ access.
 - Remaining gap: document-specific access rules for future file types beyond
   member profile photos and sevadar documents are not yet implemented.
 - Remaining Spec 05 document/certificate gaps (owned by
-  [Plan 200](../exec-plans/active/200-named-documents-and-certificate-evidence.md),
-  Active — Packages 1–2 shipped; Package 3 presentation names in flight):
-  - Centre-configurable named requirements beyond simple `is_required`
-    (expiry/review/waiver shipped in Package 1; check-in applicability still
-    open if Product expands) — ENH-005.
+  [Plan 09b](../exec-plans/active/09b-named-documents-and-certificate-evidence.md),
+  Review — Packages 1–3 shipped; independent QA disposition remains open):
+   - Centre-configurable named requirements beyond simple `is_required`
+     (expiry/waiver shipped in Package 1; review state and check-in applicability
+     remain open if Product expands) — ENH-005.
   - Document slot/version replacement — Package 1.
   - Stronger MIME/size/page ingest validation — Package 1.
   - Certificate scans as protected `File` uploads via `file_id` only — Package 2
@@ -77,7 +77,7 @@ access.
 ## Scope
 
 - Document type catalogue with allowed MIME types, size, page and expiry rules.
-  Catalogue model (Product 2026-08-07 / Plan 200): **admin-configured per
+  Catalogue model (Product 2026-08-07 / Plan 09b): **admin-configured per
   centre**, with **optional stable `code`** for APIs and cross-centre reporting —
   not a hard-coded national enum. Platform/recommended codes may be seeded as
   data and extended later; centre-local types may omit codes. Multi-centre
@@ -101,7 +101,7 @@ access.
   `SVD-{number}-{typecode}-v{NN}.{ext}` (e.g. `SVD-0123-wwcc-v02.pdf`; no
   centre namespace) applied on authenticated single-file download for documents
   and certificate evidence. Filtered bulk zip of docs/certs is deferred;
-  photo/QR packaging remains Decision 021 / Badgy (Plan 200 Package 3 /
+  photo/QR packaging remains Decision 021 / Badgy (Plan 08 Package 2b-badgy /
   Product 2026-08-07).
 - MIME sniffing, bounded size validation, checksum and optional type-specific
   compression on ingest.
@@ -258,19 +258,19 @@ access.
 
 Owning plans: [08](../exec-plans/active/08-media-documents-reporting-runtime.md)
 (headshots, ID-card batches/print, report provenance);
-[200](../exec-plans/active/200-named-documents-and-certificate-evidence.md)
-(named documents, certificate evidence — Approved);
+[09b](../exec-plans/active/09b-named-documents-and-certificate-evidence.md)
+(named documents, certificate evidence — Review);
 [22](../exec-plans/active/22-card-eligibility-and-paper-printing.md) (PVC/paper
 profiles after Decision 027); [19](../exec-plans/active/19-mobile-wallet-id-cards.md)
 (optional wallet).
 
 1. Add typed document metadata, storage interfaces and backend capability tests
-   (foundation shipped; Plan 200 extends versions/requirements).
+   (foundation shipped; Plan 09b extends versions/requirements).
 2. Add byte-level validation, transactional finalisation, checksums and
-   policy-bounded cleanup (Plan 200 Package 1).
+   policy-bounded cleanup (Plan 09b Package 1).
 3. Add type-specific compression/derivative policy and malware/content scanning
-   decision points (Plan 200 / later Plan 08 hosted milestones).
-4. Add certificate/document requirements and expiry query service (Plan 200).
+   decision points (Plan 09b / later Plan 08 hosted milestones).
+4. Add certificate/document requirements and expiry query service (Plan 09b).
 5. Define common card data contract and template field allowlist (Plan 08 / 021).
 6. Add card template versioning, approvals, render service and batch export
    (Plan 08 Package 2).

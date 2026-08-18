@@ -77,7 +77,7 @@ def test_covered_codes_match_live_call_sites() -> None:
 def test_deferred_domains_are_inventoried() -> None:
     deferred = [e for e in COVERAGE_REGISTRY if e.status is not CoverageStatus.COVERED]
     sites = {e.site for e in deferred}
-    # Plan 200 Package 2 closed this domain (mutations + protected-file authz).
+    # Plan 09b Package 2 closed this domain (mutations + protected-file authz).
     assert "domain:documents_protected_reads" not in sites
     covered_docs = next(
         e for e in COVERAGE_REGISTRY if e.site == "domain:documents_protected_reads"

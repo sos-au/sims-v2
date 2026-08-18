@@ -566,7 +566,7 @@ def _seed_legacy_catalogues(
         for row in payload["documents"]:
             source_id = str(row["id"])
             doc_name = str(row["doc_name"])
-            # Stable presentation codes (Plan 200): slug of name, not LEGACY-DOC-{id}.
+            # Stable presentation codes (Plan 09b): slug of name, not LEGACY-DOC-{id}.
             code = slug_type_code(None, doc_name).replace("-", "_").upper()
             document_id = fixture_id("legacy-document-type", f"{centre_code}:{source_id}")
             document = session.get(SevadarDocumentType, document_id) or SevadarDocumentType(

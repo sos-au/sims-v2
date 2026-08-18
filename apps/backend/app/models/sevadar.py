@@ -111,7 +111,7 @@ class SevadarCertificate(AuditBase, table=True):
     )
     id_number: Optional[str] = Field(default=None, max_length=100, nullable=True)
     expiry_date: Optional[date] = Field(default=None, nullable=True)
-    # Protected scan via File store (Plan 200) — replaces legacy document_url.
+    # Protected scan via File store (Plan 09b) — replaces legacy document_url.
     file_id: Optional[str] = Field(
         default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
     )

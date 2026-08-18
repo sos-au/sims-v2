@@ -24,7 +24,7 @@ class SevadarDocumentType(AuditBase, table=True):
     # Each centre manages its own catalog — same name can exist per centre.
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     name: str = Field(max_length=100, nullable=False)
-    # Optional stable machine code (e.g. POLICE_CHECK). Plan 200 Product decision.
+    # Optional stable machine code (e.g. POLICE_CHECK). Plan 09b Product decision.
     code: Optional[str] = Field(default=None, max_length=32, nullable=True, index=True)
     # Drives the "missing required documents" indicator on a sevadar's profile.
     is_required: bool = Field(default=False, nullable=False)
@@ -43,7 +43,7 @@ class SevadarDocument(AuditBase, table=True):
     )
     document_date: Optional[date] = Field(default=None, nullable=True)
     expiry_date: Optional[date] = Field(default=None, nullable=True)
-    # Null when the slot is waived without an uploaded scan (Plan 200).
+    # Null when the slot is waived without an uploaded scan (Plan 09b).
     file_id: Optional[str] = Field(
         default=None, foreign_key="file.id", max_length=36, nullable=True
     )

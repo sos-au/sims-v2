@@ -1,4 +1,4 @@
-"""Document ingest hardening (Plan 200 Package 1)."""
+"""Document ingest hardening (Plan 09b Package 1)."""
 
 from __future__ import annotations
 
