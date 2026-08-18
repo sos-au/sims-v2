@@ -1263,9 +1263,10 @@ def delete_cycle(
     # FK-safe order: lead_feedback -> proposals -> cycle.
     db.execute(
         text(
-            "DELETE f FROM rotation_lead_feedback f "
-            "JOIN rotation_proposal p ON p.id = f.rotation_proposal_id "
-            "WHERE p.rotation_cycle_id = :cid"
+            "DELETE FROM rotation_lead_feedback "
+            "WHERE rotation_proposal_id IN ("
+            "SELECT id FROM rotation_proposal WHERE rotation_cycle_id = :cid"
+            ")"
         ),
         {"cid": cycle_id},
     )
