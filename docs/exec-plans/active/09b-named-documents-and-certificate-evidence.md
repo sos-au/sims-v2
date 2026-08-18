@@ -158,9 +158,10 @@ document-version and certificate-file schema.
 
 ### Package 1: Document slots, versions and ingest hardening
 
-Prerequisite: Plan approval Active; Plan 08 Package 1 storage contract.
+Prerequisite: Historical Plan approval and Active transition recorded; Plan 08
+Package 1 storage contract accepted.
 
-Allowed paths (illustrative — confirm on Active):
+Allowed paths (historical package record; reconfirm only for approved reopened scope):
 `app/models/sevadar_document.py`, `app/api/routes/sevadar_documents.py`,
 `app/services/files.py` (`ingest_document` + helpers),
 `apps/frontend/src/lib/sevadar-documents-api.ts`,

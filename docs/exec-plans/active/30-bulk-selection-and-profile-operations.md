@@ -137,9 +137,10 @@ Update each checkpoint. Leave unchecked until evidence exists.
   contract. Do not duplicate PDF layout or weaken its Latin-character, TOTP or
   centre-scope checks.
 - Consume Decision 021 and Plan 08 card-batch APIs when the handoff package is
-  approved. Plan 30 performs selection snapshot and preflight only. Plan 08 owns
-  any batch creation and returns the batch identifier; Plan 30 must not pass a
-  critical selection only through a URL or React state.
+  approved. Plan 30 owns the selection snapshot and invokes Plan 08's preflight
+  contract. Plan 08 owns preflight and any batch creation and returns the batch
+  identifier; Plan 30 must not pass a critical selection only through a URL or
+  React state.
 - All new mutation routes, if later approved, use Pydantic request models,
   operation keys, revision checks, centre checks and explicit transaction rules.
 
