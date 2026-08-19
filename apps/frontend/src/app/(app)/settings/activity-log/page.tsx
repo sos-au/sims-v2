@@ -7,6 +7,8 @@
  * investigative queries and redacted CSV/JSON export (Plan 10 Package 4).
  */
 import * as React from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -27,8 +29,20 @@ const inputStyle: React.CSSProperties = {
 const ENTITY_TYPES = [
   { value: "", label: "All entities" },
   { value: "sevadar", label: "Sevadars" },
-  { value: "rotation_proposal", label: "Rotation proposals" },
+  { value: "sangat", label: "Sangat" },
+  { value: "family", label: "Families" },
+  { value: "sevadar_attendance", label: "Sevadar attendance" },
+  { value: "sangat_attendance", label: "Sangat attendance" },
   { value: "waitlist_entry", label: "Waitlist entries" },
+  { value: "rotation_proposal", label: "Rotation proposals" },
+  { value: "tour_cycle", label: "Tour cycles" },
+  { value: "seva_demand", label: "Seva demand" },
+  { value: "seva", label: "Seva assignments" },
+  { value: "seva_area", label: "Seva areas" },
+  { value: "centre", label: "Centres" },
+  { value: "id_card", label: "ID cards" },
+  { value: "certificate_type", label: "Certificate types" },
+  { value: "sevadar_document_type", label: "Document types" },
   { value: "qr_credential", label: "QR credentials" },
   { value: "user", label: "Users & roles" },
   { value: "role", label: "Role definitions" },
@@ -37,7 +51,12 @@ const ENTITY_TYPES = [
   { value: "tour_cycle", label: "Tour cycles" },
   { value: "audit_log_export", label: "Audit exports" },
   { value: "event", label: "Events" },
+  { value: "audit_log_export", label: "Audit exports" },
 ];
+
+const ENTITY_TYPE_LABEL: Record<string, string> = Object.fromEntries(
+  ENTITY_TYPES.filter((t) => t.value).map((t) => [t.value, t.label]),
+);
 
 const EVENT_CLASSES = [
   { value: "", label: "All classes" },
@@ -169,6 +188,14 @@ const ACTION_LABEL: Record<string, string> = {
   "seva_area.update": "Seva area updated",
   "event.create": "Event created",
   "event.update": "Event updated",
+  "certificate_type.create": "Certificate type created",
+  "certificate_type.update": "Certificate type updated",
+  "document_type.create": "Document type created",
+  "document_type.update": "Document type updated",
+  "auth.login": "Signed in",
+  "auth.login.denied": "Sign-in denied",
+  "auth.logout": "Signed out",
+  "user.password_self_change": "Password changed (self-service)",
 };
 
 const SOURCES = [
@@ -233,14 +260,40 @@ function formatEntity(
 }
 
 export default function ActivityLogPage() {
+  const search = useSearchParams();
+  // A record's "History" / "Audit trail" link lands here with
+  // ?entity_type=&entity_id= (see auditLogHref in lib/audit-display.ts).
+  // Keying the inner view by the incoming scope forces a clean remount
+  // (fresh filter state) if the user follows a "History" link for a
+  // *different* record while this page is already open — Next's app router
+  // otherwise keeps this page instance mounted across such navigations.
+  const key = `${search.get("entity_type") ?? ""}:${search.get("entity_id") ?? ""}`;
+  return <ActivityLogView key={key} />;
+}
+
+function ActivityLogView() {
   const { can, isLoading: meLoading } = useCurrentUser();
   const { centre, centreId } = useCentre();
-  const [entityType, setEntityType] = React.useState("");
-  const [entityId, setEntityId] = React.useState("");
+  const search = useSearchParams();
+
+  // A record's "History" / "Audit trail" link lands here with
+  // ?entity_type=&entity_id= (see auditLogHref in lib/audit-display.ts).
+  // When both are present the view is locked to that one record — the
+  // entity-type/entity-id controls become a fixed banner instead of editable
+  // filters, so the scope can't be silently broadened by mistake. Leaving the
+  // record-scoped view is an explicit action ("View all activity"), not the
+  // default.
+  const scopedEntityType = search.get("entity_type") ?? "";
+  const scopedEntityId = search.get("entity_id") ?? "";
+  const isRecordScoped = Boolean(scopedEntityType && scopedEntityId);
+
+  const [entityType, setEntityType] = React.useState(scopedEntityType);
+  const [entityId, setEntityId] = React.useState(scopedEntityId);
   const [eventClass, setEventClass] = React.useState("");
   const [action, setAction] = React.useState("");
   const [source, setSource] = React.useState("");
   const [correlationId, setCorrelationId] = React.useState("");
+
   const [paging, setPaging] = React.useState<{
     key: string;
     offset: number;
@@ -248,6 +301,7 @@ export default function ActivityLogPage() {
   }>({ key: "", offset: 0 });
   const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = React.useState<string | null>(null);
+  const [expanded, setExpanded] = React.useState<Set<string>>(new Set());
 
   const filterKey = JSON.stringify([
     centreId ?? "",
@@ -318,6 +372,16 @@ export default function ActivityLogPage() {
   );
   const offsetLimitReached =
     offset >= MAX_AUDIT_OFFSET && total > offset + items.length;
+  const groups = groupByCorrelation(items);
+
+  function toggleExpanded(key: string) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   async function onExport(format: "csv" | "json") {
     setExportError(null);
@@ -346,9 +410,16 @@ export default function ActivityLogPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">Settings</div>
-          <h1 className="title">Activity log</h1>
+          <h1 className="title">
+            {isRecordScoped ? "Record history" : "Activity log"}
+          </h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Site-scoped change history with redacted evidence export
+            {isRecordScoped
+              ? `Change history for this ${
+                  ENTITY_TYPE_LABEL[scopedEntityType]?.replace(/s$/, "") ??
+                  scopedEntityType
+                } record`
+              : "Site-scoped change history with redacted evidence export"}
           </p>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -390,6 +461,35 @@ export default function ActivityLogPage() {
       )}
 
       <div className="card card-pad" style={{ marginBottom: 18 }}>
+        {isRecordScoped && (
+          <div
+            className="row"
+            style={{
+              gap: 10,
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 12,
+              paddingBottom: 12,
+              borderBottom: "1px solid var(--line)",
+            }}
+          >
+            <span style={{ fontSize: 13 }}>
+              Showing history for{" "}
+              <strong>
+                {ENTITY_TYPE_LABEL[scopedEntityType] ?? scopedEntityType}
+              </strong>{" "}
+              <span className="faint">
+                {items[0]?.entity_reference ?? redactInternalUuid(scopedEntityId)}
+              </span>
+            </span>
+            <Link
+              className="btn btn-ghost btn-sm"
+              href="/settings/activity-log"
+            >
+              View all activity
+            </Link>
+          </div>
+        )}
         <div
           className="row"
           style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}

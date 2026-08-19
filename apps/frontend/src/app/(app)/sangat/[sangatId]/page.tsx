@@ -12,6 +12,8 @@ import { Icon } from "@/components/icon";
 import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { fileUrl } from "@/lib/api";
+import { auditLogHref } from "@/lib/audit-display";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
 import {
   familyOptionLabel,
@@ -72,6 +74,7 @@ export default function SangatProfilePage() {
   const router = useRouter();
   const { data: m, isLoading, isError } = useSangat(params.sangatId);
   const { centreId } = useCentre();
+  const { can } = useCurrentUser();
   const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(params.sangatId);
   const [showFam, setShowFam] = React.useState(false);

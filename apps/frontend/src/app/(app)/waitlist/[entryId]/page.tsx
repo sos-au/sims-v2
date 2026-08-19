@@ -11,6 +11,8 @@ import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
+import { auditLogHref } from "@/lib/audit-display";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
   Avatar,
   Badge,
@@ -72,9 +74,10 @@ const TRANSPORT_LABEL: Record<string, string> = {
 
 export default function WaitlistDetailPage() {
   const params = useParams<{ entryId: string }>();
-  const { centre } = useCentre();
+  const { centre, centreId } = useCentre();
   const { data: w, isLoading, isError } = useWaitlistEntry(params.entryId);
   const update = useUpdateWaitlistEntry(params.entryId);
+  const { can } = useCurrentUser();
 
   if (!w) {
     return (
@@ -200,6 +203,16 @@ export default function WaitlistDetailPage() {
               </div>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {can("audit.read") && (
+                <Link
+                  className="btn btn-sm"
+                  href={auditLogHref("waitlist_entry", w.id, centreId)}
+                  style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
+                >
+                  <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
+                  History
+                </Link>
+              )}
               <Link
                 href={`/sangat/${w.sangat_id}`}
                 className="btn btn-sm wl-detail-action"

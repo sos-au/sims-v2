@@ -83,6 +83,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   mapPin: MapPin,
   calendar: Calendar,
   clock: Clock,
+  history: History,
   check: Check,
   checkCircle: CheckCircle2,
   comment: MessageSquareText,

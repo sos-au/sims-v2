@@ -35,6 +35,7 @@ import { Icon } from "@/components/icon";
 import { RoleAssignmentDialog } from "@/components/settings/role-assignment-dialog";
 import { RoleEditorDialog } from "@/components/settings/role-editor-dialog";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { auditLogHref } from "@/lib/audit-display";
 import {
   useArchiveRole,
   useAllRoleCatalogue,

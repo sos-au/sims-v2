@@ -24,6 +24,7 @@ import {
   roleLabel,
 } from "@/components/primitives";
 import { fileUrl } from "@/lib/api";
+import { auditLogHref } from "@/lib/audit-display";
 import {
   downloadSevadarProfilePdf,
   useRegenerateQrCode,
@@ -172,7 +173,7 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>();
   const { centre, centres } = useCentre();
-  const { canInCentre } = useCurrentUser();
+  const { can, canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
   const search = useSearchParams();
   // Deep link to a specific tab (e.g. the Attendance screen's "Check in"
@@ -380,6 +381,15 @@ export default function SevadarProfilePage() {
                 </button>
               )}
               <CheckInButton sevadarId={s.id} />
+              {can("audit.read") && (
+                <Link
+                  className="btn btn-ghost btn-sm"
+                  href={auditLogHref("sevadar", s.id, s.centre_id)}
+                >
+                  <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
+                  History
+                </Link>
+              )}
               <Link
                 className="btn btn-sm sevadar-profile-action"
                 href={`/sevadars/${s.id}/edit`}

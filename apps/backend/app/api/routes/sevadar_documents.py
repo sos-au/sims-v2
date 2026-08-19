@@ -163,6 +163,18 @@ def create_document_type(
         created_by=current_user.id,
     )
     db.add(dt)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="document_type.create",
+        entity_type="sevadar_document_type",
+        entity_id=dt.id,
+        actor_id=current_user.id,
+        centre_id=dt.centre_id,
+        field="name",
+        old_value=None,
+        new_value=dt.name,
+    )
     try:
         db.commit()
     except IntegrityError:
@@ -208,10 +220,34 @@ def update_document_type(
                 raise HTTPException(
                     status_code=409, detail="A document type with this code already exists."
                 )
+    before = {
+        "name": dt.name,
+        "code": dt.code,
+        "is_required": dt.is_required,
+        "allows_multiple": dt.allows_multiple,
+        "requires_expiry": dt.requires_expiry,
+    }
     for field, value in data.items():
         setattr(dt, field, value)
     dt.updated_by = current_user.id
     db.add(dt)
+    after = {
+        "name": dt.name,
+        "code": dt.code,
+        "is_required": dt.is_required,
+        "allows_multiple": dt.allows_multiple,
+        "requires_expiry": dt.requires_expiry,
+    }
+    audit_service.record_field_changes(
+        db,
+        entity_type="sevadar_document_type",
+        entity_id=dt.id,
+        actor_id=current_user.id,
+        centre_id=dt.centre_id,
+        before=before,
+        after=after,
+        action="document_type.update",
+    )
     try:
         db.commit()
     except IntegrityError:

@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.time import utc_now
 from app.models.login_throttle import LoginThrottle
 from app.models.user import AuthSession, IdentityAccount, LocalCredential, User
+from app.services import audit_service
 from app.services.auth import maybe_bootstrap_admin
 
 SESSION_COOKIE_NAME = "sims_session"
@@ -409,6 +410,16 @@ def create_session(db: Session, user: User) -> LoginResult:
     user.last_login_at = now
     db.add(user)
     db.add(session)
+    audit_service.record_registered(
+        db,
+        action="auth.login",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=user.id,
+        field="session",
+        old_value=None,
+        new_value="created",
+    )
     db.commit()
     db.refresh(session)
     return LoginResult(user=user, session=session, session_token=token)
@@ -432,6 +443,23 @@ def login(
         ).first()
     password_ok = verify_password(password, credential)
     if user is None or not user.is_active or not password_ok:
+        # Only write a denial row when the username matched a real account —
+        # the AUTHENTICATED_PRINCIPAL actor rule requires an existing actor,
+        # and skipping unknown usernames avoids leaking account existence via
+        # a side channel (audit rows would only ever appear for real users).
+        if user is not None:
+            audit_service.record_registered(
+                db,
+                action="auth.login.denied",
+                entity_type="user",
+                entity_id=user.id,
+                actor_id=user.id,
+                field="session",
+                old_value=None,
+                new_value="denied",
+                reason="invalid_credentials" if user.is_active else "inactive_account",
+            )
+            db.commit()
         raise AuthError("invalid credentials")
     _clear_login_attempts(db, username, source_fingerprint=source_fingerprint)
     return create_session(db, user)

@@ -16,6 +16,7 @@ import {
   useTransitionIdCard,
 } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { auditLogHref } from "@/lib/audit-display";
 import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
 
@@ -172,6 +173,15 @@ export default function IdCardDetailPage() {
           </div>
         </div>
         <Badge kind={statusKind(card.status)}>{card.status}</Badge>
+        {can("audit.read") && (
+          <Link
+            className="btn btn-ghost btn-sm"
+            href={auditLogHref("id_card", card.id)}
+          >
+            <Icon name="history" style={{ width: 15, height: 15 }} /> Audit
+            trail
+          </Link>
+        )}
       </div>
 
       <div
