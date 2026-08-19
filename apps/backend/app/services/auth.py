@@ -126,6 +126,12 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
             continue
         if ucr.revoked_at is not None:
             continue
+        if (
+            not role.is_national
+            and ucr.centre_id is not None
+            and centre_active.get(ucr.centre_id, True) is False
+        ):
+            continue
         perms = _permissions_for_role(db, role)
         role_names.add(role.name)
         if role.is_national:

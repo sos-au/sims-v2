@@ -3179,6 +3179,11 @@ export interface components {
             }[];
             /** Centre Id */
             centre_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Event End Time */
             event_end_time: string | null;
             /** Event Time */
@@ -3396,11 +3401,6 @@ export interface components {
              * @default ATTENDANCE
              */
             intent: string;
-            /**
-             * Source Issuer
-             * @default attendance-csv
-             */
-            source_issuer: string;
             /** Source Revision */
             source_revision: string;
             /**
@@ -6584,6 +6584,10 @@ export interface components {
             bearer_token: string;
             /** Centre Id */
             centre_id: string;
+            /** Event Id */
+            event_id: string;
+            /** Session Key */
+            session_key: string;
         };
         /** TemporaryCardIssueRequest */
         TemporaryCardIssueRequest: {
@@ -6595,11 +6599,11 @@ export interface components {
              */
             check_in: boolean;
             /** Event Id */
-            event_id?: string | null;
+            event_id: string;
             /** Idempotency Key */
-            idempotency_key?: string | null;
+            idempotency_key: string;
             /** Session Key */
-            session_key?: string | null;
+            session_key: string;
         };
         /** TemporaryCardIssueResponse */
         TemporaryCardIssueResponse: {
@@ -6633,10 +6637,16 @@ export interface components {
         TemporaryCardTransitionType: "RETURN" | "REVOKE" | "EXPIRE";
         /** TemporaryCheckInRequest */
         TemporaryCheckInRequest: {
+            /** Bearer Token */
+            bearer_token?: string | null;
             /** Card Reference */
             card_reference?: string | null;
             /** Centre Id */
             centre_id: string;
+            /** Event Id */
+            event_id?: string | null;
+            /** Session Key */
+            session_key?: string | null;
         };
         /** TemporaryCheckInResponse */
         TemporaryCheckInResponse: {
@@ -7354,8 +7364,10 @@ export interface operations {
                 centre_id: string;
                 state?: components["schemas"]["IntakeRecordState"] | null;
                 batch_id?: string | null;
+                search?: string | null;
                 limit?: number;
-                offset?: number;
+                after_created_at?: string | null;
+                after_id?: string | null;
             };
             header?: never;
             path?: never;

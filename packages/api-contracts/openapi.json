@@ -725,6 +725,11 @@
             "title": "Centre Id",
             "type": "string"
           },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
           "event_end_time": {
             "anyOf": [
               {
@@ -914,6 +919,7 @@
           "centre_id",
           "source_row_reference",
           "source_revision",
+          "created_at",
           "raw_first_name",
           "raw_last_name",
           "raw_mobile",
@@ -1470,13 +1476,6 @@
             "maxLength": 64,
             "minLength": 1,
             "title": "Intent",
-            "type": "string"
-          },
-          "source_issuer": {
-            "default": "attendance-csv",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Source Issuer",
             "type": "string"
           },
           "source_revision": {
@@ -12590,11 +12589,25 @@
             "minLength": 1,
             "title": "Centre Id",
             "type": "string"
+          },
+          "event_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
+          },
+          "session_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Key",
+            "type": "string"
           }
         },
         "required": [
           "bearer_token",
-          "centre_id"
+          "centre_id",
+          "event_id",
+          "session_key"
         ],
         "title": "TemporaryBearerResolveRequest",
         "type": "object"
@@ -12613,45 +12626,29 @@
             "type": "boolean"
           },
           "event_id": {
-            "anyOf": [
-              {
-                "maxLength": 36,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Event Id"
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
           },
           "idempotency_key": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "minLength": 16,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Idempotency Key"
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Idempotency Key",
+            "type": "string"
           },
           "session_key": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Session Key"
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Key",
+            "type": "string"
           }
         },
         "required": [
-          "centre_id"
+          "centre_id",
+          "event_id",
+          "session_key",
+          "idempotency_key"
         ],
         "title": "TemporaryCardIssueRequest",
         "type": "object"
@@ -12742,6 +12739,19 @@
       },
       "TemporaryCheckInRequest": {
         "properties": {
+          "bearer_token": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bearer Token"
+          },
           "card_reference": {
             "anyOf": [
               {
@@ -12759,6 +12769,32 @@
             "minLength": 1,
             "title": "Centre Id",
             "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "session_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Key"
           }
         },
         "required": [
@@ -14957,6 +14993,23 @@
           },
           {
             "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -14969,14 +15022,36 @@
           },
           {
             "in": "query",
-            "name": "offset",
+            "name": "after_created_at",
             "required": false,
             "schema": {
-              "default": 0,
-              "maximum": 100000,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After Created At"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After Id"
             }
           }
         ],

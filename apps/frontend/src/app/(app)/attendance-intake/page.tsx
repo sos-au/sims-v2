@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Badge, Field } from "@/components/primitives";
 import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
   Select,
   SelectContent,
@@ -30,6 +31,8 @@ import {
 
 const STATES: Array<IntakeState | "ALL"> = [
   "ALL",
+  "RECEIVED",
+  "INVALID",
   "SUGGESTIONS_READY",
   "UNMATCHED",
   "NEEDS_INFORMATION",
@@ -37,6 +40,9 @@ const STATES: Array<IntakeState | "ALL"> = [
   "TEMPORARY_SUBJECT",
   "PUBLISHED",
   "NOT_A_MATCH",
+  "REJECTED",
+  "SUPERSEDED",
+  "WITHDRAWN",
 ];
 
 const CSV_TEMPLATE = [
@@ -65,32 +71,41 @@ function displayName(record: IntakeRecord): string {
 
 export default function AttendanceIntakePage() {
   const { centreId, centre } = useCentre();
+  const { canInCentre } = useCurrentUser();
+  const canWrite = canInCentre("attendance.write", centreId);
   const [state, setState] = React.useState<IntakeState | "ALL">(
     "SUGGESTIONS_READY",
   );
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
   const [importFile, setImportFile] = React.useState<File | null>(null);
+  const [temporaryEventId, setTemporaryEventId] = React.useState("");
+  const [temporarySessionKey, setTemporarySessionKey] = React.useState("");
+  const deferredSearch = React.useDeferredValue(search.trim());
   const [sourceRevision, setSourceRevision] = React.useState(() =>
     new Date().toISOString().slice(0, 10),
   );
-  const { data: records = [], isLoading } = useAttendanceIntakeRecords(
-    centreId,
-    state,
-  );
+  const {
+    data: records = [],
+    isLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useAttendanceIntakeRecords(centreId, state, deferredSearch);
   const { data: temporarySubjects } = useTemporarySubjects(
     centreId ?? undefined,
   );
   const createImport = useCreateAttendanceImport();
   const decide = useDecideAttendanceRecord();
   const publish = usePublishAttendanceRecord();
+  const effectiveSelectedId = records.some((record) => record.id === selectedId)
+    ? selectedId
+    : null;
   const selected =
-    records.find((record) => record.id === selectedId) ?? records[0] ?? null;
-  const visibleRecords = records.filter((record) =>
-    `${displayName(record)} ${record.source_row_reference}`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
-  );
+    records.find((record) => record.id === effectiveSelectedId) ??
+    records[0] ??
+    null;
+  const visibleRecords = records;
 
   function importCsv() {
     if (!centreId || !importFile) {
@@ -120,10 +135,24 @@ export default function AttendanceIntakePage() {
 
   function decideRecord(
     decision:
-      "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH",
+      | "MATCHED"
+      | "TEMPORARY_SUBJECT"
+      | "NEEDS_INFORMATION"
+      | "NOT_A_MATCH"
+      | "REJECTED"
+      | "UNDO",
     candidate?: IntakeCandidate,
+    reason?: string,
   ) {
     if (!selected) return;
+    const trimmedReason = reason?.trim();
+    if (
+      (decision === "NOT_A_MATCH" || decision === "REJECTED") &&
+      !trimmedReason
+    ) {
+      toast.error("Enter a reason before closing this row");
+      return;
+    }
     decide.mutate(
       {
         recordId: selected.id,
@@ -134,9 +163,10 @@ export default function AttendanceIntakePage() {
           (decision === "TEMPORARY_SUBJECT" ? "TEMPORARY" : undefined),
         targetId: candidate?.target_id,
         reason:
-          decision === "NEEDS_INFORMATION"
+          trimmedReason ??
+          (decision === "NEEDS_INFORMATION"
             ? "Needs operator information"
-            : undefined,
+            : undefined),
       },
       {
         onSuccess: () => toast.success("Decision saved"),
@@ -216,7 +246,9 @@ export default function AttendanceIntakePage() {
           <button
             className="btn btn-primary"
             onClick={importCsv}
-            disabled={!centreId || !importFile || createImport.isPending}
+            disabled={
+              !canWrite || !centreId || !importFile || createImport.isPending
+            }
             style={{ marginTop: 12 }}
           >
             {createImport.isPending ? "Staging…" : "Stage CSV import"}
@@ -232,12 +264,28 @@ export default function AttendanceIntakePage() {
             revoked.
           </p>
         </div>
+        <div className="import-stage-fields">
+          <Field label="Temporary event ID">
+            <input
+              value={temporaryEventId}
+              onChange={(event) => setTemporaryEventId(event.target.value)}
+            />
+          </Field>
+          <Field label="Temporary session key">
+            <input
+              value={temporarySessionKey}
+              onChange={(event) => setTemporarySessionKey(event.target.value)}
+            />
+          </Field>
+        </div>
         <div className="import-support-list">
           {(temporarySubjects?.items ?? []).slice(0, 6).map((subject) => (
             <TemporarySubjectRow
               key={subject.id}
               centreId={centreId}
               subject={subject}
+              eventId={temporaryEventId}
+              sessionKey={temporarySessionKey}
             />
           ))}
           {!temporarySubjects?.items?.length && (
@@ -260,6 +308,7 @@ export default function AttendanceIntakePage() {
               aria-label="Search imported rows"
               placeholder="Search name or source row"
               value={search}
+              disabled={!canWrite}
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
@@ -314,10 +363,36 @@ export default function AttendanceIntakePage() {
                 </Badge>
               </button>
             ))}
+            {hasNextPage && (
+              <div
+                className="row"
+                style={{
+                  justifyContent: "space-between",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  padding: "12px 16px",
+                }}
+              >
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => {
+                    void fetchNextPage();
+                  }}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage ? "Loading more rows…" : "Load more rows"}
+                </button>
+                <span className="faint">
+                  {records.length} rows loaded. Continue to reach older rows.
+                </span>
+              </div>
+            )}
           </div>
           <div className="intake-review card-pad">
             {selected ? (
               <ReviewPanel
+                key={selected.id}
                 record={selected}
                 onDecision={decideRecord}
                 onPublish={() =>
@@ -327,6 +402,7 @@ export default function AttendanceIntakePage() {
                   })
                 }
                 publishing={publish.isPending}
+                deciding={decide.isPending}
               />
             ) : (
               <span className="faint">Select row to review.</span>
@@ -349,16 +425,40 @@ function ReviewPanel({
   onDecision,
   onPublish,
   publishing,
+  deciding,
 }: {
   record: IntakeRecord;
   onDecision: (
     decision:
-      "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH",
+      | "MATCHED"
+      | "TEMPORARY_SUBJECT"
+      | "NEEDS_INFORMATION"
+      | "NOT_A_MATCH"
+      | "REJECTED"
+      | "UNDO",
     candidate?: IntakeCandidate,
+    reason?: string,
   ) => void;
   onPublish: () => void;
   publishing: boolean;
+  deciding: boolean;
 }) {
+  const [notAMatchReason, setNotAMatchReason] = React.useState("");
+  const [showNotAMatchReason, setShowNotAMatchReason] = React.useState(false);
+  const [reasonDecision, setReasonDecision] = React.useState<
+    "NOT_A_MATCH" | "REJECTED"
+  >("NOT_A_MATCH");
+  const isEditable = ["RECEIVED", "UNMATCHED", "SUGGESTIONS_READY"].includes(
+    record.state,
+  );
+  const canReopen = [
+    "MATCHED",
+    "TEMPORARY_SUBJECT",
+    "NEEDS_INFORMATION",
+    "NOT_A_MATCH",
+    "REJECTED",
+  ].includes(record.state);
+
   return (
     <div className="col" style={{ gap: 16 }}>
       <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
@@ -411,12 +511,26 @@ function ReviewPanel({
                 {candidate.target_kind.toLowerCase()}
                 <small>{candidate.signals.join(" · ")}</small>
               </span>
-              <button
-                className="btn btn-ghost"
-                onClick={() => onDecision("MATCHED", candidate)}
-              >
-                Match
-              </button>
+              <Can permission="attendance.write" centreId={record.centre_id}>
+                {isEditable && (
+                  <button
+                    className="btn btn-ghost"
+                    disabled={deciding}
+                    onClick={() =>
+                      onDecision(
+                        candidate.target_kind === "TEMPORARY"
+                          ? "TEMPORARY_SUBJECT"
+                          : "MATCHED",
+                        candidate,
+                      )
+                    }
+                  >
+                    {candidate.target_kind === "TEMPORARY"
+                      ? "Use temporary"
+                      : "Match"}
+                  </button>
+                )}
+              </Can>
             </div>
           ))}
           {!record.candidates.length && (
@@ -424,36 +538,133 @@ function ReviewPanel({
           )}
         </div>
       </div>
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <button
-          className="btn btn-primary"
-          onClick={() => onDecision("TEMPORARY_SUBJECT")}
-        >
-          Create temporary subject
-        </button>
-        <button
-          className="btn btn-ghost"
-          onClick={() => onDecision("NEEDS_INFORMATION")}
-        >
-          Needs information
-        </button>
-        <button
-          className="btn btn-ghost"
-          onClick={() => onDecision("NOT_A_MATCH")}
-        >
-          Not a match
-        </button>
+      <Can permission="attendance.write" centreId={record.centre_id}>
+        {isEditable && (
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button
+              className="btn btn-primary"
+              disabled={deciding}
+              onClick={() => onDecision("TEMPORARY_SUBJECT")}
+            >
+              Create temporary subject
+            </button>
+            <button
+              className="btn btn-ghost"
+              disabled={deciding}
+              onClick={() => onDecision("NEEDS_INFORMATION")}
+            >
+              Needs information
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              disabled={deciding}
+              onClick={() => {
+                setReasonDecision("NOT_A_MATCH");
+                setShowNotAMatchReason(true);
+              }}
+            >
+              Not a match
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              disabled={deciding}
+              onClick={() => {
+                setReasonDecision("REJECTED");
+                setShowNotAMatchReason(true);
+              }}
+            >
+              Reject row
+            </button>
+          </div>
+        )}
+        {canReopen && (
+          <button
+            className="btn btn-ghost"
+            onClick={() =>
+              onDecision("UNDO", undefined, "Reopened for further review")
+            }
+            disabled={deciding || publishing}
+          >
+            Reopen review
+          </button>
+        )}
         {(record.state === "MATCHED" ||
           record.state === "TEMPORARY_SUBJECT") && (
           <button
             className="btn btn-primary"
             onClick={onPublish}
-            disabled={publishing}
+            disabled={publishing || deciding}
           >
             {publishing ? "Publishing…" : "Publish attendance"}
           </button>
         )}
-      </div>
+      </Can>
+      {isEditable && showNotAMatchReason && (
+        <Can permission="attendance.write" centreId={record.centre_id}>
+          <div className="col" style={{ gap: 8, maxWidth: 560 }}>
+            <label
+              htmlFor="not-a-match-reason"
+              style={{
+                color: "var(--field-ink)",
+                fontSize: 12.5,
+                fontWeight: 700,
+              }}
+            >
+              {reasonDecision === "REJECTED"
+                ? "Reason for rejecting this row"
+                : "Reason for not matching this row"}
+            </label>
+            <textarea
+              id="not-a-match-reason"
+              value={notAMatchReason}
+              onChange={(event) => setNotAMatchReason(event.target.value)}
+              maxLength={500}
+              required
+              aria-required="true"
+              aria-describedby="not-a-match-reason-help"
+              rows={3}
+            />
+            <span
+              id="not-a-match-reason-help"
+              className="faint"
+              style={{ fontSize: 11.5 }}
+            >
+              Required. Explain why this row is not a match.{" "}
+              {notAMatchReason.length}/500
+            </span>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() =>
+                  onDecision(reasonDecision, undefined, notAMatchReason)
+                }
+                disabled={!notAMatchReason.trim() || deciding}
+              >
+                {deciding
+                  ? "Saving…"
+                  : reasonDecision === "REJECTED"
+                    ? "Confirm rejection"
+                    : "Confirm not a match"}
+              </button>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                onClick={() => {
+                  setNotAMatchReason("");
+                  setShowNotAMatchReason(false);
+                  setReasonDecision("NOT_A_MATCH");
+                }}
+                disabled={deciding}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </Can>
+      )}
     </div>
   );
 }
@@ -461,8 +672,12 @@ function ReviewPanel({
 function TemporarySubjectRow({
   centreId,
   subject,
+  eventId,
+  sessionKey,
 }: {
   centreId: string | null;
+  eventId: string;
+  sessionKey: string;
   subject: {
     id: string;
     first_name?: string | null;
@@ -473,6 +688,8 @@ function TemporarySubjectRow({
 }) {
   const issue = useIssueTemporaryCard(subject.id);
   const transition = useTransitionTemporaryCard();
+  const issueKeys = React.useRef(new Map<string, string>());
+  const issueScope = `${subject.id}:${centreId ?? ""}:${eventId.trim()}:${sessionKey.trim()}`;
   const name =
     [subject.first_name, subject.last_name].filter(Boolean).join(" ") ||
     "Unnamed subject";
@@ -486,45 +703,67 @@ function TemporarySubjectRow({
             : "No card"}
         </small>
       </span>
-      {!subject.active_card_code && (
-        <button
-          className="btn btn-ghost"
-          onClick={() =>
-            centreId &&
-            issue.mutate(
-              { centre_id: centreId, idempotency_key: crypto.randomUUID() },
-              {
-                onSuccess: (data) =>
-                  toast.success(`Card ${data.display_code} issued`),
-                onError: () => toast.error("Could not issue card"),
-              },
-            )
-          }
-        >
-          Issue
-        </button>
-      )}
-      {subject.active_card_assignment_id && (
-        <button
-          className="btn btn-ghost"
-          onClick={() =>
-            centreId &&
-            transition.mutate(
-              {
-                assignmentId: subject.active_card_assignment_id!,
-                centreId,
-                transition: "RETURN",
-              },
-              {
-                onSuccess: () => toast.success("Card returned"),
-                onError: () => toast.error("Could not return card"),
-              },
-            )
-          }
-        >
-          Return
-        </button>
-      )}
+      <Can permission="attendance.write" centreId={centreId}>
+        {!subject.active_card_code && (
+          <button
+            className="btn btn-ghost"
+            disabled={issue.isPending || !eventId.trim() || !sessionKey.trim()}
+            onClick={() => {
+              if (!centreId) return;
+              const idempotencyKey =
+                issueKeys.current.get(issueScope) ?? crypto.randomUUID();
+              issueKeys.current.set(issueScope, idempotencyKey);
+              issue.mutate(
+                {
+                  centre_id: centreId,
+                  event_id: eventId.trim(),
+                  session_key: sessionKey.trim(),
+                  idempotency_key: idempotencyKey,
+                },
+                {
+                  onSuccess: (data) => {
+                    issueKeys.current.delete(issueScope);
+                    toast.success(`Card ${data.display_code} issued`);
+                  },
+                  onError: (error) => {
+                    if (
+                      (error as { response?: { status?: number } }).response
+                        ?.status === 409
+                    ) {
+                      issueKeys.current.delete(issueScope);
+                    }
+                    toast.error("Could not issue card");
+                  },
+                },
+              );
+            }}
+          >
+            Issue
+          </button>
+        )}
+        {subject.active_card_assignment_id && (
+          <button
+            className="btn btn-ghost"
+            disabled={transition.isPending}
+            onClick={() =>
+              centreId &&
+              transition.mutate(
+                {
+                  assignmentId: subject.active_card_assignment_id!,
+                  centreId,
+                  transition: "RETURN",
+                },
+                {
+                  onSuccess: () => toast.success("Card returned"),
+                  onError: () => toast.error("Could not return card"),
+                },
+              )
+            }
+          >
+            Return
+          </button>
+        )}
+      </Can>
     </div>
   );
 }

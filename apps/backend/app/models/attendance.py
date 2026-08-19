@@ -74,6 +74,7 @@ class SevadarAttendance(AuditBase, table=True):
     )
     card_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
     import_batch_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
+    source_issuer: Optional[str] = Field(default=None, max_length=128, nullable=True, index=True)
     logical_event_key: Optional[str] = Field(
         default=None, max_length=255, nullable=True, index=True
     )

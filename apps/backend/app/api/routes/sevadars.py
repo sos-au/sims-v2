@@ -2586,7 +2586,7 @@ def waive_certificate_requirement(
     centre_id = _sevadar_centre_id(db, sevadar_id)
     if centre_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    assert_centre_access(access, centre_id)
+    assert_centre_permission(access, "sevadar.write", centre_id)
     certificate = db.get(SevadarCertificate, certificate_id)
     if certificate is None or certificate.sevadar_id != sevadar_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")

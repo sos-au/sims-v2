@@ -51,8 +51,8 @@ export function useCreateTemporarySubject() {
       );
       return data;
     },
-    onSuccess: (data) => {
-      qc.invalidateQueries({
+    onSuccess: async (data) => {
+      await qc.invalidateQueries({
         queryKey: queryKeys.temporarySubjects(data.centre_id),
       });
     },
@@ -65,7 +65,9 @@ export function useIssueTemporaryCard(subjectId: string) {
     mutationFn: async (body: {
       centre_id: string;
       check_in?: boolean;
-      idempotency_key?: string;
+      idempotency_key: string;
+      event_id: string;
+      session_key: string;
     }) => {
       const { data } = await api.post<{
         subject: TemporarySubjectRecord;
@@ -76,8 +78,8 @@ export function useIssueTemporaryCard(subjectId: string) {
       }>(`/api/v1/temporary-subjects/${subjectId}/issue-card`, body);
       return data;
     },
-    onSuccess: (data) => {
-      qc.invalidateQueries({
+    onSuccess: async (data) => {
+      await qc.invalidateQueries({
         queryKey: queryKeys.temporarySubjects(data.subject.centre_id),
       });
     },

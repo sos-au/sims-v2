@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import secrets
 from base64 import urlsafe_b64encode
@@ -11,6 +12,8 @@ from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet
 from fastapi import HTTPException, status
+from sqlalchemy import or_, update
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -34,9 +37,16 @@ from app.models.attendance_intake import (
 )
 from app.models.attendance_reconciliation import TemporaryCardOperation
 from app.models.centre import Centre
+from app.models.seva_area import Event
 from app.services import audit_service
 
 TEMPORARY_CARD_TTL = timedelta(hours=24)
+TEMPORARY_SUBJECT_MAX_RETENTION = timedelta(days=730)
+
+
+def _review_deadline(subject: TemporaryAttendanceSubject, now: datetime) -> datetime:
+    collected_at = as_utc(subject.collected_at)
+    return min(collected_at + TEMPORARY_SUBJECT_MAX_RETENTION, now + timedelta(days=365))
 
 
 def _display_code() -> str:
@@ -44,6 +54,12 @@ def _display_code() -> str:
 
 
 def _bearer_digest(token: str) -> str:
+    return hmac.new(
+        settings.SECRET_KEY.encode("utf-8"), token.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+
+def _legacy_bearer_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
@@ -60,48 +76,115 @@ def _decrypt_operation_token(ciphertext: str) -> str:
     return _operation_cipher().decrypt(ciphertext.encode("ascii")).decode("utf-8")
 
 
+def _replay_issue_operation(
+    db: Session,
+    *,
+    operation: TemporaryCardOperation,
+    subject: TemporaryAttendanceSubject,
+    body: TemporaryCardIssueRequest,
+    actor_id: str,
+    payload_hashes: set[str],
+) -> TemporaryCardIssueResponse:
+    if operation.created_by != actor_id:
+        raise HTTPException(status_code=409, detail="Card issue idempotency key is in use")
+    if operation.expires_at <= utc_now():
+        operation.result_json = json.dumps({"expired": True}, sort_keys=True)
+        db.add(operation)
+        db.commit()
+        raise HTTPException(status_code=409, detail="Card issue receipt has expired")
+    if operation.payload_hash not in payload_hashes:
+        raise HTTPException(status_code=409, detail="Card idempotency payload changed")
+    result = json.loads(operation.result_json)
+    assignment = db.get(TemporaryCardAssignment, result["assignment_id"])
+    if (
+        assignment is None
+        or assignment.status != TemporaryCardStatus.ASSIGNED.value
+        or assignment.expires_at is None
+        or assignment.expires_at <= utc_now()
+        or assignment.event_id != body.event_id
+        or assignment.session_key != body.session_key
+    ):
+        raise HTTPException(status_code=409, detail="Card issue receipt is incomplete")
+    return TemporaryCardIssueResponse(
+        subject=_to_record(db, subject, active_card=assignment),
+        display_code=result["display_code"],
+        bearer_token=_decrypt_operation_token(result["bearer_token_ciphertext"]),
+        attendance_id=result.get("attendance_id"),
+        assignment_id=assignment.id,
+        replayed=True,
+    )
+
+
 def _to_record(
     db: Session,
     row: TemporaryAttendanceSubject,
     *,
     active_card: TemporaryCardAssignment | None = None,
+    include_sensitive: bool = True,
 ) -> TemporarySubjectRecord:
     centre = db.get(Centre, row.centre_id)
     return TemporarySubjectRecord(
         id=row.id,
         centre_id=row.centre_id,
         centre_name=centre.name if centre else None,
-        first_name=row.first_name,
-        last_name=row.last_name,
-        mobile=row.mobile,
-        email=row.email,
+        first_name=row.first_name if include_sensitive else None,
+        last_name=row.last_name if include_sensitive else None,
+        mobile=row.mobile if include_sensitive else None,
+        email=row.email if include_sensitive else None,
         status=TemporarySubjectStatus(row.status),
         collected_at=row.collected_at,
-        notes=row.notes,
+        notes=row.notes if include_sensitive else None,
         active_card_code=active_card.display_code if active_card else None,
         active_card_assignment_id=active_card.id if active_card else None,
     )
 
 
 def _active_card(db: Session, subject_id: str) -> TemporaryCardAssignment | None:
+    now = utc_now()
     row = db.exec(
         select(TemporaryCardAssignment)
         .where(
             TemporaryCardAssignment.temporary_subject_id == subject_id,
             TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
+            TemporaryCardAssignment.expires_at > now,
         )
         .order_by(TemporaryCardAssignment.assigned_from.desc())
     ).first()
     return row
 
 
-def list_temporary_subjects(db: Session, *, centre_id: str) -> TemporarySubjectListResponse:
+def _validate_event_scope(
+    db: Session, *, centre_id: str, event_id: str, not_found: bool = False
+) -> None:
+    event = db.get(Event, event_id)
+    if event is None or event.centre_id != centre_id or not event.is_active:
+        raise HTTPException(
+            status_code=404 if not_found else 422,
+            detail=(
+                "Temporary card not found"
+                if not_found
+                else "Event is outside centre scope or inactive"
+            ),
+        )
+
+
+def list_temporary_subjects(
+    db: Session, *, centre_id: str, include_sensitive: bool = True
+) -> TemporarySubjectListResponse:
     rows = db.exec(
         select(TemporaryAttendanceSubject)
         .where(TemporaryAttendanceSubject.centre_id == centre_id)
         .order_by(TemporaryAttendanceSubject.collected_at.desc())
     ).all()
-    items = [_to_record(db, row, active_card=_active_card(db, row.id)) for row in rows]
+    items = [
+        _to_record(
+            db,
+            row,
+            active_card=_active_card(db, row.id),
+            include_sensitive=include_sensitive,
+        )
+        for row in rows
+    ]
     return TemporarySubjectListResponse(items=items)
 
 
@@ -122,7 +205,9 @@ def create_temporary_subject(
         mobile=body.mobile,
         email=body.email,
         notes=body.notes,
+        source_reference=body.source_reference,
         status=TemporarySubjectStatus.ACTIVE.value,
+        review_due_at=utc_now() + timedelta(days=365),
         created_by=actor_id,
         updated_by=actor_id,
     )
@@ -163,50 +248,106 @@ def issue_temporary_card(
 ) -> TemporaryCardIssueResponse:
     operation_key = body.idempotency_key
     operation_digest = _bearer_digest(operation_key) if operation_key else None
-    payload_hash = _bearer_digest(
-        json.dumps(
-            {"subject_id": subject_id, "centre_id": body.centre_id, "check_in": body.check_in},
-            sort_keys=True,
-        )
+    operation_legacy_digest = _legacy_bearer_digest(operation_key) if operation_key else None
+    payload = json.dumps(
+        {
+            "subject_id": subject_id,
+            "centre_id": body.centre_id,
+            "check_in": body.check_in,
+            "event_id": body.event_id,
+            "session_key": body.session_key,
+        },
+        sort_keys=True,
     )
-    if operation_digest is not None:
-        operation = db.exec(
-            select(TemporaryCardOperation).where(
-                TemporaryCardOperation.centre_id == body.centre_id,
-                TemporaryCardOperation.operation_kind == "ISSUE",
-                TemporaryCardOperation.idempotency_key_digest == operation_digest,
-            )
-        ).first()
-        if operation is not None:
-            if operation.expires_at <= utc_now():
-                raise HTTPException(status_code=409, detail="Card issue receipt has expired")
-            if operation.payload_hash != payload_hash:
-                raise HTTPException(status_code=409, detail="Card idempotency payload changed")
-            result = json.loads(operation.result_json)
-            assignment = db.get(TemporaryCardAssignment, result["assignment_id"])
-            subject = db.get(TemporaryAttendanceSubject, subject_id)
-            if assignment is None or subject is None:
-                raise HTTPException(status_code=409, detail="Card issue receipt is incomplete")
-            return TemporaryCardIssueResponse(
-                subject=_to_record(db, subject, active_card=assignment),
-                display_code=result["display_code"],
-                bearer_token=_decrypt_operation_token(result["bearer_token_ciphertext"]),
-                attendance_id=result.get("attendance_id"),
-                assignment_id=assignment.id,
-                replayed=True,
-            )
-    subject = db.get(TemporaryAttendanceSubject, subject_id)
+    payload_hash = _bearer_digest(payload)
+    legacy_payload_hash = _legacy_bearer_digest(payload)
+    legacy_payload = json.dumps(
+        {
+            "subject_id": subject_id,
+            "centre_id": body.centre_id,
+            "check_in": body.check_in,
+        },
+        sort_keys=True,
+    )
+    legacy_shape_payload_hashes = {
+        _bearer_digest(legacy_payload),
+        _legacy_bearer_digest(legacy_payload),
+    }
+    subject = db.exec(
+        select(TemporaryAttendanceSubject)
+        .where(TemporaryAttendanceSubject.id == subject_id)
+        .with_for_update()
+    ).first()
     if subject is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
     if subject.centre_id != body.centre_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Centre mismatch")
     if subject.status != TemporarySubjectStatus.ACTIVE.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Subject is not active")
+    if operation_digest is not None:
+        operation = db.exec(
+            select(TemporaryCardOperation)
+            .where(
+                TemporaryCardOperation.centre_id == body.centre_id,
+                TemporaryCardOperation.operation_kind == "ISSUE",
+                TemporaryCardOperation.idempotency_key_digest.in_(
+                    (operation_digest, operation_legacy_digest)
+                ),
+            )
+            .with_for_update()
+        ).first()
+        if operation is not None:
+            return _replay_issue_operation(
+                db,
+                operation=operation,
+                subject=subject,
+                body=body,
+                actor_id=actor_id,
+                payload_hashes={
+                    payload_hash,
+                    legacy_payload_hash,
+                    *legacy_shape_payload_hashes,
+                },
+            )
+    _validate_event_scope(db, centre_id=body.centre_id, event_id=body.event_id)
+    subject.review_due_at = _review_deadline(subject, utc_now())
+    db.add(subject)
 
+    now = utc_now()
+    expired_assignments = db.exec(
+        select(TemporaryCardAssignment)
+        .where(
+            TemporaryCardAssignment.temporary_subject_id == subject_id,
+            TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
+            TemporaryCardAssignment.expires_at <= now,
+        )
+        .limit(100)
+    ).all()
+    for expired in expired_assignments:
+        expired.status = TemporaryCardStatus.EXPIRED.value
+        expired.assigned_to = now
+        expired.revision += 1
+        expired.updated_by = actor_id
+        db.add(expired)
+        audit_service.record_registered(
+            db,
+            action="temp.card.transition",
+            entity_type="temporary_card_assignment",
+            entity_id=expired.id,
+            actor_id=actor_id,
+            centre_id=expired.centre_id,
+            field="status",
+            old_value=TemporaryCardStatus.ASSIGNED.value,
+            new_value=TemporaryCardStatus.EXPIRED.value,
+        )
     existing = db.exec(
         select(TemporaryCardAssignment).where(
             TemporaryCardAssignment.temporary_subject_id == subject_id,
             TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
+            or_(
+                TemporaryCardAssignment.expires_at.is_(None),
+                TemporaryCardAssignment.expires_at > now,
+            ),
         )
     ).first()
     if existing is not None:
@@ -217,7 +358,6 @@ def issue_temporary_card(
 
     display = _display_code()
     bearer = secrets.token_urlsafe(32)
-    now = utc_now()
     if now.tzinfo is not None:
         now = now.replace(tzinfo=None)
     assignment = TemporaryCardAssignment(
@@ -227,12 +367,47 @@ def issue_temporary_card(
         bearer_digest=_bearer_digest(bearer),
         status=TemporaryCardStatus.ASSIGNED.value,
         assigned_from=now,
+        event_id=body.event_id,
+        session_key=body.session_key,
+        bearer_nonce_digest=_bearer_digest(bearer),
         expires_at=now + TEMPORARY_CARD_TTL,
         created_by=actor_id,
         updated_by=actor_id,
     )
-    db.add(assignment)
-    db.flush()
+    try:
+        db.add(assignment)
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        if operation_digest is not None:
+            replay = db.exec(
+                select(TemporaryCardOperation).where(
+                    TemporaryCardOperation.centre_id == body.centre_id,
+                    TemporaryCardOperation.operation_kind == "ISSUE",
+                    TemporaryCardOperation.idempotency_key_digest.in_(
+                        (operation_digest, operation_legacy_digest)
+                    ),
+                )
+            ).first()
+            if replay is not None:
+                replay_subject = db.get(TemporaryAttendanceSubject, subject_id)
+                if replay_subject is not None:
+                    return _replay_issue_operation(
+                        db,
+                        operation=replay,
+                        subject=replay_subject,
+                        body=body,
+                        actor_id=actor_id,
+                        payload_hashes={
+                            payload_hash,
+                            legacy_payload_hash,
+                            *legacy_shape_payload_hashes,
+                        },
+                    )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Subject already has an active temporary card assignment",
+        ) from exc
 
     attendance_id: str | None = None
     if body.check_in:
@@ -243,6 +418,7 @@ def issue_temporary_card(
             centre_id=body.centre_id,
             start_time=event_time,
             event_time=event_time,
+            assignment_id=assignment.id,
             business_day=business_day,
             source=AttendanceSource.QR,
             capture_method=AttendanceCaptureMethod.CARD_SCAN,
@@ -252,8 +428,18 @@ def issue_temporary_card(
             updated_by=actor_id,
         )
         db.add(attendance)
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Temporary subject already has an open attendance session",
+            ) from exc
         attendance_id = attendance.id
+        assignment.bearer_nonce_digest = None
+        assignment.revision += 1
+        db.add(assignment)
 
     audit_service.record_registered(
         db,
@@ -287,7 +473,37 @@ def issue_temporary_card(
                 updated_by=actor_id,
             )
         )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if operation_digest is not None:
+            replay = db.exec(
+                select(TemporaryCardOperation).where(
+                    TemporaryCardOperation.centre_id == body.centre_id,
+                    TemporaryCardOperation.operation_kind == "ISSUE",
+                    TemporaryCardOperation.idempotency_key_digest.in_(
+                        (operation_digest, operation_legacy_digest)
+                    ),
+                )
+            ).first()
+            if replay is not None:
+                return _replay_issue_operation(
+                    db,
+                    operation=replay,
+                    subject=subject,
+                    body=body,
+                    actor_id=actor_id,
+                    payload_hashes={
+                        payload_hash,
+                        legacy_payload_hash,
+                        *legacy_shape_payload_hashes,
+                    },
+                )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Temporary card issue conflicted with another request",
+        ) from exc
     db.refresh(subject)
     return TemporaryCardIssueResponse(
         subject=_to_record(db, subject, active_card=assignment),
@@ -303,13 +519,22 @@ def resolve_temporary_bearer(
     *,
     bearer_token: str,
     centre_id: str,
+    event_id: str,
+    session_key: str,
+    include_sensitive: bool = True,
 ) -> TemporarySubjectRecord:
+    _validate_event_scope(db, centre_id=centre_id, event_id=event_id, not_found=True)
     digest = _bearer_digest(bearer_token)
+    legacy_digest = _legacy_bearer_digest(bearer_token)
     row = db.exec(
         select(TemporaryCardAssignment).where(
-            TemporaryCardAssignment.bearer_digest == digest,
+            TemporaryCardAssignment.bearer_digest.in_((digest, legacy_digest)),
             TemporaryCardAssignment.centre_id == centre_id,
+            TemporaryCardAssignment.event_id == event_id,
+            TemporaryCardAssignment.session_key == session_key,
+            TemporaryCardAssignment.bearer_nonce_digest.is_not(None),
             TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
+            TemporaryCardAssignment.expires_at > utc_now(),
         )
     ).first()
     if row is None:
@@ -320,7 +545,7 @@ def resolve_temporary_bearer(
     subject = db.get(TemporaryAttendanceSubject, row.temporary_subject_id)
     if subject is None or subject.status != TemporarySubjectStatus.ACTIVE.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Subject is not active")
-    return _to_record(db, subject, active_card=row)
+    return _to_record(db, subject, active_card=row, include_sensitive=include_sensitive)
 
 
 def check_in_temporary_subject(
@@ -330,7 +555,11 @@ def check_in_temporary_subject(
     centre_id: str,
     actor_id: str,
     card_reference: str | None = None,
+    bearer_token: str | None = None,
+    event_id: str | None = None,
+    session_key: str | None = None,
 ) -> str:
+    bearer_assignment: TemporaryCardAssignment | None = None
     subject = db.get(TemporaryAttendanceSubject, subject_id)
     if subject is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
@@ -339,18 +568,100 @@ def check_in_temporary_subject(
     if subject.status != TemporarySubjectStatus.ACTIVE.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Subject is not active")
 
+    if bearer_token is not None:
+        if event_id is None or session_key is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Bearer check-in requires event_id and session_key",
+            )
+        _validate_event_scope(db, centre_id=centre_id, event_id=event_id)
+        digest = _bearer_digest(bearer_token)
+        legacy_digest = _legacy_bearer_digest(bearer_token)
+        bearer_assignment = db.exec(
+            select(TemporaryCardAssignment).where(
+                TemporaryCardAssignment.temporary_subject_id == subject_id,
+                TemporaryCardAssignment.centre_id == centre_id,
+                TemporaryCardAssignment.event_id == event_id,
+                TemporaryCardAssignment.session_key == session_key,
+                TemporaryCardAssignment.bearer_digest.in_((digest, legacy_digest)),
+                TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
+                TemporaryCardAssignment.expires_at > utc_now(),
+            )
+        ).first()
+        if bearer_assignment is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Temporary card not found"
+            )
+        if card_reference is not None and card_reference != bearer_assignment.display_code:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Card reference mismatch"
+            )
+        if bearer_assignment.bearer_nonce_digest is None:
+            existing = db.exec(
+                select(TemporarySubjectAttendance).where(
+                    TemporarySubjectAttendance.assignment_id == bearer_assignment.id,
+                    TemporarySubjectAttendance.deleted_at.is_(None),
+                )
+            ).first()
+            if existing is not None:
+                return existing.id
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Temporary card not found"
+            )
+    elif card_reference is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Card check-in requires bearer_token",
+        )
+
     tz = centre_timezone(db, centre_id)
     event_time, business_day = _event_values(None, tz)
-    open_row = db.exec(
-        select(TemporarySubjectAttendance).where(
-            TemporarySubjectAttendance.temporary_subject_id == subject_id,
-            TemporarySubjectAttendance.deleted_at.is_(None),
-            TemporarySubjectAttendance.business_day == business_day,
-            TemporarySubjectAttendance.event_end_time.is_(None),
+    open_statement = select(TemporarySubjectAttendance).where(
+        TemporarySubjectAttendance.temporary_subject_id == subject_id,
+        TemporarySubjectAttendance.deleted_at.is_(None),
+        TemporarySubjectAttendance.business_day == business_day,
+        TemporarySubjectAttendance.event_end_time.is_(None),
+    )
+    if bearer_assignment is not None:
+        open_statement = open_statement.where(
+            TemporarySubjectAttendance.assignment_id == bearer_assignment.id
         )
-    ).first()
+    open_row = db.exec(open_statement).first()
     if open_row is not None:
+        if bearer_token is not None:
+            db.commit()
         return open_row.id
+    if bearer_assignment is not None:
+        other_open = db.exec(
+            select(TemporarySubjectAttendance).where(
+                TemporarySubjectAttendance.temporary_subject_id == subject_id,
+                TemporarySubjectAttendance.deleted_at.is_(None),
+                TemporarySubjectAttendance.business_day == business_day,
+                TemporarySubjectAttendance.event_end_time.is_(None),
+            )
+        ).first()
+        if other_open is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Temporary subject already has an open attendance session",
+            )
+
+    if bearer_token is not None and bearer_assignment is not None:
+        changed = db.execute(
+            update(TemporaryCardAssignment)
+            .where(
+                TemporaryCardAssignment.id == bearer_assignment.id,
+                TemporaryCardAssignment.bearer_nonce_digest.in_((digest, legacy_digest)),
+                TemporaryCardAssignment.status == TemporaryCardStatus.ASSIGNED.value,
+                TemporaryCardAssignment.expires_at > utc_now(),
+            )
+            .values(bearer_nonce_digest=None, revision=TemporaryCardAssignment.revision + 1)
+        ).rowcount
+        if changed != 1:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Temporary card not found"
+            )
 
     attendance = TemporarySubjectAttendance(
         temporary_subject_id=subject_id,
@@ -358,19 +669,39 @@ def check_in_temporary_subject(
         start_time=event_time,
         event_time=event_time,
         business_day=business_day,
-        source=AttendanceSource.MANUAL if card_reference is None else AttendanceSource.QR,
+        source=(
+            AttendanceSource.QR
+            if card_reference is not None or bearer_assignment is not None
+            else AttendanceSource.MANUAL
+        ),
         capture_method=(
-            AttendanceCaptureMethod.MANUAL_ENTRY
-            if card_reference is None
-            else AttendanceCaptureMethod.CARD_SCAN
+            AttendanceCaptureMethod.CARD_SCAN
+            if card_reference is not None or bearer_assignment is not None
+            else AttendanceCaptureMethod.MANUAL_ENTRY
         ),
         provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
-        card_reference=card_reference,
+        card_reference=card_reference
+        or (bearer_assignment.display_code if bearer_assignment is not None else None),
+        assignment_id=bearer_assignment.id if bearer_assignment is not None else None,
         created_by=actor_id,
         updated_by=actor_id,
     )
     db.add(attendance)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        existing = db.exec(
+            select(TemporarySubjectAttendance).where(
+                TemporarySubjectAttendance.temporary_subject_id == subject_id,
+                TemporarySubjectAttendance.deleted_at.is_(None),
+                TemporarySubjectAttendance.business_day == business_day,
+                TemporarySubjectAttendance.event_end_time.is_(None),
+            )
+        ).first()
+        if existing is None:
+            raise
+        return existing.id
     audit_service.record_registered(
         db,
         action="temp.attendance.check_in",

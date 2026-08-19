@@ -95,8 +95,8 @@ export const queryKeys = {
     ["temporary-subjects", centreId] as const,
   attendanceIntake: {
     all: ["attendance-intake"] as const,
-    records: (centreId: string, state: string) =>
-      ["attendance-intake", centreId, state] as const,
+    records: (centreId: string, state: string, search: string) =>
+      ["attendance-intake", centreId, state, search] as const,
   },
 
   idCards: {

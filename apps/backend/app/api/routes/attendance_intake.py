@@ -8,13 +8,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
 from fastapi import File as FileParam
+from sqlalchemy import or_
 from sqlmodel import Session, SQLModel, select
 
 from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
-    assert_centre_access,
+    assert_centre_permission,
     require_permission,
 )
 from app.models.attendance_reconciliation import (
@@ -39,14 +40,13 @@ def _attendance_csv_form(
     centre_id: Annotated[str, Form(min_length=1, max_length=36)],
     source_revision: Annotated[str, Form(min_length=1, max_length=128)],
     source_system: Annotated[str, Form(min_length=1, max_length=64)] = "attendance-csv",
-    source_issuer: Annotated[str, Form(min_length=1, max_length=128)] = "attendance-csv",
     intent: Annotated[str, Form(min_length=1, max_length=64)] = "ATTENDANCE",
 ) -> AttendanceCsvImportForm:
     return AttendanceCsvImportForm(
         centre_id=centre_id,
         source_revision=source_revision,
         source_system=source_system,
-        source_issuer=source_issuer,
+        source_issuer="attendance-csv",
         intent=intent,
     )
 
@@ -73,6 +73,7 @@ class AttendanceIntakeRecordRead(SQLModel):
     centre_id: str
     source_row_reference: str
     source_revision: str
+    created_at: datetime
     raw_first_name: str | None
     raw_last_name: str | None
     raw_mobile: str | None
@@ -130,7 +131,9 @@ def _batch_read(batch: AttendanceImportBatch) -> AttendanceImportBatchRead:
     )
 
 
-def _record_read(db: Session, record: AttendanceIntakeRecord) -> AttendanceIntakeRecordRead:
+def _record_read(
+    db: Session, record: AttendanceIntakeRecord, *, include_raw: bool
+) -> AttendanceIntakeRecordRead:
     candidates = db.exec(
         select(AttendanceMatchCandidate)
         .where(AttendanceMatchCandidate.intake_record_id == record.id)
@@ -142,33 +145,38 @@ def _record_read(db: Session, record: AttendanceIntakeRecord) -> AttendanceIntak
         centre_id=record.centre_id,
         source_row_reference=record.source_row_reference,
         source_revision=record.source_revision,
-        raw_first_name=record.raw_first_name,
-        raw_last_name=record.raw_last_name,
-        raw_mobile=record.raw_mobile,
-        raw_email=record.raw_email,
-        raw_centre_location=record.raw_centre_location,
-        raw_vaccination_status=record.raw_vaccination_status,
-        raw_visitor_status=record.raw_visitor_status,
-        raw_company_name=record.raw_company_name,
-        raw_signed_declaration=record.raw_signed_declaration,
-        normalised_name=record.normalised_name,
-        normalised_mobile=record.normalised_mobile,
-        normalised_email=record.normalised_email,
+        created_at=record.created_at,
+        raw_first_name=record.raw_first_name if include_raw else None,
+        raw_last_name=record.raw_last_name if include_raw else None,
+        raw_mobile=record.raw_mobile if include_raw else None,
+        raw_email=record.raw_email if include_raw else None,
+        raw_centre_location=record.raw_centre_location if include_raw else None,
+        raw_vaccination_status=record.raw_vaccination_status if include_raw else None,
+        raw_visitor_status=record.raw_visitor_status if include_raw else None,
+        raw_company_name=record.raw_company_name if include_raw else None,
+        raw_signed_declaration=record.raw_signed_declaration if include_raw else None,
+        normalised_name=record.normalised_name if include_raw else None,
+        normalised_mobile=record.normalised_mobile if include_raw else None,
+        normalised_email=record.normalised_email if include_raw else None,
         event_time=record.event_time,
         event_end_time=record.event_end_time,
         state=record.state,
         row_version=record.row_version,
         validation_warnings=json.loads(record.validation_warnings_json),
-        candidates=[
-            {
-                "target_kind": candidate.target_kind.value,
-                "target_id": candidate.target_id,
-                "score": candidate.score,
-                "signals": json.loads(candidate.signals_json),
-                "algorithm_version": candidate.algorithm_version,
-            }
-            for candidate in candidates
-        ],
+        candidates=(
+            [
+                {
+                    "target_kind": candidate.target_kind.value,
+                    "target_id": candidate.target_id,
+                    "score": candidate.score,
+                    "signals": json.loads(candidate.signals_json),
+                    "algorithm_version": candidate.algorithm_version,
+                }
+                for candidate in candidates
+            ]
+            if include_raw
+            else []
+        ),
     )
 
 
@@ -181,6 +189,11 @@ def _operation_read(operation: AttendanceBulkOperation) -> AttendanceBulkOperati
         expires_at=operation.expires_at,
         result=json.loads(operation.result_json) if operation.result_json else None,
     )
+
+
+def _has_raw_intake_access(access: CurrentAccess, centre_id: str) -> bool:
+    """Raw intake evidence is restricted to existing attendance operators."""
+    return "attendance.write" in access.permissions_for(centre_id)
 
 
 @router.post(
@@ -197,7 +210,7 @@ def create_batch(
     form: Annotated[AttendanceCsvImportForm, Depends(_attendance_csv_form)],
     file: UploadFile = FileParam(...),
 ) -> AttendanceImportBatchRead:
-    assert_centre_access(access, form.centre_id)
+    assert_centre_permission(access, "attendance.write", form.centre_id)
     filename = file.filename or "attendance.csv"
     if not filename.casefold().endswith(".csv"):
         raise HTTPException(status_code=415, detail="Attendance import must be a CSV file")
@@ -224,7 +237,7 @@ def list_batches(
     access: CurrentAccess,
     centre_id: Annotated[str, Query(min_length=1, max_length=36)],
 ) -> list[AttendanceImportBatchRead]:
-    assert_centre_access(access, centre_id)
+    assert_centre_permission(access, "attendance.read", centre_id)
     batches = db.exec(
         select(AttendanceImportBatch)
         .where(AttendanceImportBatch.centre_id == centre_id)
@@ -246,19 +259,48 @@ def list_records(
     centre_id: Annotated[str, Query(min_length=1, max_length=36)],
     state: IntakeRecordState | None = None,
     batch_id: str | None = Query(default=None, max_length=36),
+    search: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0, le=100_000),
+    after_created_at: datetime | None = Query(default=None),
+    after_id: str | None = Query(default=None, max_length=36),
 ) -> list[AttendanceIntakeRecordRead]:
-    assert_centre_access(access, centre_id)
+    assert_centre_permission(access, "attendance.read", centre_id)
+    if (after_created_at is None) != (after_id is None):
+        raise HTTPException(
+            status_code=422,
+            detail="after_created_at and after_id must be supplied together",
+        )
     statement = select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.centre_id == centre_id)
     if state is not None:
         statement = statement.where(AttendanceIntakeRecord.state == state)
     if batch_id is not None:
         statement = statement.where(AttendanceIntakeRecord.batch_id == batch_id)
+    if search and search.strip():
+        if "attendance.write" not in access.permissions_for(centre_id):
+            raise HTTPException(status_code=403, detail="Sensitive intake search is restricted")
+        term = f"%{search.strip()}%"
+        statement = statement.where(
+            or_(
+                AttendanceIntakeRecord.raw_first_name.ilike(term),
+                AttendanceIntakeRecord.raw_last_name.ilike(term),
+                AttendanceIntakeRecord.source_row_reference.ilike(term),
+            )
+        )
+    if after_created_at is not None and after_id is not None:
+        statement = statement.where(
+            (AttendanceIntakeRecord.created_at > after_created_at)
+            | (
+                (AttendanceIntakeRecord.created_at == after_created_at)
+                & (AttendanceIntakeRecord.id > after_id)
+            )
+        )
     records = db.exec(
-        statement.order_by(AttendanceIntakeRecord.created_at).offset(offset).limit(limit)
+        statement.order_by(AttendanceIntakeRecord.created_at, AttendanceIntakeRecord.id).limit(
+            limit
+        )
     ).all()
-    return [_record_read(db, record) for record in records]
+    include_raw = _has_raw_intake_access(access, centre_id)
+    return [_record_read(db, record, include_raw=include_raw) for record in records]
 
 
 @router.get(
@@ -272,8 +314,8 @@ def get_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_access(access, record.centre_id)
-    return _record_read(db, record)
+    assert_centre_permission(access, "attendance.read", record.centre_id)
+    return _record_read(db, record, include_raw=_has_raw_intake_access(access, record.centre_id))
 
 
 @router.post(
@@ -292,7 +334,7 @@ def decide_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_access(access, record.centre_id)
+    assert_centre_permission(access, "attendance.write", record.centre_id)
     decision = reconciliation.decide_record(
         db, record_id=record_id, body=body, actor_id=current_user.id
     )
@@ -318,7 +360,7 @@ def publish_record(
     record = db.get(AttendanceIntakeRecord, record_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Intake record not found")
-    assert_centre_access(access, record.centre_id)
+    assert_centre_permission(access, "attendance.write", record.centre_id)
     return reconciliation.publish_record(db, record_id=record_id, actor_id=current_user.id)
 
 
@@ -334,7 +376,7 @@ def preview_bulk(
     current_user: CurrentUser,
     body: AttendanceBulkPreviewCommand,
 ) -> AttendanceBulkOperationRead:
-    assert_centre_access(access, body.centre_id)
+    assert_centre_permission(access, "attendance.write", body.centre_id)
     return _operation_read(
         reconciliation.preview_bulk_assignment(db, body=body, actor_id=current_user.id)
     )
@@ -355,7 +397,7 @@ def apply_bulk(
     operation = db.get(AttendanceBulkOperation, body.operation_id)
     if operation is None:
         raise HTTPException(status_code=404, detail="Bulk operation not found")
-    assert_centre_access(access, operation.centre_id)
+    assert_centre_permission(access, "attendance.write", operation.centre_id)
     return _operation_read(
         reconciliation.apply_bulk_assignment(db, body=body, actor_id=current_user.id)
     )
@@ -374,7 +416,7 @@ def transition_temporary_card(
     assignment_id: str,
     body: TemporaryCardTransitionCommand,
 ) -> dict[str, object]:
-    assert_centre_access(access, body.centre_id)
+    assert_centre_permission(access, "attendance.write", body.centre_id)
     return reconciliation.transition_temporary_card(
         db, assignment_id=assignment_id, body=body, actor_id=current_user.id
     )

@@ -17,6 +17,7 @@ from app.api.deps import (
     allowed_centre_ids,
     allowed_centre_ids_for_permission,
     assert_centre_access,
+    assert_centre_permission,
     require_permission,
 )
 from app.models.centre import (
@@ -139,7 +140,7 @@ def _update_centre(
     updates: dict[str, object],
     reason: str,
 ) -> CentreRead:
-    assert_centre_access(access, centre_id)
+    assert_centre_permission(access, "centre.write", centre_id)
     centre = db.get(Centre, centre_id)
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")

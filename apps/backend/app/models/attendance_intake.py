@@ -6,7 +6,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import Index
+from sqlalchemy import Index, text
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime, utc_now
@@ -61,6 +61,13 @@ class TemporaryCardAssignment(AuditBase, table=True):
     __table_args__ = (
         Index("ix_temp_card_centre_code", "centre_id", "display_code"),
         Index("ix_temp_card_active_scope", "centre_id", "status", "expires_at"),
+        Index(
+            "uq_temp_card_active_subject",
+            "temporary_subject_id",
+            unique=True,
+            sqlite_where=text("status = 'ASSIGNED'"),
+            postgresql_where=text("status = 'ASSIGNED'"),
+        ),
     )
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
@@ -84,7 +91,17 @@ class TemporarySubjectAttendance(AuditBase, table=True):
     """Attendance rows for provisional subjects (parallel to sevadar_attendance)."""
 
     __tablename__ = "temporary_subject_attendance"
-    __table_args__ = (Index("ix_temp_attendance_business_day", "business_day"),)
+    __table_args__ = (
+        Index("ix_temp_attendance_business_day", "business_day"),
+        Index(
+            "uq_temp_attendance_open_day",
+            "temporary_subject_id",
+            "business_day",
+            unique=True,
+            sqlite_where=text("deleted_at IS NULL AND event_end_time IS NULL"),
+            postgresql_where=text("deleted_at IS NULL AND event_end_time IS NULL"),
+        ),
+    )
 
     temporary_subject_id: str = Field(
         foreign_key="temporary_attendance_subject.id", max_length=36, nullable=False, index=True
@@ -111,6 +128,7 @@ class TemporarySubjectAttendance(AuditBase, table=True):
     card_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
     assignment_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
     import_batch_id: Optional[str] = Field(default=None, max_length=36, nullable=True, index=True)
+    source_issuer: Optional[str] = Field(default=None, max_length=128, nullable=True, index=True)
     source_row_reference: Optional[str] = Field(default=None, max_length=128, nullable=True)
     logical_event_key: Optional[str] = Field(
         default=None, max_length=255, nullable=True, index=True
@@ -133,9 +151,9 @@ class TemporarySubjectCreate(SQLModel):
 class TemporaryCardIssueRequest(SQLModel):
     centre_id: str = Field(min_length=1, max_length=36)
     check_in: bool = False
-    event_id: Optional[str] = Field(default=None, max_length=36)
-    session_key: Optional[str] = Field(default=None, max_length=128)
-    idempotency_key: Optional[str] = Field(default=None, min_length=16, max_length=128)
+    event_id: str = Field(min_length=1, max_length=36)
+    session_key: str = Field(min_length=1, max_length=128)
+    idempotency_key: str = Field(min_length=16, max_length=128)
 
 
 class TemporarySubjectRecord(SQLModel):

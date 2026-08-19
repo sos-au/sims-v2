@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -9,6 +11,20 @@ revision = "0104_attendance_intake_reconciliation"
 down_revision = "0103_certificate_gate_review_state"
 branch_labels = None
 depends_on = None
+
+TEMPORARY_CARD_TTL = timedelta(hours=24)
+
+
+def _backfill_legacy_temporary_card_expiry() -> None:
+    """Give pre-expiry active cards a bounded migration grace period."""
+    expires_at = datetime.now(UTC).replace(tzinfo=None) + TEMPORARY_CARD_TTL
+    op.get_bind().execute(
+        sa.text(
+            "UPDATE temporary_card_assignment SET expires_at = :expires_at "
+            "WHERE status = 'ASSIGNED' AND expires_at IS NULL"
+        ),
+        {"expires_at": expires_at},
+    )
 
 
 def upgrade() -> None:
@@ -47,6 +63,7 @@ def upgrade() -> None:
         sa.Column("revision", sa.Integer(), nullable=False, server_default="1"),
     ):
         op.add_column("temporary_card_assignment", column)
+    _backfill_legacy_temporary_card_expiry()
     op.create_index(
         "ix_temp_card_active_scope",
         "temporary_card_assignment",
@@ -351,6 +368,11 @@ def downgrade() -> None:
         "attendance_bulk_operation",
         "attendance_subject_link",
         "attendance_match_candidate",
+    ):
+        op.drop_table(table)
+    with op.batch_alter_table("attendance_intake_record") as batch_op:
+        batch_op.drop_constraint("fk_attendance_intake_current_decision", type_="foreignkey")
+    for table in (
         "attendance_reconciliation_decision",
         "attendance_intake_record",
         "attendance_import_batch",

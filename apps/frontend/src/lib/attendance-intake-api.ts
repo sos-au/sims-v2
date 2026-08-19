@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useRef } from "react";
 import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
@@ -15,7 +20,9 @@ export type IntakeState =
   | "NEEDS_INFORMATION"
   | "NOT_A_MATCH"
   | "PUBLISHED"
-  | "REJECTED";
+  | "REJECTED"
+  | "SUPERSEDED"
+  | "WITHDRAWN";
 
 export type IntakeCandidate = {
   target_kind: "PERMANENT" | "TEMPORARY";
@@ -30,6 +37,7 @@ export type IntakeRecord = {
   batch_id: string;
   centre_id: string;
   source_row_reference: string;
+  created_at: string;
   raw_first_name?: string | null;
   raw_last_name?: string | null;
   raw_mobile?: string | null;
@@ -53,27 +61,48 @@ export type CsvImportInput = {
   file: File;
 };
 
+export const ATTENDANCE_INTAKE_PAGE_SIZE = 100;
+type IntakeCursor = { created_at: string; id: string };
+
 export function useAttendanceIntakeRecords(
   centreId: string | null,
   state: IntakeState | "ALL",
+  search: string,
 ) {
-  return useQuery({
-    queryKey: queryKeys.attendanceIntake.records(centreId ?? "", state),
+  const query = useInfiniteQuery({
+    queryKey: queryKeys.attendanceIntake.records(centreId ?? "", state, search),
     enabled: !!centreId,
     staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
+    initialPageParam: null as IntakeCursor | null,
+    queryFn: async ({ pageParam }) => {
       const { data } = await api.get<IntakeRecord[]>(
         "/api/v1/attendance-intake/records",
         {
           params: {
             centre_id: centreId,
             state: state === "ALL" ? undefined : state,
+            search: search || undefined,
+            limit: ATTENDANCE_INTAKE_PAGE_SIZE,
+            after_created_at: pageParam?.created_at,
+            after_id: pageParam?.id,
           },
         },
       );
       return data;
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.length === ATTENDANCE_INTAKE_PAGE_SIZE
+        ? {
+            created_at: lastPage[lastPage.length - 1].created_at,
+            id: lastPage[lastPage.length - 1].id,
+          }
+        : undefined,
   });
+
+  return {
+    ...query,
+    data: query.data?.pages.flatMap((page) => page) ?? [],
+  };
 }
 
 export function useCreateAttendanceImport() {
@@ -84,7 +113,6 @@ export function useCreateAttendanceImport() {
       form.append("centre_id", body.centre_id);
       form.append("source_revision", body.source_revision);
       form.append("source_system", "attendance-csv");
-      form.append("source_issuer", "attendance-csv");
       form.append("intent", "ATTENDANCE");
       form.append("file", body.file);
       const { data } = await api.post(
@@ -97,13 +125,26 @@ export function useCreateAttendanceImport() {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.attendanceIntake.all });
+      qc.resetQueries({ queryKey: queryKeys.attendanceIntake.all });
     },
   });
 }
 
 export function useDecideAttendanceRecord() {
   const qc = useQueryClient();
+  const commands = useRef(
+    new Map<
+      string,
+      {
+        idempotencyKey: string;
+        expectedRowVersion: number;
+        decision: string;
+        targetKind?: "PERMANENT" | "TEMPORARY";
+        targetId?: string;
+        reason?: string;
+      }
+    >(),
+  );
   return useMutation({
     mutationFn: async ({
       recordId,
@@ -116,26 +157,47 @@ export function useDecideAttendanceRecord() {
       recordId: string;
       expectedRowVersion: number;
       decision:
-        "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH";
+        | "MATCHED"
+        | "TEMPORARY_SUBJECT"
+        | "NEEDS_INFORMATION"
+        | "NOT_A_MATCH"
+        | "REJECTED"
+        | "UNDO";
       targetKind?: "PERMANENT" | "TEMPORARY";
       targetId?: string;
       reason?: string;
     }) => {
+      const key = `${recordId}:${expectedRowVersion}:${decision}:${targetId ?? ""}:${reason ?? ""}`;
+      const command = commands.current.get(key) ?? {
+        idempotencyKey: crypto.randomUUID(),
+        expectedRowVersion,
+        decision,
+        targetKind,
+        targetId,
+        reason,
+      };
+      commands.current.set(key, command);
       const { data } = await api.post(
         `/api/v1/attendance-intake/records/${recordId}/decision`,
         {
-          expected_row_version: expectedRowVersion,
-          decision,
-          target_kind: targetKind,
-          target_id: targetId,
-          reason,
-          idempotency_key: crypto.randomUUID(),
+          expected_row_version: command.expectedRowVersion,
+          decision: command.decision,
+          target_kind: command.targetKind,
+          target_id: command.targetId,
+          reason: command.reason,
+          idempotency_key: command.idempotencyKey,
         },
       );
       return data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.attendanceIntake.all });
+    onSuccess: async (_data, variables) => {
+      commands.current.delete(
+        `${variables.recordId}:${variables.expectedRowVersion}:${variables.decision}:${variables.targetId ?? ""}:${variables.reason ?? ""}`,
+      );
+      await Promise.all([
+        qc.resetQueries({ queryKey: queryKeys.attendanceIntake.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.temporarySubjectsAll }),
+      ]);
     },
   });
 }
@@ -149,15 +211,20 @@ export function usePublishAttendanceRecord() {
       );
       return data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.attendanceIntake.all });
-      qc.invalidateQueries({ queryKey: queryKeys.attendance.all });
+    onSuccess: async () => {
+      await Promise.all([
+        qc.resetQueries({ queryKey: queryKeys.attendanceIntake.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.attendance.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll }),
+        qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll }),
+      ]);
     },
   });
 }
 
 export function useTransitionTemporaryCard() {
   const qc = useQueryClient();
+  const idempotencyKeys = useRef(new Map<string, string>());
   return useMutation({
     mutationFn: async ({
       assignmentId,
@@ -168,19 +235,28 @@ export function useTransitionTemporaryCard() {
       centreId: string;
       transition: "RETURN" | "REVOKE" | "EXPIRE";
     }) => {
+      const key = `${assignmentId}:${transition}`;
+      const idempotencyKey =
+        idempotencyKeys.current.get(key) ?? crypto.randomUUID();
+      idempotencyKeys.current.set(key, idempotencyKey);
       const { data } = await api.post(
         `/api/v1/attendance-intake/temporary-cards/${assignmentId}/transition`,
         {
           centre_id: centreId,
           transition,
-          idempotency_key: crypto.randomUUID(),
+          idempotency_key: idempotencyKey,
         },
       );
       return data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.temporarySubjectsAll });
-      qc.invalidateQueries({ queryKey: queryKeys.attendanceIntake.all });
+    onSuccess: async (_data, variables) => {
+      idempotencyKeys.current.delete(
+        `${variables.assignmentId}:${variables.transition}`,
+      );
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.temporarySubjectsAll }),
+        qc.resetQueries({ queryKey: queryKeys.attendanceIntake.all }),
+      ]);
     },
   });
 }

@@ -207,6 +207,29 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Publish an intake record to attendance",
         ),
         _action(
+            "attendance.import.purge",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            actor_rule=AuditActorRule.SYSTEM,
+            description="Purge retained attendance intake data",
+        ),
+        _action(
+            "temp.subject.purge",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            actor_rule=AuditActorRule.SYSTEM,
+            description="Purge retained temporary attendance subject data",
+        ),
+        _action(
+            "temp.subject.redact",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            description="Redact an automatically created temporary subject",
+        ),
+        _action(
+            "attendance.import.retention_reject",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            actor_rule=AuditActorRule.SYSTEM,
+            description="Reject expired unresolved attendance intake data",
+        ),
+        _action(
             "attendance.bulk.preview",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create bounded attendance bulk assignment preview",

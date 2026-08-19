@@ -42,26 +42,67 @@ def find_duplicate_candidates(
     """Return bounded, explainable candidates without attaching any identity."""
     if limit < 1 or limit > 500:
         raise ValueError("duplicate candidate limit must be between 1 and 500")
-    params: dict[str, object] = {"centre_id": centre_id, "limit": limit}
-    exclude_sql = ""
-    if exclude_sangat_id:
-        exclude_sql = "AND m.id != :exclude_id"
-        params["exclude_id"] = exclude_sangat_id
-    rows = db.execute(
-        text(
-            "SELECT m.id, m.first_name, m.last_name, m.mobile, m.email "
-            "FROM sangat m WHERE m.centre_id = :centre_id "
-            "AND m.deleted_at IS NULL AND m.status != 'DECEASED' "
-            f"{exclude_sql} ORDER BY m.id LIMIT :limit"
-        ),
-        params,
-    ).all()
-
     wanted_name = " ".join(
         part for part in (_normalise_text(first_name), _normalise_text(last_name)) if part
     )
     wanted_mobile = _digits(str(mobile or ""))
     wanted_email = _normalise_text(email)
+    if not any((wanted_name, wanted_mobile, wanted_email)):
+        return []
+
+    params: dict[str, object] = {
+        "centre_id": centre_id,
+        "candidate_limit": min(max(limit, 200), 500),
+    }
+    match_clauses: list[str] = []
+    rank_terms: list[str] = []
+    if wanted_mobile:
+        phone_sql = _normalise_phone_sql("m.mobile")
+        params["mobile_digits"] = wanted_mobile
+        match_clauses.append(f"{phone_sql} = :mobile_digits")
+        rank_terms.append(f"CASE WHEN {phone_sql} = :mobile_digits THEN 55 ELSE 0 END")
+    if wanted_email:
+        email_sql = "LOWER(TRIM(COALESCE(m.email, '')))"
+        params["email"] = wanted_email
+        match_clauses.append(f"{email_sql} = :email")
+        rank_terms.append(f"CASE WHEN {email_sql} = :email THEN 55 ELSE 0 END")
+    if wanted_name:
+        first_name_sql = "LOWER(TRIM(COALESCE(m.first_name, '')))"
+        last_name_sql = "LOWER(TRIM(COALESCE(m.last_name, '')))"
+        wanted_first_name = _normalise_text(first_name)
+        wanted_last_name = _normalise_text(last_name)
+        params["first_name"] = wanted_first_name
+        params["last_name"] = wanted_last_name
+        name_sql = f"{first_name_sql} = :first_name AND {last_name_sql} = :last_name"
+        match_clauses.append(f"({name_sql})")
+        rank_terms.append(f"CASE WHEN {name_sql} THEN 35 ELSE 0 END")
+        fuzzy_clauses: list[str] = []
+        if wanted_first_name:
+            params["first_name_prefix"] = f"{wanted_first_name[:2]}%"
+            fuzzy_clauses.append(f"{first_name_sql} LIKE :first_name_prefix")
+        if wanted_last_name:
+            params["last_name_prefix"] = f"{wanted_last_name[:2]}%"
+            fuzzy_clauses.append(f"{last_name_sql} LIKE :last_name_prefix")
+        if fuzzy_clauses:
+            match_clauses.append(f"({' OR '.join(fuzzy_clauses)})")
+
+    exclude_sql = ""
+    if exclude_sangat_id:
+        exclude_sql = "AND m.id != :exclude_id"
+        params["exclude_id"] = exclude_sangat_id
+
+    rows = db.execute(
+        text(
+            "SELECT m.id, m.first_name, m.last_name, m.mobile, m.email "
+            "FROM sangat m WHERE m.centre_id = :centre_id "
+            "AND m.deleted_at IS NULL AND m.status != 'DECEASED' "
+            f"AND ({' OR '.join(match_clauses)}) {exclude_sql} "
+            f"ORDER BY ({' + '.join(rank_terms)}) DESC, m.id "
+            "LIMIT :candidate_limit"
+        ),
+        params,
+    ).all()
+
     candidates: list[DuplicateCandidate] = []
     for row in rows:
         candidate_name = " ".join(
@@ -87,7 +128,7 @@ def find_duplicate_candidates(
             if similarity >= 0.88:
                 score += 0.2
                 reasons.append("name is highly similar")
-        if score < 0.35:
+        if score < 0.2:
             continue
         candidates.append(
             DuplicateCandidate(
@@ -100,7 +141,9 @@ def find_duplicate_candidates(
                 reasons=tuple(reasons),
             )
         )
-    candidates.sort(key=lambda item: (-item.score, item.candidate_id))
+        candidates.sort(key=lambda item: (-item.score, item.candidate_id))
+        if len(candidates) > limit:
+            candidates.pop()
     return candidates
 
 

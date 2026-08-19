@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.core.time import utc_now
 from app.models.attendance_intake import (
+    TemporaryAttendanceSubject,
+    TemporaryCardAssignment,
     TemporaryCardIssueRequest,
+    TemporaryCardStatus,
     TemporarySubjectAttendance,
     TemporarySubjectCreate,
 )
+from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import HostedGuestImportRequest, HostedGuestProfile
 from app.models.operational_placement import PlacementCreate
@@ -96,6 +103,14 @@ def _actor(session: Session, *centre_ids: str) -> str:
         session.add(UserCentreRole(user_id=user.id, role_id=admin.id, centre_id=centre_id))
     session.commit()
     return user.id
+
+
+def _event(session: Session, centre: Centre, event_id: str) -> None:
+    event_type = EventType(code=f"TMP-{new_uuid()[:8]}", name="Temporary attendance event")
+    session.add(event_type)
+    session.flush()
+    session.add(Event(id=event_id, centre_id=centre.id, event_type_id=event_type.id, name=event_id))
+    session.commit()
 
 
 def test_guest_handoff_import_enables_local_seva_and_qr(migrated_session: Session) -> None:
@@ -249,6 +264,7 @@ def test_temporary_subject_issue_card_and_check_in(migrated_session: Session) ->
     centre = Centre(name="Gate Centre", code="GATE-1", state="VIC")
     migrated_session.add(centre)
     migrated_session.commit()
+    _event(migrated_session, centre, "event-gate")
     actor = _actor(migrated_session, centre.id)
 
     subject = temp_service.create_temporary_subject(
@@ -259,16 +275,36 @@ def test_temporary_subject_issue_card_and_check_in(migrated_session: Session) ->
     issued = temp_service.issue_temporary_card(
         migrated_session,
         subject_id=subject.id,
-        body=TemporaryCardIssueRequest(centre_id=centre.id, check_in=True),
+        body=TemporaryCardIssueRequest(
+            centre_id=centre.id,
+            check_in=True,
+            event_id="event-gate",
+            session_key="session-gate",
+            idempotency_key="temporary-card-gate-1",
+        ),
         actor_id=actor,
     )
     assert issued.attendance_id is not None
     assert issued.display_code.startswith("T")
 
-    resolved = temp_service.resolve_temporary_bearer(
-        migrated_session, bearer_token=issued.bearer_token, centre_id=centre.id
-    )
-    assert resolved.id == subject.id
+    with pytest.raises(HTTPException) as consumed:
+        temp_service.resolve_temporary_bearer(
+            migrated_session,
+            bearer_token=issued.bearer_token,
+            centre_id=centre.id,
+            event_id="event-gate",
+            session_key="session-gate",
+        )
+    assert consumed.value.status_code == 404
+    with pytest.raises(HTTPException) as wrong_scope:
+        temp_service.resolve_temporary_bearer(
+            migrated_session,
+            bearer_token=issued.bearer_token,
+            centre_id=centre.id,
+            event_id="event-other",
+            session_key="session-gate",
+        )
+    assert wrong_scope.value.status_code == 404
 
     attendance_id = temp_service.check_in_temporary_subject(
         migrated_session, subject_id=subject.id, centre_id=centre.id, actor_id=actor
@@ -281,3 +317,172 @@ def test_temporary_subject_issue_card_and_check_in(migrated_session: Session) ->
         )
     ).all()
     assert len(rows) == 1
+
+
+def test_temporary_subject_and_card_persist_source_and_session_scope(
+    migrated_session: Session,
+) -> None:
+    centre = Centre(name="Scope Centre", code="SCOPE-1", state="VIC")
+    migrated_session.add(centre)
+    migrated_session.commit()
+    _event(migrated_session, centre, "event-7")
+    actor = _actor(migrated_session, centre.id)
+
+    subject = temp_service.create_temporary_subject(
+        migrated_session,
+        body=TemporarySubjectCreate(
+            centre_id=centre.id,
+            first_name="Unknown",
+            source_reference="gate-import:row-7",
+        ),
+        actor_id=actor,
+    )
+    stored_subject = migrated_session.get(TemporaryAttendanceSubject, subject.id)
+    assert stored_subject.source_reference == "gate-import:row-7"
+
+    request = TemporaryCardIssueRequest(
+        centre_id=centre.id,
+        event_id="event-7",
+        session_key="session-7",
+        idempotency_key="temporary-card-scope-1",
+    )
+    issued = temp_service.issue_temporary_card(
+        migrated_session, subject_id=subject.id, body=request, actor_id=actor
+    )
+    assignment = migrated_session.get(TemporaryCardAssignment, issued.assignment_id)
+    assert assignment.event_id == "event-7"
+    assert assignment.session_key == "session-7"
+
+    replay = temp_service.issue_temporary_card(
+        migrated_session, subject_id=subject.id, body=request, actor_id=actor
+    )
+    assert replay.replayed is True
+    with pytest.raises(HTTPException, match="idempotency payload changed"):
+        temp_service.issue_temporary_card(
+            migrated_session,
+            subject_id=subject.id,
+            body=request.model_copy(update={"session_key": "session-8"}),
+            actor_id=actor,
+        )
+
+
+def test_expired_temporary_bearer_is_not_resolvable(migrated_session: Session) -> None:
+    centre = Centre(name="Expiry Centre", code="EXPIRY-1", state="VIC")
+    migrated_session.add(centre)
+    migrated_session.commit()
+    _event(migrated_session, centre, "event-expiry")
+    actor = _actor(migrated_session, centre.id)
+    subject = temp_service.create_temporary_subject(
+        migrated_session,
+        body=TemporarySubjectCreate(centre_id=centre.id, first_name="Unknown"),
+        actor_id=actor,
+    )
+    issued = temp_service.issue_temporary_card(
+        migrated_session,
+        subject_id=subject.id,
+        body=TemporaryCardIssueRequest(
+            centre_id=centre.id,
+            event_id="event-expiry",
+            session_key="session-expiry",
+            idempotency_key="temporary-card-expiry-1",
+        ),
+        actor_id=actor,
+    )
+    assignment = migrated_session.get(TemporaryCardAssignment, issued.assignment_id)
+    assignment.expires_at = utc_now() - timedelta(minutes=1)
+    migrated_session.add(assignment)
+    migrated_session.commit()
+
+    with pytest.raises(HTTPException) as error:
+        temp_service.resolve_temporary_bearer(
+            migrated_session,
+            bearer_token=issued.bearer_token,
+            centre_id=centre.id,
+            event_id="event-expiry",
+            session_key="session-expiry",
+        )
+    assert error.value.status_code == 404
+
+
+def test_expired_temporary_card_is_hidden_and_can_be_reissued(
+    migrated_session: Session,
+) -> None:
+    centre = Centre(name="Reissue Centre", code="REISSUE-1", state="VIC")
+    migrated_session.add(centre)
+    migrated_session.commit()
+    _event(migrated_session, centre, "event-reissue")
+    actor = _actor(migrated_session, centre.id)
+    subject = temp_service.create_temporary_subject(
+        migrated_session,
+        body=TemporarySubjectCreate(centre_id=centre.id, first_name="Unknown"),
+        actor_id=actor,
+    )
+    issued = temp_service.issue_temporary_card(
+        migrated_session,
+        subject_id=subject.id,
+        body=TemporaryCardIssueRequest(
+            centre_id=centre.id,
+            event_id="event-reissue",
+            session_key="session-reissue",
+            idempotency_key="temporary-card-reissue-1",
+        ),
+        actor_id=actor,
+    )
+    assignment = migrated_session.get(TemporaryCardAssignment, issued.assignment_id)
+    assignment.expires_at = utc_now() - timedelta(minutes=1)
+    migrated_session.add(assignment)
+    migrated_session.commit()
+
+    listed = temp_service.list_temporary_subjects(migrated_session, centre_id=centre.id)
+    assert listed.items[0].active_card_code is None
+    assert listed.items[0].active_card_assignment_id is None
+
+    replacement = temp_service.issue_temporary_card(
+        migrated_session,
+        subject_id=subject.id,
+        body=TemporaryCardIssueRequest(
+            centre_id=centre.id,
+            event_id="event-reissue",
+            session_key="session-reissue",
+            idempotency_key="temporary-card-reissue-2",
+        ),
+        actor_id=actor,
+    )
+    migrated_session.refresh(assignment)
+    assert replacement.assignment_id != assignment.id
+    assert assignment.status == TemporaryCardStatus.EXPIRED
+
+
+def test_active_temporary_card_assignment_is_database_unique(
+    migrated_session: Session,
+) -> None:
+    centre = Centre(name="Atomic Centre", code="ATOMIC-1", state="VIC")
+    migrated_session.add(centre)
+    migrated_session.commit()
+    actor = _actor(migrated_session, centre.id)
+    subject = temp_service.create_temporary_subject(
+        migrated_session,
+        body=TemporarySubjectCreate(centre_id=centre.id, first_name="Unknown"),
+        actor_id=actor,
+    )
+    now = datetime.now(UTC).replace(tzinfo=None)
+    assignments = [
+        TemporaryCardAssignment(
+            centre_id=centre.id,
+            temporary_subject_id=subject.id,
+            display_code=f"TATOMIC{index}",
+            bearer_digest=letter * 64,
+            status=TemporaryCardStatus.ASSIGNED.value,
+            assigned_from=now,
+            expires_at=now + timedelta(hours=1),
+            created_by=actor,
+            updated_by=actor,
+        )
+        for index, letter in enumerate(("a", "b"), start=1)
+    ]
+    migrated_session.add(assignments[0])
+    migrated_session.commit()
+    migrated_session.add(assignments[1])
+    with pytest.raises(IntegrityError):
+        migrated_session.commit()
+    migrated_session.rollback()

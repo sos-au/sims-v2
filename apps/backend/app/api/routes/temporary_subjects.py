@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
-    assert_centre_access,
+    assert_centre_permission,
     require_permission,
 )
 from app.models.attendance_intake import (
@@ -27,11 +27,24 @@ router = APIRouter(prefix="/temporary-subjects", tags=["temporary-subjects"])
 class TemporaryBearerResolveRequest(BaseModel):
     bearer_token: str = Field(min_length=16, max_length=128)
     centre_id: str = Field(min_length=1, max_length=36)
+    event_id: str = Field(min_length=1, max_length=36)
+    session_key: str = Field(min_length=1, max_length=128)
 
 
 class TemporaryCheckInRequest(BaseModel):
     centre_id: str = Field(min_length=1, max_length=36)
     card_reference: str | None = Field(default=None, max_length=128)
+    bearer_token: str | None = Field(default=None, min_length=16, max_length=128)
+    event_id: str | None = Field(default=None, min_length=1, max_length=36)
+    session_key: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def validate_bearer_scope(self) -> "TemporaryCheckInRequest":
+        if self.bearer_token is not None and (self.event_id is None or self.session_key is None):
+            raise ValueError("Bearer check-in requires event_id and session_key")
+        if self.card_reference is not None and self.bearer_token is None:
+            raise ValueError("Card check-in requires bearer_token")
+        return self
 
 
 class TemporaryCheckInResponse(BaseModel):
@@ -49,8 +62,11 @@ def list_temporary_subjects(
     access: CurrentAccess,
     centre_id: str,
 ) -> TemporarySubjectListResponse:
-    assert_centre_access(access, centre_id)
-    return temp_service.list_temporary_subjects(db, centre_id=centre_id)
+    assert_centre_permission(access, "attendance.read", centre_id)
+    include_sensitive = "attendance.write" in access.permissions_for(centre_id)
+    return temp_service.list_temporary_subjects(
+        db, centre_id=centre_id, include_sensitive=include_sensitive
+    )
 
 
 @router.post(
@@ -66,7 +82,7 @@ def create_temporary_subject(
     access: CurrentAccess,
     body: TemporarySubjectCreate,
 ) -> TemporarySubjectRecord:
-    assert_centre_access(access, body.centre_id)
+    assert_centre_permission(access, "attendance.write", body.centre_id)
     return temp_service.create_temporary_subject(db, body=body, actor_id=current_user.id)
 
 
@@ -83,7 +99,7 @@ def issue_temporary_card(
     subject_id: str,
     body: TemporaryCardIssueRequest,
 ) -> TemporaryCardIssueResponse:
-    assert_centre_access(access, body.centre_id)
+    assert_centre_permission(access, "attendance.write", body.centre_id)
     return temp_service.issue_temporary_card(
         db, subject_id=subject_id, body=body, actor_id=current_user.id
     )
@@ -100,9 +116,14 @@ def resolve_temporary_bearer(
     access: CurrentAccess,
     body: TemporaryBearerResolveRequest,
 ) -> TemporarySubjectRecord:
-    assert_centre_access(access, body.centre_id)
+    assert_centre_permission(access, "attendance.read", body.centre_id)
     return temp_service.resolve_temporary_bearer(
-        db, bearer_token=body.bearer_token, centre_id=body.centre_id
+        db,
+        bearer_token=body.bearer_token,
+        centre_id=body.centre_id,
+        event_id=body.event_id,
+        session_key=body.session_key,
+        include_sensitive="attendance.write" in access.permissions_for(body.centre_id),
     )
 
 
@@ -119,12 +140,15 @@ def check_in_temporary_subject(
     subject_id: str,
     body: TemporaryCheckInRequest,
 ) -> TemporaryCheckInResponse:
-    assert_centre_access(access, body.centre_id)
+    assert_centre_permission(access, "attendance.write", body.centre_id)
     attendance_id = temp_service.check_in_temporary_subject(
         db,
         subject_id=subject_id,
         centre_id=body.centre_id,
         actor_id=current_user.id,
         card_reference=body.card_reference,
+        bearer_token=body.bearer_token,
+        event_id=body.event_id,
+        session_key=body.session_key,
     )
     return TemporaryCheckInResponse(attendance_id=attendance_id)

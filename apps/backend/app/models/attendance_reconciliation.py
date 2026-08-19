@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import Field as PydanticField
 from pydantic import field_validator
-from sqlalchemy import Column, Index, Text, UniqueConstraint
+from sqlalchemy import Column, ForeignKeyConstraint, Index, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime, utc_now
@@ -126,6 +126,7 @@ class AttendanceImportBatch(AuditBase, table=True):
 class AttendanceIntakeRecord(AuditBase, table=True):
     __tablename__ = "attendance_intake_record"
     __table_args__ = (
+        UniqueConstraint("id", "centre_id", name="uq_attendance_intake_id_centre"),
         UniqueConstraint("batch_id", "source_row_reference", name="uq_attendance_intake_batch_row"),
         Index("ix_attendance_intake_centre_state", "centre_id", "state"),
         Index("ix_attendance_intake_batch_state", "batch_id", "state"),
@@ -205,6 +206,7 @@ class AttendanceReconciliationDecision(AuditBase, table=True):
     expected_row_version: int = Field(nullable=False)
     row_version_after: int = Field(nullable=False)
     decision_key: str = Field(max_length=64, nullable=False)
+    payload_hash: str = Field(max_length=64, nullable=False)
     reason: str | None = Field(default=None, max_length=500, nullable=True)
     previous_decision_id: str | None = Field(
         default=None,
@@ -220,11 +222,25 @@ class AttendanceSubjectLink(AuditBase, table=True):
     __tablename__ = "attendance_subject_link"
     __table_args__ = (
         UniqueConstraint("intake_record_id", name="uq_attendance_subject_link_record"),
+        UniqueConstraint(
+            "centre_id",
+            "source_issuer",
+            "logical_event_key",
+            name="uq_attendance_subject_link_event",
+        ),
+        ForeignKeyConstraint(
+            ["intake_record_id", "centre_id"],
+            ["attendance_intake_record.id", "attendance_intake_record.centre_id"],
+            name="fk_attendance_subject_link_record_centre",
+        ),
     )
 
     intake_record_id: str = Field(
         foreign_key="attendance_intake_record.id", max_length=36, nullable=False
     )
+    centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
+    source_issuer: str = Field(max_length=128, nullable=False, index=True)
+    logical_event_key: str = Field(max_length=255, nullable=False, index=True)
     attendance_id: str = Field(max_length=36, nullable=False, index=True)
     subject_kind: AttendanceSubjectKind = Field(nullable=False)
     subject_id: str = Field(max_length=36, nullable=False, index=True)

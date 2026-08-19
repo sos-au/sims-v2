@@ -212,18 +212,26 @@ harness.describe("generic browser runtime harness", () => {
       await reviewState.click();
       const statusMenu = page.locator('[data-slot="select-content"]');
       await expect(statusMenu).toBeVisible();
-      const triggerBox = await reviewState.boundingBox();
-      const menuBox = await statusMenu.boundingBox();
-      expect(triggerBox).not.toBeNull();
-      expect(menuBox).not.toBeNull();
-      const menuBelow = menuBox!.y >= triggerBox!.y + triggerBox!.height - 1;
-      const menuAbove = menuBox!.y + menuBox!.height <= triggerBox!.y + 1;
-      expect(menuBelow || menuAbove).toBe(true);
+      await expect
+        .poll(
+          async () => {
+            const triggerBox = await reviewState.boundingBox();
+            const menuBox = await statusMenu.boundingBox();
+            if (!triggerBox || !menuBox) return false;
+            const menuBelow = menuBox.y >= triggerBox.y + triggerBox.height - 1;
+            const menuAbove = menuBox.y + menuBox.height <= triggerBox.y + 1;
+            return menuBelow || menuAbove;
+          },
+          { timeout: 2_000 },
+        )
+        .toBe(true);
       const menuBackground = await statusMenu.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
       );
       expect(menuBackground).not.toBe("rgba(0, 0, 0, 0)");
-      await page.getByRole("option", { name: "all review states" }).click();
+      await page
+        .getByRole("option", { name: "all review states" })
+        .press("Enter");
 
       const accessibility = await new AxeBuilder({ page })
         .include(".content")

@@ -550,7 +550,7 @@ def review_duplicate_candidates(
     access: CurrentAccess,
     body: DuplicateCandidateRequest,
 ) -> list[DuplicateCandidateRead]:
-    assert_centre_access(access, body.centre_id)
+    assert_centre_permission(access, "sangat.write", body.centre_id)
     candidates = find_duplicate_candidates(
         db,
         centre_id=body.centre_id,
