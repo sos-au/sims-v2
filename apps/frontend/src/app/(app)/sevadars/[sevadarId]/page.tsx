@@ -383,8 +383,9 @@ export default function SevadarProfilePage() {
               <CheckInButton sevadarId={s.id} />
               {can("audit.read") && (
                 <Link
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-sm"
                   href={auditLogHref("sevadar", s.id, s.centre_id)}
+                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
                   History
