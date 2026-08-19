@@ -18,6 +18,7 @@ from app.core.sqlite import (
     is_sqlite_url,
 )
 from app.fixtures import seed_demo_data, seed_reference_data
+from app.services.attendance_reconciliation import purge_expired_intake_data
 
 UNSAFE_DB_NAMES = {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}
 DEVELOPMENT_DB_NAMES = {"sims-dev.db"}
@@ -167,6 +168,21 @@ def seed_demo() -> int:
     return 0
 
 
+def purge_attendance_intake() -> int:
+    if Settings().APP_ENV != "production":
+        raise CliError("attendance intake purge requires APP_ENV=production")
+    if not (os.getenv("DB_URL") or os.getenv("DATABASE_URL")):
+        raise CliError("attendance intake purge requires explicit DB_URL or DATABASE_URL")
+    engine = create_cli_engine(current_db_url())
+    try:
+        with Session(engine) as session:
+            purged = purge_expired_intake_data(session)
+    finally:
+        engine.dispose()
+    print(f"PASS: purged attendance intake records: {purged}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -177,6 +193,8 @@ def build_parser() -> argparse.ArgumentParser:
     reset_parser = db_subparsers.add_parser("reset")
     reset_parser.add_argument("--profile", choices=("development", "qa"), required=True)
     db_subparsers.add_parser("dispose-retired-skills")
+    purge_parser = db_subparsers.add_parser("purge-attendance-intake")
+    purge_parser.add_argument("--confirm", action="store_true", required=True)
 
     seed_parser = subparsers.add_parser("seed")
     seed_subparsers = seed_parser.add_subparsers(dest="seed_command", required=True)
@@ -194,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
             return reset_database()
         if args.command == "db" and args.db_command == "dispose-retired-skills":
             return dispose_retired_skills()
+        if args.command == "db" and args.db_command == "purge-attendance-intake":
+            return purge_attendance_intake()
         if args.command == "seed" and args.seed_command == "reference":
             return seed_reference()
         if args.command == "seed" and args.seed_command == "demo":

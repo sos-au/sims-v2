@@ -282,7 +282,7 @@ export default function AttendancePage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Attendance</div>
-          <h1 className="title">Attendance</h1>
+          <h1 className="title">Sevadar Attendance</h1>
           <p className="subtitle">
             Aggregated seva attendance for this centre.
           </p>

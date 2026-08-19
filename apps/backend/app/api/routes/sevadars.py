@@ -48,7 +48,7 @@ from app.api.deps import (
 )
 from app.api.headshot import HeadshotCrop, headshot_crop_from_form
 from app.core.config import settings
-from app.core.time import centre_timezone, centre_today
+from app.core.time import centre_timezone, centre_today, utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import GuestHandoffExportResponse
@@ -62,7 +62,17 @@ from app.models.operational_placement import (
 from app.models.sangat import ContactPreference, GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarCertificate, SevdarCreate, SevdarRead, SevdarStatus
+from app.models.sevadar import (
+    CertificateReviewStatus,
+    CertificateType,
+    CertificateWaiverCreate,
+    CertificateWaiverRead,
+    Sevadar,
+    SevadarCertificate,
+    SevdarCreate,
+    SevdarRead,
+    SevdarStatus,
+)
 from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
@@ -92,6 +102,10 @@ from app.services.qr_credentials import (
     has_revertible_qr_credential,
     issue_qr_credential,
     restore_previous_qr_credential,
+)
+from app.services.sangat_identity import (
+    duplicate_candidate_payload,
+    find_duplicate_candidates,
 )
 from app.services.seva_service import SevaCreateBody, SevaRecord
 from app.services.sevadar_list_export import (
@@ -133,7 +147,7 @@ _SEVADAR_RESOURCE_SPECS = (
     (
         "certificates",
         "sevadar_certificate",
-        ("certificate_type_id", "id_number", "expiry_date"),
+        ("certificate_type_id", "id_number", "expiry_date", "review_status", "waived_at"),
     ),
     (
         "emergency_contacts",
@@ -228,9 +242,11 @@ class CertItem(SQLModel):
     name: str
     id_number: Optional[str] = None
     expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
-    status: str  # "VALID" | "EXPIRING" | "EXPIRED" | "NONE"
+    status: str  # expiry status, or "PENDING" / "WAIVED" for review outcomes
     file_id: Optional[str] = None
     has_evidence: bool = False
+    review_status: str = CertificateReviewStatus.APPROVED.value
+    waived_at: Optional[str] = None
 
 
 class EmergencyContactItem(SQLModel):
@@ -325,6 +341,7 @@ class CertEdit(SQLModel):
     certificate_type_id: str = Field(max_length=36)
     id_number: Optional[str] = Field(default=None, max_length=100)
     expiry_date: Optional[date] = None
+    review_status: CertificateReviewStatus = CertificateReviewStatus.APPROVED
 
 
 class EmergencyContactEdit(SQLModel):
@@ -641,6 +658,23 @@ def _cert_status(expiry_date: Optional[date]) -> str:
     return "VALID"
 
 
+def _cert_display_status(
+    expiry: Optional[date],
+    *,
+    requires_expiry: bool,
+    review_status: str | None,
+    waived_at: Any,
+) -> str:
+    if waived_at is not None:
+        return "WAIVED"
+    status = review_status or CertificateReviewStatus.APPROVED.value
+    if status != CertificateReviewStatus.APPROVED.value:
+        return status
+    if requires_expiry and expiry is None:
+        return CertificateReviewStatus.PENDING.value
+    return _cert_status(expiry)
+
+
 def _replace_sevadar_certificates(
     db,
     *,
@@ -674,9 +708,10 @@ def _replace_sevadar_certificates(
         db.execute(
             text(
                 "INSERT INTO sevadar_certificate (id, sevadar_id, "
-                "certificate_type_id, id_number, expiry_date, file_id, created_at, updated_at) "
-                "VALUES (:id, :sid, :ctid, :idn, :exp, :fid, CURRENT_TIMESTAMP, "
-                "CURRENT_TIMESTAMP)"
+                "certificate_type_id, id_number, expiry_date, file_id, review_status, "
+                "waived_at, waiver_note, created_at, updated_at) "
+                "VALUES (:id, :sid, :ctid, :idn, :exp, :fid, :review_status, NULL, NULL, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": new_uuid(),
@@ -685,6 +720,11 @@ def _replace_sevadar_certificates(
                 "idn": c.get("id_number") or None,
                 "exp": c.get("expiry_date") or None,
                 "fid": preserved.get(type_id),
+                "review_status": (
+                    c.get("review_status").value
+                    if hasattr(c.get("review_status"), "value")
+                    else c.get("review_status", CertificateReviewStatus.APPROVED.value)
+                ),
             },
         )
 
@@ -694,7 +734,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
     rows = db.execute(
         text(
             "SELECT sc.id, sc.certificate_type_id, ct.name, sc.id_number, sc.expiry_date, "
-            "sc.file_id, f.deleted_at "
+            "sc.file_id, f.deleted_at, sc.review_status, sc.waived_at, ct.requires_expiry "
             "FROM sevadar_certificate sc "
             "JOIN certificate_type ct ON ct.id = sc.certificate_type_id "
             "LEFT JOIN file f ON f.id = sc.file_id "
@@ -706,7 +746,18 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
     # De-dupe by type id: keep the row with the latest expiry_date.
     best: dict[str, tuple] = {}
     for row in rows:
-        cert_id, type_id, cert_name, id_number, expiry_raw, file_id, file_deleted = row
+        (
+            cert_id,
+            type_id,
+            cert_name,
+            id_number,
+            expiry_raw,
+            file_id,
+            file_deleted,
+            review_status,
+            waived_at,
+            requires_expiry,
+        ) = row
         expiry: Optional[date] = None
         if expiry_raw:
             try:
@@ -714,7 +765,17 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             except ValueError:
                 expiry = None
         active_file = file_id if file_id and file_deleted is None else None
-        candidate = (cert_id, type_id, cert_name, id_number, expiry, active_file)
+        candidate = (
+            cert_id,
+            type_id,
+            cert_name,
+            id_number,
+            expiry,
+            active_file,
+            review_status,
+            waived_at,
+            requires_expiry,
+        )
         if type_id not in best:
             best[type_id] = candidate
         else:
@@ -724,7 +785,17 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
 
     result: list[CertItem] = []
     for type_id in sorted(best, key=lambda tid: best[tid][2]):
-        cert_id, type_id, cert_name, id_number, expiry, active_file = best[type_id]
+        (
+            cert_id,
+            type_id,
+            cert_name,
+            id_number,
+            expiry,
+            active_file,
+            review_status,
+            waived_at,
+            requires_expiry,
+        ) = best[type_id]
         result.append(
             CertItem(
                 id=cert_id,
@@ -732,9 +803,16 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                 name=cert_name,
                 id_number=id_number or None,
                 expiry_date=expiry.isoformat() if expiry else None,
-                status=_cert_status(expiry),
+                status=_cert_display_status(
+                    expiry,
+                    requires_expiry=bool(requires_expiry),
+                    review_status=review_status,
+                    waived_at=waived_at,
+                ),
                 file_id=active_file,
                 has_evidence=active_file is not None,
+                review_status=review_status or CertificateReviewStatus.APPROVED.value,
+                waived_at=(waived_at.isoformat() if hasattr(waived_at, "isoformat") else waived_at),
             )
         )
     return result
@@ -2035,6 +2113,39 @@ def register_sevadar(
 ) -> SevadarDetail:
     """Create a sevadar — for a brand-new sangat person, or (when body.sangat_id
     is set) for an existing person, in one step."""
+    if body.sangat_id is None:
+        _assert_qr_write_access(access, body.centre_id)
+        candidates = find_duplicate_candidates(
+            db,
+            centre_id=body.centre_id,
+            first_name=body.first_name,
+            last_name=body.last_name,
+            mobile=body.mobile,
+            email=body.email,
+        )
+        likely = [candidate for candidate in candidates if candidate.score >= 0.9]
+        if likely:
+            audit_service.record_registered(
+                db,
+                action="sevadar.duplicate_candidates.blocked",
+                entity_type="centre",
+                entity_id=body.centre_id,
+                actor_id=current_user.id,
+                centre_id=body.centre_id,
+                field="candidate_count",
+                old_value=None,
+                new_value=len(likely),
+                reason="review_required",
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "DUPLICATE_REVIEW_REQUIRED",
+                    "message": "Review likely duplicate profiles before registration.",
+                    "candidates": [duplicate_candidate_payload(item) for item in likely],
+                },
+            )
     if body.sangat_id:
         # Link to existing sangat person rather than creating duplicate.
         mrow = db.execute(
@@ -2455,6 +2566,65 @@ def delete_certificate_evidence(
     db.commit()
     soft_delete_file(db, old_file_id, current_user.id)
     return {"deleted": True}
+
+
+@router.post(
+    "/{sevadar_id}/certificates/{certificate_id}/waive",
+    response_model=CertificateWaiverRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def waive_certificate_requirement(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    certificate_id: str,
+    body: CertificateWaiverCreate,
+) -> CertificateWaiverRead:
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    if centre_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_permission(access, "sevadar.write", centre_id)
+    certificate = db.get(SevadarCertificate, certificate_id)
+    if certificate is None or certificate.sevadar_id != sevadar_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")
+    certificate_type = db.get(CertificateType, certificate.certificate_type_id)
+    if certificate_type is None or certificate_type.centre_id != centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Certificate type not found"
+        )
+    note = body.waiver_note.strip()
+    if not note:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="waiver_note is required",
+        )
+    waived_at = utc_now()
+    certificate.waived_at = waived_at
+    certificate.waiver_note = note
+    certificate.review_status = CertificateReviewStatus.APPROVED
+    certificate.updated_by = current_user.id
+    db.add(certificate)
+    audit_service.record_registered(
+        db,
+        action="sevadar.certificate_waive",
+        entity_type="sevadar_certificate",
+        entity_id=certificate.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="waived_at",
+        old_value=None,
+        new_value=waived_at,
+        reason=note,
+    )
+    db.commit()
+    return CertificateWaiverRead(
+        certificate_id=certificate.id,
+        waived_at=waived_at,
+        waiver_note=note,
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -82,6 +82,20 @@ def test_centre_scoped_role_does_not_grant_national_access(session: Session):
     assert access.can_access_centre(CENTRE_Y) is False
 
 
+def test_direct_role_at_inactive_centre_is_excluded(session: Session):
+    inactive = Centre(name="Inactive Centre", code="AUTH-INACT", is_active=False)
+    session.add(inactive)
+    session.commit()
+    user = _make_user(session, "inactive-centre@sims.org.au")
+    _assign(session, user, Role.CENTRE_ADMIN, centre_id=inactive.id)
+
+    access = get_effective_access(session, user.id)
+
+    assert inactive.id not in access.centre_ids
+    assert access.can_access_centre(inactive.id) is False
+    assert get_user_roles_and_permissions(session, user.id, inactive.id) == set()
+
+
 def test_national_role_grants_everything_everywhere(session: Session):
     user = _make_user(session)
     _assign(session, user, Role.NATIONAL_ADMIN, centre_id=None)

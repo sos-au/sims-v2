@@ -28,28 +28,76 @@ def _as_date(value: date | str | None) -> date | None:
 
 
 def _certificate_gate(db: Session, sevadar_id: str, row: Any, today: date) -> CheckInGateRead:
-    certificate = db.execute(
+    certificates = db.execute(
         text(
-            "SELECT sc.id FROM sevadar_certificate sc "
+            "SELECT sc.id, sc.expiry_date, sc.review_status, sc.waived_at, ct.requires_expiry "
+            "FROM sevadar_certificate sc "
             "JOIN certificate_type ct ON ct.id = sc.certificate_type_id "
             "WHERE sc.sevadar_id = :sid AND sc.certificate_type_id = :ctid "
-            "AND ct.is_active = 1 AND (sc.expiry_date IS NULL OR sc.expiry_date >= :today) "
-            "LIMIT 1"
+            "AND ct.is_active = 1 ORDER BY sc.created_at DESC"
         ),
-        {"sid": sevadar_id, "ctid": row.certificate_type_id, "today": today},
-    ).first()
-    if certificate:
+        {"sid": sevadar_id, "ctid": row.certificate_type_id},
+    ).all()
+
+    def expiry(item: Any) -> date | None:
+        return _as_date(item.expiry_date)
+
+    if any(item.waived_at is not None for item in certificates):
+        return CheckInGateRead(
+            code=f"CERTIFICATE:{row.certificate_type_id}",
+            label=row.certificate_type_name,
+            status=CheckInGateStatus.WAIVED,
+            detail="Certificate requirement explicitly waived",
+        )
+    if any(
+        (item.review_status or "APPROVED") == "APPROVED"
+        and (not item.requires_expiry or (expiry(item) is not None and expiry(item) >= today))
+        for item in certificates
+    ):
         return CheckInGateRead(
             code=f"CERTIFICATE:{row.certificate_type_id}",
             label=row.certificate_type_name,
             status=CheckInGateStatus.PASS,
             detail="Valid certificate recorded",
         )
+    if any((item.review_status or "APPROVED") == "PENDING" for item in certificates):
+        return CheckInGateRead(
+            code=f"CERTIFICATE:{row.certificate_type_id}",
+            label=row.certificate_type_name,
+            status=CheckInGateStatus.PENDING,
+            detail="Certificate is pending review",
+            blocks_check_in=True,
+        )
+    if any(
+        (item.review_status or "APPROVED") == "APPROVED"
+        and item.requires_expiry
+        and expiry(item) is None
+        for item in certificates
+    ):
+        return CheckInGateRead(
+            code=f"CERTIFICATE:{row.certificate_type_id}",
+            label=row.certificate_type_name,
+            status=CheckInGateStatus.PENDING,
+            detail="Certificate expiry is pending",
+            blocks_check_in=True,
+        )
+    if any(
+        (item.review_status or "APPROVED") == "APPROVED"
+        and item.requires_expiry
+        and expiry(item) is not None
+        and expiry(item) < today
+        for item in certificates
+    ):
+        detail = "Required certificate is expired"
+    elif any((item.review_status or "APPROVED") == "REJECTED" for item in certificates):
+        detail = "Certificate review was rejected"
+    else:
+        detail = "Required certificate is missing"
     return CheckInGateRead(
         code=f"CERTIFICATE:{row.certificate_type_id}",
         label=row.certificate_type_name,
         status=CheckInGateStatus.BLOCKED,
-        detail="Required certificate is missing or expired",
+        detail=detail,
         blocks_check_in=True,
     )
 

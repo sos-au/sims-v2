@@ -14,7 +14,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import event, text
+from sqlalchemy import event, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine, select
 
@@ -30,7 +30,7 @@ from app.models.sangat_attendance import (
 from app.models.seva_area import Event, EventType
 from app.models.user import Role, User, UserCentreRole
 from app.services.auth import EffectiveAccess
-from app.tests.conftest import _run_migrations
+from app.tests.conftest import _run_migrations, insert_historical_centre
 
 migrate_sangat_attendance = importlib.import_module("scripts.migrate_sangat_attendance")
 
@@ -47,6 +47,9 @@ COUNT_FIELDS = (
 
 
 def _centre(session: Session, name: str = "Melbourne", code: str = "MEL") -> Centre:
+    columns = {column["name"] for column in inspect(session.connection()).get_columns("centre")}
+    if "topology_version" not in columns:
+        return insert_historical_centre(session, name=name, code=code, state=None)
     centre = Centre(name=name, code=code)
     session.add(centre)
     session.flush()

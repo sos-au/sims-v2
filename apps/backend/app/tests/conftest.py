@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 os.environ.setdefault("APP_ENV", "development")
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -22,10 +23,66 @@ from sqlmodel import Session, SQLModel, create_engine
 # before create_all runs (and FK targets exist).
 import app.models  # noqa: F401  (side-effect: metadata registration)
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.models.base import new_uuid
+from app.models.centre import Centre
 from app.services.auth import seed_rbac
 
 BOUNDARY_MARKERS = {"unit", "integration", "contract", "browser", "runtime"}
 TEST_MEDIA_ROOT = Path(__file__).resolve().parents[4] / "tmp" / "test-media"
+
+
+def insert_historical_centre(
+    session: Session,
+    *,
+    name: str,
+    code: str,
+    state: str | None = "VIC",
+) -> Centre:
+    """Insert a centre using only columns present at target migration revision."""
+    available = {column["name"] for column in inspect(session.connection()).get_columns("centre")}
+    centre_id = new_uuid()
+    values: dict[str, Any] = {
+        "id": centre_id,
+        "name": name,
+        "code": code,
+        "state": state,
+        "street_address": None,
+        "suburb": None,
+        "postcode": None,
+        "is_active": True,
+        "notes": None,
+        "created_by": None,
+        "created_at": "CURRENT_TIMESTAMP",
+        "updated_by": None,
+        "updated_at": "CURRENT_TIMESTAMP",
+        "centre_type": "PARENT",
+        "parent_centre_id": None,
+        "timezone": "Australia/Melbourne",
+        "topology_version": 1,
+    }
+    columns = [column for column in values if column in available]
+    parameters = {
+        column: values[column] for column in columns if values[column] != "CURRENT_TIMESTAMP"
+    }
+    expressions = [
+        "CURRENT_TIMESTAMP" if values[column] == "CURRENT_TIMESTAMP" else f":{column}"
+        for column in columns
+    ]
+    session.execute(
+        text(f"INSERT INTO centre ({', '.join(columns)}) VALUES ({', '.join(expressions)})"),
+        parameters,
+    )
+    session.flush()
+    return Centre.model_construct(
+        id=centre_id,
+        name=name,
+        code=code,
+        state=state,
+        centre_type="PARENT",
+        timezone="Australia/Melbourne",
+        is_active=True,
+        topology_version=1,
+    )
 
 
 def pytest_collection_modifyitems(items):

@@ -17,6 +17,7 @@ export type TemporarySubjectRecord = {
   collected_at: string;
   notes?: string | null;
   active_card_code?: string | null;
+  active_card_assignment_id?: string | null;
 };
 
 export function useTemporarySubjects(centreId: string | undefined) {
@@ -50,8 +51,8 @@ export function useCreateTemporarySubject() {
       );
       return data;
     },
-    onSuccess: (data) => {
-      qc.invalidateQueries({
+    onSuccess: async (data) => {
+      await qc.invalidateQueries({
         queryKey: queryKeys.temporarySubjects(data.centre_id),
       });
     },
@@ -61,17 +62,24 @@ export function useCreateTemporarySubject() {
 export function useIssueTemporaryCard(subjectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { centre_id: string; check_in?: boolean }) => {
+    mutationFn: async (body: {
+      centre_id: string;
+      check_in?: boolean;
+      idempotency_key: string;
+      event_id: string;
+      session_key: string;
+    }) => {
       const { data } = await api.post<{
         subject: TemporarySubjectRecord;
         display_code: string;
         bearer_token: string;
         attendance_id?: string | null;
+        assignment_id?: string | null;
       }>(`/api/v1/temporary-subjects/${subjectId}/issue-card`, body);
       return data;
     },
-    onSuccess: (data) => {
-      qc.invalidateQueries({
+    onSuccess: async (data) => {
+      await qc.invalidateQueries({
         queryKey: queryKeys.temporarySubjects(data.subject.centre_id),
       });
     },

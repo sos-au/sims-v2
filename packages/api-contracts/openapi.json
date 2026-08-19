@@ -215,6 +215,124 @@
         "title": "AreaCount",
         "type": "object"
       },
+      "AttendanceBulkApplyCommand": {
+        "properties": {
+          "operation_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "payload_hash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Payload Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "payload_hash"
+        ],
+        "title": "AttendanceBulkApplyCommand",
+        "type": "object"
+      },
+      "AttendanceBulkOperationRead": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "payload_hash": {
+            "title": "Payload Hash",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "status",
+          "payload_hash",
+          "expires_at"
+        ],
+        "title": "AttendanceBulkOperationRead",
+        "type": "object"
+      },
+      "AttendanceBulkPreviewCommand": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "record_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Record Ids",
+            "type": "array"
+          },
+          "target_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_kind": {
+            "$ref": "#/components/schemas/AttendanceSubjectKind"
+          }
+        },
+        "required": [
+          "centre_id",
+          "record_ids",
+          "target_kind",
+          "target_id",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "AttendanceBulkPreviewCommand",
+        "type": "object"
+      },
       "AttendanceCaptureMethod": {
         "enum": [
           "CARD_SCAN",
@@ -374,6 +492,456 @@
         "title": "AttendanceDashboard",
         "type": "object"
       },
+      "AttendanceDecisionCommand": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ReconciliationDecisionType"
+          },
+          "expected_row_version": {
+            "minimum": 1.0,
+            "title": "Expected Row Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "target_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceSubjectKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "expected_row_version",
+          "decision",
+          "idempotency_key"
+        ],
+        "title": "AttendanceDecisionCommand",
+        "type": "object"
+      },
+      "AttendanceDecisionRead": {
+        "properties": {
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "intake_record_id": {
+            "title": "Intake Record Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "row_version_after": {
+            "title": "Row Version After",
+            "type": "integer"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "target_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Kind"
+          }
+        },
+        "required": [
+          "id",
+          "intake_record_id",
+          "decision",
+          "target_kind",
+          "target_id",
+          "row_version_after",
+          "reason"
+        ],
+        "title": "AttendanceDecisionRead",
+        "type": "object"
+      },
+      "AttendanceImportBatchRead": {
+        "properties": {
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "intent": {
+            "title": "Intent",
+            "type": "string"
+          },
+          "invalid_count": {
+            "title": "Invalid Count",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_file_hash": {
+            "title": "Source File Hash",
+            "type": "string"
+          },
+          "source_issuer": {
+            "title": "Source Issuer",
+            "type": "string"
+          },
+          "source_revision": {
+            "title": "Source Revision",
+            "type": "string"
+          },
+          "source_system": {
+            "title": "Source System",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AttendanceImportBatchStatus"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "valid_count": {
+            "title": "Valid Count",
+            "type": "integer"
+          },
+          "validated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validated At"
+          }
+        },
+        "required": [
+          "id",
+          "centre_id",
+          "source_system",
+          "source_issuer",
+          "source_revision",
+          "intent",
+          "source_file_hash",
+          "status",
+          "row_count",
+          "valid_count",
+          "invalid_count",
+          "submitted_at"
+        ],
+        "title": "AttendanceImportBatchRead",
+        "type": "object"
+      },
+      "AttendanceImportBatchStatus": {
+        "enum": [
+          "RECEIVED",
+          "INVALID",
+          "READY",
+          "PUBLISHED",
+          "CLOSED",
+          "REJECTED"
+        ],
+        "title": "AttendanceImportBatchStatus",
+        "type": "string"
+      },
+      "AttendanceIntakeRecordRead": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event_end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event End Time"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "normalised_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalised Email"
+          },
+          "normalised_mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalised Mobile"
+          },
+          "normalised_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalised Name"
+          },
+          "raw_centre_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Centre Location"
+          },
+          "raw_company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Company Name"
+          },
+          "raw_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Email"
+          },
+          "raw_first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw First Name"
+          },
+          "raw_last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Last Name"
+          },
+          "raw_mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Mobile"
+          },
+          "raw_signed_declaration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Signed Declaration"
+          },
+          "raw_vaccination_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Vaccination Status"
+          },
+          "raw_visitor_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Visitor Status"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "source_revision": {
+            "title": "Source Revision",
+            "type": "string"
+          },
+          "source_row_reference": {
+            "title": "Source Row Reference",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/IntakeRecordState"
+          },
+          "validation_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "centre_id",
+          "source_row_reference",
+          "source_revision",
+          "created_at",
+          "raw_first_name",
+          "raw_last_name",
+          "raw_mobile",
+          "raw_email",
+          "raw_centre_location",
+          "raw_vaccination_status",
+          "raw_visitor_status",
+          "raw_company_name",
+          "raw_signed_declaration",
+          "normalised_name",
+          "normalised_mobile",
+          "normalised_email",
+          "event_time",
+          "event_end_time",
+          "state",
+          "row_version",
+          "validation_warnings",
+          "candidates"
+        ],
+        "title": "AttendanceIntakeRecordRead",
+        "type": "object"
+      },
       "AttendanceListResponse": {
         "properties": {
           "items": {
@@ -499,6 +1067,17 @@
             ],
             "title": "Import Batch Id"
           },
+          "logical_event_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Event Key"
+          },
           "manual_reason": {
             "anyOf": [
               {
@@ -576,9 +1155,18 @@
         "enum": [
           "MANUAL",
           "QR",
-          "LEGACY"
+          "LEGACY",
+          "IMPORT"
         ],
         "title": "AttendanceSource",
+        "type": "string"
+      },
+      "AttendanceSubjectKind": {
+        "enum": [
+          "PERMANENT",
+          "TEMPORARY"
+        ],
+        "title": "AttendanceSubjectKind",
         "type": "string"
       },
       "AttendanceSummary": {
@@ -869,6 +1457,48 @@
         ],
         "title": "AustralianState",
         "type": "string"
+      },
+      "Body_create_batch_api_v1_attendance_intake_batches_post": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "intent": {
+            "default": "ATTENDANCE",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Intent",
+            "type": "string"
+          },
+          "source_revision": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Revision",
+            "type": "string"
+          },
+          "source_system": {
+            "default": "attendance-csv",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source System",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "centre_id",
+          "source_revision"
+        ],
+        "title": "Body_create_batch_api_v1_attendance_intake_batches_post",
+        "type": "object"
       },
       "Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post": {
         "properties": {
@@ -1278,6 +1908,19 @@
         "title": "CentreCreate",
         "type": "object"
       },
+      "CentreDeactivateRequest": {
+        "properties": {
+          "reason": {
+            "default": "Centre deactivated",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "CentreDeactivateRequest",
+        "type": "object"
+      },
       "CentreRead": {
         "properties": {
           "centre_type": {
@@ -1367,6 +2010,10 @@
           "timezone": {
             "title": "Timezone",
             "type": "string"
+          },
+          "topology_version": {
+            "title": "Topology Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -1381,6 +2028,7 @@
           "suburb",
           "postcode",
           "is_active",
+          "topology_version",
           "notes"
         ],
         "title": "CentreRead",
@@ -1393,6 +2041,131 @@
         ],
         "title": "CentreType",
         "type": "string"
+      },
+      "CentreUpdate": {
+        "properties": {
+          "centre_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CentreType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "parent_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Centre Id"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AustralianState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "street_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Street Address"
+          },
+          "suburb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suburb"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          }
+        },
+        "title": "CentreUpdate",
+        "type": "object"
       },
       "CertEdit": {
         "properties": {
@@ -1424,6 +2197,10 @@
               }
             ],
             "title": "Id Number"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/CertificateReviewStatus",
+            "default": "APPROVED"
           }
         },
         "required": [
@@ -1484,9 +2261,25 @@
             "title": "Name",
             "type": "string"
           },
+          "review_status": {
+            "default": "APPROVED",
+            "title": "Review Status",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "waived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waived At"
           }
         },
         "required": [
@@ -1769,6 +2562,15 @@
         "title": "CertificateReportSummary",
         "type": "object"
       },
+      "CertificateReviewStatus": {
+        "enum": [
+          "PENDING",
+          "APPROVED",
+          "REJECTED"
+        ],
+        "title": "CertificateReviewStatus",
+        "type": "string"
+      },
       "CertificateTypeCreate": {
         "properties": {
           "centre_id": {
@@ -1949,6 +2751,45 @@
         "title": "CertificateTypeUpdate",
         "type": "object"
       },
+      "CertificateWaiverCreate": {
+        "properties": {
+          "waiver_note": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Waiver Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "waiver_note"
+        ],
+        "title": "CertificateWaiverCreate",
+        "type": "object"
+      },
+      "CertificateWaiverRead": {
+        "properties": {
+          "certificate_id": {
+            "title": "Certificate Id",
+            "type": "string"
+          },
+          "waived_at": {
+            "format": "date-time",
+            "title": "Waived At",
+            "type": "string"
+          },
+          "waiver_note": {
+            "title": "Waiver Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "certificate_id",
+          "waived_at",
+          "waiver_note"
+        ],
+        "title": "CertificateWaiverRead",
+        "type": "object"
+      },
       "CheckInGateRead": {
         "properties": {
           "blocks_check_in": {
@@ -1985,6 +2826,8 @@
         "enum": [
           "PASS",
           "BLOCKED",
+          "PENDING",
+          "WAIVED",
           "INFO"
         ],
         "title": "CheckInGateStatus",
@@ -2900,6 +3743,151 @@
           "waiver_note"
         ],
         "title": "DocumentWaiverCreate",
+        "type": "object"
+      },
+      "DuplicateCandidateRead": {
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "score",
+          "reasons"
+        ],
+        "title": "DuplicateCandidateRead",
+        "type": "object"
+      },
+      "DuplicateCandidateRequest": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "exclude_sangat_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Sangat Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          }
+        },
+        "required": [
+          "centre_id"
+        ],
+        "title": "DuplicateCandidateRequest",
         "type": "object"
       },
       "EmergencyContactEdit": {
@@ -5565,6 +6553,24 @@
         "title": "InductionReportSummary",
         "type": "object"
       },
+      "IntakeRecordState": {
+        "enum": [
+          "RECEIVED",
+          "INVALID",
+          "UNMATCHED",
+          "SUGGESTIONS_READY",
+          "MATCHED",
+          "TEMPORARY_SUBJECT",
+          "NEEDS_INFORMATION",
+          "NOT_A_MATCH",
+          "PUBLISHED",
+          "REJECTED",
+          "SUPERSEDED",
+          "WITHDRAWN"
+        ],
+        "title": "IntakeRecordState",
+        "type": "string"
+      },
       "LeadFeedbackCreate": {
         "properties": {
           "can_attend_wednesday": {
@@ -6741,6 +7747,18 @@
           "DISCONTINUE"
         ],
         "title": "RecommendedAction",
+        "type": "string"
+      },
+      "ReconciliationDecisionType": {
+        "enum": [
+          "MATCHED",
+          "TEMPORARY_SUBJECT",
+          "NEEDS_INFORMATION",
+          "NOT_A_MATCH",
+          "REJECTED",
+          "UNDO"
+        ],
+        "title": "ReconciliationDecisionType",
         "type": "string"
       },
       "RoleAssignmentCreate": {
@@ -11571,11 +12589,25 @@
             "minLength": 1,
             "title": "Centre Id",
             "type": "string"
+          },
+          "event_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
+          },
+          "session_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Key",
+            "type": "string"
           }
         },
         "required": [
           "bearer_token",
-          "centre_id"
+          "centre_id",
+          "event_id",
+          "session_key"
         ],
         "title": "TemporaryBearerResolveRequest",
         "type": "object"
@@ -11592,16 +12624,48 @@
             "default": false,
             "title": "Check In",
             "type": "boolean"
+          },
+          "event_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "session_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Key",
+            "type": "string"
           }
         },
         "required": [
-          "centre_id"
+          "centre_id",
+          "event_id",
+          "session_key",
+          "idempotency_key"
         ],
         "title": "TemporaryCardIssueRequest",
         "type": "object"
       },
       "TemporaryCardIssueResponse": {
         "properties": {
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
           "attendance_id": {
             "anyOf": [
               {
@@ -11621,6 +12685,11 @@
             "title": "Display Code",
             "type": "string"
           },
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
           "subject": {
             "$ref": "#/components/schemas/TemporarySubjectRecord"
           }
@@ -11633,8 +12702,56 @@
         "title": "TemporaryCardIssueResponse",
         "type": "object"
       },
+      "TemporaryCardTransitionCommand": {
+        "properties": {
+          "centre_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Centre Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "transition": {
+            "$ref": "#/components/schemas/TemporaryCardTransitionType"
+          }
+        },
+        "required": [
+          "centre_id",
+          "transition",
+          "idempotency_key"
+        ],
+        "title": "TemporaryCardTransitionCommand",
+        "type": "object"
+      },
+      "TemporaryCardTransitionType": {
+        "enum": [
+          "RETURN",
+          "REVOKE",
+          "EXPIRE"
+        ],
+        "title": "TemporaryCardTransitionType",
+        "type": "string"
+      },
       "TemporaryCheckInRequest": {
         "properties": {
+          "bearer_token": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bearer Token"
+          },
           "card_reference": {
             "anyOf": [
               {
@@ -11652,6 +12769,32 @@
             "minLength": 1,
             "title": "Centre Id",
             "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "session_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Key"
           }
         },
         "required": [
@@ -11740,6 +12883,18 @@
               }
             ],
             "title": "Notes"
+          },
+          "source_reference": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Reference"
           }
         },
         "required": [
@@ -11766,6 +12921,17 @@
       },
       "TemporarySubjectRecord": {
         "properties": {
+          "active_card_assignment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Card Assignment Id"
+          },
           "active_card_code": {
             "anyOf": [
               {
@@ -13608,6 +14774,511 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/attendance-intake/batches": {
+      "get": {
+        "operationId": "list_batches_api_v1_attendance_intake_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "title": "Centre Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AttendanceImportBatchRead"
+                  },
+                  "title": "Response List Batches Api V1 Attendance Intake Batches Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Batches",
+        "tags": [
+          "attendance-intake"
+        ]
+      },
+      "post": {
+        "operationId": "create_batch_api_v1_attendance_intake_batches_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_batch_api_v1_attendance_intake_batches_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceImportBatchRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Batch",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/bulk/apply": {
+      "post": {
+        "operationId": "apply_bulk_api_v1_attendance_intake_bulk_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceBulkApplyCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceBulkOperationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Bulk",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/bulk/preview": {
+      "post": {
+        "operationId": "preview_bulk_api_v1_attendance_intake_bulk_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceBulkPreviewCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceBulkOperationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Bulk",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/records": {
+      "get": {
+        "operationId": "list_records_api_v1_attendance_intake_records_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 1,
+              "title": "Centre Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IntakeRecordState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_created_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After Created At"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AttendanceIntakeRecordRead"
+                  },
+                  "title": "Response List Records Api V1 Attendance Intake Records Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Records",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/records/{record_id}": {
+      "get": {
+        "operationId": "get_record_api_v1_attendance_intake_records__record_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceIntakeRecordRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Record",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/records/{record_id}/decision": {
+      "post": {
+        "operationId": "decide_record_api_v1_attendance_intake_records__record_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceDecisionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceDecisionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Record",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/records/{record_id}/publish": {
+      "post": {
+        "operationId": "publish_record_api_v1_attendance_intake_records__record_id__publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Publish Record Api V1 Attendance Intake Records  Record Id  Publish Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Record",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
+    "/api/v1/attendance-intake/temporary-cards/{assignment_id}/transition": {
+      "post": {
+        "operationId": "transition_temporary_card_api_v1_attendance_intake_temporary_cards__assignment_id__transition_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemporaryCardTransitionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Transition Temporary Card Api V1 Attendance Intake Temporary Cards  Assignment Id  Transition Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transition Temporary Card",
+        "tags": [
+          "attendance-intake"
+        ]
+      }
+    },
     "/api/v1/attendance/dashboard": {
       "get": {
         "description": "Aggregated attendance over a period: totals, monthly breakdown, by seva\narea, and top sevadars. All filters optional; ``from``/``to`` are inclusive.",
@@ -14809,6 +16480,108 @@
           }
         },
         "summary": "Get Centre",
+        "tags": [
+          "centres"
+        ]
+      },
+      "patch": {
+        "operationId": "update_centre_api_v1_centres__centre_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "title": "Centre Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CentreUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Centre",
+        "tags": [
+          "centres"
+        ]
+      }
+    },
+    "/api/v1/centres/{centre_id}/deactivate": {
+      "post": {
+        "operationId": "deactivate_centre_api_v1_centres__centre_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "centre_id",
+            "required": true,
+            "schema": {
+              "title": "Centre Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CentreDeactivateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Deactivate Centre",
         "tags": [
           "centres"
         ]
@@ -20419,6 +22192,51 @@
         "summary": "Export Selected Sangat Csv"
       }
     },
+    "/api/v1/sangat/duplicate-candidates": {
+      "post": {
+        "operationId": "review_duplicate_candidates_api_v1_sangat_duplicate_candidates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateCandidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateCandidateRead"
+                  },
+                  "title": "Response Review Duplicate Candidates Api V1 Sangat Duplicate Candidates Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Duplicate Candidates",
+        "tags": [
+          "sangat"
+        ]
+      }
+    },
     "/api/v1/sangat/export": {
       "get": {
         "description": "Export sangat people matching the list filters (Spec 10 EXP-02).",
@@ -22797,6 +24615,67 @@
           }
         },
         "summary": "Upload Certificate Evidence",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/certificates/{certificate_id}/waive": {
+      "post": {
+        "operationId": "waive_certificate_requirement_api_v1_sevadars__sevadar_id__certificates__certificate_id__waive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "certificate_id",
+            "required": true,
+            "schema": {
+              "title": "Certificate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateWaiverCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateWaiverRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Waive Certificate Requirement",
         "tags": [
           "sevadars"
         ]

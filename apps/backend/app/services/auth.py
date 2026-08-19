@@ -107,8 +107,12 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
 
     now = utc_now()
     child_centres: dict[str, set[str]] = {}
-    for centre_id, parent_id in db.execute(select(Centre.id, Centre.parent_centre_id)).all():
-        if parent_id is not None:
+    centre_active: dict[str, bool] = {}
+    centre_rows = db.execute(select(Centre.id, Centre.parent_centre_id, Centre.is_active)).all()
+    for centre_id, _, is_active in centre_rows:
+        centre_active[centre_id] = bool(is_active)
+    for centre_id, parent_id, is_active in centre_rows:
+        if parent_id is not None and is_active and centre_active.get(parent_id, True):
             child_centres.setdefault(parent_id, set()).add(centre_id)
     national: set[str] = set()
     centre_perms: dict[str, set[str]] = {}
@@ -121,6 +125,12 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         if ucr.expires_at is not None and ucr.expires_at <= now:
             continue
         if ucr.revoked_at is not None:
+            continue
+        if (
+            not role.is_national
+            and ucr.centre_id is not None
+            and centre_active.get(ucr.centre_id, True) is False
+        ):
             continue
         perms = _permissions_for_role(db, role)
         role_names.add(role.name)

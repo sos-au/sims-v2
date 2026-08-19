@@ -9,7 +9,7 @@
  *  - Personal details (incl. suburb)
  *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
  *  - Languages       (toggleable chips, sent as language_ids)
- *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
+ *  - Certificates    (repeatable rows, sent with review state)
  */
 import * as React from "react";
 import Link from "next/link";
@@ -50,6 +50,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
+  review_status: "PENDING" | "APPROVED" | "REJECTED";
 }
 
 let certKeySeq = 0;
@@ -60,6 +61,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
+    review_status: "PENDING",
   };
 }
 
@@ -241,7 +243,15 @@ function sevadarCertRows(
     certificate_type_id: byName.get(c.name) ?? "",
     id_number: c.id_number ?? "",
     expiry_date: c.expiry_date ?? "",
+    review_status: normaliseReviewStatus(c.review_status),
   }));
+}
+
+function normaliseReviewStatus(
+  value: string | null | undefined,
+): CertRow["review_status"] {
+  if (value === "APPROVED" || value === "REJECTED") return value;
+  return "PENDING";
 }
 
 function sevadarContactRows(sevadar: SevadarDetail): ContactRow[] {
@@ -329,6 +339,7 @@ function EditSevadarForm({
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
+          review_status: r.review_status,
         })),
       emergency_contacts: contacts
         .filter((r) => r.name.trim())
@@ -658,7 +669,7 @@ function EditSevadarForm({
                 key={row.key}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr auto",
+                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr auto",
                   gap: 10,
                   alignItems: "end",
                 }}
@@ -697,6 +708,22 @@ function EditSevadarForm({
                       setCert(row.key, { expiry_date: e.target.value })
                     }
                   />
+                </Field>
+                <Field label="Review status">
+                  <select
+                    style={inputStyle}
+                    value={row.review_status}
+                    onChange={(e) =>
+                      setCert(row.key, {
+                        review_status: e.target
+                          .value as CertRow["review_status"],
+                      })
+                    }
+                  >
+                    <option value="PENDING">Pending</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="REJECTED">Rejected</option>
+                  </select>
                 </Field>
                 <button
                   type="button"

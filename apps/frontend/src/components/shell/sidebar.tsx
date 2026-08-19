@@ -94,9 +94,15 @@ export function Sidebar({
         },
         {
           href: "/attendance",
-          label: "Attendance",
+          label: "Sevadar Attendance",
           icon: "attendance",
           perm: "sevadar.read",
+        },
+        {
+          href: "/attendance-intake",
+          label: "Attendance Import",
+          icon: "attendance",
+          perm: "attendance.read",
         },
       ],
     },
@@ -226,31 +232,25 @@ export function Sidebar({
         ))}
       </nav>
       <div className="sidebar-foot">
+        <div className="sidebar-user-identity">
+          <Avatar name={fullName || "User"} size={38} tone="brand" />
+          <span className="sidebar-user-details nav-text">
+            <span className="sidebar-user-name">{fullName || "User"}</span>
+            <span className="sidebar-user-role">
+              {highestRoleLabel ?? "No role"}
+            </span>
+          </span>
+        </div>
         <button
-          className="nav-item"
+          className="sidebar-signout"
           disabled={isLoggingOut}
           onClick={handleLogout}
           aria-label={isLoggingOut ? "Signing out" : "Sign out"}
           title="Sign out"
         >
-          <Avatar name={fullName || "User"} size={28} tone="brand" />
-          <span
-            className="nav-text"
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              lineHeight: 1.2,
-            }}
-          >
-            <span style={{ fontWeight: 700, fontSize: 13, color: "white" }}>
-              {fullName || "User"}
-            </span>
-            <span style={{ fontSize: 11, color: "oklch(0.7 0.03 262)" }}>
-              {highestRoleLabel ?? "No role"}
-            </span>
-            <span style={{ fontSize: 11, color: "white" }}>
-              {isLoggingOut ? "Signing out..." : "Sign out"}
-            </span>
+          <Icon name="logout" />
+          <span className="nav-text">
+            {isLoggingOut ? "Signing out..." : "Sign out"}
           </span>
         </button>
         <div

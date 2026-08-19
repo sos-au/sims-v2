@@ -90,8 +90,14 @@ export const queryKeys = {
   sevadarPlacementEligibleCentres: (sevadarId: string) =>
     ["sevadar-placement-eligible-centres", sevadarId] as const,
   hostedGuests: (centreId: string) => ["hosted-guests", centreId] as const,
+  temporarySubjectsAll: ["temporary-subjects"] as const,
   temporarySubjects: (centreId: string) =>
     ["temporary-subjects", centreId] as const,
+  attendanceIntake: {
+    all: ["attendance-intake"] as const,
+    records: (centreId: string, state: string, search: string) =>
+      ["attendance-intake", centreId, state, search] as const,
+  },
 
   idCards: {
     all: ["id-cards"] as const,

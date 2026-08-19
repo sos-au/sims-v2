@@ -54,6 +54,13 @@ asset, never profile data.
 
 Raw values kept for evidence, role-restricted. Normalised values = search aids, never replace source values.
 
+CSV attendance staging keeps the supplied ID, names, phone, centre, check-in,
+check-out, email, vaccination, visitor, company and declaration columns. Attendance
+matching uses first name, last name, phone and optional email. Attendance publication
+uses check-in and check-out times. Other CSV columns remain source evidence and do
+not affect attendance recording. Check-out is nullable when source data has no
+checkout timestamp or column.
+
 Import cap: 10,000 rows, 25 MiB and 10 minutes per batch. Reject oversize before
 staging. Persist chunks max 250 rows/2 MiB/60 seconds; parser memory max 256 MiB,
 archive entries max 10,000, with durable progress.

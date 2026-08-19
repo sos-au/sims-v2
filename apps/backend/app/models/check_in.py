@@ -62,6 +62,8 @@ class CheckInRuleRead(SQLModel):
 class CheckInGateStatus(str, Enum):
     PASS = "PASS"
     BLOCKED = "BLOCKED"
+    PENDING = "PENDING"
+    WAIVED = "WAIVED"
     INFO = "INFO"
 
 

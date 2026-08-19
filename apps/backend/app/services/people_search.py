@@ -36,11 +36,10 @@ def _has_digit(token: str) -> bool:
 
 
 def _normalise_phone_sql(col: str) -> str:
-    """SQL that strips spaces, dashes, parens and ``+`` from a phone column so it
-    can be compared digits-only against a normalised search token."""
+    """SQL that strips common phone punctuation before digits-only comparison."""
     return (
-        f"REPLACE(REPLACE(REPLACE(REPLACE(REPLACE({col}, ' ', ''), "
-        f"'-', ''), '(', ''), ')', ''), '+', '')"
+        f"REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE({col}, ' ', ''), "
+        f"'-', ''), '(', ''), ')', ''), '+', ''), '.', ''), '/', '')"
     )
 
 

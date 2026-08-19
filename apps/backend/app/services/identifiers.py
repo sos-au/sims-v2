@@ -482,7 +482,10 @@ def acquire_writer_lease(
     if not writer_id or lease_seconds <= 0:
         raise IdentifierError("writer_id and positive lease_seconds are required")
     current = _aware(now or utc_now())
-    centre = db.get(Centre, centre_id)
+    centre = db.execute(
+        text("SELECT id, code FROM centre WHERE id = :centre_id"),
+        {"centre_id": centre_id},
+    ).first()
     if centre is None:
         raise IdentifierError("Centre not found")
 

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, inspect, text
 from sqlmodel import Session, create_engine, select
 
 from app.core.sqlite import configure_sqlite_connection, engine_connect_args
@@ -17,13 +17,16 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat, SangatAddress
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.conftest import _run_migrations
+from app.tests.conftest import _run_migrations, insert_historical_centre
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
 
 
 def _make_centre(session: Session, code: str = "MEL") -> Centre:
+    columns = {column["name"] for column in inspect(session.connection()).get_columns("centre")}
+    if "topology_version" not in columns:
+        return insert_historical_centre(session, name=f"Centre {code}", code=code, state="VIC")
     centre = Centre(name=f"Centre {code}", code=code, state="VIC")
     session.add(centre)
     session.commit()
@@ -379,9 +382,7 @@ def test_family_migration_uses_one_address_row(tmp_path: Path) -> None:
     _add_current_phone_tree_column(engine)
 
     with Session(engine) as session:
-        centre = Centre(name="Migration Centre", code="MIG", state="VIC")
-        session.add(centre)
-        session.flush()
+        centre = _make_centre(session, "MIG")
 
         orphan = _make_sangat(session, centre.id, "MigrationOrphan")
         session.add_all(

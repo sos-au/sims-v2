@@ -811,15 +811,28 @@ function EmergencyContacts({
   );
 }
 
-const CERT_BADGE: Record<
-  CertStatus,
-  { kind: "ok" | "warn" | "danger" | "gray"; label: string }
-> = {
+type CertificateBadge = {
+  kind: "ok" | "warn" | "danger" | "gray";
+  label: string;
+};
+
+const CERT_BADGE: Record<CertStatus, CertificateBadge> = {
   VALID: { kind: "ok", label: "Valid" },
   EXPIRING: { kind: "warn", label: "Expiring" },
   EXPIRED: { kind: "danger", label: "Expired" },
   NONE: { kind: "gray", label: "No expiry" },
+  PENDING: { kind: "warn", label: "Pending" },
+  WAIVED: { kind: "gray", label: "Waived" },
 };
+
+export function certificateBadge(
+  status: string | null | undefined,
+): CertificateBadge {
+  const key = status?.trim().toUpperCase() ?? "";
+  return (
+    CERT_BADGE[key] ?? { kind: "gray", label: status?.trim() || "Unknown" }
+  );
+}
 
 function CertsLangs({
   sevadarId,
@@ -865,7 +878,7 @@ function CertsLangs({
         ) : (
           <div className="col" style={{ gap: 10 }}>
             {certificates.map((c, i) => {
-              const badge = CERT_BADGE[c.status];
+              const badge = certificateBadge(c.status);
               const expiry = formatDisplayDate(c.expiry_date);
               const scanHref = c.file_id ? `/api/v1/files/${c.file_id}` : null;
               return (
@@ -1221,6 +1234,7 @@ const ATT_BADGE: Record<
   MANUAL: { kind: "ok", label: "Manual" },
   QR: { kind: "indigo", label: "QR" },
   LEGACY: { kind: "gray", label: "Imported" },
+  IMPORT: { kind: "gray", label: "Imported" },
 };
 
 function AttStat({ label, value }: { label: string; value: React.ReactNode }) {

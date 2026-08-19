@@ -149,8 +149,7 @@ def test_create_rejects_inactive_centre(authz_client, session: Session) -> None:
         json={"centre_id": centre.id, "attendance_date": "2020-01-01"},
     )
 
-    assert response.status_code == 422
-    assert response.json()["detail"] == "Centre is inactive"
+    assert response.status_code == 403
 
 
 def test_list_limits_results_to_centres_with_attendance_read_permission(

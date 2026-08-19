@@ -49,6 +49,7 @@ import {
   Handshake,
   Eye,
   EyeOff,
+  LogOut,
   type LucideIcon,
 } from "lucide-react";
 
@@ -100,6 +101,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   split: Columns2,
   eye: Eye,
   eyeOff: EyeOff,
+  logout: LogOut,
 };
 
 export type IconName = keyof typeof REGISTRY;

@@ -171,6 +171,33 @@ def _proposal_centre_id(db, proposal: RotationProposal) -> str | None:
     return cycle.centre_id if cycle else None
 
 
+def _assert_area_in_cycle(db: SessionDep, *, area_id: str, cycle: RotationCycle) -> None:
+    area = db.get(SevaArea, area_id)
+    if area is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva area not found")
+    visited: set[str] = set()
+    current = area
+    while current is not None:
+        if current.id in visited:
+            break
+        visited.add(current.id)
+        if current.id == cycle.category_area_id:
+            return
+        current = db.get(SevaArea, current.parent_id) if current.parent_id else None
+        if len(visited) > 20:
+            break
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Seva area must belong to the rotation cycle category.",
+    )
+
+
+def _validate_proposal_areas(db: SessionDep, *, cycle: RotationCycle, body) -> None:
+    for area_id in (body.current_seva_area_id, body.proposed_seva_area_id):
+        if area_id is not None:
+            _assert_area_in_cycle(db, area_id=area_id, cycle=cycle)
+
+
 # ---------------------------------------------------------------------------
 # Cycles
 # ---------------------------------------------------------------------------
@@ -417,6 +444,7 @@ def add_proposal(
     """Manually add a single proposal to a cycle."""
     cycle = get_cycle_or_404(db, cycle_id)
     assert_centre_access(access, cycle.centre_id)
+    _validate_proposal_areas(db, cycle=cycle, body=body)
 
     sangat = db.execute(
         text(
@@ -514,6 +542,8 @@ def intake_waitlist(
     (waitlist_entry_ids) or the top N by queue position (count)."""
     cycle = get_cycle_or_404(db, cycle_id)
     assert_centre_access(access, cycle.centre_id)
+    if body.proposed_seva_area_id is not None:
+        _assert_area_in_cycle(db, area_id=body.proposed_seva_area_id, cycle=cycle)
 
     from app.models.waitlist import WaitlistEntry, WaitlistStatus
 
@@ -529,7 +559,30 @@ def intake_waitlist(
         )
     )
     if body.waitlist_entry_ids:
-        entries = db.exec(stmt.where(WaitlistEntry.id.in_(body.waitlist_entry_ids))).all()
+        if len(body.waitlist_entry_ids) > 200:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="At most 200 waitlist entries may be selected.",
+            )
+        requested_ids = list(dict.fromkeys(body.waitlist_entry_ids))
+        requested = db.exec(select(WaitlistEntry).where(WaitlistEntry.id.in_(requested_ids))).all()
+        if len(requested) != len(set(requested_ids)):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Waitlist entry not found"
+            )
+        for entry in requested:
+            if entry.centre_id != cycle.centre_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Waitlist entry and rotation cycle must belong to the same centre.",
+                )
+            sangat = db.get(Sangat, entry.sangat_id)
+            if sangat is None or sangat.centre_id != cycle.centre_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Waitlist entry and sangat person must belong to the same centre.",
+                )
+        entries = db.exec(stmt.where(WaitlistEntry.id.in_(requested_ids))).all()
     else:
         entries = db.exec(
             stmt.where(WaitlistEntry.status == WaitlistStatus.WAITING).order_by(
@@ -604,6 +657,9 @@ def update_proposal(
     assert_centre_access(access, proposal_centre_id)
 
     updates = body.model_dump(exclude_unset=True)
+    cycle = get_cycle_or_404(db, proposal.rotation_cycle_id)
+    if updates.get("proposed_seva_area_id") is not None:
+        _assert_area_in_cycle(db, area_id=updates["proposed_seva_area_id"], cycle=cycle)
     old_action = proposal.action
     audit_before = {
         "proposed_seva_area_id": proposal.proposed_seva_area_id,
@@ -844,6 +900,13 @@ def submit_feedback(
     if proposal is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
     assert_centre_access(access, _proposal_centre_id(db, proposal))
+    cycle = get_cycle_or_404(db, proposal.rotation_cycle_id)
+    if body.sangat_id != proposal.sangat_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Feedback sangat person must match the rotation proposal.",
+        )
+    _assert_area_in_cycle(db, area_id=body.seva_area_id, cycle=cycle)
 
     # Upsert: find existing feedback from this lead
     existing = db.exec(
@@ -903,6 +966,8 @@ def download_feedback_form(
     if cycle is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
     _assert_export_access(access, cycle.centre_id)
+    if seva_area_id:
+        _assert_area_in_cycle(db, area_id=seva_area_id, cycle=cycle)
 
     area_name = cycle.name
     if seva_area_id:
