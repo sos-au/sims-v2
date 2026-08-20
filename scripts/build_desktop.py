@@ -465,6 +465,11 @@ cd /d "%~dp0"
 if not defined SIMS_DATA_DIR set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
 set "SIMS_START_LOCK=%SIMS_DATA_DIR%\\startup.lock"
 set "SIMS_START_OWNER=%SIMS_START_LOCK%\\owner"
+set "SIMS_DB_PATH=%SIMS_DATA_DIR:\\=/%/sims.db"
+set "DB_URL=sqlite:///%SIMS_DB_PATH%"
+set "STORAGE_BACKEND=local"
+set "STORAGE_LOCAL_ROOT=%SIMS_DATA_DIR%\\media"
+set "APP_ENV=development"
 if not exist "%SIMS_DATA_DIR%" mkdir "%SIMS_DATA_DIR%" >nul 2>&1
 set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
@@ -669,6 +674,10 @@ exit /b 0
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
+export DB_URL="sqlite:///$SIMS_DATA_DIR/sims.db"
+export STORAGE_BACKEND=local
+export STORAGE_LOCAL_ROOT="$SIMS_DATA_DIR/media"
+export APP_ENV=development
 export BIND_PORT=8000
 export SIMS_FRONTEND_PORT=3000
 export PORT="$SIMS_FRONTEND_PORT"
@@ -780,8 +789,8 @@ frontend_current_start=$(ps -p "$frontend_pid" -o lstart= 2>/dev/null || true)
   }
 rm -f "$start_lock/owner"
 rmdir "$start_lock"
-open "http://localhost:$SIMS_FRONTEND_PORT"
 trap - EXIT INT TERM
+open "http://localhost:$SIMS_FRONTEND_PORT"
 """,
         encoding="utf-8",
     )

@@ -182,11 +182,12 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     }
     if {key: metadata.get(key) for key in expected} != expected:
         raise ValueError("package metadata does not match release manifest")
-    verify_package_layout(all_names, root_name, manifest, metadata)
+    verify_package_layout(names, all_names, root_name, manifest, metadata)
 
 
 def verify_package_layout(
-    names: list[str],
+    file_names: list[str],
+    all_names: list[str],
     root_name: str,
     manifest: dict[str, Any],
     metadata: dict[str, Any],
@@ -210,12 +211,12 @@ def verify_package_layout(
     if include_docs:
         expected.add("docs")
     prefix = f"{root_name}/"
-    outside = [name for name in names if name != root_name and not name.startswith(prefix)]
+    outside = [name for name in all_names if name != root_name and not name.startswith(prefix)]
     if outside:
         raise ValueError(f"archive contains files outside package root: {outside[:3]}")
     top_level = {
         name.removeprefix(prefix).split("/", 1)[0]
-        for name in names
+        for name in all_names
         if name.startswith(prefix) and name != prefix
     }
     if top_level != expected:
@@ -233,8 +234,8 @@ def verify_package_layout(
     }
     if include_docs:
         required.add(f"{root_name}/docs/UPGRADE.md")
-    if not required <= set(names):
-        raise ValueError(f"package root is missing files: {sorted(required - set(names))}")
+    if not required <= set(file_names):
+        raise ValueError(f"package root is missing files: {sorted(required - set(file_names))}")
 
 
 def verify_signatures(archive: Path, manifest: dict[str, Any]) -> None:
