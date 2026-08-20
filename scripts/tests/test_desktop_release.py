@@ -170,7 +170,9 @@ class DesktopReleaseTests(unittest.TestCase):
                 'export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"',
                 mac_start,
             )
+            self.assertIn("lsof -p", mac_start)
             self.assertIn('open "http://localhost:', mac_start)
+            self.assertIn("lsof -p", mac_stop)
             self.assertIn("pgrep -f", mac_stop)
 
     def test_package_layout_rejects_unexpected_top_level_files(self):

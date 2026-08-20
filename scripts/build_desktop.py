@@ -496,9 +496,9 @@ until curl --fail --silent "http://127.0.0.1:$BIND_PORT/health" >/dev/null; do
   [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS backend did not become ready. See logs.' >&2; exit 1; }
   sleep 1
 done
-backend_command=$(ps -p "$(cat "$SIMS_DATA_DIR/.sims-backend.pid")" -o command= 2>/dev/null || true)
-case "$backend_command" in
-  "$ROOT/backend/sims-backend"*) ;;
+backend_files=$(lsof -p "$(cat "$SIMS_DATA_DIR/.sims-backend.pid")" -a -d txt -Fn 2>/dev/null || true)
+case "$backend_files" in
+  *"$ROOT/backend/sims-backend"*) ;;
   *) printf '%s\\n' 'SIMS backend process stopped unexpectedly.' >&2; exit 1 ;;
 esac
 if [ -f "$SIMS_DATA_DIR/logs/frontend.log" ] && [ "$(wc -c < "$SIMS_DATA_DIR/logs/frontend.log")" -gt 10485760 ]; then
@@ -512,9 +512,9 @@ until curl --fail --silent "http://127.0.0.1:$SIMS_FRONTEND_PORT" >/dev/null; do
   [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS frontend did not become ready. See logs.' >&2; exit 1; }
   sleep 1
 done
-frontend_command=$(ps -p "$(cat "$SIMS_DATA_DIR/.sims-frontend.pid")" -o command= 2>/dev/null || true)
-case "$frontend_command" in
-  "$ROOT/node/bin/node"*) ;;
+frontend_files=$(lsof -p "$(cat "$SIMS_DATA_DIR/.sims-frontend.pid")" -a -d txt -Fn 2>/dev/null || true)
+case "$frontend_files" in
+  *"$ROOT/node/bin/node"*) ;;
   *) printf '%s\\n' 'SIMS frontend process stopped unexpectedly.' >&2; exit 1 ;;
 esac
 open "http://localhost:$SIMS_FRONTEND_PORT"
@@ -534,9 +534,9 @@ stop_pid_file() {
   expected=$2
   if [ -f "$file" ]; then
     pid=$(cat "$file")
-    command=$(ps -p "$pid" -o command= 2>/dev/null || true)
-    case "$command" in
-      "$expected"*) kill "$pid" 2>/dev/null || true ;;
+    open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
+    case "$open_files" in
+      *"$expected"*) kill "$pid" 2>/dev/null || true ;;
       *) rm -f "$file"; return ;;
     esac
     for _ in $(seq 1 10); do
