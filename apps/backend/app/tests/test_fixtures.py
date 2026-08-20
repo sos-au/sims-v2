@@ -109,34 +109,47 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
 
 def test_demo_seed_reuses_legacy_family_link(session: Session):
     seed_reference_data(session)
-    sangat_id = sangat_fixture_id("mel-iyer-asha")
-    legacy_family_id = fixture_id("legacy-family", "mel-iyer-asha")
-    session.add(
-        Sangat(
-            id=sangat_id,
-            centre_id=fixture_id("centre", "melbourne"),
+    sangat_ids = [sangat_fixture_id("mel-bedi-mira"), sangat_fixture_id("mel-bedi-nikhil")]
+    legacy_family_ids = [
+        fixture_id("legacy-family", "mel-bedi-mira"),
+        fixture_id("legacy-family", "mel-bedi-nikhil"),
+    ]
+    legacy_link_ids = [
+        fixture_id("legacy-family-link", "mel-bedi-mira"),
+        fixture_id("legacy-family-link", "mel-bedi-nikhil"),
+    ]
+    for sangat_id, family_id, link_id in zip(sangat_ids, legacy_family_ids, legacy_link_ids):
+        session.add(
+            Sangat(
+                id=sangat_id,
+                centre_id=fixture_id("centre", "melbourne"),
+            )
         )
-    )
-    session.add(
-        Family(
-            id=legacy_family_id,
-            centre_id=fixture_id("centre", "melbourne"),
+        session.add(
+            Family(
+                id=family_id,
+                centre_id=fixture_id("centre", "melbourne"),
+            )
         )
-    )
-    session.add(
-        FamilySangat(
-            id=fixture_id("legacy-family-link", "mel-iyer-asha"),
-            family_id=legacy_family_id,
-            sangat_id=sangat_id,
+        session.add(
+            FamilySangat(
+                id=link_id,
+                family_id=family_id,
+                sangat_id=sangat_id,
+            )
         )
-    )
     session.commit()
 
-    seed_demo_data(session)
+    first = seed_demo_data(session)
+    second = seed_demo_data(session)
 
-    links = session.exec(select(FamilySangat).where(FamilySangat.sangat_id == sangat_id)).all()
-    assert len(links) == 1
-    assert links[0].family_id == legacy_family_id
+    links = session.exec(select(FamilySangat).where(FamilySangat.sangat_id.in_(sangat_ids))).all()
+    assert first == second == fixtures.demo_expected_counts()
+    assert {link.id for link in links} == set(legacy_link_ids)
+    assert {link.family_id for link in links} == {fixture_id("family", "mel-bedi-family")}
+    family = session.get(Family, fixture_id("family", "mel-bedi-family"))
+    assert family is not None
+    assert family.suburb == "Preston"
 
 
 def test_demo_seed_includes_operational_fixture_shape(session: Session):
