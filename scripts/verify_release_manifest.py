@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 import zipfile
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 try:
@@ -45,34 +45,66 @@ def safe_artifact_path(root: Path, value: str) -> Path:
     return path
 
 
+def validate_archive_name(name: str, root_name: str) -> str:
+    normalised = name.replace("\\", "/").rstrip("/")
+    path = PurePosixPath(normalised)
+    prefix = f"{root_name}/"
+    if (
+        not normalised
+        or normalised != name.rstrip("/")
+        or path.is_absolute()
+        or ".." in path.parts
+        or (normalised != root_name and not normalised.startswith(prefix))
+    ):
+        raise ValueError(f"unsafe archive member path: {name}")
+    return normalised
+
+
 def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     root_name = manifest["package_root"]
-    if (
-        not isinstance(root_name, str)
-        or not root_name
-        or "/" in root_name
-        or "\\" in root_name
-    ):
+    if not isinstance(root_name, str) or not root_name or "/" in root_name or "\\" in root_name:
         raise ValueError("package_root must be a single safe directory name")
     metadata_name = f"{root_name}/release-metadata.json"
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as source:
-            names = source.namelist()
+            members = source.infolist()
+            names = []
+            for member in members:
+                if member.is_dir():
+                    continue
+                mode = (member.external_attr >> 16) & 0o170000
+                if mode == 0o120000:
+                    raise ValueError("archive contains a symbolic link")
+                names.append(validate_archive_name(member.filename, root_name))
+            if len(names) != len(set(names)):
+                raise ValueError("archive contains duplicate file paths")
             if metadata_name not in names:
                 raise ValueError("package metadata missing from zip archive")
             metadata = json.loads(source.read(metadata_name))
     else:
         with tarfile.open(archive, "r:gz") as source:
-            names = source.getnames()
+            names = []
+            for member in source.getmembers():
+                if member.isdir():
+                    continue
+                if not member.isfile():
+                    raise ValueError("archive contains a non-regular file")
+                names.append(validate_archive_name(member.name, root_name))
+            if len(names) != len(set(names)):
+                raise ValueError("archive contains duplicate file paths")
             member = source.getmember(metadata_name)
             content = source.extractfile(member)
             if content is None:
                 raise ValueError("package metadata is not a regular file")
             metadata = json.loads(content.read())
     expected = {
+        "schema_version": manifest["schema_version"],
+        "application": "SIMS",
         "source_sha": manifest["source_sha"],
         "version": manifest["version"],
         "target": manifest["target"]["name"],
+        "channel": manifest["channel"],
+        "label": manifest.get("label"),
     }
     if {key: metadata.get(key) for key in expected} != expected:
         raise ValueError("package metadata does not match release manifest")
@@ -120,8 +152,7 @@ def verify_package_layout(
     required = {
         f"{root_name}/backend/{executable}",
         f"{root_name}/frontend/server.js",
-        f"{root_name}/node/"
-        + ("node.exe" if target["os"] == "windows" else "bin/node"),
+        f"{root_name}/node/" + ("node.exe" if target["os"] == "windows" else "bin/node"),
         f"{root_name}/{start_name}",
         f"{root_name}/{stop_name}",
     }
@@ -146,9 +177,7 @@ def verify_signatures(archive: Path, manifest: dict[str, Any]) -> None:
         else {"backend/sims-backend", "node/bin/node"}
     )
     if set(paths) != expected_paths:
-        raise ValueError(
-            "signed manifest must list exactly all embedded executable paths"
-        )
+        raise ValueError("signed manifest must list exactly all embedded executable paths")
     with tempfile.TemporaryDirectory(prefix="sims-release-verify-") as temporary:
         root = Path(temporary)
         if archive.suffix == ".zip":
@@ -163,15 +192,11 @@ def verify_signatures(archive: Path, manifest: dict[str, Any]) -> None:
         for relative in paths:
             path = (package_root / relative).resolve()
             if package_root.resolve() not in path.parents:
-                raise ValueError(
-                    f"signed package path escapes package root: {relative}"
-                )
+                raise ValueError(f"signed package path escapes package root: {relative}")
             if not path.is_file():
                 raise ValueError(f"signed package path missing: {relative}")
             if manifest["target"]["os"] == "windows":
-                subprocess.run(
-                    ["signtool", "verify", "/pa", "/all", "/v", str(path)], check=True
-                )
+                subprocess.run(["signtool", "verify", "/pa", "/all", "/v", str(path)], check=True)
             else:
                 subprocess.run(
                     ["codesign", "--verify", "--deep", "--strict", str(path)],
@@ -212,9 +237,7 @@ def validate_manifest(
     if manifest["channel"] not in {"development", "rc", "stable"}:
         raise ValueError("unsupported release channel")
     if expected_channel and manifest["channel"] != expected_channel:
-        raise ValueError(
-            f"expected channel {expected_channel}, got {manifest['channel']}"
-        )
+        raise ValueError(f"expected channel {expected_channel}, got {manifest['channel']}")
     created = parse_time(manifest["created_at"])
     expires = manifest.get("expires_at")
     if manifest["channel"] == "development":
@@ -236,25 +259,15 @@ def validate_manifest(
     if not isinstance(artifacts, list) or not artifacts:
         raise ValueError("manifest must list artifacts")
     for artifact in artifacts:
-        if (
-            not isinstance(artifact, dict)
-            or not {"path", "sha256", "size"} <= artifact.keys()
-        ):
+        if not isinstance(artifact, dict) or not {"path", "sha256", "size"} <= artifact.keys():
             raise ValueError("manifest contains an invalid artifact record")
         path = safe_artifact_path(root, artifact["path"])
         if not path.is_file():
             raise ValueError(f"artifact missing: {artifact['path']}")
-        if (
-            path.stat().st_size != artifact["size"]
-            or sha256_file(path) != artifact["sha256"]
-        ):
+        if path.stat().st_size != artifact["size"] or sha256_file(path) != artifact["sha256"]:
             raise ValueError(f"artifact checksum mismatch: {artifact['path']}")
     checksum_artifact = next(
-        (
-            artifact
-            for artifact in artifacts
-            if artifact["path"].endswith("checksums.sha256")
-        ),
+        (artifact for artifact in artifacts if artifact["path"].endswith("checksums.sha256")),
         None,
     )
     if checksum_artifact is None:
@@ -290,9 +303,8 @@ def validate_manifest(
     }
     component = sbom.get("metadata", {}).get("component", {})
     if (
-        properties.get("package_sha256") != next(
-            artifact["sha256"] for artifact in artifacts if artifact["path"] == archive.name
-        )
+        properties.get("package_sha256")
+        != next(artifact["sha256"] for artifact in artifacts if artifact["path"] == archive.name)
         or properties.get("target") != manifest["target"]["name"]
         or component.get("version") != manifest["version"]
     ):
@@ -312,13 +324,9 @@ def validate_manifest(
     }
     subjects = provenance_data.get("asset_sha256")
     if not isinstance(subjects, dict) or set(subjects) != expected_subjects:
-        raise ValueError(
-            "provenance subjects must cover package and SBOM artifacts exactly"
-        )
+        raise ValueError("provenance subjects must cover package and SBOM artifacts exactly")
     for artifact_path, digest in subjects.items():
-        matching = next(
-            (item for item in artifacts if item["path"] == artifact_path), None
-        )
+        matching = next((item for item in artifacts if item["path"] == artifact_path), None)
         if matching is None or matching["sha256"] != digest:
             raise ValueError(f"provenance asset digest mismatch: {artifact_path}")
     if manifest["channel"] in {"rc", "stable"}:
@@ -333,9 +341,7 @@ def validate_manifest(
             or provenance_data.get("commit") != manifest["source_sha"]
             or not str(provenance_data.get("ref", "")).startswith("refs/tags/v")
         ):
-            raise ValueError(
-                "RC/stable provenance must come from Desktop Release workflow"
-            )
+            raise ValueError("RC/stable provenance must come from Desktop Release workflow")
         if preverified_signature_run_id:
             if provenance_data.get("run_id") != preverified_signature_run_id:
                 raise ValueError("preverified signature run does not match provenance")

@@ -23,7 +23,7 @@ from scripts.desktop_common import (
     sha256_file,
     write_json,
 )
-from scripts.verify_release_manifest import validate_manifest
+from scripts.verify_release_manifest import validate_archive_name, validate_manifest
 
 
 class DesktopReleaseTests(unittest.TestCase):
@@ -68,9 +68,7 @@ class DesktopReleaseTests(unittest.TestCase):
                     patch.object(build_desktop, "build_backend"),
                     patch.object(build_desktop, "validate_packaged_migrations"),
                     patch.object(build_desktop, "build_frontend"),
-                    patch.object(
-                        build_desktop, "download_node", return_value=Path("node")
-                    ),
+                    patch.object(build_desktop, "download_node", return_value=Path("node")),
                     patch.object(build_desktop, "extract_node"),
                     patch.object(build_desktop, "copy_tree"),
                     patch.object(build_desktop, "validate_package_layout"),
@@ -154,9 +152,12 @@ class DesktopReleaseTests(unittest.TestCase):
             stop = (package / "stop-sims.cmd").read_text(encoding="utf-8")
             self.assertIn("backend\\sims-backend.exe", start)
             self.assertIn("node\\node.exe", start)
-            self.assertIn("set \"BIND_PORT=8000\"", start)
-            self.assertIn("set \"PORT=%SIMS_FRONTEND_PORT%\"", start)
-            self.assertIn("start \"\" \"http://localhost:", start)
+            self.assertIn('set "BIND_PORT=8000"', start)
+            self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
+            self.assertIn('set "HOSTNAME=127.0.0.1"', start)
+            self.assertIn("PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%", start)
+            self.assertIn(":assert_process", start)
+            self.assertIn('start "" "http://localhost:', start)
             self.assertIn("--checkpoint", stop)
             self.assertIn("taskkill", stop)
             write_launchers(package, "macos-arm64")
@@ -164,6 +165,11 @@ class DesktopReleaseTests(unittest.TestCase):
             mac_stop = (package / "stop-sims.command").read_text(encoding="utf-8")
             self.assertIn("export BIND_PORT=8000", mac_start)
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
+            self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
+            self.assertIn(
+                'export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"',
+                mac_start,
+            )
             self.assertIn('open "http://localhost:', mac_start)
             self.assertIn("pgrep -f", mac_stop)
 
@@ -203,9 +209,13 @@ class DesktopReleaseTests(unittest.TestCase):
             write_json(
                 package / "release-metadata.json",
                 {
+                    "schema_version": 1,
+                    "application": "SIMS",
                     "source_sha": "a" * 40,
                     "version": "0.1.0",
                     "target": "macos-arm64",
+                    "channel": "development",
+                    "label": "UNSIGNED-TEST",
                     "include_docs": False,
                 },
             )
@@ -259,9 +269,7 @@ class DesktopReleaseTests(unittest.TestCase):
                         "architecture": "arm64",
                     },
                     "created_at": created.isoformat().replace("+00:00", "Z"),
-                    "expires_at": (created + timedelta(days=7))
-                    .isoformat()
-                    .replace("+00:00", "Z"),
+                    "expires_at": (created + timedelta(days=7)).isoformat().replace("+00:00", "Z"),
                     "package_root": package.name,
                     "signing": {"status": "unsigned"},
                     "artifacts": [
@@ -296,6 +304,21 @@ class DesktopReleaseTests(unittest.TestCase):
     def test_manifest_rejects_wrong_provenance(self):
         with self.assertRaises(FileNotFoundError):
             validate_manifest(Path("does-not-exist.json"))
+
+    def test_archive_member_paths_stay_inside_package_root(self):
+        self.assertEqual(
+            validate_archive_name("SIMS/backend/sims-backend", "SIMS"),
+            "SIMS/backend/sims-backend",
+        )
+        for name in (
+            "../release-metadata.json",
+            "SIMS/../../release-metadata.json",
+            "/SIMS/release-metadata.json",
+            "SIMS\\backend\\sims-backend",
+            "other/release-metadata.json",
+        ):
+            with self.assertRaises(ValueError):
+                validate_archive_name(name, "SIMS")
 
 
 if __name__ == "__main__":

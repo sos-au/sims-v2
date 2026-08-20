@@ -154,11 +154,18 @@ def prepare_data_directories() -> None:
     settings.local_storage_root.mkdir(parents=True, exist_ok=True)
 
 
+def safe_database_url(value: str) -> str:
+    try:
+        return make_url(value).render_as_string(hide_password=True)
+    except ValueError:
+        return "[invalid database URL]"
+
+
 def print_startup_diagnostics() -> None:
     logger.info("SIMS startup diagnostics")
     logger.info("Running frozen: %s", getattr(sys, "frozen", False))
     logger.info("Executable: %s", sys.executable)
-    logger.info("Database URL: %s", settings.DB_URL)
+    logger.info("Database URL: %s", safe_database_url(settings.DB_URL))
     logger.info("Database directory: %s", LOCAL_DIR)
     logger.info("Media directory: %s", settings.local_storage_root)
     logger.info("APP_ENV: %s", settings.APP_ENV)

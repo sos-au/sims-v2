@@ -48,11 +48,12 @@ def test_checkpoint_database_keeps_data_and_removes_sidecars(tmp_path: Path):
     database = tmp_path / "sims.db"
     with closing(sqlite3.connect(database)) as connection:
         connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA wal_autocheckpoint=0")
         connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
         connection.execute("INSERT INTO sample VALUES ('committed')")
         connection.commit()
-    for suffix in ("-wal", "-shm", "-journal"):
-        Path(f"{database}{suffix}").touch()
+    assert Path(f"{database}-wal").is_file()
+    assert Path(f"{database}-shm").is_file()
 
     checkpoint_database(database)
 

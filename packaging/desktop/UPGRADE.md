@@ -40,7 +40,8 @@ files. Report migration or backup failure before using the application.
 
 Backend and frontend logs stay outside replaceable package files:
 
-- Windows: `%LOCALAPPDATA%\SIMS\logs\sims-backend.log` and `frontend.log`
+- Windows: `%LOCALAPPDATA%\SIMS\logs\sims-backend.log`, `frontend.log` and
+  `frontend-error.log`
 - macOS: `~/Library/Application Support/SIMS/logs/sims-backend.log` and `frontend.log`
 
 Copy both files when reporting a startup or migration failure. A package build also runs
