@@ -610,6 +610,11 @@ cd /d "%~dp0"
 if not defined SIMS_DATA_DIR set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
 set "SIMS_START_LOCK=%SIMS_DATA_DIR%\\startup.lock"
 set "SIMS_START_OWNER=%SIMS_START_LOCK%\\owner"
+set "SIMS_DB_PATH=%SIMS_DATA_DIR:\\=/%/sims.db"
+set "DB_URL=sqlite:///%SIMS_DB_PATH%"
+set "STORAGE_BACKEND=local"
+set "STORAGE_LOCAL_ROOT=%SIMS_DATA_DIR%\\media"
+set "APP_ENV=development"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
 set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
@@ -632,6 +637,13 @@ if not defined SIMS_START_LOCK_HELD (
       exit /b 1
     )
   )
+ ) else (
+  call :assert_lock_owner >nul 2>&1
+  if errorlevel 1 (
+    echo SIMS stop lock ownership could not be verified.
+    exit /b 1
+  )
+ )
   call :write_lock_owner
   if errorlevel 1 (
     rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
@@ -653,6 +665,7 @@ if errorlevel 1 (
   exit /b 1
 )
 echo SIMS stopped and SQLite WAL checkpoint completed.
+del /q "%SIMS_START_OWNER%" >nul 2>&1
 rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
 exit /b 0
 
@@ -802,6 +815,10 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
 start_lock="$SIMS_DATA_DIR/.startup.lock"
+export DB_URL="sqlite:///$SIMS_DATA_DIR/sims.db"
+export STORAGE_BACKEND=local
+export STORAGE_LOCAL_ROOT="$SIMS_DATA_DIR/media"
+export APP_ENV=development
 lock_owner_live() {
   [ -f "$start_lock/owner" ] || return 1
   owner_record=$(cat "$start_lock/owner")
@@ -811,7 +828,10 @@ lock_owner_live() {
   [ "$current_start" = "$owner_start" ] && kill -0 "$owner_pid" 2>/dev/null
 }
 acquire_stop_lock() {
-  [ "${SIMS_START_LOCK_HELD:-}" = 1 ] && return 0
+  if [ "${SIMS_START_LOCK_HELD:-}" = 1 ]; then
+    lock_owner_live
+    return
+  fi
   if mkdir "$start_lock" 2>/dev/null; then
     printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
     return 0

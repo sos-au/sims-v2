@@ -118,11 +118,11 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
             for member in members:
                 validated_name = validate_archive_name(member.filename, root_name)
                 all_names.append(validated_name)
-                if member.is_dir():
-                    continue
                 mode = (member.external_attr >> 16) & 0o170000
                 if mode == 0o120000:
                     raise ValueError("archive contains a symbolic link")
+                if member.is_dir():
+                    continue
                 names.append(validated_name)
                 expanded_size += member.file_size
                 if expanded_size > MAX_PACKAGE_BYTES:
