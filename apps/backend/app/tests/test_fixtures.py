@@ -9,7 +9,13 @@ from sqlmodel import Session, select
 
 from app import fixtures
 from app.cli import main
-from app.fixtures import FIXTURE_MARKER, fixture_id, seed_demo_data, seed_reference_data
+from app.fixtures import (
+    FIXTURE_MARKER,
+    fixture_id,
+    sangat_fixture_id,
+    seed_demo_data,
+    seed_reference_data,
+)
 from app.models.centre import Centre
 from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
@@ -99,6 +105,38 @@ def test_demo_seed_is_idempotent_and_marked(session: Session):
         fixture_id("centre", "launceston-satellite"),
         fixture_id("centre", "melbourne"),
     }
+
+
+def test_demo_seed_reuses_legacy_family_link(session: Session):
+    seed_reference_data(session)
+    sangat_id = sangat_fixture_id("mel-iyer-asha")
+    legacy_family_id = fixture_id("legacy-family", "mel-iyer-asha")
+    session.add(
+        Sangat(
+            id=sangat_id,
+            centre_id=fixture_id("centre", "melbourne"),
+        )
+    )
+    session.add(
+        Family(
+            id=legacy_family_id,
+            centre_id=fixture_id("centre", "melbourne"),
+        )
+    )
+    session.add(
+        FamilySangat(
+            id=fixture_id("legacy-family-link", "mel-iyer-asha"),
+            family_id=legacy_family_id,
+            sangat_id=sangat_id,
+        )
+    )
+    session.commit()
+
+    seed_demo_data(session)
+
+    links = session.exec(select(FamilySangat).where(FamilySangat.sangat_id == sangat_id)).all()
+    assert len(links) == 1
+    assert links[0].family_id == legacy_family_id
 
 
 def test_demo_seed_includes_operational_fixture_shape(session: Session):

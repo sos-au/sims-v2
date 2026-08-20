@@ -999,7 +999,21 @@ def _seed_families(
     family_ids: dict[str, str] = {}
     for row in payload["families"]:
         family_id = fixture_id("family", row["key"])
-        family = session.get(Family, family_id) or Family(id=family_id)
+        family = session.get(Family, family_id)
+        if family is None:
+            family = Family(id=family_id)
+            for sangat in row["sangats"]:
+                existing_link = session.exec(
+                    select(FamilySangat).where(
+                        FamilySangat.sangat_id == sangat_ids[sangat["sangat_key"]]
+                    )
+                ).first()
+                if existing_link is None:
+                    continue
+                family_id = existing_link.family_id
+                family = session.get(Family, family_id)
+                if family is not None:
+                    break
         family.centre_id = centre_ids[row["centre_code"]]
         family.suburb = row.get("suburb")
         family.state = AustralianState(row["state"])
@@ -1012,11 +1026,19 @@ def _seed_families(
         for sangat in row["sangats"]:
             link_key = f"{row['key']}:{sangat['sangat_key']}"
             link_id = family_sangat_fixture_id(link_key)
-            family_sangat = session.get(FamilySangat, link_id) or FamilySangat(
-                id=link_id,
-                family_id=family.id,
-                sangat_id=sangat_ids[sangat["sangat_key"]],
-            )
+            family_sangat = session.get(FamilySangat, link_id)
+            if family_sangat is None:
+                family_sangat = session.exec(
+                    select(FamilySangat).where(
+                        FamilySangat.sangat_id == sangat_ids[sangat["sangat_key"]]
+                    )
+                ).first()
+            if family_sangat is None:
+                family_sangat = FamilySangat(
+                    id=link_id,
+                    family_id=family.id,
+                    sangat_id=sangat_ids[sangat["sangat_key"]],
+                )
             family_sangat.family_id = family.id
             family_sangat.sangat_id = sangat_ids[sangat["sangat_key"]]
             family_sangat.relationship = sangat.get("relationship")
