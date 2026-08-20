@@ -25,6 +25,7 @@ from app.core.paths import DATA_DIR
 logger = logging.getLogger(__name__)
 _LOG_PATH: Path | None = None
 MAX_FRONTEND_LOG_BYTES = 10 * 1024 * 1024
+FRONTEND_LOG_RETENTION_BYTES = MAX_FRONTEND_LOG_BYTES // 2
 
 
 def configure_logging(data_dir: Path) -> Path:
@@ -222,7 +223,7 @@ def relay_frontend_log(stream: BinaryIO, log_path: Path) -> None:
                 output.write(chunk)
             if log_path.stat().st_size > MAX_FRONTEND_LOG_BYTES:
                 content = log_path.read_bytes()
-                log_path.write_bytes(content[-MAX_FRONTEND_LOG_BYTES:])
+                log_path.write_bytes(content[-FRONTEND_LOG_RETENTION_BYTES:])
     finally:
         stream.close()
 

@@ -376,6 +376,7 @@ class DesktopReleaseTests(unittest.TestCase):
             with zipfile.ZipFile(archive, "w") as output:
                 output.writestr("SIMS/release-metadata.json", json.dumps(metadata))
                 output.writestr("SIMS/RELEASE-METADATA.JSON", json.dumps(metadata))
+                output.writestr("SIMS/release-metadata.json/", "")
             manifest = {
                 "package_root": "SIMS",
                 "schema_version": 1,

@@ -19,12 +19,20 @@ try:
     from scripts.desktop_common import (
         SEMVER,
         TARGETS,
+        package_name,
         safe_extract_tar,
         safe_extract_zip,
         sha256_file,
     )
 except ModuleNotFoundError:
-    from desktop_common import SEMVER, TARGETS, safe_extract_tar, safe_extract_zip, sha256_file
+    from desktop_common import (
+        SEMVER,
+        TARGETS,
+        package_name,
+        safe_extract_tar,
+        safe_extract_zip,
+        sha256_file,
+    )
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
@@ -84,15 +92,17 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
         with zipfile.ZipFile(archive) as source:
             members = source.infolist()
             names = []
+            all_names = []
             for member in members:
                 validated_name = validate_archive_name(member.filename, root_name)
+                all_names.append(validated_name)
                 if member.is_dir():
                     continue
                 mode = (member.external_attr >> 16) & 0o170000
                 if mode == 0o120000:
                     raise ValueError("archive contains a symbolic link")
                 names.append(validated_name)
-            if len(names) != len({archive_collision_key(name) for name in names}):
+            if len(all_names) != len({archive_collision_key(name) for name in all_names}):
                 raise ValueError("archive contains duplicate file paths")
             if metadata_name not in names:
                 raise ValueError("package metadata missing from zip archive")
@@ -100,14 +110,16 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     else:
         with tarfile.open(archive, "r:gz") as source:
             names = []
+            all_names = []
             for member in source.getmembers():
                 validated_name = validate_archive_name(member.name, root_name)
+                all_names.append(validated_name)
                 if member.isdir():
                     continue
                 if not member.isfile():
                     raise ValueError("archive contains a non-regular file")
                 names.append(validated_name)
-            if len(names) != len({archive_collision_key(name) for name in names}):
+            if len(all_names) != len({archive_collision_key(name) for name in all_names}):
                 raise ValueError("archive contains duplicate file paths")
             member = source.getmember(metadata_name)
             content = source.extractfile(member)
@@ -281,6 +293,9 @@ def validate_manifest(
     canonical_target = TARGETS.get(target_name) if isinstance(target_name, str) else None
     if canonical_target is None or target != {"name": target_name, **canonical_target}:
         raise ValueError("manifest target does not match canonical target metadata")
+    expected_root = package_name(manifest["version"], target_name, manifest["channel"])
+    if manifest["package_root"] != expected_root:
+        raise ValueError("manifest package root does not match release identity")
     if not isinstance(artifacts, list) or not artifacts:
         raise ValueError("manifest must list artifacts")
     for artifact in artifacts:
@@ -311,11 +326,12 @@ def validate_manifest(
             continue
         if checksums.get(artifact["path"]) != artifact["sha256"]:
             raise ValueError(f"checksums file does not bind {artifact['path']}")
-    archive = next(
-        safe_artifact_path(root, artifact["path"])
-        for artifact in artifacts
-        if artifact["path"].endswith((".zip", ".tar.gz"))
-    )
+    archive_artifacts = [
+        artifact for artifact in artifacts if artifact["path"].endswith((".zip", ".tar.gz"))
+    ]
+    if len(archive_artifacts) != 1:
+        raise ValueError("manifest must contain exactly one package archive")
+    archive = safe_artifact_path(root, archive_artifacts[0]["path"])
     verify_archive_metadata(archive, manifest)
     sbom_artifact = next(
         artifact for artifact in artifacts if artifact["path"].endswith(".sbom.cdx.json")

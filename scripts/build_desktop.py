@@ -401,6 +401,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const MAX_LOG_BYTES = 10 * 1024 * 1024;
+const LOG_RETENTION_BYTES = MAX_LOG_BYTES / 2;
 const logPath = process.env.SIMS_FRONTEND_LOG;
 const serverPath = process.env.SIMS_FRONTEND_SERVER;
 
@@ -416,7 +417,7 @@ function writeLog(chunk) {
   const size = fs.statSync(logPath).size;
   if (size > MAX_LOG_BYTES) {
     const content = fs.readFileSync(logPath);
-    fs.writeFileSync(logPath, content.subarray(-MAX_LOG_BYTES));
+    fs.writeFileSync(logPath, content.subarray(-LOG_RETENTION_BYTES));
   }
 }
 
@@ -473,7 +474,7 @@ set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
 set "SIMS_FRONTEND_LOG=%SIMS_LOG_DIR%\\frontend.log"
 set "SIMS_FRONTEND_SERVER=%FRONTEND_SERVER%"
 set "SIMS_FRONTEND_WRAPPER=%FRONTEND_WRAPPER%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:BACKEND_EXE -WorkingDirectory $env:BACKEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:BACKEND_PID -Value $p.Id"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:BACKEND_EXE -WorkingDirectory $env:BACKEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:BACKEND_PID -Value ('{0}|{1}' -f $p.Id, $p.StartTime.ToUniversalTime().Ticks)"
 call :wait_for_url "http://127.0.0.1:%BIND_PORT%/health" 60
 if errorlevel 1 (
   echo SIMS backend did not become ready. See "%SIMS_LOG_DIR%\\sims-backend.log".
@@ -515,7 +516,7 @@ exit /b 1
 :assert_process
 set "ASSERT_PID_FILE=%~1"
 set "ASSERT_EXE=%~2"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$processId=Get-Content $env:ASSERT_PID_FILE; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=(Resolve-Path $env:ASSERT_EXE).Path; if (-not $process -or $process.ExecutablePath -ne $expected) { exit 1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$record=Get-Content $env:ASSERT_PID_FILE; $parts=$record -split '\\|',2; $processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=(Resolve-Path $env:ASSERT_EXE).Path; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if ($parts.Count -ne 2 -or -not $process -or -not $started -or $process.ExecutablePath -ne $expected -or [long]$parts[1] -ne $started.StartTime.ToUniversalTime().Ticks) { exit 1 }"
 if errorlevel 1 exit /b 1
 exit /b 0
 """.replace("\n", "\r\n").encode()
@@ -532,9 +533,9 @@ set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
 set "NODE_EXE=%~dp0node\\node.exe"
 set "BACKEND_PID=%SIMS_DATA_DIR%\\backend.pid"
 set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $pids=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$pids += [int](Get-Content $file)}}; Get-CimInstance Win32_Process | Where-Object { $pids -contains $_.ProcessId -and $paths -contains $_.ExecutablePath } | ForEach-Object { taskkill /PID $_.ProcessId /T | Out-Null }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T | Out-Null }"
 timeout /t 2 /nobreak >nul
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $pids=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$pids += [int](Get-Content $file)}}; Get-CimInstance Win32_Process | Where-Object { $pids -contains $_.ProcessId -and $paths -contains $_.ExecutablePath } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T /F | Out-Null }"
 "%BACKEND_EXE%" --checkpoint
 if errorlevel 1 (
   echo SIMS stopped, but SQLite checkpoint failed. See "%SIMS_LOG_DIR%\\sims-backend.log".
@@ -566,31 +567,41 @@ cleanup_on_error() {
 trap cleanup_on_error EXIT INT TERM
 mkdir -p "$SIMS_DATA_DIR/logs"
 "$ROOT/backend/sims-backend" &
-printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-backend.pid"
+printf '%s|%s' "$!" "$(ps -p "$!" -o lstart=)" > "$SIMS_DATA_DIR/.sims-backend.pid"
 i=0
-until curl --fail --silent "http://127.0.0.1:$BIND_PORT/health" >/dev/null; do
+until curl --fail --silent --connect-timeout 1 --max-time 2 "http://127.0.0.1:$BIND_PORT/health" >/dev/null; do
   i=$((i + 1))
   [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS backend did not become ready. See logs.' >&2; exit 1; }
   sleep 1
 done
-backend_files=$(lsof -p "$(cat "$SIMS_DATA_DIR/.sims-backend.pid")" -a -d txt -Fn 2>/dev/null || true)
+backend_record=$(cat "$SIMS_DATA_DIR/.sims-backend.pid")
+backend_pid=${backend_record%%|*}
+backend_start=${backend_record#*|}
+backend_files=$(lsof -p "$backend_pid" -a -d txt -Fn 2>/dev/null || true)
+backend_current_start=$(ps -p "$backend_pid" -o lstart= 2>/dev/null || true)
 case "$backend_files" in
   *"$ROOT/backend/sims-backend"*) ;;
   *) printf '%s\\n' 'SIMS backend process stopped unexpectedly.' >&2; exit 1 ;;
 esac
+[ "$backend_current_start" = "$backend_start" ] || { printf '%s\\n' 'SIMS backend process identity changed.' >&2; exit 1; }
 "$ROOT/node/bin/node" "$SIMS_FRONTEND_WRAPPER" &
-printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-frontend.pid"
+printf '%s|%s' "$!" "$(ps -p "$!" -o lstart=)" > "$SIMS_DATA_DIR/.sims-frontend.pid"
 i=0
-until curl --fail --silent "http://127.0.0.1:$SIMS_FRONTEND_PORT" >/dev/null; do
+until curl --fail --silent --connect-timeout 1 --max-time 2 "http://127.0.0.1:$SIMS_FRONTEND_PORT" >/dev/null; do
   i=$((i + 1))
   [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS frontend did not become ready. See logs.' >&2; exit 1; }
   sleep 1
 done
-frontend_files=$(lsof -p "$(cat "$SIMS_DATA_DIR/.sims-frontend.pid")" -a -d txt -Fn 2>/dev/null || true)
+frontend_record=$(cat "$SIMS_DATA_DIR/.sims-frontend.pid")
+frontend_pid=${frontend_record%%|*}
+frontend_start=${frontend_record#*|}
+frontend_files=$(lsof -p "$frontend_pid" -a -d txt -Fn 2>/dev/null || true)
+frontend_current_start=$(ps -p "$frontend_pid" -o lstart= 2>/dev/null || true)
 case "$frontend_files" in
   *"$ROOT/node/bin/node"*) ;;
   *) printf '%s\\n' 'SIMS frontend process stopped unexpectedly.' >&2; exit 1 ;;
 esac
+[ "$frontend_current_start" = "$frontend_start" ] || { printf '%s\\n' 'SIMS frontend process identity changed.' >&2; exit 1; }
 open "http://localhost:$SIMS_FRONTEND_PORT"
 trap - EXIT INT TERM
 """,
@@ -607,12 +618,16 @@ stop_pid_file() {
   file=$1
   expected=$2
   if [ -f "$file" ]; then
-    pid=$(cat "$file")
+    record=$(cat "$file")
+    pid=${record%%|*}
+    expected_start=${record#*|}
     open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
+    current_start=$(ps -p "$pid" -o lstart= 2>/dev/null || true)
     case "$open_files" in
       *"$expected"*) kill "$pid" 2>/dev/null || true ;;
       *) rm -f "$file"; return ;;
     esac
+    [ "$current_start" = "$expected_start" ] || { rm -f "$file"; return; }
     for _ in $(seq 1 10); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 1
