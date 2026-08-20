@@ -1012,11 +1012,21 @@ def _seed_families(
         for sangat in row["sangats"]:
             link_key = f"{row['key']}:{sangat['sangat_key']}"
             link_id = family_sangat_fixture_id(link_key)
-            family_sangat = session.get(FamilySangat, link_id) or FamilySangat(
-                id=link_id,
-                family_id=family.id,
-                sangat_id=sangat_ids[sangat["sangat_key"]],
-            )
+            family_sangat = session.get(FamilySangat, link_id)
+            if family_sangat is None:
+                # Migration-created links use random IDs; retain those rows and
+                # move them to deterministic fixture family ownership.
+                family_sangat = session.exec(
+                    select(FamilySangat).where(
+                        FamilySangat.sangat_id == sangat_ids[sangat["sangat_key"]]
+                    )
+                ).first()
+            if family_sangat is None:
+                family_sangat = FamilySangat(
+                    id=link_id,
+                    family_id=family.id,
+                    sangat_id=sangat_ids[sangat["sangat_key"]],
+                )
             family_sangat.family_id = family.id
             family_sangat.sangat_id = sangat_ids[sangat["sangat_key"]]
             family_sangat.relationship = sangat.get("relationship")
