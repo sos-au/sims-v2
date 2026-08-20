@@ -93,6 +93,17 @@ def reject_file_prefixes(file_names: list[str], all_names: list[str]) -> None:
                 )
 
 
+def executable_paths(root_name: str, manifest: dict[str, Any]) -> set[str]:
+    if manifest["target"]["os"] == "windows":
+        return set()
+    return {
+        f"{root_name}/backend/sims-backend",
+        f"{root_name}/node/bin/node",
+        f"{root_name}/start-sims.command",
+        f"{root_name}/stop-sims.command",
+    }
+
+
 def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     root_name = manifest["package_root"]
     if (
@@ -107,6 +118,7 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     if archive.stat().st_size > MAX_PACKAGE_BYTES:
         raise ValueError("archive exceeds bounded verification limits")
     metadata_name = f"{root_name}/release-metadata.json"
+    required_executables = executable_paths(root_name, manifest)
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as source:
             members = source.filelist
@@ -118,11 +130,16 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
             for member in members:
                 validated_name = validate_archive_name(member.filename, root_name)
                 all_names.append(validated_name)
-                mode = (member.external_attr >> 16) & 0o170000
-                if mode == 0o120000:
+                file_type = (member.external_attr >> 16) & 0o170000
+                file_mode = (member.external_attr >> 16) & 0o0777
+                if file_type == 0o120000:
                     raise ValueError("archive contains a symbolic link")
                 if member.is_dir():
                     continue
+                if validated_name in required_executables and not file_mode & 0o0111:
+                    raise ValueError(
+                        f"archive executable is not marked executable: {validated_name}"
+                    )
                 names.append(validated_name)
                 expanded_size += member.file_size
                 if expanded_size > MAX_PACKAGE_BYTES:
@@ -151,6 +168,10 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                     continue
                 if not member.isfile():
                     raise ValueError("archive contains a non-regular file")
+                if validated_name in required_executables and not member.mode & 0o0111:
+                    raise ValueError(
+                        f"archive executable is not marked executable: {validated_name}"
+                    )
                 names.append(validated_name)
                 expanded_size += member.size
                 if expanded_size > MAX_PACKAGE_BYTES:
@@ -238,7 +259,7 @@ def verify_package_layout(
         raise ValueError(f"package root is missing files: {sorted(required - set(file_names))}")
 
 
-def verify_signatures(archive: Path, manifest: dict[str, Any]) -> None:
+def verify_signatures(archive: Path, manifest: dict[str, Any], *, verify: bool = True) -> None:
     paths = manifest["signing"].get("paths", [])
     if (
         not isinstance(paths, list)
@@ -271,6 +292,8 @@ def verify_signatures(archive: Path, manifest: dict[str, Any]) -> None:
                 raise ValueError(f"signed package path escapes package root: {relative}")
             if not path.is_file():
                 raise ValueError(f"signed package path missing: {relative}")
+            if not verify:
+                continue
             if manifest["target"]["os"] == "windows":
                 subprocess.run(["signtool", "verify", "/pa", "/all", "/v", str(path)], check=True)
             else:
@@ -427,11 +450,12 @@ def validate_manifest(
             or not str(provenance_data.get("ref", "")).startswith("refs/tags/v")
         ):
             raise ValueError("RC/stable provenance must come from Desktop Release workflow")
-        if preverified_signature_run_id:
-            if provenance_data.get("run_id") != preverified_signature_run_id:
-                raise ValueError("preverified signature run does not match provenance")
-        else:
-            verify_signatures(archive, manifest)
+        if (
+            preverified_signature_run_id
+            and provenance_data.get("run_id") != preverified_signature_run_id
+        ):
+            raise ValueError("preverified signature run does not match provenance")
+        verify_signatures(archive, manifest, verify=preverified_signature_run_id is None)
     return manifest
 
 

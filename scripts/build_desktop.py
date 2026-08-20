@@ -470,6 +470,7 @@ set "DB_URL=sqlite:///%SIMS_DB_PATH%"
 set "STORAGE_BACKEND=local"
 set "STORAGE_LOCAL_ROOT=%SIMS_DATA_DIR%\\media"
 set "APP_ENV=development"
+set "SECRET_KEY="
 if not exist "%SIMS_DATA_DIR%" mkdir "%SIMS_DATA_DIR%" >nul 2>&1
 set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
@@ -691,6 +692,7 @@ export DB_URL="sqlite:///$SIMS_DATA_DIR/sims.db"
 export STORAGE_BACKEND=local
 export STORAGE_LOCAL_ROOT="$SIMS_DATA_DIR/media"
 export APP_ENV=development
+unset SECRET_KEY
 export BIND_PORT=8000
 export SIMS_FRONTEND_PORT=3000
 export PORT="$SIMS_FRONTEND_PORT"
@@ -819,6 +821,7 @@ export DB_URL="sqlite:///$SIMS_DATA_DIR/sims.db"
 export STORAGE_BACKEND=local
 export STORAGE_LOCAL_ROOT="$SIMS_DATA_DIR/media"
 export APP_ENV=development
+unset SECRET_KEY
 lock_owner_live() {
   [ -f "$start_lock/owner" ] || return 1
   owner_record=$(cat "$start_lock/owner")

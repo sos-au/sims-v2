@@ -228,6 +228,13 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "node/bin/node").write_text("node", encoding="utf-8")
             (package / "start-sims.command").write_text("start", encoding="utf-8")
             (package / "stop-sims.command").write_text("stop", encoding="utf-8")
+            for executable in (
+                package / "backend/sims-backend",
+                package / "node/bin/node",
+                package / "start-sims.command",
+                package / "stop-sims.command",
+            ):
+                executable.chmod(0o755)
             write_json(
                 package / "release-metadata.json",
                 {

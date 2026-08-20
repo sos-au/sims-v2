@@ -302,8 +302,12 @@ def maintenance_command() -> bool:
         logger.info("Migration check completed successfully")
         return True
     if args.checkpoint:
-        checkpoint_database(local_database_path())
-        logger.info("SQLite WAL checkpoint completed successfully")
+        database = local_database_path()
+        if database.is_file():
+            checkpoint_database(database)
+            logger.info("SQLite WAL checkpoint completed successfully")
+        else:
+            logger.info("SQLite WAL checkpoint skipped; database does not exist yet")
         return True
     if not args.backup and args.restore is None:
         return False
