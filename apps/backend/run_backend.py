@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from subprocess import Popen
@@ -96,12 +96,11 @@ def instance_lock(data_dir: Path) -> Iterator[None]:
         handle.close()
 
 
-startup_lock = None
-if getattr(sys, "frozen", False):
+def prepare_frozen_startup() -> AbstractContextManager[None]:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     configure_logging(DATA_DIR)
-    startup_lock = instance_lock(DATA_DIR)
-    startup_lock.__enter__()
+    lock = instance_lock(DATA_DIR)
+    lock.__enter__()
     os.environ["BIND_HOST"] = "127.0.0.1"
     os.environ.setdefault("BIND_PORT", "8000")
     os.environ.setdefault("APP_ENV", "development")
@@ -124,6 +123,17 @@ if getattr(sys, "frozen", False):
         raise RuntimeError(
             "SIMS secret key is missing or too weak; replace .secret-key before starting"
         )
+    return lock
+
+
+startup_lock = None
+if getattr(sys, "frozen", False):
+    try:
+        startup_lock = prepare_frozen_startup()
+    except Exception:
+        configure_logging(DATA_DIR)
+        logger.exception("Frozen startup preparation failed")
+        raise
 
 from sqlalchemy.engine import make_url  # noqa: E402
 
@@ -324,7 +334,7 @@ def start_runtime() -> None:
         stop_frontend(frontend_process)
 
 
-if __name__ == "__main__":
+def main() -> None:
     prepare_data_directories()
     if startup_lock is None:
         with instance_lock(DATA_DIR):
@@ -334,3 +344,12 @@ if __name__ == "__main__":
             start_runtime()
         finally:
             startup_lock.__exit__(None, None, None)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        configure_logging(DATA_DIR)
+        logger.exception("SIMS startup failed")
+        raise

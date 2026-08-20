@@ -17,6 +17,9 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
 try:
     from scripts.desktop_common import (
         NODE_VERSION,
@@ -216,7 +219,37 @@ def build_backend(
                 parent.rmdir()
 
 
-def validate_packaged_migrations(executable: Path, package_dir: Path) -> str:
+def source_migration_head(repo_root: Path) -> str:
+    safe_values = {
+        "APP_ENV": "development",
+        "DB_URL": "sqlite:////tmp/sims-desktop-head-check.db",
+        "PUBLIC_APP_ORIGIN": "http://localhost:3000",
+        "SECRET_KEY": "desktop-migration-head-check-" + "x" * 32,
+        "STORAGE_BACKEND": "local",
+        "STORAGE_LOCAL_ROOT": "/tmp/sims-desktop-head-check-media",
+    }
+    previous = {name: os.environ.get(name) for name in safe_values}
+    os.environ.update(safe_values)
+    try:
+        config = Config()
+        config.set_main_option(
+            "script_location", str(repo_root / "apps/backend/app/alembic")
+        )
+        head = ScriptDirectory.from_config(config).get_current_head()
+        if head is None:
+            raise RuntimeError("source migrations have no Alembic head")
+        return head
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def validate_packaged_migrations(
+    executable: Path, package_dir: Path, expected_head: str
+) -> str:
     """Run migrations inside frozen executable against disposable SQLite data."""
     with tempfile.TemporaryDirectory(prefix="sims-desktop-migration-") as temporary:
         data_dir = Path(temporary)
@@ -224,8 +257,11 @@ def validate_packaged_migrations(executable: Path, package_dir: Path) -> str:
         environment.update(
             {
                 "APP_ENV": "development",
+                "DB_URL": f"sqlite:///{data_dir / 'sims.db'}",
                 "SIMS_DATA_DIR": str(data_dir),
                 "SIMS_FRONTEND_MANAGED": "1",
+                "STORAGE_BACKEND": "local",
+                "STORAGE_LOCAL_ROOT": str(data_dir / "media"),
             }
         )
         result = subprocess.run(
@@ -247,12 +283,19 @@ def validate_packaged_migrations(executable: Path, package_dir: Path) -> str:
         database = data_dir / "sims.db"
         if not database.is_file():
             raise RuntimeError("packaged migrations did not create SQLite database")
-        with sqlite3.connect(database) as connection:
+        connection = sqlite3.connect(database)
+        try:
             revision = connection.execute(
                 "SELECT version_num FROM alembic_version"
             ).fetchone()
+        finally:
+            connection.close()
         if revision is None or not revision[0]:
             raise RuntimeError("packaged migrations did not record Alembic revision")
+        if revision[0] != expected_head:
+            raise RuntimeError(
+                f"packaged migrations stopped at {revision[0]}, expected {expected_head}"
+            )
         print(f"PASS: packaged migrations reached revision {revision[0]}")
         return str(revision[0])
 
@@ -364,7 +407,9 @@ def write_launchers(package_dir: Path, target: str) -> None:
 setlocal EnableExtensions
 cd /d "%~dp0"
 set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
+set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
+set "PORT=%SIMS_FRONTEND_PORT%"
 set "SIMS_FRONTEND_MANAGED=1"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
@@ -372,15 +417,17 @@ start "SIMS Backend" /D "%~dp0backend" /B "%~dp0backend\\sims-backend.exe"
 call :wait_for_url "http://127.0.0.1:8000/health" 60
 if errorlevel 1 (
   echo SIMS backend did not become ready. See "%SIMS_LOG_DIR%\\sims-backend.log".
+  call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
 start "SIMS Frontend" /D "%~dp0frontend" /B "%~dp0node\\node.exe" "%~dp0frontend\\server.js" 1>>"%SIMS_LOG_DIR%\\frontend.log" 2>&1
 call :wait_for_url "http://127.0.0.1:%SIMS_FRONTEND_PORT%" 60
 if errorlevel 1 (
   echo SIMS frontend did not become ready. See "%SIMS_LOG_DIR%\\frontend.log".
+  call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
-start "" "http://127.0.0.1:%SIMS_FRONTEND_PORT%"
+start "" "http://localhost:%SIMS_FRONTEND_PORT%"
 exit /b 0
 
 :wait_for_url
@@ -420,10 +467,16 @@ echo SIMS stopped and SQLite WAL checkpoint completed.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
+export BIND_PORT=8000
 export SIMS_FRONTEND_PORT="${SIMS_FRONTEND_PORT:-3000}"
+export PORT="$SIMS_FRONTEND_PORT"
 export SIMS_FRONTEND_MANAGED=1
+cleanup_on_error() {
+  "$ROOT/stop-sims.command" >/dev/null 2>&1 || true
+}
+trap cleanup_on_error EXIT INT TERM
 mkdir -p "$SIMS_DATA_DIR/logs"
-"$ROOT/backend/sims-backend" > /dev/null 2>&1 &
+"$ROOT/backend/sims-backend" >> "$SIMS_DATA_DIR/logs/sims-backend.log" 2>&1 &
 printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-backend.pid"
 i=0
 until curl --fail --silent "http://127.0.0.1:8000/health" >/dev/null; do
@@ -439,7 +492,8 @@ until curl --fail --silent "http://127.0.0.1:$SIMS_FRONTEND_PORT" >/dev/null; do
   [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS frontend did not become ready. See logs.' >&2; exit 1; }
   sleep 1
 done
-open "http://127.0.0.1:$SIMS_FRONTEND_PORT"
+trap - EXIT INT TERM
+open "http://localhost:$SIMS_FRONTEND_PORT"
 """,
         encoding="utf-8",
     )
@@ -452,9 +506,14 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
 stop_pid_file() {
   file=$1
+  expected=$2
   if [ -f "$file" ]; then
     pid=$(cat "$file")
-    kill "$pid" 2>/dev/null || true
+    command=$(ps -p "$pid" -o command= 2>/dev/null || true)
+    case "$command" in
+      "$expected"*) kill "$pid" 2>/dev/null || true ;;
+      *) rm -f "$file"; return ;;
+    esac
     for _ in $(seq 1 10); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 1
@@ -463,8 +522,12 @@ stop_pid_file() {
     rm -f "$file"
   fi
 }
-stop_pid_file "$SIMS_DATA_DIR/.sims-frontend.pid"
-stop_pid_file "$SIMS_DATA_DIR/.sims-backend.pid"
+stop_pid_file "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"
+stop_pid_file "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend"
+if pgrep -f -- "$ROOT/backend/sims-backend" >/dev/null 2>&1 || pgrep -f -- "$ROOT/node/bin/node" >/dev/null 2>&1; then
+  printf '%s\\n' 'SIMS process did not stop; SQLite checkpoint skipped.' >&2
+  exit 1
+fi
 "$ROOT/backend/sims-backend" --checkpoint
 """,
         encoding="utf-8",
@@ -493,7 +556,9 @@ def build(args: argparse.Namespace) -> Path | None:
     executable = build_backend(
         repo_root, package_dir, args.target, getattr(args, "console", False)
     )
-    validate_packaged_migrations(executable, package_dir)
+    validate_packaged_migrations(
+        executable, package_dir, source_migration_head(repo_root)
+    )
     build_frontend(repo_root, package_dir, args.version, args.source_sha)
     extract_node(
         download_node(args.target, args.node_cache), args.target, package_dir / "node"

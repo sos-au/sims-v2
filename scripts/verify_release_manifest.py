@@ -104,6 +104,9 @@ def verify_package_layout(
     if include_docs:
         expected.add("docs")
     prefix = f"{root_name}/"
+    outside = [name for name in names if name != root_name and not name.startswith(prefix)]
+    if outside:
+        raise ValueError(f"archive contains files outside package root: {outside[:3]}")
     top_level = {
         name.removeprefix(prefix).split("/", 1)[0]
         for name in names
@@ -122,6 +125,8 @@ def verify_package_layout(
         f"{root_name}/{start_name}",
         f"{root_name}/{stop_name}",
     }
+    if include_docs:
+        required.add(f"{root_name}/docs/UPGRADE.md")
     if not required <= set(names):
         raise ValueError(f"package root is missing files: {sorted(required - set(names))}")
 

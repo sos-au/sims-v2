@@ -64,6 +64,7 @@ class DesktopReleaseTests(unittest.TestCase):
                     patch.object(build_desktop, "validate_version"),
                     patch.object(build_desktop, "validate_source"),
                     patch.object(build_desktop, "validate_host"),
+                    patch.object(build_desktop, "source_migration_head", return_value="head"),
                     patch.object(build_desktop, "build_backend"),
                     patch.object(build_desktop, "validate_packaged_migrations"),
                     patch.object(build_desktop, "build_frontend"),
@@ -112,14 +113,38 @@ class DesktopReleaseTests(unittest.TestCase):
                 "import os\n"
                 "from pathlib import Path\n"
                 "data = Path(os.environ['SIMS_DATA_DIR']) / 'logs'\n"
-                "data.mkdir(parents=True)\n"
+                "data.mkdir(parents=True, exist_ok=True)\n"
                 "(data / 'sims-backend.log').write_text('migration exploded', encoding='utf-8')\n"
                 "raise SystemExit(1)\n",
                 encoding="utf-8",
             )
             executable.chmod(executable.stat().st_mode | stat.S_IEXEC)
             with self.assertRaisesRegex(RuntimeError, "migration exploded"):
-                validate_packaged_migrations(executable, root)
+                validate_packaged_migrations(executable, root, "0109_test_head")
+
+    def test_packaged_migration_validation_requires_expected_head(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable = root / "fake-backend"
+            executable.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os\n"
+                "import sqlite3\n"
+                "from pathlib import Path\n"
+                "data = Path(os.environ['SIMS_DATA_DIR'])\n"
+                "data.mkdir(parents=True, exist_ok=True)\n"
+                "db = sqlite3.connect(data / 'sims.db')\n"
+                "db.execute('CREATE TABLE alembic_version (version_num TEXT)')\n"
+                "db.execute(\"INSERT INTO alembic_version VALUES ('0109_test_head')\")\n"
+                "db.commit()\n"
+                "db.close()\n",
+                encoding="utf-8",
+            )
+            executable.chmod(executable.stat().st_mode | stat.S_IEXEC)
+            self.assertEqual(
+                validate_packaged_migrations(executable, root, "0109_test_head"),
+                "0109_test_head",
+            )
 
     def test_launchers_start_both_processes_and_checkpoint_on_stop(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -129,9 +154,18 @@ class DesktopReleaseTests(unittest.TestCase):
             stop = (package / "stop-sims.cmd").read_text(encoding="utf-8")
             self.assertIn("backend\\sims-backend.exe", start)
             self.assertIn("node\\node.exe", start)
-            self.assertIn("start \"\" \"http://127.0.0.1", start)
+            self.assertIn("set \"BIND_PORT=8000\"", start)
+            self.assertIn("set \"PORT=%SIMS_FRONTEND_PORT%\"", start)
+            self.assertIn("start \"\" \"http://localhost:", start)
             self.assertIn("--checkpoint", stop)
             self.assertIn("taskkill", stop)
+            write_launchers(package, "macos-arm64")
+            mac_start = (package / "start-sims.command").read_text(encoding="utf-8")
+            mac_stop = (package / "stop-sims.command").read_text(encoding="utf-8")
+            self.assertIn("export BIND_PORT=8000", mac_start)
+            self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
+            self.assertIn('open "http://localhost:', mac_start)
+            self.assertIn("pgrep -f", mac_stop)
 
     def test_package_layout_rejects_unexpected_top_level_files(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -146,6 +180,9 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "stop-sims.command").write_text("stop", encoding="utf-8")
             (package / "release-metadata.json").write_text("{}", encoding="utf-8")
             validate_package_layout(package, "macos-arm64", False)
+            (package / "docs").mkdir()
+            (package / "docs/UPGRADE.md").write_text("guide", encoding="utf-8")
+            validate_package_layout(package, "macos-arm64", True)
             (package / "temporary.log").write_text("unexpected", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "top-level entries differ"):
                 validate_package_layout(package, "macos-arm64", False)

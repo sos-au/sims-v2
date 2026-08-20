@@ -61,6 +61,24 @@ def test_checkpoint_database_keeps_data_and_removes_sidecars(tmp_path: Path):
         assert connection.execute("SELECT value FROM sample").fetchone() == ("committed",)
 
 
+def test_checkpoint_database_rejects_active_reader(tmp_path: Path):
+    database = tmp_path / "sims.db"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO sample VALUES ('committed')")
+        connection.commit()
+    reader = sqlite3.connect(database)
+    try:
+        reader.execute("BEGIN")
+        reader.execute("SELECT value FROM sample").fetchone()
+        with pytest.raises(RuntimeError, match="busy"):
+            checkpoint_database(database)
+    finally:
+        reader.rollback()
+        reader.close()
+
+
 def test_legacy_data_migrates_from_source_layout(tmp_path: Path):
     legacy = tmp_path / "legacy"
     legacy_database = legacy / ".local/sims-dev.db"
