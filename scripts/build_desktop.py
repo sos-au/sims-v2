@@ -396,7 +396,7 @@ def write_launchers(package_dir: Path, target: str) -> None:
 setlocal EnableExtensions
 cd /d "%~dp0"
 set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
-set "BIND_PORT=8000"
+if not defined BIND_PORT set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
 set "PORT=%SIMS_FRONTEND_PORT%"
 set "HOSTNAME=127.0.0.1"
@@ -406,7 +406,7 @@ set "ALLOWED_ORIGINS=http://localhost:%SIMS_FRONTEND_PORT%"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath '%~dp0backend\\sims-backend.exe' -WorkingDirectory '%~dp0backend' -WindowStyle Hidden -PassThru; Set-Content -Path '%SIMS_DATA_DIR%\\backend.pid' -Value $p.Id"
-call :wait_for_url "http://127.0.0.1:8000/health" 60
+call :wait_for_url "http://127.0.0.1:%BIND_PORT%/health" 60
 if errorlevel 1 (
   echo SIMS backend did not become ready. See "%SIMS_LOG_DIR%\\sims-backend.log".
   call "%~dp0stop-sims.cmd" >nul 2>&1
@@ -476,7 +476,7 @@ echo SIMS stopped and SQLite WAL checkpoint completed.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
-export BIND_PORT=8000
+export BIND_PORT="${BIND_PORT:-8000}"
 export SIMS_FRONTEND_PORT="${SIMS_FRONTEND_PORT:-3000}"
 export PORT="$SIMS_FRONTEND_PORT"
 export HOSTNAME=127.0.0.1
@@ -491,7 +491,7 @@ mkdir -p "$SIMS_DATA_DIR/logs"
 "$ROOT/backend/sims-backend" >> "$SIMS_DATA_DIR/logs/sims-backend.log" 2>&1 &
 printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-backend.pid"
 i=0
-until curl --fail --silent "http://127.0.0.1:8000/health" >/dev/null; do
+until curl --fail --silent "http://127.0.0.1:$BIND_PORT/health" >/dev/null; do
   i=$((i + 1))
   [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS backend did not become ready. See logs.' >&2; exit 1; }
   sleep 1

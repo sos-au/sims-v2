@@ -152,7 +152,7 @@ class DesktopReleaseTests(unittest.TestCase):
             stop = (package / "stop-sims.cmd").read_text(encoding="utf-8")
             self.assertIn("backend\\sims-backend.exe", start)
             self.assertIn("node\\node.exe", start)
-            self.assertIn('set "BIND_PORT=8000"', start)
+            self.assertIn('if not defined BIND_PORT set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
             self.assertIn('set "HOSTNAME=127.0.0.1"', start)
             self.assertIn("PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%", start)
@@ -163,7 +163,7 @@ class DesktopReleaseTests(unittest.TestCase):
             write_launchers(package, "macos-arm64")
             mac_start = (package / "start-sims.command").read_text(encoding="utf-8")
             mac_stop = (package / "stop-sims.command").read_text(encoding="utf-8")
-            self.assertIn("export BIND_PORT=8000", mac_start)
+            self.assertIn('export BIND_PORT="${BIND_PORT:-8000}"', mac_start)
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
             self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
             self.assertIn(
