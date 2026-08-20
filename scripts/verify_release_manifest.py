@@ -17,6 +17,8 @@ from typing import Any
 
 try:
     from scripts.desktop_common import (
+        MAX_PACKAGE_BYTES,
+        MAX_PACKAGE_FILES,
         SEMVER,
         TARGETS,
         package_name,
@@ -26,6 +28,8 @@ try:
     )
 except ModuleNotFoundError:
     from desktop_common import (
+        MAX_PACKAGE_BYTES,
+        MAX_PACKAGE_FILES,
         SEMVER,
         TARGETS,
         package_name,
@@ -76,6 +80,14 @@ def archive_collision_key(name: str) -> str:
     return unicodedata.normalize("NFKC", name).casefold()
 
 
+def reject_file_prefixes(file_names: list[str], all_names: list[str]) -> None:
+    files = set(file_names)
+    ordered = sorted(all_names)
+    for parent, child in zip(ordered, ordered[1:]):
+        if parent in files and child.startswith(f"{parent}/"):
+            raise ValueError(f"archive file path is a parent of another member: {parent}")
+
+
 def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     root_name = manifest["package_root"]
     if (
@@ -87,6 +99,8 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
         or unicodedata.normalize("NFKC", root_name) != root_name
     ):
         raise ValueError("package_root must be a single safe directory name")
+    if archive.stat().st_size > MAX_PACKAGE_BYTES:
+        raise ValueError("archive exceeds bounded verification limits")
     metadata_name = f"{root_name}/release-metadata.json"
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as source:
@@ -102,11 +116,17 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 if mode == 0o120000:
                     raise ValueError("archive contains a symbolic link")
                 names.append(validated_name)
+            if len(all_names) > MAX_PACKAGE_FILES:
+                raise ValueError("archive contains too many members")
             if len(all_names) != len({archive_collision_key(name) for name in all_names}):
                 raise ValueError("archive contains duplicate file paths")
+            reject_file_prefixes(names, all_names)
             if metadata_name not in names:
                 raise ValueError("package metadata missing from zip archive")
-            metadata = json.loads(source.read(metadata_name))
+            metadata_member = source.getinfo(metadata_name)
+            if metadata_member.file_size > 1024 * 1024:
+                raise ValueError("package metadata exceeds bounded verification limits")
+            metadata = json.loads(source.read(metadata_member))
     else:
         with tarfile.open(archive, "r:gz") as source:
             names = []
@@ -119,9 +139,14 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 if not member.isfile():
                     raise ValueError("archive contains a non-regular file")
                 names.append(validated_name)
+            if len(all_names) > MAX_PACKAGE_FILES:
+                raise ValueError("archive contains too many members")
             if len(all_names) != len({archive_collision_key(name) for name in all_names}):
                 raise ValueError("archive contains duplicate file paths")
+            reject_file_prefixes(names, all_names)
             member = source.getmember(metadata_name)
+            if member.size > 1024 * 1024:
+                raise ValueError("package metadata exceeds bounded verification limits")
             content = source.extractfile(member)
             if content is None:
                 raise ValueError("package metadata is not a regular file")

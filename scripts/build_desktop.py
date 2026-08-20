@@ -623,11 +623,11 @@ stop_pid_file() {
     expected_start=${record#*|}
     open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
     current_start=$(ps -p "$pid" -o lstart= 2>/dev/null || true)
+    [ "$current_start" = "$expected_start" ] || { rm -f "$file"; return; }
     case "$open_files" in
       *"$expected"*) kill "$pid" 2>/dev/null || true ;;
       *) rm -f "$file"; return ;;
     esac
-    [ "$current_start" = "$expected_start" ] || { rm -f "$file"; return; }
     for _ in $(seq 1 10); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 1

@@ -389,6 +389,38 @@ class DesktopReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate file paths"):
                 verify_archive_metadata(archive, manifest)
 
+    def test_archive_rejects_file_parent_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / "parent.zip"
+            metadata = {
+                "schema_version": 1,
+                "application": "SIMS",
+                "source_sha": "a" * 40,
+                "version": "0.1.0",
+                "target": "macos-arm64",
+                "channel": "development",
+                "label": "UNSIGNED-TEST",
+                "include_docs": False,
+            }
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr(
+                    "SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/release-metadata.json",
+                    json.dumps(metadata),
+                )
+                output.writestr("SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/backend", "x")
+                output.writestr("SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/backend/file", "x")
+            manifest = {
+                "package_root": "SIMS-0.1.0-macos-arm64-UNSIGNED-TEST",
+                "schema_version": 1,
+                "source_sha": "a" * 40,
+                "version": "0.1.0",
+                "target": {"name": "macos-arm64", **TARGETS["macos-arm64"]},
+                "channel": "development",
+                "label": "UNSIGNED-TEST",
+            }
+            with self.assertRaisesRegex(ValueError, "parent of another member"):
+                verify_archive_metadata(archive, manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
