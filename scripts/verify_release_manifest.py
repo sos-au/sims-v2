@@ -79,7 +79,7 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 if mode == 0o120000:
                     raise ValueError("archive contains a symbolic link")
                 names.append(validated_name)
-            if len(names) != len(set(names)):
+            if len(names) != len({name.casefold() for name in names}):
                 raise ValueError("archive contains duplicate file paths")
             if metadata_name not in names:
                 raise ValueError("package metadata missing from zip archive")
@@ -94,7 +94,7 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 if not member.isfile():
                     raise ValueError("archive contains a non-regular file")
                 names.append(validated_name)
-            if len(names) != len(set(names)):
+            if len(names) != len({name.casefold() for name in names}):
                 raise ValueError("archive contains duplicate file paths")
             member = source.getmember(metadata_name)
             content = source.extractfile(member)
