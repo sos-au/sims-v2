@@ -12,8 +12,8 @@ Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placem
 Current slice: Core domain audit capture — wire Plan 10 `record_registered` /
 `record_field_changes` at material sangat, sevadar, attendance, waitlist,
 rotation, seva assignment, centre and seva-area mutation sites. Package 5
-(retention, outbox, external journal) remains later. Document/file protected-read
-middleware and seed-only reference tables remain deferred.
+(retention, outbox, external journal) remains later. Seed-only reference tables
+remain deferred; protected file reads are covered by the canonical writer.
 
 ## Progress
 
@@ -25,9 +25,9 @@ middleware and seed-only reference tables remain deferred.
 - [x] Domain capture: sangat / sevadar / attendance / waitlist / rotation / seva / centre / seva_area writers
 - [ ] Package 5: retention, outbox and external journal
 
-2026-08-05 review state: Package 4 implementation is under hardening review after
-Plan 10 merged to `main`. Package 5, document/file protected reads and hosted MySQL
-app-role grants remain explicit open boundaries.
+2026-08-20 review state: Package 4 implementation is under hardening review after
+Plan 10 merged to `main`. Package 5 and hosted MySQL app-role grants remain
+explicit open boundaries.
 
 2026-08-05 hardening scope: audit query parameters now use bounded Pydantic models;
 list/export denials are recorded; pagination has a capped offset and stable ID
@@ -74,7 +74,8 @@ provisioning uses explicit system audit actions and national-scope authorisation
 - [x] Permission/site-scoped bounded audit explorer (class/source/action/correlation filters + pagination UI).
 - [x] Selective access evidence for investigative list queries and all exports (`audit.log.list` / `audit.log.export`).
 - [x] Redacted CSV/JSON evidence export with manifest + SHA-256 checksum headers.
-- [ ] Document/file protected-read middleware remains deferred (registry GAP).
+- [x] Protected file reads record allowed and denied access evidence through
+  `GET /files/{id}`; broader generated-output read evidence remains open.
 
 ## Domain Capture (this slice)
 
@@ -85,7 +86,8 @@ provisioning uses explicit system audit actions and national-scope authorisation
 - [x] Seva assignment create/update; centre create; seva_area create/update.
 - [x] Seva demand remains covered (create/update/soft_delete).
 - [ ] Suburbs/postcodes/languages/countries/events — no write APIs (seed/migrate only).
-- [ ] Document/certificate type and protected file reads — Plans 08 / document GAP.
+- [ ] Document/certificate type write APIs — seed/configuration scope remains
+      deferred; protected file reads are covered.
 
 ## Package 5: Retention and Integrity
 

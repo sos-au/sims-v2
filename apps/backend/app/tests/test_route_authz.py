@@ -16,6 +16,7 @@ from sqlmodel import Session, select
 
 from app.api.routes.rotation import _feedback_roster_indexes
 from app.core.time import utc_now
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
@@ -259,6 +260,14 @@ def test_centre_admin_cannot_read_file_from_other_centre(authz_client, session):
     authz_client.set_user(user)
 
     assert authz_client.get(f"{API}/files/{file_row.id}").status_code == 403
+    assert (
+        session.exec(
+            select(AuditLog).where(
+                AuditLog.action == "file.read.denied", AuditLog.entity_id == file_row.id
+            )
+        ).first()
+        is not None
+    )
 
 
 def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monkeypatch):
@@ -290,6 +299,38 @@ def test_centre_admin_can_read_file_from_own_centre(authz_client, session, monke
     assert response.status_code == 200
     assert response.content == b"photo"
     assert response.headers["content-type"] == "image/jpeg"
+    audit = session.exec(
+        select(AuditLog)
+        .where(AuditLog.action == "file.read", AuditLog.entity_id == file_row.id)
+        .order_by(AuditLog.created_at.desc())
+    ).first()
+    assert audit is not None
+    assert audit.new_value == "allowed"
+    assert authz_client.get(f"{API}/files/{file_row.id}").status_code == 200
+    assert (
+        len(
+            session.exec(
+                select(AuditLog).where(
+                    AuditLog.action == "file.read", AuditLog.entity_id == file_row.id
+                )
+            ).all()
+        )
+        == 1
+    )
+
+    def fail_open(_: File):
+        raise FileNotFoundError("test storage failure")
+
+    monkeypatch.setattr("app.api.routes.files.open_file", fail_open)
+    with pytest.raises(FileNotFoundError):
+        authz_client.get(f"{API}/files/{file_row.id}")
+    failed_audit = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "file.read.failed", AuditLog.entity_id == file_row.id
+        )
+    ).first()
+    assert failed_audit is not None
+    assert failed_audit.new_value == "failed"
 
 
 def test_centre_admin_can_read_current_photo_derivative(authz_client, session, monkeypatch):

@@ -17421,6 +17421,8 @@
             "name": "file_id",
             "required": true,
             "schema": {
+              "maxLength": 36,
+              "minLength": 1,
               "title": "File Id",
               "type": "string"
             }

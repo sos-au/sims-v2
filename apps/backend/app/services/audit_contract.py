@@ -42,41 +42,28 @@ _REDACTED_FIELDS = frozenset(
         "raw_document",
         "file_content",
         "private_key",
+        "credential",
+        "credential_value",
+        "credential_secret",
+        "credential_hash",
         "qr_code",
         "previous_qr_code",
+        "qr_token",
+        "qr",
+        "payload",
     }
 )
 _REDACTION_POLICIES = frozenset({"default-v1", "security-v2"})
-_ALLOWED_REASON_CODES = frozenset(
-    {
-        "accepted",
-        "audit_evidence_export",
-        "bootstrap",
-        "card_retired",
-        "check_in_failed",
-        "check_in_rejected",
-        "call",
-        "compromised",
-        "default_role",
-        "expired",
-        "fixture_reset",
-        "invalid_centre",
-        "in_person",
-        "manual_revoke",
-        "migration",
-        "migrated_previous",
-        "email",
-        "replaced",
-        "rejected",
-        "reports.allocation.export",
-        "restored_previous",
-        "role_update",
-        "sms",
-        "sangat_off_waitlist",
-        "sangat_on_waitlist",
-        "sangat_on_waitlist_revive",
-        "totp_assurance",
-    }
+_SENSITIVE_REASON_RE = re.compile(
+    r"(?:\b(?:password|token|secret|credential|payload|csrf)\b\s*[:=]|"
+    r"\b(?:password|token|secret|credential|payload)\b\s+(?!(?:"
+    r"rotated|issued|replaced|restored|revoked|expired|accepted|rejected|"
+    r"resolved|generated|created|updated)\b)\S+|"
+    r"\b(?:request[_ -]?body|requestbody|raw[_ -]?(?:document|payload))\s*[:=]|"
+    r"\b(?:api[_ -]?key|private[_ -]?key)\b\s*[:=]|"
+    r"\bbearer\s+\S+|"
+    r"\bqr(?:[_ -](?:code|token|secret|credential|payload))?\s*[:=])",
+    re.IGNORECASE,
 )
 
 
@@ -103,6 +90,10 @@ class AuditEvent:
             raise ValueError("schema_version must be positive")
         if self.redaction_policy not in _REDACTION_POLICIES:
             raise ValueError("Unsupported redaction policy")
+        if (self.old_value is not None or self.new_value is not None) and not _normalise_name(
+            self.field
+        ):
+            raise ValueError("field is required when audit values are present")
         # Lazy import avoids circular dependency with audit_registry.
         from app.services.audit_registry import require_action
 
@@ -119,22 +110,24 @@ def redact_value(field: str | None, value: Any) -> str | None:
     if value is None:
         return None
     normalised_field = _normalise_name(field)
-    if not normalised_field:
-        return "[REDACTED]"
-    if (
-        normalised_field in _REDACTED_FIELDS
-        or "token" in normalised_field
-        or "password" in normalised_field
-        or "secret" in normalised_field
-        or "credential" in normalised_field
-        or "payload" in normalised_field
-        or "qr" in normalised_field
-        or "raw_" in normalised_field
-    ):
+    if _is_sensitive_field(normalised_field):
         return "[REDACTED]"
     if isinstance(value, (dict, list, tuple)):
         return str(_redact_structure(value))[:500]
     return str(value)[:500]
+
+
+def _is_sensitive_field(normalised_field: str) -> bool:
+    if not normalised_field:
+        return False
+    if normalised_field in _REDACTED_FIELDS:
+        return True
+    if normalised_field.startswith("raw_"):
+        return True
+    parts = set(normalised_field.split("_"))
+    if "payload" in parts and not parts & {"hash", "digest"}:
+        return True
+    return bool(parts & {"password", "token", "secret"})
 
 
 def _redact_structure(value: Any) -> Any:
@@ -142,14 +135,7 @@ def _redact_structure(value: Any) -> Any:
         redacted: dict[str, Any] = {}
         for key, item in value.items():
             normalised_key = _normalise_name(str(key))
-            if (
-                normalised_key in _REDACTED_FIELDS
-                or normalised_key in {"q", "search", "phone", "mobile", "email", "name"}
-                or any(
-                    part in normalised_key
-                    for part in ("token", "password", "secret", "credential", "qr", "raw_")
-                )
-            ):
+            if _is_sensitive_field(normalised_key):
                 redacted[str(key)] = "[REDACTED]"
             else:
                 redacted[str(key)] = _redact_structure(item)
@@ -162,5 +148,9 @@ def _redact_structure(value: Any) -> Any:
 def redact_reason(reason: str | None) -> str | None:
     if reason is None:
         return None
-    value = reason.strip().lower()
-    return value if value in _ALLOWED_REASON_CODES else "[REDACTED]"
+    value = reason.strip()
+    if not value:
+        return None
+    if _SENSITIVE_REASON_RE.search(value):
+        return "[REDACTED]"
+    return value[:500]
