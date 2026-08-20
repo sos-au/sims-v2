@@ -1,6 +1,7 @@
 """Packaged entry point: prepare application data, migrate, then serve."""
 
 import argparse
+import logging
 import os
 import secrets
 import subprocess
@@ -12,12 +13,45 @@ import urllib.request
 import webbrowser
 from collections.abc import Iterator
 from contextlib import contextmanager
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from subprocess import Popen
+from typing import BinaryIO
 
 import uvicorn
 
 from app.core.paths import DATA_DIR
+
+logger = logging.getLogger(__name__)
+_LOG_PATH: Path | None = None
+
+
+def configure_logging(data_dir: Path) -> Path:
+    """Write runtime logs to stable data storage and stream them when available."""
+    global _LOG_PATH
+    log_dir = data_dir / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / "sims-backend.log"
+    if _LOG_PATH == log_path:
+        return log_path
+    handlers: list[logging.Handler] = [
+        RotatingFileHandler(
+            log_path,
+            maxBytes=10 * 1024 * 1024,
+            backupCount=5,
+            encoding="utf-8",
+        )
+    ]
+    if sys.stderr is not None:
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=handlers,
+        force=True,
+    )
+    _LOG_PATH = log_path
+    return log_path
 
 
 def _is_strong_secret(value: str) -> bool:
@@ -65,6 +99,7 @@ def instance_lock(data_dir: Path) -> Iterator[None]:
 startup_lock = None
 if getattr(sys, "frozen", False):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    configure_logging(DATA_DIR)
     startup_lock = instance_lock(DATA_DIR)
     startup_lock.__enter__()
     os.environ["BIND_HOST"] = "127.0.0.1"
@@ -95,6 +130,7 @@ from sqlalchemy.engine import make_url  # noqa: E402
 from app.core.config import LOCAL_DIR, settings  # noqa: E402
 from app.main import app  # noqa: E402
 from desktop_backup import (  # noqa: E402
+    checkpoint_database,
     create_verified_backup,
     migrate_legacy_data,
     restore_verified_backup,
@@ -109,16 +145,13 @@ def prepare_data_directories() -> None:
 
 
 def print_startup_diagnostics() -> None:
-    print("=" * 60)
-    print("SIMS STARTUP DIAGNOSTICS")
-    print("=" * 60)
-    print("Running frozen       :", getattr(sys, "frozen", False))
-    print("Executable           :", sys.executable)
-    print("Database URL         :", settings.DB_URL)
-    print("Database directory   :", LOCAL_DIR)
-    print("Media directory      :", settings.local_storage_root)
-    print("APP_ENV              :", settings.APP_ENV)
-    print("=" * 60)
+    logger.info("SIMS startup diagnostics")
+    logger.info("Running frozen: %s", getattr(sys, "frozen", False))
+    logger.info("Executable: %s", sys.executable)
+    logger.info("Database URL: %s", settings.DB_URL)
+    logger.info("Database directory: %s", LOCAL_DIR)
+    logger.info("Media directory: %s", settings.local_storage_root)
+    logger.info("APP_ENV: %s", settings.APP_ENV)
 
 
 def packaged_frontend() -> tuple[Path, Path] | None:
@@ -161,9 +194,10 @@ def open_frontend_when_ready(url: str) -> None:
                 return
         except OSError, urllib.error.URLError:
             time.sleep(0.5)
+    logger.error("Frontend did not become ready at %s", url)
 
 
-def start_frontend() -> Popen[bytes] | None:
+def start_frontend() -> tuple[Popen[bytes], BinaryIO] | None:
     paths = packaged_frontend()
     if paths is None:
         return None
@@ -172,23 +206,41 @@ def start_frontend() -> Popen[bytes] | None:
     environment["HOSTNAME"] = "127.0.0.1"
     frontend_port = environment.get("SIMS_FRONTEND_PORT", "3000")
     environment["PORT"] = frontend_port
-    process = Popen([str(node), str(server)], cwd=server.parent, env=environment)
+    frontend_log = (DATA_DIR / "logs" / "frontend.log").open("ab")
+    try:
+        process = Popen(
+            [str(node), str(server)],
+            cwd=server.parent,
+            env=environment,
+            stdout=frontend_log,
+            stderr=subprocess.STDOUT,
+        )
+    except Exception:
+        frontend_log.close()
+        raise
     threading.Thread(
         target=open_frontend_when_ready,
         args=(f"http://localhost:{frontend_port}",),
         daemon=True,
     ).start()
-    return process
+    logger.info("Started packaged frontend on port %s", frontend_port)
+    return process, frontend_log
 
 
-def stop_frontend(process: Popen[bytes] | None) -> None:
-    if process is None or process.poll() is not None:
+def stop_frontend(process: tuple[Popen[bytes], BinaryIO] | None) -> None:
+    if process is None:
         return
-    process.terminate()
     try:
-        process.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        process.kill()
+        frontend_process, frontend_log = process
+        if frontend_process.poll() is None:
+            frontend_process.terminate()
+            try:
+                frontend_process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                frontend_process.kill()
+                frontend_process.wait(timeout=10)
+    finally:
+        frontend_log.close()
 
 
 def packaged_root() -> Path:
@@ -205,9 +257,20 @@ def local_database_path() -> Path:
 
 def maintenance_command() -> bool:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backup", action="store_true")
-    parser.add_argument("--restore", type=Path)
+    operations = parser.add_mutually_exclusive_group()
+    operations.add_argument("--backup", action="store_true")
+    operations.add_argument("--restore", type=Path)
+    operations.add_argument("--migrate", action="store_true")
+    operations.add_argument("--checkpoint", action="store_true")
     args = parser.parse_args()
+    if args.migrate:
+        run_migrations()
+        logger.info("Migration check completed successfully")
+        return True
+    if args.checkpoint:
+        checkpoint_database(local_database_path())
+        logger.info("SQLite WAL checkpoint completed successfully")
+        return True
     if not args.backup and args.restore is None:
         return False
     database = local_database_path()
@@ -218,14 +281,15 @@ def maintenance_command() -> bool:
         )
         if backup is None:
             raise RuntimeError("no local SQLite database exists to back up")
-        print(f"Verified backup: {backup}")
+        logger.info("Verified backup: %s", backup)
         return True
     restore_verified_backup(args.restore.resolve(), database, media_dir, DATA_DIR / ".secret-key")
-    print(f"Restored verified backup: {args.restore}")
+    logger.info("Restored verified backup: %s", args.restore)
     return True
 
 
 def start_runtime() -> None:
+    configure_logging(DATA_DIR)
     if getattr(sys, "frozen", False):
         prepare_secret(DATA_DIR)
     if maintenance_command():
@@ -239,14 +303,23 @@ def start_runtime() -> None:
             local_database_path(),
         )
         if migrated_backup:
-            print(f"Migrated verified legacy data backup: {migrated_backup}")
+            logger.info("Migrated verified legacy data backup: %s", migrated_backup)
     if settings.APP_ENV == "development":
         print_startup_diagnostics()
 
     run_migrations()
-    frontend_process = start_frontend()
+    frontend_process = None
+    if os.environ.get("SIMS_FRONTEND_MANAGED") == "1":
+        logger.info("Frontend is managed by package launcher")
+    else:
+        frontend_process = start_frontend()
     try:
-        uvicorn.run(app, host=settings.BIND_HOST, port=settings.BIND_PORT)
+        uvicorn.run(
+            app,
+            host=settings.BIND_HOST,
+            port=settings.BIND_PORT,
+            log_config=None,
+        )
     finally:
         stop_frontend(frontend_process)
 

@@ -1,5 +1,6 @@
 """Run Alembic from source or from a PyInstaller bundle."""
 
+import logging
 import sys
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from app.core.config import settings
 from app.core.paths import DATA_DIR
 from app.core.sqlite import is_sqlite_url
 from desktop_backup import create_verified_backup, restore_verified_backup
+
+logger = logging.getLogger(__name__)
 
 
 def get_alembic_directory() -> Path:
@@ -29,6 +32,7 @@ def run_migrations() -> None:
     alembic_dir = get_alembic_directory()
     if not alembic_dir.exists():
         raise RuntimeError(f"Alembic directory not found: {alembic_dir}")
+    logger.info("Running database migrations from %s", alembic_dir)
 
     backup = None
     if is_sqlite_url(settings.DB_URL):
@@ -41,19 +45,27 @@ def run_migrations() -> None:
                 DATA_DIR / ".secret-key",
             )
             if backup:
-                print(f"Verified pre-migration backup: {backup}")
+                logger.info("Verified pre-migration backup: %s", backup)
 
     config = Config()
     config.set_main_option("script_location", str(alembic_dir))
     try:
         command.upgrade(config, "head")
     except Exception:
+        logger.exception("Database migration failed")
         if backup:
-            restore_verified_backup(
-                backup,
-                Path(database),
-                settings.local_storage_root,
-                DATA_DIR / ".secret-key",
-            )
-            print(f"Migration failed; restored verified backup: {backup}")
+            try:
+                restore_verified_backup(
+                    backup,
+                    Path(database),
+                    settings.local_storage_root,
+                    DATA_DIR / ".secret-key",
+                )
+            except Exception as restore_error:
+                logger.exception("Migration rollback failed: %s", backup)
+                raise RuntimeError(
+                    "database migration failed and verified rollback failed"
+                ) from restore_error
+            logger.error("Migration failed; restored verified backup: %s", backup)
         raise
+    logger.info("Database migrations completed successfully")

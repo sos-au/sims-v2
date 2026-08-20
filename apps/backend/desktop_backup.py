@@ -59,6 +59,21 @@ def _hash_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def checkpoint_database(database: Path) -> None:
+    """Commit SQLite WAL contents into the main file and remove sidecars."""
+    if not database.is_file():
+        raise RuntimeError(f"SQLite database not found: {database}")
+    with closing(sqlite3.connect(database, timeout=30)) as connection:
+        result = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if result is None or result[0] != 0:
+            raise RuntimeError(f"SQLite WAL checkpoint was busy: {database}")
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        if integrity is None or integrity[0] != "ok":
+            raise RuntimeError(f"SQLite integrity check failed: {database}")
+    for suffix in ("-wal", "-shm", "-journal"):
+        Path(f"{database}{suffix}").unlink(missing_ok=True)
+
+
 def _remove_path(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)

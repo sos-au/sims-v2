@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from desktop_backup import create_verified_backup, migrate_legacy_data, restore_verified_backup
+from desktop_backup import (
+    checkpoint_database,
+    create_verified_backup,
+    migrate_legacy_data,
+    restore_verified_backup,
+)
 
 pytestmark = pytest.mark.runtime
 
@@ -37,6 +42,23 @@ def test_verified_backup_restores_database_and_media(tmp_path: Path):
         assert connection.execute("SELECT value FROM sample").fetchone() == ("before",)
     assert (media / "headshot.txt").read_text(encoding="utf-8") == "before"
     assert secret.read_text(encoding="utf-8") == "secret-before\n"
+
+
+def test_checkpoint_database_keeps_data_and_removes_sidecars(tmp_path: Path):
+    database = tmp_path / "sims.db"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO sample VALUES ('committed')")
+        connection.commit()
+    for suffix in ("-wal", "-shm", "-journal"):
+        Path(f"{database}{suffix}").touch()
+
+    checkpoint_database(database)
+
+    assert all(not Path(f"{database}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal"))
+    with closing(sqlite3.connect(f"file:{database}?immutable=1", uri=True)) as connection:
+        assert connection.execute("SELECT value FROM sample").fetchone() == ("committed",)
 
 
 def test_legacy_data_migrates_from_source_layout(tmp_path: Path):
