@@ -464,6 +464,7 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 if not defined SIMS_DATA_DIR set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
 set "SIMS_START_LOCK=%SIMS_DATA_DIR%\\startup.lock"
+set "SIMS_START_OWNER=%SIMS_START_LOCK%\\owner"
 if not exist "%SIMS_DATA_DIR%" mkdir "%SIMS_DATA_DIR%" >nul 2>&1
 set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
@@ -487,6 +488,12 @@ set "SIMS_FRONTEND_SERVER=%FRONTEND_SERVER%"
 set "SIMS_FRONTEND_WRAPPER=%FRONTEND_WRAPPER%"
 2>nul mkdir "%SIMS_START_LOCK%"
 if errorlevel 1 (
+  timeout /t 1 /nobreak >nul
+  call :assert_lock_owner >nul 2>&1
+  if not errorlevel 1 (
+    echo SIMS startup is already in progress.
+    exit /b 1
+  )
   call :assert_process "%BACKEND_PID%" "%BACKEND_EXE%" >nul 2>&1
   if not errorlevel 1 (
     echo SIMS backend is already starting or running.
@@ -504,10 +511,18 @@ if errorlevel 1 (
     exit /b 1
   )
 )
+call :write_lock_owner
+if errorlevel 1 (
+  rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
+  echo SIMS startup lock could not be established.
+  exit /b 1
+)
+set "SIMS_START_LOCK_HELD=1"
 if exist "%BACKEND_PID%" (
   call :assert_process "%BACKEND_PID%" "%BACKEND_EXE%" >nul 2>&1
   if not errorlevel 1 (
     echo SIMS backend is already running.
+    del /q "%SIMS_START_OWNER%" >nul 2>&1
     rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
     exit /b 1
   )
@@ -517,6 +532,7 @@ if exist "%FRONTEND_PID%" (
   call :assert_process "%FRONTEND_PID%" "%NODE_EXE%" >nul 2>&1
   if not errorlevel 1 (
     echo SIMS frontend is already running.
+    del /q "%SIMS_START_OWNER%" >nul 2>&1
     rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
     exit /b 1
   )
@@ -548,6 +564,7 @@ if errorlevel 1 (
   call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
+del /q "%SIMS_START_OWNER%" >nul 2>&1
 rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
 start "" "http://localhost:%SIMS_FRONTEND_PORT%"
 exit /b 0
@@ -561,6 +578,16 @@ for /L %%I in (1,1,%WAIT_ATTEMPTS%) do (
   timeout /t 1 /nobreak >nul
 )
 exit /b 1
+
+:write_lock_owner
+for /f "delims=" %%A in ('powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID); $owner=Get-Process -Id $p.ParentProcessId; '{0}|{1}' -f $owner.Id, $owner.StartTime.ToUniversalTime().Ticks"') do > "%SIMS_START_OWNER%" echo %%A
+if not exist "%SIMS_START_OWNER%" exit /b 1
+exit /b 0
+
+:assert_lock_owner
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$record=Get-Content $env:SIMS_START_OWNER; $parts=$record -split '\\|',2; $process=Get-Process -Id ([int]$parts[0]) -ErrorAction SilentlyContinue; if ($parts.Count -ne 2 -or -not $process -or [long]$parts[1] -ne $process.StartTime.ToUniversalTime().Ticks) { exit 1 }"
+if errorlevel 1 exit /b 1
+exit /b 0
 
 :assert_process
 set "ASSERT_PID_FILE=%~1"
@@ -577,12 +604,36 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 if not defined SIMS_DATA_DIR set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
 set "SIMS_START_LOCK=%SIMS_DATA_DIR%\\startup.lock"
+set "SIMS_START_OWNER=%SIMS_START_LOCK%\\owner"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
 set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
 set "NODE_EXE=%~dp0node\\node.exe"
 set "BACKEND_PID=%SIMS_DATA_DIR%\\backend.pid"
 set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
+if not defined SIMS_START_LOCK_HELD (
+  2>nul mkdir "%SIMS_START_LOCK%"
+  if errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    call :assert_lock_owner >nul 2>&1
+    if not errorlevel 1 (
+      echo SIMS startup or stop is already in progress.
+      exit /b 1
+    )
+    rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
+    2>nul mkdir "%SIMS_START_LOCK%"
+    if errorlevel 1 (
+      echo SIMS startup or stop is already in progress.
+      exit /b 1
+    )
+  )
+  call :write_lock_owner
+  if errorlevel 1 (
+    rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
+    echo SIMS stop lock could not be established.
+    exit /b 1
+  )
+)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T | Out-Null }"
 timeout /t 2 /nobreak >nul
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T /F | Out-Null }"
@@ -598,6 +649,17 @@ if errorlevel 1 (
 )
 echo SIMS stopped and SQLite WAL checkpoint completed.
 rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
+exit /b 0
+
+:write_lock_owner
+for /f "delims=" %%A in ('powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID); $owner=Get-Process -Id $p.ParentProcessId; '{0}|{1}' -f $owner.Id, $owner.StartTime.ToUniversalTime().Ticks"') do > "%SIMS_START_OWNER%" echo %%A
+if not exist "%SIMS_START_OWNER%" exit /b 1
+exit /b 0
+
+:assert_lock_owner
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$record=Get-Content $env:SIMS_START_OWNER; $parts=$record -split '\\|',2; $process=Get-Process -Id ([int]$parts[0]) -ErrorAction SilentlyContinue; if ($parts.Count -ne 2 -or -not $process -or [long]$parts[1] -ne $process.StartTime.ToUniversalTime().Ticks) { exit 1 }"
+if errorlevel 1 exit /b 1
+exit /b 0
 """.replace("\n", "\r\n").encode()
         )
         return
@@ -623,18 +685,26 @@ cleanup_on_error() {
 reject_existing() {
   file=$1
   expected=$2
-  [ -f "$file" ] || return
+  [ -f "$file" ] || return 0
   record=$(cat "$file")
   pid=${record%%|*}
   expected_start=${record#*|}
   current_start=$(ps -p "$pid" -o lstart= 2>/dev/null || true)
-  open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
-  if [ "$current_start" = "$expected_start" ]; then
-    case "$open_files" in
-      *"$expected"*) printf '%s\\n' 'SIMS instance is already running.' >&2; return 1 ;;
-    esac
+  if [ "$current_start" = "$expected_start" ] && owns_executable "$pid" "$expected"; then
+    printf '%s\\n' 'SIMS instance is already running.' >&2
+    return 1
   fi
   rm -f "$file"
+}
+owns_executable() {
+  pid=$1
+  expected=$2
+  while IFS= read -r line; do
+    [ "$line" = "n$expected" ] && return 0
+  done <<EOF
+$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
+EOF
+  return 1
 }
 mkdir -p "$SIMS_DATA_DIR/logs"
 start_lock="$SIMS_DATA_DIR/.startup.lock"
@@ -685,13 +755,12 @@ done
 backend_record=$(cat "$SIMS_DATA_DIR/.sims-backend.pid")
 backend_pid=${backend_record%%|*}
 backend_start=${backend_record#*|}
-backend_files=$(lsof -p "$backend_pid" -a -d txt -Fn 2>/dev/null || true)
 backend_current_start=$(ps -p "$backend_pid" -o lstart= 2>/dev/null || true)
-case "$backend_files" in
-  *"$ROOT/backend/sims-backend"*) ;;
-  *) printf '%s\\n' 'SIMS backend process stopped unexpectedly.' >&2; exit 1 ;;
-esac
-[ "$backend_current_start" = "$backend_start" ] || { printf '%s\\n' 'SIMS backend process identity changed.' >&2; exit 1; }
+[ "$backend_current_start" = "$backend_start" ] &&
+  owns_executable "$backend_pid" "$ROOT/backend/sims-backend" || {
+    printf '%s\\n' 'SIMS backend process stopped unexpectedly.' >&2
+    exit 1
+  }
 "$ROOT/node/bin/node" "$SIMS_FRONTEND_WRAPPER" &
 printf '%s|%s' "$!" "$(ps -p "$!" -o lstart=)" > "$SIMS_DATA_DIR/.sims-frontend.pid"
 i=0
@@ -703,13 +772,12 @@ done
 frontend_record=$(cat "$SIMS_DATA_DIR/.sims-frontend.pid")
 frontend_pid=${frontend_record%%|*}
 frontend_start=${frontend_record#*|}
-frontend_files=$(lsof -p "$frontend_pid" -a -d txt -Fn 2>/dev/null || true)
 frontend_current_start=$(ps -p "$frontend_pid" -o lstart= 2>/dev/null || true)
-case "$frontend_files" in
-  *"$ROOT/node/bin/node"*) ;;
-  *) printf '%s\\n' 'SIMS frontend process stopped unexpectedly.' >&2; exit 1 ;;
-esac
-[ "$frontend_current_start" = "$frontend_start" ] || { printf '%s\\n' 'SIMS frontend process identity changed.' >&2; exit 1; }
+[ "$frontend_current_start" = "$frontend_start" ] &&
+  owns_executable "$frontend_pid" "$ROOT/node/bin/node" || {
+    printf '%s\\n' 'SIMS frontend process stopped unexpectedly.' >&2
+    exit 1
+  }
 rm -f "$start_lock/owner"
 rmdir "$start_lock"
 open "http://localhost:$SIMS_FRONTEND_PORT"
@@ -725,12 +793,29 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
 start_lock="$SIMS_DATA_DIR/.startup.lock"
-if [ "${SIMS_START_LOCK_HELD:-}" != 1 ]; then
-  if ! mkdir "$start_lock" 2>/dev/null; then
-    printf '%s\\n' 'SIMS startup or stop is already in progress.' >&2
-    exit 1
+lock_owner_live() {
+  [ -f "$start_lock/owner" ] || return 1
+  owner_record=$(cat "$start_lock/owner")
+  owner_pid=${owner_record%%|*}
+  owner_start=${owner_record#*|}
+  current_start=$(ps -p "$owner_pid" -o lstart= 2>/dev/null || true)
+  [ "$current_start" = "$owner_start" ] && kill -0 "$owner_pid" 2>/dev/null
+}
+acquire_stop_lock() {
+  [ "${SIMS_START_LOCK_HELD:-}" = 1 ] && return 0
+  if mkdir "$start_lock" 2>/dev/null; then
+    printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+    return 0
   fi
+  lock_owner_live && return 1
+  rm -f "$start_lock/owner"
+  rmdir "$start_lock" 2>/dev/null || return 1
+  mkdir "$start_lock" 2>/dev/null || return 1
   printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+}
+if ! acquire_stop_lock; then
+  printf '%s\\n' 'SIMS startup or stop is already in progress.' >&2
+  exit 1
 fi
 has_process() {
   expected=$1
@@ -743,6 +828,16 @@ $(ps -axo command=)
 EOF
   return 1
 }
+owns_executable() {
+  pid=$1
+  expected=$2
+  while IFS= read -r line; do
+    [ "$line" = "n$expected" ] && return 0
+  done <<EOF
+$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
+EOF
+  return 1
+}
 stop_pid_file() {
   file=$1
   expected=$2
@@ -750,24 +845,17 @@ stop_pid_file() {
     record=$(cat "$file")
     pid=${record%%|*}
     expected_start=${record#*|}
-    open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
     current_start=$(ps -p "$pid" -o lstart= 2>/dev/null || true)
     [ "$current_start" = "$expected_start" ] || { rm -f "$file"; return; }
-    case "$open_files" in
-      *"$expected"*) kill "$pid" 2>/dev/null || true ;;
-      *) rm -f "$file"; return ;;
-    esac
+    owns_executable "$pid" "$expected" || { rm -f "$file"; return; }
+    kill "$pid" 2>/dev/null || true
     for _ in $(seq 1 10); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 1
     done
     current_start=$(ps -p "$pid" -o lstart= 2>/dev/null || true)
     [ "$current_start" = "$expected_start" ] || { rm -f "$file"; return; }
-    open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
-    case "$open_files" in
-      *"$expected"*) ;;
-      *) rm -f "$file"; return ;;
-    esac
+    owns_executable "$pid" "$expected" || { rm -f "$file"; return; }
     for child in $(pgrep -P "$pid" 2>/dev/null || true); do
       for grandchild in $(pgrep -P "$child" 2>/dev/null || true); do
         kill -9 "$grandchild" 2>/dev/null || true
