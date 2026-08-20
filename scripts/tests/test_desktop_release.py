@@ -161,6 +161,8 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("node\\node.exe", start)
             self.assertIn("$env:FRONTEND_PID -Value ('{0}|{1}'", start)
             self.assertIn("SIMS backend is already running.", start)
+            self.assertIn("startup.lock", start)
+            self.assertIn("if not defined SIMS_DATA_DIR", start)
             self.assertIn('set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
             self.assertIn('set "HOSTNAME=127.0.0.1"', start)
@@ -186,9 +188,10 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("log-wrapper.js", mac_start)
             self.assertIn("lsof -p", mac_start)
             self.assertIn("reject_existing", mac_start)
+            self.assertIn("startup.lock", mac_start)
             self.assertIn('open "http://localhost:', mac_start)
             self.assertIn("lsof -p", mac_stop)
-            self.assertIn("pgrep -f", mac_stop)
+            self.assertIn("has_process", mac_stop)
 
     def test_package_layout_rejects_unexpected_top_level_files(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -349,6 +352,7 @@ class DesktopReleaseTests(unittest.TestCase):
             package = Path(temporary)
             write_frontend_log_wrapper(package)
             wrapper = package / "frontend/log-wrapper.js"
+            self.assertIn('child.on("close"', wrapper.read_text(encoding="utf-8"))
             server = package / "frontend/server.js"
             server.write_text("process.stdout.write('x'.repeat(11 * 1024 * 1024));\n")
             log = package / "frontend.log"

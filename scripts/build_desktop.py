@@ -465,11 +465,6 @@ cd /d "%~dp0"
 if not defined SIMS_DATA_DIR set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
 set "SIMS_START_LOCK=%SIMS_DATA_DIR%\\startup.lock"
 if not exist "%SIMS_DATA_DIR%" mkdir "%SIMS_DATA_DIR%" >nul 2>&1
-2>nul mkdir "%SIMS_START_LOCK%"
-if errorlevel 1 (
-  echo SIMS startup is already in progress.
-  exit /b 1
-)
 set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
 set "PORT=%SIMS_FRONTEND_PORT%"
@@ -490,6 +485,25 @@ set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
 set "SIMS_FRONTEND_LOG=%SIMS_LOG_DIR%\\frontend.log"
 set "SIMS_FRONTEND_SERVER=%FRONTEND_SERVER%"
 set "SIMS_FRONTEND_WRAPPER=%FRONTEND_WRAPPER%"
+2>nul mkdir "%SIMS_START_LOCK%"
+if errorlevel 1 (
+  call :assert_process "%BACKEND_PID%" "%BACKEND_EXE%" >nul 2>&1
+  if not errorlevel 1 (
+    echo SIMS backend is already starting or running.
+    exit /b 1
+  )
+  call :assert_process "%FRONTEND_PID%" "%NODE_EXE%" >nul 2>&1
+  if not errorlevel 1 (
+    echo SIMS frontend is already starting or running.
+    exit /b 1
+  )
+  rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
+  2>nul mkdir "%SIMS_START_LOCK%"
+  if errorlevel 1 (
+    echo SIMS startup is already in progress.
+    exit /b 1
+  )
+)
 if exist "%BACKEND_PID%" (
   call :assert_process "%BACKEND_PID%" "%BACKEND_EXE%" >nul 2>&1
   if not errorlevel 1 (
@@ -604,7 +618,7 @@ export SIMS_FRONTEND_SERVER="$ROOT/frontend/server.js"
 export SIMS_FRONTEND_WRAPPER="$ROOT/frontend/log-wrapper.js"
 export SIMS_FRONTEND_LOG="$SIMS_DATA_DIR/logs/frontend.log"
 cleanup_on_error() {
-  "$ROOT/stop-sims.command" >/dev/null 2>&1 || true
+  SIMS_START_LOCK_HELD=1 "$ROOT/stop-sims.command" >/dev/null 2>&1 || true
 }
 reject_existing() {
   file=$1
@@ -622,15 +636,40 @@ reject_existing() {
   fi
   rm -f "$file"
 }
-trap cleanup_on_error EXIT INT TERM
 mkdir -p "$SIMS_DATA_DIR/logs"
 start_lock="$SIMS_DATA_DIR/.startup.lock"
-if ! mkdir "$start_lock" 2>/dev/null; then
+lock_owner_live() {
+  [ -f "$start_lock/owner" ] || return 1
+  owner_record=$(cat "$start_lock/owner")
+  owner_pid=${owner_record%%|*}
+  owner_start=${owner_record#*|}
+  current_start=$(ps -p "$owner_pid" -o lstart= 2>/dev/null || true)
+  [ "$current_start" = "$owner_start" ] && kill -0 "$owner_pid" 2>/dev/null
+}
+acquire_start_lock() {
+  if mkdir "$start_lock" 2>/dev/null; then
+    printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+    return 0
+  fi
+  lock_owner_live && return 1
+  sleep 1
+  lock_owner_live && return 1
+  if ! reject_existing "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend" ||
+    ! reject_existing "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"; then
+    return 1
+  fi
+  rmdir "$start_lock" 2>/dev/null || return 1
+  mkdir "$start_lock" 2>/dev/null || return 1
+  printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+}
+if ! acquire_start_lock; then
   printf '%s\\n' 'SIMS startup is already in progress.' >&2
   exit 1
 fi
+trap cleanup_on_error EXIT INT TERM
 if ! reject_existing "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend" ||
   ! reject_existing "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"; then
+  rm -f "$start_lock/owner"
   rmdir "$start_lock" 2>/dev/null || true
   trap - EXIT INT TERM
   exit 1
@@ -671,6 +710,7 @@ case "$frontend_files" in
   *) printf '%s\\n' 'SIMS frontend process stopped unexpectedly.' >&2; exit 1 ;;
 esac
 [ "$frontend_current_start" = "$frontend_start" ] || { printf '%s\\n' 'SIMS frontend process identity changed.' >&2; exit 1; }
+rm -f "$start_lock/owner"
 rmdir "$start_lock"
 open "http://localhost:$SIMS_FRONTEND_PORT"
 trap - EXIT INT TERM
@@ -685,6 +725,24 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
 start_lock="$SIMS_DATA_DIR/.startup.lock"
+if [ "${SIMS_START_LOCK_HELD:-}" != 1 ]; then
+  if ! mkdir "$start_lock" 2>/dev/null; then
+    printf '%s\\n' 'SIMS startup or stop is already in progress.' >&2
+    exit 1
+  fi
+  printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+fi
+has_process() {
+  expected=$1
+  while IFS= read -r command; do
+    case "$command" in
+      "$expected"|"$expected "*) return 0 ;;
+    esac
+  done <<EOF
+$(ps -axo command=)
+EOF
+  return 1
+}
 stop_pid_file() {
   file=$1
   expected=$2
@@ -711,6 +769,9 @@ stop_pid_file() {
       *) rm -f "$file"; return ;;
     esac
     for child in $(pgrep -P "$pid" 2>/dev/null || true); do
+      for grandchild in $(pgrep -P "$child" 2>/dev/null || true); do
+        kill -9 "$grandchild" 2>/dev/null || true
+      done
       kill -9 "$child" 2>/dev/null || true
     done
     kill -9 "$pid" 2>/dev/null || true
@@ -719,11 +780,12 @@ stop_pid_file() {
 }
 stop_pid_file "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"
 stop_pid_file "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend"
-if pgrep -f -- "$ROOT/backend/sims-backend" >/dev/null 2>&1 || pgrep -f -- "$ROOT/node/bin/node" >/dev/null 2>&1; then
+if has_process "$ROOT/backend/sims-backend" || has_process "$ROOT/node/bin/node"; then
   printf '%s\\n' 'SIMS process did not stop; SQLite checkpoint skipped.' >&2
   exit 1
 fi
 "$ROOT/backend/sims-backend" --checkpoint
+rm -f "$start_lock/owner"
 rmdir "$start_lock" 2>/dev/null || true
 """,
         encoding="utf-8",
