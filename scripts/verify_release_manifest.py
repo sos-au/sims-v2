@@ -217,6 +217,8 @@ def verify_package_layout(
     include_docs = metadata.get("include_docs")
     if not isinstance(include_docs, bool):
         raise ValueError("package metadata must declare include_docs")
+    if manifest["channel"] != "development" and not include_docs:
+        raise ValueError("release packages must include operator documentation")
     target = manifest["target"]
     start_name = "start-sims.cmd" if target["os"] == "windows" else "start-sims.command"
     stop_name = "stop-sims.cmd" if target["os"] == "windows" else "stop-sims.command"
