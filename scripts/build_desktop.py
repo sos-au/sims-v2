@@ -246,7 +246,16 @@ def validate_packaged_migrations(executable: Path, package_dir: Path, expected_h
         data_dir = Path(temporary)
         environment = {
             key: os.environ[key]
-            for key in ("PATH", "HOME", "SYSTEMROOT", "TEMP", "TMP")
+            for key in (
+                "PATH",
+                "HOME",
+                "USERPROFILE",
+                "HOMEDRIVE",
+                "HOMEPATH",
+                "SYSTEMROOT",
+                "TEMP",
+                "TMP",
+            )
             if os.environ.get(key)
         }
         environment.update(
@@ -453,7 +462,14 @@ def write_launchers(package_dir: Path, target: str) -> None:
             """@echo off
 setlocal EnableExtensions
 cd /d "%~dp0"
-set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
+if not defined SIMS_DATA_DIR set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
+set "SIMS_START_LOCK=%SIMS_DATA_DIR%\\startup.lock"
+if not exist "%SIMS_DATA_DIR%" mkdir "%SIMS_DATA_DIR%" >nul 2>&1
+2>nul mkdir "%SIMS_START_LOCK%"
+if errorlevel 1 (
+  echo SIMS startup is already in progress.
+  exit /b 1
+)
 set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
 set "PORT=%SIMS_FRONTEND_PORT%"
@@ -478,6 +494,7 @@ if exist "%BACKEND_PID%" (
   call :assert_process "%BACKEND_PID%" "%BACKEND_EXE%" >nul 2>&1
   if not errorlevel 1 (
     echo SIMS backend is already running.
+    rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
     exit /b 1
   )
   del /q "%BACKEND_PID%" >nul 2>&1
@@ -486,6 +503,7 @@ if exist "%FRONTEND_PID%" (
   call :assert_process "%FRONTEND_PID%" "%NODE_EXE%" >nul 2>&1
   if not errorlevel 1 (
     echo SIMS frontend is already running.
+    rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
     exit /b 1
   )
   del /q "%FRONTEND_PID%" >nul 2>&1
@@ -516,6 +534,7 @@ if errorlevel 1 (
   call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
+rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
 start "" "http://localhost:%SIMS_FRONTEND_PORT%"
 exit /b 0
 
@@ -542,7 +561,8 @@ exit /b 0
             """@echo off
 setlocal EnableExtensions
 cd /d "%~dp0"
-set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
+if not defined SIMS_DATA_DIR set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
+set "SIMS_START_LOCK=%SIMS_DATA_DIR%\\startup.lock"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
 set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
@@ -552,12 +572,18 @@ set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T | Out-Null }"
 timeout /t 2 /nobreak >nul
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T /F | Out-Null }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); if (Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -in $paths }) { exit 1 }"
+if errorlevel 1 (
+  echo SIMS process did not stop; SQLite checkpoint skipped.
+  exit /b 1
+)
 "%BACKEND_EXE%" --checkpoint
 if errorlevel 1 (
   echo SIMS stopped, but SQLite checkpoint failed. See "%SIMS_LOG_DIR%\\sims-backend.log".
   exit /b 1
 )
 echo SIMS stopped and SQLite WAL checkpoint completed.
+rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
 """.replace("\n", "\r\n").encode()
         )
         return
@@ -591,15 +617,24 @@ reject_existing() {
   open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
   if [ "$current_start" = "$expected_start" ]; then
     case "$open_files" in
-      *"$expected"*) printf '%s\\n' 'SIMS instance is already running.' >&2; exit 1 ;;
+      *"$expected"*) printf '%s\\n' 'SIMS instance is already running.' >&2; return 1 ;;
     esac
   fi
   rm -f "$file"
 }
 trap cleanup_on_error EXIT INT TERM
 mkdir -p "$SIMS_DATA_DIR/logs"
-reject_existing "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend"
-reject_existing "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"
+start_lock="$SIMS_DATA_DIR/.startup.lock"
+if ! mkdir "$start_lock" 2>/dev/null; then
+  printf '%s\\n' 'SIMS startup is already in progress.' >&2
+  exit 1
+fi
+if ! reject_existing "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend" ||
+  ! reject_existing "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"; then
+  rmdir "$start_lock" 2>/dev/null || true
+  trap - EXIT INT TERM
+  exit 1
+fi
 "$ROOT/backend/sims-backend" &
 printf '%s|%s' "$!" "$(ps -p "$!" -o lstart=)" > "$SIMS_DATA_DIR/.sims-backend.pid"
 i=0
@@ -636,6 +671,7 @@ case "$frontend_files" in
   *) printf '%s\\n' 'SIMS frontend process stopped unexpectedly.' >&2; exit 1 ;;
 esac
 [ "$frontend_current_start" = "$frontend_start" ] || { printf '%s\\n' 'SIMS frontend process identity changed.' >&2; exit 1; }
+rmdir "$start_lock"
 open "http://localhost:$SIMS_FRONTEND_PORT"
 trap - EXIT INT TERM
 """,
@@ -648,6 +684,7 @@ trap - EXIT INT TERM
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
+start_lock="$SIMS_DATA_DIR/.startup.lock"
 stop_pid_file() {
   file=$1
   expected=$2
@@ -687,6 +724,7 @@ if pgrep -f -- "$ROOT/backend/sims-backend" >/dev/null 2>&1 || pgrep -f -- "$ROO
   exit 1
 fi
 "$ROOT/backend/sims-backend" --checkpoint
+rmdir "$start_lock" 2>/dev/null || true
 """,
         encoding="utf-8",
     )

@@ -81,13 +81,16 @@ def archive_collision_key(name: str) -> str:
 
 
 def reject_file_prefixes(file_names: list[str], all_names: list[str]) -> None:
-    files = set(file_names)
+    files = {archive_collision_key(name): name for name in file_names}
     for member_name in all_names:
         parts = member_name.split("/")
         for index in range(1, len(parts)):
             parent = "/".join(parts[:index])
-            if parent in files:
-                raise ValueError(f"archive file path is a parent of another member: {parent}")
+            parent_key = archive_collision_key(parent)
+            if parent_key in files:
+                raise ValueError(
+                    f"archive file path is a parent of another member: {files[parent_key]}"
+                )
 
 
 def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:

@@ -411,7 +411,7 @@ class DesktopReleaseTests(unittest.TestCase):
                     json.dumps(metadata),
                 )
                 output.writestr("SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/backend", "x")
-                output.writestr("SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/backend/file", "x")
+                output.writestr("SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/BACKEND/file", "x")
             manifest = {
                 "package_root": "SIMS-0.1.0-macos-arm64-UNSIGNED-TEST",
                 "schema_version": 1,
