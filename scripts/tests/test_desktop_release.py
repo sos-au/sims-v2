@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import os
+import stat
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.build_desktop import build, build_frontend
+from scripts.build_desktop import (
+    build,
+    build_backend,
+    build_frontend,
+    validate_package_layout,
+    validate_packaged_migrations,
+    write_launchers,
+)
 from scripts.desktop_common import (
     deterministic_zip,
     make_sbom,
@@ -57,12 +65,14 @@ class DesktopReleaseTests(unittest.TestCase):
                     patch.object(build_desktop, "validate_source"),
                     patch.object(build_desktop, "validate_host"),
                     patch.object(build_desktop, "build_backend"),
+                    patch.object(build_desktop, "validate_packaged_migrations"),
                     patch.object(build_desktop, "build_frontend"),
                     patch.object(
                         build_desktop, "download_node", return_value=Path("node")
                     ),
                     patch.object(build_desktop, "extract_node"),
                     patch.object(build_desktop, "copy_tree"),
+                    patch.object(build_desktop, "validate_package_layout"),
                 ):
                     build(args)
                 self.assertTrue(args.output.is_absolute())
@@ -76,14 +86,91 @@ class DesktopReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "requires Node"):
                 build_frontend(root, root / "tmp-package", "0.1.0", "a" * 40)
 
+    def test_pyinstaller_work_directories_are_removed(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary) / "package"
+
+            def fake_run(command, *, cwd, env=None):
+                dist = Path(command[command.index("--distpath") + 1])
+                dist.mkdir(parents=True)
+                (dist / "sims-backend").write_text("binary", encoding="utf-8")
+
+            with patch("scripts.build_desktop.run", side_effect=fake_run):
+                executable = build_backend(root, package, "macos-arm64", False)
+
+            self.assertTrue(executable.is_file())
+            self.assertFalse((package.parent / ".pyinstaller-work").exists())
+            self.assertFalse((package.parent / ".pyinstaller-dist").exists())
+
+    def test_packaged_migration_validation_reports_frozen_errors(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable = root / "fake-backend"
+            executable.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os\n"
+                "from pathlib import Path\n"
+                "data = Path(os.environ['SIMS_DATA_DIR']) / 'logs'\n"
+                "data.mkdir(parents=True)\n"
+                "(data / 'sims-backend.log').write_text('migration exploded', encoding='utf-8')\n"
+                "raise SystemExit(1)\n",
+                encoding="utf-8",
+            )
+            executable.chmod(executable.stat().st_mode | stat.S_IEXEC)
+            with self.assertRaisesRegex(RuntimeError, "migration exploded"):
+                validate_packaged_migrations(executable, root)
+
+    def test_launchers_start_both_processes_and_checkpoint_on_stop(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            write_launchers(package, "windows-x86_64")
+            start = (package / "start-sims.cmd").read_text(encoding="utf-8")
+            stop = (package / "stop-sims.cmd").read_text(encoding="utf-8")
+            self.assertIn("backend\\sims-backend.exe", start)
+            self.assertIn("node\\node.exe", start)
+            self.assertIn("start \"\" \"http://127.0.0.1", start)
+            self.assertIn("--checkpoint", stop)
+            self.assertIn("taskkill", stop)
+
+    def test_package_layout_rejects_unexpected_top_level_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            (package / "backend").mkdir()
+            (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
+            (package / "frontend").mkdir()
+            (package / "frontend/server.js").write_text("server", encoding="utf-8")
+            (package / "node/bin").mkdir(parents=True)
+            (package / "node/bin/node").write_text("node", encoding="utf-8")
+            (package / "start-sims.command").write_text("start", encoding="utf-8")
+            (package / "stop-sims.command").write_text("stop", encoding="utf-8")
+            (package / "release-metadata.json").write_text("{}", encoding="utf-8")
+            validate_package_layout(package, "macos-arm64", False)
+            (package / "temporary.log").write_text("unexpected", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "top-level entries differ"):
+                validate_package_layout(package, "macos-arm64", False)
+
     def test_manifest_validates_archive_metadata_and_provenance(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             package = root / "SIMS-0.1.0-macos-arm64-UNSIGNED-TEST"
             package.mkdir()
+            (package / "backend").mkdir()
+            (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
+            (package / "frontend").mkdir()
+            (package / "frontend/server.js").write_text("server", encoding="utf-8")
+            (package / "node/bin").mkdir(parents=True)
+            (package / "node/bin/node").write_text("node", encoding="utf-8")
+            (package / "start-sims.command").write_text("start", encoding="utf-8")
+            (package / "stop-sims.command").write_text("stop", encoding="utf-8")
             write_json(
                 package / "release-metadata.json",
-                {"source_sha": "a" * 40, "version": "0.1.0", "target": "macos-arm64"},
+                {
+                    "source_sha": "a" * 40,
+                    "version": "0.1.0",
+                    "target": "macos-arm64",
+                    "include_docs": False,
+                },
             )
             archive = root / "package.tar.zip"
             deterministic_zip(package, archive, int(datetime.now(UTC).timestamp()))
@@ -129,7 +216,11 @@ class DesktopReleaseTests(unittest.TestCase):
                     "label": "UNSIGNED-TEST",
                     "source_sha": "a" * 40,
                     "version": "0.1.0",
-                    "target": {"name": "macos-arm64"},
+                    "target": {
+                        "name": "macos-arm64",
+                        "os": "macos",
+                        "architecture": "arm64",
+                    },
                     "created_at": created.isoformat().replace("+00:00", "Z"),
                     "expires_at": (created + timedelta(days=7))
                     .isoformat()

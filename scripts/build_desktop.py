@@ -8,6 +8,8 @@ import os
 import platform
 import re
 import shutil
+import sqlite3
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -64,6 +66,17 @@ def arguments() -> argparse.Namespace:
     )
     parser.add_argument("--signer", default="")
     parser.add_argument("--stage-only", action="store_true")
+    parser.add_argument(
+        "--console",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="build backend with a visible console; default hides package console",
+    )
+    parser.add_argument(
+        "--include-docs",
+        action="store_true",
+        help="include operator upgrade documentation in package",
+    )
     return parser.parse_args()
 
 
@@ -157,37 +170,91 @@ def extract_node(archive: Path, target: str, destination: Path) -> None:
         shutil.rmtree(temporary, ignore_errors=True)
 
 
-def build_backend(repo_root: Path, package_dir: Path, target: str) -> None:
+def build_backend(
+    repo_root: Path, package_dir: Path, target: str, console: bool
+) -> Path:
     backend = repo_root / "apps/backend"
     work = package_dir.parent / ".pyinstaller-work" / target
     dist = package_dir.parent / ".pyinstaller-dist" / target
     shutil.rmtree(work, ignore_errors=True)
     shutil.rmtree(dist, ignore_errors=True)
     spec = repo_root / "packaging/pyinstaller/sims_backend.spec"
-    run(
-        [
-            "uv",
-            "run",
-            "--locked",
-            "--group",
-            "package",
-            "pyinstaller",
-            str(spec),
-            "--noconfirm",
-            "--clean",
-            "--distpath",
-            str(dist),
-            "--workpath",
-            str(work),
-        ],
-        cwd=backend,
-    )
-    executable = dist / ("sims-backend.exe" if os.name == "nt" else "sims-backend")
-    if not executable.is_file():
-        raise FileNotFoundError(executable)
-    destination = package_dir / "backend" / executable.name
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(executable, destination)
+    try:
+        environment = os.environ.copy()
+        environment["SIMS_PYINSTALLER_CONSOLE"] = "1" if console else "0"
+        run(
+            [
+                "uv",
+                "run",
+                "--locked",
+                "--group",
+                "package",
+                "pyinstaller",
+                str(spec),
+                "--noconfirm",
+                "--clean",
+                "--distpath",
+                str(dist),
+                "--workpath",
+                str(work),
+            ],
+            cwd=backend,
+            env=environment,
+        )
+        executable = dist / ("sims-backend.exe" if os.name == "nt" else "sims-backend")
+        if not executable.is_file():
+            raise FileNotFoundError(executable)
+        destination = package_dir / "backend" / executable.name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(executable, destination)
+        return destination
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(dist, ignore_errors=True)
+        for parent in (work.parent, dist.parent):
+            if parent.is_dir() and not any(parent.iterdir()):
+                parent.rmdir()
+
+
+def validate_packaged_migrations(executable: Path, package_dir: Path) -> str:
+    """Run migrations inside frozen executable against disposable SQLite data."""
+    with tempfile.TemporaryDirectory(prefix="sims-desktop-migration-") as temporary:
+        data_dir = Path(temporary)
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "APP_ENV": "development",
+                "SIMS_DATA_DIR": str(data_dir),
+                "SIMS_FRONTEND_MANAGED": "1",
+            }
+        )
+        result = subprocess.run(
+            [str(executable), "--migrate"],
+            cwd=package_dir,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        log_path = data_dir / "logs" / "sims-backend.log"
+        log = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
+        if result.returncode != 0:
+            details = "\n".join(
+                part for part in (result.stdout, result.stderr, log) if part.strip()
+            )
+            raise RuntimeError(f"packaged migrations failed:\n{details}")
+        database = data_dir / "sims.db"
+        if not database.is_file():
+            raise RuntimeError("packaged migrations did not create SQLite database")
+        with sqlite3.connect(database) as connection:
+            revision = connection.execute(
+                "SELECT version_num FROM alembic_version"
+            ).fetchone()
+        if revision is None or not revision[0]:
+            raise RuntimeError("packaged migrations did not record Alembic revision")
+        print(f"PASS: packaged migrations reached revision {revision[0]}")
+        return str(revision[0])
 
 
 def build_frontend(
@@ -230,6 +297,7 @@ def write_package_metadata(
     version: str,
     target: str,
     channel: str,
+    include_docs: bool,
 ) -> None:
     write_json(
         package_dir / "release-metadata.json",
@@ -240,6 +308,7 @@ def write_package_metadata(
             "source_sha": source_sha,
             "target": target,
             "channel": channel,
+            "include_docs": include_docs,
             "label": "UNSIGNED-TEST" if channel == "development" else channel.upper(),
             "data_directory": {
                 "windows": "%LOCALAPPDATA%\\SIMS",
@@ -249,20 +318,158 @@ def write_package_metadata(
     )
 
 
+def validate_package_layout(package_dir: Path, target: str, include_docs: bool) -> None:
+    executable = (
+        "sims-backend.exe" if TARGETS[target]["os"] == "windows" else "sims-backend"
+    )
+    start_name = "start-sims.cmd" if TARGETS[target]["os"] == "windows" else "start-sims.command"
+    stop_name = "stop-sims.cmd" if TARGETS[target]["os"] == "windows" else "stop-sims.command"
+    expected = {
+        "backend",
+        "frontend",
+        "node",
+        start_name,
+        stop_name,
+        "release-metadata.json",
+    }
+    if include_docs:
+        expected.add("docs")
+    actual = {path.name for path in package_dir.iterdir()}
+    if actual != expected:
+        raise RuntimeError(
+            "desktop package top-level entries differ: "
+            f"unexpected={sorted(actual - expected)}, missing={sorted(expected - actual)}"
+        )
+    required_files = (
+        package_dir / "backend" / executable,
+        package_dir / "frontend" / "server.js",
+        package_dir
+        / "node"
+        / ("node.exe" if TARGETS[target]["os"] == "windows" else "bin/node"),
+        package_dir / start_name,
+        package_dir / stop_name,
+    )
+    missing = [
+        str(path.relative_to(package_dir)) for path in required_files if not path.is_file()
+    ]
+    if missing:
+        raise RuntimeError(f"desktop package is missing required files: {missing}")
+
+
 def write_launchers(package_dir: Path, target: str) -> None:
     if TARGETS[target]["os"] == "windows":
         launcher = package_dir / "start-sims.cmd"
-        launcher.write_text(
-            '@echo off\r\ncd /d "%~dp0"\r\nbackend\\sims-backend.exe\r\n',
-            encoding="utf-8",
+        launcher.write_bytes(
+            """@echo off
+setlocal EnableExtensions
+cd /d "%~dp0"
+set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
+set "SIMS_FRONTEND_PORT=3000"
+set "SIMS_FRONTEND_MANAGED=1"
+set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
+if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
+start "SIMS Backend" /D "%~dp0backend" /B "%~dp0backend\\sims-backend.exe"
+call :wait_for_url "http://127.0.0.1:8000/health" 60
+if errorlevel 1 (
+  echo SIMS backend did not become ready. See "%SIMS_LOG_DIR%\\sims-backend.log".
+  exit /b 1
+)
+start "SIMS Frontend" /D "%~dp0frontend" /B "%~dp0node\\node.exe" "%~dp0frontend\\server.js" 1>>"%SIMS_LOG_DIR%\\frontend.log" 2>&1
+call :wait_for_url "http://127.0.0.1:%SIMS_FRONTEND_PORT%" 60
+if errorlevel 1 (
+  echo SIMS frontend did not become ready. See "%SIMS_LOG_DIR%\\frontend.log".
+  exit /b 1
+)
+start "" "http://127.0.0.1:%SIMS_FRONTEND_PORT%"
+exit /b 0
+
+:wait_for_url
+set "WAIT_URL=%~1"
+set /a WAIT_ATTEMPTS=%~2
+for /L %%I in (1,1,%WAIT_ATTEMPTS%) do (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 1 '%WAIT_URL%' | Out-Null; exit 0 } catch { exit 1 }" >nul 2>&1
+  if not errorlevel 1 exit /b 0
+  timeout /t 1 /nobreak >nul
+)
+exit /b 1
+""".replace("\n", "\r\n").encode()
+        )
+        stopper = package_dir / "stop-sims.cmd"
+        stopper.write_bytes(
+            """@echo off
+setlocal EnableExtensions
+cd /d "%~dp0"
+set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
+set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
+if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path '%~dp0backend\\sims-backend.exe').Path,(Resolve-Path '%~dp0node\\node.exe').Path); Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $paths -contains $_.ExecutablePath } | ForEach-Object { & taskkill /PID $_.ProcessId /T | Out-Null }"
+timeout /t 2 /nobreak >nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path '%~dp0backend\\sims-backend.exe').Path,(Resolve-Path '%~dp0node\\node.exe').Path); Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $paths -contains $_.ExecutablePath } | ForEach-Object { & taskkill /PID $_.ProcessId /T /F | Out-Null }"
+"%~dp0backend\\sims-backend.exe" --checkpoint
+if errorlevel 1 (
+  echo SIMS stopped, but SQLite checkpoint failed. See "%SIMS_LOG_DIR%\\sims-backend.log".
+  exit /b 1
+)
+echo SIMS stopped and SQLite WAL checkpoint completed.
+""".replace("\n", "\r\n").encode()
         )
         return
     launcher = package_dir / "start-sims.command"
     launcher.write_text(
-        '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec ./backend/sims-backend\n',
+        """#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
+export SIMS_FRONTEND_PORT="${SIMS_FRONTEND_PORT:-3000}"
+export SIMS_FRONTEND_MANAGED=1
+mkdir -p "$SIMS_DATA_DIR/logs"
+"$ROOT/backend/sims-backend" > /dev/null 2>&1 &
+printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-backend.pid"
+i=0
+until curl --fail --silent "http://127.0.0.1:8000/health" >/dev/null; do
+  i=$((i + 1))
+  [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS backend did not become ready. See logs.' >&2; exit 1; }
+  sleep 1
+done
+"$ROOT/node/bin/node" "$ROOT/frontend/server.js" >> "$SIMS_DATA_DIR/logs/frontend.log" 2>&1 &
+printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-frontend.pid"
+i=0
+until curl --fail --silent "http://127.0.0.1:$SIMS_FRONTEND_PORT" >/dev/null; do
+  i=$((i + 1))
+  [ "$i" -lt 60 ] || { printf '%s\\n' 'SIMS frontend did not become ready. See logs.' >&2; exit 1; }
+  sleep 1
+done
+open "http://127.0.0.1:$SIMS_FRONTEND_PORT"
+""",
         encoding="utf-8",
     )
     launcher.chmod(0o755)
+    stopper = package_dir / "stop-sims.command"
+    stopper.write_text(
+        """#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
+stop_pid_file() {
+  file=$1
+  if [ -f "$file" ]; then
+    pid=$(cat "$file")
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 10); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill -9 "$pid" 2>/dev/null || true
+    rm -f "$file"
+  fi
+}
+stop_pid_file "$SIMS_DATA_DIR/.sims-frontend.pid"
+stop_pid_file "$SIMS_DATA_DIR/.sims-backend.pid"
+"$ROOT/backend/sims-backend" --checkpoint
+""",
+        encoding="utf-8",
+    )
+    stopper.chmod(0o755)
 
 
 def build(args: argparse.Namespace) -> Path | None:
@@ -283,16 +490,28 @@ def build(args: argparse.Namespace) -> Path | None:
         raise FileExistsError(f"output directory must be empty: {args.output}")
     args.output.mkdir(parents=True, exist_ok=True)
     package_dir.mkdir()
-    build_backend(repo_root, package_dir, args.target)
+    executable = build_backend(
+        repo_root, package_dir, args.target, getattr(args, "console", False)
+    )
+    validate_packaged_migrations(executable, package_dir)
     build_frontend(repo_root, package_dir, args.version, args.source_sha)
     extract_node(
         download_node(args.target, args.node_cache), args.target, package_dir / "node"
     )
     write_package_metadata(
-        package_dir, args.source_sha, args.version, args.target, args.channel
+        package_dir,
+        args.source_sha,
+        args.version,
+        args.target,
+        args.channel,
+        getattr(args, "include_docs", False),
     )
     write_launchers(package_dir, args.target)
-    copy_tree(repo_root / "packaging/desktop", package_dir / "docs")
+    if getattr(args, "include_docs", False):
+        copy_tree(repo_root / "packaging/desktop", package_dir / "docs")
+    validate_package_layout(
+        package_dir, args.target, getattr(args, "include_docs", False)
+    )
     if args.stage_only:
         return None
     return finalise_release(

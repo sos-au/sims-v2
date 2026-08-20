@@ -5,6 +5,7 @@ SIMS desktop packages contain:
 - PyInstaller backend executable.
 - Next.js standalone frontend.
 - Pinned Node `24.18.0` runtime.
+- Explicit start and stop launchers.
 - Migration runner and verified pre-migration backup.
 - Release metadata, CycloneDX SBOM, checksums and provenance.
 
@@ -39,6 +40,26 @@ uv run --project apps/backend --locked python scripts/verify_release_manifest.py
 
 Development packages are labelled `UNSIGNED-TEST`, expire after seven days and are for
 nominated internal testers only. They are not stable release inputs.
+
+Development packages do not include operator documentation by default. Add
+`--include-docs` only for packages intended for operators. RC packaging enables this
+option; the documentation is not copied into every development package.
+
+The package root is intentionally limited to `backend/`, `frontend/`, `node/`, the
+start/stop launcher pair and `release-metadata.json`, with optional `docs/`. PyInstaller
+working and distribution directories are removed before finalisation.
+
+The backend console is a build-time option, not a runtime `console=false` setting.
+Packages hide the console by default. Use `--console` for an internal diagnostic build.
+Both backend and frontend write logs to the stable data root:
+
+- Windows: `%LOCALAPPDATA%\SIMS\logs\sims-backend.log` and `frontend.log`
+- macOS: `~/Library/Application Support/SIMS/logs/sims-backend.log` and `frontend.log`
+
+`start-sims.cmd`/`start-sims.command` starts backend, waits for migrations and health,
+starts frontend, waits for frontend health, then opens the browser. The matching stop
+launcher stops both processes and runs SQLite `PRAGMA wal_checkpoint(TRUNCATE)` before
+removing `-wal`, `-shm` and `-journal` sidecars.
 
 Windows uses `--target windows-x86_64`. macOS Intel uses `--target macos-x86_64`.
 

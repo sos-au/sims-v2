@@ -87,6 +87,7 @@ jobs:
             --version "$VERSION" \
             --target "${{ matrix.target }}" \
             --channel rc \
+            --include-docs \
             --stage-only \
             --output "dist/${{ matrix.target }}"
 

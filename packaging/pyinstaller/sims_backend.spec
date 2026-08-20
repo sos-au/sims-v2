@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from PyInstaller.building.build_main import EXE, PYZ, Analysis
@@ -23,6 +24,9 @@ def data_files(directory: Path, destination: str) -> list[tuple[str, str]]:
 datas = data_files(BACKEND / "app" / "alembic", "app/alembic")
 datas += data_files(BACKEND / "app" / "assets", "app/assets")
 hiddenimports = collect_submodules("app.alembic.versions")
+# Migrations call service helpers through imports that PyInstaller can miss when
+# they are only reached during upgrade execution.
+hiddenimports += collect_submodules("app.services")
 
 a = Analysis(
     [str(BACKEND / "run_backend.py")],
@@ -37,4 +41,12 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="sims-backend", console=True)
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name="sims-backend",
+    console=os.environ.get("SIMS_PYINSTALLER_CONSOLE") == "1",
+)

@@ -57,11 +57,13 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     metadata_name = f"{root_name}/release-metadata.json"
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as source:
-            if metadata_name not in source.namelist():
+            names = source.namelist()
+            if metadata_name not in names:
                 raise ValueError("package metadata missing from zip archive")
             metadata = json.loads(source.read(metadata_name))
     else:
         with tarfile.open(archive, "r:gz") as source:
+            names = source.getnames()
             member = source.getmember(metadata_name)
             content = source.extractfile(member)
             if content is None:
@@ -74,6 +76,54 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     }
     if {key: metadata.get(key) for key in expected} != expected:
         raise ValueError("package metadata does not match release manifest")
+    verify_package_layout(names, root_name, manifest, metadata)
+
+
+def verify_package_layout(
+    names: list[str],
+    root_name: str,
+    manifest: dict[str, Any],
+    metadata: dict[str, Any],
+) -> None:
+    """Reject temporary files and incomplete application package roots."""
+    include_docs = metadata.get("include_docs")
+    if not isinstance(include_docs, bool):
+        raise ValueError("package metadata must declare include_docs")
+    target = manifest["target"]
+    start_name = "start-sims.cmd" if target["os"] == "windows" else "start-sims.command"
+    stop_name = "stop-sims.cmd" if target["os"] == "windows" else "stop-sims.command"
+    executable = "sims-backend.exe" if target["os"] == "windows" else "sims-backend"
+    expected = {
+        "backend",
+        "frontend",
+        "node",
+        start_name,
+        stop_name,
+        "release-metadata.json",
+    }
+    if include_docs:
+        expected.add("docs")
+    prefix = f"{root_name}/"
+    top_level = {
+        name.removeprefix(prefix).split("/", 1)[0]
+        for name in names
+        if name.startswith(prefix) and name != prefix
+    }
+    if top_level != expected:
+        raise ValueError(
+            "package root contains unexpected entries: "
+            f"unexpected={sorted(top_level - expected)}, missing={sorted(expected - top_level)}"
+        )
+    required = {
+        f"{root_name}/backend/{executable}",
+        f"{root_name}/frontend/server.js",
+        f"{root_name}/node/"
+        + ("node.exe" if target["os"] == "windows" else "bin/node"),
+        f"{root_name}/{start_name}",
+        f"{root_name}/{stop_name}",
+    }
+    if not required <= set(names):
+        raise ValueError(f"package root is missing files: {sorted(required - set(names))}")
 
 
 def verify_signatures(archive: Path, manifest: dict[str, Any]) -> None:
