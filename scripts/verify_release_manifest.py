@@ -82,10 +82,12 @@ def archive_collision_key(name: str) -> str:
 
 def reject_file_prefixes(file_names: list[str], all_names: list[str]) -> None:
     files = set(file_names)
-    ordered = sorted(all_names)
-    for parent, child in zip(ordered, ordered[1:]):
-        if parent in files and child.startswith(f"{parent}/"):
-            raise ValueError(f"archive file path is a parent of another member: {parent}")
+    for member_name in all_names:
+        parts = member_name.split("/")
+        for index in range(1, len(parts)):
+            parent = "/".join(parts[:index])
+            if parent in files:
+                raise ValueError(f"archive file path is a parent of another member: {parent}")
 
 
 def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
@@ -104,9 +106,12 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     metadata_name = f"{root_name}/release-metadata.json"
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as source:
-            members = source.infolist()
+            members = source.filelist
+            if len(members) > MAX_PACKAGE_FILES:
+                raise ValueError("archive contains too many members")
             names = []
             all_names = []
+            expanded_size = 0
             for member in members:
                 validated_name = validate_archive_name(member.filename, root_name)
                 all_names.append(validated_name)
@@ -116,8 +121,9 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 if mode == 0o120000:
                     raise ValueError("archive contains a symbolic link")
                 names.append(validated_name)
-            if len(all_names) > MAX_PACKAGE_FILES:
-                raise ValueError("archive contains too many members")
+                expanded_size += member.file_size
+                if expanded_size > MAX_PACKAGE_BYTES:
+                    raise ValueError("archive expands beyond bounded verification limits")
             if len(all_names) != len({archive_collision_key(name) for name in all_names}):
                 raise ValueError("archive contains duplicate file paths")
             reject_file_prefixes(names, all_names)
@@ -131,20 +137,29 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
         with tarfile.open(archive, "r:gz") as source:
             names = []
             all_names = []
-            for member in source.getmembers():
+            metadata_member = None
+            expanded_size = 0
+            for member in source:
                 validated_name = validate_archive_name(member.name, root_name)
                 all_names.append(validated_name)
+                if len(all_names) > MAX_PACKAGE_FILES:
+                    raise ValueError("archive contains too many members")
                 if member.isdir():
                     continue
                 if not member.isfile():
                     raise ValueError("archive contains a non-regular file")
                 names.append(validated_name)
-            if len(all_names) > MAX_PACKAGE_FILES:
-                raise ValueError("archive contains too many members")
+                expanded_size += member.size
+                if expanded_size > MAX_PACKAGE_BYTES:
+                    raise ValueError("archive expands beyond bounded verification limits")
+                if validated_name == metadata_name:
+                    metadata_member = member
             if len(all_names) != len({archive_collision_key(name) for name in all_names}):
                 raise ValueError("archive contains duplicate file paths")
             reject_file_prefixes(names, all_names)
-            member = source.getmember(metadata_name)
+            if metadata_member is None:
+                raise ValueError("package metadata missing from tar archive")
+            member = metadata_member
             if member.size > 1024 * 1024:
                 raise ValueError("package metadata exceeds bounded verification limits")
             content = source.extractfile(member)
@@ -164,7 +179,7 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     }
     if {key: metadata.get(key) for key in expected} != expected:
         raise ValueError("package metadata does not match release manifest")
-    verify_package_layout(names, root_name, manifest, metadata)
+    verify_package_layout(all_names, root_name, manifest, metadata)
 
 
 def verify_package_layout(

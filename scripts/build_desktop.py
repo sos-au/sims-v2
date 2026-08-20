@@ -433,7 +433,7 @@ child.on("error", (error) => {
   writeLog(`${error.stack || error}\\n`);
   process.exitCode = 1;
 });
-child.on("exit", (code) => process.exit(code ?? 1));
+child.on("close", (code) => process.exit(code ?? 1));
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
@@ -474,6 +474,22 @@ set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
 set "SIMS_FRONTEND_LOG=%SIMS_LOG_DIR%\\frontend.log"
 set "SIMS_FRONTEND_SERVER=%FRONTEND_SERVER%"
 set "SIMS_FRONTEND_WRAPPER=%FRONTEND_WRAPPER%"
+if exist "%BACKEND_PID%" (
+  call :assert_process "%BACKEND_PID%" "%BACKEND_EXE%" >nul 2>&1
+  if not errorlevel 1 (
+    echo SIMS backend is already running.
+    exit /b 1
+  )
+  del /q "%BACKEND_PID%" >nul 2>&1
+)
+if exist "%FRONTEND_PID%" (
+  call :assert_process "%FRONTEND_PID%" "%NODE_EXE%" >nul 2>&1
+  if not errorlevel 1 (
+    echo SIMS frontend is already running.
+    exit /b 1
+  )
+  del /q "%FRONTEND_PID%" >nul 2>&1
+)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:BACKEND_EXE -WorkingDirectory $env:BACKEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:BACKEND_PID -Value ('{0}|{1}' -f $p.Id, $p.StartTime.ToUniversalTime().Ticks)"
 call :wait_for_url "http://127.0.0.1:%BIND_PORT%/health" 60
 if errorlevel 1 (
@@ -487,7 +503,7 @@ if errorlevel 1 (
   call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:NODE_EXE -ArgumentList @([char]34 + $env:FRONTEND_WRAPPER + [char]34) -WorkingDirectory $env:FRONTEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:FRONTEND_PID -Value $p.Id"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:NODE_EXE -ArgumentList @([char]34 + $env:FRONTEND_WRAPPER + [char]34) -WorkingDirectory $env:FRONTEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:FRONTEND_PID -Value ('{0}|{1}' -f $p.Id, $p.StartTime.ToUniversalTime().Ticks)"
 call :wait_for_url "http://127.0.0.1:%SIMS_FRONTEND_PORT%" 60
 if errorlevel 1 (
   echo SIMS frontend did not become ready. See "%SIMS_LOG_DIR%\\frontend.log".
@@ -564,8 +580,26 @@ export SIMS_FRONTEND_LOG="$SIMS_DATA_DIR/logs/frontend.log"
 cleanup_on_error() {
   "$ROOT/stop-sims.command" >/dev/null 2>&1 || true
 }
+reject_existing() {
+  file=$1
+  expected=$2
+  [ -f "$file" ] || return
+  record=$(cat "$file")
+  pid=${record%%|*}
+  expected_start=${record#*|}
+  current_start=$(ps -p "$pid" -o lstart= 2>/dev/null || true)
+  open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
+  if [ "$current_start" = "$expected_start" ]; then
+    case "$open_files" in
+      *"$expected"*) printf '%s\\n' 'SIMS instance is already running.' >&2; exit 1 ;;
+    esac
+  fi
+  rm -f "$file"
+}
 trap cleanup_on_error EXIT INT TERM
 mkdir -p "$SIMS_DATA_DIR/logs"
+reject_existing "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend"
+reject_existing "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"
 "$ROOT/backend/sims-backend" &
 printf '%s|%s' "$!" "$(ps -p "$!" -o lstart=)" > "$SIMS_DATA_DIR/.sims-backend.pid"
 i=0
@@ -631,6 +665,16 @@ stop_pid_file() {
     for _ in $(seq 1 10); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 1
+    done
+    current_start=$(ps -p "$pid" -o lstart= 2>/dev/null || true)
+    [ "$current_start" = "$expected_start" ] || { rm -f "$file"; return; }
+    open_files=$(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
+    case "$open_files" in
+      *"$expected"*) ;;
+      *) rm -f "$file"; return ;;
+    esac
+    for child in $(pgrep -P "$pid" 2>/dev/null || true); do
+      kill -9 "$child" 2>/dev/null || true
     done
     kill -9 "$pid" 2>/dev/null || true
     rm -f "$file"
