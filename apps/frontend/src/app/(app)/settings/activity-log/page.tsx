@@ -11,7 +11,7 @@ import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { downloadAuditExport, useAuditLog } from "@/lib/audit-log-api";
-import { displayCorrelation, redactInternalUuid } from "@/lib/audit-display";
+import { displayCorrelation } from "@/lib/audit-display";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
@@ -32,6 +32,7 @@ const ENTITY_TYPES = [
   { value: "qr_credential", label: "QR credentials" },
   { value: "user", label: "Users & roles" },
   { value: "mfa_factor", label: "MFA factors" },
+  { value: "file", label: "Protected files" },
   { value: "tour_cycle", label: "Tour cycles" },
   { value: "audit_log_export", label: "Audit exports" },
   { value: "event", label: "Events" },
@@ -99,12 +100,15 @@ const ACTION_LABEL: Record<string, string> = {
   "tour.eoi_key_rotate": "EOI key rotated",
   "mfa.enrol": "MFA enrolled",
   "mfa.step_up": "MFA step-up",
-  "qr_credential.issue": "QR issued",
-  "qr_credential.restore": "QR restored",
-  "qr_credential.revoke": "QR revoked",
-  "qr_credential.expire": "QR expired",
-  "qr_credential.resolve": "QR resolved",
-  "qr_credential.resolve_rejected": "QR rejected",
+  "qr_credential.issue": "QR credential issued",
+  "qr_credential.restore": "QR credential restored",
+  "qr_credential.revoke": "QR credential revoked",
+  "qr_credential.expire": "QR credential expired",
+  "qr_credential.resolve": "QR credential accepted",
+  "qr_credential.resolve_rejected": "QR credential rejected",
+  "file.read": "Protected file viewed",
+  "file.read.denied": "Protected file view denied",
+  "file.read.failed": "Protected file view failed",
   "audit.log.list": "Audit list access",
   "audit.log.export": "Audit exported",
   "audit.log.export.denied": "Audit export denied",
@@ -204,7 +208,16 @@ function formatAuditValue(
   if (DATE_FIELDS.has(field ?? "")) {
     return formatDisplayDate(value.slice(0, 10), timeZone) ?? value;
   }
-  return redactInternalUuid(value) ?? "—";
+  return value;
+}
+
+function formatEntity(
+  entityType: string,
+  entityId: string,
+  reference?: string | null,
+): string {
+  if (!reference || reference === entityId) return `${entityType} ${entityId}`;
+  return `${entityType} ${reference} (${entityId})`;
 }
 
 export default function ActivityLogPage() {
@@ -476,8 +489,11 @@ export default function ActivityLogPage() {
                     "—"}
                 </td>
                 <td>
-                  {it.entity_type}{" "}
-                  <span className="faint">{it.entity_reference ?? "—"}</span>
+                  {formatEntity(
+                    it.entity_type,
+                    it.entity_id,
+                    it.entity_reference,
+                  )}
                 </td>
                 <td>{ACTION_LABEL[it.action] ?? it.action}</td>
                 <td className="faint">{it.event_class}</td>

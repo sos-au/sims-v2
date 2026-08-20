@@ -13,14 +13,15 @@ Approval evidence: User approved Spec 12 to proceed on 2026-07-31.
   plus selected export access evidence.
 - Implemented slice: Packages 0–4 — typed writer/registry, history convergence,
   append-only triggers, bounded explorer filters, selective audit list access
-  evidence, and redacted CSV/JSON export with manifest/checksum. Domain capture
-  slice wires core people/attendance/ops/reference mutations to the same writer.
-- Specified but not implemented: document protected-read middleware, retention,
-  correction/reversal, MySQL app-role GRANT split, and external journal.
-- Known gap: protected document/file reads and card/wallet lifecycle beyond QR;
-  seed-only reference tables (suburb/postcode/language/country/event) have no
-  write APIs; unmapped historical rows stay `legacy_unknown`; Compose ``sims``
-  remains schema owner (trigger enforcement without GRANT split).
+  evidence, protected file-read evidence, and redacted CSV/JSON export with
+  manifest/checksum. Domain capture slice wires core people/attendance/ops/
+  reference mutations to the same writer.
+- Specified but not implemented: retention, correction/reversal, MySQL app-role
+  GRANT split, and external journal.
+- Known gap: card/wallet lifecycle beyond QR; seed-only reference tables
+  (suburb/postcode/language/country/event) have no write APIs; unmapped
+  historical rows stay `legacy_unknown`; Compose ``sims`` remains schema owner
+  (trigger enforcement without GRANT split).
 
 ## Outcome
 
@@ -64,8 +65,11 @@ creating a second uncontrolled source of truth.
   timezone-aware UTC `retention_expires_at` are required when persisted and absent
   for streamed output; streamed output records timezone-aware UTC
   `stream_expires_at`.
-- [ ] Member, attendance, document upload/delete and protected-file reads produce
-  the required audit/access evidence.
+- [x] Core `GET /files/{id}` document/certificate reads emit allow, deny and
+  storage-failure evidence. Repeated identical reads are best-effort coalesced
+  for 60 seconds.
+- [ ] Profile-sheet, ID-card and other generated-output reads produce their
+  required audit/access evidence.
 - [ ] Attendance source, operator, reason, card/import reference and event-versus-
   entry time are auditable without exposing unnecessary personal data.
 - [ ] Import-row decisions, candidate acceptance/rejection, temporary-card

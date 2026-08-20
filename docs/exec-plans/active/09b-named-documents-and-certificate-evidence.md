@@ -83,7 +83,8 @@ Historical activation requirements (met):
       revisit with photo/QR automation (Badgy / Decision 021) if needed.
 - [x] Package 3 done (presentation names on download + parity evidence) on
       historical branch `feat/plan200-package3-presentation-filenames`.
-- [ ] Protected document/certificate read audit GAP closed with Plan 10 handoff.
+- [x] Protected document/certificate read audit GAP closed with Plan 10 handoff;
+      `GET /files/{id}` records allowed and denied reads.
 - [ ] Independent QA, rerun, handoff done.
 - [x] Parity register: PAR-006 / PAR-017 / ENH-005 updated with Package 3
       evidence (QA disposition still open).
@@ -98,8 +99,7 @@ Historical activation requirements (met):
 `{entity_id}/{document_type}/{file_uuid}.{ext}`; original filename is
 metadata only (Decision 011).
 - `GET /files/{id}` enforces centre + `sevadar.read` / `sangat.read` before
-streaming; audit registry still marks `domain:documents_protected_reads` as
-GAP (Plan 08 residual / Plan 10 consumer).
+  streaming and records allowed/denied reads through the canonical audit writer.
 - Before Package 1, `ingest_document` accepted size and extension only. Package 1
   now applies MIME sniffing, PDF page bounds and checksums; type-specific
   compression remains outside this plan.

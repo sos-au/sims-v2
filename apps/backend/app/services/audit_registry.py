@@ -290,6 +290,27 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Rejected QR token resolution",
         ),
         _action(
+            "file.read",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Read protected file evidence",
+        ),
+        _action(
+            "file.read.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied protected file read attempt",
+        ),
+        _action(
+            "file.read.failed",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Protected file read failed in storage",
+        ),
+        _action(
             "check_in_policy.upsert",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Update centre check-in gate policy",
@@ -1570,10 +1591,13 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
             "sevadar.document_upload",
             "sevadar.document_replace",
             "sevadar.document_delete",
+            "file.read",
+            "file.read.denied",
+            "file.read.failed",
         ),
         note=(
-            "Plan 09b: upload/replace/delete audited; GET /files/{id} enforces "
-            "centre + permission for document and certificate scans"
+            "Plan 09b: upload/replace/delete and protected GET /files/{id} "
+            "reads are audited; centre + permission checks remain enforced"
         ),
     ),
     CoverageEntry(

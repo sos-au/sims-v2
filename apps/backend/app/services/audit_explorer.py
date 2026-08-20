@@ -6,7 +6,6 @@ import csv
 import hashlib
 import io
 import json
-import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -45,10 +44,6 @@ CSV_COLUMNS = (
     "centre_id",
     "actor_name",
     "schema_version",
-)
-_INTERNAL_UUID_GLOBAL = re.compile(
-    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-    re.IGNORECASE,
 )
 
 
@@ -182,50 +177,27 @@ def row_to_read(
     row: Any,
     *,
     entity_reference: str | None = None,
-    redact_entity_id: bool = False,
 ) -> AuditLogRead:
     return AuditLogRead(
         id=row.id,
         entity_type=row.entity_type,
-        entity_id=(
-            _redact_internal_uuid(entity_reference or row.entity_id)
-            if redact_entity_id
-            else row.entity_id
-        ),
+        entity_id=row.entity_id,
         entity_reference=entity_reference,
         action=row.action,
         event_class=row.event_class,
         source=row.source,
         schema_version=row.schema_version,
         field=row.field,
-        old_value=_redact_internal_uuid(redact_value(row.field, row.old_value)),
-        new_value=_redact_internal_uuid(redact_value(row.field, row.new_value)),
-        correlation_id=_redact_internal_uuid(row.correlation_id, replacement="Internal trace"),
-        reason=_redact_internal_uuid(redact_reason(row.reason)),
+        old_value=redact_value(row.field, row.old_value),
+        new_value=redact_value(row.field, row.new_value),
+        correlation_id=row.correlation_id,
+        reason=redact_reason(row.reason),
         subject_version=row.subject_version,
         redaction_policy=row.redaction_policy,
         centre_id=row.centre_id,
         actor_name=(row.actor_name or None),
         created_at=row.created_at,
     )
-
-
-def _redact_internal_uuid(
-    value: str | None, *, replacement: str = "Internal reference"
-) -> str | None:
-    if value is None:
-        return None
-    return _INTERNAL_UUID_GLOBAL.sub(replacement, value)
-
-
-def _redact_export_value(value: Any) -> Any:
-    if isinstance(value, str):
-        return _redact_internal_uuid(value)
-    if isinstance(value, list):
-        return [_redact_export_value(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _redact_export_value(item) for key, item in value.items()}
-    return value
 
 
 def select_sql(db: Session) -> str:
@@ -400,14 +372,12 @@ def export_audit_evidence(
 
     generation_id = new_uuid()
     generated_at = _database_snapshot_at(db, utc_now())
-    filter_scope = _redact_export_value(
-        freeze_filter_scope(
-            filters,
-            scoped_centres=scoped,
-            limit=limit,
-            snapshot_at=generated_at,
-            export_format=export_format,
-        )
+    filter_scope = freeze_filter_scope(
+        filters,
+        scoped_centres=scoped,
+        limit=limit,
+        snapshot_at=generated_at,
+        export_format=export_format,
     )
     total, rows = query_audit_rows(
         db,
@@ -422,7 +392,6 @@ def export_audit_evidence(
         row_to_read(
             row,
             entity_reference=entity_references.get((row.entity_type, row.entity_id)),
-            redact_entity_id=True,
         )
         for row in rows
     ]

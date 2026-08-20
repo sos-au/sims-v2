@@ -44,7 +44,7 @@ def _add_scoped_actor(session: Session, actor_id: str, centre_id: str) -> None:
     session.flush()
 
 
-def test_nested_filter_scope_redacts_search_values() -> None:
+def test_nested_filter_scope_only_redacts_secret_values() -> None:
     value = redact_value(
         "filter_scope",
         {
@@ -57,8 +57,7 @@ def test_nested_filter_scope_redacts_search_values() -> None:
 
     assert value is not None
     assert "centre-a" in value
-    assert "Alice" not in value
-    assert "0400" not in value
+    assert "Alice 0400 123 456" in value
     assert "totp-secret" not in value
 
 
@@ -116,14 +115,38 @@ def test_audit_redacts_qr_and_token_fields() -> None:
     assert redact_value("previous_qr_code", "old-secret") == "[REDACTED]"
     assert redact_value("token_reference", "token-secret") == "[REDACTED]"
     assert redact_value("apiKey", "api-secret") == "[REDACTED]"
-    assert redact_value(None, "unclassified-secret") == "[REDACTED]"
-    assert redact_value(" ", "unclassified-secret") == "[REDACTED]"
+    assert redact_value("qr_status", "active") == "active"
+    assert redact_value("display_name", "Alice") == "Alice"
+    assert redact_value(None, "unclassified-value") == "unclassified-value"
+    nested = redact_value("metadata", {"qr": "qr-secret", "qr_status": "active"})
+    assert nested is not None
+    assert "qr-secret" not in nested
+    assert "active" in nested
+    assert redact_value("qr_payload", "qr-secret") == "[REDACTED]"
     assert redact_reason("password=bad") == "[REDACTED]"
     assert redact_reason("qr-code=bad") == "[REDACTED]"
+    assert redact_reason("qr-token=bad") == "[REDACTED]"
     assert redact_reason("requestBody=secret") == "[REDACTED]"
-    assert redact_reason("operator note with PII") == "[REDACTED]"
-    assert redact_reason("jane.smith") == "[REDACTED]"
+    assert redact_reason("credential=bad") == "[REDACTED]"
+    assert redact_reason("payload=bad") == "[REDACTED]"
+    assert redact_reason("token abc") == "[REDACTED]"
+    assert redact_reason("qr payload abc") == "[REDACTED]"
+    assert redact_reason("token rotated") == "token rotated"
+    assert redact_reason("secretary note") == "secretary note"
+    assert redact_reason("operator note with PII") == "operator note with PII"
+    assert redact_reason("jane.smith") == "jane.smith"
     assert redact_reason("role_update") == "role_update"
+
+
+def test_audit_event_requires_field_for_values() -> None:
+    with pytest.raises(ValueError, match="field is required"):
+        AuditEvent(
+            entity_type="sangat",
+            entity_id="sangat-1",
+            action="sangat.update",
+            actor_id="admin-1",
+            new_value="ACTIVE",
+        )
 
 
 def test_audit_event_rejects_unknown_redaction_policy() -> None:

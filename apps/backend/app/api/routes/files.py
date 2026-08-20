@@ -13,13 +13,17 @@ Profile photos stay ``inline`` without a presentation name.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from datetime import timedelta
+
+from fastapi import APIRouter, HTTPException, Path, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from starlette.background import BackgroundTask
 
-from app.api.deps import CurrentAccess, SessionDep, assert_centre_access
+from app.api.deps import CurrentAccess, CurrentUser, SessionDep, assert_centre_access
+from app.core.time import utc_now
 from app.models.file import File
+from app.services.audit_service import record_registered
 from app.services.files import open_file
 from app.services.presentation_filenames import (
     content_disposition_attachment,
@@ -30,9 +34,22 @@ router = APIRouter(prefix="/files", tags=["files"])
 
 
 @router.get("/{file_id}")
-def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> StreamingResponse:
+def serve_file(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    file_id: str = Path(min_length=1, max_length=36),
+) -> StreamingResponse:
     f = db.get(File, file_id)
     if f is None or f.deleted_at is not None or f.entity_type not in {"sevadar", "family"}:
+        _record_file_access(
+            db,
+            actor_id=current_user.id,
+            file_id=file_id,
+            action="file.read.denied",
+            reason="not_found",
+        )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     owner_centre: str | None = None
@@ -95,17 +112,65 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
             owner_centre = owner[0]
 
     if owner_centre is None:
+        _record_file_access(
+            db,
+            actor_id=current_user.id,
+            file_id=file_id,
+            action="file.read.denied",
+            reason="not_found",
+        )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     required_permission = "sevadar.read" if f.entity_type == "sevadar" else "sangat.read"
     if required_permission not in access.permissions_for(owner_centre):
+        _record_file_access(
+            db,
+            actor_id=current_user.id,
+            file_id=file_id,
+            action="file.read.denied",
+            reason="missing_permission",
+            centre_id=_audit_centre_id(access, owner_centre),
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Requires permission: {required_permission}",
         )
-    assert_centre_access(access, owner_centre)
+    try:
+        assert_centre_access(access, owner_centre)
+    except HTTPException:
+        _record_file_access(
+            db,
+            actor_id=current_user.id,
+            file_id=file_id,
+            action="file.read.denied",
+            reason="outside_centre_scope",
+        )
+        raise
 
-    stream, content_type = open_file(f)
+    try:
+        stream, content_type = open_file(f)
+    except Exception:
+        _record_file_access(
+            db,
+            actor_id=current_user.id,
+            file_id=file_id,
+            action="file.read.failed",
+            centre_id=owner_centre,
+            reason="storage_error",
+        )
+        raise
+    try:
+        _record_file_access(
+            db,
+            actor_id=current_user.id,
+            file_id=file_id,
+            action="file.read",
+            centre_id=owner_centre,
+            reason="allowed",
+        )
+    except Exception:
+        stream.close()
+        raise
     headers = {
         # Private + long-lived: the URL is immutable (UUID), a new photo gets a
         # new id, so caching is safe and avatars don't re-fetch every render.
@@ -131,3 +196,59 @@ def serve_file(*, db: SessionDep, access: CurrentAccess, file_id: str) -> Stream
         background=BackgroundTask(stream.close),
         headers=headers,
     )
+
+
+def _record_file_access(
+    db: SessionDep,
+    *,
+    actor_id: str,
+    file_id: str,
+    action: str,
+    reason: str,
+    centre_id: str | None = None,
+) -> None:
+    recent_cutoff = utc_now() - timedelta(seconds=60)
+    if db.execute(
+        text(
+            "SELECT 1 FROM audit_log "
+            "WHERE action = :action AND entity_id = :entity_id "
+            "AND created_by = :actor_id "
+            "AND (centre_id = :centre_id OR (centre_id IS NULL AND :centre_id IS NULL)) "
+            "AND reason = :reason AND created_at >= :cutoff LIMIT 1"
+        ),
+        {
+            "action": action,
+            "entity_id": file_id,
+            "actor_id": actor_id,
+            "centre_id": centre_id,
+            "reason": reason,
+            "cutoff": recent_cutoff.replace(tzinfo=None),
+        },
+    ).first():
+        return
+    record_registered(
+        db,
+        action=action,
+        entity_type="file",
+        entity_id=file_id,
+        actor_id=actor_id,
+        centre_id=centre_id,
+        field="access_result",
+        new_value={
+            "file.read": "allowed",
+            "file.read.denied": "denied",
+            "file.read.failed": "failed",
+        }[action],
+        reason=reason,
+    )
+    db.commit()
+
+
+def _audit_centre_id(access: CurrentAccess, centre_id: str) -> str | None:
+    if access.is_national:
+        return centre_id
+    try:
+        assert_centre_access(access, centre_id)
+    except HTTPException:
+        return None
+    return centre_id

@@ -109,6 +109,7 @@ def test_list_filters_and_investigative_access_evidence(session: Session, client
         field="local_credential",
         new_value="reset",
         correlation_id="corr-1",
+        reason="operator note with PII",
     )
     session.commit()
 
@@ -130,6 +131,9 @@ def test_list_filters_and_investigative_access_evidence(session: Session, client
     assert all(item["entity_id"] == "target-1" for item in body["items"])
     assert all(item["event_class"] == "SECURITY_DECISION" for item in body["items"])
     assert any(item.get("correlation_id") == "corr-1" for item in body["items"])
+    item = next(row for row in body["items"] if row["action"] == "user.password_reset")
+    assert item["new_value"] == "reset"
+    assert item["reason"] == "operator note with PII"
 
     list_audits = session.exec(select(AuditLog).where(AuditLog.action == "audit.log.list")).all()
     assert len(list_audits) == 1
@@ -289,7 +293,7 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
     assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()
 
 
-def test_export_redacts_internal_uuid_entity_references(session: Session) -> None:
+def test_export_keeps_internal_uuid_entity_references(session: Session) -> None:
     _add_actor(session)
     internal_id = "123e4567-e89b-12d3-a456-426614174000"
     record_registered(
@@ -313,9 +317,9 @@ def test_export_redacts_internal_uuid_entity_references(session: Session) -> Non
         limit=10,
     )
 
-    assert internal_id.encode() not in result.body
-    assert b"Internal reference" in result.body
-    assert b"Internal trace" in result.body
+    assert internal_id.encode() in result.body
+    assert b"Internal reference" not in result.body
+    assert b"Internal trace" not in result.body
 
 
 def test_export_csv_neutralises_formula_cells(session: Session) -> None:

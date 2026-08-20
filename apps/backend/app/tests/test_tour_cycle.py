@@ -98,7 +98,7 @@ def test_tour_cycle_transitions_are_guarded_and_audited(migrated_session: Sessio
         {"id": cycle.id},
     ).all()
     assert [(row.action, row.field, row.old_value, row.new_value, row.reason) for row in audit] == [
-        ("tour.cycle_transition", "status", "DRAFT", "OPEN", "[REDACTED]"),
+        ("tour.cycle_transition", "status", "DRAFT", "OPEN", "EOI opened"),
     ]
 
 
