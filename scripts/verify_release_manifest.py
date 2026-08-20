@@ -17,12 +17,13 @@ from typing import Any
 try:
     from scripts.desktop_common import (
         SEMVER,
+        TARGETS,
         safe_extract_tar,
         safe_extract_zip,
         sha256_file,
     )
 except ModuleNotFoundError:
-    from desktop_common import SEMVER, safe_extract_tar, safe_extract_zip, sha256_file
+    from desktop_common import SEMVER, TARGETS, safe_extract_tar, safe_extract_zip, sha256_file
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
@@ -52,6 +53,7 @@ def validate_archive_name(name: str, root_name: str) -> str:
     if (
         not normalised
         or normalised != name.rstrip("/")
+        or str(path) != normalised
         or path.is_absolute()
         or ".." in path.parts
         or (normalised != root_name and not normalised.startswith(prefix))
@@ -70,12 +72,13 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
             members = source.infolist()
             names = []
             for member in members:
+                validated_name = validate_archive_name(member.filename, root_name)
                 if member.is_dir():
                     continue
                 mode = (member.external_attr >> 16) & 0o170000
                 if mode == 0o120000:
                     raise ValueError("archive contains a symbolic link")
-                names.append(validate_archive_name(member.filename, root_name))
+                names.append(validated_name)
             if len(names) != len(set(names)):
                 raise ValueError("archive contains duplicate file paths")
             if metadata_name not in names:
@@ -85,11 +88,12 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
         with tarfile.open(archive, "r:gz") as source:
             names = []
             for member in source.getmembers():
+                validated_name = validate_archive_name(member.name, root_name)
                 if member.isdir():
                     continue
                 if not member.isfile():
                     raise ValueError("archive contains a non-regular file")
-                names.append(validate_archive_name(member.name, root_name))
+                names.append(validated_name)
             if len(names) != len(set(names)):
                 raise ValueError("archive contains duplicate file paths")
             member = source.getmember(metadata_name)
@@ -97,6 +101,8 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
             if content is None:
                 raise ValueError("package metadata is not a regular file")
             metadata = json.loads(content.read())
+    if not isinstance(metadata, dict):
+        raise ValueError("package metadata must be a JSON object")
     expected = {
         "schema_version": manifest["schema_version"],
         "application": "SIMS",
@@ -152,6 +158,7 @@ def verify_package_layout(
     required = {
         f"{root_name}/backend/{executable}",
         f"{root_name}/frontend/server.js",
+        f"{root_name}/frontend/log-wrapper.js",
         f"{root_name}/node/" + ("node.exe" if target["os"] == "windows" else "bin/node"),
         f"{root_name}/{start_name}",
         f"{root_name}/{stop_name}",
@@ -256,6 +263,11 @@ def validate_manifest(
 
     root = manifest_path.parent
     artifacts = manifest["artifacts"]
+    target = manifest["target"]
+    target_name = target.get("name") if isinstance(target, dict) else None
+    canonical_target = TARGETS.get(target_name) if isinstance(target_name, str) else None
+    if canonical_target is None or target != {"name": target_name, **canonical_target}:
+        raise ValueError("manifest target does not match canonical target metadata")
     if not isinstance(artifacts, list) or not artifacts:
         raise ValueError("manifest must list artifacts")
     for artifact in artifacts:

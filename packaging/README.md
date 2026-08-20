@@ -53,8 +53,7 @@ The backend console is a build-time option, not a runtime `console=false` settin
 Packages hide the console by default. Use `--console` for an internal diagnostic build.
 Both backend and frontend write logs to the stable data root:
 
-- Windows: `%LOCALAPPDATA%\SIMS\logs\sims-backend.log`, `frontend.log` and
-  `frontend-error.log`
+- Windows: `%LOCALAPPDATA%\SIMS\logs\sims-backend.log` and `frontend.log`
 - macOS: `~/Library/Application Support/SIMS/logs/sims-backend.log` and `frontend.log`
 
 `start-sims.cmd`/`start-sims.command` starts backend, waits for migrations and health,

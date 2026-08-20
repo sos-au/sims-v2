@@ -379,6 +379,7 @@ def validate_package_layout(package_dir: Path, target: str, include_docs: bool) 
     required_files = (
         package_dir / "backend" / executable,
         package_dir / "frontend" / "server.js",
+        package_dir / "frontend" / "log-wrapper.js",
         package_dir / "node" / ("node.exe" if TARGETS[target]["os"] == "windows" else "bin/node"),
         package_dir / start_name,
         package_dir / stop_name,
@@ -386,6 +387,59 @@ def validate_package_layout(package_dir: Path, target: str, include_docs: bool) 
     missing = [str(path.relative_to(package_dir)) for path in required_files if not path.is_file()]
     if missing:
         raise RuntimeError(f"desktop package is missing required files: {missing}")
+
+
+def write_frontend_log_wrapper(package_dir: Path) -> None:
+    wrapper = package_dir / "frontend" / "log-wrapper.js"
+    wrapper.parent.mkdir(parents=True, exist_ok=True)
+    wrapper.write_text(
+        """const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const MAX_LOG_BYTES = 10 * 1024 * 1024;
+const logPath = process.env.SIMS_FRONTEND_LOG;
+const serverPath = process.env.SIMS_FRONTEND_SERVER;
+
+if (!logPath || !serverPath) {
+  process.stderr.write("SIMS frontend log configuration is missing\\n");
+  process.exit(1);
+}
+
+fs.mkdirSync(path.dirname(logPath), { recursive: true });
+
+function writeLog(chunk) {
+  fs.appendFileSync(logPath, chunk);
+  const size = fs.statSync(logPath).size;
+  if (size > MAX_LOG_BYTES) {
+    const content = fs.readFileSync(logPath);
+    fs.writeFileSync(logPath, content.subarray(-MAX_LOG_BYTES));
+  }
+}
+
+const child = spawn(process.execPath, [serverPath], {
+  cwd: path.dirname(serverPath),
+  env: process.env,
+  stdio: ["ignore", "pipe", "pipe"],
+});
+
+child.stdout.on("data", writeLog);
+child.stderr.on("data", writeLog);
+child.on("error", (error) => {
+  writeLog(`${error.stack || error}\\n`);
+  process.exitCode = 1;
+});
+child.on("exit", (code) => process.exit(code ?? 1));
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    child.kill(signal);
+    setTimeout(() => process.exit(1), 10000).unref();
+  });
+}
+""",
+        encoding="utf-8",
+    )
 
 
 def write_launchers(package_dir: Path, target: str) -> None:
@@ -396,7 +450,7 @@ def write_launchers(package_dir: Path, target: str) -> None:
 setlocal EnableExtensions
 cd /d "%~dp0"
 set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
-if not defined BIND_PORT set "BIND_PORT=8000"
+set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
 set "PORT=%SIMS_FRONTEND_PORT%"
 set "HOSTNAME=127.0.0.1"
@@ -405,27 +459,38 @@ set "PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%"
 set "ALLOWED_ORIGINS=http://localhost:%SIMS_FRONTEND_PORT%"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath '%~dp0backend\\sims-backend.exe' -WorkingDirectory '%~dp0backend' -WindowStyle Hidden -PassThru; Set-Content -Path '%SIMS_DATA_DIR%\\backend.pid' -Value $p.Id"
+set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
+set "BACKEND_DIR=%~dp0backend"
+set "BACKEND_PID=%SIMS_DATA_DIR%\\backend.pid"
+set "NODE_EXE=%~dp0node\\node.exe"
+set "FRONTEND_DIR=%~dp0frontend"
+set "FRONTEND_SERVER=%~dp0frontend\\server.js"
+set "FRONTEND_WRAPPER=%~dp0frontend\\log-wrapper.js"
+set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
+set "SIMS_FRONTEND_LOG=%SIMS_LOG_DIR%\\frontend.log"
+set "SIMS_FRONTEND_SERVER=%FRONTEND_SERVER%"
+set "SIMS_FRONTEND_WRAPPER=%FRONTEND_WRAPPER%"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:BACKEND_EXE -WorkingDirectory $env:BACKEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:BACKEND_PID -Value $p.Id"
 call :wait_for_url "http://127.0.0.1:%BIND_PORT%/health" 60
 if errorlevel 1 (
   echo SIMS backend did not become ready. See "%SIMS_LOG_DIR%\\sims-backend.log".
   call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
-call :assert_process "%SIMS_DATA_DIR%\\backend.pid" "%~dp0backend\\sims-backend.exe"
+call :assert_process "%BACKEND_PID%" "%BACKEND_EXE%"
 if errorlevel 1 (
   echo SIMS backend process is not running. See "%SIMS_LOG_DIR%\\sims-backend.log".
   call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$path='%SIMS_LOG_DIR%\\frontend.log'; $errorPath='%SIMS_LOG_DIR%\\frontend-error.log'; if (Test-Path $path -and (Get-Item $path).Length -gt 10485760) { Move-Item $path ($path + '.1') -Force }; if (Test-Path $errorPath -and (Get-Item $errorPath).Length -gt 10485760) { Move-Item $errorPath ($errorPath + '.1') -Force }; $p=Start-Process -FilePath '%~dp0node\\node.exe' -ArgumentList '%~dp0frontend\\server.js' -WorkingDirectory '%~dp0frontend' -WindowStyle Hidden -RedirectStandardOutput $path -RedirectStandardError $errorPath -PassThru; Set-Content -Path '%SIMS_DATA_DIR%\\frontend.pid' -Value $p.Id"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:NODE_EXE -ArgumentList @($env:FRONTEND_WRAPPER) -WorkingDirectory $env:FRONTEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:FRONTEND_PID -Value $p.Id"
 call :wait_for_url "http://127.0.0.1:%SIMS_FRONTEND_PORT%" 60
 if errorlevel 1 (
   echo SIMS frontend did not become ready. See "%SIMS_LOG_DIR%\\frontend.log".
   call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
-call :assert_process "%SIMS_DATA_DIR%\\frontend.pid" "%~dp0node\\node.exe"
+call :assert_process "%FRONTEND_PID%" "%NODE_EXE%"
 if errorlevel 1 (
   echo SIMS frontend process is not running. See "%SIMS_LOG_DIR%\\frontend.log".
   call "%~dp0stop-sims.cmd" >nul 2>&1
@@ -445,7 +510,9 @@ for /L %%I in (1,1,%WAIT_ATTEMPTS%) do (
 exit /b 1
 
 :assert_process
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$processId=Get-Content '%~1'; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=(Resolve-Path '%~2').Path; if (-not $process -or $process.ExecutablePath -ne $expected) { exit 1 }"
+set "ASSERT_PID_FILE=%~1"
+set "ASSERT_EXE=%~2"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$processId=Get-Content $env:ASSERT_PID_FILE; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=(Resolve-Path $env:ASSERT_EXE).Path; if (-not $process -or $process.ExecutablePath -ne $expected) { exit 1 }"
 if errorlevel 1 exit /b 1
 exit /b 0
 """.replace("\n", "\r\n").encode()
@@ -458,10 +525,14 @@ cd /d "%~dp0"
 set "SIMS_DATA_DIR=%LOCALAPPDATA%\\SIMS"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path '%~dp0backend\\sims-backend.exe').Path,(Resolve-Path '%~dp0node\\node.exe').Path); Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $paths -contains $_.ExecutablePath } | ForEach-Object { & taskkill /PID $_.ProcessId /T | Out-Null }"
+set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
+set "NODE_EXE=%~dp0node\\node.exe"
+set "BACKEND_PID=%SIMS_DATA_DIR%\\backend.pid"
+set "FRONTEND_PID=%SIMS_DATA_DIR%\\frontend.pid"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $pids=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$pids += [int](Get-Content $file)}}; Get-CimInstance Win32_Process | Where-Object { $pids -contains $_.ProcessId -and $paths -contains $_.ExecutablePath } | ForEach-Object { taskkill /PID $_.ProcessId /T | Out-Null }"
 timeout /t 2 /nobreak >nul
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path '%~dp0backend\\sims-backend.exe').Path,(Resolve-Path '%~dp0node\\node.exe').Path); Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $paths -contains $_.ExecutablePath } | ForEach-Object { & taskkill /PID $_.ProcessId /T /F | Out-Null }"
-"%~dp0backend\\sims-backend.exe" --checkpoint
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $pids=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$pids += [int](Get-Content $file)}}; Get-CimInstance Win32_Process | Where-Object { $pids -contains $_.ProcessId -and $paths -contains $_.ExecutablePath } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }"
+"%BACKEND_EXE%" --checkpoint
 if errorlevel 1 (
   echo SIMS stopped, but SQLite checkpoint failed. See "%SIMS_LOG_DIR%\\sims-backend.log".
   exit /b 1
@@ -476,13 +547,16 @@ echo SIMS stopped and SQLite WAL checkpoint completed.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export SIMS_DATA_DIR="${SIMS_DATA_DIR:-$HOME/Library/Application Support/SIMS}"
-export BIND_PORT="${BIND_PORT:-8000}"
-export SIMS_FRONTEND_PORT="${SIMS_FRONTEND_PORT:-3000}"
+export BIND_PORT=8000
+export SIMS_FRONTEND_PORT=3000
 export PORT="$SIMS_FRONTEND_PORT"
 export HOSTNAME=127.0.0.1
 export SIMS_FRONTEND_MANAGED=1
 export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"
 export ALLOWED_ORIGINS="http://localhost:$SIMS_FRONTEND_PORT"
+export SIMS_FRONTEND_SERVER="$ROOT/frontend/server.js"
+export SIMS_FRONTEND_WRAPPER="$ROOT/frontend/log-wrapper.js"
+export SIMS_FRONTEND_LOG="$SIMS_DATA_DIR/logs/frontend.log"
 cleanup_on_error() {
   "$ROOT/stop-sims.command" >/dev/null 2>&1 || true
 }
@@ -501,10 +575,7 @@ case "$backend_files" in
   *"$ROOT/backend/sims-backend"*) ;;
   *) printf '%s\\n' 'SIMS backend process stopped unexpectedly.' >&2; exit 1 ;;
 esac
-if [ -f "$SIMS_DATA_DIR/logs/frontend.log" ] && [ "$(wc -c < "$SIMS_DATA_DIR/logs/frontend.log")" -gt 10485760 ]; then
-  mv -f "$SIMS_DATA_DIR/logs/frontend.log" "$SIMS_DATA_DIR/logs/frontend.log.1"
-fi
-"$ROOT/node/bin/node" "$ROOT/frontend/server.js" >> "$SIMS_DATA_DIR/logs/frontend.log" 2>&1 &
+"$ROOT/node/bin/node" "$SIMS_FRONTEND_WRAPPER" &
 printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-frontend.pid"
 i=0
 until curl --fail --silent "http://127.0.0.1:$SIMS_FRONTEND_PORT" >/dev/null; do
@@ -577,6 +648,7 @@ def build(args: argparse.Namespace) -> Path | None:
     executable = build_backend(repo_root, package_dir, args.target, getattr(args, "console", False))
     validate_packaged_migrations(executable, package_dir, source_migration_head(repo_root))
     build_frontend(repo_root, package_dir, args.version, args.source_sha)
+    write_frontend_log_wrapper(package_dir)
     extract_node(download_node(args.target, args.node_cache), args.target, package_dir / "node")
     write_package_metadata(
         package_dir,

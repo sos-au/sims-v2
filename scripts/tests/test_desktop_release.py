@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import stat
+import subprocess
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
@@ -14,9 +15,11 @@ from scripts.build_desktop import (
     build_frontend,
     validate_package_layout,
     validate_packaged_migrations,
+    write_frontend_log_wrapper,
     write_launchers,
 )
 from scripts.desktop_common import (
+    TARGETS,
     deterministic_zip,
     make_sbom,
     resolve_command,
@@ -152,7 +155,7 @@ class DesktopReleaseTests(unittest.TestCase):
             stop = (package / "stop-sims.cmd").read_text(encoding="utf-8")
             self.assertIn("backend\\sims-backend.exe", start)
             self.assertIn("node\\node.exe", start)
-            self.assertIn('if not defined BIND_PORT set "BIND_PORT=8000"', start)
+            self.assertIn('set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
             self.assertIn('set "HOSTNAME=127.0.0.1"', start)
             self.assertIn("PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%", start)
@@ -163,13 +166,18 @@ class DesktopReleaseTests(unittest.TestCase):
             write_launchers(package, "macos-arm64")
             mac_start = (package / "start-sims.command").read_text(encoding="utf-8")
             mac_stop = (package / "stop-sims.command").read_text(encoding="utf-8")
-            self.assertIn('export BIND_PORT="${BIND_PORT:-8000}"', mac_start)
+            subprocess.run(["sh", "-n", str(package / "start-sims.command")], check=True)
+            subprocess.run(["sh", "-n", str(package / "stop-sims.command")], check=True)
+            self.assertIn("export BIND_PORT=8000", mac_start)
+            self.assertIn("export SIMS_FRONTEND_PORT=3000", mac_start)
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
             self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
             self.assertIn(
                 'export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"',
                 mac_start,
             )
+            self.assertIn("log-wrapper.js", start)
+            self.assertIn("log-wrapper.js", mac_start)
             self.assertIn("lsof -p", mac_start)
             self.assertIn('open "http://localhost:', mac_start)
             self.assertIn("lsof -p", mac_stop)
@@ -182,6 +190,7 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
             (package / "frontend").mkdir()
             (package / "frontend/server.js").write_text("server", encoding="utf-8")
+            (package / "frontend/log-wrapper.js").write_text("wrapper", encoding="utf-8")
             (package / "node/bin").mkdir(parents=True)
             (package / "node/bin/node").write_text("node", encoding="utf-8")
             (package / "start-sims.command").write_text("start", encoding="utf-8")
@@ -204,6 +213,7 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
             (package / "frontend").mkdir()
             (package / "frontend/server.js").write_text("server", encoding="utf-8")
+            (package / "frontend/log-wrapper.js").write_text("wrapper", encoding="utf-8")
             (package / "node/bin").mkdir(parents=True)
             (package / "node/bin/node").write_text("node", encoding="utf-8")
             (package / "start-sims.command").write_text("start", encoding="utf-8")
@@ -265,11 +275,7 @@ class DesktopReleaseTests(unittest.TestCase):
                     "label": "UNSIGNED-TEST",
                     "source_sha": "a" * 40,
                     "version": "0.1.0",
-                    "target": {
-                        "name": "macos-arm64",
-                        "os": "macos",
-                        "architecture": "arm64",
-                    },
+                    "target": {"name": "macos-arm64", **TARGETS["macos-arm64"]},
                     "created_at": created.isoformat().replace("+00:00", "Z"),
                     "expires_at": (created + timedelta(days=7)).isoformat().replace("+00:00", "Z"),
                     "package_root": package.name,
@@ -317,10 +323,19 @@ class DesktopReleaseTests(unittest.TestCase):
             "SIMS/../../release-metadata.json",
             "/SIMS/release-metadata.json",
             "SIMS\\backend\\sims-backend",
+            "SIMS/backend//sims-backend",
+            "SIMS/backend/./sims-backend",
             "other/release-metadata.json",
         ):
             with self.assertRaises(ValueError):
                 validate_archive_name(name, "SIMS")
+
+    def test_frontend_log_wrapper_is_bounded(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            write_frontend_log_wrapper(package)
+            wrapper = package / "frontend/log-wrapper.js"
+            self.assertIn("MAX_LOG_BYTES", wrapper.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
