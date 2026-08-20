@@ -334,6 +334,8 @@ class DesktopReleaseTests(unittest.TestCase):
             "SIMS\\backend\\sims-backend",
             "SIMS/backend//sims-backend",
             "SIMS/backend/./sims-backend",
+            "SIMS/backend/sims-backend ",
+            "SIMS/backend/sims-backend.",
             "other/release-metadata.json",
         ):
             with self.assertRaises(ValueError):

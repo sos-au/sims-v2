@@ -9,6 +9,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import unicodedata
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -56,15 +57,27 @@ def validate_archive_name(name: str, root_name: str) -> str:
         or str(path) != normalised
         or path.is_absolute()
         or ".." in path.parts
+        or any(part.rstrip(" .") != part for part in path.parts)
         or (normalised != root_name and not normalised.startswith(prefix))
     ):
         raise ValueError(f"unsafe archive member path: {name}")
     return normalised
 
 
+def archive_collision_key(name: str) -> str:
+    return unicodedata.normalize("NFKC", name).casefold()
+
+
 def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
     root_name = manifest["package_root"]
-    if not isinstance(root_name, str) or not root_name or "/" in root_name or "\\" in root_name:
+    if (
+        not isinstance(root_name, str)
+        or not root_name
+        or "/" in root_name
+        or "\\" in root_name
+        or root_name.rstrip(" .") != root_name
+        or unicodedata.normalize("NFKC", root_name) != root_name
+    ):
         raise ValueError("package_root must be a single safe directory name")
     metadata_name = f"{root_name}/release-metadata.json"
     if archive.suffix == ".zip":
@@ -79,7 +92,7 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 if mode == 0o120000:
                     raise ValueError("archive contains a symbolic link")
                 names.append(validated_name)
-            if len(names) != len({name.casefold() for name in names}):
+            if len(names) != len({archive_collision_key(name) for name in names}):
                 raise ValueError("archive contains duplicate file paths")
             if metadata_name not in names:
                 raise ValueError("package metadata missing from zip archive")
@@ -94,7 +107,7 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 if not member.isfile():
                     raise ValueError("archive contains a non-regular file")
                 names.append(validated_name)
-            if len(names) != len({name.casefold() for name in names}):
+            if len(names) != len({archive_collision_key(name) for name in names}):
                 raise ValueError("archive contains duplicate file paths")
             member = source.getmember(metadata_name)
             content = source.extractfile(member)
