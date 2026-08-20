@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import json
 import os
-import stat
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -26,7 +27,11 @@ from scripts.desktop_common import (
     sha256_file,
     write_json,
 )
-from scripts.verify_release_manifest import validate_archive_name, validate_manifest
+from scripts.verify_release_manifest import (
+    validate_archive_name,
+    validate_manifest,
+    verify_archive_metadata,
+)
 
 
 class DesktopReleaseTests(unittest.TestCase):
@@ -96,7 +101,8 @@ class DesktopReleaseTests(unittest.TestCase):
             def fake_run(command, *, cwd, env=None):
                 dist = Path(command[command.index("--distpath") + 1])
                 dist.mkdir(parents=True)
-                (dist / "sims-backend").write_text("binary", encoding="utf-8")
+                executable = "sims-backend.exe" if os.name == "nt" else "sims-backend"
+                (dist / executable).write_text("binary", encoding="utf-8")
 
             with patch("scripts.build_desktop.run", side_effect=fake_run):
                 executable = build_backend(root, package, "macos-arm64", False)
@@ -108,7 +114,7 @@ class DesktopReleaseTests(unittest.TestCase):
     def test_packaged_migration_validation_reports_frozen_errors(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            executable = root / "fake-backend"
+            executable = root / "fake-backend.py"
             executable.write_text(
                 "#!/usr/bin/env python3\n"
                 "import os\n"
@@ -119,14 +125,13 @@ class DesktopReleaseTests(unittest.TestCase):
                 "raise SystemExit(1)\n",
                 encoding="utf-8",
             )
-            executable.chmod(executable.stat().st_mode | stat.S_IEXEC)
             with self.assertRaisesRegex(RuntimeError, "migration exploded"):
                 validate_packaged_migrations(executable, root, "0109_test_head")
 
     def test_packaged_migration_validation_requires_expected_head(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            executable = root / "fake-backend"
+            executable = root / "fake-backend.py"
             executable.write_text(
                 "#!/usr/bin/env python3\n"
                 "import os\n"
@@ -141,7 +146,6 @@ class DesktopReleaseTests(unittest.TestCase):
                 "db.close()\n",
                 encoding="utf-8",
             )
-            executable.chmod(executable.stat().st_mode | stat.S_IEXEC)
             self.assertEqual(
                 validate_packaged_migrations(executable, root, "0109_test_head"),
                 "0109_test_head",
@@ -308,6 +312,11 @@ class DesktopReleaseTests(unittest.TestCase):
             result = validate_manifest(manifest, allow_expired=True)
 
             self.assertEqual(result["source_sha"], "a" * 40)
+            mutated = json.loads(manifest.read_text(encoding="utf-8"))
+            mutated["target"]["architecture"] = "x86_64"
+            write_json(manifest, mutated)
+            with self.assertRaisesRegex(ValueError, "canonical target"):
+                validate_manifest(manifest, allow_expired=True)
 
     def test_manifest_rejects_wrong_provenance(self):
         with self.assertRaises(FileNotFoundError):
@@ -335,7 +344,47 @@ class DesktopReleaseTests(unittest.TestCase):
             package = Path(temporary)
             write_frontend_log_wrapper(package)
             wrapper = package / "frontend/log-wrapper.js"
-            self.assertIn("MAX_LOG_BYTES", wrapper.read_text(encoding="utf-8"))
+            server = package / "frontend/server.js"
+            server.write_text("process.stdout.write('x'.repeat(11 * 1024 * 1024));\n")
+            log = package / "frontend.log"
+            environment = os.environ.copy()
+            environment.update(
+                {
+                    "SIMS_FRONTEND_LOG": str(log),
+                    "SIMS_FRONTEND_SERVER": str(server),
+                }
+            )
+            subprocess.run(["node", str(wrapper)], env=environment, check=True, timeout=30)
+            self.assertGreater(log.stat().st_size, 0)
+            self.assertLessEqual(log.stat().st_size, 10 * 1024 * 1024)
+
+    def test_archive_rejects_case_collisions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / "collision.zip"
+            metadata = {
+                "schema_version": 1,
+                "application": "SIMS",
+                "source_sha": "a" * 40,
+                "version": "0.1.0",
+                "target": "macos-arm64",
+                "channel": "development",
+                "label": "UNSIGNED-TEST",
+                "include_docs": False,
+            }
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr("SIMS/release-metadata.json", json.dumps(metadata))
+                output.writestr("SIMS/RELEASE-METADATA.JSON", json.dumps(metadata))
+            manifest = {
+                "package_root": "SIMS",
+                "schema_version": 1,
+                "source_sha": "a" * 40,
+                "version": "0.1.0",
+                "target": {"name": "macos-arm64", **TARGETS["macos-arm64"]},
+                "channel": "development",
+                "label": "UNSIGNED-TEST",
+            }
+            with self.assertRaisesRegex(ValueError, "duplicate file paths"):
+                verify_archive_metadata(archive, manifest)
 
 
 if __name__ == "__main__":

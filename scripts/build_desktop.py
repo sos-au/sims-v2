@@ -270,8 +270,11 @@ def validate_packaged_migrations(executable: Path, package_dir: Path, expected_h
                 "AZURE_STORAGE_CONTAINER": "sims-files",
             }
         )
+        command = [str(executable), "--migrate"]
+        if executable.suffix == ".py":
+            command.insert(0, sys.executable)
         result = subprocess.run(
-            [str(executable), "--migrate"],
+            command,
             cwd=package_dir,
             env=environment,
             capture_output=True,
@@ -483,7 +486,7 @@ if errorlevel 1 (
   call "%~dp0stop-sims.cmd" >nul 2>&1
   exit /b 1
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:NODE_EXE -ArgumentList @($env:FRONTEND_WRAPPER) -WorkingDirectory $env:FRONTEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:FRONTEND_PID -Value $p.Id"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Start-Process -FilePath $env:NODE_EXE -ArgumentList @([char]34 + $env:FRONTEND_WRAPPER + [char]34) -WorkingDirectory $env:FRONTEND_DIR -WindowStyle Hidden -PassThru; Set-Content -Path $env:FRONTEND_PID -Value $p.Id"
 call :wait_for_url "http://127.0.0.1:%SIMS_FRONTEND_PORT%" 60
 if errorlevel 1 (
   echo SIMS frontend did not become ready. See "%SIMS_LOG_DIR%\\frontend.log".
@@ -562,7 +565,7 @@ cleanup_on_error() {
 }
 trap cleanup_on_error EXIT INT TERM
 mkdir -p "$SIMS_DATA_DIR/logs"
-"$ROOT/backend/sims-backend" >> "$SIMS_DATA_DIR/logs/sims-backend.log" 2>&1 &
+"$ROOT/backend/sims-backend" &
 printf '%s' "$!" > "$SIMS_DATA_DIR/.sims-backend.pid"
 i=0
 until curl --fail --silent "http://127.0.0.1:$BIND_PORT/health" >/dev/null; do

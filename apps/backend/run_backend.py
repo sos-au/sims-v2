@@ -24,6 +24,7 @@ from app.core.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
 _LOG_PATH: Path | None = None
+MAX_FRONTEND_LOG_BYTES = 10 * 1024 * 1024
 
 
 def configure_logging(data_dir: Path) -> Path:
@@ -214,7 +215,19 @@ def open_frontend_when_ready(url: str) -> None:
     logger.error("Frontend did not become ready at %s", url)
 
 
-def start_frontend() -> tuple[Popen[bytes], BinaryIO] | None:
+def relay_frontend_log(stream: BinaryIO, log_path: Path) -> None:
+    try:
+        for chunk in iter(lambda: stream.read(64 * 1024), b""):
+            with log_path.open("ab") as output:
+                output.write(chunk)
+            if log_path.stat().st_size > MAX_FRONTEND_LOG_BYTES:
+                content = log_path.read_bytes()
+                log_path.write_bytes(content[-MAX_FRONTEND_LOG_BYTES:])
+    finally:
+        stream.close()
+
+
+def start_frontend() -> tuple[Popen[bytes], threading.Thread] | None:
     paths = packaged_frontend()
     if paths is None:
         return None
@@ -223,41 +236,44 @@ def start_frontend() -> tuple[Popen[bytes], BinaryIO] | None:
     environment["HOSTNAME"] = "127.0.0.1"
     frontend_port = environment.get("SIMS_FRONTEND_PORT", "3000")
     environment["PORT"] = frontend_port
-    frontend_log = (DATA_DIR / "logs" / "frontend.log").open("ab")
-    try:
-        process = Popen(
-            [str(node), str(server)],
-            cwd=server.parent,
-            env=environment,
-            stdout=frontend_log,
-            stderr=subprocess.STDOUT,
-        )
-    except Exception:
-        frontend_log.close()
-        raise
+    log_path = DATA_DIR / "logs" / "frontend.log"
+    process = Popen(
+        [str(node), str(server)],
+        cwd=server.parent,
+        env=environment,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    if process.stdout is None:
+        process.kill()
+        raise RuntimeError("failed to capture packaged frontend output")
+    log_thread = threading.Thread(
+        target=relay_frontend_log,
+        args=(process.stdout, log_path),
+        daemon=True,
+    )
+    log_thread.start()
     threading.Thread(
         target=open_frontend_when_ready,
         args=(f"http://localhost:{frontend_port}",),
         daemon=True,
     ).start()
     logger.info("Started packaged frontend on port %s", frontend_port)
-    return process, frontend_log
+    return process, log_thread
 
 
-def stop_frontend(process: tuple[Popen[bytes], BinaryIO] | None) -> None:
+def stop_frontend(process: tuple[Popen[bytes], threading.Thread] | None) -> None:
     if process is None:
         return
-    try:
-        frontend_process, frontend_log = process
-        if frontend_process.poll() is None:
-            frontend_process.terminate()
-            try:
-                frontend_process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                frontend_process.kill()
-                frontend_process.wait(timeout=10)
-    finally:
-        frontend_log.close()
+    frontend_process, log_thread = process
+    if frontend_process.poll() is None:
+        frontend_process.terminate()
+        try:
+            frontend_process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            frontend_process.kill()
+            frontend_process.wait(timeout=10)
+    log_thread.join(timeout=1)
 
 
 def packaged_root() -> Path:
