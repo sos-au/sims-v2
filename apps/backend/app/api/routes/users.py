@@ -421,7 +421,7 @@ def assign_role(
         role = db.exec(select(Role).where(Role.name == body.role_name).with_for_update()).first()
     else:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Provide role_id or role_name.",
         )
     if role is None:
@@ -454,6 +454,20 @@ def assign_role(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This role can only be used in its owning centre.",
         )
+    if body.grant_source != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Role assignments created through this endpoint must use ADMIN source.",
+        )
+
+    assignment_scope = None if role.is_national else body.centre_id
+    if "role.assign" not in access.permissions_for(assignment_scope):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission in this assignment scope: role.assign",
+        )
+    if not role.is_national:
+        assert_centre_access(access, body.centre_id)
 
     valid_from = as_utc(body.valid_from) if body.valid_from is not None else utc_now()
     expires_at = as_utc(body.expires_at) if body.expires_at is not None else None
@@ -479,14 +493,6 @@ def assign_role(
                 detail="An overlapping active role placement already exists.",
             )
 
-    assignment_scope = None if role.is_national else body.centre_id
-    if "role.assign" not in access.permissions_for(assignment_scope):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Requires permission in this assignment scope: role.assign",
-        )
-    if not role.is_national:
-        assert_centre_access(access, body.centre_id)
     if role.is_national:
         grant_ceiling = access.permissions_for(None)
     else:
@@ -504,11 +510,18 @@ def assign_role(
         centre_id=body.centre_id,
         valid_from=valid_from,
         expires_at=expires_at,
-        grant_source=body.grant_source,
+        grant_source="ADMIN",
         granted_by=current_user.id,
     )
     db.add(assignment)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This role assignment could not be created.",
+        ) from exc
 
     audit_service.record_registered(
         db,
@@ -525,7 +538,7 @@ def assign_role(
                 "role_version": role.version,
                 "valid_from": valid_from.isoformat(),
                 "expires_at": expires_at.isoformat() if expires_at else None,
-                "grant_source": body.grant_source,
+                "grant_source": assignment.grant_source,
             },
             sort_keys=True,
         ),
@@ -558,9 +571,22 @@ def revoke_role(
 ) -> dict:
     """Revoke a role assignment. Centre-scoped assigners are limited to their
     own centres' non-national assignments."""
-    assignment = db.get(UserCentreRole, assignment_id)
-    if assignment is None or assignment.user_id != user_id:
+    db.execute(
+        update(UserCentreRole)
+        .where(UserCentreRole.id == assignment_id, UserCentreRole.user_id == user_id)
+        .values(updated_at=UserCentreRole.updated_at)
+    )
+    assignment = db.exec(
+        select(UserCentreRole)
+        .where(UserCentreRole.id == assignment_id, UserCentreRole.user_id == user_id)
+        .with_for_update()
+    ).first()
+    if assignment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    if assignment.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Assignment is already revoked."
+        )
 
     role = db.get(Role, assignment.role_id)
     assignment_scope = None if role is None or role.is_national else assignment.centre_id

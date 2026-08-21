@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from typing import Optional
@@ -22,6 +23,7 @@ from app.api.deps import (
 from app.core.time import utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
+from app.models.role_enum import PERMISSIONS
 from app.models.user import Permission, Role, UserCentreRole
 from app.services import audit_service
 from app.services.privileged_assurance import PRIVILEGED_PERMISSIONS
@@ -126,7 +128,7 @@ class RoleArchive(SQLModel):
     @model_validator(mode="after")
     def validate_reason(self) -> "RoleArchive":
         self.reason = self.reason.strip()
-        if not self.reason:
+        if len(self.reason) < 5:
             raise ValueError("Archive reason is required.")
         return self
 
@@ -253,7 +255,16 @@ def _get_custom_role(db: SessionDep, role_id: str) -> Role:
 
 def _role_snapshot(db: SessionDep, role: Role) -> str:
     permission_codes = role_permission_codes(db, role.id)
-    permission_digest = hashlib.sha256("\n".join(permission_codes).encode("utf-8")).hexdigest()
+    permission_catalogue = sorted(PERMISSIONS)
+    permission_bits = sum(
+        1 << index for index, code in enumerate(permission_catalogue) if code in permission_codes
+    )
+    bitmap_size = max(1, (len(permission_catalogue) + 7) // 8)
+    permission_bitmap = (
+        base64.urlsafe_b64encode(permission_bits.to_bytes(bitmap_size, "big"))
+        .decode("ascii")
+        .rstrip("=")
+    )
     return json.dumps(
         {
             "label": role_label(role),
@@ -264,13 +275,26 @@ def _role_snapshot(db: SessionDep, role: Role) -> str:
             "is_active": role.is_active,
             "is_national": role.is_national,
             "owner_centre_id": role.owner_centre_id,
-            "permission_codes": permission_codes,
+            "permission_catalogue": hashlib.sha256(
+                "\n".join(permission_catalogue).encode("utf-8")
+            ).hexdigest()[:12],
+            "permission_bitmap": permission_bitmap,
             "permission_count": len(permission_codes),
-            "permission_digest": permission_digest,
             "version": role.version,
         },
         sort_keys=True,
     )
+
+
+def _flush_role(db: SessionDep) -> None:
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A role with this name already exists.",
+        ) from exc
 
 
 def _commit_role(db: SessionDep) -> None:
@@ -326,7 +350,7 @@ def create_role(
         owner_centre_id=body.owner_centre_id,
     )
     db.add(role)
-    db.flush()
+    _flush_role(db)
     replace_role_permissions(db, role, codes)
     audit_service.record_registered(
         db,
@@ -478,7 +502,7 @@ def clone_role(
         owner_centre_id=owner_centre_id,
     )
     db.add(role)
-    db.flush()
+    _flush_role(db)
     replace_role_permissions(db, role, codes)
     audit_service.record_registered(
         db,

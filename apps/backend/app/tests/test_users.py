@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.core.time import utc_now
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
@@ -215,6 +216,58 @@ def test_assign_and_revoke_role_as_national_admin(client, session):
     )
     assert resp.status_code == 200
     assert client.get(f"{API}/users/{target.id}/roles").json() == []
+
+
+def test_non_overlapping_role_regrant_is_allowed(client, session):
+    centre = _make_centre(session, "TEMP")
+    admin = _make_user(session, "temporal.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    target = _make_user(session, "temporal.target")
+    csrf = _login(client, session, admin.username)
+    first_expiry = utc_now() + timedelta(days=2)
+    second_start = first_expiry + timedelta(minutes=1)
+
+    first = client.post(
+        f"{API}/users/{target.id}/roles",
+        json={
+            "role_name": "VIEWER",
+            "centre_id": centre.id,
+            "expires_at": first_expiry.isoformat(),
+        },
+        headers={"x-csrf-token": csrf},
+    )
+    assert first.status_code == 201, first.text
+
+    second = client.post(
+        f"{API}/users/{target.id}/roles",
+        json={
+            "role_name": "VIEWER",
+            "centre_id": centre.id,
+            "valid_from": second_start.isoformat(),
+            "expires_at": (second_start + timedelta(days=2)).isoformat(),
+        },
+        headers={"x-csrf-token": csrf},
+    )
+    assert second.status_code == 201, second.text
+
+
+def test_role_assignment_source_is_server_controlled(client, session):
+    centre = _make_centre(session, "SOURCE")
+    admin = _make_user(session, "source.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    target = _make_user(session, "source.target")
+    csrf = _login(client, session, admin.username)
+
+    response = client.post(
+        f"{API}/users/{target.id}/roles",
+        json={
+            "role_name": "VIEWER",
+            "centre_id": centre.id,
+            "grant_source": "SYSTEM",
+        },
+        headers={"x-csrf-token": csrf},
+    )
+    assert response.status_code == 422
 
 
 def test_coordinator_cannot_assign_roles(client, session):
