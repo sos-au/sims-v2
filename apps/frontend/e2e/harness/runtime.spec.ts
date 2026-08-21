@@ -98,7 +98,7 @@ harness.describe("generic browser runtime harness", () => {
   );
 
   harness(
-    "seeded runtime serves primary shell and attendance data",
+    "seeded runtime serves primary shell and Sangat data",
     async ({ page }) => {
       const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
         data: { username, password },
@@ -128,14 +128,13 @@ harness.describe("generic browser runtime harness", () => {
       const centres = (await centresApiResponse.json()) as CentreResponse[];
       expect(currentUser.username).toBe(username);
       expect(centres.length).toBeGreaterThan(0);
+      await expect(page).toHaveURL(/\/sangat$/);
       const centreNameMatcher = new RegExp(
         centres.map((centre) => escapeRegExp(centre.name)).join("|"),
         "i",
       );
 
-      await expect(
-        page.getByRole("heading", { name: "Sangat Attendance" }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Sangat" })).toBeVisible();
       await expect(
         page.getByRole("button", {
           name: centreNameMatcher,
@@ -152,7 +151,7 @@ harness.describe("generic browser runtime harness", () => {
       await page.locator(".content").click({ position: { x: 12, y: 110 } });
       await expect(switchCentreLabel).toBeHidden();
       await expect(
-        page.getByRole("button", { name: "Record attendance" }),
+        page.getByRole("link", { name: "Add sangat person" }),
       ).toBeVisible();
       await expect(
         page.locator(".sidebar").getByRole("link", {
@@ -160,6 +159,35 @@ harness.describe("generic browser runtime harness", () => {
           exact: true,
         }),
       ).toHaveCount(1);
+
+      const mfaStatusResponse = page.waitForResponse(
+        (response) =>
+          response.url() === `${apiUrl}/api/v1/auth/mfa/status` &&
+          response.request().method() === "GET",
+      );
+      await page.goto("/settings/security");
+      expect((await mfaStatusResponse).status()).toBe(200);
+      await expect(
+        page.getByRole("heading", { name: "Security", exact: true }),
+      ).toBeVisible();
+      await expect(page.locator(".settings-detail-card")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Set up authenticator" }),
+      ).toBeVisible();
+      const securityAccessibility = await new AxeBuilder({ page })
+        .include(".content")
+        .analyze();
+      expect(securityAccessibility.violations).toEqual([]);
+
+      await page.goto("/settings/check-in");
+      await expect(
+        page.getByRole("heading", { name: "Check-in policy", exact: true }),
+      ).toBeVisible();
+      await expect(page.locator(".settings-detail-card")).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Required gates", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole("checkbox").first()).toBeVisible();
 
       const accessibility = await new AxeBuilder({ page })
         .include(".content")

@@ -1,5 +1,5 @@
-import SangatAttendancePage from "./sangat-attendance/page";
+import { redirect } from "next/navigation";
 
 export default function HomePage() {
-  return <SangatAttendancePage />;
+  redirect("/sangat");
 }

@@ -30,6 +30,11 @@ export default function SecuritySettingsPage() {
   const [busy, setBusy] = React.useState(false);
   const [currentCode, setCurrentCode] = React.useState("");
 
+  React.useEffect(() => {
+    if (!recoveryCodes) return;
+    document.getElementById("recovery-codes-heading")?.focus();
+  }, [recoveryCodes]);
+
   async function startEnrol() {
     setBusy(true);
     setRecoveryCodes(null);
@@ -73,12 +78,12 @@ export default function SecuritySettingsPage() {
   }
 
   return (
-    <div className="page field-sheet field-sheet-form">
-      <div className="page-head" style={{ marginBottom: 18 }}>
+    <div className="page fade-in field-sheet field-sheet-form settings-detail-page">
+      <div className="page-head">
         <div>
           <div className="eyebrow">Settings</div>
           <h1 className="title">Security</h1>
-          <p className="subtitle">
+          <p className="subtitle settings-detail-intro">
             Enrol an authenticator for privileged actions (role changes, user
             provisioning, protected exports). Ordinary sign-in stays
             password-only.
@@ -86,13 +91,19 @@ export default function SecuritySettingsPage() {
         </div>
       </div>
 
-      <div className="card card-pad" style={{ maxWidth: 560 }}>
-        {status.isLoading && <p className="faint">Loading MFA status…</p>}
+      <section
+        className="settings-detail-card card card-pad"
+        aria-label="Authenticator enrolment"
+        style={{ maxWidth: 560 }}
+      >
+        {status.isLoading && (
+          <p className="settings-detail-note">Loading MFA status…</p>
+        )}
         {status.data && (
-          <div style={{ marginBottom: 16, fontSize: 14 }}>
-            <div>
-              Authenticator:{" "}
-              <strong>
+          <div className="settings-status-strip">
+            <div className="settings-status-item">
+              <span className="settings-label">Authenticator</span>
+              <strong className="settings-status-value">
                 {status.data.confirmed
                   ? "enrolled"
                   : status.data.enrolled
@@ -100,20 +111,23 @@ export default function SecuritySettingsPage() {
                     : "not enrolled"}
               </strong>
             </div>
-            <div className="faint" style={{ marginTop: 4 }}>
-              Session assurance: {status.data.assurance_level}
+            <div className="settings-status-item">
+              <span className="settings-label">Session assurance</span>
+              <strong className="settings-status-value">
+                {status.data.assurance_level}
+              </strong>
             </div>
           </div>
         )}
 
         {status.data?.confirmed && !secret && (
-          <div style={{ marginBottom: 14 }}>
-            <label className="text-sm font-medium" htmlFor="current-code">
+          <div className="settings-field">
+            <label className="settings-field-label" htmlFor="current-code">
               Current authenticator code (required to replace)
             </label>
             <Input
               id="current-code"
-              className="mt-1"
+              className="settings-input"
               inputMode="numeric"
               value={currentCode}
               onChange={(e) => setCurrentCode(e.target.value)}
@@ -124,6 +138,7 @@ export default function SecuritySettingsPage() {
 
         {!secret && (
           <Button
+            className="settings-action"
             type="button"
             disabled={busy || (status.data?.confirmed && !currentCode.trim())}
             onClick={() => void startEnrol()}
@@ -135,22 +150,14 @@ export default function SecuritySettingsPage() {
         )}
 
         {secret && (
-          <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
-            <p style={{ fontSize: 14 }}>
+          <div className="settings-enrolment">
+            <p className="settings-help">
               Scan this QR code with your authenticator app. If scanning is not
               available, enter the secret manually.
             </p>
             {otpauthUri ? (
               <div
-                style={{
-                  width: 200,
-                  height: 200,
-                  margin: "4px 0",
-                  padding: 10,
-                  borderRadius: 10,
-                  border: "1px solid var(--line)",
-                  background: "white",
-                }}
+                className="settings-qr"
                 aria-label="Authenticator enrolment QR code"
               >
                 <QRCodeCanvas
@@ -162,33 +169,26 @@ export default function SecuritySettingsPage() {
                 />
               </div>
             ) : null}
-            <label className="text-sm font-medium" htmlFor="enrol-secret">
+            <label className="settings-field-label" htmlFor="enrol-secret">
               Manual secret
             </label>
-            <code
-              id="enrol-secret"
-              style={{
-                display: "block",
-                padding: 10,
-                borderRadius: 8,
-                background: "var(--muted, #f1f5f9)",
-                wordBreak: "break-all",
-                fontSize: 13,
-              }}
-            >
+            <code id="enrol-secret" className="settings-secret">
               {secret}
             </code>
-            <label className="text-sm font-medium" htmlFor="confirm-code">
+            <label className="settings-field-label" htmlFor="confirm-code">
               Confirmation code
             </label>
             <Input
               id="confirm-code"
+              className="settings-input"
+              autoFocus
               inputMode="numeric"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="6-digit code"
             />
             <Button
+              className="settings-action"
               type="button"
               disabled={busy || code.trim().length < 6}
               onClick={() => void confirmEnrol()}
@@ -199,22 +199,26 @@ export default function SecuritySettingsPage() {
         )}
 
         {recoveryCodes && (
-          <div style={{ marginTop: 18 }}>
-            <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>
+          <section className="settings-recovery">
+            <h2
+              id="recovery-codes-heading"
+              className="settings-section-title"
+              tabIndex={-1}
+            >
               Recovery codes (save now)
             </h2>
-            <p className="faint" style={{ fontSize: 13, marginBottom: 8 }}>
+            <p className="settings-help">
               Each code works once. Store them offline — they will not be shown
               again.
             </p>
-            <ul style={{ fontFamily: "monospace", fontSize: 13, margin: 0 }}>
+            <ul className="settings-recovery-codes">
               {recoveryCodes.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
-          </div>
+          </section>
         )}
-      </div>
+      </section>
     </div>
   );
 }
