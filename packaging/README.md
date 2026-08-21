@@ -5,6 +5,7 @@ SIMS desktop packages contain:
 - PyInstaller backend executable.
 - Next.js standalone frontend.
 - Pinned Node `24.18.0` runtime.
+- Explicit start and stop launchers.
 - Migration runner and verified pre-migration backup.
 - Release metadata, CycloneDX SBOM, checksums and provenance.
 
@@ -23,8 +24,10 @@ continues to use `apps/backend/.local` and `apps/backend/uploads`.
 ## Development package
 
 Build on the target operating system. PyInstaller and Node do not cross-compile in this
-workflow. The builder requires Node `24.18.0` and npm `12.0.1`; it resolves relative
-`--output` and `--node-cache` paths from the calling directory before invoking tools.
+workflow. The builder requires Python SQLite `3.53.4` for macOS, Node `24.18.0` and npm
+`12.0.1`; it resolves relative `--output` and `--node-cache` paths from the calling
+directory before invoking tools. Windows Python with SQLite `3.50.4` to `3.51.2` uses
+rollback journal mode. Windows SQLite `3.51.3+` uses WAL.
 
 ```sh
 uv run --project apps/backend --group package --locked python scripts/build_desktop.py \
@@ -39,6 +42,30 @@ uv run --project apps/backend --locked python scripts/verify_release_manifest.py
 
 Development packages are labelled `UNSIGNED-TEST`, expire after seven days and are for
 nominated internal testers only. They are not stable release inputs.
+
+The build checks host SQLite before PyInstaller, passes same interpreter to PyInstaller,
+then checks SQLite version and journal mode inside packaged backend before migration
+validation. Custom CPython with SQLite `3.53.4` remains optional for Windows.
+
+Development packages do not include operator documentation by default. Add
+`--include-docs` only for packages intended for operators. RC packaging enables this
+option; the documentation is not copied into every development package.
+
+The package root is intentionally limited to `backend/`, `frontend/`, `node/`, the
+start/stop launcher pair and `release-metadata.json`, with optional `docs/`. PyInstaller
+working and distribution directories are removed before finalisation.
+
+The backend console is a build-time option, not a runtime `console=false` setting.
+Packages hide the console by default. Use `--console` for an internal diagnostic build.
+Both backend and frontend write logs to the stable data root:
+
+- Windows: `%LOCALAPPDATA%\SIMS\logs\sims-backend.log` and `frontend.log`
+- macOS: `~/Library/Application Support/SIMS/logs/sims-backend.log` and `frontend.log`
+
+`start-sims.cmd`/`start-sims.command` starts backend, waits for migrations and health,
+starts frontend, waits for frontend health, then opens the browser. The matching stop
+ launcher stops both processes, checkpoints WAL data when active, and verifies database
+ integrity. SQLite owns WAL and shared-memory sidecar cleanup; do not delete those files directly.
 
 Windows uses `--target windows-x86_64`. macOS Intel uses `--target macos-x86_64`.
 
@@ -80,6 +107,9 @@ Windows: Authenticode-sign both embedded PE files with an RFC 3161 timestamp, th
 signtool verify /pa /all /v backend\sims-backend.exe
 signtool verify /pa /all /v node\node.exe
 ```
+
+Release workflow must set protected variable `WINDOWS_SIGNING_CERT_THUMBPRINT` to
+trusted certificate thumbprint. Finalisation rejects any other signer.
 
 macOS: import the Developer ID certificate, sign both embedded executables and submit
 the final zip with `notarytool`, then:

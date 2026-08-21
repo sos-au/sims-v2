@@ -105,12 +105,13 @@ Initial target matrix:
 
 Accepted implementation pins:
 
-- Backend: Python `3.14.6`, uv `0.12.0`, Hatchling `1.31.0`.
+- Backend: Python `3.14.7`, uv `0.12.0`, Hatchling `1.31.0`.
 - Frontend: Node `24.18.0`, npm `12.0.1`.
 - npm has no LTS release train/dist-tag; `12.0.1` is the `latest` stable npm
   release at implementation time. It requires Node `^24.15.0 || >=26.0.0`, so
   the frontend baseline uses Node `24.18.0` and npm `12.0.1` together.
-- Backend images: `ghcr.io/astral-sh/uv:0.12.0@sha256:606e70c71c852d03f611b1e56a195d08648507018a7057fab82c4974c4eae105`, `python:3.14.6-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6`.
+- Backend images: `ghcr.io/astral-sh/uv:0.12.0@sha256:606e70c71c852d03f611b1e56a195d08648507018a7057fab82c4974c4eae105`, `python:3.14.7-slim@sha256:ce40764625a4ff50df3548277632e7f96c4e77fe75fa848aae9885476e7df5a4`.
+- SQLite runtime: `3.53.4`, built from `sqlite-autoconf-3530400.tar.gz` with SHA-256 `0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c` for the backend image. Native packages use WAL with SQLite `3.51.3+`; Windows packages may use rollback journal mode with SQLite `3.50.4` to `3.51.2`.
 - Frontend image: `node:24.18.0-alpine@sha256:a0b9bf06e4e6193cf7a0f58816cc935ff8c2a908f81e6f1a95432d679c54fbfd`.
 - CI actions: checkout `3d3c42e5aac5ba805825da76410c181273ba90b1`, setup-python `5fda3b95a4ea91299a34e894583c3862153e4b97`, setup-node `820762786026740c76f36085b0efc47a31fe5020`, upload-artifact `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a`.
 - 2026-07-29 upgrade review: Alembic `1.18.5`, FastAPI `0.140.13`, shadcn `4.16.0` and Node types `24.13.3` are current compatible patch/runtime-aligned updates. ESLint `10.x`, TypeScript `7.x` and Node types `26.x` remain separate major migrations pending compatibility evidence.

@@ -3,7 +3,7 @@ name = "sims-backend"
 version = "0.1.0"
 description = "Seva Information Management System FastAPI backend"
 readme = "README.md"
-requires-python = "==3.14.6"
+requires-python = "==3.14.7"
 authors = [{ name = "RSSB Dev" }]
 dependencies = [
     "alembic==1.18.5",

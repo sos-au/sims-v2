@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 env:
-  PYTHON_VERSION: "3.14.6"
+  PYTHON_VERSION: "3.14.7"
   UV_VERSION: "0.12.0"
 
 jobs:

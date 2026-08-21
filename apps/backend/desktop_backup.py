@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
+from app.core.sqlite import ensure_supported_sqlite
+
 MAX_BACKUP_FILES = 10_000
 MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
 
@@ -57,6 +59,32 @@ def _hash_file(path: Path) -> str:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def checkpoint_database(database: Path) -> None:
+    """Checkpoint SQLite WAL contents after all application processes stop."""
+    if not database.is_file():
+        raise RuntimeError(f"SQLite database not found: {database}")
+    ensure_supported_sqlite()
+    try:
+        with closing(sqlite3.connect(database, timeout=30)) as connection:
+            locking_mode = connection.execute("PRAGMA locking_mode=EXCLUSIVE").fetchone()
+            if locking_mode is None or locking_mode[0].lower() != "exclusive":
+                raise RuntimeError(f"SQLite exclusive lock could not be acquired: {database}")
+            journal_mode = connection.execute("PRAGMA journal_mode").fetchone()
+            if journal_mode is None or journal_mode[0].lower() not in {"wal", "delete", "truncate"}:
+                raise RuntimeError(f"SQLite journal mode is unsupported: {database}")
+            if journal_mode[0].lower() == "wal":
+                result = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                if result is None or result[0] != 0:
+                    raise RuntimeError(f"SQLite WAL checkpoint was busy: {database}")
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if integrity is None or integrity[0] != "ok":
+                raise RuntimeError(f"SQLite integrity check failed: {database}")
+    except sqlite3.OperationalError as error:
+        if "locked" in str(error).lower() or "busy" in str(error).lower():
+            raise RuntimeError(f"SQLite WAL checkpoint was busy: {database}") from error
+        raise
 
 
 def _remove_path(path: Path) -> None:
@@ -176,6 +204,7 @@ def create_verified_backup(
     backup_dir: Path,
     secret_file: Path | None = None,
 ) -> Path | None:
+    ensure_supported_sqlite()
     if not database.exists():
         return None
     backup_dir.mkdir(parents=True, exist_ok=True)
@@ -232,6 +261,7 @@ def restore_verified_backup(
     media_dir: Path,
     secret_file: Path | None = None,
 ) -> None:
+    ensure_supported_sqlite()
     with tempfile.TemporaryDirectory(prefix="sims-backup-restore-") as temporary:
         root = Path(temporary)
         _extract_archive(archive, root)

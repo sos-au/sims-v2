@@ -273,6 +273,7 @@ def finalise_release(
     channel: str,
     signing_status: str,
     signer: str,
+    signatures_verified: bool = False,
 ) -> Path:
     target_info = TARGETS[target]
     epoch = source_epoch(repo_root, source_sha)
@@ -284,6 +285,23 @@ def finalise_release(
         deterministic_tar_gz(package_dir, archive, epoch)
 
     package_sha256 = sha256_file(archive)
+    signed_paths = []
+    if signing_status == "signed":
+        signed_paths = (
+            ["backend/sims-backend.exe", "node/node.exe"]
+            if target_info["os"] == "windows"
+            else ["backend/sims-backend", "node/bin/node"]
+        )
+    signature_verification = None
+    if signing_status == "signed":
+        signature_verification = {
+            "status": ("verified" if signatures_verified else "unverified"),
+            "run_id": os.getenv("GITHUB_RUN_ID", "local"),
+            "source_sha": source_sha,
+            "target": target,
+            "archive_sha256": package_sha256,
+            "paths": signed_paths,
+        }
     sbom = output_dir / f"{package_dir.name}.sbom.cdx.json"
     write_json(sbom, make_sbom(repo_root, target, version, package_sha256))
     provenance = output_dir / f"{package_dir.name}.provenance.json"
@@ -301,6 +319,7 @@ def finalise_release(
                 archive.name: sha256_file(archive),
                 sbom.name: sha256_file(sbom),
             },
+            "signature_verification": signature_verification,
             "repository": os.getenv("GITHUB_REPOSITORY", "local"),
             "ref": os.getenv("GITHUB_REF", "local"),
             "commit": source_sha,
@@ -311,13 +330,6 @@ def finalise_release(
     expires = (
         iso_time(created_epoch + 7 * 24 * 60 * 60) if channel == "development" else None
     )
-    signed_paths = []
-    if signing_status == "signed":
-        signed_paths = (
-            ["backend/sims-backend.exe", "node/node.exe"]
-            if target_info["os"] == "windows"
-            else ["backend/sims-backend", "node/bin/node"]
-        )
     manifest = {
         "schema_version": 1,
         "kind": "sims-desktop-release",

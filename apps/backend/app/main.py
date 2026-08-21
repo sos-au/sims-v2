@@ -14,13 +14,18 @@ from fastapi.responses import JSONResponse
 
 from app.api.main import api_router
 from app.core.config import settings
+from app.core.database import engine
+from app.core.paths import FROZEN
 from app.fixtures import assert_no_demo_dataset_in_production
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    assert_no_demo_dataset_in_production()
-    yield
+    try:
+        assert_no_demo_dataset_in_production()
+        yield
+    finally:
+        engine.dispose()
 
 
 app = FastAPI(
@@ -88,7 +93,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
     allow_origin_regex=(
-        r"http://localhost:\d+" if settings.APP_ENV in {"development", "test"} else None
+        r"http://localhost:\d+"
+        if not FROZEN and settings.APP_ENV in {"development", "test"}
+        else None
     ),
     allow_credentials=True,
     allow_methods=["*"],

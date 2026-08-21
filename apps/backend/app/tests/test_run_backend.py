@@ -1,8 +1,16 @@
+from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
-from run_backend import instance_lock
+from run_backend import (
+    MAX_FRONTEND_LOG_BYTES,
+    instance_lock,
+    relay_frontend_log,
+    write_cli_output,
+    write_sqlite_version,
+)
 
 pytestmark = pytest.mark.runtime
 
@@ -12,3 +20,30 @@ def test_instance_lock_rejects_second_runtime(tmp_path: Path):
         with pytest.raises(RuntimeError, match="another SIMS instance"):
             with instance_lock(tmp_path):
                 pass
+
+
+def test_frontend_log_relay_is_bounded(tmp_path: Path):
+    log_path = tmp_path / "frontend.log"
+
+    relay_frontend_log(BytesIO(b"x" * (MAX_FRONTEND_LOG_BYTES + 1)), log_path)
+
+    assert 0 < log_path.stat().st_size <= MAX_FRONTEND_LOG_BYTES
+
+
+def test_cli_output_writes_when_console_is_hidden():
+    writes: list[tuple[int, bytes]] = []
+    with patch(
+        "run_backend.os.write", side_effect=lambda fd, payload: writes.append((fd, payload))
+    ):
+        write_cli_output("3.53.4")
+
+    assert writes == [(1, b"3.53.4\n")]
+
+
+def test_sqlite_version_can_write_to_explicit_output_file(tmp_path: Path, monkeypatch):
+    output = tmp_path / "sqlite-version.txt"
+    monkeypatch.setenv("SIMS_SQLITE_VERSION_OUTPUT", str(output))
+
+    write_sqlite_version("3.53.4")
+
+    assert output.read_text(encoding="utf-8") == "3.53.4\n"

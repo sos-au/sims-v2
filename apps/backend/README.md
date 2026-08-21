@@ -6,7 +6,7 @@ APIs. Companion web client lives in [`../frontend`](../frontend).
 
 ## Stack
 
-- Python 3.14.6
+- Python 3.14.7
 - FastAPI and Uvicorn
 - SQLModel and SQLAlchemy
 - Alembic migrations

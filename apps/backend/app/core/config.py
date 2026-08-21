@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     def is_allowed_origin(self, origin: str) -> bool:
         if origin in self.allowed_origins_list:
             return True
-        if self.APP_ENV not in {"development", "test"}:
+        if FROZEN or self.APP_ENV not in {"development", "test"}:
             return False
         try:
             parsed = urlsplit(origin)
