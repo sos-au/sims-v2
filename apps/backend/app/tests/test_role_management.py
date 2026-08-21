@@ -142,3 +142,26 @@ def test_centre_admin_cannot_create_national_custom_role(migrated_client, migrat
         },
     )
     assert response.status_code == 403
+
+
+def test_mixed_scope_user_needs_national_management_permission(migrated_client, migrated_session):
+    centre = Centre(name="Mixed Role Centre", code="MIXED-ROLE")
+    migrated_session.add(centre)
+    migrated_session.commit()
+    user = _make_user(migrated_session, "mixed.role.manager")
+    _assign(migrated_session, user, Role.NATIONAL_VIEWER)
+    _assign(migrated_session, user, Role.CENTRE_ADMIN, centre_id=centre.id)
+    csrf = _login_elevated(migrated_client, migrated_session, user.username)
+
+    response = migrated_client.post(
+        f"{API}/roles",
+        headers={"x-csrf-token": csrf},
+        json={
+            "label": "Blocked national role",
+            "description": "This must stay outside centre scope.",
+            "is_national": True,
+            "permission_codes": ["event.read"],
+            "reason": "Test exact national management scope.",
+        },
+    )
+    assert response.status_code == 403

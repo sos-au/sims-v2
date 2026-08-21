@@ -27,6 +27,7 @@ from app.services import audit_service
 from app.services.privileged_assurance import PRIVILEGED_PERMISSIONS
 from app.services.role_management import (
     replace_role_permissions,
+    require_role_permission,
     role_label,
     role_label_key,
     role_permission_codes,
@@ -141,13 +142,9 @@ def _role_view(db: SessionDep, role: Role, access: CurrentAccess) -> RoleCatalog
     if not access.is_national:
         assignment_filters.append(UserCentreRole.centre_id.in_(access.centre_ids))
     assigned_user_count = db.exec(
-        select(func.count(UserCentreRole.id)).where(*assignment_filters)
+        select(func.count(func.distinct(UserCentreRole.user_id))).where(*assignment_filters)
     ).one()
-    can_edit = (
-        not role.is_system
-        and "role.manage" in access.all_permissions
-        and (access.is_national or role.owner_centre_id in access.centre_ids)
-    )
+    can_edit = not role.is_system and _can_manage_role(access, role)
     return RoleCatalogueItem(
         id=role.id,
         name=role.name,
@@ -164,6 +161,21 @@ def _role_view(db: SessionDep, role: Role, access: CurrentAccess) -> RoleCatalog
         can_edit=can_edit,
         can_archive=can_edit and role.is_active,
     )
+
+
+def _can_manage_role(access: CurrentAccess, role: Role) -> bool:
+    if role.is_system:
+        return False
+    try:
+        require_role_permission(
+            access,
+            "role.manage",
+            is_national=role.is_national,
+            owner_centre_id=role.owner_centre_id,
+        )
+    except HTTPException:
+        return False
+    return True
 
 
 @router.get(
@@ -225,6 +237,7 @@ def _ensure_owner_centre(db: SessionDep, centre_id: str | None) -> None:
 
 
 def _get_custom_role(db: SessionDep, role_id: str) -> Role:
+    db.execute(update(Role).where(Role.id == role_id).values(version=Role.version))
     role = db.exec(select(Role).where(Role.id == role_id).with_for_update()).first()
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found.")
@@ -251,6 +264,7 @@ def _role_snapshot(db: SessionDep, role: Role) -> str:
             "is_active": role.is_active,
             "is_national": role.is_national,
             "owner_centre_id": role.owner_centre_id,
+            "permission_codes": permission_codes,
             "permission_count": len(permission_codes),
             "permission_digest": permission_digest,
             "version": role.version,
@@ -283,6 +297,12 @@ def create_role(
     _ensure_owner_centre(db, body.owner_centre_id)
     validate_role_scope(
         access,
+        is_national=body.is_national,
+        owner_centre_id=body.owner_centre_id,
+    )
+    require_role_permission(
+        access,
+        "role.manage",
         is_national=body.is_national,
         owner_centre_id=body.owner_centre_id,
     )
@@ -347,6 +367,12 @@ def update_role(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Role is outside your scope."
         )
+    require_role_permission(
+        access,
+        "role.manage",
+        is_national=role.is_national,
+        owner_centre_id=role.owner_centre_id,
+    )
     _ensure_unique_label(db, body.label, role.id)
     codes = validate_permission_ceiling(
         db,
@@ -406,12 +432,16 @@ def clone_role(
     role_id: str,
     body: RoleClone,
 ) -> RoleCatalogueItem:
+    db.execute(update(Role).where(Role.id == role_id).values(version=Role.version))
     source = db.exec(select(Role).where(Role.id == role_id).with_for_update()).first()
     if source is None or not source.is_active:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found.")
-    if source.is_national and not access.is_national:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Role is outside your scope."
+    if not source.is_system:
+        require_role_permission(
+            access,
+            "role.manage",
+            is_national=source.is_national,
+            owner_centre_id=source.owner_centre_id,
         )
     _ensure_unique_label(db, body.label)
     owner_centre_id = body.owner_centre_id
@@ -423,6 +453,12 @@ def clone_role(
         owner_centre_id=owner_centre_id,
     )
     _ensure_owner_centre(db, owner_centre_id)
+    require_role_permission(
+        access,
+        "role.manage",
+        is_national=source.is_national,
+        owner_centre_id=owner_centre_id,
+    )
     codes = validate_permission_ceiling(
         db,
         access,
@@ -486,6 +522,12 @@ def archive_role(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Role is outside your scope."
         )
+    require_role_permission(
+        access,
+        "role.manage",
+        is_national=role.is_national,
+        owner_centre_id=role.owner_centre_id,
+    )
     now = utc_now()
     active_assignment = db.exec(
         select(UserCentreRole).where(

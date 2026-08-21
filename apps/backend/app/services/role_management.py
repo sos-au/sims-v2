@@ -48,6 +48,22 @@ def validate_role_scope(
         )
 
 
+def require_role_permission(
+    access: CurrentAccess,
+    permission: str,
+    *,
+    is_national: bool,
+    owner_centre_id: str | None,
+) -> None:
+    """Require permission in exact role scope, not only somewhere in access."""
+    scope = None if is_national or owner_centre_id is None else owner_centre_id
+    if permission not in access.permissions_for(scope):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Requires permission in this role scope: {permission}",
+        )
+
+
 def validate_permission_ceiling(
     db: Session,
     access: CurrentAccess,

@@ -11,12 +11,14 @@ DELETE /users/{id}/roles/{assignment_id} — revoke a role assignment (gated rol
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field
-from sqlalchemy import or_
+from sqlalchemy import or_, update
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, select
 
 from app.api.deps import (
@@ -410,8 +412,12 @@ def assign_role(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     if body.role_id:
+        db.execute(update(Role).where(Role.id == body.role_id).values(version=Role.version))
         role = db.exec(select(Role).where(Role.id == body.role_id).with_for_update()).first()
     elif body.role_name:
+        role_id = db.exec(select(Role.id).where(Role.name == body.role_name)).first()
+        if role_id is not None:
+            db.execute(update(Role).where(Role.id == role_id).values(version=Role.version))
         role = db.exec(select(Role).where(Role.name == body.role_name).with_for_update()).first()
     else:
         raise HTTPException(
@@ -473,14 +479,13 @@ def assign_role(
                 detail="An overlapping active role placement already exists.",
             )
 
-    # Centre-scoped assigners can only grant non-national roles within their own
-    # centre(s); national assigners are unrestricted.
-    if not access.is_national:
-        if role.is_national:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only a national admin can assign a national role.",
-            )
+    assignment_scope = None if role.is_national else body.centre_id
+    if "role.assign" not in access.permissions_for(assignment_scope):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission in this assignment scope: role.assign",
+        )
+    if not role.is_national:
         assert_centre_access(access, body.centre_id)
     if role.is_national:
         grant_ceiling = access.permissions_for(None)
@@ -503,6 +508,7 @@ def assign_role(
         granted_by=current_user.id,
     )
     db.add(assignment)
+    db.flush()
 
     audit_service.record_registered(
         db,
@@ -511,11 +517,29 @@ def assign_role(
         entity_id=user_id,
         actor_id=current_user.id,
         centre_id=body.centre_id,
-        field="role",
-        new_value=role.name,
+        field="role_assignment",
+        new_value=json.dumps(
+            {
+                "assignment_id": assignment.id,
+                "role": role.name,
+                "role_version": role.version,
+                "valid_from": valid_from.isoformat(),
+                "expires_at": expires_at.isoformat() if expires_at else None,
+                "grant_source": body.grant_source,
+            },
+            sort_keys=True,
+        ),
+        subject_version=role.version,
     )
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A role assignment with this user, role and centre already exists.",
+        ) from exc
     db.refresh(assignment)
     return _assignment_view(db, assignment)
 
@@ -539,12 +563,13 @@ def revoke_role(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
 
     role = db.get(Role, assignment.role_id)
-    if not access.is_national:
-        if role is not None and role.is_national:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only a national admin can revoke a national role.",
-            )
+    assignment_scope = None if role is None or role.is_national else assignment.centre_id
+    if "role.assign" not in access.permissions_for(assignment_scope):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires permission in this assignment scope: role.assign",
+        )
+    if role is not None and not role.is_national:
         assert_centre_access(access, assignment.centre_id)
 
     audit_service.record_registered(
@@ -554,8 +579,19 @@ def revoke_role(
         entity_id=user_id,
         actor_id=current_user.id,
         centre_id=assignment.centre_id,
-        field="role",
-        old_value=role.name if role else None,
+        field="role_assignment",
+        old_value=json.dumps(
+            {
+                "assignment_id": assignment.id,
+                "role": role.name if role else None,
+                "role_version": role.version if role else None,
+                "valid_from": assignment.valid_from.isoformat(),
+                "expires_at": assignment.expires_at.isoformat() if assignment.expires_at else None,
+                "grant_source": assignment.grant_source,
+            },
+            sort_keys=True,
+        ),
+        subject_version=role.version if role else None,
     )
 
     assignment.revoked_at = utc_now()

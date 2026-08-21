@@ -51,6 +51,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    custom_role_count = bind.execute(
+        sa.text("SELECT COUNT(*) FROM role WHERE is_system = 0")
+    ).scalar_one()
+    if custom_role_count:
+        raise RuntimeError("Cannot downgrade while custom roles exist.")
     op.drop_index("uq_role_label_key", table_name="role")
     op.drop_column("role", "owner_centre_id")
     op.drop_column("role", "version")

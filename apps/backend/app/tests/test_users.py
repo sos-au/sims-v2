@@ -270,3 +270,19 @@ def test_centre_admin_cannot_assign_national_or_other_centre(client, session):
         headers={"x-csrf-token": csrf},
     )
     assert resp.status_code == 201, resp.text
+
+
+def test_mixed_scope_user_cannot_assign_national_role(client, session):
+    centre = _make_centre(session, "MIX")
+    assigner = _make_user(session, "mixed.assigner")
+    _assign(session, assigner, Role.NATIONAL_VIEWER)
+    _assign(session, assigner, Role.CENTRE_ADMIN, centre_id=centre.id)
+    target = _make_user(session, "mixed.target")
+    csrf = _login(client, session, assigner.username)
+
+    response = client.post(
+        f"{API}/users/{target.id}/roles",
+        json={"role_name": "NATIONAL_VIEWER"},
+        headers={"x-csrf-token": csrf},
+    )
+    assert response.status_code == 403
