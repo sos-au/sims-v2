@@ -2503,7 +2503,7 @@ h2.sec,
 
 /* Field Sheet extension: security and check-in policy settings. */
 .settings-detail-page {
-  max-width: 1040px;
+  max-width: 1560px;
 }
 .settings-detail-page .settings-detail-intro {
   color: var(--field-ink-soft);
@@ -2558,6 +2558,10 @@ h2.sec,
 .settings-detail-page [data-slot="input"].settings-input:focus {
   border-color: var(--field-teal);
   box-shadow: 0 0 0 3px #bfe0e1;
+}
+.settings-detail-page .settings-checkbox {
+  border: 1px solid #afc9cc;
+  background: #fcfefe;
 }
 .settings-action {
   min-height: 40px;
@@ -2639,10 +2643,6 @@ h2.sec,
   display: flex;
   align-items: flex-start;
   gap: 10px;
-}
-.settings-section-icon {
-  flex: 0 0 auto;
-  color: var(--field-teal-dark);
 }
 .settings-policy-row {
   display: grid;
