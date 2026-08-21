@@ -29,8 +29,7 @@ interface RoleAssignmentDialogProps {
   user: UserRef;
   roles: RoleCatalogueItem[];
   centres: Centre[];
-  isNationalUser: boolean;
-  centreIds: string[];
+  assignableCentreIds: string[];
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -45,8 +44,7 @@ export function RoleAssignmentDialog({
   user,
   roles,
   centres,
-  isNationalUser,
-  centreIds,
+  assignableCentreIds,
 }: RoleAssignmentDialogProps) {
   const { centre: currentCentre } = useCentre();
   const { data: assignments, isLoading } = useUserRoles(
@@ -62,11 +60,8 @@ export function RoleAssignmentDialog({
     roles.find((item) => item.name === name)?.label ??
     name.replaceAll("_", " ");
   const availableCentres = React.useMemo(
-    () =>
-      isNationalUser
-        ? centres
-        : centres.filter((item) => centreIds.includes(item.id)),
-    [centres, centreIds, isNationalUser],
+    () => centres.filter((item) => assignableCentreIds.includes(item.id)),
+    [assignableCentreIds, centres],
   );
   const needsCentre = selectedRole ? !selectedRole.is_national : false;
   const selectedCentre = availableCentres.find((item) => item.id === centreId);

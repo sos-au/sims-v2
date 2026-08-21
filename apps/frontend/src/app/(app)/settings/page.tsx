@@ -14,7 +14,7 @@ interface SettingsCard {
   icon: string;
   title: string;
   desc: string;
-  perm: string | null;
+  perm: string | string[] | null;
   centreScoped?: boolean;
 }
 
@@ -31,7 +31,7 @@ const CARDS: SettingsCard[] = [
     icon: "people",
     title: "Roles & permissions",
     desc: "Assign and revoke roles per user, scoped to a centre.",
-    perm: "role.assign",
+    perm: ["role.read", "role.assign", "role.manage"],
   },
   {
     href: "/settings/activity-log",

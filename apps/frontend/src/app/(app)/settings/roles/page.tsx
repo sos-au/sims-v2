@@ -49,7 +49,13 @@ function moduleLabel(module: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function RoleScope({ role }: { role: RoleCatalogueItem }) {
+function RoleScope({
+  role,
+  centres,
+}: {
+  role: RoleCatalogueItem;
+  centres: { id: string; name: string }[];
+}) {
   if (role.is_national) {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm">
@@ -58,10 +64,11 @@ function RoleScope({ role }: { role: RoleCatalogueItem }) {
       </span>
     );
   }
+  const owner = centres.find((centre) => centre.id === role.owner_centre_id);
   return (
     <span className="inline-flex items-center gap-1.5 text-sm">
       <Icon name="mapPin" className="size-4 text-muted-foreground" />
-      Centre role
+      {owner?.name ?? "Centre role"}
     </span>
   );
 }
@@ -72,6 +79,7 @@ export default function RolesPage() {
     canInCentre,
     centreIds,
     isNational,
+    user,
     isLoading: meLoading,
   } = useCurrentUser();
   const { centres } = useCentre();
@@ -97,6 +105,14 @@ export default function RolesPage() {
   const canCreateNational = canInCentre("role.manage", null);
   const canCreateCentre =
     isNational || centreIds.some((id) => canInCentre("role.manage", id));
+  const manageableCentreIds = centres
+    .filter((centre) => canInCentre("role.manage", centre.id))
+    .map((centre) => centre.id);
+  const assignableCentreIds = centres
+    .filter((centre) => canInCentre("role.assign", centre.id))
+    .map((centre) => centre.id);
+  const nationalPermissionCodes = user?.national_permissions ?? [];
+  const permissionsByCentre = user?.permissions_by_centre ?? {};
   const filteredUsers = (users ?? []).filter((user) =>
     user.name.toLowerCase().includes(userSearch.trim().toLowerCase()),
   );
@@ -194,7 +210,7 @@ export default function RolesPage() {
                         </button>
                       </TableCell>
                       <TableCell>
-                        <RoleScope role={role} />
+                        <RoleScope role={role} centres={centres} />
                       </TableCell>
                       <TableCell>
                         <span className="tabular-nums text-sm">
@@ -235,6 +251,7 @@ export default function RolesPage() {
                 (selectedRole.is_national ? canCreateNational : canCreateCentre)
               }
               canCreateNational={canCreateNational}
+              centres={centres}
               onEdit={() => setEditor({ mode: "edit", role: selectedRole })}
               onClone={() => setEditor({ mode: "clone", role: selectedRole })}
               onArchive={() => setArchiveRole(selectedRole)}
@@ -326,8 +343,9 @@ export default function RolesPage() {
           role={editor.role}
           permissions={permissions}
           centres={centres}
-          isNationalUser={isNational}
-          centreIds={centreIds}
+          manageableCentreIds={manageableCentreIds}
+          nationalPermissionCodes={nationalPermissionCodes}
+          permissionsByCentre={permissionsByCentre}
         />
       )}
       {archiveRole && (
@@ -361,8 +379,7 @@ export default function RolesPage() {
           user={assignmentUser}
           roles={roles}
           centres={centres}
-          isNationalUser={isNational}
-          centreIds={centreIds}
+          assignableCentreIds={assignableCentreIds}
         />
       )}
     </div>
@@ -375,6 +392,7 @@ function RoleDetail({
   canManage,
   canClone,
   canCreateNational,
+  centres,
   onEdit,
   onClone,
   onArchive,
@@ -384,6 +402,7 @@ function RoleDetail({
   canManage: boolean;
   canClone: boolean;
   canCreateNational: boolean;
+  centres: { id: string; name: string }[];
   onEdit: () => void;
   onClone: () => void;
   onArchive: () => void;
@@ -416,7 +435,10 @@ function RoleDetail({
           <div>
             <p className="text-xs text-muted-foreground">Scope</p>
             <p className="mt-1 font-medium">
-              {role.is_national ? "All centres" : "Owning centre only"}
+              {role.is_national
+                ? "All centres"
+                : (centres.find((centre) => centre.id === role.owner_centre_id)
+                    ?.name ?? "Owning centre only")}
             </p>
           </div>
           <div>

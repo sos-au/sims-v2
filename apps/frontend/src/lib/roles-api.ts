@@ -132,7 +132,10 @@ export function useAssignRole(userId: string) {
       });
     },
     onSuccess: () =>
-      qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+      ]),
   });
 }
 
@@ -146,6 +149,9 @@ export function useRevokeRole(userId: string) {
       });
     },
     onSuccess: () =>
-      qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+      ]),
   });
 }

@@ -33,8 +33,9 @@ interface RoleEditorDialogProps {
   role?: RoleCatalogueItem;
   permissions: PermissionCatalogueItem[];
   centres: Centre[];
-  isNationalUser: boolean;
-  centreIds: string[];
+  manageableCentreIds: string[];
+  nationalPermissionCodes: string[];
+  permissionsByCentre: Record<string, string[]>;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -66,16 +67,14 @@ export function RoleEditorDialog({
   role,
   permissions,
   centres,
-  isNationalUser,
-  centreIds,
+  manageableCentreIds,
+  nationalPermissionCodes,
+  permissionsByCentre,
 }: RoleEditorDialogProps) {
   const { centre: currentCentre } = useCentre();
   const availableCentres = React.useMemo(
-    () =>
-      isNationalUser
-        ? centres
-        : centres.filter((item) => centreIds.includes(item.id)),
-    [centres, centreIds, isNationalUser],
+    () => centres.filter((item) => manageableCentreIds.includes(item.id)),
+    [centres, manageableCentreIds],
   );
   const create = useCreateRole();
   const update = useUpdateRole(role?.id ?? "");
@@ -101,6 +100,19 @@ export function RoleEditorDialog({
       ? (role?.is_national ?? false)
       : scope === "national";
   const effectiveOwner = isNational ? null : ownerCentreId || null;
+  const allowedPermissionCodes = new Set(
+    isNational
+      ? nationalPermissionCodes
+      : [
+          ...nationalPermissionCodes,
+          ...(effectiveOwner
+            ? (permissionsByCentre[effectiveOwner] ?? [])
+            : []),
+        ],
+  );
+  const visiblePermissions = permissions.filter((permission) =>
+    allowedPermissionCodes.has(permission.code),
+  );
   const isPending = create.isPending || update.isPending || clone.isPending;
   const canSubmit =
     label.trim().length >= 2 &&
@@ -171,7 +183,7 @@ export function RoleEditorDialog({
       : mode === "clone"
         ? `Clone ${role?.label ?? "role"}`
         : "Create custom role";
-  const groups = permissionGroups(permissions);
+  const groups = permissionGroups(visiblePermissions);
 
   return (
     <Dialog
@@ -221,7 +233,7 @@ export function RoleEditorDialog({
                   if (event.target.value === "national") setOwnerCentreId("");
                 }}
               >
-                {isNationalUser && (
+                {nationalPermissionCodes.includes("role.manage") && (
                   <option value="national">All centres</option>
                 )}
                 <option value="centre">One centre</option>
@@ -274,7 +286,7 @@ export function RoleEditorDialog({
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   Select at least one permission. Descriptions use everyday
-                  language.
+                  language. Only access within your management scope is shown.
                 </p>
               </div>
               <Badge variant="secondary">{selectedCodes.length} selected</Badge>
