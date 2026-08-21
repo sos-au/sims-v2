@@ -144,6 +144,9 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 expanded_size += member.file_size
                 if expanded_size > MAX_PACKAGE_BYTES:
                     raise ValueError("archive expands beyond bounded verification limits")
+            bad_member = source.testzip()
+            if bad_member is not None:
+                raise ValueError(f"archive member failed CRC validation: {bad_member}")
             if len(all_names) != len({archive_collision_key(name) for name in all_names}):
                 raise ValueError("archive contains duplicate file paths")
             reject_file_prefixes(names, all_names)
@@ -172,6 +175,11 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                     raise ValueError(
                         f"archive executable is not marked executable: {validated_name}"
                     )
+                content = source.extractfile(member)
+                if content is None:
+                    raise ValueError("archive member could not be read")
+                while content.read(1024 * 1024):
+                    pass
                 names.append(validated_name)
                 expanded_size += member.size
                 if expanded_size > MAX_PACKAGE_BYTES:
@@ -453,7 +461,7 @@ def validate_manifest(
         ):
             raise ValueError("RC/stable provenance must come from Desktop Release workflow")
         if preverified_signature_run_id is not None and (
-            not preverified_signature_run_id
+            not re.fullmatch(r"[0-9]+", preverified_signature_run_id)
             or provenance_data.get("run_id") != preverified_signature_run_id
         ):
             raise ValueError("preverified signature run does not match provenance")

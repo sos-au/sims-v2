@@ -63,6 +63,7 @@ def checkpoint_database(database: Path) -> None:
     """Commit SQLite WAL contents into the main file and remove sidecars."""
     if not database.is_file():
         raise RuntimeError(f"SQLite database not found: {database}")
+    deferred_sidecars: list[Path] = []
     try:
         with closing(sqlite3.connect(database, timeout=30)) as connection:
             locking_mode = connection.execute("PRAGMA locking_mode=EXCLUSIVE").fetchone()
@@ -78,11 +79,17 @@ def checkpoint_database(database: Path) -> None:
             if integrity is None or integrity[0] != "ok":
                 raise RuntimeError(f"SQLite integrity check failed: {database}")
             for suffix in ("-wal", "-shm", "-journal"):
-                Path(f"{database}{suffix}").unlink(missing_ok=True)
+                sidecar = Path(f"{database}{suffix}")
+                try:
+                    sidecar.unlink(missing_ok=True)
+                except PermissionError:
+                    deferred_sidecars.append(sidecar)
     except sqlite3.OperationalError as error:
         if "locked" in str(error).lower() or "busy" in str(error).lower():
             raise RuntimeError(f"SQLite WAL checkpoint was busy: {database}") from error
         raise
+    for sidecar in deferred_sidecars:
+        sidecar.unlink(missing_ok=True)
 
 
 def _remove_path(path: Path) -> None:
