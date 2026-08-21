@@ -9,7 +9,7 @@ permissions:
   id-token: write
 
 env:
-  PYTHON_VERSION: "3.14.6"
+  PYTHON_VERSION: "3.14.7"
   UV_VERSION: "0.12.0"
   NODE_VERSION: "24.18.0"
   NPM_VERSION: "12.0.1"
@@ -99,8 +99,8 @@ jobs:
           WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
         run: |
           if (-not $env:WINDOWS_SIGNING_CERT_BASE64) { throw "Windows signing credentials are required for RC" }
-          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\sims-signing.pfx", [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_BASE64))
-          $package = Get-ChildItem "dist\windows-x86_64" -Directory | Where-Object { $_.Name -like "SIMS-*" } | Select-Object -First 1
+           [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\sims-signing.pfx", [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_BASE64))
+           $package = Get-ChildItem "dist\windows-x86_64" -Directory | Where-Object { $_.Name -like "SIMS-*" } | Select-Object -First 1
           signtool sign /fd SHA256 /f "$env:RUNNER_TEMP\sims-signing.pfx" /p "$env:WINDOWS_SIGNING_CERT_PASSWORD" /tr http://timestamp.entrust.net/TSS/ "$package\backend\sims-backend.exe"
           signtool sign /fd SHA256 /f "$env:RUNNER_TEMP\sims-signing.pfx" /p "$env:WINDOWS_SIGNING_CERT_PASSWORD" /tr http://timestamp.entrust.net/TSS/ "$package\node\node.exe"
           signtool verify /pa /all /v "$package\backend\sims-backend.exe"
@@ -131,6 +131,9 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           SOURCE_SHA: ${{ steps.verify-source.outputs.source_sha }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WINDOWS_SIGNING_CERT_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_CERT_THUMBPRINT }}
         run: |
           VERSION="$RELEASE_TAG"
           VERSION="${VERSION#v}"

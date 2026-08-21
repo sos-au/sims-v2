@@ -1,4 +1,7 @@
 import sqlite3
+import subprocess
+import sys
+import textwrap
 import zipfile
 from contextlib import closing
 from pathlib import Path
@@ -44,21 +47,51 @@ def test_verified_backup_restores_database_and_media(tmp_path: Path):
     assert secret.read_text(encoding="utf-8") == "secret-before\n"
 
 
-def test_checkpoint_database_keeps_data_and_removes_sidecars(tmp_path: Path):
+def test_checkpoint_database_keeps_data_and_wal_mode(tmp_path: Path):
     database = tmp_path / "sims.db"
-    with closing(sqlite3.connect(database)) as connection:
-        connection.execute("PRAGMA journal_mode=WAL")
-        connection.execute("PRAGMA wal_autocheckpoint=0")
-        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
-        connection.execute("INSERT INTO sample VALUES ('committed')")
-        connection.commit()
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            textwrap.dedent(
+                """
+                import os
+                import sqlite3
+                import sys
+
+                connection = sqlite3.connect(sys.argv[1])
+                connection.execute("PRAGMA journal_mode=WAL")
+                connection.execute("PRAGMA wal_autocheckpoint=0")
+                connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
+                connection.execute("INSERT INTO sample VALUES ('committed')")
+                connection.commit()
+                os._exit(0)
+                """
+            ),
+            str(database),
+        ],
+        check=True,
+    )
     assert Path(f"{database}-wal").is_file()
-    assert Path(f"{database}-shm").is_file()
 
     checkpoint_database(database)
 
-    assert all(not Path(f"{database}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal"))
-    with closing(sqlite3.connect(f"file:{database}?immutable=1", uri=True)) as connection:
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        assert connection.execute("SELECT value FROM sample").fetchone() == ("committed",)
+
+
+def test_checkpoint_database_accepts_rollback_journal(tmp_path: Path):
+    database = tmp_path / "sims.db"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("CREATE TABLE sample (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO sample VALUES ('committed')")
+        connection.commit()
+
+    checkpoint_database(database)
+
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("delete",)
         assert connection.execute("SELECT value FROM sample").fetchone() == ("committed",)
 
 

@@ -12,6 +12,22 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy.engine import make_url
 
+MINIMUM_SQLITE_VERSION = (3, 50, 4)
+WAL_SQLITE_VERSION = (3, 51, 3)
+
+
+def ensure_supported_sqlite() -> None:
+    if sqlite3.sqlite_version_info < MINIMUM_SQLITE_VERSION:
+        required = ".".join(str(part) for part in MINIMUM_SQLITE_VERSION)
+        raise RuntimeError(
+            f"SQLite {required} or newer is required; found {sqlite3.sqlite_version}"
+        )
+
+
+def sqlite_journal_mode() -> str:
+    ensure_supported_sqlite()
+    return "WAL" if sqlite3.sqlite_version_info >= WAL_SQLITE_VERSION else "DELETE"
+
 
 def is_sqlite_url(db_url: str) -> bool:
     return make_url(db_url).get_backend_name() == "sqlite"
@@ -76,11 +92,19 @@ def _sqlite_lpad(value: object, width: int, fill: object) -> str:
 
 
 def configure_sqlite_connection(dbapi_connection, _connection_record) -> None:
+    ensure_supported_sqlite()
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA busy_timeout=10000")
-    cursor.execute("PRAGMA journal_mode=WAL")
-    cursor.execute("PRAGMA synchronous=NORMAL")
+    expected_journal_mode = sqlite_journal_mode().lower()
+    journal_mode = cursor.execute(f"PRAGMA journal_mode={expected_journal_mode}").fetchone()
+    if journal_mode is None or journal_mode[0].lower() != expected_journal_mode:
+        actual_journal_mode = journal_mode[0] if journal_mode else "[missing output]"
+        raise RuntimeError(
+            f"SQLite journal mode could not be set to {expected_journal_mode}: "
+            f"found {actual_journal_mode}"
+        )
+    cursor.execute("PRAGMA synchronous=FULL")
     cursor.execute("PRAGMA temp_store=MEMORY")
     cursor.execute("PRAGMA cache_size=-32000")
     cursor.execute("PRAGMA mmap_size=134217728")

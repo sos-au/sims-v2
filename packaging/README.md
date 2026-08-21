@@ -24,8 +24,10 @@ continues to use `apps/backend/.local` and `apps/backend/uploads`.
 ## Development package
 
 Build on the target operating system. PyInstaller and Node do not cross-compile in this
-workflow. The builder requires Node `24.18.0` and npm `12.0.1`; it resolves relative
-`--output` and `--node-cache` paths from the calling directory before invoking tools.
+workflow. The builder requires Python SQLite `3.53.4` for macOS, Node `24.18.0` and npm
+`12.0.1`; it resolves relative `--output` and `--node-cache` paths from the calling
+directory before invoking tools. Windows Python with SQLite `3.50.4` to `3.51.2` uses
+rollback journal mode. Windows SQLite `3.51.3+` uses WAL.
 
 ```sh
 uv run --project apps/backend --group package --locked python scripts/build_desktop.py \
@@ -40,6 +42,10 @@ uv run --project apps/backend --locked python scripts/verify_release_manifest.py
 
 Development packages are labelled `UNSIGNED-TEST`, expire after seven days and are for
 nominated internal testers only. They are not stable release inputs.
+
+The build checks host SQLite before PyInstaller, passes same interpreter to PyInstaller,
+then checks SQLite version and journal mode inside packaged backend before migration
+validation. Custom CPython with SQLite `3.53.4` remains optional for Windows.
 
 Development packages do not include operator documentation by default. Add
 `--include-docs` only for packages intended for operators. RC packaging enables this
@@ -58,8 +64,8 @@ Both backend and frontend write logs to the stable data root:
 
 `start-sims.cmd`/`start-sims.command` starts backend, waits for migrations and health,
 starts frontend, waits for frontend health, then opens the browser. The matching stop
-launcher stops both processes and runs SQLite `PRAGMA wal_checkpoint(TRUNCATE)` before
-removing `-wal`, `-shm` and `-journal` sidecars.
+ launcher stops both processes, checkpoints WAL data when active, and verifies database
+ integrity. SQLite owns WAL and shared-memory sidecar cleanup; do not delete those files directly.
 
 Windows uses `--target windows-x86_64`. macOS Intel uses `--target macos-x86_64`.
 
@@ -101,6 +107,9 @@ Windows: Authenticode-sign both embedded PE files with an RFC 3161 timestamp, th
 signtool verify /pa /all /v backend\sims-backend.exe
 signtool verify /pa /all /v node\node.exe
 ```
+
+Release workflow must set protected variable `WINDOWS_SIGNING_CERT_THUMBPRINT` to
+trusted certificate thumbprint. Finalisation rejects any other signer.
 
 macOS: import the Developer ID certificate, sign both embedded executables and submit
 the final zip with `notarytool`, then:

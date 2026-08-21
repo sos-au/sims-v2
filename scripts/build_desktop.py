@@ -55,6 +55,9 @@ except ModuleNotFoundError:
     )
 
 NODE_BASE_URL = f"https://nodejs.org/dist/v{NODE_VERSION}/"
+REQUIRED_SQLITE_VERSION = (3, 53, 4)
+MINIMUM_WINDOWS_SQLITE_VERSION = (3, 50, 4)
+WAL_SQLITE_VERSION = (3, 51, 3)
 
 
 def arguments() -> argparse.Namespace:
@@ -102,6 +105,32 @@ def validate_host(target: str) -> None:
     expected = TARGETS[target]["architecture"]
     if machine != expected:
         raise RuntimeError(f"target {target} requires {expected}, found {machine}")
+
+
+def sqlite_journal_policy(target: str, version: tuple[int, ...]) -> str | None:
+    if TARGETS[target]["os"] == "windows":
+        if MINIMUM_WINDOWS_SQLITE_VERSION <= version < WAL_SQLITE_VERSION:
+            return "rollback"
+        if version >= WAL_SQLITE_VERSION:
+            return "wal"
+    if version == REQUIRED_SQLITE_VERSION:
+        return "wal"
+    return None
+
+
+def validate_sqlite_runtime(target: str) -> str:
+    actual = sqlite3.sqlite_version_info
+    policy = sqlite_journal_policy(target, actual)
+    if policy is not None:
+        return policy
+    if TARGETS[target]["os"] == "windows":
+        accepted = "3.53.4 or Windows SQLite 3.50.4 to 3.51.2 with rollback journal"
+    else:
+        accepted = "3.53.4"
+    raise RuntimeError(
+        f"desktop build requires SQLite {accepted}; current interpreter reports "
+        f"{sqlite3.sqlite_version}. Use a compatible Python runtime."
+    )
 
 
 def validate_source(repo_root: Path, source_sha: str) -> None:
@@ -184,6 +213,8 @@ def build_backend(repo_root: Path, package_dir: Path, target: str, console: bool
             [
                 "uv",
                 "run",
+                "--python",
+                sys.executable,
                 "--locked",
                 "--group",
                 "package",
@@ -240,7 +271,12 @@ def source_migration_head(repo_root: Path) -> str:
                 os.environ[name] = value
 
 
-def validate_packaged_migrations(executable: Path, package_dir: Path, expected_head: str) -> str:
+def validate_packaged_migrations(
+    executable: Path,
+    package_dir: Path,
+    expected_head: str,
+    target: str = "macos-arm64",
+) -> str:
     """Run migrations inside frozen executable against disposable SQLite data."""
     with tempfile.TemporaryDirectory(prefix="sims-desktop-migration-") as temporary:
         data_dir = Path(temporary)
@@ -277,8 +313,46 @@ def validate_packaged_migrations(executable: Path, package_dir: Path, expected_h
                 "STORAGE_LOCAL_ROOT": str(data_dir / "media"),
                 "AZURE_STORAGE_CONNECTION_STRING": "",
                 "AZURE_STORAGE_CONTAINER": "sims-files",
+                "SIMS_SQLITE_VERSION_OUTPUT": str(data_dir / "sqlite-version.txt"),
             }
         )
+        command = [str(executable), "--sqlite-version"]
+        if executable.suffix == ".py":
+            command.insert(0, sys.executable)
+        version_result = subprocess.run(
+            command,
+            cwd=package_dir,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if version_result.returncode != 0:
+            raise RuntimeError(
+                "packaged backend SQLite version check failed: "
+                f"{version_result.stderr.strip()}"
+            )
+        version_path = data_dir / "sqlite-version.txt"
+        version_text = (
+            version_path.read_text(encoding="utf-8").strip()
+            if version_path.is_file()
+            else version_result.stdout.strip()
+        )
+        try:
+            reported_version = tuple(int(part) for part in version_text.split("."))
+        except ValueError as error:
+            raise RuntimeError(
+                f"packaged backend reported invalid SQLite version: {version_text}"
+            ) from error
+        policy = sqlite_journal_policy(target, reported_version)
+        if policy is None:
+            raise RuntimeError(
+                "packaged backend uses SQLite "
+                f"{version_text or '[missing output]'}; "
+                "no supported desktop SQLite policy matches target"
+            )
+
         command = [str(executable), "--migrate"]
         if executable.suffix == ".py":
             command.insert(0, sys.executable)
@@ -306,11 +380,18 @@ def validate_packaged_migrations(executable: Path, package_dir: Path, expected_h
             revisions = connection.execute(
                 "SELECT version_num FROM alembic_version ORDER BY version_num"
             ).fetchall()
+            journal_mode = connection.execute("PRAGMA journal_mode").fetchone()
         finally:
             connection.close()
         if len(revisions) != 1 or revisions[0][0] != expected_head:
             actual = [row[0] for row in revisions]
             raise RuntimeError(f"packaged migrations recorded {actual}, expected [{expected_head}]")
+        expected_mode = "delete" if policy == "rollback" else "wal"
+        if journal_mode is None or journal_mode[0].lower() != expected_mode:
+            actual_mode = journal_mode[0] if journal_mode else "[missing output]"
+            raise RuntimeError(
+                f"packaged backend uses journal mode {actual_mode}; expected {expected_mode}"
+            )
         print(f"PASS: packaged migrations reached revision {expected_head}")
         return expected_head
 
@@ -588,8 +669,14 @@ for /L %%I in (1,1,%WAIT_ATTEMPTS%) do (
 exit /b 1
 
 :write_lock_owner
-for /f "delims=" %%A in ('powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID); $owner=Get-Process -Id $p.ParentProcessId; '{0}|{1}' -f $owner.Id, $owner.StartTime.ToUniversalTime().Ticks"') do > "%SIMS_START_OWNER%" echo %%A
-if not exist "%SIMS_START_OWNER%" exit /b 1
+set "SIMS_START_OWNER_TMP=%SIMS_START_LOCK%\\owner.%RANDOM%.tmp"
+for /f "delims=" %%A in ('powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID); $owner=Get-Process -Id $p.ParentProcessId; '{0}|{1}' -f $owner.Id, $owner.StartTime.ToUniversalTime().Ticks"') do > "%SIMS_START_OWNER_TMP%" echo %%A
+if not exist "%SIMS_START_OWNER_TMP%" exit /b 1
+move /y "%SIMS_START_OWNER_TMP%" "%SIMS_START_OWNER%" >nul
+if errorlevel 1 (
+  del /q "%SIMS_START_OWNER_TMP%" >nul 2>&1
+  exit /b 1
+)
 exit /b 0
 
 :assert_lock_owner
@@ -642,21 +729,20 @@ if not defined SIMS_START_LOCK_HELD (
       exit /b 1
     )
   )
- ) else (
-  call :assert_lock_owner >nul 2>&1
-  if errorlevel 1 (
-    echo SIMS stop lock ownership could not be verified.
-    exit /b 1
-  )
- )
   call :write_lock_owner
   if errorlevel 1 (
     rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
     echo SIMS stop lock could not be established.
     exit /b 1
   )
+) else (
+  call :assert_lock_owner >nul 2>&1
+  if errorlevel 1 (
+    echo SIMS stop lock ownership could not be verified.
+    exit /b 1
+  )
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T | Out-Null }"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T | Out-Null }"
 timeout /t 2 /nobreak >nul
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T /F | Out-Null }"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); if (Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -in $paths }) { exit 1 }"
@@ -669,14 +755,20 @@ if errorlevel 1 (
   echo SIMS stopped, but SQLite checkpoint failed. See "%SIMS_LOG_DIR%\\sims-backend.log".
   exit /b 1
 )
-echo SIMS stopped and SQLite WAL checkpoint completed.
+echo SIMS stopped and SQLite checkpoint completed.
 del /q "%SIMS_START_OWNER%" >nul 2>&1
 rmdir /q "%SIMS_START_LOCK%" >nul 2>&1
 exit /b 0
 
 :write_lock_owner
-for /f "delims=" %%A in ('powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID); $owner=Get-Process -Id $p.ParentProcessId; '{0}|{1}' -f $owner.Id, $owner.StartTime.ToUniversalTime().Ticks"') do > "%SIMS_START_OWNER%" echo %%A
-if not exist "%SIMS_START_OWNER%" exit /b 1
+set "SIMS_START_OWNER_TMP=%SIMS_START_LOCK%\\owner.%RANDOM%.tmp"
+for /f "delims=" %%A in ('powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $PID); $owner=Get-Process -Id $p.ParentProcessId; '{0}|{1}' -f $owner.Id, $owner.StartTime.ToUniversalTime().Ticks"') do > "%SIMS_START_OWNER_TMP%" echo %%A
+if not exist "%SIMS_START_OWNER_TMP%" exit /b 1
+move /y "%SIMS_START_OWNER_TMP%" "%SIMS_START_OWNER%" >nul
+if errorlevel 1 (
+  del /q "%SIMS_START_OWNER_TMP%" >nul 2>&1
+  exit /b 1
+)
 exit /b 0
 
 :assert_lock_owner
@@ -744,9 +836,20 @@ lock_owner_live() {
   current_start=$(ps -p "$owner_pid" -o lstart= 2>/dev/null || true)
   [ "$current_start" = "$owner_start" ] && kill -0 "$owner_pid" 2>/dev/null
 }
+write_lock_owner() {
+  owner_tmp="$start_lock/owner.$$"
+  if ! printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$owner_tmp"; then
+    rm -f "$owner_tmp"
+    return 1
+  fi
+  mv -f "$owner_tmp" "$start_lock/owner"
+}
 acquire_start_lock() {
   if mkdir "$start_lock" 2>/dev/null; then
-    printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+    if ! write_lock_owner; then
+      rmdir "$start_lock" 2>/dev/null || true
+      return 1
+    fi
     return 0
   fi
   [ -f "$start_lock/owner" ] || return 1
@@ -759,7 +862,10 @@ acquire_start_lock() {
   fi
   rmdir "$start_lock" 2>/dev/null || return 1
   mkdir "$start_lock" 2>/dev/null || return 1
-  printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+  if ! write_lock_owner; then
+    rmdir "$start_lock" 2>/dev/null || true
+    return 1
+  fi
 }
 if ! acquire_start_lock; then
   printf '%s\\n' 'SIMS startup is already in progress.' >&2
@@ -827,6 +933,7 @@ export STORAGE_BACKEND=local
 export STORAGE_LOCAL_ROOT="$SIMS_DATA_DIR/media"
 export APP_ENV=development
 unset SECRET_KEY
+mkdir -p "$SIMS_DATA_DIR"
 lock_owner_live() {
   [ -f "$start_lock/owner" ] || return 1
   owner_record=$(cat "$start_lock/owner")
@@ -835,20 +942,28 @@ lock_owner_live() {
   current_start=$(ps -p "$owner_pid" -o lstart= 2>/dev/null || true)
   [ "$current_start" = "$owner_start" ] && kill -0 "$owner_pid" 2>/dev/null
 }
+write_lock_owner() {
+  owner_tmp="$start_lock/owner.$$"
+  if ! printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$owner_tmp"; then
+    rm -f "$owner_tmp"
+    return 1
+  fi
+  mv -f "$owner_tmp" "$start_lock/owner"
+}
 acquire_stop_lock() {
   if [ "${SIMS_START_LOCK_HELD:-}" = 1 ]; then
     lock_owner_live
     return
   fi
   if mkdir "$start_lock" 2>/dev/null; then
-    printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+    write_lock_owner || return 1
     return 0
   fi
   lock_owner_live && return 1
   rm -f "$start_lock/owner"
   rmdir "$start_lock" 2>/dev/null || return 1
   mkdir "$start_lock" 2>/dev/null || return 1
-  printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
+  write_lock_owner || return 1
 }
 if ! acquire_stop_lock; then
   printf '%s\\n' 'SIMS startup or stop is already in progress.' >&2
@@ -925,6 +1040,7 @@ def build(args: argparse.Namespace) -> Path | None:
     validate_version(args.version)
     validate_source(repo_root, args.source_sha)
     validate_host(args.target)
+    validate_sqlite_runtime(args.target)
     if args.channel != "development" and args.signing_status != "signed" and not args.stage_only:
         raise ValueError("RC and stable packages require signing before finalisation")
     package_dir = args.output / package_name(args.version, args.target, args.channel)
@@ -933,7 +1049,9 @@ def build(args: argparse.Namespace) -> Path | None:
     args.output.mkdir(parents=True, exist_ok=True)
     package_dir.mkdir()
     executable = build_backend(repo_root, package_dir, args.target, getattr(args, "console", False))
-    validate_packaged_migrations(executable, package_dir, source_migration_head(repo_root))
+    validate_packaged_migrations(
+        executable, package_dir, source_migration_head(repo_root), args.target
+    )
     build_frontend(repo_root, package_dir, args.version, args.source_sha)
     write_frontend_log_wrapper(package_dir)
     extract_node(download_node(args.target, args.node_cache), args.target, package_dir / "node")

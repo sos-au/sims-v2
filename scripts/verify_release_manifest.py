@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import tarfile
@@ -143,11 +144,15 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                 names.append(validated_name)
                 expanded_size += member.file_size
                 if expanded_size > MAX_PACKAGE_BYTES:
-                    raise ValueError("archive expands beyond bounded verification limits")
+                    raise ValueError(
+                        "archive expands beyond bounded verification limits"
+                    )
             bad_member = source.testzip()
             if bad_member is not None:
                 raise ValueError(f"archive member failed CRC validation: {bad_member}")
-            if len(all_names) != len({archive_collision_key(name) for name in all_names}):
+            if len(all_names) != len(
+                {archive_collision_key(name) for name in all_names}
+            ):
                 raise ValueError("archive contains duplicate file paths")
             reject_file_prefixes(names, all_names)
             if metadata_name not in names:
@@ -175,6 +180,10 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                     raise ValueError(
                         f"archive executable is not marked executable: {validated_name}"
                     )
+                if expanded_size + member.size > MAX_PACKAGE_BYTES:
+                    raise ValueError(
+                        "archive expands beyond bounded verification limits"
+                    )
                 content = source.extractfile(member)
                 if content is None:
                     raise ValueError("archive member could not be read")
@@ -182,11 +191,11 @@ def verify_archive_metadata(archive: Path, manifest: dict[str, Any]) -> None:
                     pass
                 names.append(validated_name)
                 expanded_size += member.size
-                if expanded_size > MAX_PACKAGE_BYTES:
-                    raise ValueError("archive expands beyond bounded verification limits")
                 if validated_name == metadata_name:
                     metadata_member = member
-            if len(all_names) != len({archive_collision_key(name) for name in all_names}):
+            if len(all_names) != len(
+                {archive_collision_key(name) for name in all_names}
+            ):
                 raise ValueError("archive contains duplicate file paths")
             reject_file_prefixes(names, all_names)
             if metadata_member is None:
@@ -242,7 +251,9 @@ def verify_package_layout(
     if include_docs:
         expected.add("docs")
     prefix = f"{root_name}/"
-    outside = [name for name in all_names if name != root_name and not name.startswith(prefix)]
+    outside = [
+        name for name in all_names if name != root_name and not name.startswith(prefix)
+    ]
     if outside:
         raise ValueError(f"archive contains files outside package root: {outside[:3]}")
     top_level = {
@@ -259,17 +270,22 @@ def verify_package_layout(
         f"{root_name}/backend/{executable}",
         f"{root_name}/frontend/server.js",
         f"{root_name}/frontend/log-wrapper.js",
-        f"{root_name}/node/" + ("node.exe" if target["os"] == "windows" else "bin/node"),
+        f"{root_name}/node/"
+        + ("node.exe" if target["os"] == "windows" else "bin/node"),
         f"{root_name}/{start_name}",
         f"{root_name}/{stop_name}",
     }
     if include_docs:
         required.add(f"{root_name}/docs/UPGRADE.md")
     if not required <= set(file_names):
-        raise ValueError(f"package root is missing files: {sorted(required - set(file_names))}")
+        raise ValueError(
+            f"package root is missing files: {sorted(required - set(file_names))}"
+        )
 
 
-def verify_signatures(archive: Path, manifest: dict[str, Any], *, verify: bool = True) -> None:
+def verify_signatures(
+    archive: Path, manifest: dict[str, Any], *, verify: bool = True
+) -> None:
     paths = manifest["signing"].get("paths", [])
     if (
         not isinstance(paths, list)
@@ -284,7 +300,9 @@ def verify_signatures(archive: Path, manifest: dict[str, Any], *, verify: bool =
         else {"backend/sims-backend", "node/bin/node"}
     )
     if set(paths) != expected_paths:
-        raise ValueError("signed manifest must list exactly all embedded executable paths")
+        raise ValueError(
+            "signed manifest must list exactly all embedded executable paths"
+        )
     with tempfile.TemporaryDirectory(prefix="sims-release-verify-") as temporary:
         root = Path(temporary)
         if archive.suffix == ".zip":
@@ -299,18 +317,46 @@ def verify_signatures(archive: Path, manifest: dict[str, Any], *, verify: bool =
         for relative in paths:
             path = (package_root / relative).resolve()
             if package_root.resolve() not in path.parents:
-                raise ValueError(f"signed package path escapes package root: {relative}")
+                raise ValueError(
+                    f"signed package path escapes package root: {relative}"
+                )
             if not path.is_file():
                 raise ValueError(f"signed package path missing: {relative}")
             if not verify:
                 continue
             if manifest["target"]["os"] == "windows":
-                subprocess.run(["signtool", "verify", "/pa", "/all", "/v", str(path)], check=True)
+                subprocess.run(
+                    ["signtool", "verify", "/pa", "/all", "/v", str(path)], check=True
+                )
             else:
                 subprocess.run(
                     ["codesign", "--verify", "--deep", "--strict", str(path)],
                     check=True,
                 )
+
+
+def validate_signature_evidence(
+    manifest: dict[str, Any],
+    provenance: dict[str, Any],
+    archive_sha256: str,
+    run_id: str,
+) -> None:
+    if not re.fullmatch(r"[0-9]+", run_id):
+        raise ValueError("signature verification run ID must be numeric")
+    evidence = provenance.get("signature_verification")
+    if not isinstance(evidence, dict):
+        raise ValueError("provenance is missing native signature verification evidence")
+    if (
+        evidence.get("status") != "verified"
+        or evidence.get("run_id") != run_id
+        or evidence.get("source_sha") != manifest["source_sha"]
+        or evidence.get("target") != manifest["target"]["name"]
+        or evidence.get("archive_sha256") != archive_sha256
+        or evidence.get("paths") != manifest["signing"].get("paths")
+    ):
+        raise ValueError(
+            "native signature verification evidence does not match release"
+        )
 
 
 def validate_manifest(
@@ -346,7 +392,9 @@ def validate_manifest(
     if manifest["channel"] not in {"development", "rc", "stable"}:
         raise ValueError("unsupported release channel")
     if expected_channel and manifest["channel"] != expected_channel:
-        raise ValueError(f"expected channel {expected_channel}, got {manifest['channel']}")
+        raise ValueError(
+            f"expected channel {expected_channel}, got {manifest['channel']}"
+        )
     created = parse_time(manifest["created_at"])
     expires = manifest.get("expires_at")
     if manifest["channel"] == "development":
@@ -367,7 +415,9 @@ def validate_manifest(
     artifacts = manifest["artifacts"]
     target = manifest["target"]
     target_name = target.get("name") if isinstance(target, dict) else None
-    canonical_target = TARGETS.get(target_name) if isinstance(target_name, str) else None
+    canonical_target = (
+        TARGETS.get(target_name) if isinstance(target_name, str) else None
+    )
     if canonical_target is None or target != {"name": target_name, **canonical_target}:
         raise ValueError("manifest target does not match canonical target metadata")
     expected_root = package_name(manifest["version"], target_name, manifest["channel"])
@@ -376,15 +426,25 @@ def validate_manifest(
     if not isinstance(artifacts, list) or not artifacts:
         raise ValueError("manifest must list artifacts")
     for artifact in artifacts:
-        if not isinstance(artifact, dict) or not {"path", "sha256", "size"} <= artifact.keys():
+        if (
+            not isinstance(artifact, dict)
+            or not {"path", "sha256", "size"} <= artifact.keys()
+        ):
             raise ValueError("manifest contains an invalid artifact record")
         path = safe_artifact_path(root, artifact["path"])
         if not path.is_file():
             raise ValueError(f"artifact missing: {artifact['path']}")
-        if path.stat().st_size != artifact["size"] or sha256_file(path) != artifact["sha256"]:
+        if (
+            path.stat().st_size != artifact["size"]
+            or sha256_file(path) != artifact["sha256"]
+        ):
             raise ValueError(f"artifact checksum mismatch: {artifact['path']}")
     checksum_artifact = next(
-        (artifact for artifact in artifacts if artifact["path"].endswith("checksums.sha256")),
+        (
+            artifact
+            for artifact in artifacts
+            if artifact["path"].endswith("checksums.sha256")
+        ),
         None,
     )
     if checksum_artifact is None:
@@ -404,14 +464,19 @@ def validate_manifest(
         if checksums.get(artifact["path"]) != artifact["sha256"]:
             raise ValueError(f"checksums file does not bind {artifact['path']}")
     archive_artifacts = [
-        artifact for artifact in artifacts if artifact["path"].endswith((".zip", ".tar.gz"))
+        artifact
+        for artifact in artifacts
+        if artifact["path"].endswith((".zip", ".tar.gz"))
     ]
     if len(archive_artifacts) != 1:
         raise ValueError("manifest must contain exactly one package archive")
     archive = safe_artifact_path(root, archive_artifacts[0]["path"])
+    archive_sha256 = archive_artifacts[0]["sha256"]
     verify_archive_metadata(archive, manifest)
     sbom_artifact = next(
-        artifact for artifact in artifacts if artifact["path"].endswith(".sbom.cdx.json")
+        artifact
+        for artifact in artifacts
+        if artifact["path"].endswith(".sbom.cdx.json")
     )
     sbom = load_manifest(safe_artifact_path(root, sbom_artifact["path"]))
     properties = {
@@ -421,8 +486,7 @@ def validate_manifest(
     }
     component = sbom.get("metadata", {}).get("component", {})
     if (
-        properties.get("package_sha256")
-        != next(artifact["sha256"] for artifact in artifacts if artifact["path"] == archive.name)
+        properties.get("package_sha256") != archive_sha256
         or properties.get("target") != manifest["target"]["name"]
         or component.get("version") != manifest["version"]
     ):
@@ -442,9 +506,13 @@ def validate_manifest(
     }
     subjects = provenance_data.get("asset_sha256")
     if not isinstance(subjects, dict) or set(subjects) != expected_subjects:
-        raise ValueError("provenance subjects must cover package and SBOM artifacts exactly")
+        raise ValueError(
+            "provenance subjects must cover package and SBOM artifacts exactly"
+        )
     for artifact_path, digest in subjects.items():
-        matching = next((item for item in artifacts if item["path"] == artifact_path), None)
+        matching = next(
+            (item for item in artifacts if item["path"] == artifact_path), None
+        )
         if matching is None or matching["sha256"] != digest:
             raise ValueError(f"provenance asset digest mismatch: {artifact_path}")
     if manifest["channel"] in {"rc", "stable"}:
@@ -459,13 +527,30 @@ def validate_manifest(
             or provenance_data.get("commit") != manifest["source_sha"]
             or not str(provenance_data.get("ref", "")).startswith("refs/tags/v")
         ):
-            raise ValueError("RC/stable provenance must come from Desktop Release workflow")
-        if preverified_signature_run_id is not None and (
-            not re.fullmatch(r"[0-9]+", preverified_signature_run_id)
-            or provenance_data.get("run_id") != preverified_signature_run_id
+            raise ValueError(
+                "RC/stable provenance must come from Desktop Release workflow"
+            )
+        provenance_run_id = provenance_data.get("run_id")
+        if not isinstance(provenance_run_id, str):
+            raise ValueError("provenance signature verification run ID is missing")
+        validate_signature_evidence(
+            manifest, provenance_data, archive_sha256, provenance_run_id
+        )
+        if (
+            preverified_signature_run_id is not None
+            and os.getenv("GITHUB_WORKFLOW") != "Desktop Stable Promotion"
+        ):
+            raise ValueError(
+                "preverified signature verification is restricted to stable promotion"
+            )
+        if (
+            preverified_signature_run_id is not None
+            and provenance_run_id != preverified_signature_run_id
         ):
             raise ValueError("preverified signature run does not match provenance")
-        verify_signatures(archive, manifest, verify=preverified_signature_run_id is None)
+        verify_signatures(
+            archive, manifest, verify=preverified_signature_run_id is None
+        )
     return manifest
 
 

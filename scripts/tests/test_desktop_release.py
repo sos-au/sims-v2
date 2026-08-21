@@ -8,6 +8,7 @@ import unittest
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import patch
 
 from scripts.build_desktop import (
@@ -27,9 +28,11 @@ from scripts.desktop_common import (
     sha256_file,
     write_json,
 )
+from scripts.finalize_desktop import verify_native_signatures
 from scripts.verify_release_manifest import (
     validate_archive_name,
     validate_manifest,
+    validate_signature_evidence,
     verify_archive_metadata,
 )
 
@@ -72,11 +75,15 @@ class DesktopReleaseTests(unittest.TestCase):
                     patch.object(build_desktop, "validate_version"),
                     patch.object(build_desktop, "validate_source"),
                     patch.object(build_desktop, "validate_host"),
-                    patch.object(build_desktop, "source_migration_head", return_value="head"),
+                    patch.object(
+                        build_desktop, "source_migration_head", return_value="head"
+                    ),
                     patch.object(build_desktop, "build_backend"),
                     patch.object(build_desktop, "validate_packaged_migrations"),
                     patch.object(build_desktop, "build_frontend"),
-                    patch.object(build_desktop, "download_node", return_value=Path("node")),
+                    patch.object(
+                        build_desktop, "download_node", return_value=Path("node")
+                    ),
                     patch.object(build_desktop, "extract_node"),
                     patch.object(build_desktop, "copy_tree"),
                     patch.object(build_desktop, "validate_package_layout"),
@@ -92,6 +99,29 @@ class DesktopReleaseTests(unittest.TestCase):
         with patch("scripts.build_desktop.capture", return_value="v26.5.0"):
             with self.assertRaisesRegex(RuntimeError, "requires Node"):
                 build_frontend(root, root / "tmp-package", "0.1.0", "a" * 40)
+
+    def test_desktop_build_rejects_wrong_sqlite_version(self):
+        import scripts.build_desktop as build_desktop
+
+        with patch.object(build_desktop.sqlite3, "sqlite_version_info", (3, 49, 4)):
+            with self.assertRaisesRegex(RuntimeError, "requires SQLite 3.53.4"):
+                build_desktop.validate_sqlite_runtime("macos-arm64")
+
+    def test_desktop_build_accepts_windows_rollback_sqlite(self):
+        import scripts.build_desktop as build_desktop
+
+        with patch.object(build_desktop.sqlite3, "sqlite_version_info", (3, 50, 4)):
+            self.assertEqual(
+                build_desktop.validate_sqlite_runtime("windows-x86_64"), "rollback"
+            )
+
+    def test_desktop_build_accepts_windows_wal_sqlite(self):
+        import scripts.build_desktop as build_desktop
+
+        with patch.object(build_desktop.sqlite3, "sqlite_version_info", (3, 51, 3)):
+            self.assertEqual(
+                build_desktop.validate_sqlite_runtime("windows-x86_64"), "wal"
+            )
 
     def test_pyinstaller_work_directories_are_removed(self):
         root = Path(__file__).resolve().parents[2]
@@ -118,7 +148,11 @@ class DesktopReleaseTests(unittest.TestCase):
             executable.write_text(
                 "#!/usr/bin/env python3\n"
                 "import os\n"
+                "import sys\n"
                 "from pathlib import Path\n"
+                "if '--sqlite-version' in sys.argv:\n"
+                "    Path(os.environ['SIMS_SQLITE_VERSION_OUTPUT']).write_text('3.53.4')\n"
+                "    raise SystemExit(0)\n"
                 "data = Path(os.environ['SIMS_DATA_DIR']) / 'logs'\n"
                 "data.mkdir(parents=True, exist_ok=True)\n"
                 "(data / 'sims-backend.log').write_text('migration exploded', encoding='utf-8')\n"
@@ -136,10 +170,15 @@ class DesktopReleaseTests(unittest.TestCase):
                 "#!/usr/bin/env python3\n"
                 "import os\n"
                 "import sqlite3\n"
+                "import sys\n"
                 "from pathlib import Path\n"
+                "if '--sqlite-version' in sys.argv:\n"
+                "    Path(os.environ['SIMS_SQLITE_VERSION_OUTPUT']).write_text('3.53.4')\n"
+                "    raise SystemExit(0)\n"
                 "data = Path(os.environ['SIMS_DATA_DIR'])\n"
                 "data.mkdir(parents=True, exist_ok=True)\n"
                 "db = sqlite3.connect(data / 'sims.db')\n"
+                "db.execute('PRAGMA journal_mode=WAL')\n"
                 "db.execute('CREATE TABLE alembic_version (version_num TEXT)')\n"
                 "db.execute(\"INSERT INTO alembic_version VALUES ('0109_test_head')\")\n"
                 "db.commit()\n"
@@ -148,6 +187,36 @@ class DesktopReleaseTests(unittest.TestCase):
             )
             self.assertEqual(
                 validate_packaged_migrations(executable, root, "0109_test_head"),
+                "0109_test_head",
+            )
+
+    def test_packaged_migration_validation_accepts_windows_rollback_mode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable = root / "fake-backend.py"
+            executable.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os\n"
+                "import sqlite3\n"
+                "import sys\n"
+                "from pathlib import Path\n"
+                "if '--sqlite-version' in sys.argv:\n"
+                "    print('3.50.4')\n"
+                "    raise SystemExit(0)\n"
+                "data = Path(os.environ['SIMS_DATA_DIR'])\n"
+                "data.mkdir(parents=True, exist_ok=True)\n"
+                "db = sqlite3.connect(data / 'sims.db')\n"
+                "db.execute('PRAGMA journal_mode=DELETE')\n"
+                "db.execute('CREATE TABLE alembic_version (version_num TEXT)')\n"
+                "db.execute(\"INSERT INTO alembic_version VALUES ('0109_test_head')\")\n"
+                "db.commit()\n"
+                "db.close()\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                validate_packaged_migrations(
+                    executable, root, "0109_test_head", "windows-x86_64"
+                ),
                 "0109_test_head",
             )
 
@@ -162,11 +231,15 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("$env:FRONTEND_PID -Value ('{0}|{1}'", start)
             self.assertIn("SIMS backend is already running.", start)
             self.assertIn("startup.lock", start)
+            startup_block = stop.split("powershell -NoProfile", 1)[0]
+            self.assertEqual(startup_block.count("("), startup_block.count(")"))
             self.assertIn("if not defined SIMS_DATA_DIR", start)
             self.assertIn('set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
             self.assertIn('set "HOSTNAME=127.0.0.1"', start)
-            self.assertIn("PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%", start)
+            self.assertIn(
+                "PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%", start
+            )
             self.assertIn(":assert_process", start)
             self.assertIn('start "" "http://localhost:', start)
             self.assertIn("--checkpoint", stop)
@@ -174,7 +247,9 @@ class DesktopReleaseTests(unittest.TestCase):
             write_launchers(package, "macos-arm64")
             mac_start = (package / "start-sims.command").read_text(encoding="utf-8")
             mac_stop = (package / "stop-sims.command").read_text(encoding="utf-8")
-            subprocess.run(["sh", "-n", str(package / "start-sims.command")], check=True)
+            subprocess.run(
+                ["sh", "-n", str(package / "start-sims.command")], check=True
+            )
             subprocess.run(["sh", "-n", str(package / "stop-sims.command")], check=True)
             self.assertIn("export BIND_PORT=8000", mac_start)
             self.assertIn("export SIMS_FRONTEND_PORT=3000", mac_start)
@@ -193,6 +268,66 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("lsof -p", mac_stop)
             self.assertIn("has_process", mac_stop)
 
+    def test_finalize_verifies_native_executables_before_provenance(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            (package / "backend").mkdir()
+            (package / "node/bin").mkdir(parents=True)
+            (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
+            (package / "node/bin/node").write_text("node", encoding="utf-8")
+
+            def fake_run(command, **kwargs):
+                if "-dv" in command:
+                    return CompletedProcess(
+                        command,
+                        0,
+                        stderr="Authority=Developer ID Application: SIMS\nTeamIdentifier=TEAM123\n",
+                        stdout="",
+                    )
+                return CompletedProcess(command, 0)
+
+            with (
+                patch(
+                    "scripts.finalize_desktop.subprocess.run", side_effect=fake_run
+                ) as run,
+                patch.dict(
+                    os.environ,
+                    {
+                        "MACOS_SIGNING_IDENTITY": "Developer ID Application: SIMS",
+                        "APPLE_TEAM_ID": "TEAM123",
+                    },
+                ),
+            ):
+                verify_native_signatures(package, "macos-arm64")
+
+            assert run.call_count == 4
+            assert run.call_args_list[0].args[0][:4] == [
+                "codesign",
+                "--verify",
+                "--deep",
+                "--strict",
+            ]
+
+    def test_finalize_verifies_windows_certificate_thumbprint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            (package / "backend").mkdir()
+            (package / "node").mkdir()
+            (package / "backend/sims-backend.exe").write_text(
+                "binary", encoding="utf-8"
+            )
+            (package / "node/node.exe").write_text("node", encoding="utf-8")
+            with (
+                patch("scripts.finalize_desktop.subprocess.run") as run,
+                patch.dict(
+                    os.environ,
+                    {"WINDOWS_SIGNING_CERT_THUMBPRINT": "A" * 40},
+                ),
+            ):
+                verify_native_signatures(package, "windows-x86_64")
+
+            assert run.call_count == 4
+
     def test_package_layout_rejects_unexpected_top_level_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             package = Path(temporary)
@@ -200,7 +335,9 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
             (package / "frontend").mkdir()
             (package / "frontend/server.js").write_text("server", encoding="utf-8")
-            (package / "frontend/log-wrapper.js").write_text("wrapper", encoding="utf-8")
+            (package / "frontend/log-wrapper.js").write_text(
+                "wrapper", encoding="utf-8"
+            )
             (package / "node/bin").mkdir(parents=True)
             (package / "node/bin/node").write_text("node", encoding="utf-8")
             (package / "start-sims.command").write_text("start", encoding="utf-8")
@@ -223,7 +360,9 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
             (package / "frontend").mkdir()
             (package / "frontend/server.js").write_text("server", encoding="utf-8")
-            (package / "frontend/log-wrapper.js").write_text("wrapper", encoding="utf-8")
+            (package / "frontend/log-wrapper.js").write_text(
+                "wrapper", encoding="utf-8"
+            )
             (package / "node/bin").mkdir(parents=True)
             (package / "node/bin/node").write_text("node", encoding="utf-8")
             (package / "start-sims.command").write_text("start", encoding="utf-8")
@@ -294,7 +433,9 @@ class DesktopReleaseTests(unittest.TestCase):
                     "version": "0.1.0",
                     "target": {"name": "macos-arm64", **TARGETS["macos-arm64"]},
                     "created_at": created.isoformat().replace("+00:00", "Z"),
-                    "expires_at": (created + timedelta(days=7)).isoformat().replace("+00:00", "Z"),
+                    "expires_at": (created + timedelta(days=7))
+                    .isoformat()
+                    .replace("+00:00", "Z"),
                     "package_root": package.name,
                     "signing": {"status": "unsigned"},
                     "artifacts": [
@@ -335,6 +476,28 @@ class DesktopReleaseTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             validate_manifest(Path("does-not-exist.json"))
 
+    def test_signature_evidence_requires_bound_release(self):
+        manifest = {
+            "source_sha": "a" * 40,
+            "target": {"name": "macos-arm64"},
+            "signing": {"paths": ["backend/sims-backend", "node/bin/node"]},
+        }
+        provenance = {
+            "signature_verification": {
+                "status": "verified",
+                "run_id": "123",
+                "source_sha": "a" * 40,
+                "target": "macos-arm64",
+                "archive_sha256": "b" * 64,
+                "paths": ["backend/sims-backend", "node/bin/node"],
+            }
+        }
+
+        validate_signature_evidence(manifest, provenance, "b" * 64, "123")
+        provenance["signature_verification"]["status"] = "unverified"
+        with self.assertRaisesRegex(ValueError, "does not match release"):
+            validate_signature_evidence(manifest, provenance, "b" * 64, "123")
+
     def test_archive_member_paths_stay_inside_package_root(self):
         self.assertEqual(
             validate_archive_name("SIMS/backend/sims-backend", "SIMS"),
@@ -370,7 +533,9 @@ class DesktopReleaseTests(unittest.TestCase):
                     "SIMS_FRONTEND_SERVER": str(server),
                 }
             )
-            subprocess.run(["node", str(wrapper)], env=environment, check=True, timeout=30)
+            subprocess.run(
+                ["node", str(wrapper)], env=environment, check=True, timeout=30
+            )
             self.assertGreater(log.stat().st_size, 0)
             self.assertLessEqual(log.stat().st_size, 10 * 1024 * 1024)
 
@@ -422,7 +587,9 @@ class DesktopReleaseTests(unittest.TestCase):
                     json.dumps(metadata),
                 )
                 output.writestr("SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/backend", "x")
-                output.writestr("SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/BACKEND/file", "x")
+                output.writestr(
+                    "SIMS-0.1.0-macos-arm64-UNSIGNED-TEST/BACKEND/file", "x"
+                )
             manifest = {
                 "package_root": "SIMS-0.1.0-macos-arm64-UNSIGNED-TEST",
                 "schema_version": 1,

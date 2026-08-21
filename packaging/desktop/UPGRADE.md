@@ -11,8 +11,8 @@ or replace it when installing a new package.
 ## Before upgrade
 
 1. Run `stop-sims.cmd` on Windows or `./stop-sims.command` on macOS. The launcher
-   stops both processes, checkpoints SQLite WAL data into the main database and removes
-   temporary `-wal`, `-shm` and `-journal` sidecars.
+    stops both processes, checkpoints SQLite WAL data when active, and verifies database
+    integrity. Do not delete SQLite `-wal`, `-shm` or `-journal` files manually.
 2. Confirm no `sims-backend` or package Node process remains.
 3. Run `backend/sims-backend --backup` and copy the verified archive to protected
    backup storage.

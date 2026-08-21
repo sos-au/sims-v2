@@ -50,7 +50,7 @@ and move supported Python runtime to 3.14 before further schema expansion.
 
 ## Accepted Baseline
 
-- Python: `3.14.6` in `.python-version`, backend `.python-version`, Docker and CI.
+- Python: `3.14.7` in `.python-version`, backend `.python-version`, Docker and CI.
 - uv: `0.12.0` in backend Docker and CI assertion.
 - Build backend: `hatchling==1.31.0`.
 - Backend lock authority: `apps/backend/uv.lock`; Poetry lock removed.

@@ -20,7 +20,7 @@ from sqlmodel import Session, create_engine
 
 from app.cli import CliError, assert_disposable_sqlite, assert_test_database, main
 from app.core.config import Settings, settings
-from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.core.sqlite import configure_sqlite_connection, engine_connect_args, sqlite_journal_mode
 from app.tests.conftest import TEST_MEDIA_ROOT, _run_migrations, pytest_sessionfinish
 
 CURRENT_MIGRATION_HEAD = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()[0]
@@ -47,7 +47,7 @@ def test_migrated_sqlite_enables_foreign_keys(migrated_session):
 def test_migrated_sqlite_uses_local_runtime_pragmas(migrated_session):
     expected = {
         "busy_timeout": 10000,
-        "synchronous": 1,
+        "synchronous": 2,
         "temp_store": 2,
         "cache_size": -32000,
     }
@@ -55,6 +55,27 @@ def test_migrated_sqlite_uses_local_runtime_pragmas(migrated_session):
     for pragma, value in expected.items():
         row = migrated_session.exec(text(f"pragma {pragma}")).one()
         assert row[0] == value
+
+
+@pytest.mark.runtime
+def test_old_sqlite_uses_rollback_journal(monkeypatch):
+    monkeypatch.setattr("app.core.sqlite.sqlite3.sqlite_version_info", (3, 50, 4))
+
+    assert sqlite_journal_mode() == "DELETE"
+
+
+@pytest.mark.runtime
+def test_old_sqlite_connection_uses_rollback_pragmas(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("app.core.sqlite.sqlite3.sqlite_version_info", (3, 50, 4))
+    db_url = f"sqlite:///{tmp_path / 'rollback.db'}"
+    engine = create_engine(db_url, connect_args=engine_connect_args(db_url))
+    event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with engine.connect() as connection:
+            assert connection.exec_driver_sql("PRAGMA journal_mode").scalar_one() == "delete"
+            assert connection.exec_driver_sql("PRAGMA synchronous").scalar_one() == 2
+    finally:
+        engine.dispose()
 
 
 @pytest.mark.runtime

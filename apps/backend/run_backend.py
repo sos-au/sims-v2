@@ -4,6 +4,7 @@ import argparse
 import logging
 import os
 import secrets
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -163,6 +164,22 @@ def safe_database_url(value: str) -> str:
         return "[invalid database URL]"
 
 
+def write_cli_output(value: str) -> None:
+    payload = f"{value}\n".encode()
+    try:
+        os.write(1, payload)
+    except OSError:
+        logger.info("%s", value)
+
+
+def write_sqlite_version(value: str) -> None:
+    output_path = os.getenv("SIMS_SQLITE_VERSION_OUTPUT")
+    if output_path:
+        Path(output_path).write_text(f"{value}\n", encoding="utf-8")
+        return
+    write_cli_output(value)
+
+
 def print_startup_diagnostics() -> None:
     logger.info("SIMS startup diagnostics")
     logger.info("Running frozen: %s", getattr(sys, "frozen", False))
@@ -296,7 +313,11 @@ def maintenance_command() -> bool:
     operations.add_argument("--restore", type=Path)
     operations.add_argument("--migrate", action="store_true")
     operations.add_argument("--checkpoint", action="store_true")
+    operations.add_argument("--sqlite-version", action="store_true")
     args = parser.parse_args()
+    if args.sqlite_version:
+        write_sqlite_version(sqlite3.sqlite_version)
+        return True
     if args.migrate:
         run_migrations()
         logger.info("Migration check completed successfully")
@@ -305,9 +326,9 @@ def maintenance_command() -> bool:
         database = local_database_path()
         if database.is_file():
             checkpoint_database(database)
-            logger.info("SQLite WAL checkpoint completed successfully")
+            logger.info("SQLite checkpoint and integrity check completed successfully")
         else:
-            logger.info("SQLite WAL checkpoint skipped; database does not exist yet")
+            logger.info("SQLite checkpoint skipped; database does not exist yet")
         return True
     if not args.backup and args.restore is None:
         return False
