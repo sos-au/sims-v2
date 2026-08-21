@@ -1041,6 +1041,26 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("user.role_revoke",),
     ),
     CoverageEntry(
+        site="app.api.routes.roles:create_role",
+        status=CoverageStatus.COVERED,
+        action_codes=("role.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.roles:clone_role",
+        status=CoverageStatus.COVERED,
+        action_codes=("role.clone",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.roles:update_role",
+        status=CoverageStatus.COVERED,
+        action_codes=("role.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.roles:archive_role",
+        status=CoverageStatus.COVERED,
+        action_codes=("role.archive",),
+    ),
+    CoverageEntry(
         site="app.api.routes.sevadars:update_sevadar",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.update",),

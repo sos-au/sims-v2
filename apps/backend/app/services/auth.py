@@ -268,6 +268,8 @@ def seed_rbac(bind) -> None:
             "is_system": True,
             "is_active": True,
             "version": 1,
+            "label_key": meta["label"].strip().casefold(),
+            "owner_centre_id": None,
         }.items():
             if column in role_columns:
                 row[column] = value

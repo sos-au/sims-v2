@@ -7931,6 +7931,17 @@
             "title": "Name",
             "type": "string"
           },
+          "owner_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Centre Id"
+          },
           "permission_codes": {
             "items": {
               "type": "string"
@@ -8008,6 +8019,17 @@
             "title": "Label",
             "type": "string"
           },
+          "owner_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Centre Id"
+          },
           "reason": {
             "maxLength": 500,
             "minLength": 5,
@@ -8041,6 +8063,17 @@
             "minLength": 2,
             "title": "Label",
             "type": "string"
+          },
+          "owner_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Centre Id"
           },
           "permission_codes": {
             "items": {

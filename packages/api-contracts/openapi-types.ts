@@ -5462,6 +5462,8 @@ export interface components {
             label: string;
             /** Name */
             name: string;
+            /** Owner Centre Id */
+            owner_centre_id?: string | null;
             /** Permission Codes */
             permission_codes: string[];
             /** Version */
@@ -5484,6 +5486,8 @@ export interface components {
             description: string;
             /** Label */
             label: string;
+            /** Owner Centre Id */
+            owner_centre_id?: string | null;
             /** Reason */
             reason: string;
         };
@@ -5498,6 +5502,8 @@ export interface components {
             is_national: boolean;
             /** Label */
             label: string;
+            /** Owner Centre Id */
+            owner_centre_id?: string | null;
             /** Permission Codes */
             permission_codes: string[];
             /** Reason */

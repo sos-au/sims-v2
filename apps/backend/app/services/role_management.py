@@ -22,6 +22,32 @@ def normalise_permission_codes(codes: Iterable[str]) -> list[str]:
     return normalised
 
 
+def role_label_key(label: str) -> str:
+    """Return comparison key used to keep role names human-friendly and unique."""
+    return " ".join(label.strip().casefold().split())
+
+
+def validate_role_scope(
+    access: CurrentAccess, *, is_national: bool, owner_centre_id: str | None
+) -> None:
+    """Validate national or centre ownership before role definition changes."""
+    if is_national and owner_centre_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="National roles apply everywhere and cannot have a centre owner.",
+        )
+    if not is_national and not access.is_national and owner_centre_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Choose the centre this role belongs to.",
+        )
+    if owner_centre_id is not None and not access.can_access_centre(owner_centre_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Role belongs to a centre outside your access.",
+        )
+
+
 def validate_permission_ceiling(
     db: Session,
     access: CurrentAccess,

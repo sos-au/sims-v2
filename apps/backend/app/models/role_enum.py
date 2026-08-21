@@ -144,6 +144,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     for p in PERMISSIONS
     if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
 ) | {
+    "role.read",
     "role.assign",
     "audit.read",
     "document_type.manage",

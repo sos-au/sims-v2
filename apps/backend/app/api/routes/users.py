@@ -29,6 +29,7 @@ from app.api.deps import (
 from app.core.time import as_utc, utc_now
 from app.models.user import Role, User, UserCentreRole
 from app.services import audit_service, local_auth
+from app.services.role_management import role_permission_codes
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -416,6 +417,23 @@ def assign_role(
         )
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+    if not role.is_active:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Role is archived.")
+    if role.is_national and body.centre_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="National roles apply to all centres and cannot select a centre.",
+        )
+    if not role.is_national and body.centre_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Choose a centre for this role.",
+        )
+    if role.owner_centre_id is not None and body.centre_id != role.owner_centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This role can only be used in its owning centre.",
+        )
 
     valid_from = as_utc(body.valid_from) if body.valid_from is not None else utc_now()
     expires_at = as_utc(body.expires_at) if body.expires_at is not None else None
@@ -450,6 +468,16 @@ def assign_role(
                 detail="Only a national admin can assign a national role.",
             )
         assert_centre_access(access, body.centre_id)
+    if role.is_national:
+        grant_ceiling = access.permissions_for(None)
+    else:
+        grant_ceiling = access.permissions_for(body.centre_id)
+    outside_ceiling = sorted(set(role_permission_codes(db, role.id)) - grant_ceiling)
+    if outside_ceiling:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This role includes permissions outside your own access ceiling.",
+        )
 
     assignment = UserCentreRole(
         user_id=user_id,

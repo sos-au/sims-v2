@@ -7,20 +7,29 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field, model_validator
-from sqlalchemy import func
+from sqlalchemy import func, or_, update
 from sqlmodel import SQLModel, select
 
-from app.api.deps import CurrentAccess, CurrentUser, SessionDep, require_permission
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    require_permission,
+    require_privileged_permission,
+)
 from app.core.time import utc_now
 from app.models.base import new_uuid
+from app.models.centre import Centre
 from app.models.user import Permission, Role, UserCentreRole
 from app.services import audit_service
 from app.services.privileged_assurance import PRIVILEGED_PERMISSIONS
 from app.services.role_management import (
     replace_role_permissions,
     role_label,
+    role_label_key,
     role_permission_codes,
     validate_permission_ceiling,
+    validate_role_scope,
 )
 
 router = APIRouter(prefix="/roles", tags=["roles"])
@@ -42,6 +51,7 @@ class RoleCatalogueItem(SQLModel):
     is_active: bool
     is_default: bool
     is_national: bool
+    owner_centre_id: Optional[str] = None
     version: int
     permission_codes: list[str]
     assigned_user_count: int
@@ -62,6 +72,7 @@ class RoleCreate(SQLModel):
     is_national: bool = False
     permission_codes: list[str] = Field(min_length=1, max_length=100)
     reason: str = Field(min_length=5, max_length=500)
+    owner_centre_id: Optional[str] = None
 
     @model_validator(mode="after")
     def validate_label(self) -> "RoleCreate":
@@ -94,17 +105,37 @@ class RoleClone(SQLModel):
     label: str = Field(min_length=2, max_length=120)
     description: str = Field(min_length=5, max_length=500)
     reason: str = Field(min_length=5, max_length=500)
+    owner_centre_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_text(self) -> "RoleClone":
+        self.label = self.label.strip()
+        self.description = self.description.strip()
+        self.reason = self.reason.strip()
+        if not self.label or not self.description or not self.reason:
+            raise ValueError("Role label, description and reason are required.")
+        return self
 
 
 class RoleArchive(SQLModel):
     reason: str = Field(min_length=5, max_length=500)
 
+    @model_validator(mode="after")
+    def validate_reason(self) -> "RoleArchive":
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError("Archive reason is required.")
+        return self
+
 
 def _role_view(db: SessionDep, role: Role, access: CurrentAccess) -> RoleCatalogueItem:
+    now = utc_now()
     assigned_user_count = db.exec(
         select(func.count(UserCentreRole.id)).where(
             UserCentreRole.role_id == role.id,
             UserCentreRole.revoked_at.is_(None),
+            UserCentreRole.valid_from <= now,
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
         )
     ).one()
     can_edit = not role.is_system and "role.manage" in access.all_permissions
@@ -119,6 +150,7 @@ def _role_view(db: SessionDep, role: Role, access: CurrentAccess) -> RoleCatalog
         is_active=role.is_active,
         is_default=role.is_default,
         is_national=role.is_national,
+        owner_centre_id=role.owner_centre_id,
         version=role.version,
         permission_codes=role_permission_codes(db, role.id),
         assigned_user_count=int(assigned_user_count),
@@ -152,7 +184,10 @@ def get_catalogue(*, db: SessionDep, access: CurrentAccess) -> RoleCatalogueResp
 
 
 def _ensure_unique_label(db: SessionDep, label: str, role_id: str | None = None) -> None:
-    statement = select(Role).where(Role.label == label, Role.is_active == True)  # noqa: E712
+    statement = select(Role).where(
+        Role.label_key == role_label_key(label),
+        Role.is_active == True,  # noqa: E712
+    )
     if role_id is not None:
         statement = statement.where(Role.id != role_id)
     if db.exec(statement).first() is not None:
@@ -160,6 +195,11 @@ def _ensure_unique_label(db: SessionDep, label: str, role_id: str | None = None)
             status_code=status.HTTP_409_CONFLICT,
             detail="A role with this name already exists.",
         )
+
+
+def _ensure_owner_centre(db: SessionDep, centre_id: str | None) -> None:
+    if centre_id is not None and db.get(Centre, centre_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found.")
 
 
 def _get_custom_role(db: SessionDep, role_id: str) -> Role:
@@ -176,28 +216,49 @@ def _get_custom_role(db: SessionDep, role_id: str) -> Role:
     return role
 
 
+def _role_snapshot(db: SessionDep, role: Role) -> str:
+    return json.dumps(
+        {
+            "label": role_label(role),
+            "description": role.description,
+            "is_national": role.is_national,
+            "owner_centre_id": role.owner_centre_id,
+            "permission_codes": role_permission_codes(db, role.id),
+        },
+        sort_keys=True,
+    )
+
+
 @router.post(
     "",
     response_model=RoleCatalogueItem,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("role.manage"))],
+    dependencies=[Depends(require_privileged_permission("role.manage"))],
 )
 def create_role(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: RoleCreate
 ) -> RoleCatalogueItem:
     _ensure_unique_label(db, body.label)
+    _ensure_owner_centre(db, body.owner_centre_id)
+    validate_role_scope(
+        access,
+        is_national=body.is_national,
+        owner_centre_id=body.owner_centre_id,
+    )
     codes = validate_permission_ceiling(
         db, access, is_national=body.is_national, permission_codes=body.permission_codes
     )
     role = Role(
         name=f"CUSTOM_{new_uuid().replace('-', '').upper()}",
         label=body.label,
+        label_key=role_label_key(body.label),
         description=body.description,
         is_national=body.is_national,
         is_system=False,
         is_active=True,
         created_by=current_user.id,
         updated_by=current_user.id,
+        owner_centre_id=body.owner_centre_id,
     )
     db.add(role)
     db.flush()
@@ -208,8 +269,8 @@ def create_role(
         entity_type="role",
         entity_id=role.id,
         actor_id=current_user.id,
-        field="permissions",
-        new_value=json.dumps(codes),
+        field="role_definition",
+        new_value=_role_snapshot(db, role),
         reason=body.reason,
     )
     db.commit()
@@ -220,7 +281,7 @@ def create_role(
 @router.patch(
     "/{role_id}",
     response_model=RoleCatalogueItem,
-    dependencies=[Depends(require_permission("role.manage"))],
+    dependencies=[Depends(require_privileged_permission("role.manage"))],
 )
 def update_role(
     *,
@@ -236,7 +297,7 @@ def update_role(
             status_code=status.HTTP_409_CONFLICT,
             detail="This role changed elsewhere. Reload it before saving.",
         )
-    if role.is_national and not access.is_national:
+    if role.owner_centre_id is not None and not access.can_access_centre(role.owner_centre_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Role is outside your scope."
         )
@@ -244,12 +305,25 @@ def update_role(
     codes = validate_permission_ceiling(
         db, access, is_national=role.is_national, permission_codes=body.permission_codes
     )
-    old_codes = role_permission_codes(db, role.id)
-    role.label = body.label
-    role.description = body.description
-    role.version += 1
-    role.updated_by = current_user.id
-    role.updated_at = utc_now()
+    old_snapshot = _role_snapshot(db, role)
+    result = db.execute(
+        update(Role)
+        .where(Role.id == role.id, Role.version == body.version, Role.is_active == True)  # noqa: E712
+        .values(
+            label=body.label,
+            label_key=role_label_key(body.label),
+            description=body.description,
+            version=Role.version + 1,
+            updated_by=current_user.id,
+            updated_at=utc_now(),
+        )
+    )
+    if result.rowcount != 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This role changed elsewhere. Reload it before saving.",
+        )
+    db.refresh(role)
     replace_role_permissions(db, role, codes)
     audit_service.record_registered(
         db,
@@ -257,9 +331,9 @@ def update_role(
         entity_type="role",
         entity_id=role.id,
         actor_id=current_user.id,
-        field="permissions",
-        old_value=json.dumps(old_codes),
-        new_value=json.dumps(codes),
+        field="role_definition",
+        old_value=old_snapshot,
+        new_value=_role_snapshot(db, role),
         reason=body.reason,
     )
     db.commit()
@@ -271,7 +345,7 @@ def update_role(
     "/{role_id}/clone",
     response_model=RoleCatalogueItem,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("role.manage"))],
+    dependencies=[Depends(require_privileged_permission("role.manage"))],
 )
 def clone_role(
     *,
@@ -289,6 +363,15 @@ def clone_role(
             status_code=status.HTTP_403_FORBIDDEN, detail="Role is outside your scope."
         )
     _ensure_unique_label(db, body.label)
+    owner_centre_id = body.owner_centre_id
+    if not source.is_national and not access.is_national and owner_centre_id is None:
+        owner_centre_id = source.owner_centre_id
+    validate_role_scope(
+        access,
+        is_national=source.is_national,
+        owner_centre_id=owner_centre_id,
+    )
+    _ensure_owner_centre(db, owner_centre_id)
     codes = validate_permission_ceiling(
         db,
         access,
@@ -298,11 +381,13 @@ def clone_role(
     role = Role(
         name=f"CUSTOM_{new_uuid().replace('-', '').upper()}",
         label=body.label.strip(),
+        label_key=role_label_key(body.label),
         description=body.description.strip(),
         is_national=source.is_national,
         is_system=False,
         created_by=current_user.id,
         updated_by=current_user.id,
+        owner_centre_id=owner_centre_id,
     )
     db.add(role)
     db.flush()
@@ -313,8 +398,11 @@ def clone_role(
         entity_type="role",
         entity_id=role.id,
         actor_id=current_user.id,
-        field="source_role",
-        new_value=source.name,
+        field="role_definition",
+        new_value=json.dumps(
+            {"source_role": source.name, "role": _role_snapshot(db, role)},
+            sort_keys=True,
+        ),
         reason=body.reason,
     )
     db.commit()
@@ -325,7 +413,7 @@ def clone_role(
 @router.post(
     "/{role_id}/archive",
     response_model=RoleCatalogueItem,
-    dependencies=[Depends(require_permission("role.manage"))],
+    dependencies=[Depends(require_privileged_permission("role.manage"))],
 )
 def archive_role(
     *,
@@ -336,14 +424,17 @@ def archive_role(
     body: RoleArchive,
 ) -> RoleCatalogueItem:
     role = _get_custom_role(db, role_id)
-    if role.is_national and not access.is_national:
+    if role.owner_centre_id is not None and not access.can_access_centre(role.owner_centre_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Role is outside your scope."
         )
+    now = utc_now()
     active_assignment = db.exec(
         select(UserCentreRole).where(
             UserCentreRole.role_id == role.id,
             UserCentreRole.revoked_at.is_(None),
+            UserCentreRole.valid_from <= now,
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
         )
     ).first()
     if active_assignment is not None:
@@ -351,18 +442,32 @@ def archive_role(
             status_code=status.HTTP_409_CONFLICT,
             detail="Remove all active assignments before archiving this role.",
         )
-    role.is_active = False
-    role.version += 1
-    role.updated_by = current_user.id
+    old_snapshot = _role_snapshot(db, role)
+    result = db.execute(
+        update(Role)
+        .where(Role.id == role.id, Role.version == role.version, Role.is_active == True)  # noqa: E712
+        .values(
+            is_active=False,
+            version=Role.version + 1,
+            updated_by=current_user.id,
+            updated_at=now,
+        )
+    )
+    if result.rowcount != 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This role changed elsewhere. Reload it before archiving.",
+        )
+    db.refresh(role)
     audit_service.record_registered(
         db,
         action="role.archive",
         entity_type="role",
         entity_id=role.id,
         actor_id=current_user.id,
-        field="is_active",
-        old_value="true",
-        new_value="false",
+        field="role_definition",
+        old_value=old_snapshot,
+        new_value=_role_snapshot(db, role),
         reason=body.reason,
     )
     db.commit()
