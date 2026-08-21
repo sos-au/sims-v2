@@ -78,7 +78,7 @@ export default function SecuritySettingsPage() {
   }
 
   return (
-    <div className="page fade-in field-sheet field-sheet-form settings-detail-page">
+    <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
       <div className="page-head">
         <div>
           <div className="eyebrow">Settings</div>

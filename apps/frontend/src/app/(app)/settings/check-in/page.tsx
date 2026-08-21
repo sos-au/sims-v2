@@ -27,7 +27,7 @@ export default function CheckInSettingsPage() {
 
   if (!canManage) {
     return (
-      <div className="page fade-in field-sheet field-sheet-form settings-detail-page">
+      <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
         <div className="page-head">
           <div>
             <div className="eyebrow">Settings</div>
@@ -107,7 +107,7 @@ export default function CheckInSettingsPage() {
   }
 
   return (
-    <div className="page fade-in field-sheet field-sheet-form settings-detail-page">
+    <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
       <div className="page-head">
         <div>
           <div className="eyebrow">Settings</div>
@@ -124,7 +124,6 @@ export default function CheckInSettingsPage() {
         style={{ maxWidth: 760 }}
       >
         <div className="settings-section-intro">
-          <Icon name="id" className="settings-section-icon" />
           <div>
             <h2 className="settings-section-title">Required gates</h2>
             <p className="settings-help">
