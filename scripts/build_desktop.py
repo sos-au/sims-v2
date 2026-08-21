@@ -657,7 +657,6 @@ if not defined SIMS_START_LOCK_HELD (
   )
 )
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T | Out-Null }"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -in $paths } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }"
 timeout /t 2 /nobreak >nul
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); $owned=@(); foreach($file in @($env:BACKEND_PID,$env:FRONTEND_PID)){if(Test-Path $file){$record=Get-Content $file; $parts=$record -split '\\|',2; if($parts.Count -eq 2){$processId=[int]$parts[0]; $process=Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $processId); $expected=if($file -eq $env:BACKEND_PID){$paths[0]}else{$paths[1]}; $started=Get-Process -Id $processId -ErrorAction SilentlyContinue; if($process -and $started -and $process.ExecutablePath -eq $expected -and [long]$parts[1] -eq $started.StartTime.ToUniversalTime().Ticks){$owned += $processId}}}}; $owned | ForEach-Object { taskkill /PID $_ /T /F | Out-Null }"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$paths=@((Resolve-Path $env:BACKEND_EXE).Path,(Resolve-Path $env:NODE_EXE).Path); if (Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -in $paths }) { exit 1 }"
@@ -750,6 +749,7 @@ acquire_start_lock() {
     printf '%s|%s' "$$" "$(ps -p "$$" -o lstart=)" > "$start_lock/owner"
     return 0
   fi
+  [ -f "$start_lock/owner" ] || return 1
   lock_owner_live && return 1
   sleep 1
   lock_owner_live && return 1
@@ -875,16 +875,6 @@ $(lsof -p "$pid" -a -d txt -Fn 2>/dev/null || true)
 EOF
   return 1
 }
-kill_matching_processes() {
-  expected=$1
-  while read -r pid command; do
-    case "$command" in
-      "$expected"|"$expected "*) kill -9 "$pid" 2>/dev/null || true ;;
-    esac
-  done <<EOF
-$(ps -axo pid=,command=)
-EOF
-}
 stop_pid_file() {
   file=$1
   expected=$2
@@ -915,8 +905,6 @@ stop_pid_file() {
 }
 stop_pid_file "$SIMS_DATA_DIR/.sims-frontend.pid" "$ROOT/node/bin/node"
 stop_pid_file "$SIMS_DATA_DIR/.sims-backend.pid" "$ROOT/backend/sims-backend"
-kill_matching_processes "$ROOT/node/bin/node"
-kill_matching_processes "$ROOT/backend/sims-backend"
 if has_process "$ROOT/backend/sims-backend" || has_process "$ROOT/node/bin/node"; then
   printf '%s\\n' 'SIMS process did not stop; SQLite checkpoint skipped.' >&2
   exit 1

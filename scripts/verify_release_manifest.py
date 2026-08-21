@@ -452,9 +452,9 @@ def validate_manifest(
             or not str(provenance_data.get("ref", "")).startswith("refs/tags/v")
         ):
             raise ValueError("RC/stable provenance must come from Desktop Release workflow")
-        if (
-            preverified_signature_run_id
-            and provenance_data.get("run_id") != preverified_signature_run_id
+        if preverified_signature_run_id is not None and (
+            not preverified_signature_run_id
+            or provenance_data.get("run_id") != preverified_signature_run_id
         ):
             raise ValueError("preverified signature run does not match provenance")
         verify_signatures(archive, manifest, verify=preverified_signature_run_id is None)
