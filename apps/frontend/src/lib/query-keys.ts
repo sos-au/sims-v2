@@ -5,6 +5,7 @@ export const queryKeys = {
   mfaStatus: ["mfa-status"] as const,
   users: ["users"] as const,
   userRoles: (userId: string | undefined) => ["user-roles", userId] as const,
+  roleCatalogue: ["role-catalogue"] as const,
 
   sangats: {
     all: ["sangats"] as const,

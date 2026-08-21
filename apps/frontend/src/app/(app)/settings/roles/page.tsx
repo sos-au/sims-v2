@@ -1,387 +1,543 @@
 "use client";
 
-/**
- * Settings → Roles & permissions.
- *
- * Minimal admin surface (table + modal) for assigning and revoking roles per
- * user, scoped to a centre with an optional expiry. Gated by the `role.assign`
- * permission both here (client) and on every endpoint (server). National roles
- * ignore the centre picker; centre-scoped roles require one.
- */
 import * as React from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
+import { RoleAssignmentDialog } from "@/components/settings/role-assignment-dialog";
+import { RoleEditorDialog } from "@/components/settings/role-editor-dialog";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import {
-  ASSIGNABLE_ROLES,
-  roleLabel,
-  useAssignRole,
-  useRevokeRole,
-  useUserRoles,
-  useUsers,
-  type UserRef,
-} from "@/lib/roles-api";
-import {
-  formatDisplayDate,
-  getTodayIsoDate,
-  toUtcNaiveDateTime,
-} from "@/lib/utils";
+import { useArchiveRole, useRoleCatalogue, useUsers } from "@/lib/roles-api";
+import type { RoleCatalogueItem, UserRef } from "@/lib/api-types";
 
-const inputStyle: React.CSSProperties = {
-  border: "1px solid var(--line-strong)",
-  borderRadius: 9,
-  padding: "9px 12px",
-  fontSize: 14,
-  color: "var(--ink)",
-  background: "var(--surface)",
-  outline: "none",
-  width: "100%",
-};
+type EditorState = {
+  mode: "create" | "edit" | "clone";
+  role?: RoleCatalogueItem;
+} | null;
+
+function moduleLabel(module: string) {
+  return module
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function RoleScope({ role }: { role: RoleCatalogueItem }) {
+  if (role.is_national) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm">
+        <Icon name="globe" className="size-4 text-[var(--action)]" />
+        All centres
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm">
+      <Icon name="mapPin" className="size-4 text-muted-foreground" />
+      Centre role
+    </span>
+  );
+}
 
 export default function RolesPage() {
-  const { can, isLoading: meLoading } = useCurrentUser();
-  const { data: users, isLoading } = useUsers();
-  const [selected, setSelected] = React.useState<UserRef | null>(null);
+  const {
+    can,
+    canInCentre,
+    centreIds,
+    isNational,
+    isLoading: meLoading,
+  } = useCurrentUser();
+  const { centres } = useCentre();
+  const catalogue = useRoleCatalogue();
+  const canAssign = can("role.assign");
+  const { data: users, isLoading: usersLoading } = useUsers(canAssign);
+  const [selectedRoleId, setSelectedRoleId] = React.useState<string | null>(
+    null,
+  );
+  const [editor, setEditor] = React.useState<EditorState>(null);
+  const [archiveRole, setArchiveRole] =
+    React.useState<RoleCatalogueItem | null>(null);
+  const [assignmentUser, setAssignmentUser] = React.useState<UserRef | null>(
+    null,
+  );
+  const [userSearch, setUserSearch] = React.useState("");
+
+  const roles = catalogue.data?.roles ?? [];
+  const selectedRole =
+    roles.find((role) => role.id === selectedRoleId) ?? roles[0];
+  const permissions = catalogue.data?.permissions ?? [];
+  const archive = useArchiveRole(archiveRole?.id ?? "");
+  const canCreateNational = canInCentre("role.manage", null);
+  const canCreateCentre =
+    isNational || centreIds.some((id) => canInCentre("role.manage", id));
+  const filteredUsers = (users ?? []).filter((user) =>
+    user.name.toLowerCase().includes(userSearch.trim().toLowerCase()),
+  );
 
   if (meLoading) return null;
 
-  if (!can("role.assign")) {
+  if (!can("role.read") && !canAssign && !can("role.manage")) {
     return (
-      <div
-        className="card card-pad"
-        style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
-      >
-        <Icon
-          name="settings"
-          style={{ width: 28, height: 28, color: "var(--ink-faint)" }}
-        />
-        <h1 style={{ fontSize: 18, fontWeight: 800, marginTop: 10 }}>
-          Not authorized
-        </h1>
-        <p className="faint" style={{ marginTop: 6 }}>
-          You need the <code>role.assign</code> permission to manage roles.
-        </p>
-      </div>
+      <Card className="mx-auto mt-10 max-w-lg">
+        <CardHeader>
+          <CardTitle>You do not have access to role settings</CardTitle>
+          <CardDescription>
+            Ask a national administrator for access to view or manage roles.
+          </CardDescription>
+        </CardHeader>
+      </Card>
     );
   }
 
   return (
-    <div className="page field-sheet field-sheet-list">
-      <div className="page-head" style={{ marginBottom: 18 }}>
+    <div className="page field-sheet field-sheet-list fade-in">
+      <header className="page-head mb-6">
         <div>
-          <div className="eyebrow">Settings</div>
           <h1 className="title">Roles &amp; permissions</h1>
-          <p className="subtitle">
-            Assign each user a role, scoped to a centre. Roles control what
-            people can see and do.
+          <p className="subtitle max-w-2xl">
+            Decide what people can do. Built-in roles are protected; custom
+            roles make centre access easier to review.
           </p>
         </div>
-      </div>
+        {can("role.manage") && canCreateCentre && (
+          <Button onClick={() => setEditor({ mode: "create" })}>
+            <Icon name="plus" /> Create custom role
+          </Button>
+        )}
+      </header>
 
-      <div className="card" style={{ overflow: "hidden" }}>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th style={{ textAlign: "right" }}>Roles</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && (
-              <tr>
-                <td colSpan={2} className="faint" style={{ padding: 16 }}>
-                  Loading users…
-                </td>
-              </tr>
-            )}
-            {users?.map((u) => (
-              <tr
-                key={u.id}
-                style={{ cursor: "pointer" }}
-                onClick={() => setSelected(u)}
-              >
-                <td style={{ fontWeight: 600 }}>{u.name}</td>
-                <td style={{ textAlign: "right" }}>
-                  <button
-                    className="btn btn-ghost"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelected(u);
-                    }}
-                  >
-                    Manage roles
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {users && users.length === 0 && !isLoading && (
-              <tr>
-                <td colSpan={2} className="faint" style={{ padding: 16 }}>
-                  No users yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {catalogue.isLoading && (
+        <Card>
+          <CardContent className="py-8 text-sm text-muted-foreground">
+            Loading role catalogue…
+          </CardContent>
+        </Card>
+      )}
+      {catalogue.isError && (
+        <Card>
+          <CardContent className="py-8 text-sm text-destructive">
+            Role catalogue could not load. Refresh page and try again.
+          </CardContent>
+        </Card>
+      )}
 
-      {selected && (
-        <ManageRolesModal user={selected} onClose={() => setSelected(null)} />
+      {!catalogue.isLoading && !catalogue.isError && (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)]">
+          <Card className="min-w-0">
+            <CardHeader className="border-b">
+              <CardTitle>Role catalogue</CardTitle>
+              <CardDescription>
+                {roles.length} active roles. Select one to see its access and
+                safeguards.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Scope</TableHead>
+                    <TableHead>Access</TableHead>
+                    <TableHead className="text-right">People</TableHead>
+                    <TableHead className="w-10">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {roles.map((role) => (
+                    <TableRow
+                      key={role.id}
+                      data-state={
+                        selectedRole?.id === role.id ? "selected" : undefined
+                      }
+                    >
+                      <TableCell>
+                        <button
+                          type="button"
+                          className="text-left outline-none focus-visible:rounded focus-visible:ring-3 focus-visible:ring-ring/50"
+                          onClick={() => setSelectedRoleId(role.id)}
+                        >
+                          <span className="block font-medium">
+                            {role.label}
+                          </span>
+                          <span className="mt-0.5 block max-w-64 truncate text-xs text-muted-foreground">
+                            {role.description || "No description"}
+                          </span>
+                        </button>
+                      </TableCell>
+                      <TableCell>
+                        <RoleScope role={role} />
+                      </TableCell>
+                      <TableCell>
+                        <span className="tabular-nums text-sm">
+                          {role.permission_codes.length} permissions
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {role.assigned_user_count}
+                      </TableCell>
+                      <TableCell>
+                        {role.is_system ? (
+                          <Badge variant="outline">Built in</Badge>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Open actions for ${role.label}`}
+                            onClick={() => setSelectedRoleId(role.id)}
+                          >
+                            <Icon name="dots" />
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
+          {selectedRole && (
+            <RoleDetail
+              role={selectedRole}
+              permissions={permissions}
+              canManage={selectedRole.can_edit}
+              canClone={
+                selectedRole.can_edit ||
+                (selectedRole.is_national ? canCreateNational : canCreateCentre)
+              }
+              canCreateNational={canCreateNational}
+              onEdit={() => setEditor({ mode: "edit", role: selectedRole })}
+              onClone={() => setEditor({ mode: "clone", role: selectedRole })}
+              onArchive={() => setArchiveRole(selectedRole)}
+            />
+          )}
+        </div>
+      )}
+
+      {canAssign && (
+        <Card className="mt-6">
+          <CardHeader className="border-b sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <CardTitle>Assign access to people</CardTitle>
+              <CardDescription>
+                Give someone a complete role. Provisioning and password changes
+                are in User management.
+              </CardDescription>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Icon
+                name="search"
+                className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground"
+              />
+              <Input
+                aria-label="Find a person"
+                value={userSearch}
+                onChange={(event) => setUserSearch(event.target.value)}
+                placeholder="Find a person"
+                className="pl-8"
+              />
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Person</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {usersLoading && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={2}
+                      className="py-6 text-muted-foreground"
+                    >
+                      Loading people…
+                    </TableCell>
+                  </TableRow>
+                )}
+                {!usersLoading &&
+                  filteredUsers.map((user) => (
+                    <TableRow key={user.id}>
+                      <TableCell className="font-medium">{user.name}</TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setAssignmentUser(user)}
+                        >
+                          <Icon name="assign" /> Manage access
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                {!usersLoading && filteredUsers.length === 0 && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={2}
+                      className="py-6 text-muted-foreground"
+                    >
+                      No matching people.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {editor && (
+        <RoleEditorDialog
+          key={`${editor.mode}-${editor.role?.id ?? "new"}`}
+          open
+          onOpenChange={(open) => !open && setEditor(null)}
+          mode={editor.mode}
+          role={editor.role}
+          permissions={permissions}
+          centres={centres}
+          isNationalUser={isNational}
+          centreIds={centreIds}
+        />
+      )}
+      {archiveRole && (
+        <ArchiveRoleDialog
+          role={archiveRole}
+          open
+          pending={archive.isPending}
+          onOpenChange={(open) => !open && setArchiveRole(null)}
+          onSubmit={(reason) =>
+            archive.mutate(
+              { reason },
+              {
+                onSuccess: () => {
+                  toast.success(`${archiveRole.label} archived`);
+                  setArchiveRole(null);
+                },
+                onError: (error: unknown) =>
+                  toast.error(
+                    (error as { response?: { data?: { detail?: string } } })
+                      ?.response?.data?.detail || "Could not archive this role",
+                  ),
+              },
+            )
+          }
+        />
+      )}
+      {assignmentUser && (
+        <RoleAssignmentDialog
+          open
+          onOpenChange={(open) => !open && setAssignmentUser(null)}
+          user={assignmentUser}
+          roles={roles}
+          centres={centres}
+          isNationalUser={isNational}
+          centreIds={centreIds}
+        />
       )}
     </div>
   );
 }
 
-function ManageRolesModal({
-  user,
-  onClose,
+function RoleDetail({
+  role,
+  permissions,
+  canManage,
+  canClone,
+  canCreateNational,
+  onEdit,
+  onClone,
+  onArchive,
 }: {
-  user: UserRef;
-  onClose: () => void;
+  role: RoleCatalogueItem;
+  permissions: { code: string; module: string; description?: string | null }[];
+  canManage: boolean;
+  canClone: boolean;
+  canCreateNational: boolean;
+  onEdit: () => void;
+  onClone: () => void;
+  onArchive: () => void;
 }) {
-  const { centres } = useCentre();
-  const { data: assignments, isLoading } = useUserRoles(user.id);
-  const assign = useAssignRole(user.id);
-  const revoke = useRevokeRole(user.id);
-
-  const [roleName, setRoleName] = React.useState<string>("");
-  const [centreId, setCentreId] = React.useState<string>("");
-  const [expiresAt, setExpiresAt] = React.useState<string>("");
-
-  const selectedRole = ASSIGNABLE_ROLES.find((r) => r.name === roleName);
-  const selectedCentre = centres.find((c) => c.id === centreId);
-  const needsCentre = selectedRole ? !selectedRole.national : false;
-  const canSubmit =
-    !!roleName && (!needsCentre || !!centreId) && !assign.isPending;
-  const minimumExpiry = getTodayIsoDate(
-    needsCentre ? selectedCentre?.timezone : "UTC",
+  const descriptionByCode = new Map(
+    permissions.map((permission) => [
+      permission.code,
+      permission.description || permission.code,
+    ]),
   );
-
-  const submit = () => {
-    if (!canSubmit) return;
-    if (expiresAt && expiresAt < minimumExpiry) {
-      toast.error("Expiry date cannot be in the past");
-      return;
-    }
-    assign.mutate(
-      {
-        role_name: roleName,
-        grant_source: "ADMIN",
-        centre_id: needsCentre ? centreId : null,
-        expires_at: expiresAt
-          ? toUtcNaiveDateTime(
-              expiresAt,
-              needsCentre ? selectedCentre?.timezone : "UTC",
-            )
-          : null,
-      },
-      {
-        onSuccess: () => {
-          toast.success(`Assigned ${roleLabel(roleName)}`);
-          setRoleName("");
-          setCentreId("");
-          setExpiresAt("");
-        },
-        onError: (err) =>
-          toast.error(
-            err instanceof Error && err.name !== "AbortError"
-              ? err.message
-              : "Could not assign role",
-          ),
-      },
-    );
-  };
-
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 50,
-        background: "oklch(0.2 0.03 262 / 0.45)",
-        display: "grid",
-        placeItems: "center",
-        padding: 20,
-      }}
-      onClick={onClose}
-    >
-      <div
-        className="card"
-        style={{
-          width: "min(560px, 100%)",
-          maxHeight: "88vh",
-          overflowY: "auto",
-          background: "var(--surface)",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          className="row"
-          style={{
-            justifyContent: "space-between",
-            padding: "16px 20px",
-            borderBottom: "1px solid var(--line)",
-          }}
-        >
+    <Card className="h-fit">
+      <CardHeader className="border-b">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="faint" style={{ fontSize: 12, fontWeight: 700 }}>
-              MANAGE ROLES
-            </div>
-            <div style={{ fontWeight: 800, fontSize: 16 }}>{user.name}</div>
+            <CardTitle>{role.label}</CardTitle>
+            <CardDescription className="mt-1">
+              {role.description || "No description provided."}
+            </CardDescription>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <Icon name="x" />
-          </button>
-        </div>
-
-        {/* current assignments */}
-        <div style={{ padding: "16px 20px" }}>
-          <div
-            className="faint"
-            style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}
-          >
-            CURRENT ROLES
-          </div>
-          {isLoading && <div className="faint">Loading…</div>}
-          {assignments && assignments.length === 0 && (
-            <div className="faint" style={{ fontSize: 13 }}>
-              No roles assigned — this user sees nothing.
-            </div>
+          {role.is_system ? (
+            <Badge variant="outline">Protected</Badge>
+          ) : (
+            <Badge variant="secondary">Custom</Badge>
           )}
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {assignments?.map((a) => (
-              <div
-                key={a.id}
-                className="row"
-                style={{
-                  justifyContent: "space-between",
-                  padding: "10px 12px",
-                  border: "1px solid var(--line)",
-                  borderRadius: 10,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                    {roleLabel(a.role_name)}
-                  </div>
-                  <div className="faint" style={{ fontSize: 12 }}>
-                    {a.is_national
-                      ? "National (all centres)"
-                      : (a.centre_name ?? a.centre_id ?? "No centre scope")}
-                    {a.expires_at
-                      ? ` · expires ${
-                          formatDisplayDate(
-                            a.expires_at,
-                            centres.find((c) => c.id === a.centre_id)
-                              ?.timezone ?? (a.is_national ? "UTC" : undefined),
-                          ) ?? "—"
-                        }`
-                      : ""}
-                  </div>
-                </div>
-                <button
-                  className="btn btn-ghost"
-                  disabled={revoke.isPending}
-                  onClick={() =>
-                    revoke.mutate(a.id, {
-                      onSuccess: () => toast.success("Role revoked"),
-                      onError: (err) =>
-                        toast.error(
-                          err instanceof Error && err.name !== "AbortError"
-                            ? err.message
-                            : "Could not revoke",
-                        ),
-                    })
-                  }
-                >
-                  <Icon name="x" /> Revoke
-                </button>
-              </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <p className="text-xs text-muted-foreground">Scope</p>
+            <p className="mt-1 font-medium">
+              {role.is_national ? "All centres" : "Owning centre only"}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">People using it</p>
+            <p className="mt-1 font-medium tabular-nums">
+              {role.assigned_user_count}
+            </p>
+          </div>
+        </div>
+        <div>
+          <h3 className="mb-2 font-medium">This role can</h3>
+          <ul className="space-y-2 text-sm">
+            {role.permission_codes.map((code) => (
+              <li key={code} className="flex items-start gap-2">
+                <Icon
+                  name="check"
+                  className="mt-0.5 size-4 shrink-0 text-[var(--action)]"
+                />
+                <span>{descriptionByCode.get(code) ?? moduleLabel(code)}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
+        <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+          {canManage && (
+            <Button variant="outline" onClick={onEdit}>
+              <Icon name="edit" /> Edit role
+            </Button>
+          )}
+          {canClone && (
+            <Button variant="secondary" onClick={onClone}>
+              <Icon name="file" /> Clone role
+            </Button>
+          )}
+          {canManage && !role.is_system && (
+            <Button variant="destructive" onClick={onArchive}>
+              Archive
+            </Button>
+          )}
+        </div>
+        {role.is_system && (
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <Icon name="settings" className="mt-0.5 size-4 shrink-0" />
+            Built-in roles cannot be edited. Clone one when you need a tailored
+            role.
+          </p>
+        )}
+        {!canManage && !role.is_system && (
+          <p className="text-sm text-muted-foreground">
+            You can view this role, but you cannot change roles outside your
+            management scope.
+          </p>
+        )}
+        {!canCreateNational && role.is_national && canManage && (
+          <p className="text-sm text-muted-foreground">
+            National role changes require national management access.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
-        {/* assign form */}
-        <div
-          style={{
-            padding: "4px 20px 20px",
-            borderTop: "1px solid var(--line)",
-          }}
-        >
-          <div
-            className="faint"
-            style={{ fontSize: 12, fontWeight: 700, margin: "14px 0 10px" }}
+function ArchiveRoleDialog({
+  role,
+  open,
+  pending,
+  onOpenChange,
+  onSubmit,
+}: {
+  role: RoleCatalogueItem;
+  open: boolean;
+  pending: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSubmit: (reason: string) => void;
+}) {
+  const [reason, setReason] = React.useState("");
+  const canSubmit = reason.trim().length >= 5 && !pending;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => !pending && onOpenChange(value)}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Archive {role.label}?</DialogTitle>
+          <DialogDescription>
+            Archiving stops new assignments. Existing active assignments must be
+            removed first.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="archive-reason">
+            Why is this role no longer needed?
+          </Label>
+          <Textarea
+            id="archive-reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="This is saved in activity history."
+            rows={3}
+            maxLength={500}
+          />
+        </div>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={pending}
           >
-            ASSIGN A ROLE
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span className="faint" style={{ fontSize: 12 }}>
-                Role
-              </span>
-              <select
-                style={inputStyle}
-                value={roleName}
-                onChange={(e) => setRoleName(e.target.value)}
-              >
-                <option value="">Select a role…</option>
-                {ASSIGNABLE_ROLES.map((r) => (
-                  <option key={r.name} value={r.name}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {needsCentre && (
-              <label
-                style={{ display: "flex", flexDirection: "column", gap: 4 }}
-              >
-                <span className="faint" style={{ fontSize: 12 }}>
-                  Centre
-                </span>
-                <select
-                  style={inputStyle}
-                  value={centreId}
-                  onChange={(e) => setCentreId(e.target.value)}
-                >
-                  <option value="">Select a centre…</option>
-                  {centres.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span className="faint" style={{ fontSize: 12 }}>
-                Expires (optional)
-              </span>
-              <input
-                style={inputStyle}
-                type="date"
-                value={expiresAt}
-                min={getTodayIsoDate(
-                  needsCentre ? selectedCentre?.timezone : "UTC",
-                )}
-                onChange={(e) => setExpiresAt(e.target.value)}
-              />
-            </label>
-
-            <button
-              className="btn btn-primary"
-              disabled={!canSubmit}
-              onClick={submit}
-            >
-              <Icon name="plus" />{" "}
-              {assign.isPending ? "Assigning…" : "Assign role"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+            Keep role
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => onSubmit(reason.trim())}
+            disabled={!canSubmit}
+          >
+            {pending ? "Archiving…" : "Archive role"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

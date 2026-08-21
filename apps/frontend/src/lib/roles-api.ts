@@ -2,14 +2,14 @@
 
 /**
  * Roles admin data layer — for Settings → Roles & permissions.
- *  - GET    /users                            -> [{id, name}] (picker)
- *  - GET    /users/{id}/roles                 -> UserRoleAssignment[]
- *  - POST   /users/{id}/roles                 -> assign a role
- *  - DELETE /users/{id}/roles/{assignmentId}  -> revoke a role
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
+  RoleCatalogueResponse,
+  RoleClone,
+  RoleCreate,
+  RoleUpdate,
   RoleAssignmentCreate,
   UserRef,
   UserRoleAssignment,
@@ -33,10 +33,69 @@ export function roleLabel(name: string): string {
   return ASSIGNABLE_ROLES.find((r) => r.name === name)?.label ?? name;
 }
 
+export function useRoleCatalogue() {
+  return useQuery({
+    queryKey: queryKeys.roleCatalogue,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<RoleCatalogueResponse>(
+        "/api/v1/roles/catalogue",
+      );
+      return data;
+    },
+  });
+}
+
+function useRoleMutation<T>(mutationFn: (body: T) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+  });
+}
+
+export function useCreateRole() {
+  return useRoleMutation<RoleCreate>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.post("/api/v1/roles", body);
+      return data;
+    });
+  });
+}
+
+export function useUpdateRole(roleId: string) {
+  return useRoleMutation<RoleUpdate>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.patch(`/api/v1/roles/${roleId}`, body);
+      return data;
+    });
+  });
+}
+
+export function useCloneRole(roleId: string) {
+  return useRoleMutation<RoleClone>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.post(`/api/v1/roles/${roleId}/clone`, body);
+      return data;
+    });
+  });
+}
+
+export function useArchiveRole(roleId: string) {
+  return useRoleMutation<{ reason: string }>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.post(`/api/v1/roles/${roleId}/archive`, body);
+      return data;
+    });
+  });
+}
+
 /** All active users as {id, name}. */
-export function useUsers() {
+export function useUsers(enabled = true) {
   return useQuery({
     queryKey: queryKeys.users,
+    enabled,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<UserRef[]>("/api/v1/users");
