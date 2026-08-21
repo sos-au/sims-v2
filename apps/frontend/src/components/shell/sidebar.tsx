@@ -163,9 +163,6 @@ export function Sidebar({
     if (href === "/") return pathname === "/";
     // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
     if (href === "/reports") return pathname === "/reports";
-    if (href === "/sangat-attendance") {
-      return pathname === "/" || pathname === "/sangat-attendance";
-    }
     if (href === "/id-cards")
       return pathname === "/id-cards" || pathname.startsWith("/id-cards/");
     return pathname === href || pathname.startsWith(href + "/");
@@ -174,9 +171,15 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <div style={{ minWidth: 0 }}>
+        <div className="sidebar-brand-copy">
           <div className="brand-name">SIMS</div>
-          <div className="brand-sub">Sevadar Info Mgmt</div>
+          <div className="brand-subline">
+            <div className="brand-sub">Sevadar Info Mgmt</div>
+            <span className="brand-version" title={`Build ${BUILD_ID}`}>
+              v{RELEASE_VERSION}
+              <span className="brand-build"> · {BUILD_ID}</span>
+            </span>
+          </div>
         </div>
       </div>
       <button
@@ -253,17 +256,6 @@ export function Sidebar({
             {isLoggingOut ? "Signing out..." : "Sign out"}
           </span>
         </button>
-        <div
-          title={`Build ${BUILD_ID}`}
-          style={{
-            padding: "0 12px 10px",
-            color: "oklch(0.62 0.02 262)",
-            fontSize: 10,
-            letterSpacing: "0.04em",
-          }}
-        >
-          v{RELEASE_VERSION} - {BUILD_ID}
-        </div>
       </div>
     </aside>
   );

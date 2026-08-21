@@ -8,9 +8,10 @@
  * through to the normal shell.
  */
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { setCsrfToken } from "@/lib/api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { landingPath } from "@/lib/landing-path";
 
 function CenteredCard({ children }: { children: React.ReactNode }) {
   return (
@@ -22,7 +23,15 @@ function CenteredCard({ children }: { children: React.ReactNode }) {
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { isLoading, isError, hasNoAccess, fullName } = useCurrentUser();
+  const pathname = usePathname();
+  const { isLoading, isError, hasNoAccess, fullName, can } = useCurrentUser();
+  const defaultPath = landingPath(can);
+  const needsLandingRedirect =
+    !isLoading &&
+    !isError &&
+    !hasNoAccess &&
+    pathname === "/sangat" &&
+    defaultPath !== "/sangat";
 
   React.useEffect(() => {
     if (!isError) return;
@@ -32,6 +41,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     if (next !== "/") params.set("redirect_url", next);
     router.replace(`/sign-in${params.size ? `?${params}` : ""}`);
   }, [isError, router]);
+
+  React.useEffect(() => {
+    if (!needsLandingRedirect) return;
+    router.replace(defaultPath);
+  }, [defaultPath, needsLandingRedirect, router]);
 
   if (isLoading) {
     return (
@@ -62,6 +76,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           you don&apos;t have access to any centre yet. Please contact your
           administrator to be assigned a role.
         </p>
+      </CenteredCard>
+    );
+  }
+
+  if (needsLandingRedirect) {
+    return (
+      <CenteredCard>
+        <h1 className="auth-status-title">SIMS</h1>
+        <p className="auth-status-copy">Opening your workspace…</p>
       </CenteredCard>
     );
   }

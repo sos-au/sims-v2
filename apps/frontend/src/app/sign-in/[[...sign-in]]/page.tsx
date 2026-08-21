@@ -15,7 +15,9 @@ interface LoginResponse {
 function redirectTarget(): string {
   const params = new URLSearchParams(window.location.search);
   const target = params.get("redirect_url");
-  if (!target || !target.startsWith("/") || target.startsWith("//")) return "/";
+  if (!target || !target.startsWith("/") || target.startsWith("//")) {
+    return "/sangat";
+  }
   return target;
 }
 

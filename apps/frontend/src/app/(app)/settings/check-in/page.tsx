@@ -27,20 +27,24 @@ export default function CheckInSettingsPage() {
 
   if (!canManage) {
     return (
-      <div
-        className="card card-pad"
-        style={{ maxWidth: 560, margin: "40px auto" }}
-      >
-        <Icon
-          name="settings"
-          style={{ width: 28, height: 28, color: "var(--ink-faint)" }}
-        />
-        <h1 style={{ fontSize: 18, fontWeight: 800, marginTop: 10 }}>
-          Not authorised
-        </h1>
-        <p className="faint" style={{ marginTop: 6 }}>
-          You need check-in policy permission for this centre.
-        </p>
+      <div className="page fade-in field-sheet field-sheet-form settings-detail-page">
+        <div className="page-head">
+          <div>
+            <div className="eyebrow">Settings</div>
+            <h1 className="title">Check-in policy</h1>
+            <p className="subtitle settings-detail-intro">
+              Choose which checks operators must pass before attendance is
+              recorded at {centre?.name ?? "this centre"}.
+            </p>
+          </div>
+        </div>
+        <section className="settings-detail-card settings-unauthorised card card-pad">
+          <Icon name="settings" className="settings-muted-icon" />
+          <h2 className="settings-section-title">Not authorised</h2>
+          <p className="settings-help">
+            You need check-in policy permission for this centre.
+          </p>
+        </section>
       </div>
     );
   }
@@ -103,83 +107,73 @@ export default function CheckInSettingsPage() {
   }
 
   return (
-    <div className="page fade-in field-sheet field-sheet-form">
+    <div className="page fade-in field-sheet field-sheet-form settings-detail-page">
       <div className="page-head">
         <div>
           <div className="eyebrow">Settings</div>
           <h1 className="title">Check-in policy</h1>
-          <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
+          <p className="subtitle settings-detail-intro">
             Choose which checks operators must pass before attendance is
             recorded at {centre?.name ?? "this centre"}.
           </p>
         </div>
       </div>
 
-      <section className="card card-pad" style={{ maxWidth: 760 }}>
-        <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
-          <Icon name="id" style={{ color: "var(--indigo)" }} />
+      <section
+        className="settings-detail-card card card-pad"
+        style={{ maxWidth: 760 }}
+      >
+        <div className="settings-section-intro">
+          <Icon name="id" className="settings-section-icon" />
           <div>
-            <h2 className="sec" style={{ margin: 0 }}>
-              Required gates
-            </h2>
-            <p className="faint" style={{ margin: "4px 0 0", fontSize: 12.5 }}>
+            <h2 className="settings-section-title">Required gates</h2>
+            <p className="settings-help">
               Gates apply to manual and QR check-in. Pool seva appears as
               context only and never blocks attendance.
             </p>
           </div>
         </div>
 
-        <label
-          className="row"
-          style={{ gap: 10, marginTop: 20, alignItems: "flex-start" }}
-        >
+        <label className="settings-policy-row">
           <input
+            className="settings-checkbox"
             type="checkbox"
             checked={Boolean(tourRule?.is_active)}
             onChange={toggleTour}
             disabled={rulesLoading || upsert.isPending}
           />
-          <span>
-            <strong style={{ display: "block" }}>
-              Require active Tour assignment
-            </strong>
-            <span className="faint" style={{ fontSize: 12 }}>
+          <span className="settings-policy-copy">
+            <strong>Require active Tour assignment</strong>
+            <span className="settings-help">
               Sevadar must have an active assignment to an active TOUR event for
               today.
             </span>
           </span>
         </label>
 
-        <div style={{ marginTop: 22 }}>
-          <h3 style={{ fontSize: 14, margin: 0 }}>Required certificates</h3>
+        <div className="settings-policy-group">
+          <h3 className="settings-subsection-title">Required certificates</h3>
           {certificatesLoading && (
-            <p className="faint" style={{ fontSize: 12 }}>
-              Loading certificate types…
-            </p>
+            <p className="settings-help">Loading certificate types…</p>
           )}
           {!certificatesLoading && certificateTypes.length === 0 && (
-            <p className="faint" style={{ fontSize: 12 }}>
+            <p className="settings-help">
               Create certificate types before adding certificate gates.
             </p>
           )}
-          <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+          <div className="settings-policy-list">
             {certificateTypes.map((certificate) => (
-              <label
-                key={certificate.id}
-                className="row"
-                style={{ gap: 10, alignItems: "flex-start" }}
-              >
+              <label key={certificate.id} className="settings-policy-row">
                 <input
+                  className="settings-checkbox"
                   type="checkbox"
                   checked={activeCertificateRules.has(certificate.id)}
                   onChange={() => toggleCertificate(certificate.id)}
                   disabled={rulesLoading || upsert.isPending}
                 />
-                <span>
-                  <strong style={{ display: "block" }}>
-                    {certificate.name}
-                  </strong>
-                  <span className="faint" style={{ fontSize: 12 }}>
+                <span className="settings-policy-copy">
+                  <strong>{certificate.name}</strong>
+                  <span className="settings-help">
                     {certificate.code ? `${certificate.code} · ` : ""}Missing or
                     expired records block check-in.
                   </span>
