@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sqlalchemy import MetaData, Table
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -125,6 +126,8 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         if ucr.expires_at is not None and ucr.expires_at <= now:
             continue
         if ucr.revoked_at is not None:
+            continue
+        if not role.is_active:
             continue
         if (
             not role.is_national
@@ -245,8 +248,11 @@ def seed_rbac(bind) -> None:
     """
     now = utc_now()
 
-    role_rows = [
-        {
+    role_table = Table("role", MetaData(), autoload_with=bind)
+    role_columns = {column.name for column in role_table.columns}
+    role_rows = []
+    for role, meta in ROLE_META.items():
+        row = {
             "id": role_id(role),
             "name": role.value,
             "description": meta["description"],
@@ -257,14 +263,21 @@ def seed_rbac(bind) -> None:
             "updated_by": None,
             "updated_at": now,
         }
-        for role, meta in ROLE_META.items()
-    ]
+        for column, value in {
+            "label": meta["label"],
+            "is_system": True,
+            "is_active": True,
+            "version": 1,
+        }.items():
+            if column in role_columns:
+                row[column] = value
+        role_rows.append(row)
     existing_role_ids = set(
         bind.execute(select(Role.id).where(Role.id.in_([row["id"] for row in role_rows]))).scalars()
     )
     missing_role_rows = [row for row in role_rows if row["id"] not in existing_role_ids]
     if missing_role_rows:
-        bind.execute(Role.__table__.insert(), missing_role_rows)
+        bind.execute(role_table.insert(), missing_role_rows)
 
     seed_permissions(bind, PERMISSIONS)
 

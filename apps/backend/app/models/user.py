@@ -104,9 +104,13 @@ class Role(AuditBase, table=True):
     __tablename__ = "role"
 
     name: str = Field(max_length=100, nullable=False)
+    label: Optional[str] = Field(default=None, max_length=120, nullable=True)
     description: Optional[str] = Field(default=None, nullable=True)
     is_default: bool = Field(default=False, nullable=False)
     is_national: bool = Field(default=False, nullable=False)
+    is_system: bool = Field(default=False, nullable=False)
+    is_active: bool = Field(default=True, nullable=False)
+    version: int = Field(default=1, nullable=False)
 
     # Relationships
     permissions: list["RolePermission"] = Relationship(back_populates="role")

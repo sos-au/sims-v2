@@ -1262,6 +1262,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Role */
+        post: operations["create_role_api_v1_roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Catalogue */
+        get: operations["get_catalogue_api_v1_roles_catalogue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Role */
+        patch: operations["update_role_api_v1_roles__role_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/roles/{role_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Role */
+        post: operations["archive_role_api_v1_roles__role_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{role_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clone Role */
+        post: operations["clone_role_api_v1_roles__role_id__clone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rotation/categories": {
         parameters: {
             query?: never;
@@ -5144,6 +5229,20 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PermissionCatalogueItem */
+        PermissionCatalogueItem: {
+            /** Code */
+            code: string;
+            /** Description */
+            description?: string | null;
+            /** Module */
+            module: string;
+            /**
+             * Requires Totp
+             * @default false
+             */
+            requires_totp: boolean;
+        };
         /** PhoneTreeFileRead */
         PhoneTreeFileRead: {
             /** File Id */
@@ -5316,6 +5415,11 @@ export interface components {
          * @enum {string}
          */
         ReconciliationDecisionType: "MATCHED" | "TEMPORARY_SUBJECT" | "NEEDS_INFORMATION" | "NOT_A_MATCH" | "REJECTED" | "UNDO";
+        /** RoleArchive */
+        RoleArchive: {
+            /** Reason */
+            reason: string;
+        };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
             /** Centre Id */
@@ -5333,6 +5437,84 @@ export interface components {
             role_name?: string | null;
             /** Valid From */
             valid_from?: string | null;
+        };
+        /** RoleCatalogueItem */
+        RoleCatalogueItem: {
+            /** Assigned User Count */
+            assigned_user_count: number;
+            /** Can Archive */
+            can_archive: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Description */
+            description?: string | null;
+            /** Id */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Is Default */
+            is_default: boolean;
+            /** Is National */
+            is_national: boolean;
+            /** Is System */
+            is_system: boolean;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Version */
+            version: number;
+        };
+        /** RoleCatalogueResponse */
+        RoleCatalogueResponse: {
+            /** Can Assign */
+            can_assign: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Permissions */
+            permissions: components["schemas"]["PermissionCatalogueItem"][];
+            /** Roles */
+            roles: components["schemas"]["RoleCatalogueItem"][];
+        };
+        /** RoleClone */
+        RoleClone: {
+            /** Description */
+            description: string;
+            /** Label */
+            label: string;
+            /** Reason */
+            reason: string;
+        };
+        /** RoleCreate */
+        RoleCreate: {
+            /** Description */
+            description: string;
+            /**
+             * Is National
+             * @default false
+             */
+            is_national: boolean;
+            /** Label */
+            label: string;
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Reason */
+            reason: string;
+        };
+        /** RoleUpdate */
+        RoleUpdate: {
+            /** Description */
+            description: string;
+            /** Label */
+            label: string;
+            /** Permission Codes */
+            permission_codes: string[];
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
         };
         /** RotationAreaRef */
         RotationAreaRef: {
@@ -10041,6 +10223,164 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_role_api_v1_roles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleCatalogueItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_catalogue_api_v1_roles_catalogue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleCatalogueResponse"];
+                };
+            };
+        };
+    };
+    update_role_api_v1_roles__role_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleCatalogueItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_role_api_v1_roles__role_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleArchive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleCatalogueItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clone_role_api_v1_roles__role_id__clone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleClone"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleCatalogueItem"];
                 };
             };
             /** @description Validation Error */
