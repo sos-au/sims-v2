@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import Field
 from sqlalchemy import or_
 from sqlmodel import SQLModel, select
 
@@ -27,6 +28,7 @@ from app.api.deps import (
     require_privileged_permission,
 )
 from app.core.time import as_utc, utc_now
+from app.models.centre import Centre
 from app.models.user import Role, User, UserCentreRole
 from app.services import audit_service, local_auth
 from app.services.role_management import role_permission_codes
@@ -83,6 +85,7 @@ class RoleAssignmentCreate(SQLModel):
     valid_from: Optional[datetime] = None
     expires_at: Optional[datetime] = None
     grant_source: str = "ADMIN"
+    role_version: Optional[int] = Field(default=None, ge=1)
 
 
 class UserCreate(SQLModel):
@@ -407,9 +410,9 @@ def assign_role(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     if body.role_id:
-        role = db.get(Role, body.role_id)
+        role = db.exec(select(Role).where(Role.id == body.role_id).with_for_update()).first()
     elif body.role_name:
-        role = db.exec(select(Role).where(Role.name == body.role_name)).first()
+        role = db.exec(select(Role).where(Role.name == body.role_name).with_for_update()).first()
     else:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -417,6 +420,11 @@ def assign_role(
         )
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+    if body.role_version is not None and body.role_version != role.version:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This role changed elsewhere. Reload it before assigning.",
+        )
     if not role.is_active:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Role is archived.")
     if role.is_national and body.centre_id is not None:
@@ -429,6 +437,12 @@ def assign_role(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Choose a centre for this role.",
         )
+    if body.centre_id is not None:
+        centre = db.get(Centre, body.centre_id)
+        if centre is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found.")
+        if not centre.is_active:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Centre is inactive.")
     if role.owner_centre_id is not None and body.centre_id != role.owner_centre_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

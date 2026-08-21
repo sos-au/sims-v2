@@ -5435,6 +5435,8 @@ export interface components {
             role_id?: string | null;
             /** Role Name */
             role_name?: string | null;
+            /** Role Version */
+            role_version?: number | null;
             /** Valid From */
             valid_from?: string | null;
         };

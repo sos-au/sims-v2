@@ -7862,6 +7862,18 @@
             ],
             "title": "Role Name"
           },
+          "role_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Version"
+          },
           "valid_from": {
             "anyOf": [
               {

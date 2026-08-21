@@ -53,6 +53,7 @@ def validate_permission_ceiling(
     access: CurrentAccess,
     *,
     is_national: bool,
+    owner_centre_id: str | None,
     permission_codes: Iterable[str],
 ) -> list[str]:
     """Reject unknown permissions and grants beyond actor's effective ceiling."""
@@ -64,12 +65,20 @@ def validate_permission_ceiling(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Unknown permissions: {', '.join(unknown)}",
         )
-    if is_national and not access.is_national:
+    if is_national and (
+        not access.is_national or "role.manage" not in access.permissions_for(None)
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only national administrators can create national roles.",
         )
-    ceiling = access.permissions_for(None) if is_national else access.all_permissions
+    ceiling = (
+        access.permissions_for(None)
+        if is_national
+        else access.permissions_for(owner_centre_id)
+        if owner_centre_id is not None
+        else access.all_permissions
+    )
     outside_ceiling = sorted(set(codes) - ceiling)
     if outside_ceiling:
         raise HTTPException(
