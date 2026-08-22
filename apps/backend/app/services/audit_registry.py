@@ -741,6 +741,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Approve a sevadar certificate check-in waiver",
         ),
         _action(
+            "sevadar.certificate_verify",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Mark a sevadar certificate as manually verified",
+        ),
+        _action(
+            "sevadar.certificate_unverify",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Clear manual verification on a sevadar certificate",
+        ),
+        _action(
             "sevadar.document_upload",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Upload a sevadar named document",
@@ -1455,6 +1465,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.sevadars:delete_certificate_evidence",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.certificate_evidence_delete",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:verify_sevadar_certificate",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.certificate_verify",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadars:unverify_sevadar_certificate",
+        status=CoverageStatus.COVERED,
+        action_codes=("sevadar.certificate_unverify",),
     ),
     CoverageEntry(
         site="app.api.routes.sevadars:create_sevadar",

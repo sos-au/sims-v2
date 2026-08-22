@@ -65,6 +65,7 @@ from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import (
     CertificateReviewStatus,
     CertificateType,
+    CertificateVerificationRead,
     CertificateWaiverCreate,
     CertificateWaiverRead,
     Sevadar,
@@ -247,6 +248,10 @@ class CertItem(SQLModel):
     has_evidence: bool = False
     review_status: str = CertificateReviewStatus.APPROVED.value
     waived_at: Optional[str] = None
+    # Manual verification of the physical/scanned certificate (Not
+    # Verified/Verified toggle), independent of review_status.
+    manually_verified: bool = False
+    manually_verified_at: Optional[str] = None
 
 
 class EmergencyContactItem(SQLModel):
@@ -682,17 +687,27 @@ def _replace_sevadar_certificates(
     certificates: list[dict[str, Any]],
     actor_id: str | None,
 ) -> None:
-    """Replace certificate metadata rows while preserving protected evidence files."""
+    """Replace certificate metadata rows while preserving protected evidence
+    files and the manual verification state (both keyed by certificate type,
+    since every replace re-inserts rows with fresh ids)."""
     existing_rows = db.execute(
         text(
-            "SELECT certificate_type_id, file_id FROM sevadar_certificate WHERE sevadar_id = :sid"
+            "SELECT certificate_type_id, file_id, manually_verified, manually_verified_at, "
+            "manually_verified_by FROM sevadar_certificate WHERE sevadar_id = :sid"
         ),
         {"sid": sevadar_id},
     ).all()
     preserved: dict[str, str] = {}
-    for type_id, file_id in existing_rows:
+    preserved_verification: dict[str, tuple] = {}
+    for row in existing_rows:
+        type_id, file_id, manually_verified, manually_verified_at, manually_verified_by = row
         if file_id and type_id not in preserved:
             preserved[type_id] = file_id
+        if manually_verified and type_id not in preserved_verification:
+            preserved_verification[type_id] = (
+                manually_verified_at,
+                manually_verified_by,
+            )
 
     keep_types = {
         str(c["certificate_type_id"]) for c in certificates if c.get("certificate_type_id")
@@ -705,12 +720,15 @@ def _replace_sevadar_certificates(
     db.execute(text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sevadar_id})
     for c in certificates:
         type_id = str(c["certificate_type_id"])
+        verification = preserved_verification.get(type_id)
         db.execute(
             text(
                 "INSERT INTO sevadar_certificate (id, sevadar_id, "
                 "certificate_type_id, id_number, expiry_date, file_id, review_status, "
-                "waived_at, waiver_note, created_at, updated_at) "
+                "waived_at, waiver_note, manually_verified, manually_verified_at, "
+                "manually_verified_by, created_at, updated_at) "
                 "VALUES (:id, :sid, :ctid, :idn, :exp, :fid, :review_status, NULL, NULL, "
+                ":manually_verified, :manually_verified_at, :manually_verified_by, "
                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
@@ -725,6 +743,9 @@ def _replace_sevadar_certificates(
                     if hasattr(c.get("review_status"), "value")
                     else c.get("review_status", CertificateReviewStatus.APPROVED.value)
                 ),
+                "manually_verified": verification is not None,
+                "manually_verified_at": verification[0] if verification else None,
+                "manually_verified_by": verification[1] if verification else None,
             },
         )
 
@@ -734,7 +755,8 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
     rows = db.execute(
         text(
             "SELECT sc.id, sc.certificate_type_id, ct.name, sc.id_number, sc.expiry_date, "
-            "sc.file_id, f.deleted_at, sc.review_status, sc.waived_at, ct.requires_expiry "
+            "sc.file_id, f.deleted_at, sc.review_status, sc.waived_at, ct.requires_expiry, "
+            "sc.manually_verified, sc.manually_verified_at "
             "FROM sevadar_certificate sc "
             "JOIN certificate_type ct ON ct.id = sc.certificate_type_id "
             "LEFT JOIN file f ON f.id = sc.file_id "
@@ -757,6 +779,8 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             review_status,
             waived_at,
             requires_expiry,
+            manually_verified,
+            manually_verified_at,
         ) = row
         expiry: Optional[date] = None
         if expiry_raw:
@@ -775,6 +799,8 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             review_status,
             waived_at,
             requires_expiry,
+            manually_verified,
+            manually_verified_at,
         )
         if type_id not in best:
             best[type_id] = candidate
@@ -795,6 +821,8 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
             review_status,
             waived_at,
             requires_expiry,
+            manually_verified,
+            manually_verified_at,
         ) = best[type_id]
         result.append(
             CertItem(
@@ -813,6 +841,12 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                 has_evidence=active_file is not None,
                 review_status=review_status or CertificateReviewStatus.APPROVED.value,
                 waived_at=(waived_at.isoformat() if hasattr(waived_at, "isoformat") else waived_at),
+                manually_verified=bool(manually_verified),
+                manually_verified_at=(
+                    manually_verified_at.isoformat()
+                    if hasattr(manually_verified_at, "isoformat")
+                    else manually_verified_at
+                ),
             )
         )
     return result
@@ -2624,6 +2658,105 @@ def waive_certificate_requirement(
         certificate_id=certificate.id,
         waived_at=waived_at,
         waiver_note=note,
+    )
+
+
+def _load_certificate_for_write(
+    db: SessionDep, access: CurrentAccess, sevadar_id: str, certificate_id: str
+) -> tuple[SevadarCertificate, str]:
+    centre_id = _sevadar_centre_id(db, sevadar_id)
+    if centre_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    assert_centre_permission(access, "sevadar.write", centre_id)
+    certificate = db.get(SevadarCertificate, certificate_id)
+    if certificate is None or certificate.sevadar_id != sevadar_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certificate not found")
+    certificate_type = db.get(CertificateType, certificate.certificate_type_id)
+    if certificate_type is None or certificate_type.centre_id != centre_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Certificate type not found"
+        )
+    return certificate, centre_id
+
+
+@router.post(
+    "/{sevadar_id}/certificates/{certificate_id}/verify",
+    response_model=CertificateVerificationRead,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def verify_sevadar_certificate(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    certificate_id: str,
+) -> CertificateVerificationRead:
+    """Mark a certificate as manually verified — a human has checked the
+    physical/scanned copy against the record. Independent of the expiry/
+    waiver review_status gate."""
+    certificate, centre_id = _load_certificate_for_write(db, access, sevadar_id, certificate_id)
+    verified_at = utc_now()
+    certificate.manually_verified = True
+    certificate.manually_verified_at = verified_at
+    certificate.manually_verified_by = current_user.id
+    certificate.updated_by = current_user.id
+    db.add(certificate)
+    audit_service.record_registered(
+        db,
+        action="sevadar.certificate_verify",
+        entity_type="sevadar_certificate",
+        entity_id=certificate.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="manually_verified",
+        old_value=False,
+        new_value=True,
+    )
+    db.commit()
+    return CertificateVerificationRead(
+        certificate_id=certificate.id,
+        manually_verified=True,
+        manually_verified_at=verified_at,
+    )
+
+
+@router.delete(
+    "/{sevadar_id}/certificates/{certificate_id}/verify",
+    response_model=CertificateVerificationRead,
+    dependencies=[Depends(require_permission("sevadar.write"))],
+)
+def unverify_sevadar_certificate(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    certificate_id: str,
+) -> CertificateVerificationRead:
+    """Clear manual verification, moving the certificate back to Not Verified."""
+    certificate, centre_id = _load_certificate_for_write(db, access, sevadar_id, certificate_id)
+    certificate.manually_verified = False
+    certificate.manually_verified_at = None
+    certificate.manually_verified_by = None
+    certificate.updated_by = current_user.id
+    db.add(certificate)
+    audit_service.record_registered(
+        db,
+        action="sevadar.certificate_unverify",
+        entity_type="sevadar_certificate",
+        entity_id=certificate.id,
+        actor_id=current_user.id,
+        centre_id=centre_id,
+        field="manually_verified",
+        old_value=True,
+        new_value=False,
+    )
+    db.commit()
+    return CertificateVerificationRead(
+        certificate_id=certificate.id,
+        manually_verified=False,
+        manually_verified_at=None,
     )
 
 

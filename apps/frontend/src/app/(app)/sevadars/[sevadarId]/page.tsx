@@ -66,6 +66,7 @@ import {
   HeadshotEditor,
   type HeadshotSelection,
 } from "@/components/sevadars/headshot-editor";
+import { CertificateVerifyToggle } from "@/components/sevadars/certificate-verify-toggle";
 import type {
   AttendanceRecord,
   CertItem,
@@ -963,7 +964,19 @@ function CertsLangs({
                         ) : null}
                       </div>
                     </div>
-                    <Badge kind={badge.kind}>{badge.label}</Badge>
+                    <div
+                      className="col"
+                      style={{ alignItems: "flex-end", gap: 8 }}
+                    >
+                      <Badge kind={badge.kind}>{badge.label}</Badge>
+                      {c.id ? (
+                        <CertificateVerifyToggle
+                          sevadarId={sevadarId}
+                          certificateId={c.id}
+                          verified={c.manually_verified}
+                        />
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               );
