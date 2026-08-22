@@ -2261,6 +2261,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sevadars/{sevadar_id}/certificates/{certificate_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Sevadar Certificate
+         * @description Mark a certificate as manually verified — a human has checked the
+         *     physical/scanned copy against the record. Independent of the expiry/
+         *     waiver review_status gate.
+         */
+        post: operations["verify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_post"];
+        /**
+         * Unverify Sevadar Certificate
+         * @description Clear manual verification, moving the certificate back to Not Verified.
+         */
+        delete: operations["unverify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sevadars/{sevadar_id}/certificates/{certificate_id}/waive": {
         parameters: {
             query?: never;
@@ -3644,6 +3670,13 @@ export interface components {
             id: string;
             /** Id Number */
             id_number?: string | null;
+            /**
+             * Manually Verified
+             * @default false
+             */
+            manually_verified: boolean;
+            /** Manually Verified At */
+            manually_verified_at?: string | null;
             /** Name */
             name: string;
             /**
@@ -3795,6 +3828,15 @@ export interface components {
             requires_id_number?: boolean | null;
             /** Show On Report */
             show_on_report?: boolean | null;
+        };
+        /** CertificateVerificationRead */
+        CertificateVerificationRead: {
+            /** Certificate Id */
+            certificate_id: string;
+            /** Manually Verified */
+            manually_verified: boolean;
+            /** Manually Verified At */
+            manually_verified_at?: string | null;
         };
         /** CertificateWaiverCreate */
         CertificateWaiverCreate: {
@@ -12269,6 +12311,70 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                certificate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateVerificationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unverify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sevadar_id: string;
+                certificate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateVerificationRead"];
                 };
             };
             /** @description Validation Error */
