@@ -105,6 +105,37 @@ def test_admin_reset_requires_totp_step_up(client, session, monkeypatch):
     assert "TOTP" in denied.json()["detail"]
 
 
+def test_admin_reset_denial_evidence_is_coalesced(client, session):
+    admin = _make_user(session, "reset.denied-admin")
+    target = _make_user(session, "reset.denied-target")
+    login = client.post(
+        f"{API}/auth/login", json={"username": admin.username, "password": PASSWORD}
+    )
+    assert login.status_code == 200
+    headers = {"x-csrf-token": login.json()["csrf_token"]}
+
+    first = client.post(
+        f"{API}/users/{target.id}/password",
+        headers=headers,
+        json={"new_password": NEW_PASSWORD},
+    )
+    second = client.post(
+        f"{API}/users/{target.id}/password",
+        headers=headers,
+        json={"new_password": NEW_PASSWORD},
+    )
+
+    assert first.status_code == 403
+    assert second.status_code == 403
+    audits = session.exec(
+        select(AuditLog).where(
+            AuditLog.entity_id == target.id,
+            AuditLog.action == "user.password_reset.denied",
+        )
+    ).all()
+    assert len(audits) == 1
+
+
 def test_admin_reset_allows_password_session_while_totp_paused(client, session):
     assert privileged_assurance.TOTP_ENFORCEMENT_ENABLED is False
     admin = _make_user(session, "reset.password-only")

@@ -18,7 +18,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field, field_validator
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, delete, func, or_
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlmodel import SQLModel, select
 
@@ -32,6 +32,7 @@ from app.api.deps import (
     require_privileged_permission,
 )
 from app.core.time import as_utc, utc_now
+from app.models.audit_log import AuditDenialCoalesce
 from app.models.centre import Centre
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service, local_auth
@@ -76,7 +77,7 @@ class RoleAssigneeQuery(SQLModel):
 
 
 class UserPickerQuery(SQLModel):
-    limit: int = Field(default=500, ge=1, le=500)
+    limit: int | None = Field(default=None, ge=1, le=500)
     offset: int = Field(default=0, ge=0, le=100_500)
     centre_id: str | None = Field(default=None, max_length=36)
 
@@ -502,6 +503,44 @@ def _record_privileged_denied(
     db.commit()
 
 
+def _record_password_reset_denied(
+    db: SessionDep,
+    *,
+    current_user: CurrentUser,
+    entity_id: str,
+    field: str,
+    new_value: object,
+) -> None:
+    now = utc_now()
+    bucket = now.replace(second=0, microsecond=0).isoformat()
+    gate_key = f"{bucket}:user.password_reset.denied:{current_user.id}:{entity_id}"
+    db.execute(
+        delete(AuditDenialCoalesce).where(
+            AuditDenialCoalesce.recorded_at < now - timedelta(minutes=2)
+        )
+    )
+    db.add(AuditDenialCoalesce(key=gate_key, recorded_at=now))
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        message = str(exc.orig or exc).upper()
+        if "UNIQUE" in message or "DUPLICATE" in message:
+            return
+        raise
+    audit_service.record_audit(
+        db,
+        entity_type="user",
+        entity_id=entity_id,
+        action="user.password_reset.denied",
+        actor_id=current_user.id,
+        field=field,
+        old_value=None,
+        new_value=new_value,
+    )
+    db.commit()
+
+
 @router.post(
     "",
     response_model=UserCreateResponse,
@@ -628,17 +667,13 @@ def admin_reset_password(
     try:
         require_privileged_permission("user.write")(access, auth_session)
     except HTTPException:
-        audit_service.record_audit(
+        _record_password_reset_denied(
             db,
-            entity_type="user",
+            current_user=current_user,
             entity_id=user_id,
-            action="user.password_reset.denied",
-            actor_id=current_user.id,
             field="permission",
-            old_value=None,
             new_value={"decision": "denied", "reason_code": "privileged_assurance"},
         )
-        db.commit()
         raise
     target = db.get(User, user_id)
     if target is None:
@@ -657,17 +692,13 @@ def admin_reset_password(
         centre_ids=scheduled_centres,
         permission="user.write",
     ):
-        audit_service.record_audit(
+        _record_password_reset_denied(
             db,
-            entity_type="user",
+            current_user=current_user,
             entity_id=target.id,
-            action="user.password_reset.denied",
-            actor_id=current_user.id,
             field="scope",
-            old_value=None,
             new_value="outside_centre_scope",
         )
-        db.commit()
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Password reset is outside your centre scope.",
@@ -929,31 +960,34 @@ def list_users(
     else:
         picker_centre_ids = set()
 
-    if query.centre_id is not None or not picker_has_global_scope:
-        now = utc_now()
-        scoped_user_ids = (
-            select(UserCentreRole.user_id)
-            .join(Role, Role.id == UserCentreRole.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(
-                or_(
-                    UserCentreRole.centre_id.in_(picker_centre_ids),
-                    and_(UserCentreRole.centre_id.is_(None), Role.is_national == True),  # noqa: E712
-                ),
-                Role.is_active == True,  # noqa: E712
-                Permission.code == "waitlist.write",
-                UserCentreRole.revoked_at.is_(None),
-                UserCentreRole.valid_from <= now,
-                or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
-            )
-            .distinct()
-            .subquery()
+    now = utc_now()
+    scoped_user_statement = (
+        select(UserCentreRole.user_id)
+        .join(Role, Role.id == UserCentreRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            Role.is_active == True,  # noqa: E712
+            Permission.code == "waitlist.write",
+            UserCentreRole.revoked_at.is_(None),
+            UserCentreRole.valid_from <= now,
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
         )
-        statement = statement.where(User.id.in_(select(scoped_user_ids.c.user_id)))
-    users = db.exec(
-        statement.order_by(*_user_name_order()).offset(query.offset).limit(query.limit)
-    ).all()
+    )
+    if query.centre_id is not None or not picker_has_global_scope:
+        scoped_user_statement = scoped_user_statement.where(
+            or_(
+                UserCentreRole.centre_id.in_(picker_centre_ids),
+                and_(UserCentreRole.centre_id.is_(None), Role.is_national == True),  # noqa: E712
+            )
+        )
+    statement = statement.where(User.id.in_(scoped_user_statement.distinct()))
+    statement = statement.order_by(*_user_name_order())
+    if query.limit is not None:
+        statement = statement.offset(query.offset).limit(query.limit)
+    elif query.offset:
+        statement = statement.offset(query.offset)
+    users = db.exec(statement).all()
     refs = [_user_ref(user) for user in users]
     return refs
 

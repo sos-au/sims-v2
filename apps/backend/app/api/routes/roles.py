@@ -173,9 +173,8 @@ def _ensure_national_admin_continuity(
     if set(permission_codes).intersection(ADMINISTRATOR_PERMISSIONS):
         return
     now = utc_now()
-    remaining_admins = db.exec(
-        select(func.count(func.distinct(User.id)))
-        .select_from(UserCentreRole)
+    admin_user_ids = db.exec(
+        select(UserCentreRole.user_id)
         .join(User, User.id == UserCentreRole.user_id)
         .join(Role, Role.id == UserCentreRole.role_id)
         .join(RolePermission, RolePermission.role_id == Role.id)
@@ -190,7 +189,9 @@ def _ensure_national_admin_continuity(
             UserCentreRole.valid_from <= now,
             UserCentreRole.expires_at.is_(None),
         )
-    ).one()
+        .with_for_update()
+    ).all()
+    remaining_admins = len(set(admin_user_ids))
     if remaining_admins == 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -697,18 +698,29 @@ def update_role(
     )
     _ensure_national_admin_continuity(db, role, codes)
     old_snapshot = _role_snapshot(db, role)
-    result = db.execute(
-        update(Role)
-        .where(Role.id == role.id, Role.version == body.version, Role.is_active == True)  # noqa: E712
-        .values(
-            label=body.label,
-            label_key=role_label_key(body.label),
-            description=body.description,
-            version=Role.version + 1,
-            updated_by=current_user.id,
-            updated_at=utc_now(),
+    try:
+        result = db.execute(
+            update(Role)
+            .where(
+                Role.id == role.id,
+                Role.version == body.version,
+                Role.is_active == True,  # noqa: E712
+            )
+            .values(
+                label=body.label,
+                label_key=role_label_key(body.label),
+                description=body.description,
+                version=Role.version + 1,
+                updated_by=current_user.id,
+                updated_at=utc_now(),
+            )
         )
-    )
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A role with this name already exists.",
+        ) from exc
     if result.rowcount != 1:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

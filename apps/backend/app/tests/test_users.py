@@ -329,6 +329,38 @@ def test_user_picker_scopes_users_to_requested_centre(client, session):
     assert target_b.id not in returned_ids
 
 
+def test_global_user_picker_excludes_users_without_waitlist_write(client, session):
+    admin = _make_user(session, "global.picker.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    target = _make_user(session, "global.picker.target")
+    _login(client, session, admin.username)
+
+    response = client.get(f"{API}/users")
+
+    assert response.status_code == 200, response.text
+    assert target.id not in {item["id"] for item in response.json()}
+
+
+def test_user_picker_without_limit_preserves_legacy_unpaged_response(client, session):
+    centre = _make_centre(session, "PICKER-LARGE")
+    admin = _make_user(session, "large.picker.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    targets = [User(username=f"large-picker-{index}") for index in range(501)]
+    session.add_all(targets)
+    session.flush()
+    session.add_all(
+        [UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id) for user in targets]
+    )
+    session.commit()
+    _login(client, session, admin.username)
+
+    response = client.get(f"{API}/users")
+
+    assert response.status_code == 200, response.text
+    assert len(response.json()) == 502
+
+
 def test_user_directory_includes_deactivated_accounts_and_supports_search(client, session):
     admin = _make_user(session, "directory.search.admin")
     _assign(session, admin, Role.NATIONAL_ADMIN)

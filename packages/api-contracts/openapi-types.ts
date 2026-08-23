@@ -13956,7 +13956,7 @@ export interface operations {
     list_users_api_v1_users_get: {
         parameters: {
             query?: {
-                limit?: number;
+                limit?: number | null;
                 offset?: number;
                 centre_id?: string | null;
             };
