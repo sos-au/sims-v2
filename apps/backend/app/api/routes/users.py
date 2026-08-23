@@ -76,7 +76,7 @@ class RoleAssigneeQuery(SQLModel):
 
 
 class UserPickerQuery(SQLModel):
-    limit: int = Field(default=200, ge=1, le=500)
+    limit: int = Field(default=500, ge=1, le=500)
     offset: int = Field(default=0, ge=0, le=100_500)
     centre_id: str | None = Field(default=None, max_length=36)
 
@@ -87,8 +87,8 @@ class UserProvisioningCentreQuery(SQLModel):
 
 class UserRoleHistoryQuery(SQLModel):
     include_scheduled: bool = False
-    limit: int = Field(default=200, ge=1, le=500)
-    offset: int = Field(default=0, ge=0, le=100_000)
+    limit: int | None = Field(default=None, ge=1, le=500)
+    offset: int | None = Field(default=None, ge=0, le=100_000)
 
 
 class MeResponse(SQLModel):
@@ -255,6 +255,30 @@ def _national_admin_user_ids(
     return set(db.exec(statement.with_for_update()).all())
 
 
+def _centre_user_write_user_ids(db: SessionDep, centre_id: str) -> set[str]:
+    now = utc_now()
+    statement = (
+        select(UserCentreRole.user_id)
+        .join(User, User.id == UserCentreRole.user_id)
+        .join(Role, Role.id == UserCentreRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            or_(
+                UserCentreRole.centre_id == centre_id,
+                and_(Role.is_national == True, UserCentreRole.centre_id.is_(None)),  # noqa: E712
+            ),
+            Permission.code == "user.write",
+            Role.is_active == True,  # noqa: E712
+            User.is_active == True,  # noqa: E712
+            UserCentreRole.revoked_at.is_(None),
+            UserCentreRole.valid_from <= now,
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
+        )
+    )
+    return set(db.exec(statement.with_for_update()).all())
+
+
 def _active_user_scope(db: SessionDep, target: User) -> tuple[bool, set[str]]:
     now = utc_now()
     assignments = db.exec(
@@ -325,6 +349,23 @@ def _can_manage_user(
     return permission in access.permissions_for(None)
 
 
+def _can_manage_scheduled_scope(
+    access: CurrentAccess,
+    *,
+    has_national_role: bool,
+    centre_ids: set[str],
+    permission: str,
+) -> bool:
+    if not has_national_role and not centre_ids:
+        return True
+    return _can_manage_user(
+        access,
+        has_national_role=has_national_role,
+        centre_ids=centre_ids,
+        permission=permission,
+    )
+
+
 def _user_mutation_capabilities(
     db: SessionDep, access: CurrentAccess, target: User
 ) -> tuple[bool, bool]:
@@ -335,7 +376,7 @@ def _user_mutation_capabilities(
         has_national_role=active_national,
         centre_ids=active_centres,
         permission="user.write",
-    ) and _can_manage_user(
+    ) and _can_manage_scheduled_scope(
         access,
         has_national_role=scheduled_national,
         centre_ids=scheduled_centres,
@@ -346,7 +387,7 @@ def _user_mutation_capabilities(
         has_national_role=active_national,
         centre_ids=active_centres,
         permission="user.delete",
-    ) and _can_manage_user(
+    ) and _can_manage_scheduled_scope(
         access,
         has_national_role=scheduled_national,
         centre_ids=scheduled_centres,
@@ -610,7 +651,7 @@ def admin_reset_password(
         has_national_role=target_has_national_role,
         centre_ids=target_centres,
         permission="user.write",
-    ) or not _can_manage_user(
+    ) or not _can_manage_scheduled_scope(
         access,
         has_national_role=scheduled_national_role,
         centre_ids=scheduled_centres,
@@ -712,7 +753,7 @@ def update_user_status(
         has_national_role=has_national_role,
         centre_ids=centre_ids,
         permission="user.delete",
-    ) or not _can_manage_user(
+    ) or not _can_manage_scheduled_scope(
         access,
         has_national_role=scheduled_national_role,
         centre_ids=scheduled_centres,
@@ -754,6 +795,25 @@ def update_user_status(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Cannot deactivate the final active national administrator.",
+            )
+        for centre_id in centre_ids:
+            centre_admin_ids = _centre_user_write_user_ids(db, centre_id)
+            if target.id not in centre_admin_ids:
+                continue
+            if centre_admin_ids - {target.id}:
+                continue
+            _record_user_status_denied(
+                db,
+                current_user=current_user,
+                target=target,
+                body=body,
+                reason="final_centre_password_admin_blocked",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cannot deactivate the final password administrator for centre {centre_id}."
+                ),
             )
 
     target.is_active = body.is_active
@@ -1144,7 +1204,7 @@ def _assignment_view(db: SessionDep, ucr: UserCentreRole) -> UserRoleAssignment:
 
 @router.get(
     "/{user_id}/roles",
-    response_model=UserRoleAssignmentPage,
+    response_model=list[UserRoleAssignment] | UserRoleAssignmentPage,
     dependencies=[Depends(require_permission("role.read", "role.assign"))],
 )
 def get_user_roles(
@@ -1153,10 +1213,13 @@ def get_user_roles(
     access: CurrentAccess,
     user_id: str,
     query: UserRoleHistoryQuery = Depends(),
-) -> UserRoleAssignmentPage:
+) -> list[UserRoleAssignment] | UserRoleAssignmentPage:
     """List a user's role assignments (enriched with role + centre names)."""
     if db.get(User, user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    legacy_response = not query.include_scheduled and query.limit is None and query.offset is None
+    limit = query.limit or 200
+    offset = query.offset or 0
     if query.include_scheduled and "role.assign" not in access.all_permissions:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1185,8 +1248,10 @@ def get_user_roles(
         assignable_centres = _role_assignable_centre_ids(access)
         if assignable_centres is not None:
             if not assignable_centres:
+                if legacy_response:
+                    return []
                 return UserRoleAssignmentPage(
-                    items=[], total=0, limit=query.limit, offset=query.offset, has_next=False
+                    items=[], total=0, limit=limit, offset=offset, has_next=False
                 )
             statement = statement.where(
                 Role.is_national == False,  # noqa: E712
@@ -1205,25 +1270,28 @@ def get_user_roles(
                 visible_centres.update(permitted)
         if not has_global_scope:
             if not visible_centres:
+                if legacy_response:
+                    return []
                 return UserRoleAssignmentPage(
-                    items=[], total=0, limit=query.limit, offset=query.offset, has_next=False
+                    items=[], total=0, limit=limit, offset=offset, has_next=False
                 )
             statement = statement.where(
                 Role.is_national == False,  # noqa: E712
                 UserCentreRole.centre_id.in_(visible_centres),
             )
+    if legacy_response:
+        rows = db.exec(statement.order_by(UserCentreRole.valid_from, UserCentreRole.id)).all()
+        return [_assignment_view(db, row) for row in rows]
     total = db.exec(select(func.count()).select_from(statement.subquery())).one()
     rows = db.exec(
-        statement.order_by(UserCentreRole.valid_from, UserCentreRole.id)
-        .offset(query.offset)
-        .limit(query.limit)
+        statement.order_by(UserCentreRole.valid_from, UserCentreRole.id).offset(offset).limit(limit)
     ).all()
     return UserRoleAssignmentPage(
         items=[_assignment_view(db, row) for row in rows],
         total=int(total),
-        limit=query.limit,
-        offset=query.offset,
-        has_next=(query.offset + len(rows) < total and query.offset + query.limit <= 100_000),
+        limit=limit,
+        offset=offset,
+        has_next=(offset + len(rows) < total and offset + limit <= 100_000),
     )
 
 

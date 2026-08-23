@@ -11,8 +11,8 @@ from app.core.time import utc_now
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre, CentreType
 from app.models.role_enum import Role
+from app.models.user import Permission, RolePermission, User, UserCentreRole
 from app.models.user import Role as RoleModel
-from app.models.user import User, UserCentreRole
 from app.services.local_auth import ensure_local_credential
 
 API = "/api/v1"
@@ -58,6 +58,27 @@ def _make_centre(session: Session, code: str) -> Centre:
     session.commit()
     session.refresh(centre)
     return centre
+
+
+def _make_custom_role(
+    session: Session, name: str, centre_id: str, permission_code: str
+) -> RoleModel:
+    role = RoleModel(
+        name=name,
+        label=name,
+        label_key=name.casefold(),
+        description=f"Test role for {permission_code}.",
+        is_system=False,
+        is_national=False,
+        owner_centre_id=centre_id,
+    )
+    session.add(role)
+    session.flush()
+    permission = session.exec(select(Permission).where(Permission.code == permission_code)).one()
+    session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    session.commit()
+    session.refresh(role)
+    return role
 
 
 def _login(client, session, username: str, password: str = PASSWORD) -> str:
@@ -214,7 +235,7 @@ def test_assign_and_revoke_role_as_national_admin(client, session):
     assert resp.json()["role_name"] == "CENTRE_ADMIN"
     assert resp.json()["centre_id"] == centre.id
 
-    roles = client.get(f"{API}/users/{target.id}/roles").json()
+    roles = client.get(f"{API}/users/{target.id}/roles", params={"limit": 200, "offset": 0}).json()
     assert len(roles["items"]) == 1
 
     resp = client.request(
@@ -224,7 +245,12 @@ def test_assign_and_revoke_role_as_national_admin(client, session):
         json={"reason": "Remove temporary centre access."},
     )
     assert resp.status_code == 200
-    assert client.get(f"{API}/users/{target.id}/roles").json()["items"] == []
+    assert (
+        client.get(f"{API}/users/{target.id}/roles", params={"limit": 200, "offset": 0}).json()[
+            "items"
+        ]
+        == []
+    )
 
 
 def test_user_cannot_revoke_own_access(client, session):
@@ -366,6 +392,32 @@ def test_user_status_change_deactivates_sessions_and_blocks_self_deactivation(cl
     assert response.status_code == 403, response.text
 
 
+def test_user_status_change_preserves_final_centre_password_admin(client, session):
+    centre = _make_centre(session, "STATUS-CENTRE")
+    admin = _make_user(session, "status.delete.admin")
+    target = _make_user(session, "status.password.admin")
+    delete_role = _make_custom_role(session, "STATUS_DELETE_ADMIN", centre.id, "user.delete")
+    password_role = _make_custom_role(session, "STATUS_PASSWORD_ADMIN", centre.id, "user.write")
+    session.add_all(
+        [
+            UserCentreRole(user_id=admin.id, role_id=delete_role.id, centre_id=centre.id),
+            UserCentreRole(user_id=target.id, role_id=password_role.id, centre_id=centre.id),
+        ]
+    )
+    session.commit()
+    csrf = _login(client, session, admin.username)
+
+    response = client.patch(
+        f"{API}/users/{target.id}/status",
+        headers={"x-csrf-token": csrf},
+        json={"is_active": False, "reason": "Test centre administrator protection."},
+    )
+
+    assert response.status_code == 409, response.text
+    session.refresh(target)
+    assert target.is_active is True
+
+
 def test_national_user_roles_exclude_future_and_expired_assignments(client, session):
     admin = _make_user(session, "temporal.viewer")
     _assign(session, admin, Role.NATIONAL_ADMIN)
@@ -397,7 +449,7 @@ def test_national_user_roles_exclude_future_and_expired_assignments(client, sess
     session.commit()
     _login(client, session, admin.username)
 
-    response = client.get(f"{API}/users/{target.id}/roles")
+    response = client.get(f"{API}/users/{target.id}/roles", params={"limit": 200, "offset": 0})
 
     assert response.status_code == 200, response.text
     assignments = response.json()["items"]
@@ -562,7 +614,11 @@ def test_role_assigner_user_picker_and_role_history_are_centre_scoped(client, se
     assert directory.status_code == 200, directory.text
     assert temporary.id in {item["id"] for item in directory.json()}
 
-    history = client.get(f"{API}/users/{target.id}/roles")
+    legacy_history = client.get(f"{API}/users/{target.id}/roles")
+    assert legacy_history.status_code == 200, legacy_history.text
+    assert [item["centre_id"] for item in legacy_history.json()] == [centre_x.id]
+
+    history = client.get(f"{API}/users/{target.id}/roles", params={"limit": 200, "offset": 0})
     assert history.status_code == 200, history.text
     assert [item["centre_id"] for item in history.json()["items"]] == [centre_x.id]
 

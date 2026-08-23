@@ -446,16 +446,12 @@ def upgrade() -> None:
         .all()
     )
     now = utc_now()
-    national_assignment_ids = (
-        sa.select(assignments.c.id)
-        .join(roles, roles.c.id == assignments.c.role_id)
-        .where(roles.c.is_national == sa.true())
-    )
-    bind.execute(
-        sa.update(assignments)
-        .where(assignments.c.id.in_(national_assignment_ids))
-        .values(centre_id=None, updated_by="system", updated_at=now)
-    )
+    for row in national_scope_rows:
+        bind.execute(
+            sa.update(assignments)
+            .where(assignments.c.id == row["id"])
+            .values(centre_id=None, updated_by="system", updated_at=now)
+        )
     for row in national_scope_rows:
         now = utc_now()
         bind.execute(

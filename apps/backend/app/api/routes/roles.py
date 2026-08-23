@@ -159,6 +159,46 @@ class RoleCatalogueQuery(SQLModel):
 
 
 MAX_REFERENCE_CENTRES = 500
+ADMINISTRATOR_PERMISSIONS = frozenset({"role.assign", "user.delete"})
+
+
+def _ensure_national_admin_continuity(
+    db: SessionDep, role: Role, permission_codes: list[str]
+) -> None:
+    if not role.is_national:
+        return
+    current_codes = set(role_permission_codes(db, role.id))
+    if not current_codes.intersection(ADMINISTRATOR_PERMISSIONS):
+        return
+    if set(permission_codes).intersection(ADMINISTRATOR_PERMISSIONS):
+        return
+    now = utc_now()
+    remaining_admins = db.exec(
+        select(func.count(func.distinct(User.id)))
+        .select_from(UserCentreRole)
+        .join(User, User.id == UserCentreRole.user_id)
+        .join(Role, Role.id == UserCentreRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            Role.id != role.id,
+            Role.is_national == True,  # noqa: E712
+            Role.is_active == True,  # noqa: E712
+            Permission.code.in_(ADMINISTRATOR_PERMISSIONS),
+            User.is_active == True,  # noqa: E712
+            UserCentreRole.revoked_at.is_(None),
+            UserCentreRole.valid_from <= now,
+            UserCentreRole.expires_at.is_(None),
+        )
+    ).one()
+    if remaining_admins == 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Keep one non-expiring national administrator before removing "
+                "administrator permissions."
+            ),
+        )
 
 
 def _role_view(
@@ -655,6 +695,7 @@ def update_role(
         owner_centre_id=role.owner_centre_id,
         permission_codes=body.permission_codes,
     )
+    _ensure_national_admin_continuity(db, role, codes)
     old_snapshot = _role_snapshot(db, role)
     result = db.execute(
         update(Role)

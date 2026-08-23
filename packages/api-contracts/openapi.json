@@ -27124,7 +27124,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 200,
+              "default": 500,
               "maximum": 500,
               "minimum": 1,
               "title": "Limit",
@@ -27550,11 +27550,17 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 200,
-              "maximum": 500,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "maximum": 500,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
             }
           },
           {
@@ -27562,11 +27568,17 @@
             "name": "offset",
             "required": false,
             "schema": {
-              "default": 0,
-              "maximum": 100000,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Offset"
             }
           }
         ],
@@ -27575,7 +27587,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserRoleAssignmentPage"
+                  "anyOf": [
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/UserRoleAssignment"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UserRoleAssignmentPage"
+                    }
+                  ],
+                  "title": "Response Get User Roles Api V1 Users  User Id  Roles Get"
                 }
               }
             },

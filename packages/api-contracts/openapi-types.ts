@@ -14169,8 +14169,8 @@ export interface operations {
         parameters: {
             query?: {
                 include_scheduled?: boolean;
-                limit?: number;
-                offset?: number;
+                limit?: number | null;
+                offset?: number | null;
             };
             header?: never;
             path: {
@@ -14186,7 +14186,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRoleAssignmentPage"];
+                    "application/json": components["schemas"]["UserRoleAssignment"][] | components["schemas"]["UserRoleAssignmentPage"];
                 };
             };
             /** @description Validation Error */
