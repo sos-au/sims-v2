@@ -23,6 +23,7 @@ from app.api.routes import (
     reports_compliance,
     reports_induction,
     reports_seva,
+    roles,
     rotation,
     sangat,
     sangat_attendance,
@@ -62,6 +63,7 @@ api_router.include_router(reports_induction.router)
 api_router.include_router(reports_certificate.router)
 api_router.include_router(reports_seva.router)
 api_router.include_router(users.router)
+api_router.include_router(roles.router)
 api_router.include_router(waitlist.router)
 api_router.include_router(rotation.router)
 api_router.include_router(suburbs.router)

@@ -147,9 +147,7 @@ def test_verify_certificate_cross_centre_denied(authz_client, session: Session) 
     assert denied.status_code in {403, 404}
 
 
-def test_replace_certificates_preserves_manual_verification(
-    authz_client, session: Session
-) -> None:
+def test_replace_certificates_preserves_manual_verification(authz_client, session: Session) -> None:
     """Editing a sevadar's certificate list (full replace) must not silently
     clear a manual verification already recorded for that certificate type."""
     centre = _make_centre(session)

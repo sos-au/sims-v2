@@ -71,7 +71,7 @@ export function WaitlistIntakeModal({
   const [topN, setTopN] = React.useState(10);
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
 
-  const { data: callers = [] } = useCallers();
+  const { data: callers = [] } = useCallers(centreId);
   const callerOpts = React.useMemo(
     () => callers.map((c) => ({ value: c.id, label: c.name })),
     [callers],

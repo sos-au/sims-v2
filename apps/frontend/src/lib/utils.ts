@@ -81,6 +81,7 @@ export function getTodayIsoDate(timeZone?: string): string {
 export function toUtcNaiveDateTime(
   localDate: string,
   timeZone?: string,
+  endOfDay = true,
 ): string | null {
   const parsed = parseDateValue(localDate);
   if (!parsed?.dateOnly) return null;
@@ -89,9 +90,9 @@ export function toUtcNaiveDateTime(
     parsed.date.getUTCFullYear(),
     parsed.date.getUTCMonth(),
     parsed.date.getUTCDate(),
-    23,
-    59,
-    59,
+    endOfDay ? 23 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 59 : 0,
   );
   let candidate = new Date(target);
   for (let attempt = 0; attempt < 3; attempt += 1) {

@@ -116,13 +116,39 @@ export function useBulkRemoveWaitlist() {
 }
 
 /** All active users as {id, name} — for the caller picker. */
-export function useCallers() {
+export function useCallers(centreId: string | null) {
   return useQuery({
-    queryKey: queryKeys.callers,
+    queryKey: queryKeys.callers(centreId),
+    enabled: centreId !== null,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
-      const { data } = await api.get<Caller[]>("/api/v1/users");
-      return data;
+      const pageSize = 500;
+      const maxPages = 201;
+      const callers: Caller[] = [];
+      for (let page = 0; page < maxPages; page += 1) {
+        const { data, headers } = await api.get<Caller[]>("/api/v1/users", {
+          params: {
+            limit: pageSize,
+            offset: page * pageSize,
+            centre_id: centreId ?? undefined,
+          },
+        });
+        callers.push(...data);
+        if (headers["x-has-next"] !== "true") return callers;
+        const nextOffset = Number(headers["x-next-offset"]);
+        if (
+          !Number.isSafeInteger(nextOffset) ||
+          nextOffset <= page * pageSize
+        ) {
+          throw new Error(
+            "Caller directory returned invalid pagination metadata.",
+          );
+        }
+        if (page === maxPages - 1) {
+          throw new Error("Caller directory exceeds supported page limit.");
+        }
+      }
+      throw new Error("Caller directory exceeds supported page limit.");
     },
   });
 }

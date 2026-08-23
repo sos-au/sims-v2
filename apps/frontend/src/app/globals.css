@@ -170,8 +170,8 @@
   --card-foreground: var(--ink);
   --popover: var(--surface);
   --popover-foreground: var(--ink);
-  --primary: var(--gold);
-  --primary-foreground: var(--gold-ink);
+  --primary: var(--action);
+  --primary-foreground: var(--action-ink);
   --secondary: var(--paper-2);
   --secondary-foreground: var(--ink-soft);
   --muted: var(--paper-2);
@@ -330,12 +330,12 @@ h2.sec,
   height: 16px;
 }
 .btn-primary {
-  background: var(--gold);
-  color: var(--gold-ink);
+  background: var(--action);
+  color: var(--action-ink);
 }
 .btn-primary:hover {
-  background: var(--gold-700);
-  box-shadow: 0 4px 12px oklch(0.68 0.11 75 / 0.3);
+  background: var(--action-hover);
+  box-shadow: 0 4px 12px rgb(42 127 136 / 30%);
 }
 .btn-ghost {
   background: transparent;

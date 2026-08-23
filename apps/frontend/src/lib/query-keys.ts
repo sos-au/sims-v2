@@ -4,7 +4,15 @@ export const queryKeys = {
   centres: ["centres"] as const,
   mfaStatus: ["mfa-status"] as const,
   users: ["users"] as const,
+  roleAssigneesBase: ["role-assignees"] as const,
+  roleAssignees: (search = "", offset = 0) =>
+    ["role-assignees", search, offset] as const,
+  userDirectoryBase: ["user-directory"] as const,
+  userProvisioningCentres: ["user-provisioning-centres"] as const,
+  userDirectory: (search = "", offset = 0) =>
+    ["user-directory", search, offset] as const,
   userRoles: (userId: string | undefined) => ["user-roles", userId] as const,
+  roleCatalogue: ["role-catalogue"] as const,
 
   sangats: {
     all: ["sangats"] as const,
@@ -215,7 +223,8 @@ export const queryKeys = {
         limit,
       ] as const,
   },
-  callers: ["callers"] as const,
+  callersBase: ["callers"] as const,
+  callers: (centreId: string | null = null) => ["callers", centreId] as const,
 
   rotation: {
     all: ["rotation"] as const,

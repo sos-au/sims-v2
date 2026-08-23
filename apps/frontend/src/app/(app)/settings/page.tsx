@@ -14,7 +14,7 @@ interface SettingsCard {
   icon: string;
   title: string;
   desc: string;
-  perm: string | null;
+  perm: string | string[] | null;
   centreScoped?: boolean;
 }
 
@@ -27,11 +27,18 @@ const CARDS: SettingsCard[] = [
     perm: null as string | null,
   },
   {
+    href: "/settings/users",
+    icon: "people",
+    title: "User management",
+    desc: "Create local accounts and reset passwords. Centre access is managed separately.",
+    perm: ["user.read", "user.write", "user.delete"],
+  },
+  {
     href: "/settings/roles",
     icon: "people",
     title: "Roles & permissions",
     desc: "Assign and revoke roles per user, scoped to a centre.",
-    perm: "role.assign",
+    perm: ["role.read", "role.assign", "role.manage"],
   },
   {
     href: "/settings/activity-log",

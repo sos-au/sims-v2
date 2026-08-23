@@ -80,6 +80,24 @@ describe("CertificateVerifyToggle", () => {
     expect(unverifyMutate).not.toHaveBeenCalled();
   });
 
+  it("shows feedback from verify mutation callbacks", async () => {
+    const user = userEvent.setup();
+    render(
+      <CertificateVerifyToggle
+        sevadarId="sd1"
+        certificateId="c1"
+        verified={false}
+      />,
+    );
+    await user.click(screen.getByRole("switch"));
+    const [, options] = verifyMutate.mock.calls[0];
+
+    options.onSuccess();
+    expect(toastSuccess).toHaveBeenCalledWith("Certificate marked as verified");
+    options.onError();
+    expect(toastError).toHaveBeenCalledWith("Could not update verification");
+  });
+
   it("clicking while Verified calls the unverify mutation with the certificate id", async () => {
     const user = userEvent.setup();
     render(
@@ -95,6 +113,22 @@ describe("CertificateVerifyToggle", () => {
       expect.objectContaining({ onError: expect.any(Function) }),
     );
     expect(verifyMutate).not.toHaveBeenCalled();
+  });
+
+  it("shows feedback when unverify fails", async () => {
+    const user = userEvent.setup();
+    render(
+      <CertificateVerifyToggle
+        sevadarId="sd1"
+        certificateId="c1"
+        verified={true}
+      />,
+    );
+    await user.click(screen.getByRole("switch"));
+    const [, options] = unverifyMutate.mock.calls[0];
+
+    options.onError();
+    expect(toastError).toHaveBeenCalledWith("Could not update verification");
   });
 
   it("disables the control while a mutation is pending", () => {
