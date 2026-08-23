@@ -26,9 +26,7 @@ def upgrade() -> None:
             )
         )
         batch_op.add_column(sa.Column("manually_verified_at", sa.DateTime(), nullable=True))
-        batch_op.add_column(
-            sa.Column("manually_verified_by", sa.String(length=36), nullable=True)
-        )
+        batch_op.add_column(sa.Column("manually_verified_by", sa.String(length=36), nullable=True))
         batch_op.create_foreign_key(
             "fk_sevadar_certificate_manually_verified_by",
             "user",
@@ -39,9 +37,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     with op.batch_alter_table("sevadar_certificate") as batch_op:
-        batch_op.drop_constraint(
-            "fk_sevadar_certificate_manually_verified_by", type_="foreignkey"
-        )
+        batch_op.drop_constraint("fk_sevadar_certificate_manually_verified_by", type_="foreignkey")
         batch_op.drop_column("manually_verified_by")
         batch_op.drop_column("manually_verified_at")
         batch_op.drop_column("manually_verified")
