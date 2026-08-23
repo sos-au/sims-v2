@@ -114,6 +114,7 @@ class WaitlistDetail(SQLModel):
     # waitlist fields
     id: str
     sangat_id: str
+    centre_id: str
     position: int
     status: WaitlistStatus
     wednesday_available: Optional[bool]
@@ -339,6 +340,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     return WaitlistDetail(
         id=entry.id,
         sangat_id=entry.sangat_id,
+        centre_id=entry.centre_id,
         position=queue_position,
         status=entry.status,
         wednesday_available=entry.wednesday_available,

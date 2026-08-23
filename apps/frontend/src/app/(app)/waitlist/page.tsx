@@ -97,7 +97,7 @@ export default function WaitlistPage() {
   const [assignRotationOpen, setAssignRotationOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
 
-  const { data: callers = [] } = useCallers();
+  const { data: callers = [] } = useCallers(centreId);
   const bulkAssign = useBulkAssignCaller();
 
   React.useEffect(() => {
@@ -597,6 +597,7 @@ export default function WaitlistPage() {
         <WaitlistEditModal
           key={editingId}
           entryId={editingId}
+          centreId={centreId}
           onClose={() => setEditingId(null)}
         />
       )}
@@ -652,13 +653,15 @@ function TriSelect({
  */
 function WaitlistEditModal({
   entryId,
+  centreId,
   onClose,
 }: {
   entryId: string;
+  centreId: string | null;
   onClose: () => void;
 }) {
   const { data: w, isLoading } = useWaitlistEntry(entryId);
-  const { data: callers = [] } = useCallers();
+  const { data: callers = [] } = useCallers(centreId);
   const update = useUpdateWaitlistEntry(entryId);
   // Local edits layered over the fetched entry — avoids syncing fetched data
   // into state via an effect; each edited key simply shadows the server value.

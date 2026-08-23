@@ -2,17 +2,18 @@
 
 /**
  * Roles admin data layer — for Settings → Roles & permissions.
- *  - GET    /users                            -> [{id, name}] (picker)
- *  - GET    /users/{id}/roles                 -> UserRoleAssignment[]
- *  - POST   /users/{id}/roles                 -> assign a role
- *  - DELETE /users/{id}/roles/{assignmentId}  -> revoke a role
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
+  RoleCatalogueResponse,
+  RoleClone,
+  RoleCreate,
+  RoleUpdate,
   RoleAssignmentCreate,
   UserRef,
   UserRoleAssignment,
+  UserRoleAssignmentPage,
 } from "@/lib/api-types";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
@@ -33,13 +34,131 @@ export function roleLabel(name: string): string {
   return ASSIGNABLE_ROLES.find((r) => r.name === name)?.label ?? name;
 }
 
-/** All active users as {id, name}. */
-export function useUsers() {
+async function fetchAllRolePages(
+  centreSearch = "",
+): Promise<RoleCatalogueResponse> {
+  const pageSize = 200;
+  const firstPage = await api.get<RoleCatalogueResponse>(
+    "/api/v1/roles/catalogue",
+    {
+      params: {
+        limit: pageSize,
+        offset: 0,
+        centre_search: centreSearch || undefined,
+      },
+    },
+  );
+  const result = firstPage.data;
+  const maxPages = Math.max(1, Math.ceil(result.total / pageSize));
+  for (let page = 1; page < maxPages && result.has_next; page += 1) {
+    const { data } = await api.get<RoleCatalogueResponse>(
+      "/api/v1/roles/catalogue",
+      {
+        params: {
+          limit: pageSize,
+          offset: page * pageSize,
+          centre_search: centreSearch || undefined,
+        },
+      },
+    );
+    result.roles.push(...data.roles);
+    result.has_next = data.has_next;
+  }
+  if (result.has_next || result.roles.length < result.total) {
+    throw new Error("Role catalogue exceeds supported page limit.");
+  }
+  return result;
+}
+
+export function useRoleCatalogue(offset = 0, centreSearch = "") {
   return useQuery({
-    queryKey: queryKeys.users,
+    queryKey: [...queryKeys.roleCatalogue, offset, centreSearch],
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const pageSize = 200;
+      const { data } = await api.get<RoleCatalogueResponse>(
+        "/api/v1/roles/catalogue",
+        {
+          params: {
+            limit: pageSize,
+            offset,
+            centre_search: centreSearch || undefined,
+          },
+        },
+      );
+      return data;
+    },
+  });
+}
+
+export function useAllRoleCatalogue(enabled: boolean, centreSearch = "") {
+  return useQuery({
+    queryKey: [...queryKeys.roleCatalogue, "all", centreSearch],
+    enabled,
+    staleTime: CACHE_POLICY.reference,
+    queryFn: () => fetchAllRolePages(centreSearch),
+  });
+}
+
+function useRoleMutation<T>(mutationFn: (body: T) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+        qc.invalidateQueries({ queryKey: queryKeys.currentUser }),
+      ]),
+  });
+}
+
+export function useCreateRole() {
+  return useRoleMutation<RoleCreate>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.post("/api/v1/roles", body);
+      return data;
+    });
+  });
+}
+
+export function useUpdateRole(roleId: string) {
+  return useRoleMutation<RoleUpdate>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.patch(`/api/v1/roles/${roleId}`, body);
+      return data;
+    });
+  });
+}
+
+export function useCloneRole(roleId: string) {
+  return useRoleMutation<RoleClone>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.post(`/api/v1/roles/${roleId}/clone`, body);
+      return data;
+    });
+  });
+}
+
+export function useArchiveRole(roleId: string) {
+  return useRoleMutation<{ reason: string; version: number }>(async (body) => {
+    return withTotpStepUp(async () => {
+      const { data } = await api.post(`/api/v1/roles/${roleId}/archive`, body);
+      return data;
+    });
+  });
+}
+
+/** Users visible to role assignment, with minimal identity data. */
+export function useRoleAssignees(enabled = true, search = "", offset = 0) {
+  return useQuery({
+    queryKey: queryKeys.roleAssignees(search, offset),
+    enabled,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
-      const { data } = await api.get<UserRef[]>("/api/v1/users");
+      const { data } = await api.get<UserRef[]>(
+        "/api/v1/users/role-assignees",
+        { params: { search: search || undefined, limit: 201, offset } },
+      );
       return data;
     },
   });
@@ -52,10 +171,32 @@ export function useUserRoles(userId: string | undefined) {
     enabled: !!userId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
-      const { data } = await api.get<UserRoleAssignment[]>(
-        `/api/v1/users/${userId}/roles`,
+      const pageSize = 500;
+      const firstPage = await api.get<UserRoleAssignmentPage>(
+        `/api/v1/users/${userId}/roles?include_scheduled=true`,
+        { params: { limit: pageSize, offset: 0 } },
       );
-      return data;
+      const assignments = [...firstPage.data.items];
+      const maxPages = Math.max(1, Math.ceil(firstPage.data.total / pageSize));
+      for (
+        let page = 1;
+        page < maxPages && firstPage.data.has_next;
+        page += 1
+      ) {
+        const { data } = await api.get<UserRoleAssignmentPage>(
+          `/api/v1/users/${userId}/roles?include_scheduled=true`,
+          { params: { limit: pageSize, offset: page * pageSize } },
+        );
+        assignments.push(...data.items);
+        firstPage.data.has_next = data.has_next;
+      }
+      if (firstPage.data.has_next) {
+        throw new Error("User role history exceeds supported page limit.");
+      }
+      if (assignments.length < firstPage.data.total) {
+        throw new Error("User role history exceeds supported page limit.");
+      }
+      return assignments;
     },
   });
 }
@@ -73,20 +214,38 @@ export function useAssignRole(userId: string) {
       });
     },
     onSuccess: () =>
-      qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleAssigneesBase }),
+        qc.invalidateQueries({ queryKey: queryKeys.currentUser }),
+      ]),
   });
 }
 
 export function useRevokeRole(userId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (assignmentId: string) => {
+    mutationFn: async ({
+      assignmentId,
+      reason,
+    }: {
+      assignmentId: string;
+      reason: string;
+    }) => {
       return withTotpStepUp(async () => {
-        await api.delete(`/api/v1/users/${userId}/roles/${assignmentId}`);
+        await api.delete(`/api/v1/users/${userId}/roles/${assignmentId}`, {
+          data: { reason },
+        });
         return assignmentId;
       });
     },
     onSuccess: () =>
-      qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.userRoles(userId) }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleCatalogue }),
+        qc.invalidateQueries({ queryKey: queryKeys.roleAssigneesBase }),
+        qc.invalidateQueries({ queryKey: queryKeys.currentUser }),
+      ]),
   });
 }

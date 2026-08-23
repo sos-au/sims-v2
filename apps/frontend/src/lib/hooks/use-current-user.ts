@@ -89,7 +89,14 @@ export function useCurrentUser() {
   const highestRole = React.useMemo(() => {
     const roles = me?.roles ?? [];
     if (roles.includes("DEV_SUPERUSER")) return "DEV_SUPERUSER";
-    return ROLE_RANK.find((r) => roles.includes(r)) ?? null;
+    const rankedRole = ROLE_RANK.find((r) => roles.includes(r));
+    if (rankedRole && rankedRole !== "VIEWER") return rankedRole;
+    return (
+      roles.find((role) => !ROLE_RANK.includes(role)) ??
+      rankedRole ??
+      roles[0] ??
+      null
+    );
   }, [me]);
 
   return {
@@ -103,7 +110,9 @@ export function useCurrentUser() {
     hasRole,
     highestRole,
     highestRoleLabel: highestRole
-      ? (ROLE_LABELS[highestRole] ?? highestRole)
+      ? (ROLE_LABELS[highestRole] ??
+        me?.role_labels?.[highestRole] ??
+        highestRole)
       : null,
     fullName:
       [me?.first_name, me?.last_name].filter(Boolean).join(" ").trim() ||

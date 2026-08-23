@@ -75,7 +75,9 @@ PERMISSIONS: dict[str, str] = {
     "user.read": "View users",
     "user.write": "Create and edit users",
     "user.delete": "Deactivate or delete users",
+    "role.read": "View roles, permissions and assignments",
     "role.assign": "Assign and revoke roles",
+    "role.manage": "Create and edit custom roles",
     "audit.read": "View the audit/activity log",
     "document_type.manage": "Add, edit and deactivate sevadar document types",
     "certificate_type.manage": "Add, edit and deactivate certificate & license types",
@@ -111,6 +113,9 @@ PERMISSIONS: dict[str, str] = {
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 READ_PERMISSIONS: frozenset[str] = frozenset(p for p in PERMISSIONS if p.endswith(".read"))
+# These permissions change shared national configuration and must not be scoped
+# to a centre-owned custom role.
+NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"seva_area.manage"})
 
 # Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
 _CENTRE_ADMIN_MODULES = {
@@ -142,6 +147,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     for p in PERMISSIONS
     if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
 ) | {
+    "role.read",
     "role.assign",
     "audit.read",
     "document_type.manage",
@@ -168,6 +174,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "id_cards.template.write",
     "id_cards.template.approve",
     "tour.manage",
+    "role.manage",
 }
 
 _COORDINATOR_PERMS: frozenset[str] = frozenset(
@@ -220,26 +227,31 @@ ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
 
 ROLE_META: dict[Role, dict] = {
     Role.NATIONAL_ADMIN: {
+        "label": "National administrator",
         "description": "Full access across all centres.",
         "is_national": True,
         "is_default": False,
     },
     Role.NATIONAL_VIEWER: {
+        "label": "National viewer",
         "description": "Read-only access across all centres.",
         "is_national": True,
         "is_default": False,
     },
     Role.CENTRE_ADMIN: {
+        "label": "Centre administrator",
         "description": "Full read/write for assigned centre(s), plus role assignment.",
         "is_national": False,
         "is_default": False,
     },
     Role.COORDINATOR: {
+        "label": "Coordinator",
         "description": "Manage sevadars, rotation and waitlist for assigned centre(s).",
         "is_national": False,
         "is_default": False,
     },
     Role.VIEWER: {
+        "label": "Viewer",
         "description": "Read-only access within assigned centre(s).",
         "is_national": False,
         "is_default": True,  # default role granted to newly provisioned users
