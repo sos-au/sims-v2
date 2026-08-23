@@ -109,6 +109,8 @@ app.add_middleware(
         "X-Id-Card-Skipped-Missing-Photo",
         "X-Id-Card-Placeholder-Count",
         "X-Id-Card-Package-Password",
+        "X-Has-Next",
+        "X-Next-Offset",
     ],
 )
 
