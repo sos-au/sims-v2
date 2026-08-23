@@ -24,6 +24,7 @@ import {
   roleLabel,
 } from "@/components/primitives";
 import { fileUrl } from "@/lib/api";
+import { auditLogHref } from "@/lib/audit-display";
 import {
   downloadSevadarProfilePdf,
   useRegenerateQrCode,
@@ -380,6 +381,16 @@ export default function SevadarProfilePage() {
                 </button>
               )}
               <CheckInButton sevadarId={s.id} />
+              {canInCentre("audit.read", s.centre_id) && (
+                <Link
+                  className="btn btn-sm"
+                  href={auditLogHref("sevadar", s.id, s.centre_id)}
+                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
+                >
+                  <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
+                  History
+                </Link>
+              )}
               <Link
                 className="btn btn-sm sevadar-profile-action"
                 href={`/sevadars/${s.id}/edit`}

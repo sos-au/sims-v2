@@ -16,6 +16,7 @@ import {
   useTransitionIdCard,
 } from "@/lib/id-cards-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { auditLogHref } from "@/lib/audit-display";
 import { fileUrl } from "@/lib/api";
 import { formatDisplayDate } from "@/lib/utils";
 
@@ -51,7 +52,7 @@ export default function IdCardDetailPage() {
   const params = useParams<{ id: string }>();
   const cardId = params.id;
   const router = useRouter();
-  const { can, isLoading: meLoading } = useCurrentUser();
+  const { can, canInCentre, isLoading: meLoading } = useCurrentUser();
   const canRead = can("id_cards.read");
   const canWrite = can("id_cards.write");
   const canRevoke = can("id_cards.revoke");
@@ -172,6 +173,15 @@ export default function IdCardDetailPage() {
           </div>
         </div>
         <Badge kind={statusKind(card.status)}>{card.status}</Badge>
+        {canInCentre("audit.read", card.centre_id) && (
+          <Link
+            className="btn btn-ghost btn-sm"
+            href={auditLogHref("id_card", card.id, card.centre_id)}
+          >
+            <Icon name="history" style={{ width: 15, height: 15 }} /> Audit
+            trail
+          </Link>
+        )}
       </div>
 
       <div

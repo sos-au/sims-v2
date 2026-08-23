@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.time import utc_now
 from app.models.login_throttle import LoginThrottle
 from app.models.user import AuthSession, IdentityAccount, LocalCredential, User
+from app.services import audit_service
 from app.services.auth import maybe_bootstrap_admin
 
 SESSION_COOKIE_NAME = "sims_session"
@@ -409,6 +410,16 @@ def create_session(db: Session, user: User) -> LoginResult:
     user.last_login_at = now
     db.add(user)
     db.add(session)
+    audit_service.record_registered(
+        db,
+        action="auth.login",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=user.id,
+        field="session",
+        old_value=None,
+        new_value="created",
+    )
     db.commit()
     db.refresh(session)
     return LoginResult(user=user, session=session, session_token=token)

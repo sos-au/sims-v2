@@ -12,8 +12,9 @@ Dependency: eat Plan 01 Package 1 principal keys + Plan 12 Package 1 site-placem
 Current slice: Core domain audit capture — wire Plan 10 `record_registered` /
 `record_field_changes` at material sangat, sevadar, attendance, waitlist,
 rotation, seva assignment, centre and seva-area mutation sites. Package 5
-(retention, outbox, external journal) remains later. Seed-only reference tables
-remain deferred; protected file reads are covered by the canonical writer.
+(retention, outbox, external journal) remains later. Certificate and sevadar
+document-type catalog writes are included in this slice. Protected-read
+middleware and seed-only reference tables remain deferred.
 
 ## Progress
 
@@ -86,8 +87,8 @@ provisioning uses explicit system audit actions and national-scope authorisation
 - [x] Seva assignment create/update; centre create; seva_area create/update.
 - [x] Seva demand remains covered (create/update/soft_delete).
 - [ ] Suburbs/postcodes/languages/countries/events — no write APIs (seed/migrate only).
-- [ ] Document/certificate type write APIs — seed/configuration scope remains
-      deferred; protected file reads are covered.
+- [x] Document/certificate type catalog create/update writes — safe, centre-scoped
+      evidence; broader generated-output reads remain a separate Plan 08 gap.
 
 ## Package 5: Retention and Integrity
 

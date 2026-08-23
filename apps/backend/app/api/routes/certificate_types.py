@@ -32,6 +32,7 @@ from app.models.sevadar import (
     CertificateTypeRead,
     CertificateTypeUpdate,
 )
+from app.services import audit_service
 
 router = APIRouter(tags=["certificate-types"])
 
@@ -131,6 +132,25 @@ def create_certificate_type(
         created_by=current_user.id,
     )
     db.add(ct)
+    db.flush()
+    audit_service.record_registered(
+        db,
+        action="certificate_type.create",
+        entity_type="certificate_type",
+        entity_id=ct.id,
+        actor_id=current_user.id,
+        centre_id=ct.centre_id,
+        field="catalogue",
+        old_value=None,
+        new_value={
+            "catalogue_label": ct.name,
+            "code": ct.code,
+            "requires_id_number": ct.requires_id_number,
+            "requires_expiry": ct.requires_expiry,
+            "show_on_report": ct.show_on_report,
+            "is_active": ct.is_active,
+        },
+    )
     try:
         db.commit()
     except IntegrityError as exc:
@@ -179,10 +199,36 @@ def update_certificate_type(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="A certificate type with this code already exists.",
             )
+    before = {
+        "name": ct.name,
+        "code": ct.code,
+        "requires_id_number": ct.requires_id_number,
+        "requires_expiry": ct.requires_expiry,
+        "show_on_report": ct.show_on_report,
+        "is_active": ct.is_active,
+    }
     for field, value in data.items():
         setattr(ct, field, value)
     ct.updated_by = current_user.id
     db.add(ct)
+    after = {
+        "name": ct.name,
+        "code": ct.code,
+        "requires_id_number": ct.requires_id_number,
+        "requires_expiry": ct.requires_expiry,
+        "show_on_report": ct.show_on_report,
+        "is_active": ct.is_active,
+    }
+    audit_service.record_field_changes(
+        db,
+        entity_type="certificate_type",
+        entity_id=ct.id,
+        actor_id=current_user.id,
+        centre_id=ct.centre_id,
+        before=before,
+        after=after,
+        action="certificate_type.update",
+    )
     try:
         db.commit()
     except IntegrityError as exc:

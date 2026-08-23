@@ -1042,6 +1042,47 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Deactivate centre reference row",
         ),
         _action(
+            "certificate_type.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create certificate type reference row",
+        ),
+        _action(
+            "certificate_type.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update certificate type reference row",
+        ),
+        _action(
+            "document_type.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create sevadar document type reference row",
+        ),
+        _action(
+            "document_type.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Update sevadar document type reference row",
+        ),
+        _action(
+            "auth.login",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful local session login",
+        ),
+        _action(
+            "auth.logout",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Local session logout (single or all sessions)",
+        ),
+        _action(
+            "user.password_self_change",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Self-service local credential change",
+        ),
+        _action(
             "seva_area.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create seva area taxonomy node",
@@ -1697,6 +1738,46 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.sevadars:register_sevadar",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.duplicate_candidates.blocked", "sevadar.certificate_waive"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.certificate_types:create_certificate_type",
+        status=CoverageStatus.COVERED,
+        action_codes=("certificate_type.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.certificate_types:update_certificate_type",
+        status=CoverageStatus.COVERED,
+        action_codes=("certificate_type.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadar_documents:create_document_type",
+        status=CoverageStatus.COVERED,
+        action_codes=("document_type.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.sevadar_documents:update_document_type",
+        status=CoverageStatus.COVERED,
+        action_codes=("document_type.update",),
+    ),
+    CoverageEntry(
+        site="app.services.local_auth:create_session",
+        status=CoverageStatus.COVERED,
+        action_codes=("auth.login",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.auth:logout",
+        status=CoverageStatus.COVERED,
+        action_codes=("auth.logout",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.auth:logout_all",
+        status=CoverageStatus.COVERED,
+        action_codes=("auth.logout",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.auth:change_password",
+        status=CoverageStatus.COVERED,
+        action_codes=("user.password_self_change",),
     ),
     CoverageEntry(
         site="app.api.routes.seva_areas:create_seva_area",

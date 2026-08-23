@@ -8,6 +8,7 @@ from datetime import timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.role_enum import Role
 from app.models.user import AuthSession, LocalCredential, User, UserCentreRole
 from app.models.user import Role as RoleModel
@@ -180,6 +181,10 @@ def test_logout_all_revokes_other_sessions(client, session):
     assert resp.status_code == 200
     sessions = session.exec(select(AuthSession).where(AuthSession.user_id == user.id)).all()
     assert all(session_row.revoked_at is not None for session_row in sessions)
+    audit_rows = session.exec(
+        select(AuditLog).where(AuditLog.action == "auth.logout", AuditLog.entity_id == user.id)
+    ).all()
+    assert any(row.new_value == "revoked_all" for row in audit_rows)
     try:
         local_auth.authenticate_session(session, first.session_token)
     except local_auth.AuthError:
@@ -291,3 +296,85 @@ def test_pending_principal_has_zero_effective_permissions(client, session):
     data = client.get(f"{API}/users/me").json()
     assert data["permissions"] == []
     assert data["centre_ids"] == []
+
+
+def test_successful_login_records_audit_evidence(client, session):
+    user = _make_user(session, "audit.login")
+    _assign(session, user, Role.NATIONAL_VIEWER)
+
+    resp = client.post(f"{API}/auth/login", json={"username": "audit.login", "password": PASSWORD})
+    assert resp.status_code == 200, resp.text
+
+    rows = session.exec(
+        select(AuditLog).where(AuditLog.action == "auth.login", AuditLog.entity_id == user.id)
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].created_by == user.id
+
+
+def test_failed_login_creates_no_audit_evidence(client, session):
+    user = _make_user(session, "audit.denied")
+    _assign(session, user, Role.NATIONAL_VIEWER)
+
+    resp = client.post(
+        f"{API}/auth/login", json={"username": "audit.denied", "password": "wrong passphrase 123"}
+    )
+    assert resp.status_code == 401
+
+    unknown = client.post(
+        f"{API}/auth/login", json={"username": "no.such.user", "password": PASSWORD}
+    )
+    assert unknown.status_code == 401
+
+    disabled = _make_user(session, "audit.disabled")
+    disabled.is_active = False
+    session.add(disabled)
+    session.commit()
+    inactive = client.post(
+        f"{API}/auth/login", json={"username": disabled.username, "password": PASSWORD}
+    )
+    assert inactive.status_code == 401
+
+    rows = session.exec(select(AuditLog).where(AuditLog.action.like("auth.login%"))).all()
+    assert rows == []
+
+
+def test_logout_records_audit_evidence(client, session):
+    user = _make_user(session, "audit.logout")
+    _assign(session, user, Role.NATIONAL_VIEWER)
+    login = client.post(
+        f"{API}/auth/login", json={"username": "audit.logout", "password": PASSWORD}
+    )
+    assert login.status_code == 200
+
+    resp = client.post(f"{API}/auth/logout", headers={"x-csrf-token": login.json()["csrf_token"]})
+    assert resp.status_code == 200, resp.text
+
+    rows = session.exec(
+        select(AuditLog).where(AuditLog.action == "auth.logout", AuditLog.entity_id == user.id)
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].new_value == "revoked"
+
+
+def test_self_password_change_records_audit_evidence(client, session):
+    user = _make_user(session, "audit.pwchange")
+    _assign(session, user, Role.NATIONAL_VIEWER)
+    login = client.post(
+        f"{API}/auth/login", json={"username": "audit.pwchange", "password": PASSWORD}
+    )
+    assert login.status_code == 200
+
+    resp = client.post(
+        f"{API}/auth/password/change",
+        json={"current_password": PASSWORD, "new_password": "a brand new passphrase 456"},
+        headers={"x-csrf-token": login.json()["csrf_token"]},
+    )
+    assert resp.status_code == 200, resp.text
+
+    rows = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "user.password_self_change", AuditLog.entity_id == user.id
+        )
+    ).all()
+    assert len(rows) == 1

@@ -12,6 +12,8 @@ import { Icon } from "@/components/icon";
 import { Avatar, Badge, GenderTag, fullName } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
 import { fileUrl } from "@/lib/api";
+import { auditLogHref } from "@/lib/audit-display";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useSangat, useFamilies, useAssignFamily } from "@/lib/sangat-api";
 import {
   familyOptionLabel,
@@ -72,6 +74,7 @@ export default function SangatProfilePage() {
   const router = useRouter();
   const { data: m, isLoading, isError } = useSangat(params.sangatId);
   const { centreId } = useCentre();
+  const { canInCentre } = useCurrentUser();
   const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(params.sangatId);
   const [showFam, setShowFam] = React.useState(false);
@@ -181,6 +184,16 @@ export default function SangatProfilePage() {
               </div>
             </div>
             <div className="row sangat-profile-actions" style={{ gap: 8 }}>
+              {canInCentre("audit.read", m.centre_id) && (
+                <Link
+                  className="btn btn-sm"
+                  href={auditLogHref("sangat", m.id, m.centre_id)}
+                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
+                >
+                  <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
+                  History
+                </Link>
+              )}
               <Link
                 className="btn btn-sm sangat-profile-action"
                 href={`/sangat/${m.id}/edit`}

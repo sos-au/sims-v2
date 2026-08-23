@@ -35,6 +35,7 @@ import { Icon } from "@/components/icon";
 import { RoleAssignmentDialog } from "@/components/settings/role-assignment-dialog";
 import { RoleEditorDialog } from "@/components/settings/role-editor-dialog";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { auditLogHref } from "@/lib/audit-display";
 import {
   useArchiveRole,
   useAllRoleCatalogue,
@@ -465,21 +466,32 @@ export default function RolesPage() {
                     <TableRow key={user.id}>
                       <TableCell className="font-medium">{user.name}</TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={
-                            user.id === currentUser?.id ||
-                            allRoleCatalogue.isLoading ||
-                            allRoleCatalogue.isError
-                          }
-                          onClick={() => setAssignmentUser(user)}
-                        >
-                          <Icon name="assign" />
-                          {user.id === currentUser?.id
-                            ? "Your account"
-                            : "Manage access"}
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          {can("audit.read") && (
+                            <Link
+                              className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-muted"
+                              href={auditLogHref("user", user.id)}
+                              aria-label={`View history for ${user.name}`}
+                            >
+                              <Icon name="history" /> History
+                            </Link>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={
+                              user.id === currentUser?.id ||
+                              allRoleCatalogue.isLoading ||
+                              allRoleCatalogue.isError
+                            }
+                            onClick={() => setAssignmentUser(user)}
+                          >
+                            <Icon name="assign" />
+                            {user.id === currentUser?.id
+                              ? "Your account"
+                              : "Manage access"}
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

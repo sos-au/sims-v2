@@ -11,6 +11,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
 import { useCentre } from "@/components/centre-context";
+import { auditLogHref } from "@/lib/audit-display";
 import {
   useRotationCycle,
   useProposals,
@@ -347,6 +348,14 @@ export default function RotationBoardPage() {
           className="row"
           style={{ gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}
         >
+          <Can permission="audit.read" centreId={cycle?.centre_id}>
+            <Link
+              className="btn btn-ghost"
+              href={auditLogHref("rotation_cycle", cycle.id, cycle.centre_id)}
+            >
+              <Icon name="history" /> History
+            </Link>
+          </Can>
           <button
             className="btn btn-ghost"
             disabled={deleteCycle.isPending}

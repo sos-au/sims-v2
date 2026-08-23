@@ -17,7 +17,7 @@ from app.models.mfa import (
     MfaStatusResponse,
 )
 from app.models.user import LocalCredential, User
-from app.services import local_auth, mfa_totp
+from app.services import audit_service, local_auth, mfa_totp
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -120,7 +120,19 @@ def csrf(request: Request, db: SessionDep) -> CsrfResponse:
 
 @router.post("/logout")
 def logout(request: Request, response: Response, db: SessionDep, current_user: CurrentUser) -> dict:
-    _ = current_user
+    # Recorded before revoke_session's own commit so the audit row lands in
+    # the same transaction as the session revocation.
+    audit_service.record_registered(
+        db,
+        action="auth.logout",
+        entity_type="user",
+        entity_id=current_user.id,
+        actor_id=current_user.id,
+        field="session",
+        old_value="active",
+        new_value="revoked",
+        reason="manual_revoke",
+    )
     local_auth.revoke_session(db, request.cookies.get(local_auth.SESSION_COOKIE_NAME))
     _clear_session_cookie(response)
     return {"status": "ok"}
@@ -128,6 +140,17 @@ def logout(request: Request, response: Response, db: SessionDep, current_user: C
 
 @router.post("/logout-all")
 def logout_all(response: Response, db: SessionDep, current_user: CurrentUser) -> dict:
+    audit_service.record_registered(
+        db,
+        action="auth.logout",
+        entity_type="user",
+        entity_id=current_user.id,
+        actor_id=current_user.id,
+        field="session",
+        old_value="active",
+        new_value="revoked_all",
+        reason="manual_revoke",
+    )
     local_auth.revoke_all_user_sessions(db, current_user)
     _clear_session_cookie(response)
     return {"status": "ok"}
@@ -149,6 +172,18 @@ def change_password(
         local_auth.ensure_local_credential(db, current_user, body.new_password)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    audit_service.record_registered(
+        db,
+        action="user.password_self_change",
+        entity_type="user",
+        entity_id=current_user.id,
+        actor_id=current_user.id,
+        field="local_credential",
+        old_value=None,
+        new_value="changed",
+    )
+    # ensure_local_credential does not commit; revoke_all commits credential
+    # + audit row + security-version bump together.
     local_auth.revoke_all_user_sessions(db, current_user)
     _clear_session_cookie(response)
     return {"status": "ok"}
