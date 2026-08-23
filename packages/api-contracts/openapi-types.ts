@@ -2860,6 +2860,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Directory
+         * @description Return account details for administrators managing local identities.
+         */
+        get: operations["list_user_directory_api_v1_users_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me": {
         parameters: {
             query?: never;
@@ -2872,6 +2892,43 @@ export interface paths {
          * @description The current user with their roles, effective permissions and centre scope.
          */
         get: operations["get_me_api_v1_users_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/provisioning-centres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List User Provisioning Centres */
+        get: operations["list_user_provisioning_centres_api_v1_users_provisioning_centres_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/role-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Role Assignees
+         * @description Active users visible in exact role-assignment scope.
+         */
+        get: operations["list_role_assignees_api_v1_users_role_assignees_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2951,6 +3008,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update User Status */
+        patch: operations["update_user_status_api_v1_users__user_id__status_patch"];
         trace?: never;
     };
     "/api/v1/waitlist": {
@@ -5152,6 +5226,13 @@ export interface components {
                 [key: string]: string[];
             };
             /**
+             * Role Labels
+             * @default {}
+             */
+            role_labels: {
+                [key: string]: string;
+            };
+            /**
              * Roles
              * @default []
              */
@@ -5461,6 +5542,8 @@ export interface components {
         RoleArchive: {
             /** Reason */
             reason: string;
+            /** Version */
+            version: number;
         };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
@@ -5473,6 +5556,8 @@ export interface components {
              * @default ADMIN
              */
             grant_source: string;
+            /** Reason */
+            reason: string;
             /** Role Id */
             role_id?: string | null;
             /** Role Name */
@@ -5510,6 +5595,11 @@ export interface components {
             owner_centre_id?: string | null;
             /** Permission Codes */
             permission_codes: string[];
+            /**
+             * Scheduled User Count
+             * @default 0
+             */
+            scheduled_user_count: number;
             /** Version */
             version: number;
         };
@@ -5519,10 +5609,30 @@ export interface components {
             can_assign: boolean;
             /** Can Manage */
             can_manage: boolean;
+            /** Centres */
+            centres: components["schemas"]["RoleCentreRef"][];
+            /**
+             * Centres Has Next
+             * @default false
+             */
+            centres_has_next: boolean;
+            /** Has Next */
+            has_next: boolean;
             /** Permissions */
             permissions: components["schemas"]["PermissionCatalogueItem"][];
             /** Roles */
             roles: components["schemas"]["RoleCatalogueItem"][];
+            /** Total */
+            total: number;
+        };
+        /** RoleCentreRef */
+        RoleCentreRef: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Timezone */
+            timezone: string;
         };
         /** RoleClone */
         RoleClone: {
@@ -5532,6 +5642,8 @@ export interface components {
             label: string;
             /** Owner Centre Id */
             owner_centre_id?: string | null;
+            /** Permission Codes */
+            permission_codes: string[];
             /** Reason */
             reason: string;
         };
@@ -5550,6 +5662,11 @@ export interface components {
             owner_centre_id?: string | null;
             /** Permission Codes */
             permission_codes: string[];
+            /** Reason */
+            reason: string;
+        };
+        /** RoleRevokeRequest */
+        RoleRevokeRequest: {
             /** Reason */
             reason: string;
         };
@@ -7150,6 +7267,8 @@ export interface components {
         TransportMode: "OWN_CAR" | "PUBLIC" | "CARPOOL" | "BUS" | "OTHER";
         /** UserCreate */
         UserCreate: {
+            /** Centre Id */
+            centre_id?: string | null;
             /** Email */
             email?: string | null;
             /** First Name */
@@ -7173,6 +7292,39 @@ export interface components {
             id: string;
             /** Username */
             username: string;
+        };
+        /** UserDirectoryItem */
+        UserDirectoryItem: {
+            /**
+             * Can Manage Password
+             * @default false
+             */
+            can_manage_password: boolean;
+            /**
+             * Can Manage Status
+             * @default false
+             */
+            can_manage_status: boolean;
+            /** Email */
+            email?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Username */
+            username: string;
+        };
+        /** UserProvisioningCentre */
+        UserProvisioningCentre: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** UserRef */
         UserRef: {
@@ -7216,6 +7368,26 @@ export interface components {
              * Format: date-time
              */
             valid_from: string;
+        };
+        /** UserRoleAssignmentPage */
+        UserRoleAssignmentPage: {
+            /** Has Next */
+            has_next: boolean;
+            /** Items */
+            items: components["schemas"]["UserRoleAssignment"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** UserStatusUpdate */
+        UserStatusUpdate: {
+            /** Is Active */
+            is_active: boolean;
+            /** Reason */
+            reason: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -10321,7 +10493,11 @@ export interface operations {
     };
     get_catalogue_api_v1_roles_catalogue_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                centre_search?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10335,6 +10511,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoleCatalogueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -13762,7 +13947,11 @@ export interface operations {
     };
     list_users_api_v1_users_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                centre_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13776,6 +13965,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserRef"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -13813,6 +14011,39 @@ export interface operations {
             };
         };
     };
+    list_user_directory_api_v1_users_directory_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDirectoryItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_me_api_v1_users_me_get: {
         parameters: {
             query?: never;
@@ -13829,6 +14060,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    list_user_provisioning_centres_api_v1_users_provisioning_centres_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProvisioningCentre"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_role_assignees_api_v1_users_role_assignees_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRef"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -13872,7 +14167,11 @@ export interface operations {
     };
     get_user_roles_api_v1_users__user_id__roles_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_scheduled?: boolean;
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path: {
                 user_id: string;
@@ -13887,7 +14186,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRoleAssignment"][];
+                    "application/json": components["schemas"]["UserRoleAssignmentPage"];
                 };
             };
             /** @description Validation Error */
@@ -13946,7 +14245,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleRevokeRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -13957,6 +14260,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_status_api_v1_users__user_id__status_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserStatusUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDirectoryItem"];
                 };
             };
             /** @description Validation Error */

@@ -4,6 +4,8 @@
       "AdminPasswordReset": {
         "properties": {
           "new_password": {
+            "maxLength": 128,
+            "minLength": 15,
             "title": "New Password",
             "type": "string"
           }
@@ -6921,6 +6923,14 @@
             "title": "Permissions By Centre",
             "type": "object"
           },
+          "role_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Role Labels",
+            "type": "object"
+          },
           "roles": {
             "default": [],
             "items": {
@@ -7848,9 +7858,15 @@
             "minLength": 5,
             "title": "Reason",
             "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
+          "version",
           "reason"
         ],
         "title": "RoleArchive",
@@ -7884,6 +7900,12 @@
           "grant_source": {
             "default": "ADMIN",
             "title": "Grant Source",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
             "type": "string"
           },
           "role_id": {
@@ -7933,6 +7955,9 @@
             "title": "Valid From"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "RoleAssignmentCreate",
         "type": "object"
       },
@@ -8007,6 +8032,11 @@
             "title": "Permission Codes",
             "type": "array"
           },
+          "scheduled_user_count": {
+            "default": 0,
+            "title": "Scheduled User Count",
+            "type": "integer"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -8039,6 +8069,22 @@
             "title": "Can Manage",
             "type": "boolean"
           },
+          "centres": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCentreRef"
+            },
+            "title": "Centres",
+            "type": "array"
+          },
+          "centres_has_next": {
+            "default": false,
+            "title": "Centres Has Next",
+            "type": "boolean"
+          },
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
           "permissions": {
             "items": {
               "$ref": "#/components/schemas/PermissionCatalogueItem"
@@ -8052,15 +8098,45 @@
             },
             "title": "Roles",
             "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
           }
         },
         "required": [
           "roles",
           "permissions",
+          "centres",
           "can_assign",
-          "can_manage"
+          "can_manage",
+          "total",
+          "has_next"
         ],
         "title": "RoleCatalogueResponse",
+        "type": "object"
+      },
+      "RoleCentreRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "timezone"
+        ],
+        "title": "RoleCentreRef",
         "type": "object"
       },
       "RoleClone": {
@@ -8088,6 +8164,15 @@
             ],
             "title": "Owner Centre Id"
           },
+          "permission_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Permission Codes",
+            "type": "array"
+          },
           "reason": {
             "maxLength": 500,
             "minLength": 5,
@@ -8098,6 +8183,7 @@
         "required": [
           "label",
           "description",
+          "permission_codes",
           "reason"
         ],
         "title": "RoleClone",
@@ -8156,6 +8242,21 @@
           "reason"
         ],
         "title": "RoleCreate",
+        "type": "object"
+      },
+      "RoleRevokeRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RoleRevokeRequest",
         "type": "object"
       },
       "RoleUpdate": {
@@ -14007,9 +14108,21 @@
       },
       "UserCreate": {
         "properties": {
+          "centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Id"
+          },
           "email": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -14021,6 +14134,7 @@
           "first_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -14032,6 +14146,7 @@
           "last_name": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -14041,10 +14156,14 @@
             "title": "Last Name"
           },
           "password": {
+            "maxLength": 128,
+            "minLength": 15,
             "title": "Password",
             "type": "string"
           },
           "username": {
+            "maxLength": 255,
+            "minLength": 3,
             "title": "Username",
             "type": "string"
           }
@@ -14105,6 +14224,73 @@
           "username"
         ],
         "title": "UserCreateResponse",
+        "type": "object"
+      },
+      "UserDirectoryItem": {
+        "properties": {
+          "can_manage_password": {
+            "default": false,
+            "title": "Can Manage Password",
+            "type": "boolean"
+          },
+          "can_manage_status": {
+            "default": false,
+            "title": "Can Manage Status",
+            "type": "boolean"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username"
+        ],
+        "title": "UserDirectoryItem",
+        "type": "object"
+      },
+      "UserProvisioningCentre": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "UserProvisioningCentre",
         "type": "object"
       },
       "UserRef": {
@@ -14226,6 +14412,62 @@
           "grant_source"
         ],
         "title": "UserRoleAssignment",
+        "type": "object"
+      },
+      "UserRoleAssignmentPage": {
+        "properties": {
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserRoleAssignment"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "has_next"
+        ],
+        "title": "UserRoleAssignmentPage",
+        "type": "object"
+      },
+      "UserStatusUpdate": {
+        "properties": {
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_active",
+          "reason"
+        ],
+        "title": "UserStatusUpdate",
         "type": "object"
       },
       "ValidationError": {
@@ -21077,6 +21319,49 @@
     "/api/v1/roles/catalogue": {
       "get": {
         "operationId": "get_catalogue_api_v1_roles_catalogue_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "centre_search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Search"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -21087,6 +21372,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Catalogue",
@@ -26823,6 +27118,49 @@
       "get": {
         "description": "Active users as {id, name} \u2014 for caller / assignee pickers.\n\nname = first+last, falling back to username when no name is recorded.",
         "operationId": "list_users_api_v1_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100500,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -26837,6 +27175,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Users",
@@ -26884,6 +27232,85 @@
         ]
       }
     },
+    "/api/v1/users/directory": {
+      "get": {
+        "description": "Return account details for administrators managing local identities.",
+        "operationId": "list_user_directory_api_v1_users_directory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserDirectoryItem"
+                  },
+                  "title": "Response List User Directory Api V1 Users Directory Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List User Directory",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/users/me": {
       "get": {
         "description": "The current user with their roles, effective permissions and centre scope.",
@@ -26901,6 +27328,139 @@
           }
         },
         "summary": "Get Me",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/provisioning-centres": {
+      "get": {
+        "operationId": "list_user_provisioning_centres_api_v1_users_provisioning_centres_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserProvisioningCentre"
+                  },
+                  "title": "Response List User Provisioning Centres Api V1 Users Provisioning Centres Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List User Provisioning Centres",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/role-assignees": {
+      "get": {
+        "description": "Active users visible in exact role-assignment scope.",
+        "operationId": "list_role_assignees_api_v1_users_role_assignees_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserRef"
+                  },
+                  "title": "Response List Role Assignees Api V1 Users Role Assignees Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Role Assignees",
         "tags": [
           "users"
         ]
@@ -26974,6 +27534,40 @@
               "title": "User Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_scheduled",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Scheduled",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -26981,11 +27575,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/UserRoleAssignment"
-                  },
-                  "title": "Response Get User Roles Api V1 Users  User Id  Roles Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/UserRoleAssignmentPage"
                 }
               }
             },
@@ -27083,6 +27673,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleRevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -27108,6 +27708,58 @@
           }
         },
         "summary": "Revoke Role",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}/status": {
+      "patch": {
+        "operationId": "update_user_status_api_v1_users__user_id__status_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserStatusUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDirectoryItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update User Status",
         "tags": [
           "users"
         ]

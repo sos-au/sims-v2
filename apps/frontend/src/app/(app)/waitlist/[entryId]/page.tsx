@@ -478,7 +478,8 @@ function FamilyArrangementInput({
 }
 
 function AssignedCaller({ w }: { w: WaitlistDetail }) {
-  const { data: callers = [] } = useCallers();
+  const { centreId } = useCentre();
+  const { data: callers = [] } = useCallers(centreId);
   const update = useUpdateWaitlistEntry(w.id);
   const assignedId = w.assigned_caller?.id ?? null;
 
