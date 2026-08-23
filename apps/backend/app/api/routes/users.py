@@ -36,7 +36,11 @@ from app.models.audit_log import AuditDenialCoalesce
 from app.models.centre import Centre
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service, local_auth
-from app.services.role_management import role_label, role_permission_codes
+from app.services.role_management import (
+    lock_national_admin_guard,
+    role_label,
+    role_permission_codes,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -78,7 +82,7 @@ class RoleAssigneeQuery(SQLModel):
 
 class UserPickerQuery(SQLModel):
     limit: int = Field(default=500, ge=1, le=500)
-    offset: int = Field(default=0, ge=0, le=100_500)
+    offset: int = Field(default=0, ge=0, le=100_000)
     centre_id: str | None = Field(default=None, max_length=36)
 
 
@@ -224,6 +228,17 @@ def _user_name_order():
         func.lower(func.coalesce(User.last_name, "")),
         func.lower(User.username),
     )
+
+
+def _expand_centre_scope(db: SessionDep, centre_ids: set[str]) -> set[str]:
+    parent_by_id = dict(db.exec(select(Centre.id, Centre.parent_centre_id)).all())
+    expanded: set[str] = set()
+    for centre_id in centre_ids:
+        current_id: str | None = centre_id
+        while current_id is not None and current_id not in expanded:
+            expanded.add(current_id)
+            current_id = parent_by_id.get(current_id)
+    return expanded
 
 
 def _national_admin_user_ids(
@@ -745,6 +760,8 @@ def update_user_status(
     user_id: str,
     body: UserStatusUpdate,
 ) -> UserDirectoryItem:
+    if not body.is_active:
+        lock_national_admin_guard(db)
     try:
         require_privileged_permission("user.delete")(access, auth_session)
     except HTTPException:
@@ -964,6 +981,7 @@ def list_users(
     else:
         picker_centre_ids = set()
 
+    picker_centre_ids = _expand_centre_scope(db, picker_centre_ids)
     now = utc_now()
     scoped_user_statement = (
         select(UserCentreRole.user_id)
@@ -1358,6 +1376,7 @@ def assign_role(
     assigner (CENTRE_ADMIN) may only grant **non-national** roles within a
     centre they themselves hold.
     """
+    lock_national_admin_guard(db)
     try:
         require_privileged_permission("role.assign")(access, auth_session)
     except HTTPException:
@@ -1759,6 +1778,7 @@ def revoke_role(
 ) -> dict:
     """Revoke a role assignment. Centre-scoped assigners are limited to their
     own centres' non-national assignments."""
+    lock_national_admin_guard(db)
     reason = body.reason if body else "Legacy role revocation request."
     try:
         require_privileged_permission("role.assign")(access, auth_session)

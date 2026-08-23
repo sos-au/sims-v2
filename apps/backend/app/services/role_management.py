@@ -12,6 +12,17 @@ from app.models.role_enum import NATIONAL_ONLY_PERMISSIONS
 from app.models.user import Permission, Role, RolePermission
 
 
+def lock_national_admin_guard(db: Session) -> None:
+    """Serialise mutations that can remove national administrator access."""
+    db.exec(
+        select(Role.id)
+        .where(Role.is_system == True, Role.is_national == True)  # noqa: E712
+        .order_by(Role.id)
+        .limit(1)
+        .with_for_update()
+    ).first()
+
+
 def normalise_permission_codes(codes: Iterable[str]) -> list[str]:
     """Return stable, unique permission codes or reject malformed input."""
     normalised = sorted({code.strip() for code in codes if code.strip()})

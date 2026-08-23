@@ -28,6 +28,7 @@ from app.models.user import Permission, Role, RolePermission, User, UserCentreRo
 from app.services import audit_service
 from app.services.privileged_assurance import PRIVILEGED_PERMISSIONS
 from app.services.role_management import (
+    lock_national_admin_guard,
     replace_role_permissions,
     require_role_permission,
     role_label,
@@ -672,6 +673,7 @@ def update_role(
     role_id: str,
     body: RoleUpdate,
 ) -> RoleCatalogueItem:
+    lock_national_admin_guard(db)
     role = _get_custom_role(db, role_id)
     if role.version != body.version:
         raise HTTPException(
@@ -836,6 +838,7 @@ def archive_role(
     role_id: str,
     body: RoleArchive,
 ) -> RoleCatalogueItem:
+    lock_national_admin_guard(db)
     role = _get_custom_role(db, role_id)
     if role.version != body.version:
         raise HTTPException(

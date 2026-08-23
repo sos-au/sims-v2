@@ -329,6 +329,24 @@ def test_user_picker_scopes_users_to_requested_centre(client, session):
     assert target_b.id not in returned_ids
 
 
+def test_user_picker_includes_parent_scoped_callers_for_child_centre(client, session):
+    parent = _make_centre(session, "PICKER-PARENT")
+    child = _make_centre(session, "PICKER-CHILD")
+    child.parent_centre_id = parent.id
+    session.add(child)
+    session.commit()
+    admin = _make_user(session, "picker.inherited.admin")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    target = _make_user(session, "picker.inherited.target")
+    _assign(session, target, Role.CENTRE_ADMIN, centre_id=parent.id)
+    _login(client, session, admin.username)
+
+    response = client.get(f"{API}/users", params={"centre_id": child.id})
+
+    assert response.status_code == 200, response.text
+    assert target.id in {item["id"] for item in response.json()}
+
+
 def test_global_user_picker_excludes_users_without_waitlist_write(client, session):
     admin = _make_user(session, "global.picker.admin")
     _assign(session, admin, Role.NATIONAL_ADMIN)
