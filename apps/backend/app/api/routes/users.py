@@ -16,7 +16,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import Field, field_validator
 from sqlalchemy import and_, delete, func, or_
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -77,7 +77,7 @@ class RoleAssigneeQuery(SQLModel):
 
 
 class UserPickerQuery(SQLModel):
-    limit: int | None = Field(default=None, ge=1, le=500)
+    limit: int = Field(default=500, ge=1, le=500)
     offset: int = Field(default=0, ge=0, le=100_500)
     centre_id: str | None = Field(default=None, max_length=36)
 
@@ -513,7 +513,7 @@ def _record_password_reset_denied(
 ) -> None:
     now = utc_now()
     bucket = now.replace(second=0, microsecond=0).isoformat()
-    gate_key = f"{bucket}:user.password_reset.denied:{current_user.id}:{entity_id}"
+    gate_key = f"{bucket}:user.password_reset.denied:{current_user.id}"
     db.execute(
         delete(AuditDenialCoalesce).where(
             AuditDenialCoalesce.recorded_at < now - timedelta(minutes=2)
@@ -926,7 +926,11 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
     ],
 )
 def list_users(
-    *, db: SessionDep, access: CurrentAccess, query: UserPickerQuery = Depends()
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    response: Response,
+    query: UserPickerQuery = Depends(),
 ) -> list[UserRef]:
     """Active users as {id, name} — for caller / assignee pickers.
 
@@ -982,12 +986,14 @@ def list_users(
             )
         )
     statement = statement.where(User.id.in_(scoped_user_statement.distinct()))
-    statement = statement.order_by(*_user_name_order())
-    if query.limit is not None:
-        statement = statement.offset(query.offset).limit(query.limit)
-    elif query.offset:
-        statement = statement.offset(query.offset)
-    users = db.exec(statement).all()
+    users = db.exec(
+        statement.order_by(*_user_name_order()).offset(query.offset).limit(query.limit + 1)
+    ).all()
+    has_next = len(users) > query.limit
+    response.headers["X-Has-Next"] = str(has_next).lower()
+    if has_next:
+        response.headers["X-Next-Offset"] = str(query.offset + query.limit)
+    users = users[: query.limit]
     refs = [_user_ref(user) for user in users]
     return refs
 

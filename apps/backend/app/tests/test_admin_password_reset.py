@@ -108,6 +108,7 @@ def test_admin_reset_requires_totp_step_up(client, session, monkeypatch):
 def test_admin_reset_denial_evidence_is_coalesced(client, session):
     admin = _make_user(session, "reset.denied-admin")
     target = _make_user(session, "reset.denied-target")
+    second_target = _make_user(session, "reset.denied-second-target")
     login = client.post(
         f"{API}/auth/login", json={"username": admin.username, "password": PASSWORD}
     )
@@ -120,7 +121,7 @@ def test_admin_reset_denial_evidence_is_coalesced(client, session):
         json={"new_password": NEW_PASSWORD},
     )
     second = client.post(
-        f"{API}/users/{target.id}/password",
+        f"{API}/users/{second_target.id}/password",
         headers=headers,
         json={"new_password": NEW_PASSWORD},
     )

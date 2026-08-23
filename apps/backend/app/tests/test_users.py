@@ -341,7 +341,7 @@ def test_global_user_picker_excludes_users_without_waitlist_write(client, sessio
     assert target.id not in {item["id"] for item in response.json()}
 
 
-def test_user_picker_without_limit_preserves_legacy_unpaged_response(client, session):
+def test_user_picker_default_is_bounded_with_next_page_metadata(client, session):
     centre = _make_centre(session, "PICKER-LARGE")
     admin = _make_user(session, "large.picker.admin")
     _assign(session, admin, Role.NATIONAL_ADMIN)
@@ -358,7 +358,14 @@ def test_user_picker_without_limit_preserves_legacy_unpaged_response(client, ses
     response = client.get(f"{API}/users")
 
     assert response.status_code == 200, response.text
-    assert len(response.json()) == 502
+    assert len(response.json()) == 500
+    assert response.headers["x-has-next"] == "true"
+    assert response.headers["x-next-offset"] == "500"
+
+    next_page = client.get(f"{API}/users", params={"offset": 500})
+
+    assert next_page.status_code == 200, next_page.text
+    assert len(next_page.json()) == 2
 
 
 def test_user_directory_includes_deactivated_accounts_and_supports_search(client, session):
