@@ -140,7 +140,7 @@ class RoleAssignmentCreate(SQLModel):
     expires_at: Optional[datetime] = None
     grant_source: str = "ADMIN"
     role_version: Optional[int] = Field(default=None, ge=1)
-    reason: str = Field(min_length=5, max_length=500)
+    reason: str = Field(default="Legacy role assignment request.", min_length=5, max_length=500)
 
     @field_validator("reason")
     @classmethod
@@ -152,7 +152,7 @@ class RoleAssignmentCreate(SQLModel):
 
 
 class RoleRevokeRequest(SQLModel):
-    reason: str = Field(min_length=5, max_length=500)
+    reason: str = Field(default="Legacy role revocation request.", min_length=5, max_length=500)
 
     @field_validator("reason")
     @classmethod
@@ -934,12 +934,15 @@ def list_users(
         scoped_user_ids = (
             select(UserCentreRole.user_id)
             .join(Role, Role.id == UserCentreRole.role_id)
+            .join(RolePermission, RolePermission.role_id == Role.id)
+            .join(Permission, Permission.id == RolePermission.permission_id)
             .where(
                 or_(
                     UserCentreRole.centre_id.in_(picker_centre_ids),
                     and_(UserCentreRole.centre_id.is_(None), Role.is_national == True),  # noqa: E712
                 ),
                 Role.is_active == True,  # noqa: E712
+                Permission.code == "waitlist.write",
                 UserCentreRole.revoked_at.is_(None),
                 UserCentreRole.valid_from <= now,
                 or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
@@ -1712,10 +1715,11 @@ def revoke_role(
     auth_session: CurrentAuthSession,
     user_id: str,
     assignment_id: str,
-    body: RoleRevokeRequest,
+    body: RoleRevokeRequest | None = None,
 ) -> dict:
     """Revoke a role assignment. Centre-scoped assigners are limited to their
     own centres' non-national assignments."""
+    reason = body.reason if body else "Legacy role revocation request."
     try:
         require_privileged_permission("role.assign")(access, auth_session)
     except HTTPException:
@@ -1725,7 +1729,7 @@ def revoke_role(
             entity_id=user_id,
             action="user.role_revoke.denied",
             reason="privileged_assurance",
-            audit_reason=body.reason,
+            audit_reason=reason,
         )
         raise
     assignment = db.exec(
@@ -1750,7 +1754,7 @@ def revoke_role(
             role=role,
             centre_id=assignment.centre_id if assignment.centre_id else None,
             reason="self_revoke_blocked",
-            audit_reason=body.reason,
+            audit_reason=reason,
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1771,7 +1775,7 @@ def revoke_role(
                 else None
             ),
             reason="missing_role_assign_permission",
-            audit_reason=body.reason,
+            audit_reason=reason,
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1787,7 +1791,7 @@ def revoke_role(
                 role=role,
                 centre_id=None,
                 reason="target_outside_scope",
-                audit_reason=body.reason,
+                audit_reason=reason,
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -1829,7 +1833,7 @@ def revoke_role(
                 role=role,
                 centre_id=None,
                 reason="final_admin_blocked",
-                audit_reason=body.reason,
+                audit_reason=reason,
             )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -1856,7 +1860,7 @@ def revoke_role(
             sort_keys=True,
         ),
         subject_version=role.version if role else None,
-        reason=body.reason,
+        reason=reason,
     )
 
     assignment.revoked_at = utc_now()

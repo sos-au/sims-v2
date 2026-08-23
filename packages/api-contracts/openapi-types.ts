@@ -5556,7 +5556,10 @@ export interface components {
              * @default ADMIN
              */
             grant_source: string;
-            /** Reason */
+            /**
+             * Reason
+             * @default Legacy role assignment request.
+             */
             reason: string;
             /** Role Id */
             role_id?: string | null;
@@ -5667,7 +5670,10 @@ export interface components {
         };
         /** RoleRevokeRequest */
         RoleRevokeRequest: {
-            /** Reason */
+            /**
+             * Reason
+             * @default Legacy role revocation request.
+             */
             reason: string;
         };
         /** RoleUpdate */
@@ -7421,6 +7427,8 @@ export interface components {
             assigned_caller: components["schemas"]["CallerRef"] | null;
             /** Birth Year */
             birth_year: number | null;
+            /** Centre Id */
+            centre_id: string;
             /** Contact Attempts */
             contact_attempts: components["schemas"]["ContactAttemptRead"][];
             /** Email */
@@ -14245,9 +14253,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["RoleRevokeRequest"];
+                "application/json": components["schemas"]["RoleRevokeRequest"] | null;
             };
         };
         responses: {

@@ -242,7 +242,6 @@ def test_assign_and_revoke_role_as_national_admin(client, session):
         "DELETE",
         f"{API}/users/{target.id}/roles/{assignment_id}",
         headers={"x-csrf-token": csrf},
-        json={"reason": "Remove temporary centre access."},
     )
     assert resp.status_code == 200
     assert (
@@ -318,7 +317,7 @@ def test_user_picker_scopes_users_to_requested_centre(client, session):
     _assign(session, admin, Role.NATIONAL_ADMIN)
     target_a = _make_user(session, "picker.target.a")
     target_b = _make_user(session, "picker.target.b")
-    _assign(session, target_a, Role.VIEWER, centre_id=centre_a.id)
+    _assign(session, target_a, Role.CENTRE_ADMIN, centre_id=centre_a.id)
     _assign(session, target_b, Role.VIEWER, centre_id=centre_b.id)
     _login(client, session, admin.username)
 

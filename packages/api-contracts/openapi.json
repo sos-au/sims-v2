@@ -7903,6 +7903,7 @@
             "type": "string"
           },
           "reason": {
+            "default": "Legacy role assignment request.",
             "maxLength": 500,
             "minLength": 5,
             "title": "Reason",
@@ -7955,9 +7956,6 @@
             "title": "Valid From"
           }
         },
-        "required": [
-          "reason"
-        ],
         "title": "RoleAssignmentCreate",
         "type": "object"
       },
@@ -8247,15 +8245,13 @@
       "RoleRevokeRequest": {
         "properties": {
           "reason": {
+            "default": "Legacy role revocation request.",
             "maxLength": 500,
             "minLength": 5,
             "title": "Reason",
             "type": "string"
           }
         },
-        "required": [
-          "reason"
-        ],
         "title": "RoleRevokeRequest",
         "type": "object"
       },
@@ -14567,6 +14563,10 @@
             ],
             "title": "Birth Year"
           },
+          "centre_id": {
+            "title": "Centre Id",
+            "type": "string"
+          },
           "contact_attempts": {
             "items": {
               "$ref": "#/components/schemas/ContactAttemptRead"
@@ -14775,6 +14775,7 @@
         "required": [
           "id",
           "sangat_id",
+          "centre_id",
           "position",
           "status",
           "wednesday_available",
@@ -27700,11 +27701,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RoleRevokeRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RoleRevokeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
