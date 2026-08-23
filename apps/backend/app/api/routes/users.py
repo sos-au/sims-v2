@@ -80,9 +80,12 @@ class RoleAssigneeQuery(SQLModel):
     offset: int = Field(default=0, ge=0, le=100_000)
 
 
+MAX_USER_PICKER_OFFSET = 100_000
+
+
 class UserPickerQuery(SQLModel):
     limit: int = Field(default=500, ge=1, le=500)
-    offset: int = Field(default=0, ge=0, le=100_000)
+    offset: int = Field(default=0, ge=0, le=MAX_USER_PICKER_OFFSET)
     centre_id: str | None = Field(default=None, max_length=36)
 
 
@@ -1007,7 +1010,7 @@ def list_users(
     users = db.exec(
         statement.order_by(*_user_name_order()).offset(query.offset).limit(query.limit + 1)
     ).all()
-    has_next = len(users) > query.limit
+    has_next = len(users) > query.limit and query.offset + query.limit <= MAX_USER_PICKER_OFFSET
     response.headers["X-Has-Next"] = str(has_next).lower()
     if has_next:
         response.headers["X-Next-Offset"] = str(query.offset + query.limit)

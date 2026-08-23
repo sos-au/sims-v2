@@ -123,10 +123,10 @@ export function useCallers(centreId: string | null) {
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const pageSize = 500;
-      const maxPages = 202;
+      const maxPages = 201;
       const callers: Caller[] = [];
       for (let page = 0; page < maxPages; page += 1) {
-        const { data } = await api.get<Caller[]>("/api/v1/users", {
+        const { data, headers } = await api.get<Caller[]>("/api/v1/users", {
           params: {
             limit: pageSize,
             offset: page * pageSize,
@@ -134,7 +134,16 @@ export function useCallers(centreId: string | null) {
           },
         });
         callers.push(...data);
-        if (data.length < pageSize) return callers;
+        if (headers["x-has-next"] !== "true") return callers;
+        const nextOffset = Number(headers["x-next-offset"]);
+        if (
+          !Number.isSafeInteger(nextOffset) ||
+          nextOffset <= page * pageSize
+        ) {
+          throw new Error(
+            "Caller directory returned invalid pagination metadata.",
+          );
+        }
         if (page === maxPages - 1) {
           throw new Error("Caller directory exceeds supported page limit.");
         }
