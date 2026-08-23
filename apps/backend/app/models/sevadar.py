@@ -126,6 +126,16 @@ class SevadarCertificate(AuditBase, table=True):
     file_id: Optional[str] = Field(
         default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
     )
+    # Manual verification: a human has checked the physical/scanned copy of
+    # this certificate against the record. Independent of review_status
+    # (expiry/waiver gate) — mirrors Sevadar.verified / last_verified_at.
+    manually_verified: bool = Field(default=False, nullable=False)
+    manually_verified_at: Optional[datetime] = Field(
+        default=None, sa_type=UTCDateTime, nullable=True
+    )
+    manually_verified_by: Optional[str] = Field(
+        default=None, foreign_key="user.id", max_length=36, nullable=True
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -170,6 +180,12 @@ class CertificateWaiverRead(SQLModel):
     certificate_id: str
     waived_at: datetime
     waiver_note: str
+
+
+class CertificateVerificationRead(SQLModel):
+    certificate_id: str
+    manually_verified: bool
+    manually_verified_at: Optional[datetime] = None
 
 
 # ---------------------------------------------------------------------------

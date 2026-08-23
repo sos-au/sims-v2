@@ -442,6 +442,63 @@ h2.sec,
   color: oklch(0.46 0.13 25);
 }
 
+/* Certificate manual-verification sliding toggle — same red/green language
+   as .badge.danger / .badge.ok, but an interactive switch. */
+.verify-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 122px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  background: var(--danger-tint);
+  color: oklch(0.46 0.14 25);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.verify-toggle[aria-checked="true"] {
+  background: var(--ok-tint);
+  color: oklch(0.4 0.1 145);
+}
+.verify-toggle:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.verify-toggle-label {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 8px 0 26px;
+}
+.verify-toggle[aria-checked="true"] .verify-toggle-label {
+  padding: 0 26px 0 8px;
+}
+.verify-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--paper, #fff);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  place-items: center;
+  transition: transform 0.15s ease;
+}
+.verify-toggle-thumb svg {
+  width: 12px;
+  height: 12px;
+}
+.verify-toggle[aria-checked="true"] .verify-toggle-thumb {
+  transform: translateX(94px);
+}
+
 .avatar {
   border-radius: 50%;
   display: grid;

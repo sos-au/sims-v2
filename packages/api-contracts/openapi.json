@@ -2257,6 +2257,22 @@
             ],
             "title": "Id Number"
           },
+          "manually_verified": {
+            "default": false,
+            "title": "Manually Verified",
+            "type": "boolean"
+          },
+          "manually_verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manually Verified At"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2749,6 +2765,36 @@
           }
         },
         "title": "CertificateTypeUpdate",
+        "type": "object"
+      },
+      "CertificateVerificationRead": {
+        "properties": {
+          "certificate_id": {
+            "title": "Certificate Id",
+            "type": "string"
+          },
+          "manually_verified": {
+            "title": "Manually Verified",
+            "type": "boolean"
+          },
+          "manually_verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manually Verified At"
+          }
+        },
+        "required": [
+          "certificate_id",
+          "manually_verified"
+        ],
+        "title": "CertificateVerificationRead",
         "type": "object"
       },
       "CertificateWaiverCreate": {
@@ -25163,6 +25209,108 @@
           }
         },
         "summary": "Upload Certificate Evidence",
+        "tags": [
+          "sevadars"
+        ]
+      }
+    },
+    "/api/v1/sevadars/{sevadar_id}/certificates/{certificate_id}/verify": {
+      "delete": {
+        "description": "Clear manual verification, moving the certificate back to Not Verified.",
+        "operationId": "unverify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "certificate_id",
+            "required": true,
+            "schema": {
+              "title": "Certificate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateVerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unverify Sevadar Certificate",
+        "tags": [
+          "sevadars"
+        ]
+      },
+      "post": {
+        "description": "Mark a certificate as manually verified \u2014 a human has checked the\nphysical/scanned copy against the record. Independent of the expiry/\nwaiver review_status gate.",
+        "operationId": "verify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sevadar_id",
+            "required": true,
+            "schema": {
+              "title": "Sevadar Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "certificate_id",
+            "required": true,
+            "schema": {
+              "title": "Certificate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateVerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Sevadar Certificate",
         "tags": [
           "sevadars"
         ]
