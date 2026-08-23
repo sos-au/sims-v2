@@ -57,6 +57,9 @@ def _login_elevated(client, session: Session, username: str) -> str:
 def test_national_admin_can_catalogue_create_update_clone_and_archive_role(
     migrated_client, migrated_session
 ):
+    centre = Centre(name="Role Admin Centre", code="ROLE-ADMIN")
+    migrated_session.add(centre)
+    migrated_session.commit()
     admin = _make_user(migrated_session, "role.catalogue.admin")
     _assign(migrated_session, admin, Role.NATIONAL_ADMIN)
     csrf = _login_elevated(migrated_client, migrated_session, admin.username)
@@ -79,12 +82,36 @@ def test_national_admin_can_catalogue_create_update_clone_and_archive_role(
             "description": "Read event schedules for local planning.",
             "permission_codes": ["event.read"],
             "reason": "Create a clear local planning role.",
+            "owner_centre_id": centre.id,
         },
     )
     assert created.status_code == 201, created.text
     role = created.json()
     assert role["is_system"] is False
     assert role["permission_codes"] == ["event.read"]
+
+    scheduled_user = _make_user(migrated_session, "scheduled.role.user")
+    role_row = migrated_session.get(RoleModel, role["id"])
+    assert role_row is not None
+    scheduled_from = utc_now() + timedelta(days=2)
+    scheduled_assignment = UserCentreRole(
+        user_id=scheduled_user.id,
+        role_id=role_row.id,
+        centre_id=centre.id,
+        valid_from=scheduled_from,
+        expires_at=scheduled_from + timedelta(days=2),
+    )
+    migrated_session.add(scheduled_assignment)
+    migrated_session.commit()
+    scheduled_catalogue = migrated_client.get(f"{API}/roles/catalogue")
+    assert scheduled_catalogue.status_code == 200, scheduled_catalogue.text
+    scheduled_view = next(
+        item for item in scheduled_catalogue.json()["roles"] if item["id"] == role["id"]
+    )
+    assert scheduled_view["assigned_user_count"] == 0
+    assert scheduled_view["scheduled_user_count"] == 1
+    migrated_session.delete(scheduled_assignment)
+    migrated_session.commit()
 
     updated = migrated_client.patch(
         f"{API}/roles/{role['id']}",
@@ -107,7 +134,9 @@ def test_national_admin_can_catalogue_create_update_clone_and_archive_role(
         json={
             "label": "Event planning backup",
             "description": "Backup access for event planning.",
+            "permission_codes": ["event.read", "event.write"],
             "reason": "Provide backup coverage.",
+            "owner_centre_id": centre.id,
         },
     )
     assert cloned.status_code == 201, cloned.text
@@ -116,7 +145,7 @@ def test_national_admin_can_catalogue_create_update_clone_and_archive_role(
     archived = migrated_client.post(
         f"{API}/roles/{role['id']}/archive",
         headers={"x-csrf-token": csrf},
-        json={"reason": "Role is no longer needed."},
+        json={"reason": "Role is no longer needed.", "version": updated.json()["version"]},
     )
     assert archived.status_code == 200, archived.text
     assert archived.json()["is_active"] is False
@@ -142,6 +171,29 @@ def test_centre_admin_cannot_create_national_custom_role(migrated_client, migrat
         },
     )
     assert response.status_code == 403
+
+
+def test_centre_role_rejects_national_only_permission(migrated_client, migrated_session):
+    centre = Centre(name="Scoped Role Centre", code="SCOPED-ROLE")
+    migrated_session.add(centre)
+    migrated_session.commit()
+    admin = _make_user(migrated_session, "scoped.role.admin")
+    _assign(migrated_session, admin, Role.NATIONAL_ADMIN)
+    csrf = _login_elevated(migrated_client, migrated_session, admin.username)
+
+    response = migrated_client.post(
+        f"{API}/roles",
+        headers={"x-csrf-token": csrf},
+        json={
+            "label": "Scoped taxonomy manager",
+            "description": "This must remain national scope.",
+            "permission_codes": ["seva_area.manage"],
+            "reason": "Verify national-only permission boundary.",
+            "owner_centre_id": centre.id,
+        },
+    )
+
+    assert response.status_code == 422, response.text
 
 
 def test_mixed_scope_user_needs_national_management_permission(migrated_client, migrated_session):

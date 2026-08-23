@@ -48,6 +48,12 @@ describe("date display formatters", () => {
     );
   });
 
+  it("converts centre-local start of day to UTC without an offset", () => {
+    expect(toUtcNaiveDateTime("2026-08-02", "Australia/Melbourne", false)).toBe(
+      "2026-08-01T14:00:00",
+    );
+  });
+
   it("gets current date in requested timezone", () => {
     expect(getTodayIsoDate("UTC")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });

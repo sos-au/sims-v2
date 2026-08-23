@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
 from app.api.deps import CurrentAccess
+from app.models.role_enum import NATIONAL_ONLY_PERMISSIONS
 from app.models.user import Permission, Role, RolePermission
 
 
@@ -36,7 +37,7 @@ def validate_role_scope(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="National roles apply everywhere and cannot have a centre owner.",
         )
-    if not is_national and not access.is_national and owner_centre_id is None:
+    if not is_national and owner_centre_id is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Choose the centre this role belongs to.",
@@ -88,6 +89,16 @@ def validate_permission_ceiling(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only national administrators can create national roles.",
         )
+    if not is_national:
+        national_only = sorted(set(codes) & NATIONAL_ONLY_PERMISSIONS)
+        if national_only:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "Only national roles can include shared configuration permissions: "
+                    + ", ".join(national_only)
+                ),
+            )
     ceiling = (
         access.permissions_for(None)
         if is_national

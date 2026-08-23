@@ -23,6 +23,7 @@ from app.core.config import settings
 from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.role_enum import (
+    NATIONAL_ONLY_PERMISSIONS,
     PERMISSIONS,
     ROLE_META,
     ROLE_PERMISSIONS,
@@ -129,6 +130,9 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
             continue
         if not role.is_active:
             continue
+        if not role.is_system and not role.is_national:
+            if role.owner_centre_id is None or ucr.centre_id != role.owner_centre_id:
+                continue
         if (
             not role.is_national
             and ucr.centre_id is not None
@@ -136,6 +140,8 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         ):
             continue
         perms = _permissions_for_role(db, role)
+        if not role.is_national:
+            perms -= NATIONAL_ONLY_PERMISSIONS
         role_names.add(role.name)
         if role.is_national:
             has_national = True

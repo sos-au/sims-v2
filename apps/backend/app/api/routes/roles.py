@@ -5,11 +5,12 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import zlib
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field, model_validator
-from sqlalchemy import func, or_, update
+from sqlalchemy import and_, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, select
 
@@ -23,8 +24,7 @@ from app.api.deps import (
 from app.core.time import utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.models.role_enum import PERMISSIONS
-from app.models.user import Permission, Role, UserCentreRole
+from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service
 from app.services.privileged_assurance import PRIVILEGED_PERMISSIONS
 from app.services.role_management import (
@@ -47,6 +47,12 @@ class PermissionCatalogueItem(SQLModel):
     requires_totp: bool = False
 
 
+class RoleCentreRef(SQLModel):
+    id: str
+    name: str
+    timezone: str
+
+
 class RoleCatalogueItem(SQLModel):
     id: str
     name: str
@@ -60,6 +66,7 @@ class RoleCatalogueItem(SQLModel):
     version: int
     permission_codes: list[str]
     assigned_user_count: int
+    scheduled_user_count: int = 0
     can_edit: bool
     can_archive: bool
 
@@ -67,8 +74,12 @@ class RoleCatalogueItem(SQLModel):
 class RoleCatalogueResponse(SQLModel):
     roles: list[RoleCatalogueItem]
     permissions: list[PermissionCatalogueItem]
+    centres: list[RoleCentreRef]
     can_assign: bool
     can_manage: bool
+    total: int
+    has_next: bool
+    centres_has_next: bool = False
 
 
 class RoleCreate(SQLModel):
@@ -86,6 +97,8 @@ class RoleCreate(SQLModel):
         self.reason = self.reason.strip()
         if len(self.label) < 2 or len(self.description) < 5 or len(self.reason) < 5:
             raise ValueError("Role label, description and reason are required.")
+        if len(role_label_key(self.label)) > 120:
+            raise ValueError("Role label is too long after normalisation.")
         return self
 
 
@@ -103,12 +116,15 @@ class RoleUpdate(SQLModel):
         self.reason = self.reason.strip()
         if len(self.label) < 2 or len(self.description) < 5 or len(self.reason) < 5:
             raise ValueError("Role label, description and reason are required.")
+        if len(role_label_key(self.label)) > 120:
+            raise ValueError("Role label is too long after normalisation.")
         return self
 
 
 class RoleClone(SQLModel):
     label: str = Field(min_length=2, max_length=120)
     description: str = Field(min_length=5, max_length=500)
+    permission_codes: list[str] = Field(min_length=1, max_length=100)
     reason: str = Field(min_length=5, max_length=500)
     owner_centre_id: Optional[str] = None
 
@@ -119,10 +135,13 @@ class RoleClone(SQLModel):
         self.reason = self.reason.strip()
         if len(self.label) < 2 or len(self.description) < 5 or len(self.reason) < 5:
             raise ValueError("Role label, description and reason are required.")
+        if len(role_label_key(self.label)) > 120:
+            raise ValueError("Role label is too long after normalisation.")
         return self
 
 
 class RoleArchive(SQLModel):
+    version: int = Field(ge=1)
     reason: str = Field(min_length=5, max_length=500)
 
     @model_validator(mode="after")
@@ -133,7 +152,24 @@ class RoleArchive(SQLModel):
         return self
 
 
-def _role_view(db: SessionDep, role: Role, access: CurrentAccess) -> RoleCatalogueItem:
+class RoleCatalogueQuery(SQLModel):
+    limit: int = Field(default=200, ge=1, le=500)
+    offset: int = Field(default=0, ge=0, le=100_000)
+    centre_search: str | None = Field(default=None, max_length=100)
+
+
+MAX_REFERENCE_CENTRES = 500
+
+
+def _role_view(
+    db: SessionDep,
+    role: Role,
+    access: CurrentAccess,
+    *,
+    permission_codes: list[str] | None = None,
+    assigned_user_count: int | None = None,
+    scheduled_user_count: int | None = None,
+) -> RoleCatalogueItem:
     now = utc_now()
     assignment_filters = [
         UserCentreRole.role_id == role.id,
@@ -141,11 +177,46 @@ def _role_view(db: SessionDep, role: Role, access: CurrentAccess) -> RoleCatalog
         UserCentreRole.valid_from <= now,
         or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
     ]
-    if not access.is_national:
-        assignment_filters.append(UserCentreRole.centre_id.in_(access.centre_ids))
-    assigned_user_count = db.exec(
-        select(func.count(func.distinct(UserCentreRole.user_id))).where(*assignment_filters)
-    ).one()
+    visible_centres = _role_visible_centres(access, role)
+    if role.is_national:
+        assignment_filters.append(UserCentreRole.centre_id.is_(None))
+    elif visible_centres is not None:
+        assignment_filters.append(UserCentreRole.centre_id.in_(visible_centres))
+    if assigned_user_count is None:
+        assignment_count = select(func.count(func.distinct(UserCentreRole.user_id))).join(
+            User, User.id == UserCentreRole.user_id
+        )
+        assignment_count = assignment_count.where(
+            User.is_active == True,  # noqa: E712
+            *assignment_filters,  # noqa: E712
+        )
+        if not role.is_national:
+            assignment_count = assignment_count.join(
+                Centre, Centre.id == UserCentreRole.centre_id
+            ).where(
+                Centre.is_active == True  # noqa: E712
+            )
+        assigned_user_count = db.exec(assignment_count).one()
+    if scheduled_user_count is None:
+        scheduled_count = select(func.count(func.distinct(UserCentreRole.user_id))).join(
+            User, User.id == UserCentreRole.user_id
+        )
+        scheduled_count = scheduled_count.where(
+            User.is_active == True,  # noqa: E712
+            UserCentreRole.role_id == role.id,
+            UserCentreRole.revoked_at.is_(None),
+            UserCentreRole.valid_from > now,
+            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
+        )
+        if role.is_national:
+            scheduled_count = scheduled_count.where(UserCentreRole.centre_id.is_(None))
+        elif visible_centres is not None:
+            scheduled_count = scheduled_count.where(UserCentreRole.centre_id.in_(visible_centres))
+        if not role.is_national:
+            scheduled_count = scheduled_count.join(
+                Centre, Centre.id == UserCentreRole.centre_id
+            ).where(Centre.is_active == True)  # noqa: E712
+        scheduled_user_count = db.exec(scheduled_count).one()
     can_edit = not role.is_system and _can_manage_role(access, role)
     return RoleCatalogueItem(
         id=role.id,
@@ -158,8 +229,11 @@ def _role_view(db: SessionDep, role: Role, access: CurrentAccess) -> RoleCatalog
         is_national=role.is_national,
         owner_centre_id=role.owner_centre_id,
         version=role.version,
-        permission_codes=role_permission_codes(db, role.id),
+        permission_codes=permission_codes
+        if permission_codes is not None
+        else role_permission_codes(db, role.id),
         assigned_user_count=int(assigned_user_count),
+        scheduled_user_count=int(scheduled_user_count),
         can_edit=can_edit,
         can_archive=can_edit and role.is_active,
     )
@@ -180,26 +254,196 @@ def _can_manage_role(access: CurrentAccess, role: Role) -> bool:
     return True
 
 
+def _role_visible_centres(access: CurrentAccess, role: Role) -> list[str] | None:
+    permissions = ("role.read", "role.assign", "role.manage")
+    if role.is_national:
+        return None if any(p in access.permissions_for(None) for p in permissions) else []
+    if role.owner_centre_id is not None:
+        return (
+            [role.owner_centre_id]
+            if any(p in access.permissions_for(role.owner_centre_id) for p in permissions)
+            else []
+        )
+    if any(p in access.permissions_for(None) for p in permissions):
+        return None
+    return [
+        centre_id
+        for centre_id in access.centre_ids
+        if any(p in access.permissions_for(centre_id) for p in permissions)
+    ]
+
+
 @router.get(
     "/catalogue",
     response_model=RoleCatalogueResponse,
     dependencies=[Depends(require_permission("role.read", "role.assign", "role.manage"))],
 )
-def get_catalogue(*, db: SessionDep, access: CurrentAccess) -> RoleCatalogueResponse:
-    roles = db.exec(select(Role).order_by(Role.is_system.desc(), Role.label, Role.name)).all()
+def get_catalogue(
+    *, db: SessionDep, access: CurrentAccess, query: RoleCatalogueQuery = Depends()
+) -> RoleCatalogueResponse:
+    global_scope = any(
+        permission in access.permissions_for(None)
+        for permission in ("role.read", "role.assign", "role.manage")
+    )
+    role_statement = select(Role).where(Role.is_active == True)  # noqa: E712
+    if not global_scope:
+        visible_centre_ids = [
+            centre_id
+            for centre_id in access.centre_ids
+            if any(
+                permission in access.permissions_for(centre_id)
+                for permission in ("role.read", "role.assign", "role.manage")
+            )
+        ]
+        if not visible_centre_ids:
+            roles: list[Role] = []
+            total_roles = 0
+        else:
+            role_statement = role_statement.where(
+                Role.is_national == False,  # noqa: E712
+                or_(Role.owner_centre_id.is_(None), Role.owner_centre_id.in_(visible_centre_ids)),
+            )
+            total_roles = db.exec(select(func.count()).select_from(role_statement.subquery())).one()
+            roles = db.exec(
+                role_statement.order_by(Role.is_system.desc(), Role.label, Role.name)
+                .offset(query.offset)
+                .limit(query.limit)
+            ).all()
+    else:
+        total_roles = db.exec(select(func.count()).select_from(role_statement.subquery())).one()
+        roles = db.exec(
+            role_statement.order_by(Role.is_system.desc(), Role.label, Role.name)
+            .offset(query.offset)
+            .limit(query.limit)
+        ).all()
     permissions = db.exec(select(Permission).order_by(Permission.module, Permission.code)).all()
-    return RoleCatalogueResponse(
-        roles=[
-            _role_view(db, role, access)
-            for role in roles
-            if role.is_active
-            and (
-                access.is_national
-                or (
-                    not role.is_national
-                    and (role.owner_centre_id is None or role.owner_centre_id in access.centre_ids)
+    visible_permission_codes = set(access.permissions_for(None))
+    for centre_id in access.centre_ids:
+        visible_permission_codes.update(access.permissions_for(centre_id))
+    centre_ids = (
+        None
+        if any(
+            p in access.permissions_for(None) for p in ("role.read", "role.assign", "role.manage")
+        )
+        else [
+            centre_id
+            for centre_id in access.centre_ids
+            if any(
+                p in access.permissions_for(centre_id)
+                for p in ("role.read", "role.assign", "role.manage")
+            )
+        ]
+    )
+    centre_statement = select(Centre).where(Centre.is_active == True)  # noqa: E712
+    centre_search = query.centre_search.strip() if query.centre_search else ""
+    if centre_search:
+        centre_term = f"%{centre_search}%"
+        centre_statement = centre_statement.where(
+            or_(Centre.name.ilike(centre_term), Centre.code.ilike(centre_term))
+        )
+    if centre_ids is not None and not centre_ids:
+        centre_rows: list[Centre] = []
+    else:
+        centre_query = centre_statement.order_by(Centre.name).limit(MAX_REFERENCE_CENTRES + 1)
+        if centre_ids is not None:
+            centre_query = centre_query.where(Centre.id.in_(centre_ids))
+        centre_rows = db.exec(centre_query).all()
+    centres_has_next = len(centre_rows) > MAX_REFERENCE_CENTRES
+    if centres_has_next:
+        centre_rows = centre_rows[:MAX_REFERENCE_CENTRES]
+    centres = [
+        RoleCentreRef(id=centre.id, name=centre.name, timezone=centre.timezone)
+        for centre in centre_rows
+    ]
+    visible_roles = [
+        role for role in roles if role.is_active and _role_visible_centres(access, role) != []
+    ]
+    role_ids = [role.id for role in visible_roles]
+    permission_map: dict[str, list[str]] = {role_id: [] for role_id in role_ids}
+    if role_ids:
+        for role_id, code in db.exec(
+            select(RolePermission.role_id, Permission.code)
+            .join(Permission, Permission.id == RolePermission.permission_id)
+            .where(RolePermission.role_id.in_(role_ids))
+        ).all():
+            permission_map[role_id].append(code)
+
+    count_filters = []
+    for role in visible_roles:
+        visible_centres = _role_visible_centres(access, role)
+        if role.is_national:
+            count_filters.append(
+                and_(
+                    UserCentreRole.role_id == role.id,
+                    UserCentreRole.centre_id.is_(None),
                 )
             )
+        elif visible_centres is None:
+            count_filters.append(
+                and_(
+                    UserCentreRole.role_id == role.id,
+                    UserCentreRole.centre_id.is_not(None),
+                    Centre.is_active == True,  # noqa: E712
+                )
+            )
+        elif visible_centres:
+            count_filters.append(
+                and_(
+                    UserCentreRole.role_id == role.id,
+                    UserCentreRole.centre_id.in_(visible_centres),
+                    Centre.is_active == True,  # noqa: E712
+                )
+            )
+    count_map: dict[str, int] = {}
+    scheduled_count_map: dict[str, int] = {}
+    if count_filters:
+        count_now = utc_now()
+        count_rows = db.exec(
+            select(
+                UserCentreRole.role_id,
+                func.count(func.distinct(UserCentreRole.user_id)),
+            )
+            .join(User, User.id == UserCentreRole.user_id)
+            .join(Centre, Centre.id == UserCentreRole.centre_id, isouter=True)
+            .where(
+                User.is_active == True,  # noqa: E712
+                UserCentreRole.revoked_at.is_(None),
+                UserCentreRole.valid_from <= count_now,
+                or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > count_now),
+                or_(*count_filters),
+            )
+            .group_by(UserCentreRole.role_id)
+        ).all()
+        count_map = {role_id: int(count) for role_id, count in count_rows}
+        scheduled_rows = db.exec(
+            select(
+                UserCentreRole.role_id,
+                func.count(func.distinct(UserCentreRole.user_id)),
+            )
+            .join(User, User.id == UserCentreRole.user_id)
+            .join(Centre, Centre.id == UserCentreRole.centre_id, isouter=True)
+            .where(
+                User.is_active == True,  # noqa: E712
+                UserCentreRole.revoked_at.is_(None),
+                UserCentreRole.valid_from > count_now,
+                or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > count_now),
+                or_(*count_filters),
+            )
+            .group_by(UserCentreRole.role_id)
+        ).all()
+        scheduled_count_map = {role_id: int(count) for role_id, count in scheduled_rows}
+
+    return RoleCatalogueResponse(
+        roles=[
+            _role_view(
+                db,
+                role,
+                access,
+                permission_codes=sorted(permission_map[role.id]),
+                assigned_user_count=count_map.get(role.id, 0),
+                scheduled_user_count=scheduled_count_map.get(role.id, 0),
+            )
+            for role in visible_roles
         ],
         permissions=[
             PermissionCatalogueItem(
@@ -209,9 +453,17 @@ def get_catalogue(*, db: SessionDep, access: CurrentAccess) -> RoleCatalogueResp
                 requires_totp=permission.code in PRIVILEGED_PERMISSIONS,
             )
             for permission in permissions
+            if permission.code in visible_permission_codes
         ],
+        centres=centres,
         can_assign="role.assign" in access.all_permissions,
         can_manage="role.manage" in access.all_permissions,
+        total=int(total_roles),
+        has_next=(
+            query.offset + len(visible_roles) < total_roles
+            and query.offset + query.limit <= 100_000
+        ),
+        centres_has_next=centres_has_next,
     )
 
 
@@ -239,7 +491,6 @@ def _ensure_owner_centre(db: SessionDep, centre_id: str | None) -> None:
 
 
 def _get_custom_role(db: SessionDep, role_id: str) -> Role:
-    db.execute(update(Role).where(Role.id == role_id).values(version=Role.version))
     role = db.exec(select(Role).where(Role.id == role_id).with_for_update()).first()
     if role is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found.")
@@ -255,35 +506,34 @@ def _get_custom_role(db: SessionDep, role_id: str) -> Role:
 
 def _role_snapshot(db: SessionDep, role: Role) -> str:
     permission_codes = role_permission_codes(db, role.id)
-    permission_catalogue = sorted(PERMISSIONS)
-    permission_bits = sum(
-        1 << index for index, code in enumerate(permission_catalogue) if code in permission_codes
-    )
-    bitmap_size = max(1, (len(permission_catalogue) + 7) // 8)
-    permission_bitmap = (
-        base64.urlsafe_b64encode(permission_bits.to_bytes(bitmap_size, "big"))
-        .decode("ascii")
-        .rstrip("=")
-    )
-    return json.dumps(
-        {
-            "label": role_label(role),
-            "description_digest": hashlib.sha256(
-                (role.description or "").encode("utf-8")
-            ).hexdigest(),
-            "description_length": len(role.description or ""),
-            "is_active": role.is_active,
-            "is_national": role.is_national,
-            "owner_centre_id": role.owner_centre_id,
-            "permission_catalogue": hashlib.sha256(
-                "\n".join(permission_catalogue).encode("utf-8")
-            ).hexdigest()[:12],
-            "permission_bitmap": permission_bitmap,
-            "permission_count": len(permission_codes),
-            "version": role.version,
-        },
-        sort_keys=True,
-    )
+    snapshot = {
+        "permission_snapshot_version": 1,
+        "role_name": role.name,
+        "permission_codes": permission_codes,
+        "label": role_label(role),
+        "description_digest": hashlib.sha256((role.description or "").encode("utf-8")).hexdigest(),
+        "description_length": len(role.description or ""),
+        "is_active": role.is_active,
+        "is_national": role.is_national,
+        "owner_centre_id": role.owner_centre_id,
+        "permission_count": len(permission_codes),
+        "version": role.version,
+    }
+    encoded = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+    if len(encoded) > 500:
+        compressed = base64.urlsafe_b64encode(zlib.compress(encoded.encode("utf-8"), level=9))
+        snapshot = {
+            "permission_snapshot_version": 1,
+            "permission_snapshot_encoding": "zlib+base64-json",
+            "permission_snapshot": compressed.decode("ascii"),
+        }
+        encoded = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+    if len(encoded) > 500:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Role definition is too large for audit history.",
+        )
+    return encoded
 
 
 def _flush_role(db: SessionDep) -> None:
@@ -317,8 +567,6 @@ def _commit_role(db: SessionDep) -> None:
 def create_role(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: RoleCreate
 ) -> RoleCatalogueItem:
-    _ensure_unique_label(db, body.label)
-    _ensure_owner_centre(db, body.owner_centre_id)
     validate_role_scope(
         access,
         is_national=body.is_national,
@@ -330,6 +578,8 @@ def create_role(
         is_national=body.is_national,
         owner_centre_id=body.owner_centre_id,
     )
+    _ensure_unique_label(db, body.label)
+    _ensure_owner_centre(db, body.owner_centre_id)
     codes = validate_permission_ceiling(
         db,
         access,
@@ -456,7 +706,6 @@ def clone_role(
     role_id: str,
     body: RoleClone,
 ) -> RoleCatalogueItem:
-    db.execute(update(Role).where(Role.id == role_id).values(version=Role.version))
     source = db.exec(select(Role).where(Role.id == role_id).with_for_update()).first()
     if source is None or not source.is_active:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found.")
@@ -488,7 +737,7 @@ def clone_role(
         access,
         is_national=source.is_national,
         owner_centre_id=owner_centre_id,
-        permission_codes=role_permission_codes(db, source.id),
+        permission_codes=body.permission_codes,
     )
     role = Role(
         name=f"CUSTOM_{new_uuid().replace('-', '').upper()}",
@@ -511,10 +760,8 @@ def clone_role(
         entity_id=role.id,
         actor_id=current_user.id,
         field="role_definition",
-        new_value=json.dumps(
-            {"source_role": source.name, "role": _role_snapshot(db, role)},
-            sort_keys=True,
-        ),
+        old_value=_role_snapshot(db, source),
+        new_value=_role_snapshot(db, role),
         centre_id=role.owner_centre_id,
         reason=body.reason,
     )
@@ -537,6 +784,11 @@ def archive_role(
     body: RoleArchive,
 ) -> RoleCatalogueItem:
     role = _get_custom_role(db, role_id)
+    if role.version != body.version:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This role changed elsewhere. Reload it before archiving.",
+        )
     if role.is_national and not access.is_national:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -554,13 +806,43 @@ def archive_role(
     )
     now = utc_now()
     active_assignment = db.exec(
-        select(UserCentreRole).where(
+        select(UserCentreRole)
+        .join(User, User.id == UserCentreRole.user_id)
+        .where(
             UserCentreRole.role_id == role.id,
+            User.is_active == True,  # noqa: E712
             UserCentreRole.revoked_at.is_(None),
-            UserCentreRole.valid_from <= now,
-            or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
+            or_(
+                UserCentreRole.valid_from > now,
+                and_(
+                    UserCentreRole.valid_from <= now,
+                    or_(UserCentreRole.expires_at.is_(None), UserCentreRole.expires_at > now),
+                ),
+            ),
         )
     ).first()
+    if active_assignment is not None and not role.is_national:
+        active_assignment = db.exec(
+            select(UserCentreRole)
+            .join(User, User.id == UserCentreRole.user_id)
+            .join(Centre, Centre.id == UserCentreRole.centre_id)
+            .where(
+                UserCentreRole.role_id == role.id,
+                User.is_active == True,  # noqa: E712
+                Centre.is_active == True,  # noqa: E712
+                UserCentreRole.revoked_at.is_(None),
+                or_(
+                    UserCentreRole.valid_from > now,
+                    and_(
+                        UserCentreRole.valid_from <= now,
+                        or_(
+                            UserCentreRole.expires_at.is_(None),
+                            UserCentreRole.expires_at > now,
+                        ),
+                    ),
+                ),
+            )
+        ).first()
     if active_assignment is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -569,7 +851,7 @@ def archive_role(
     old_snapshot = _role_snapshot(db, role)
     result = db.execute(
         update(Role)
-        .where(Role.id == role.id, Role.version == role.version, Role.is_active == True)  # noqa: E712
+        .where(Role.id == role.id, Role.version == body.version, Role.is_active == True)  # noqa: E712
         .values(
             is_active=False,
             version=Role.version + 1,

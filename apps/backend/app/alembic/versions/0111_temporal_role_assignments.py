@@ -114,7 +114,8 @@ def downgrade() -> None:
     if duplicate is not None:
         raise RuntimeError("Cannot downgrade while role assignment history has duplicates.")
 
-    op.drop_index("ix_user_centre_role_temporal", table_name="user_centre_role")
+    if _has_index(bind, "ix_user_centre_role_temporal"):
+        op.drop_index("ix_user_centre_role_temporal", table_name="user_centre_role")
     if bind.dialect.name == "sqlite":
         _drop_sqlite_triggers()
         table = sa.Table("user_centre_role", sa.MetaData(), autoload_with=bind)

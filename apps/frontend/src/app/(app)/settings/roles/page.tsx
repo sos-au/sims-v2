@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,17 +32,24 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Icon } from "@/components/icon";
-import { useCentre } from "@/components/centre-context";
 import { RoleAssignmentDialog } from "@/components/settings/role-assignment-dialog";
 import { RoleEditorDialog } from "@/components/settings/role-editor-dialog";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { useArchiveRole, useRoleCatalogue, useUsers } from "@/lib/roles-api";
+import {
+  useArchiveRole,
+  useAllRoleCatalogue,
+  useRoleAssignees,
+  useRoleCatalogue,
+} from "@/lib/roles-api";
 import type { RoleCatalogueItem, UserRef } from "@/lib/api-types";
 
 type EditorState = {
   mode: "create" | "edit" | "clone";
   role?: RoleCatalogueItem;
 } | null;
+
+const ROLE_ASSIGNEE_PAGE_SIZE = 200;
+const ROLE_CATALOGUE_PAGE_SIZE = 200;
 
 function moduleLabel(module: string) {
   return module
@@ -77,15 +85,30 @@ export default function RolesPage() {
   const {
     can,
     canInCentre,
-    centreIds,
-    isNational,
-    user,
+    user: currentUser,
     isLoading: meLoading,
   } = useCurrentUser();
-  const { centres } = useCentre();
-  const catalogue = useRoleCatalogue();
+  const [rolePage, setRolePage] = React.useState(0);
+  const [centreSearch, setCentreSearch] = React.useState("");
+  const deferredCentreSearch = React.useDeferredValue(centreSearch.trim());
+  const catalogue = useRoleCatalogue(
+    rolePage * ROLE_CATALOGUE_PAGE_SIZE,
+    deferredCentreSearch,
+  );
   const canAssign = can("role.assign");
-  const { data: users, isLoading: usersLoading } = useUsers(canAssign);
+  const [userSearch, setUserSearch] = React.useState("");
+  const [assigneePage, setAssigneePage] = React.useState(0);
+  const deferredUserSearch = React.useDeferredValue(userSearch.trim());
+  const {
+    data: users,
+    isLoading: usersLoading,
+    isError: usersError,
+    refetch: refetchUsers,
+  } = useRoleAssignees(
+    canAssign,
+    deferredUserSearch,
+    assigneePage * ROLE_ASSIGNEE_PAGE_SIZE,
+  );
   const [selectedRoleId, setSelectedRoleId] = React.useState<string | null>(
     null,
   );
@@ -95,27 +118,52 @@ export default function RolesPage() {
   const [assignmentUser, setAssignmentUser] = React.useState<UserRef | null>(
     null,
   );
-  const [userSearch, setUserSearch] = React.useState("");
+  const allRoleCatalogue = useAllRoleCatalogue(canAssign, deferredCentreSearch);
 
   const roles = catalogue.data?.roles ?? [];
+  const assignmentRoles = allRoleCatalogue.data?.roles ?? [];
+  const roleTotal = catalogue.data?.total ?? 0;
+  const centres = catalogue.data?.centres ?? [];
   const selectedRole =
     roles.find((role) => role.id === selectedRoleId) ?? roles[0];
   const permissions = catalogue.data?.permissions ?? [];
   const archive = useArchiveRole(archiveRole?.id ?? "");
   const canCreateNational = canInCentre("role.manage", null);
-  const canCreateCentre =
-    isNational || centreIds.some((id) => canInCentre("role.manage", id));
+  const nationalPermissionCodes = currentUser?.national_permissions ?? [];
+  const permissionsByCentre = currentUser?.permissions_by_centre ?? {};
   const manageableCentreIds = centres
     .filter((centre) => canInCentre("role.manage", centre.id))
     .map((centre) => centre.id);
+  const canCreateCentre = manageableCentreIds.length > 0;
   const assignableCentreIds = centres
     .filter((centre) => canInCentre("role.assign", centre.id))
     .map((centre) => centre.id);
-  const nationalPermissionCodes = user?.national_permissions ?? [];
-  const permissionsByCentre = user?.permissions_by_centre ?? {};
-  const filteredUsers = (users ?? []).filter((user) =>
-    user.name.toLowerCase().includes(userSearch.trim().toLowerCase()),
-  );
+  const assignableRoles = assignmentRoles.filter((role) => {
+    if (!role.is_active) return false;
+    if (role.is_national) {
+      return (
+        canInCentre("role.assign", null) &&
+        role.permission_codes.every((code) =>
+          nationalPermissionCodes.includes(code),
+        )
+      );
+    }
+    const candidateCentreIds = role.owner_centre_id
+      ? assignableCentreIds.filter((id) => id === role.owner_centre_id)
+      : assignableCentreIds;
+    return candidateCentreIds.some((centreId) => {
+      const permissionCeiling = new Set([
+        ...nationalPermissionCodes,
+        ...(permissionsByCentre[centreId] ?? []),
+      ]);
+      return role.permission_codes.every((code) => permissionCeiling.has(code));
+    });
+  });
+  const rawUsers = users ?? [];
+  const displayUsers = rawUsers.slice(0, ROLE_ASSIGNEE_PAGE_SIZE);
+  const hasNextAssigneePage =
+    rawUsers.length > ROLE_ASSIGNEE_PAGE_SIZE &&
+    assigneePage * ROLE_ASSIGNEE_PAGE_SIZE < 100_000;
 
   if (meLoading) return null;
 
@@ -133,16 +181,16 @@ export default function RolesPage() {
   }
 
   return (
-    <div className="page field-sheet field-sheet-list fade-in">
+    <div className="page field-sheet field-sheet-list settings-detail-page fade-in">
       <header className="page-head mb-6">
         <div>
           <h1 className="title">Roles &amp; permissions</h1>
-          <p className="subtitle max-w-2xl">
+          <p className="subtitle settings-detail-intro max-w-2xl">
             Decide what people can do. Built-in roles are protected; custom
             roles make centre access easier to review.
           </p>
         </div>
-        {can("role.manage") && canCreateCentre && (
+        {can("role.manage") && (canCreateNational || canCreateCentre) && (
           <Button onClick={() => setEditor({ mode: "create" })}>
             <Icon name="plus" /> Create custom role
           </Button>
@@ -150,14 +198,14 @@ export default function RolesPage() {
       </header>
 
       {catalogue.isLoading && (
-        <Card>
+        <Card className="settings-detail-card">
           <CardContent className="py-8 text-sm text-muted-foreground">
             Loading role catalogue…
           </CardContent>
         </Card>
       )}
       {catalogue.isError && (
-        <Card>
+        <Card className="settings-detail-card">
           <CardContent className="py-8 text-sm text-destructive">
             Role catalogue could not load. Refresh page and try again.
           </CardContent>
@@ -166,13 +214,33 @@ export default function RolesPage() {
 
       {!catalogue.isLoading && !catalogue.isError && (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)]">
-          <Card className="min-w-0">
+          <Card className="settings-detail-card min-w-0">
             <CardHeader className="border-b">
-              <CardTitle>Role catalogue</CardTitle>
-              <CardDescription>
-                {roles.length} active roles. Select one to see its access and
-                safeguards.
-              </CardDescription>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle>Role catalogue</CardTitle>
+                  <CardDescription>
+                    {roleTotal} active roles. Select one to see its access and
+                    safeguards.
+                  </CardDescription>
+                </div>
+                <Input
+                  aria-label="Search centres"
+                  className="sm:max-w-xs"
+                  placeholder="Search centres"
+                  value={centreSearch}
+                  onChange={(event) => {
+                    setCentreSearch(event.target.value);
+                    setRolePage(0);
+                  }}
+                />
+              </div>
+              {catalogue.data?.centres_has_next && (
+                <CardDescription className="pt-2 text-amber-700 dark:text-amber-300">
+                  More than 500 centres match. Refine centre search to select a
+                  centre outside first page.
+                </CardDescription>
+              )}
             </CardHeader>
             <CardContent className="p-0">
               <Table className="min-w-[640px]">
@@ -198,13 +266,14 @@ export default function RolesPage() {
                       <TableCell>
                         <button
                           type="button"
+                          aria-pressed={selectedRole?.id === role.id}
                           className="text-left outline-none focus-visible:rounded focus-visible:ring-3 focus-visible:ring-ring/50"
                           onClick={() => setSelectedRoleId(role.id)}
                         >
                           <span className="block font-medium">
                             {role.label}
                           </span>
-                          <span className="mt-0.5 block max-w-64 truncate text-xs text-muted-foreground">
+                          <span className="mt-0.5 block max-w-64 truncate text-[13px] text-muted-foreground">
                             {role.description || "No description"}
                           </span>
                         </button>
@@ -218,7 +287,12 @@ export default function RolesPage() {
                         </span>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {role.assigned_user_count}
+                        <span>{role.assigned_user_count}</span>
+                        {role.scheduled_user_count > 0 && (
+                          <span className="ml-2 text-[13px] text-muted-foreground">
+                            +{role.scheduled_user_count} scheduled
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
                         {role.is_system ? (
@@ -227,7 +301,7 @@ export default function RolesPage() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={`Open actions for ${role.label}`}
+                            aria-label={`Select ${role.label}`}
                             onClick={() => setSelectedRoleId(role.id)}
                           >
                             <Icon name="dots" />
@@ -238,36 +312,79 @@ export default function RolesPage() {
                   ))}
                 </TableBody>
               </Table>
+              <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground">
+                <span>
+                  Page {rolePage + 1} of{" "}
+                  {Math.max(1, Math.ceil(roleTotal / ROLE_CATALOGUE_PAGE_SIZE))}
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={rolePage === 0 || catalogue.isLoading}
+                    onClick={() =>
+                      setRolePage((current) => Math.max(0, current - 1))
+                    }
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!catalogue.data?.has_next || catalogue.isLoading}
+                    onClick={() => setRolePage((current) => current + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
 
           {selectedRole && (
-            <RoleDetail
-              role={selectedRole}
-              permissions={permissions}
-              canManage={selectedRole.can_edit}
-              canClone={
-                selectedRole.can_edit ||
-                (selectedRole.is_national ? canCreateNational : canCreateCentre)
-              }
-              canCreateNational={canCreateNational}
-              centres={centres}
-              onEdit={() => setEditor({ mode: "edit", role: selectedRole })}
-              onClone={() => setEditor({ mode: "clone", role: selectedRole })}
-              onArchive={() => setArchiveRole(selectedRole)}
-            />
+            <div aria-live="polite">
+              <RoleDetail
+                role={selectedRole}
+                permissions={permissions}
+                canManage={selectedRole.can_edit}
+                canClone={
+                  can("role.manage") &&
+                  (selectedRole.can_edit ||
+                    (selectedRole.is_national
+                      ? canCreateNational
+                      : selectedRole.owner_centre_id
+                        ? canInCentre(
+                            "role.manage",
+                            selectedRole.owner_centre_id,
+                          )
+                        : canCreateCentre))
+                }
+                canCreateNational={canCreateNational}
+                centres={centres}
+                onEdit={() => setEditor({ mode: "edit", role: selectedRole })}
+                onClone={() => setEditor({ mode: "clone", role: selectedRole })}
+                onArchive={() => setArchiveRole(selectedRole)}
+              />
+            </div>
           )}
         </div>
       )}
 
       {canAssign && (
-        <Card className="mt-6">
+        <Card className="settings-detail-card mt-6">
           <CardHeader className="border-b sm:flex-row sm:items-end sm:justify-between">
             <div>
               <CardTitle>Assign access to people</CardTitle>
               <CardDescription>
                 Give someone a complete role. Provisioning and password changes
-                are in User management.
+                belong in{" "}
+                <Link
+                  href="/settings/users"
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  User management
+                </Link>
+                .
               </CardDescription>
             </div>
             <div className="relative w-full sm:w-64">
@@ -278,12 +395,30 @@ export default function RolesPage() {
               <Input
                 aria-label="Find a person"
                 value={userSearch}
-                onChange={(event) => setUserSearch(event.target.value)}
+                onChange={(event) => {
+                  setUserSearch(event.target.value);
+                  setAssigneePage(0);
+                }}
                 placeholder="Find a person"
                 className="pl-8"
               />
             </div>
           </CardHeader>
+          {allRoleCatalogue.isError && (
+            <CardContent className="border-b py-3 text-sm text-destructive">
+              <div className="flex items-center justify-between gap-3">
+                <span>Complete role catalogue could not load.</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => allRoleCatalogue.refetch()}
+                >
+                  Try again
+                </Button>
+              </div>
+            </CardContent>
+          )}
           <CardContent className="p-0">
             <Table>
               <TableHeader>
@@ -303,22 +438,52 @@ export default function RolesPage() {
                     </TableCell>
                   </TableRow>
                 )}
+                {usersError && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={2}
+                      className="py-6 text-destructive"
+                      role="alert"
+                    >
+                      <div className="flex items-center justify-center gap-3">
+                        <span>Could not load people.</span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => refetchUsers()}
+                        >
+                          Try again
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
                 {!usersLoading &&
-                  filteredUsers.map((user) => (
+                  !usersError &&
+                  displayUsers.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell className="font-medium">{user.name}</TableCell>
                       <TableCell className="text-right">
                         <Button
                           variant="outline"
                           size="sm"
+                          disabled={
+                            user.id === currentUser?.id ||
+                            allRoleCatalogue.isLoading ||
+                            allRoleCatalogue.isError
+                          }
                           onClick={() => setAssignmentUser(user)}
                         >
-                          <Icon name="assign" /> Manage access
+                          <Icon name="assign" />
+                          {user.id === currentUser?.id
+                            ? "Your account"
+                            : "Manage access"}
                         </Button>
                       </TableCell>
                     </TableRow>
                   ))}
-                {!usersLoading && filteredUsers.length === 0 && (
+                {!usersLoading && !usersError && displayUsers.length === 0 && (
                   <TableRow>
                     <TableCell
                       colSpan={2}
@@ -330,6 +495,31 @@ export default function RolesPage() {
                 )}
               </TableBody>
             </Table>
+            <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground">
+              <span>Page {assigneePage + 1}</span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={assigneePage === 0 || usersLoading}
+                  onClick={() =>
+                    setAssigneePage((current) => Math.max(0, current - 1))
+                  }
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!hasNextAssigneePage || usersLoading}
+                  onClick={() => setAssigneePage((current) => current + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -356,7 +546,7 @@ export default function RolesPage() {
           onOpenChange={(open) => !open && setArchiveRole(null)}
           onSubmit={(reason) =>
             archive.mutate(
-              { reason },
+              { reason, version: archiveRole.version },
               {
                 onSuccess: () => {
                   toast.success(`${archiveRole.label} archived`);
@@ -377,9 +567,11 @@ export default function RolesPage() {
           open
           onOpenChange={(open) => !open && setAssignmentUser(null)}
           user={assignmentUser}
-          roles={roles}
+          roles={assignmentRoles}
+          assignableRoles={assignableRoles}
           centres={centres}
           assignableCentreIds={assignableCentreIds}
+          isCurrentUser={assignmentUser.id === currentUser?.id}
         />
       )}
     </div>
@@ -414,7 +606,7 @@ function RoleDetail({
     ]),
   );
   return (
-    <Card className="h-fit">
+    <Card className="settings-detail-card h-fit">
       <CardHeader className="border-b">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -516,7 +708,13 @@ function ArchiveRoleDialog({
   onSubmit: (reason: string) => void;
 }) {
   const [reason, setReason] = React.useState("");
+  const [showErrors, setShowErrors] = React.useState(false);
   const canSubmit = reason.trim().length >= 5 && !pending;
+
+  function submit() {
+    setShowErrors(true);
+    if (canSubmit) onSubmit(reason.trim());
+  }
   return (
     <Dialog
       open={open}
@@ -541,7 +739,15 @@ function ArchiveRoleDialog({
             placeholder="This is saved in activity history."
             rows={3}
             maxLength={500}
+            minLength={5}
+            required
+            aria-invalid={showErrors && reason.trim().length < 5}
           />
+          {showErrors && reason.trim().length < 5 && (
+            <p className="text-xs text-destructive" role="alert">
+              Explain change with at least 5 characters.
+            </p>
+          )}
         </div>
         <DialogFooter>
           <Button
@@ -551,11 +757,7 @@ function ArchiveRoleDialog({
           >
             Keep role
           </Button>
-          <Button
-            variant="destructive"
-            onClick={() => onSubmit(reason.trim())}
-            disabled={!canSubmit}
-          >
+          <Button variant="destructive" onClick={submit} disabled={pending}>
             {pending ? "Archiving…" : "Archive role"}
           </Button>
         </DialogFooter>

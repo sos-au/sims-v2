@@ -113,6 +113,9 @@ PERMISSIONS: dict[str, str] = {
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 READ_PERMISSIONS: frozenset[str] = frozenset(p for p in PERMISSIONS if p.endswith(".read"))
+# These permissions change shared national configuration and must not be scoped
+# to a centre-owned custom role.
+NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"seva_area.manage"})
 
 # Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
 _CENTRE_ADMIN_MODULES = {

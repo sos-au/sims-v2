@@ -53,9 +53,16 @@ const ACTION_LABEL: Record<string, string> = {
   "user.password_reset.denied": "Password reset denied",
   "user.create": "User created",
   "user.create.system": "User created by provisioning",
+  "user.activate": "User reactivated",
+  "user.deactivate": "User deactivated",
+  "user.status.denied": "User status change denied",
   "user.role_grant": "Role granted",
+  "user.role_grant.denied": "Role grant denied",
   "user.role_grant.system": "Role granted by provisioning",
   "user.role_revoke": "Role revoked",
+  "user.role_revoke.denied": "Role revocation denied",
+  "user.role_revoke.system": "Role history reconciled",
+  "role.reconcile.system": "Role ownership reconciled",
   "role.create": "Custom role created",
   "role.clone": "Role cloned",
   "role.update": "Custom role updated",
@@ -388,6 +395,7 @@ export default function ActivityLogPage() {
           style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}
         >
           <select
+            aria-label="Filter by entity type"
             style={inputStyle}
             value={entityType}
             onChange={(e) => setEntityType(e.target.value)}
@@ -399,6 +407,7 @@ export default function ActivityLogPage() {
             ))}
           </select>
           <select
+            aria-label="Filter by event class"
             style={inputStyle}
             value={eventClass}
             onChange={(e) => setEventClass(e.target.value)}
@@ -410,6 +419,7 @@ export default function ActivityLogPage() {
             ))}
           </select>
           <select
+            aria-label="Filter by action"
             style={inputStyle}
             value={action}
             onChange={(e) => setAction(e.target.value)}
@@ -422,6 +432,7 @@ export default function ActivityLogPage() {
             ))}
           </select>
           <select
+            aria-label="Filter by source"
             style={inputStyle}
             value={source}
             onChange={(e) => setSource(e.target.value)}
@@ -435,6 +446,7 @@ export default function ActivityLogPage() {
           </select>
           <input
             type="text"
+            aria-label="Filter by entity ID"
             placeholder="Filter by entity ID"
             style={{ ...inputStyle, width: 260 }}
             value={entityId}
@@ -443,6 +455,7 @@ export default function ActivityLogPage() {
           />
           <input
             type="text"
+            aria-label="Filter by correlation ID"
             placeholder="Filter by correlation ID"
             style={{ ...inputStyle, width: 260 }}
             value={correlationId}

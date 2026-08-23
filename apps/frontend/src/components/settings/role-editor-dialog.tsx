@@ -16,15 +16,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/icon";
-import { useCentre } from "@/components/centre-context";
 import { useCloneRole, useCreateRole, useUpdateRole } from "@/lib/roles-api";
 import type {
-  Centre,
   PermissionCatalogueItem,
+  RoleCentreRef,
   RoleCatalogueItem,
 } from "@/lib/api-types";
 
 type EditorMode = "create" | "edit" | "clone";
+
+const NATIONAL_ONLY_PERMISSIONS = new Set(["seva_area.manage"]);
 
 interface RoleEditorDialogProps {
   open: boolean;
@@ -32,7 +33,7 @@ interface RoleEditorDialogProps {
   mode: EditorMode;
   role?: RoleCatalogueItem;
   permissions: PermissionCatalogueItem[];
-  centres: Centre[];
+  centres: RoleCentreRef[];
   manageableCentreIds: string[];
   nationalPermissionCodes: string[];
   permissionsByCentre: Record<string, string[]>;
@@ -71,7 +72,6 @@ export function RoleEditorDialog({
   nationalPermissionCodes,
   permissionsByCentre,
 }: RoleEditorDialogProps) {
-  const { centre: currentCentre } = useCentre();
   const availableCentres = React.useMemo(
     () => centres.filter((item) => manageableCentreIds.includes(item.id)),
     [centres, manageableCentreIds],
@@ -86,20 +86,24 @@ export function RoleEditorDialog({
     mode === "create" ? "" : (role?.description ?? ""),
   );
   const [reason, setReason] = React.useState("");
+  const [showErrors, setShowErrors] = React.useState(false);
   const [scope, setScope] = React.useState(
     role?.is_national ? "national" : "centre",
   );
   const [ownerCentreId, setOwnerCentreId] = React.useState(
-    role?.owner_centre_id ?? currentCentre?.id ?? availableCentres[0]?.id ?? "",
+    role?.owner_centre_id ?? availableCentres[0]?.id ?? "",
   );
   const [selectedCodes, setSelectedCodes] = React.useState<string[]>(
     role?.permission_codes ?? [],
   );
+  const [roleVersion] = React.useState(() => role?.version ?? null);
   const isNational =
     mode === "edit" || mode === "clone"
       ? (role?.is_national ?? false)
       : scope === "national";
   const effectiveOwner = isNational ? null : ownerCentreId || null;
+  const isExistingUnavailableOwner =
+    mode === "edit" && role?.owner_centre_id === effectiveOwner;
   const allowedPermissionCodes = new Set(
     isNational
       ? nationalPermissionCodes
@@ -108,18 +112,32 @@ export function RoleEditorDialog({
           ...(effectiveOwner
             ? (permissionsByCentre[effectiveOwner] ?? [])
             : []),
+          ...(isExistingUnavailableOwner ? selectedCodes : []),
         ],
   );
+  if (!isNational) {
+    for (const code of NATIONAL_ONLY_PERMISSIONS) {
+      allowedPermissionCodes.delete(code);
+    }
+  }
   const visiblePermissions = permissions.filter((permission) =>
     allowedPermissionCodes.has(permission.code),
   );
+  const unavailableSelectedCodes = selectedCodes.filter(
+    (code) => !allowedPermissionCodes.has(code),
+  );
+  const ownerIsAvailable =
+    isNational ||
+    isExistingUnavailableOwner ||
+    availableCentres.some((item) => item.id === effectiveOwner);
   const isPending = create.isPending || update.isPending || clone.isPending;
   const canSubmit =
     label.trim().length >= 2 &&
     description.trim().length >= 5 &&
     reason.trim().length >= 5 &&
     selectedCodes.length > 0 &&
-    (isNational || !!effectiveOwner) &&
+    (isNational || (!!effectiveOwner && ownerIsAvailable)) &&
+    unavailableSelectedCodes.length === 0 &&
     !isPending;
 
   function togglePermission(code: string) {
@@ -136,6 +154,7 @@ export function RoleEditorDialog({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    setShowErrors(true);
     if (!canSubmit) return;
     const common = {
       label: label.trim(),
@@ -169,7 +188,10 @@ export function RoleEditorDialog({
       return;
     }
     if (mode === "edit" && role) {
-      update.mutate({ ...common, version: role.version }, callbacks);
+      update.mutate(
+        { ...common, version: roleVersion ?? role.version },
+        callbacks,
+      );
       return;
     }
     if (role) {
@@ -199,6 +221,11 @@ export function RoleEditorDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
+          {showErrors && !canSubmit && (
+            <p className="text-sm text-destructive" role="alert">
+              Complete required fields before saving this role.
+            </p>
+          )}
           {mode !== "edit" && role && (
             <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
               <Icon name="copy" className="size-4 text-muted-foreground" />
@@ -215,8 +242,16 @@ export function RoleEditorDialog({
                 onChange={(event) => setLabel(event.target.value)}
                 placeholder="For example, Event steward"
                 maxLength={120}
+                minLength={2}
+                required
+                aria-invalid={showErrors && label.trim().length < 2}
                 autoFocus
               />
+              {showErrors && label.trim().length < 2 && (
+                <p className="text-xs text-destructive" role="alert">
+                  Enter role name with at least 2 characters.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 Use words people will recognise. Avoid permission codes.
               </p>
@@ -233,9 +268,10 @@ export function RoleEditorDialog({
                   if (event.target.value === "national") setOwnerCentreId("");
                 }}
               >
-                {nationalPermissionCodes.includes("role.manage") && (
-                  <option value="national">All centres</option>
-                )}
+                {nationalPermissionCodes.includes("role.manage") &&
+                  (mode === "create" || role?.is_national) && (
+                    <option value="national">All centres</option>
+                  )}
                 <option value="centre">One centre</option>
               </select>
               {mode === "edit" || (mode === "clone" && role?.is_national) ? (
@@ -257,6 +293,8 @@ export function RoleEditorDialog({
                 className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3"
                 value={ownerCentreId}
                 onChange={(event) => setOwnerCentreId(event.target.value)}
+                required
+                aria-invalid={showErrors && !ownerIsAvailable}
               >
                 <option value="">Choose a centre</option>
                 {availableCentres.map((item) => (
@@ -265,6 +303,11 @@ export function RoleEditorDialog({
                   </option>
                 ))}
               </select>
+              {showErrors && !ownerIsAvailable && (
+                <p className="text-xs text-destructive" role="alert">
+                  Choose centre you can manage.
+                </p>
+              )}
             </div>
           )}
           <div className="space-y-2">
@@ -275,8 +318,16 @@ export function RoleEditorDialog({
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Describe the work this role supports."
               maxLength={500}
+              minLength={5}
+              required
+              aria-invalid={showErrors && description.trim().length < 5}
               rows={3}
             />
+            {showErrors && description.trim().length < 5 && (
+              <p className="text-xs text-destructive" role="alert">
+                Describe role with at least 5 characters.
+              </p>
+            )}
           </div>
           <section className="space-y-3" aria-labelledby="permission-heading">
             <div className="flex items-center justify-between gap-3">
@@ -291,6 +342,32 @@ export function RoleEditorDialog({
               </div>
               <Badge variant="secondary">{selectedCodes.length} selected</Badge>
             </div>
+            {unavailableSelectedCodes.length > 0 && (
+              <div className="space-y-2" role="alert">
+                <p className="text-sm text-destructive">
+                  Some selected access is outside your scope. Remove it before
+                  saving.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {unavailableSelectedCodes.map((code) => (
+                    <Button
+                      key={code}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => togglePermission(code)}
+                    >
+                      Remove {code}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {showErrors && selectedCodes.length === 0 && (
+              <p className="text-sm text-destructive" role="alert">
+                Select at least one permission.
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               {groups.map(([module, items]) => (
                 <fieldset
@@ -328,8 +405,16 @@ export function RoleEditorDialog({
               onChange={(event) => setReason(event.target.value)}
               placeholder="This is saved in the activity history."
               maxLength={500}
+              minLength={5}
+              required
+              aria-invalid={showErrors && reason.trim().length < 5}
               rows={2}
             />
+            {showErrors && reason.trim().length < 5 && (
+              <p className="text-xs text-destructive" role="alert">
+                Explain change with at least 5 characters.
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Button
@@ -340,7 +425,7 @@ export function RoleEditorDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button type="submit" disabled={isPending}>
               {isPending
                 ? "Saving…"
                 : mode === "edit"
