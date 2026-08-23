@@ -763,8 +763,6 @@ def update_user_status(
     user_id: str,
     body: UserStatusUpdate,
 ) -> UserDirectoryItem:
-    if not body.is_active:
-        lock_national_admin_guard(db)
     try:
         require_privileged_permission("user.delete")(access, auth_session)
     except HTTPException:
@@ -781,6 +779,8 @@ def update_user_status(
         )
         db.commit()
         raise
+    if not body.is_active:
+        lock_national_admin_guard(db)
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
@@ -1379,7 +1379,6 @@ def assign_role(
     assigner (CENTRE_ADMIN) may only grant **non-national** roles within a
     centre they themselves hold.
     """
-    lock_national_admin_guard(db)
     try:
         require_privileged_permission("role.assign")(access, auth_session)
     except HTTPException:
@@ -1392,6 +1391,7 @@ def assign_role(
             audit_reason=body.reason,
         )
         raise
+    lock_national_admin_guard(db)
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
@@ -1781,7 +1781,6 @@ def revoke_role(
 ) -> dict:
     """Revoke a role assignment. Centre-scoped assigners are limited to their
     own centres' non-national assignments."""
-    lock_national_admin_guard(db)
     reason = body.reason if body else "Legacy role revocation request."
     try:
         require_privileged_permission("role.assign")(access, auth_session)
@@ -1795,6 +1794,7 @@ def revoke_role(
             audit_reason=reason,
         )
         raise
+    lock_national_admin_guard(db)
     assignment = db.exec(
         select(UserCentreRole)
         .where(UserCentreRole.id == assignment_id, UserCentreRole.user_id == user_id)
