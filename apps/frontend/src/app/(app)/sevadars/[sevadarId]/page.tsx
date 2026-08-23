@@ -173,7 +173,7 @@ function CheckInButton({ sevadarId }: { sevadarId: string }) {
 export default function SevadarProfilePage() {
   const params = useParams<{ sevadarId: string }>();
   const { centre, centres } = useCentre();
-  const { can, canInCentre } = useCurrentUser();
+  const { canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
   const search = useSearchParams();
   // Deep link to a specific tab (e.g. the Attendance screen's "Check in"
@@ -381,7 +381,7 @@ export default function SevadarProfilePage() {
                 </button>
               )}
               <CheckInButton sevadarId={s.id} />
-              {can("audit.read") && (
+              {canInCentre("audit.read", s.centre_id) && (
                 <Link
                   className="btn btn-sm"
                   href={auditLogHref("sevadar", s.id, s.centre_id)}

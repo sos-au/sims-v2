@@ -74,10 +74,10 @@ const TRANSPORT_LABEL: Record<string, string> = {
 
 export default function WaitlistDetailPage() {
   const params = useParams<{ entryId: string }>();
-  const { centre, centreId } = useCentre();
+  const { centre } = useCentre();
   const { data: w, isLoading, isError } = useWaitlistEntry(params.entryId);
   const update = useUpdateWaitlistEntry(params.entryId);
-  const { can } = useCurrentUser();
+  const { canInCentre } = useCurrentUser();
 
   if (!w) {
     return (
@@ -203,10 +203,10 @@ export default function WaitlistDetailPage() {
               </div>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              {can("audit.read") && (
+              {canInCentre("audit.read", w.centre_id) && (
                 <Link
                   className="btn btn-sm"
-                  href={auditLogHref("waitlist_entry", w.id, centreId)}
+                  href={auditLogHref("waitlist_entry", w.id, w.centre_id)}
                   style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
                 >
                   <Icon name="history" style={{ width: 15, height: 15 }} />{" "}

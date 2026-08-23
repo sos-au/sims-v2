@@ -140,9 +140,16 @@ def create_certificate_type(
         entity_id=ct.id,
         actor_id=current_user.id,
         centre_id=ct.centre_id,
-        field="name",
+        field="catalogue",
         old_value=None,
-        new_value=ct.name,
+        new_value={
+            "catalogue_label": ct.name,
+            "code": ct.code,
+            "requires_id_number": ct.requires_id_number,
+            "requires_expiry": ct.requires_expiry,
+            "show_on_report": ct.show_on_report,
+            "is_active": ct.is_active,
+        },
     )
     try:
         db.commit()

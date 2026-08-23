@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
+from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -59,11 +60,15 @@ def test_document_type_create_and_update_persist_audit_evidence(
     ).all()
     assert len(create_rows) == 1
     assert create_rows[0].entity_type == "sevadar_document_type"
-    assert create_rows[0].new_value == "Working With Children Check"
+    assert create_rows[0].field == "catalogue"
+    assert "'catalogue_label': 'Working With Children Check'" in create_rows[0].new_value
+    assert "'code': 'WWCC'" in create_rows[0].new_value
+    assert "'is_required': False" in create_rows[0].new_value
+    assert "'allows_multiple': False" in create_rows[0].new_value
 
     updated = authz_client.patch(
         f"/api/v1/sevadar-document-types/{type_id}",
-        json={"is_required": True},
+        json={"is_required": True, "is_active": False},
     )
     assert updated.status_code == 200, updated.text
 
@@ -73,5 +78,50 @@ def test_document_type_create_and_update_persist_audit_evidence(
             AuditLog.entity_id == type_id,
         )
     ).all()
-    assert len(update_rows) == 1
-    assert update_rows[0].field == "is_required"
+    assert {row.field for row in update_rows} == {"is_required", "is_active"}
+
+    outside = _make_centre(session, "OUT")
+    denied = authz_client.post(
+        "/api/v1/sevadar-document-types",
+        json={"centre_id": outside.id, "name": "Outside", "code": "OUT"},
+    )
+    assert denied.status_code == 403
+
+    managed_elsewhere = _make_centre(session, "READ")
+    _assign(session, user, managed_elsewhere.id, Role.COORDINATOR)
+    permission_denied = authz_client.post(
+        "/api/v1/sevadar-document-types",
+        json={
+            "centre_id": managed_elsewhere.id,
+            "name": "Coordinator cannot manage this",
+            "code": "COORD",
+        },
+    )
+    assert permission_denied.status_code == 403
+
+    existing_elsewhere = SevadarDocumentType(
+        centre_id=managed_elsewhere.id,
+        name="Existing outside type",
+        code="EXISTING",
+    )
+    session.add(existing_elsewhere)
+    session.commit()
+    permission_denied_update = authz_client.patch(
+        f"/api/v1/sevadar-document-types/{existing_elsewhere.id}",
+        json={"name": "Still outside"},
+    )
+    assert permission_denied_update.status_code == 403
+
+    duplicate = authz_client.post(
+        "/api/v1/sevadar-document-types",
+        json={
+            "centre_id": centre.id,
+            "name": "Working With Children Check",
+            "code": "WWCC",
+        },
+    )
+    assert duplicate.status_code == 409
+    assert (
+        len(session.exec(select(AuditLog).where(AuditLog.action == "document_type.create")).all())
+        == 1
+    )

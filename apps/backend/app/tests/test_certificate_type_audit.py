@@ -59,7 +59,11 @@ def test_certificate_type_create_and_update_persist_audit_evidence(
     ).all()
     assert len(create_rows) == 1
     assert create_rows[0].entity_type == "certificate_type"
-    assert create_rows[0].new_value == "First Aid"
+    assert create_rows[0].field == "catalogue"
+    assert "'catalogue_label': 'First Aid'" in create_rows[0].new_value
+    assert "'code': 'FA'" in create_rows[0].new_value
+    assert "'requires_expiry': False" in create_rows[0].new_value
+    assert "'show_on_report': False" in create_rows[0].new_value
     assert create_rows[0].created_by == user.id
 
     updated = authz_client.patch(
@@ -79,3 +83,22 @@ def test_certificate_type_create_and_update_persist_audit_evidence(
     name_row = next(row for row in update_rows if row.field == "name")
     assert name_row.old_value == "First Aid"
     assert name_row.new_value == "First Aid (Renewed)"
+
+    outside = _make_centre(session, "OUT")
+    denied = authz_client.post(
+        "/api/v1/certificate-types",
+        json={"centre_id": outside.id, "name": "Outside", "code": "OUT"},
+    )
+    assert denied.status_code == 403
+
+    duplicate = authz_client.post(
+        "/api/v1/certificate-types",
+        json={"centre_id": centre.id, "name": "First Aid", "code": "FA"},
+    )
+    assert duplicate.status_code == 409
+    assert (
+        len(
+            session.exec(select(AuditLog).where(AuditLog.action == "certificate_type.create")).all()
+        )
+        == 1
+    )

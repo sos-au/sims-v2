@@ -27,6 +27,7 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
     allowed_centre_ids,
+    allowed_centre_ids_for_permission,
     assert_centre_access,
     require_permission,
 )
@@ -135,7 +136,7 @@ def create_document_type(
     access: CurrentAccess,
     body: SevadarDocumentTypeCreate,
 ) -> SevadarDocumentTypeRead:
-    assert_centre_access(access, body.centre_id)
+    allowed_centre_ids_for_permission(access, "document_type.manage", body.centre_id)
     code = _normalise_code(body.code)
     existing = db.execute(
         text("SELECT id FROM sevadar_document_type WHERE name = :n AND centre_id = :cid"),
@@ -171,9 +172,16 @@ def create_document_type(
         entity_id=dt.id,
         actor_id=current_user.id,
         centre_id=dt.centre_id,
-        field="name",
+        field="catalogue",
         old_value=None,
-        new_value=dt.name,
+        new_value={
+            "catalogue_label": dt.name,
+            "code": dt.code,
+            "is_required": dt.is_required,
+            "allows_multiple": dt.allows_multiple,
+            "requires_expiry": dt.requires_expiry,
+            "is_active": dt.is_active,
+        },
     )
     try:
         db.commit()
@@ -203,7 +211,7 @@ def update_document_type(
     dt = db.get(SevadarDocumentType, type_id)
     if dt is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document type not found")
-    assert_centre_access(access, dt.centre_id)
+    allowed_centre_ids_for_permission(access, "document_type.manage", dt.centre_id)
     data = body.model_dump(exclude_unset=True)
     if "code" in data:
         data["code"] = _normalise_code(data["code"])
@@ -226,6 +234,7 @@ def update_document_type(
         "is_required": dt.is_required,
         "allows_multiple": dt.allows_multiple,
         "requires_expiry": dt.requires_expiry,
+        "is_active": dt.is_active,
     }
     for field, value in data.items():
         setattr(dt, field, value)
@@ -237,6 +246,7 @@ def update_document_type(
         "is_required": dt.is_required,
         "allows_multiple": dt.allows_multiple,
         "requires_expiry": dt.requires_expiry,
+        "is_active": dt.is_active,
     }
     audit_service.record_field_changes(
         db,

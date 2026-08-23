@@ -35,6 +35,7 @@ const ENTITY_TYPES = [
   { value: "sangat_attendance", label: "Sangat attendance" },
   { value: "waitlist_entry", label: "Waitlist entries" },
   { value: "rotation_proposal", label: "Rotation proposals" },
+  { value: "rotation_cycle", label: "Rotation cycles" },
   { value: "tour_cycle", label: "Tour cycles" },
   { value: "seva_demand", label: "Seva demand" },
   { value: "seva", label: "Seva assignments" },
@@ -48,8 +49,6 @@ const ENTITY_TYPES = [
   { value: "role", label: "Role definitions" },
   { value: "mfa_factor", label: "MFA factors" },
   { value: "file", label: "Protected files" },
-  { value: "tour_cycle", label: "Tour cycles" },
-  { value: "audit_log_export", label: "Audit exports" },
   { value: "event", label: "Events" },
   { value: "audit_log_export", label: "Audit exports" },
 ];
@@ -193,7 +192,6 @@ const ACTION_LABEL: Record<string, string> = {
   "document_type.create": "Document type created",
   "document_type.update": "Document type updated",
   "auth.login": "Signed in",
-  "auth.login.denied": "Sign-in denied",
   "auth.logout": "Signed out",
   "user.password_self_change": "Password changed (self-service)",
 };
@@ -273,8 +271,16 @@ export default function ActivityLogPage() {
 
 function ActivityLogView() {
   const { can, isLoading: meLoading } = useCurrentUser();
-  const { centre, centreId } = useCentre();
+  const { centre, centres, centreId } = useCentre();
   const search = useSearchParams();
+  const scopedEntityType = search.get("entity_type") ?? "";
+  const scopedEntityId = search.get("entity_id") ?? "";
+  const isRecordScoped = Boolean(scopedEntityType && scopedEntityId);
+  const requestedCentreId = search.get("centre_id");
+  const auditCentreId =
+    isRecordScoped && !requestedCentreId ? null : requestedCentreId || centreId;
+  const auditCentre =
+    centres.find((item) => item.id === auditCentreId) ?? centre;
 
   // A record's "History" / "Audit trail" link lands here with
   // ?entity_type=&entity_id= (see auditLogHref in lib/audit-display.ts).
@@ -283,10 +289,6 @@ function ActivityLogView() {
   // filters, so the scope can't be silently broadened by mistake. Leaving the
   // record-scoped view is an explicit action ("View all activity"), not the
   // default.
-  const scopedEntityType = search.get("entity_type") ?? "";
-  const scopedEntityId = search.get("entity_id") ?? "";
-  const isRecordScoped = Boolean(scopedEntityType && scopedEntityId);
-
   const [entityType, setEntityType] = React.useState(scopedEntityType);
   const [entityId, setEntityId] = React.useState(scopedEntityId);
   const [eventClass, setEventClass] = React.useState("");
@@ -301,10 +303,9 @@ function ActivityLogView() {
   }>({ key: "", offset: 0 });
   const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
   const [exportError, setExportError] = React.useState<string | null>(null);
-  const [expanded, setExpanded] = React.useState<Set<string>>(new Set());
 
   const filterKey = JSON.stringify([
-    centreId ?? "",
+    auditCentreId ?? "",
     entityType,
     entityId,
     eventClass,
@@ -316,7 +317,7 @@ function ActivityLogView() {
   const snapshotAt = paging.key === filterKey ? paging.snapshotAt : undefined;
 
   const { data, isError, isLoading } = useAuditLog({
-    centreId,
+    centreId: auditCentreId,
     entityType,
     entityId: entityId || undefined,
     eventClass: eventClass || undefined,
@@ -372,23 +373,12 @@ function ActivityLogView() {
   );
   const offsetLimitReached =
     offset >= MAX_AUDIT_OFFSET && total > offset + items.length;
-  const groups = groupByCorrelation(items);
-
-  function toggleExpanded(key: string) {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
-
   async function onExport(format: "csv" | "json") {
     setExportError(null);
     setExporting(format);
     try {
       await downloadAuditExport({
-        centreId,
+        centreId: auditCentreId,
         entityType,
         entityId: entityId || undefined,
         eventClass: eventClass || undefined,
@@ -479,7 +469,7 @@ function ActivityLogView() {
                 {ENTITY_TYPE_LABEL[scopedEntityType] ?? scopedEntityType}
               </strong>{" "}
               <span className="faint">
-                {items[0]?.entity_reference ?? redactInternalUuid(scopedEntityId)}
+                {items[0]?.entity_reference ?? scopedEntityId}
               </span>
             </span>
             <Link
@@ -498,6 +488,7 @@ function ActivityLogView() {
             aria-label="Filter by entity type"
             style={inputStyle}
             value={entityType}
+            disabled={isRecordScoped}
             onChange={(e) => setEntityType(e.target.value)}
           >
             {ENTITY_TYPES.map((t) => (
@@ -551,6 +542,7 @@ function ActivityLogView() {
             style={{ ...inputStyle, width: 260 }}
             value={entityId}
             maxLength={36}
+            disabled={isRecordScoped}
             onChange={(e) => setEntityId(e.target.value)}
           />
           <input
@@ -603,8 +595,10 @@ function ActivityLogView() {
             {items.map((it) => (
               <tr key={it.id}>
                 <td className="faint">
-                  {formatDisplayDateTime(it.created_at, centre?.timezone) ??
-                    "—"}
+                  {formatDisplayDateTime(
+                    it.created_at,
+                    auditCentre?.timezone,
+                  ) ?? "—"}
                 </td>
                 <td>
                   {formatEntity(
@@ -618,10 +612,18 @@ function ActivityLogView() {
                 <td className="faint">{it.source}</td>
                 <td>{it.field ?? "—"}</td>
                 <td className="faint">
-                  {formatAuditValue(it.field, it.old_value, centre?.timezone)}
+                  {formatAuditValue(
+                    it.field,
+                    it.old_value,
+                    auditCentre?.timezone,
+                  )}
                 </td>
                 <td>
-                  {formatAuditValue(it.field, it.new_value, centre?.timezone)}
+                  {formatAuditValue(
+                    it.field,
+                    it.new_value,
+                    auditCentre?.timezone,
+                  )}
                 </td>
                 <td className="faint">{it.reason ?? "—"}</td>
                 <td className="faint">

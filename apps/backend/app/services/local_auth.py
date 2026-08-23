@@ -443,23 +443,6 @@ def login(
         ).first()
     password_ok = verify_password(password, credential)
     if user is None or not user.is_active or not password_ok:
-        # Only write a denial row when the username matched a real account —
-        # the AUTHENTICATED_PRINCIPAL actor rule requires an existing actor,
-        # and skipping unknown usernames avoids leaking account existence via
-        # a side channel (audit rows would only ever appear for real users).
-        if user is not None:
-            audit_service.record_registered(
-                db,
-                action="auth.login.denied",
-                entity_type="user",
-                entity_id=user.id,
-                actor_id=user.id,
-                field="session",
-                old_value=None,
-                new_value="denied",
-                reason="invalid_credentials" if user.is_active else "inactive_account",
-            )
-            db.commit()
         raise AuthError("invalid credentials")
     _clear_login_attempts(db, username, source_fingerprint=source_fingerprint)
     return create_session(db, user)

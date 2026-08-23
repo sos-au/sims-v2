@@ -22,6 +22,14 @@ Approval evidence: User approved Spec 12 to proceed on 2026-07-31.
   (suburb/postcode/language/country/event) have no write APIs; unmapped
   historical rows stay `legacy_unknown`; Compose ``sims`` remains schema owner
   (trigger enforcement without GRANT split).
+- Implemented extension: certificate-type and sevadar-document-type catalog
+  create/update mutations emit safe, centre-scoped audit evidence.
+- Specified but not implemented: document protected-read middleware, retention,
+  correction/reversal, MySQL app-role GRANT split, and external journal.
+- Known gap: broader generated-output reads and card/wallet lifecycle beyond QR;
+  seed-only reference tables (suburb/postcode/language/country/event) have no
+  write APIs; unmapped historical rows stay `legacy_unknown`; Compose ``sims``
+  remains schema owner (trigger enforcement without GRANT split).
 
 ## Outcome
 
