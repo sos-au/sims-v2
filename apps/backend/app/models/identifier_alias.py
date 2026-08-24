@@ -105,6 +105,7 @@ class IdentifierSearchResult(SQLModel):
     entity_uuid: Optional[str]
     centre_id: str
     display_name: Optional[str]
+    human_ref: Optional[str] = None
     matched_identifier: Optional[str]
     identifier_type: Optional[IdentifierType]
     source_system: Optional[str] = None

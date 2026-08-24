@@ -305,6 +305,16 @@ def test_identifier_search_orders_aliases_and_name_matches(authz_client, session
         site_scope=centre.id,
         entity_uuid=exact_sangat.id,
     )
+    create_external_alias(
+        session,
+        source_system="sims",
+        namespace="SGT-MEL",
+        identifier_type=IdentifierType.HUMAN_REF,
+        entity_type="sangat",
+        external_id="SGT-MEL-000002",
+        site_scope=centre.id,
+        entity_uuid=name_sangat.id,
+    )
     user = _make_user(session, "identifier-search")
     _assign(session, user, Role.CENTRE_ADMIN, centre.id)
     authz_client.set_user(user)
@@ -329,6 +339,27 @@ def test_identifier_search_orders_aliases_and_name_matches(authz_client, session
     assert prefix.json()["items"][0]["match_kind"] == "prefix"
     assert name.json()["items"][0]["match_kind"] == "name"
     assert name.json()["items"][0]["entity_uuid"] == name_sangat.id
+    assert name.json()["items"][0]["human_ref"] == "SGT-MEL-000002"
+
+
+def test_identifier_search_does_not_repeat_matching_preferred_name(authz_client, session):
+    centre = _make_centre(session, "MEL")
+    sangat = _make_sangat(session, centre.id, "Asha")
+    sangat.last_name = "Iyer"
+    sangat.preferred_name = "Asha"
+    session.add(sangat)
+    session.commit()
+    user = _make_user(session, "identifier-display-name")
+    _assign(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/identifiers/search",
+        json={"term": "Asha", "centre_id": centre.id, "entity_type": "sangat"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["items"][0]["display_name"] == "Asha Iyer"
 
 
 def test_identifier_search_rejects_query_terms(authz_client, session):
@@ -378,6 +409,7 @@ def test_identifier_search_reports_ambiguous_aliases(authz_client, session):
             "entity_uuid": None,
             "centre_id": centre.id,
             "display_name": None,
+            "human_ref": None,
             "matched_identifier": "DUPLICATE-7",
             "identifier_type": None,
             "source_system": None,

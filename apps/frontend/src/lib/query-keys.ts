@@ -13,6 +13,11 @@ export const queryKeys = {
     ["user-directory", search, offset] as const,
   userRoles: (userId: string | undefined) => ["user-roles", userId] as const,
   roleCatalogue: ["role-catalogue"] as const,
+  identifierSearch: (
+    centreId: string | null,
+    entityType: string,
+    term: string,
+  ) => ["identifier-search", centreId, entityType, term] as const,
 
   sangats: {
     all: ["sangats"] as const,

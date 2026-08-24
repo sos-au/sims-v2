@@ -1,0 +1,110 @@
+import * as React from "react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { IdentifierSearchResult } from "@/lib/api-types";
+import { Topbar } from "./topbar";
+
+const push = vi.fn();
+const useIdentifierSearch = vi.fn();
+const canInCentre = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+}));
+
+vi.mock("@/components/centre-context", () => ({
+  useCentre: () => ({
+    centres: [],
+    centre: { id: "centre-1", name: "Melbourne", state: "VIC", code: "MEL" },
+    setCentre: vi.fn(),
+  }),
+}));
+
+vi.mock("@/lib/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({ canInCentre }),
+}));
+
+vi.mock("@/lib/identifier-search-api", () => ({
+  SEARCH_ENTITY_TYPES: ["sangat", "sevadar"],
+  useIdentifierSearch: (...args: unknown[]) => useIdentifierSearch(...args),
+}));
+
+vi.mock("@/components/icon", () => ({
+  Icon: ({ name }: { name: string }) => <span data-testid={`icon-${name}`} />,
+}));
+
+const result: IdentifierSearchResult = {
+  centre_id: "centre-1",
+  collision: false,
+  display_name: "Alice Singh",
+  entity_type: "sevadar",
+  entity_uuid: "sevadar-1",
+  human_ref: "SVD-MEL-000001",
+  identifier_type: null,
+  match_kind: "name",
+  matched_identifier: null,
+};
+
+describe("Topbar search", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    push.mockReset();
+    Object.defineProperty(window.navigator, "platform", {
+      configurable: true,
+      value: "Win32",
+    });
+    canInCentre.mockImplementation(
+      (permission: string) => permission === "sevadar.read",
+    );
+    useIdentifierSearch.mockReturnValue({
+      items: [result],
+      truncated: false,
+      isLoading: false,
+      isError: false,
+    });
+  });
+
+  it("limits search types to permissions in selected centre", () => {
+    render(<Topbar />);
+
+    expect(screen.getByText("Ctrl K")).toBeVisible();
+    expect(useIdentifierSearch).toHaveBeenCalledWith("centre-1", "", [
+      "sevadar",
+    ]);
+  });
+
+  it("opens with Cmd-K and navigates highlighted result", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window.navigator, "platform", {
+      configurable: true,
+      value: "MacIntel",
+    });
+    render(<Topbar />);
+
+    expect(screen.getByText("⌘K")).toBeVisible();
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    const input = screen.getByRole("combobox");
+    expect(input).toHaveFocus();
+
+    await user.type(input, "Ali");
+    expect(
+      await screen.findByRole("option", { name: /Alice Singh/ }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("option", { name: /SVD-MEL-000001/ }),
+    ).toBeVisible();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/sevadars/sevadar-1"),
+    );
+  });
+});
