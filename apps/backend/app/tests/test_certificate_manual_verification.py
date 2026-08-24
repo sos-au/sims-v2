@@ -231,3 +231,64 @@ def test_replace_certificates_preserves_manual_verification(authz_client, sessio
     assert cert_row["id_number"] == "ABC-2"
     assert cert_row["manually_verified"] is True
     assert cert_row["manually_verified_at"]
+
+
+def test_replace_certificates_does_not_copy_verification_between_duplicate_types(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "DUP")
+    user = _make_user(session, "cert-verify-duplicate")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sd = _make_sevadar(session, centre.id, "Duplicate")
+    verified = _make_certificate(session, centre.id, sd.id)
+    duplicate = SevadarCertificate(
+        sevadar_id=sd.id,
+        certificate_type_id=verified.certificate_type_id,
+        id_number="ABC-2",
+        expiry_date=date.today() + timedelta(days=180),
+    )
+    session.add(duplicate)
+    session.commit()
+
+    response = authz_client.post(f"{API}/sevadars/{sd.id}/certificates/{verified.id}/verify")
+    assert response.status_code == 200, response.text
+
+    duplicate_request = authz_client.patch(
+        f"{API}/sevadars/{sd.id}",
+        json={
+            "certificates": [
+                {
+                    "certificate_type_id": verified.certificate_type_id,
+                    "id_number": "ABC-2",
+                    "expiry_date": (date.today() + timedelta(days=180)).isoformat(),
+                },
+                {
+                    "certificate_type_id": verified.certificate_type_id,
+                    "id_number": "ABC-3",
+                    "expiry_date": (date.today() + timedelta(days=240)).isoformat(),
+                },
+            ]
+        },
+    )
+    assert duplicate_request.status_code == 422
+
+    updated = authz_client.patch(
+        f"{API}/sevadars/{sd.id}",
+        json={
+            "certificates": [
+                {
+                    "certificate_type_id": verified.certificate_type_id,
+                    "id_number": "ABC-2",
+                    "expiry_date": (date.today() + timedelta(days=180)).isoformat(),
+                }
+            ]
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    rows = session.exec(
+        select(SevadarCertificate).where(SevadarCertificate.sevadar_id == sd.id)
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].id_number == "ABC-2"
+    assert rows[0].manually_verified is False

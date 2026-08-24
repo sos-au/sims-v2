@@ -846,6 +846,7 @@ const CERT_BADGE: Record<CertStatus, CertificateBadge> = {
   EXPIRED: { kind: "danger", label: "Expired" },
   NONE: { kind: "gray", label: "No expiry" },
   PENDING: { kind: "warn", label: "Pending" },
+  NOT_SIGHTED: { kind: "warn", label: "Not sighted" },
   WAIVED: { kind: "gray", label: "Waived" },
 };
 

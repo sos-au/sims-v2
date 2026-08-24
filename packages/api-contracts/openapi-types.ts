@@ -2359,7 +2359,7 @@ export interface paths {
          * Verify Sevadar Certificate
          * @description Mark a certificate as manually verified — a human has checked the
          *     physical/scanned copy against the record. Independent of the expiry/
-         *     waiver review_status gate.
+         *     waiver and check-in rule evaluation.
          */
         post: operations["verify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_post"];
         /**
@@ -3805,7 +3805,7 @@ export interface components {
             expiry_date?: string | null;
             /** Id Number */
             id_number?: string | null;
-            /** @default APPROVED */
+            /** @default NOT_SIGHTED */
             review_status: components["schemas"]["CertificateReviewStatus"];
         };
         /** CertItem */
@@ -3836,7 +3836,7 @@ export interface components {
             name: string;
             /**
              * Review Status
-             * @default APPROVED
+             * @default NOT_SIGHTED
              */
             review_status: string;
             /** Status */
@@ -3925,7 +3925,7 @@ export interface components {
          * CertificateReviewStatus
          * @enum {string}
          */
-        CertificateReviewStatus: "PENDING" | "APPROVED" | "REJECTED";
+        CertificateReviewStatus: "NOT_SIGHTED" | "SIGHTED";
         /** CertificateTypeCreate */
         CertificateTypeCreate: {
             /** Centre Id */

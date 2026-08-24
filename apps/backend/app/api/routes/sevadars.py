@@ -73,6 +73,7 @@ from app.models.sevadar import (
     SevdarCreate,
     SevdarRead,
     SevdarStatus,
+    normalise_certificate_review_status,
 )
 from app.services import audit_service, seva_service
 from app.services import operational_placement as placement_service
@@ -243,13 +244,13 @@ class CertItem(SQLModel):
     name: str
     id_number: Optional[str] = None
     expiry_date: Optional[str] = None  # ISO yyyy-mm-dd or null
-    status: str  # expiry status, or "PENDING" / "WAIVED" for review outcomes
+    status: str  # expiry status, or "NOT_SIGHTED" / "WAIVED" for review outcomes
     file_id: Optional[str] = None
     has_evidence: bool = False
-    review_status: str = CertificateReviewStatus.APPROVED.value
+    review_status: str = CertificateReviewStatus.NOT_SIGHTED.value
     waived_at: Optional[str] = None
     # Manual verification of the physical/scanned certificate (Not
-    # Verified/Verified toggle), independent of review_status.
+    # Verified/Verified toggle), independent of review_status and check-in rules.
     manually_verified: bool = False
     manually_verified_at: Optional[str] = None
 
@@ -346,7 +347,7 @@ class CertEdit(SQLModel):
     certificate_type_id: str = Field(max_length=36)
     id_number: Optional[str] = Field(default=None, max_length=100)
     expiry_date: Optional[date] = None
-    review_status: CertificateReviewStatus = CertificateReviewStatus.APPROVED
+    review_status: CertificateReviewStatus = CertificateReviewStatus.NOT_SIGHTED
 
 
 class EmergencyContactEdit(SQLModel):
@@ -672,11 +673,11 @@ def _cert_display_status(
 ) -> str:
     if waived_at is not None:
         return "WAIVED"
-    status = review_status or CertificateReviewStatus.APPROVED.value
-    if status != CertificateReviewStatus.APPROVED.value:
+    status = normalise_certificate_review_status(review_status)
+    if status != CertificateReviewStatus.SIGHTED.value:
         return status
     if requires_expiry and expiry is None:
-        return CertificateReviewStatus.PENDING.value
+        return "PENDING"
     return _cert_status(expiry)
 
 
@@ -696,6 +697,19 @@ def _utc_datetime_iso(value: Any) -> str | None:
     return str(value)
 
 
+def _certificate_identity(
+    certificate_type_id: Any,
+    id_number: Any,
+    expiry_date: Any,
+) -> tuple[str, str, str]:
+    expiry = expiry_date.isoformat() if hasattr(expiry_date, "isoformat") else expiry_date
+    return (
+        str(certificate_type_id),
+        str(id_number or "").strip(),
+        str(expiry or ""),
+    )
+
+
 def _replace_sevadar_certificates(
     db,
     *,
@@ -704,26 +718,47 @@ def _replace_sevadar_certificates(
     actor_id: str | None,
 ) -> None:
     """Replace certificate metadata rows while preserving protected evidence
-    files and the manual verification state (both keyed by certificate type,
-    since every replace re-inserts rows with fresh ids)."""
+    files and manual verification state. Verification follows a stable
+    certificate identity; single-row edits retain legacy type-only behaviour."""
+    type_ids = [str(c["certificate_type_id"]) for c in certificates]
+    if len(type_ids) != len(set(type_ids)):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Each certificate type can be recorded only once.",
+        )
     existing_rows = db.execute(
         text(
-            "SELECT certificate_type_id, file_id, manually_verified, manually_verified_at, "
-            "manually_verified_by FROM sevadar_certificate WHERE sevadar_id = :sid"
+            "SELECT certificate_type_id, id_number, expiry_date, file_id, "
+            "manually_verified, manually_verified_at, manually_verified_by "
+            "FROM sevadar_certificate WHERE sevadar_id = :sid"
         ),
         {"sid": sevadar_id},
     ).all()
     preserved: dict[str, str] = {}
-    preserved_verification: dict[str, tuple] = {}
+    verification_by_key: dict[tuple[str, str, str], tuple | None] = {}
+    ambiguous_keys: set[tuple[str, str, str]] = set()
+    keys_by_type: dict[str, list[tuple[str, str, str]]] = {}
     for row in existing_rows:
-        type_id, file_id, manually_verified, manually_verified_at, manually_verified_by = row
+        (
+            type_id,
+            id_number,
+            expiry_date,
+            file_id,
+            manually_verified,
+            manually_verified_at,
+            manually_verified_by,
+        ) = row
+        identity = _certificate_identity(type_id, id_number, expiry_date)
+        keys_by_type.setdefault(identity[0], []).append(identity)
+        if identity in verification_by_key:
+            ambiguous_keys.add(identity)
+            verification_by_key.pop(identity, None)
+        elif identity not in ambiguous_keys:
+            verification_by_key[identity] = (
+                (manually_verified_at, manually_verified_by) if manually_verified else None
+            )
         if file_id and type_id not in preserved:
             preserved[type_id] = file_id
-        if manually_verified and type_id not in preserved_verification:
-            preserved_verification[type_id] = (
-                manually_verified_at,
-                manually_verified_by,
-            )
 
     keep_types = {
         str(c["certificate_type_id"]) for c in certificates if c.get("certificate_type_id")
@@ -734,9 +769,18 @@ def _replace_sevadar_certificates(
             preserved.pop(type_id, None)
 
     db.execute(text("DELETE FROM sevadar_certificate WHERE sevadar_id = :sid"), {"sid": sevadar_id})
+    incoming_counts: dict[str, int] = {}
+    for certificate in certificates:
+        type_id = str(certificate["certificate_type_id"])
+        incoming_counts[type_id] = incoming_counts.get(type_id, 0) + 1
     for c in certificates:
         type_id = str(c["certificate_type_id"])
-        verification = preserved_verification.get(type_id)
+        identity = _certificate_identity(type_id, c.get("id_number"), c.get("expiry_date"))
+        verification = None
+        if identity not in ambiguous_keys and identity in verification_by_key:
+            verification = verification_by_key[identity]
+        elif len(keys_by_type.get(type_id, [])) == 1 and incoming_counts[type_id] == 1:
+            verification = verification_by_key.get(keys_by_type[type_id][0])
         db.execute(
             text(
                 "INSERT INTO sevadar_certificate (id, sevadar_id, "
@@ -757,7 +801,9 @@ def _replace_sevadar_certificates(
                 "review_status": (
                     c.get("review_status").value
                     if hasattr(c.get("review_status"), "value")
-                    else c.get("review_status", CertificateReviewStatus.APPROVED.value)
+                    else normalise_certificate_review_status(
+                        c.get("review_status", CertificateReviewStatus.NOT_SIGHTED.value)
+                    )
                 ),
                 "manually_verified": verification is not None,
                 "manually_verified_at": verification[0] if verification else None,
@@ -855,7 +901,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                 ),
                 file_id=active_file,
                 has_evidence=active_file is not None,
-                review_status=review_status or CertificateReviewStatus.APPROVED.value,
+                review_status=normalise_certificate_review_status(review_status),
                 waived_at=(waived_at.isoformat() if hasattr(waived_at, "isoformat") else waived_at),
                 manually_verified=bool(manually_verified),
                 manually_verified_at=_utc_datetime_iso(manually_verified_at),
@@ -2650,7 +2696,7 @@ def waive_certificate_requirement(
     waived_at = utc_now()
     certificate.waived_at = waived_at
     certificate.waiver_note = note
-    certificate.review_status = CertificateReviewStatus.APPROVED
+    certificate.review_status = CertificateReviewStatus.SIGHTED
     certificate.updated_by = current_user.id
     db.add(certificate)
     audit_service.record_registered(
@@ -2706,7 +2752,7 @@ def verify_sevadar_certificate(
 ) -> CertificateVerificationRead:
     """Mark a certificate as manually verified — a human has checked the
     physical/scanned copy against the record. Independent of the expiry/
-    waiver review_status gate."""
+    waiver and check-in rule evaluation."""
     certificate, centre_id = _load_certificate_for_write(db, access, sevadar_id, certificate_id)
     if certificate.manually_verified:
         return CertificateVerificationRead(

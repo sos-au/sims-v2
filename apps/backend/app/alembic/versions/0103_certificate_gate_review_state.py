@@ -14,7 +14,9 @@ depends_on = None
 def upgrade() -> None:
     op.add_column(
         "sevadar_certificate",
-        sa.Column("review_status", sa.String(length=16), nullable=False, server_default="APPROVED"),
+        sa.Column(
+            "review_status", sa.String(length=16), nullable=False, server_default="NOT_SIGHTED"
+        ),
     )
     op.add_column("sevadar_certificate", sa.Column("waived_at", sa.DateTime(), nullable=True))
     op.add_column(
