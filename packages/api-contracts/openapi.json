@@ -6370,6 +6370,17 @@
             ],
             "title": "Entity Uuid"
           },
+          "human_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Ref"
+          },
           "identifier_type": {
             "anyOf": [
               {

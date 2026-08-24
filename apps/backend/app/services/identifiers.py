@@ -107,6 +107,14 @@ def _person_name_sql(dialect: str, alias: str = "m") -> str:
             f"CONCAT(COALESCE({alias}.preferred_name, ''), ' ', "
             f"COALESCE({alias}.first_name, ''), ' ', COALESCE({alias}.last_name, ''))"
         )
+    elif dialect == "sqlite":
+        full_name = (
+            f"CASE WHEN NULLIF(TRIM({alias}.preferred_name), '') IS NOT NULL "
+            f"AND LOWER(TRIM({alias}.preferred_name)) <> "
+            f"LOWER(TRIM(COALESCE({alias}.first_name, ''))) "
+            f"THEN TRIM({alias}.preferred_name) || ' ' ELSE '' END || "
+            f"COALESCE({alias}.first_name, '') || ' ' || COALESCE({alias}.last_name, '')"
+        )
     else:
         full_name = (
             f"COALESCE({alias}.preferred_name, '') || ' ' || "
@@ -416,6 +424,27 @@ def search_identifiers(
             continue
         seen.add(key)
         results.append(item)
+    references: dict[tuple[str, str], str] = {}
+    for entity_type in entity_types:
+        entity_uuids = [
+            item["entity_uuid"]
+            for item in results
+            if item["entity_type"] == entity_type and item["entity_uuid"]
+        ]
+        if not entity_uuids:
+            continue
+        references.update(
+            {
+                (entity_type, entity_uuid): reference
+                for entity_uuid, reference in current_human_references(
+                    db,
+                    entity_type=entity_type,
+                    entity_uuids=entity_uuids,
+                ).items()
+            }
+        )
+    for item in results:
+        item["human_ref"] = references.get((item["entity_type"], item["entity_uuid"]))
     return results[:limit], len(results) > limit or len(exact) > limit or len(prefix) > limit
 
 

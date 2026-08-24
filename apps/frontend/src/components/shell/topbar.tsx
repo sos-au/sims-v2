@@ -6,13 +6,90 @@
  */
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import {
+  SEARCH_ENTITY_TYPES,
+  useIdentifierSearch,
+  type SearchEntityType,
+} from "@/lib/identifier-search-api";
+import type { IdentifierSearchResult } from "@/lib/api-types";
+
+function resultHref(item: IdentifierSearchResult): string | null {
+  if (!item.entity_uuid) return null;
+  if (item.entity_type === "sangat") return `/sangat/${item.entity_uuid}`;
+  if (item.entity_type === "sevadar") return `/sevadars/${item.entity_uuid}`;
+  return null;
+}
+
+function resultTypeLabel(entityType: string): string {
+  return entityType === "sevadar" ? "Sevadar" : "Sangat";
+}
+
+function isMacPlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+}
+
+function isMobileViewport(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 860px)").matches
+  );
+}
+
+function subscribeToPlatform() {
+  return () => {};
+}
 
 export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const { centres, centre, setCentre } = useCentre();
+  const router = useRouter();
+  const { canInCentre } = useCurrentUser();
   const [open, setOpen] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [highlightedIndex, setHighlightedIndex] = React.useState(0);
   const switcherRef = React.useRef<HTMLDivElement>(null);
+  const searchRef = React.useRef<HTMLDivElement>(null);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const isMac = React.useSyncExternalStore(
+    subscribeToPlatform,
+    isMacPlatform,
+    () => false,
+  );
+
+  const searchEntityTypes = React.useMemo(
+    () =>
+      SEARCH_ENTITY_TYPES.filter((entityType): entityType is SearchEntityType =>
+        canInCentre(
+          entityType === "sangat" ? "sangat.read" : "sevadar.read",
+          centre?.id,
+        ),
+      ),
+    [canInCentre, centre?.id],
+  );
+  const searchQuery = searchOpen ? debouncedSearch : "";
+  const {
+    items,
+    truncated,
+    isLoading: isSearchLoading,
+    isError: isSearchError,
+  } = useIdentifierSearch(centre?.id ?? null, searchQuery, searchEntityTypes);
+  const searchResults = React.useMemo(
+    () => items.filter((item) => !!item.display_name),
+    [items],
+  );
+  const selectedSearchIndex = Math.min(
+    highlightedIndex,
+    Math.max(searchResults.length - 1, 0),
+  );
+  const showSearchResults = searchOpen && search.trim().length >= 2;
+  const shortcutLabel = isMac ? "⌘K" : "Ctrl K";
 
   React.useEffect(() => {
     if (!open) return;
@@ -34,6 +111,79 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [open]);
+
+  React.useEffect(() => {
+    const timeout = window.setTimeout(
+      () => setDebouncedSearch(search.trim()),
+      250,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+
+  React.useEffect(() => {
+    function openSearch(event: KeyboardEvent) {
+      if (isMobileViewport()) return;
+      const modifierPressed = isMac ? event.metaKey : event.ctrlKey;
+      if (modifierPressed && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+        searchInputRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("keydown", openSearch);
+    return () => document.removeEventListener("keydown", openSearch);
+  }, [isMac]);
+
+  React.useEffect(() => {
+    if (!searchOpen) return;
+
+    function closeOnOutsidePointer(event: PointerEvent) {
+      if (!searchRef.current?.contains(event.target as Node)) {
+        setSearchOpen(false);
+      }
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+        searchInputRef.current?.blur();
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [searchOpen]);
+
+  function selectSearchResult(item: IdentifierSearchResult) {
+    const href = resultHref(item);
+    if (!href) return;
+    setSearchOpen(false);
+    setSearch("");
+    setDebouncedSearch("");
+    router.push(href);
+  }
+
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown" && searchResults.length > 0) {
+      event.preventDefault();
+      setHighlightedIndex((index) =>
+        Math.min(index + 1, searchResults.length - 1),
+      );
+    }
+    if (event.key === "ArrowUp" && searchResults.length > 0) {
+      event.preventDefault();
+      setHighlightedIndex((index) => Math.max(index - 1, 0));
+    }
+    if (event.key === "Enter" && searchResults[selectedSearchIndex]) {
+      event.preventDefault();
+      selectSearchResult(searchResults[selectedSearchIndex]);
+    }
+  }
 
   return (
     <header className="topbar">
@@ -173,12 +323,96 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         )}
       </div>
 
-      <div className="searchbar">
-        <Icon name="search" />
-        <input
-          placeholder={`Search sevadars, sangat, events in ${centre?.name ?? "…"}…`}
-        />
-        <span className="kbd">⌘K</span>
+      <div ref={searchRef} className="topbar-search">
+        <div className="searchbar">
+          <Icon name="search" />
+          <input
+            ref={searchInputRef}
+            value={search}
+            role="combobox"
+            aria-label="Search centre records"
+            aria-autocomplete="list"
+            maxLength={100}
+            aria-expanded={showSearchResults}
+            aria-controls={
+              showSearchResults ? "topbar-search-results" : undefined
+            }
+            aria-activedescendant={
+              showSearchResults && searchResults[selectedSearchIndex]
+                ? `topbar-search-result-${selectedSearchIndex}`
+                : undefined
+            }
+            placeholder={`Search people or references in ${centre?.name ?? "…"}…`}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setHighlightedIndex(0);
+            }}
+            onFocus={() => {
+              setSearchOpen(true);
+              setHighlightedIndex(0);
+            }}
+            onKeyDown={handleSearchKeyDown}
+          />
+          <span className="kbd" aria-hidden="true">
+            {shortcutLabel}
+          </span>
+        </div>
+        {showSearchResults && (
+          <div
+            id="topbar-search-results"
+            className="topbar-search-results"
+            role="listbox"
+            aria-label="Search results"
+          >
+            {isSearchLoading && (
+              <div className="topbar-search-status">Searching…</div>
+            )}
+            {!isSearchLoading &&
+              searchResults.length > 0 &&
+              searchResults.map((item, index) => (
+                <button
+                  id={`topbar-search-result-${index}`}
+                  key={`${item.entity_type}-${item.entity_uuid}`}
+                  className="topbar-search-result"
+                  type="button"
+                  role="option"
+                  aria-selected={selectedSearchIndex === index}
+                  data-highlighted={selectedSearchIndex === index}
+                  onMouseEnter={() => setHighlightedIndex(index)}
+                  onClick={() => selectSearchResult(item)}
+                >
+                  <span className="topbar-search-result-icon">
+                    <Icon
+                      name={item.entity_type === "sevadar" ? "user" : "sangat"}
+                    />
+                  </span>
+                  <span className="topbar-search-result-copy">
+                    <strong>{item.display_name}</strong>
+                    <span>
+                      {resultTypeLabel(item.entity_type)}
+                      {item.human_ref
+                        ? ` · ${item.human_ref}`
+                        : item.matched_identifier
+                          ? ` · ${item.matched_identifier}`
+                          : ""}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            {!isSearchLoading && searchResults.length === 0 && (
+              <div className="topbar-search-status">
+                {isSearchError
+                  ? "Search unavailable. Try again."
+                  : "No matching people or references."}
+              </div>
+            )}
+            {!isSearchLoading && searchResults.length > 0 && truncated && (
+              <div className="topbar-search-status">
+                Refine search for more matches.
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <div style={{ flex: 1 }} />
       <button className="icon-btn" aria-label="Notifications">
