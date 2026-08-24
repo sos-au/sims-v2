@@ -351,7 +351,7 @@ export default function RotationBoardPage() {
           <Can permission="audit.read" centreId={cycle?.centre_id}>
             <Link
               className="btn btn-ghost"
-              href={auditLogHref("rotation_cycle", cycle.id, cycle.centre_id)}
+              href={auditLogHref("rotation_cycle", cycle.name)}
             >
               <Icon name="history" /> History
             </Link>

@@ -275,7 +275,7 @@ export const queryKeys = {
   auditLog: (
     centreId: string,
     entityType: string,
-    entityId: string,
+    entityReference: string,
     eventClass: string,
     action: string,
     source: string,
@@ -288,7 +288,7 @@ export const queryKeys = {
       "audit-log",
       centreId,
       entityType,
-      entityId,
+      entityReference,
       eventClass,
       action,
       source,

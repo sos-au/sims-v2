@@ -176,7 +176,7 @@ export default function IdCardDetailPage() {
         {canInCentre("audit.read", card.centre_id) && (
           <Link
             className="btn btn-ghost btn-sm"
-            href={auditLogHref("id_card", card.id, card.centre_id)}
+            href={auditLogHref("id_card", card.card_code)}
           >
             <Icon name="history" style={{ width: 15, height: 15 }} /> Audit
             trail

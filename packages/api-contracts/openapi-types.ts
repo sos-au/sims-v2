@@ -3531,8 +3531,8 @@ export interface components {
             action: string;
             /** Actor Name */
             actor_name?: string | null;
-            /** Centre Id */
-            centre_id?: string | null;
+            /** Centre Reference */
+            centre_reference?: string | null;
             /** Correlation Id */
             correlation_id?: string | null;
             /**
@@ -3540,8 +3540,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** Entity Id */
-            entity_id: string;
             /** Entity Reference */
             entity_reference?: string | null;
             /** Entity Type */
@@ -3550,8 +3548,6 @@ export interface components {
             event_class: string;
             /** Field */
             field?: string | null;
-            /** Id */
-            id: string;
             /** New Value */
             new_value?: string | null;
             /** Old Value */
@@ -5547,6 +5543,15 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** RoleAssigneeRef */
+        RoleAssigneeRef: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Username */
+            username: string;
+        };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
             /** Centre Id */
@@ -7464,6 +7469,8 @@ export interface components {
             position: number;
             /** Removed At */
             removed_at?: string | null;
+            /** Sangat Human Ref */
+            sangat_human_ref?: string | null;
             /** Sangat Id */
             sangat_id: string;
             /** Sevadar Id */
@@ -7472,6 +7479,8 @@ export interface components {
             /** Suburb */
             suburb: string | null;
             transport_mode: components["schemas"]["TransportMode"] | null;
+            /** Waitlist Type Code */
+            waitlist_type_code?: string | null;
             /** Wednesday Available */
             wednesday_available: boolean | null;
         };
@@ -8063,7 +8072,7 @@ export interface operations {
         parameters: {
             query?: {
                 entity_type?: string | null;
-                entity_id?: string | null;
+                entity_reference?: string | null;
                 centre_id?: string | null;
                 event_class?: string | null;
                 action?: string | null;
@@ -8103,7 +8112,7 @@ export interface operations {
         parameters: {
             query?: {
                 entity_type?: string | null;
-                entity_id?: string | null;
+                entity_reference?: string | null;
                 centre_id?: string | null;
                 event_class?: string | null;
                 action?: string | null;
@@ -14124,7 +14133,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRef"][];
+                    "application/json": components["schemas"]["RoleAssigneeRef"][];
                 };
             };
             /** @description Validation Error */

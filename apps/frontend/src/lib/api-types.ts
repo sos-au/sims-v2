@@ -95,6 +95,7 @@ export type DocumentTypeCreate = ApiSchema<"SevadarDocumentTypeCreate">;
 export type DocumentTypeUpdate = ApiSchema<"SevadarDocumentTypeUpdate">;
 export type SevadarDocumentRecord = ApiSchema<"SevadarDocumentRead">;
 export type UserRef = ApiSchema<"UserRef">;
+export type RoleAssigneeRef = ApiSchema<"RoleAssigneeRef">;
 export type UserDirectoryItem = ApiSchema<"UserDirectoryItem">;
 export type UserProvisioningCentre = ApiSchema<"UserProvisioningCentre">;
 export type UserCreate = ApiSchema<"UserCreate">;

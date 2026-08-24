@@ -6,18 +6,27 @@ import csv
 import hashlib
 import io
 import json
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import text
-from sqlmodel import Session
+from sqlalchemy import or_, text
+from sqlmodel import Session, select
 
 from app.core.sql import full_name_expr
 from app.core.time import as_utc, utc_now
 from app.models.audit_log import AuditLogRead
 from app.models.base import new_uuid
+from app.models.centre import Centre
+from app.models.id_card import IdCard
+from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
+from app.models.rotation import RotationCycle
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar
+from app.models.user import User
+from app.models.waitlist import WaitlistEntry, WaitlistType
 from app.services import audit_service
 from app.services.audit_contract import redact_reason, redact_value
 from app.services.audit_registry import AUDIT_LIST_MAX_LIMIT
@@ -25,12 +34,14 @@ from app.services.identifiers import current_human_references
 
 CLASSIFICATION = "INTERNAL_AUDIT_EVIDENCE"
 EXPORT_FORMATS = frozenset({"csv", "json"})
+_UUID_RE = re.compile(
+    r"(?i)(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])"
+)
 
 CSV_COLUMNS = (
-    "id",
     "created_at",
     "entity_type",
-    "entity_id",
+    "entity_reference",
     "action",
     "event_class",
     "source",
@@ -41,7 +52,7 @@ CSV_COLUMNS = (
     "correlation_id",
     "subject_version",
     "redaction_policy",
-    "centre_id",
+    "centre_reference",
     "actor_name",
     "schema_version",
 )
@@ -51,7 +62,10 @@ CSV_COLUMNS = (
 class AuditQueryFilters:
     entity_type: str | None = None
     entity_id: str | None = None
+    entity_reference: str | None = None
+    entity_reference_not_found: bool = False
     centre_id: str | None = None
+    centre_reference: str | None = None
     event_class: str | None = None
     action: str | None = None
     source: str | None = None
@@ -82,20 +96,24 @@ def freeze_filter_scope(
     offset: int = 0,
     snapshot_at: datetime | None = None,
     export_format: str | None = None,
+    scoped_centre_references: set[str] | None = None,
 ) -> dict[str, Any]:
-    if scoped_centres is None:
-        centres: list[str] | None = None
+    if scoped_centre_references is None:
+        centres: list[str] | None = None if scoped_centres is None else []
     else:
-        centres = sorted(scoped_centres)
+        centres = sorted(scoped_centre_references)
+    entity_reference = filters.entity_reference
+    if entity_reference is None and filters.entity_id:
+        entity_reference = "[INTERNAL_REFERENCE]"
     return {
         "entity_type": filters.entity_type,
-        "entity_id": filters.entity_id,
-        "centre_id": filters.centre_id,
+        "entity_reference": _redact_internal_uuid(entity_reference),
+        "centre_reference": _redact_internal_uuid(filters.centre_reference),
         "event_class": filters.event_class,
         "action": filters.action,
         "source": filters.source,
-        "correlation_id": filters.correlation_id,
-        "centre_ids": centres,
+        "correlation_id": _redact_internal_uuid(filters.correlation_id),
+        "centre_references": centres,
         "limit": limit,
         "offset": offset,
         "snapshot_at": snapshot_at.isoformat() if snapshot_at else None,
@@ -123,7 +141,9 @@ def build_where(
     if filters.entity_type:
         where.append("a.entity_type = :etype")
         params["etype"] = filters.entity_type
-    if filters.entity_id:
+    if filters.entity_reference_not_found:
+        where.append("1 = 0")
+    elif filters.entity_id:
         where.append("a.entity_id = :eid")
         params["eid"] = filters.entity_id
     if filters.event_class:
@@ -170,34 +190,206 @@ def entity_references_for_rows(db: Session, rows: list[Any]) -> dict[tuple[str, 
         references.update(
             {("sevadar", row[0]): f"#{row[1]}" for row in legacy_rows if row[1] is not None}
         )
+    centre_ids = list({row.entity_id for row in rows if row.entity_type == "centre"})
+    if centre_ids:
+        references.update(
+            {
+                ("centre", row[0]): row[1]
+                for row in db.exec(
+                    select(Centre.id, Centre.code).where(Centre.id.in_(centre_ids))
+                ).all()
+            }
+        )
+    user_ids = list({row.entity_id for row in rows if row.entity_type == "user"})
+    if user_ids:
+        references.update(
+            {
+                ("user", row[0]): row[1]
+                for row in db.exec(
+                    select(User.id, User.username).where(User.id.in_(user_ids))
+                ).all()
+            }
+        )
     return references
+
+
+def centre_references_for_ids(db: Session, centre_ids: set[str]) -> set[str]:
+    if not centre_ids:
+        return set()
+    return {
+        row[1]
+        for row in db.exec(select(Centre.id, Centre.code).where(Centre.id.in_(centre_ids))).all()
+    }
+
+
+def centre_reference_map_for_rows(db: Session, rows: list[Any]) -> dict[str, str]:
+    centre_ids = {row.centre_id for row in rows if row.centre_id}
+    if not centre_ids:
+        return {}
+    return {
+        row[0]: row[1]
+        for row in db.exec(select(Centre.id, Centre.code).where(Centre.id.in_(centre_ids))).all()
+    }
+
+
+def entity_id_for_reference(
+    db: Session,
+    *,
+    entity_type: str | None,
+    reference: str,
+    centre_id: str | None = None,
+    scoped_centre_ids: set[str] | None = None,
+) -> str | None:
+    """Resolve one human reference to internal ID for bounded audit filtering."""
+    cleaned = reference.strip()
+    if not cleaned:
+        return None
+    if entity_type in {None, "sangat", "family", "sevadar"}:
+        now = utc_now()
+        alias_query = (
+            select(ExternalIdentifierAlias.entity_uuid)
+            .distinct()
+            .where(
+                ExternalIdentifierAlias.external_id == cleaned,
+                ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+                ExternalIdentifierAlias.valid_from <= now,
+                or_(
+                    ExternalIdentifierAlias.valid_to.is_(None),
+                    ExternalIdentifierAlias.valid_to > now,
+                ),
+            )
+            .limit(2)
+        )
+        if entity_type:
+            alias_query = alias_query.where(ExternalIdentifierAlias.entity_type == entity_type)
+        alias_scope = scoped_centre_ids if centre_id is None else {centre_id}
+        if alias_scope is not None:
+            alias_query = alias_query.where(
+                or_(
+                    ExternalIdentifierAlias.site_scope.in_(alias_scope),
+                    ExternalIdentifierAlias.site_scope.is_(None),
+                )
+            )
+        aliases = {value for value in db.exec(alias_query).all() if value}
+        if len(aliases) == 1:
+            return aliases.pop()
+    if entity_type in {None, "sevadar"} and cleaned.startswith("#"):
+        try:
+            legacy_id = int(cleaned[1:])
+        except ValueError:
+            legacy_id = None
+        if legacy_id is not None:
+            legacy_query = (
+                select(Sevadar.id)
+                .join(Sangat, Sangat.id == Sevadar.sangat_id)
+                .where(Sevadar.legacy_sevadar_id == legacy_id)
+            )
+            legacy_scope = scoped_centre_ids if centre_id is None else {centre_id}
+            if legacy_scope is not None:
+                legacy_query = legacy_query.where(Sangat.centre_id.in_(legacy_scope))
+            sevadars = db.exec(legacy_query.limit(2)).all()
+            if len(sevadars) == 1:
+                return sevadars[0]
+    if entity_type == "waitlist_entry":
+        sangat_reference, separator, waitlist_type_code = cleaned.partition("/")
+        if not separator or not waitlist_type_code:
+            return None
+        sangat_alias_query = (
+            select(ExternalIdentifierAlias.entity_uuid)
+            .distinct()
+            .where(
+                ExternalIdentifierAlias.external_id == sangat_reference,
+                ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+                ExternalIdentifierAlias.entity_type == "sangat",
+                ExternalIdentifierAlias.valid_from <= utc_now(),
+                or_(
+                    ExternalIdentifierAlias.valid_to.is_(None),
+                    ExternalIdentifierAlias.valid_to > utc_now(),
+                ),
+            )
+            .limit(2)
+        )
+        alias_scope = scoped_centre_ids if centre_id is None else {centre_id}
+        if alias_scope is not None:
+            sangat_alias_query = sangat_alias_query.where(
+                or_(
+                    ExternalIdentifierAlias.site_scope.in_(alias_scope),
+                    ExternalIdentifierAlias.site_scope.is_(None),
+                )
+            )
+        sangat_ids = db.exec(sangat_alias_query).all()
+        if len(sangat_ids) == 1:
+            waitlist_query = select(WaitlistEntry.id).where(
+                WaitlistEntry.sangat_id == sangat_ids[0]
+            )
+            waitlist_query = waitlist_query.join(
+                WaitlistType, WaitlistType.id == WaitlistEntry.waitlist_type_id
+            ).where(WaitlistType.code == waitlist_type_code)
+            waitlist_scope = scoped_centre_ids if centre_id is None else {centre_id}
+            if waitlist_scope is not None:
+                waitlist_query = waitlist_query.where(WaitlistEntry.centre_id.in_(waitlist_scope))
+            waitlist_ids = db.exec(waitlist_query.limit(2)).all()
+            if len(waitlist_ids) == 1:
+                return waitlist_ids[0]
+    if entity_type in {None, "centre"}:
+        centre = db.exec(select(Centre.id).where(Centre.code == cleaned)).first()
+        if centre:
+            return centre
+    if entity_type in {None, "user"}:
+        user = db.exec(select(User.id).where(User.username == cleaned)).first()
+        if user:
+            return user
+    if entity_type in {None, "id_card"}:
+        card_query = select(IdCard.id).where(IdCard.card_code == cleaned)
+        card_scope = scoped_centre_ids if centre_id is None else {centre_id}
+        if card_scope is not None:
+            card_query = card_query.where(IdCard.centre_id.in_(card_scope))
+        card_ids = db.exec(card_query.limit(2)).all()
+        if len(card_ids) == 1:
+            return card_ids[0]
+    if entity_type in {None, "rotation_cycle"}:
+        cycle_query = select(RotationCycle.id).where(RotationCycle.name == cleaned)
+        cycle_scope = scoped_centre_ids if centre_id is None else {centre_id}
+        if cycle_scope is not None:
+            cycle_query = cycle_query.where(RotationCycle.centre_id.in_(cycle_scope))
+        cycle_ids = db.exec(cycle_query.limit(2)).all()
+        if len(cycle_ids) == 1:
+            return cycle_ids[0]
+    return None
 
 
 def row_to_read(
     row: Any,
     *,
     entity_reference: str | None = None,
+    centre_reference: str | None = None,
 ) -> AuditLogRead:
+    old_value = _redact_internal_uuid(redact_value(row.field, row.old_value))
+    new_value = _redact_internal_uuid(redact_value(row.field, row.new_value))
     return AuditLogRead(
-        id=row.id,
         entity_type=row.entity_type,
-        entity_id=row.entity_id,
-        entity_reference=entity_reference,
+        entity_reference=_redact_internal_uuid(entity_reference),
         action=row.action,
         event_class=row.event_class,
         source=row.source,
         schema_version=row.schema_version,
         field=row.field,
-        old_value=redact_value(row.field, row.old_value),
-        new_value=redact_value(row.field, row.new_value),
-        correlation_id=row.correlation_id,
-        reason=redact_reason(row.reason),
+        old_value=old_value,
+        new_value=new_value,
+        correlation_id=_redact_internal_uuid(row.correlation_id),
+        reason=_redact_internal_uuid(redact_reason(row.reason)),
         subject_version=row.subject_version,
         redaction_policy=row.redaction_policy,
-        centre_id=row.centre_id,
+        centre_reference=_redact_internal_uuid(centre_reference),
         actor_name=(row.actor_name or None),
         created_at=row.created_at,
     )
+
+
+def _redact_internal_uuid(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _UUID_RE.sub("[INTERNAL_REFERENCE]", value)
 
 
 def select_sql(db: Session) -> str:
@@ -253,7 +445,7 @@ def _database_snapshot_at(db: Session, value: datetime) -> datetime:
 
 def is_investigative_list(filters: AuditQueryFilters) -> bool:
     """Selective access evidence: entity-targeted or correlation lookups only."""
-    return bool(filters.entity_id or filters.correlation_id)
+    return bool(filters.entity_id or filters.entity_reference or filters.correlation_id)
 
 
 def record_list_access(
@@ -275,6 +467,9 @@ def record_list_access(
         limit=limit,
         offset=offset,
         snapshot_at=snapshot_at,
+        scoped_centre_references=(
+            centre_references_for_ids(db, scoped) if scoped is not None else None
+        ),
     )
     digest = filter_scope_digest(scope)
     audit_service.record_registered(
@@ -308,12 +503,11 @@ def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
     for item in items:
         writer.writerow(
             [
-                csv_neutralise(item.id),
                 item.created_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
                 if item.created_at.tzinfo
                 else item.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 csv_neutralise(item.entity_type),
-                csv_neutralise(item.entity_id),
+                csv_neutralise(item.entity_reference or ""),
                 csv_neutralise(item.action),
                 csv_neutralise(item.event_class),
                 csv_neutralise(item.source),
@@ -324,7 +518,7 @@ def render_csv(items: list[AuditLogRead], *, manifest: dict[str, Any]) -> bytes:
                 csv_neutralise(item.correlation_id or ""),
                 csv_neutralise(item.subject_version if item.subject_version is not None else ""),
                 csv_neutralise(item.redaction_policy),
-                csv_neutralise(item.centre_id or ""),
+                csv_neutralise(item.centre_reference or ""),
                 csv_neutralise(item.actor_name or ""),
                 csv_neutralise(item.schema_version),
             ]
@@ -370,7 +564,7 @@ def export_audit_evidence(
     if limit < 1 or limit > AUDIT_LIST_MAX_LIMIT:
         raise ValueError(f"limit must be between 1 and {AUDIT_LIST_MAX_LIMIT}")
 
-    generation_id = new_uuid()
+    generation_id = f"AUD-{new_uuid().replace('-', '')[:12].upper()}"
     generated_at = _database_snapshot_at(db, utc_now())
     filter_scope = freeze_filter_scope(
         filters,
@@ -378,6 +572,9 @@ def export_audit_evidence(
         limit=limit,
         snapshot_at=generated_at,
         export_format=export_format,
+        scoped_centre_references=(
+            centre_references_for_ids(db, scoped) if scoped is not None else None
+        ),
     )
     total, rows = query_audit_rows(
         db,
@@ -388,10 +585,12 @@ def export_audit_evidence(
         snapshot_at=generated_at,
     )
     entity_references = entity_references_for_rows(db, rows)
+    centre_references = centre_reference_map_for_rows(db, rows)
     items = [
         row_to_read(
             row,
             entity_reference=entity_references.get((row.entity_type, row.entity_id)),
+            centre_reference=centre_references.get(row.centre_id),
         )
         for row in rows
     ]

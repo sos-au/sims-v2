@@ -1310,7 +1310,7 @@
             ],
             "title": "Actor Name"
           },
-          "centre_id": {
+          "centre_reference": {
             "anyOf": [
               {
                 "type": "string"
@@ -1319,7 +1319,7 @@
                 "type": "null"
               }
             ],
-            "title": "Centre Id"
+            "title": "Centre Reference"
           },
           "correlation_id": {
             "anyOf": [
@@ -1335,10 +1335,6 @@
           "created_at": {
             "format": "date-time",
             "title": "Created At",
-            "type": "string"
-          },
-          "entity_id": {
-            "title": "Entity Id",
             "type": "string"
           },
           "entity_reference": {
@@ -1370,10 +1366,6 @@
               }
             ],
             "title": "Field"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
           },
           "new_value": {
             "anyOf": [
@@ -1434,9 +1426,7 @@
           }
         },
         "required": [
-          "id",
           "entity_type",
-          "entity_id",
           "action",
           "event_class",
           "source",
@@ -7881,6 +7871,29 @@
           "reason"
         ],
         "title": "RoleArchive",
+        "type": "object"
+      },
+      "RoleAssigneeRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username"
+        ],
+        "title": "RoleAssigneeRef",
         "type": "object"
       },
       "RoleAssignmentCreate": {
@@ -14732,6 +14745,17 @@
             ],
             "title": "Removed At"
           },
+          "sangat_human_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sangat Human Ref"
+          },
           "sangat_id": {
             "title": "Sangat Id",
             "type": "string"
@@ -14770,6 +14794,17 @@
                 "type": "null"
               }
             ]
+          },
+          "waitlist_type_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waitlist Type Code"
           },
           "wednesday_available": {
             "anyOf": [
@@ -16357,19 +16392,19 @@
           },
           {
             "in": "query",
-            "name": "entity_id",
+            "name": "entity_reference",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 36,
+                  "maxLength": 255,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Entity Id"
+              "title": "Entity Reference"
             }
           },
           {
@@ -16551,19 +16586,19 @@
           },
           {
             "in": "query",
-            "name": "entity_id",
+            "name": "entity_reference",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 36,
+                  "maxLength": 255,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Entity Id"
+              "title": "Entity Reference"
             }
           },
           {
@@ -27452,7 +27487,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/UserRef"
+                    "$ref": "#/components/schemas/RoleAssigneeRef"
                   },
                   "title": "Response List Role Assignees Api V1 Users Role Assignees Get",
                   "type": "array"
