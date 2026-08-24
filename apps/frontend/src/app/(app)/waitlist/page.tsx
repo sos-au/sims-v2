@@ -72,17 +72,6 @@ const STATUS_LABEL: Record<string, string> = {
   REMOVED: "Removed",
 };
 
-// Compact bordered select matching the design's filter-bar controls — tighter
-// than the form inputStyle, and a plain value display (no "Label:" chip).
-const filterSelectStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid var(--line-strong)",
-  borderRadius: 7,
-  fontSize: 12.5,
-  background: "var(--surface)",
-  color: "var(--ink)",
-};
-
 export default function WaitlistPage() {
   const { centre, centreId } = useCentre();
   const [q, setQ] = React.useState("");
@@ -217,17 +206,8 @@ export default function WaitlistPage() {
       </div>
 
       {/* toolbar */}
-      <div
-        className="card card-pad"
-        style={{
-          display: "flex",
-          gap: 12,
-          alignItems: "center",
-          marginBottom: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div className="searchbar" style={{ maxWidth: 320, flex: "1 1 220px" }}>
+      <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
+        <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
             placeholder="Search name…"
@@ -236,7 +216,7 @@ export default function WaitlistPage() {
           />
         </div>
         <select
-          style={filterSelectStyle}
+          className="toolbar-select"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
         >
@@ -248,7 +228,7 @@ export default function WaitlistPage() {
           ))}
         </select>
         <select
-          style={filterSelectStyle}
+          className="toolbar-select"
           value={year}
           onChange={(e) => setYear(e.target.value)}
         >
@@ -260,7 +240,7 @@ export default function WaitlistPage() {
           ))}
         </select>
         <select
-          style={filterSelectStyle}
+          className="toolbar-select"
           value={wednesday}
           onChange={(e) => setWednesday(e.target.value)}
         >
@@ -272,7 +252,7 @@ export default function WaitlistPage() {
           ))}
         </select>
         <select
-          style={filterSelectStyle}
+          className="toolbar-select"
           value={transport}
           onChange={(e) => setTransport(e.target.value)}
         >
@@ -283,15 +263,7 @@ export default function WaitlistPage() {
             </option>
           ))}
         </select>
-        <span
-          className="muted"
-          style={{
-            marginLeft: "auto",
-            fontSize: 12,
-            fontWeight: 500,
-            whiteSpace: "nowrap",
-          }}
-        >
+        <span className="muted list-toolbar-results">
           {total.toLocaleString()} results
         </span>
       </div>

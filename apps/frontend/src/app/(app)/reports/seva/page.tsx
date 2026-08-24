@@ -28,15 +28,6 @@ const ROLES = [
   { value: "ASSISTANT_COORDINATOR", label: "Assistant coordinator" },
 ] as const;
 
-const filterSelectStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid var(--line-strong)",
-  borderRadius: 7,
-  fontSize: 12.5,
-  background: "var(--surface)",
-  color: "var(--ink)",
-};
-
 export default function SevaReportPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
@@ -146,14 +137,8 @@ export default function SevaReportPage() {
       </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
-        >
-          <div
-            className="searchbar"
-            style={{ flex: "1 1 auto", maxWidth: "none" }}
-          >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"
@@ -162,7 +147,7 @@ export default function SevaReportPage() {
             />
           </div>
           <select
-            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            className="toolbar-select"
             value={categoryId}
             onChange={(e) => {
               setCategoryId(e.target.value);
@@ -177,7 +162,7 @@ export default function SevaReportPage() {
             ))}
           </select>
           <select
-            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            className="toolbar-select"
             value={areaId}
             onChange={(e) => setAreaId(e.target.value)}
           >
@@ -195,10 +180,7 @@ export default function SevaReportPage() {
           >
             More filters
           </button>
-          <span
-            className="muted"
-            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
-          >
+          <span className="muted list-toolbar-results">
             {summary
               ? `${rows.length.toLocaleString()} of ${(summary.truncated ? summary.total_count : summary.row_count).toLocaleString()} results`
               : ""}
@@ -207,6 +189,7 @@ export default function SevaReportPage() {
 
         {moreOpen && (
           <div
+            className="filter-panel-grid"
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",

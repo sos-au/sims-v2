@@ -32,15 +32,6 @@ const WEEKDAYS = [
   { value: "7", label: "Sunday" },
 ] as const;
 
-const filterSelectStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid var(--line-strong)",
-  borderRadius: 7,
-  fontSize: 12.5,
-  background: "var(--surface)",
-  color: "var(--ink)",
-};
-
 function firstOfMonth(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
@@ -149,14 +140,8 @@ export default function SevadarAttendanceReportPage() {
       </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
-        >
-          <div
-            className="searchbar"
-            style={{ flex: "1 1 auto", maxWidth: "none" }}
-          >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"
@@ -169,7 +154,7 @@ export default function SevadarAttendanceReportPage() {
           </span>
           <input
             type="date"
-            style={filterSelectStyle}
+            className="toolbar-select"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
           />
@@ -178,7 +163,7 @@ export default function SevadarAttendanceReportPage() {
           </span>
           <input
             type="date"
-            style={filterSelectStyle}
+            className="toolbar-select"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
           />
@@ -189,10 +174,7 @@ export default function SevadarAttendanceReportPage() {
           >
             More filters
           </button>
-          <span
-            className="muted"
-            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
-          >
+          <span className="muted list-toolbar-results">
             {summary
               ? `${rows.length.toLocaleString()} of ${summary.sevadar_count.toLocaleString()} results`
               : ""}
@@ -201,6 +183,7 @@ export default function SevadarAttendanceReportPage() {
 
         {moreOpen && (
           <div
+            className="filter-panel-grid"
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",

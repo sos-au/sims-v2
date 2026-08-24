@@ -321,10 +321,19 @@ export default function SangatPage() {
 
       {/* toolbar */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}
-        >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
+            <Icon name="search" />
+            <input
+              placeholder="Search name or phone…"
+              maxLength={100}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+            />
+          </div>
           <div className="seg">
             <button
               className={view === "sangats" ? "on" : ""}
@@ -339,122 +348,87 @@ export default function SangatPage() {
               Households
             </button>
           </div>
-          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-            <div className="searchbar" style={{ maxWidth: 320 }}>
-              <Icon name="search" />
-              <input
-                placeholder="Search name or phone…"
-                maxLength={100}
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(0);
-                }}
-              />
-            </div>
-            {view === "sangats" && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setShowFilters((v) => !v)}
-              >
-                <Icon name="filter" style={{ width: 14, height: 14 }} />
-                Filters
-                {activeFilterCount > 0 && (
-                  <span
-                    style={{
-                      background: "var(--brand)",
-                      color: "var(--brand-ink)",
-                      borderRadius: 100,
-                      fontSize: 10.5,
-                      fontWeight: 700,
-                      padding: "1px 6px",
-                      marginLeft: 4,
-                    }}
-                  >
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
-            )}
-          </div>
+          {view === "sangats" && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowFilters((v) => !v)}
+            >
+              <Icon name="filter" style={{ width: 14, height: 14 }} />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="filter-count">{activeFilterCount}</span>
+              )}
+            </button>
+          )}
         </div>
         {view === "sangats" && showFilters && (
-          <div
-            className="row"
-            style={{
-              gap: 10,
-              marginTop: 14,
-              paddingTop: 14,
-              borderTop: "1px solid var(--line-soft)",
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
-          >
-            {(
-              [
-                ["all", "All"],
-                ["sevadars", "Sevadars"],
-                ["non_sevadars", "Sangat"],
-              ] as [SangatFilter, string][]
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                className={"chip" + (filter === k ? " on" : "")}
-                onClick={() => {
-                  setFilter(k);
+          <div className="filter-panel">
+            <div className="filter-panel-chips">
+              {(
+                [
+                  ["all", "All"],
+                  ["sevadars", "Sevadars"],
+                  ["non_sevadars", "Sangat"],
+                ] as [SangatFilter, string][]
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  className={"chip" + (filter === k ? " on" : "")}
+                  onClick={() => {
+                    setFilter(k);
+                    setPage(0);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="filter-panel-grid">
+              <FilterSelect
+                label="Gender"
+                className="filter-control"
+                value={gender}
+                onChange={(value) => {
+                  setGender(value);
                   setPage(0);
                 }}
-              >
-                {label}
-              </button>
-            ))}
-            <FilterSelect
-              label="Gender"
-              value={gender}
-              onChange={(value) => {
-                setGender(value);
-                setPage(0);
-              }}
-              options={GENDER_OPTS}
-            />
-            <FilterSelect
-              label="Status"
-              value={status}
-              onChange={(value) => {
-                setStatus(value);
-                setPage(0);
-              }}
-              options={STATUS_OPTS}
-            />
-            <FilterSelect
-              label="Waitlist"
-              value={onWaitlist}
-              onChange={(value) => {
-                setOnWaitlist(value);
-                setPage(0);
-              }}
-              options={WAITLIST_OPTS}
-            />
-            <FilterCombobox
-              label="Suburb"
-              value={activeSuburb}
-              onChange={(value) => {
-                setSuburb(value);
-                setPage(0);
-              }}
-              options={suburbOptions}
-              allLabel="Any suburb"
-              placeholder="Type to filter…"
-            />
-            <span
-              className="faint"
-              style={{
-                fontSize: 12.5,
-                marginLeft: "auto",
-                alignSelf: "center",
-              }}
-            >
+                options={GENDER_OPTS}
+              />
+              <FilterSelect
+                label="Status"
+                className="filter-control"
+                value={status}
+                onChange={(value) => {
+                  setStatus(value);
+                  setPage(0);
+                }}
+                options={STATUS_OPTS}
+              />
+              <FilterSelect
+                label="Waitlist"
+                className="filter-control"
+                value={onWaitlist}
+                onChange={(value) => {
+                  setOnWaitlist(value);
+                  setPage(0);
+                }}
+                options={WAITLIST_OPTS}
+              />
+              <FilterCombobox
+                label="Suburb"
+                className="filter-control"
+                value={activeSuburb}
+                onChange={(value) => {
+                  setSuburb(value);
+                  setPage(0);
+                }}
+                options={suburbOptions}
+                allLabel="Any suburb"
+                placeholder="Type to filter…"
+              />
+            </div>
+            <span className="faint filter-panel-results">
               {sangats?.total ?? 0} sangat people
             </span>
           </div>

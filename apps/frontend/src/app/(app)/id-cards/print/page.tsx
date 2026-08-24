@@ -387,7 +387,7 @@ export default function IdCardPaperPrintPage() {
         register
       </Link>
       <div
-        className="row"
+        className="row id-card-print-head"
         style={{ justifyContent: "space-between", marginBottom: 16, gap: 12 }}
       >
         <div>
@@ -531,19 +531,8 @@ export default function IdCardPaperPrintPage() {
         </p>
       )}
 
-      <div
-        className="card card-pad"
-        style={{
-          display: "flex",
-          gap: 10,
-          alignItems: "center",
-          marginBottom: 16,
-        }}
-      >
-        <div
-          className="searchbar"
-          style={{ flex: "1 1 auto", maxWidth: "none" }}
-        >
+      <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
+        <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
             placeholder="Name, human reference or legacy ID…"

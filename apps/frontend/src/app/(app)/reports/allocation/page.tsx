@@ -26,15 +26,6 @@ import {
 import { flattenLeaves } from "@/lib/allocation-ui";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
-const filterSelectStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid var(--line-strong)",
-  borderRadius: 7,
-  fontSize: 12.5,
-  background: "var(--surface)",
-  color: "var(--ink)",
-};
-
 function statusBadgeKind(status: string): BadgeKind {
   if (status === "Met") return "ok";
   if (status.startsWith("Over")) return "warn";
@@ -155,14 +146,8 @@ export default function AllocationReportPage() {
       </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
-        >
-          <div
-            className="searchbar"
-            style={{ flex: "1 1 auto", maxWidth: "none" }}
-          >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
               placeholder="Search event or area…"
@@ -171,7 +156,7 @@ export default function AllocationReportPage() {
             />
           </div>
           <select
-            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            className="toolbar-select"
             value={eventId}
             onChange={(e) => {
               setEventId(e.target.value);
@@ -188,7 +173,7 @@ export default function AllocationReportPage() {
             ))}
           </select>
           <select
-            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            className="toolbar-select"
             value={areaId}
             onChange={(e) => {
               setAreaId(e.target.value);
@@ -209,16 +194,14 @@ export default function AllocationReportPage() {
           >
             More filters
           </button>
-          <span
-            className="muted"
-            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
-          >
+          <span className="muted list-toolbar-results">
             {rows.length.toLocaleString()} results
           </span>
         </div>
 
         {moreOpen && (
           <div
+            className="filter-panel-grid"
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",

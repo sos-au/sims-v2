@@ -21,16 +21,18 @@ export function FilterSelect({
   onChange,
   options,
   allLabel = "All",
+  className,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: FilterOption[];
   allLabel?: string;
+  className?: string;
 }) {
   return (
     <label
-      className="row"
+      className={className ? `row ${className}` : "row"}
       style={{
         gap: 6,
         alignItems: "center",
@@ -48,9 +50,15 @@ export function FilterSelect({
           padding: "5px 9px",
           fontSize: 12.5,
           fontWeight: 600,
-          color: value ? "var(--indigo-700)" : "var(--ink-soft)",
-          background: value ? "var(--indigo-tint)" : "var(--paper-2)",
-          borderColor: value ? "var(--indigo)" : "var(--line)",
+          color: value
+            ? "var(--filter-accent, var(--indigo-700))"
+            : "var(--ink-soft)",
+          background: value
+            ? "var(--filter-accent-soft, var(--indigo-tint))"
+            : "var(--filter-surface, var(--paper-2))",
+          borderColor: value
+            ? "var(--filter-border, var(--indigo))"
+            : "var(--line)",
           outline: "none",
           cursor: "pointer",
         }}

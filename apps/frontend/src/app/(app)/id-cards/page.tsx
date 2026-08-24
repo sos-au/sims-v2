@@ -39,15 +39,6 @@ const STATUS_OPTS = [
   "VOID",
 ] as const;
 
-const filterSelectStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid var(--line-strong)",
-  borderRadius: 7,
-  fontSize: 12.5,
-  background: "var(--surface)",
-  color: "var(--ink)",
-};
-
 function statusKind(
   status: string,
 ): "ok" | "warn" | "danger" | "gray" | "indigo" {
@@ -200,20 +191,8 @@ export default function IdCardsPage() {
         </div>
       </div>
 
-      <div
-        className="card card-pad"
-        style={{
-          display: "flex",
-          gap: 12,
-          alignItems: "center",
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
-      >
-        <div
-          className="searchbar"
-          style={{ flex: "1 1 auto", maxWidth: "none" }}
-        >
+      <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
+        <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
             placeholder="Name or card code…"
@@ -222,7 +201,7 @@ export default function IdCardsPage() {
           />
         </div>
         <select
-          style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+          className="toolbar-select"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
         >
@@ -239,10 +218,7 @@ export default function IdCardsPage() {
         >
           Refresh
         </button>
-        <span
-          className="muted"
-          style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
-        >
+        <span className="muted list-toolbar-results">
           {total.toLocaleString()} results
         </span>
       </div>
@@ -265,7 +241,8 @@ export default function IdCardsPage() {
               {selected.size} selected
             </span>
             <input
-              style={{ ...filterSelectStyle, flex: "1 1 260px" }}
+              className="toolbar-select"
+              style={{ flex: "1 1 260px" }}
               value={voidReason}
               onChange={(e) => setVoidReason(e.target.value)}
               placeholder="Reason (e.g. Generated output was not physically printed)"
