@@ -238,6 +238,7 @@ export default function SevadarProfilePage() {
     centre?.timezone;
   const name = fullName(s.first_name, s.last_name);
   const canExportProfile = canInCentre("sevadar.profile.export", s.centre_id);
+  const canWrite = canInCentre("sevadar.write", s.centre_id);
   const since = s.seva_continuous_start_date
     ? s.seva_continuous_start_date.slice(0, 4)
     : null;
@@ -449,6 +450,7 @@ export default function SevadarProfilePage() {
             sevadarId={s.id}
             languages={s.languages ?? []}
             certificates={s.certificates ?? []}
+            canWrite={canWrite}
           />
         )}
         {tab === "Seva history" && (
@@ -850,10 +852,12 @@ function CertsLangs({
   sevadarId,
   languages,
   certificates,
+  canWrite,
 }: {
   sevadarId: string;
   languages: string[];
   certificates: CertItem[];
+  canWrite: boolean;
 }) {
   const uploadEvidence = useUploadCertificateEvidence(sevadarId);
   const fileInputRefs = React.useRef<Record<string, HTMLInputElement | null>>(
@@ -984,7 +988,9 @@ function CertsLangs({
                         <CertificateVerifyToggle
                           sevadarId={sevadarId}
                           certificateId={c.id}
+                          certificateName={c.name}
                           verified={c.manually_verified}
+                          canWrite={canWrite}
                         />
                       ) : null}
                     </div>

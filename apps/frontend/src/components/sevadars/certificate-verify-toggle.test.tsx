@@ -42,11 +42,16 @@ describe("CertificateVerifyToggle", () => {
       <CertificateVerifyToggle
         sevadarId="sd1"
         certificateId="c1"
+        certificateName="Working With Children Check"
         verified={false}
+        canWrite
       />,
     );
     const toggle = screen.getByRole("switch");
     expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(toggle).toHaveAccessibleName(
+      "Working With Children Check: not verified, click to mark as verified",
+    );
     expect(screen.getByText("Not Verified")).toBeInTheDocument();
   });
 
@@ -55,7 +60,9 @@ describe("CertificateVerifyToggle", () => {
       <CertificateVerifyToggle
         sevadarId="sd1"
         certificateId="c1"
+        certificateName="Working With Children Check"
         verified={true}
+        canWrite
       />,
     );
     const toggle = screen.getByRole("switch");
@@ -69,7 +76,9 @@ describe("CertificateVerifyToggle", () => {
       <CertificateVerifyToggle
         sevadarId="sd1"
         certificateId="c1"
+        certificateName="Working With Children Check"
         verified={false}
+        canWrite
       />,
     );
     await user.click(screen.getByRole("switch"));
@@ -86,7 +95,9 @@ describe("CertificateVerifyToggle", () => {
       <CertificateVerifyToggle
         sevadarId="sd1"
         certificateId="c1"
+        certificateName="Working With Children Check"
         verified={false}
+        canWrite
       />,
     );
     await user.click(screen.getByRole("switch"));
@@ -104,7 +115,9 @@ describe("CertificateVerifyToggle", () => {
       <CertificateVerifyToggle
         sevadarId="sd1"
         certificateId="c1"
+        certificateName="Working With Children Check"
         verified={true}
+        canWrite
       />,
     );
     await user.click(screen.getByRole("switch"));
@@ -121,7 +134,9 @@ describe("CertificateVerifyToggle", () => {
       <CertificateVerifyToggle
         sevadarId="sd1"
         certificateId="c1"
+        certificateName="Working With Children Check"
         verified={true}
+        canWrite
       />,
     );
     await user.click(screen.getByRole("switch"));
@@ -137,9 +152,28 @@ describe("CertificateVerifyToggle", () => {
       <CertificateVerifyToggle
         sevadarId="sd1"
         certificateId="c1"
+        certificateName="Working With Children Check"
         verified={false}
+        canWrite
       />,
     );
     expect(screen.getByRole("switch")).toBeDisabled();
+  });
+
+  it("disables the control without sevadar write access", () => {
+    render(
+      <CertificateVerifyToggle
+        sevadarId="sd1"
+        certificateId="c1"
+        certificateName="Working With Children Check"
+        verified={false}
+        canWrite={false}
+      />,
+    );
+    const toggle = screen.getByRole("switch");
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAccessibleName(
+      "Working With Children Check: not verified, read only",
+    );
   });
 });
