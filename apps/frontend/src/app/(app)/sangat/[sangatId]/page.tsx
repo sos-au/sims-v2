@@ -184,10 +184,10 @@ export default function SangatProfilePage() {
               </div>
             </div>
             <div className="row sangat-profile-actions" style={{ gap: 8 }}>
-              {canInCentre("audit.read", m.centre_id) && (
+              {canInCentre("audit.read", m.centre_id) && m.human_ref && (
                 <Link
                   className="btn btn-sm"
-                  href={auditLogHref("sangat", m.id, m.centre_id)}
+                  href={auditLogHref("sangat", m.human_ref)}
                   style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="history" style={{ width: 15, height: 15 }} />{" "}

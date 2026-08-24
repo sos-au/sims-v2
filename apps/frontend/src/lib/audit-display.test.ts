@@ -13,11 +13,14 @@ describe("audit display values", () => {
   });
 
   it("builds record history links with optional centre scope", () => {
-    expect(auditLogHref("sevadar", "sevadar-1", "centre-1")).toBe(
-      "/settings/activity-log?entity_type=sevadar&entity_id=sevadar-1&centre_id=centre-1",
+    expect(auditLogHref("sevadar")).toBe(
+      "/settings/activity-log?entity_type=sevadar",
     );
-    expect(auditLogHref("user", "user-1")).toBe(
-      "/settings/activity-log?entity_type=user&entity_id=user-1",
+    expect(auditLogHref("sevadar", "SVD-MEL-000001")).toBe(
+      "/settings/activity-log?entity_type=sevadar&entity_reference=SVD-MEL-000001",
+    );
+    expect(auditLogHref("user")).toBe(
+      "/settings/activity-log?entity_type=user",
     );
   });
 });

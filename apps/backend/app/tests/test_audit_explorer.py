@@ -15,6 +15,7 @@ from app.models.centre import Centre
 from app.models.identifier_alias import IdentifierType
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.audit_explorer import (
@@ -73,6 +74,7 @@ def test_is_investigative_list_selective() -> None:
     assert is_investigative_list(AuditQueryFilters()) is False
     assert is_investigative_list(AuditQueryFilters(entity_type="user")) is False
     assert is_investigative_list(AuditQueryFilters(entity_id="abc")) is True
+    assert is_investigative_list(AuditQueryFilters(entity_reference="SGT-MEL-000001")) is True
     assert is_investigative_list(AuditQueryFilters(correlation_id="r1")) is True
 
 
@@ -122,15 +124,16 @@ def test_list_filters_and_investigative_access_evidence(session: Session, client
 
     filtered = client.get(
         f"{API}/audit-log",
-        params={"entity_id": "target-1", "event_class": "SECURITY_DECISION"},
+        params={"correlation_id": "corr-1", "event_class": "SECURITY_DECISION"},
         headers={"X-CSRF-Token": csrf},
     )
     assert filtered.status_code == 200, filtered.text
     body = filtered.json()
     assert body["total"] >= 1
-    assert all(item["entity_id"] == "target-1" for item in body["items"])
+    assert all(item["entity_type"] == "user" for item in body["items"])
     assert all(item["event_class"] == "SECURITY_DECISION" for item in body["items"])
     assert any(item.get("correlation_id") == "corr-1" for item in body["items"])
+    assert all("entity_id" not in item and "centre_id" not in item for item in body["items"])
     item = next(row for row in body["items"] if row["action"] == "user.password_reset")
     assert item["new_value"] == "reset"
     assert item["reason"] == "operator note with PII"
@@ -146,6 +149,9 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
     session.flush()
     sangat = Sangat(centre_id=centre.id, first_name="Reference")
     session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, legacy_sevadar_id=42)
+    session.add(sevadar)
     session.flush()
     create_external_alias(
         session,
@@ -167,6 +173,14 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
         actor_id=admin.id,
         centre_id=centre.id,
     )
+    record_registered(
+        session,
+        action="sevadar.update",
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+    )
     session.commit()
 
     csrf = _login(client, admin.username)
@@ -177,8 +191,69 @@ def test_list_returns_safe_entity_reference(session: Session, client) -> None:
     )
 
     assert response.status_code == 200, response.text
-    item = next(row for row in response.json()["items"] if row["entity_id"] == sangat.id)
+    item = next(
+        row for row in response.json()["items"] if row["entity_reference"] == "SGT-REF-000001"
+    )
     assert item["entity_reference"] == "SGT-REF-000001"
+    assert item["centre_reference"] == "REF"
+
+    legacy_response = client.get(
+        f"{API}/audit-log",
+        params={"entity_type": "sevadar", "entity_reference": "#42"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert legacy_response.status_code == 200, legacy_response.text
+    legacy_item = legacy_response.json()["items"][0]
+    assert legacy_item["entity_reference"] == "#42"
+    assert sevadar.id not in legacy_response.text
+
+
+def test_list_resolves_user_reference_and_hides_internal_ids(session: Session, client) -> None:
+    centre = Centre(name="User Reference Centre", code="USR", state="VIC")
+    session.add(centre)
+    session.commit()
+    admin = _make_user(session, "audit.target.user")
+    _assign(session, admin, Role.NATIONAL_ADMIN)
+    record_registered(
+        session,
+        action="user.password_reset",
+        entity_type="user",
+        entity_id=admin.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+    )
+    record_registered(
+        session,
+        action="centre.create",
+        entity_type="centre",
+        entity_id=centre.id,
+        actor_id=admin.id,
+        centre_id=centre.id,
+    )
+    session.commit()
+
+    csrf = _login(client, admin.username)
+    response = client.get(
+        f"{API}/audit-log",
+        params={"entity_type": "user", "entity_reference": admin.username},
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    assert response.status_code == 200, response.text
+    item = next(row for row in response.json()["items"] if row["action"] == "user.password_reset")
+    assert item["entity_reference"] == admin.username
+    assert item["centre_reference"] == "USR"
+    assert admin.id not in response.text
+
+    centre_response = client.get(
+        f"{API}/audit-log",
+        params={"entity_type": "centre", "entity_reference": "USR"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert centre_response.status_code == 200, centre_response.text
+    centre_item = centre_response.json()["items"][0]
+    assert centre_item["entity_reference"] == "USR"
+    assert centre.id not in centre_response.text
 
 
 def test_export_csv_json_checksum_and_access_evidence(session: Session, client) -> None:
@@ -207,6 +282,7 @@ def test_export_csv_json_checksum_and_access_evidence(session: Session, client) 
     checksum = csv_resp.headers["X-Checksum-SHA256"]
     assert checksum == hashlib.sha256(csv_resp.content).hexdigest()
     assert csv_resp.headers["X-Classification"] == "INTERNAL_AUDIT_EVIDENCE"
+    assert csv_resp.headers["X-Generation-Id"].startswith("AUD-")
     manifest = json.loads(csv_resp.headers["X-Manifest"])
     assert manifest["checksum_sha256"] == checksum
     assert manifest["row_count"] >= 1
@@ -293,7 +369,7 @@ def test_export_service_bounds_and_redacts(session: Session) -> None:
     assert result.checksum_sha256 == hashlib.sha256(result.body).hexdigest()
 
 
-def test_export_keeps_internal_uuid_entity_references(session: Session) -> None:
+def test_export_omits_internal_uuid_entity_references(session: Session) -> None:
     _add_actor(session)
     internal_id = "123e4567-e89b-12d3-a456-426614174000"
     record_registered(
@@ -305,6 +381,7 @@ def test_export_keeps_internal_uuid_entity_references(session: Session) -> None:
         field="note",
         new_value=f"linked:{internal_id}",
         correlation_id=f"trace:{internal_id}",
+        reason=f"reason:{internal_id}",
     )
     session.commit()
 
@@ -317,9 +394,9 @@ def test_export_keeps_internal_uuid_entity_references(session: Session) -> None:
         limit=10,
     )
 
-    assert internal_id.encode() in result.body
-    assert b"Internal reference" not in result.body
-    assert b"Internal trace" not in result.body
+    assert internal_id.encode() not in result.body
+    assert b'"entity_id"' not in result.body
+    assert b'"centre_id"' not in result.body
 
 
 def test_export_csv_neutralises_formula_cells(session: Session) -> None:

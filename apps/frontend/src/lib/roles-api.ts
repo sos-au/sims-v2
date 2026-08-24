@@ -11,7 +11,7 @@ import type {
   RoleCreate,
   RoleUpdate,
   RoleAssignmentCreate,
-  UserRef,
+  RoleAssigneeRef,
   UserRoleAssignment,
   UserRoleAssignmentPage,
 } from "@/lib/api-types";
@@ -19,7 +19,7 @@ import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
-export type { UserRef } from "@/lib/api-types";
+export type { RoleAssigneeRef, UserRef } from "@/lib/api-types";
 
 /** The five SIMS roles. `national` roles ignore centre scope. */
 export const ASSIGNABLE_ROLES = [
@@ -155,7 +155,7 @@ export function useRoleAssignees(enabled = true, search = "", offset = 0) {
     enabled,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
-      const { data } = await api.get<UserRef[]>(
+      const { data } = await api.get<RoleAssigneeRef[]>(
         "/api/v1/users/role-assignees",
         { params: { search: search || undefined, limit: 201, offset } },
       );

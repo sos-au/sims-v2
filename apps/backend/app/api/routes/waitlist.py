@@ -48,6 +48,7 @@ from app.models.waitlist import (
 from app.services import audit_service
 from app.services.auth import get_effective_access
 from app.services.files import photo_url as _photo_url
+from app.services.identifiers import current_human_references
 from app.services.people_search import apply_search
 from app.services.waitlist_list_export import (
     build_waitlist_list_export,
@@ -114,6 +115,8 @@ class WaitlistDetail(SQLModel):
     # waitlist fields
     id: str
     sangat_id: str
+    sangat_human_ref: Optional[str] = None
+    waitlist_type_code: Optional[str] = None
     centre_id: str
     position: int
     status: WaitlistStatus
@@ -336,10 +339,18 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         ).one()
         + 1
     )
+    sangat_human_ref = current_human_references(
+        db,
+        entity_type="sangat",
+        entity_uuids=[entry.sangat_id],
+    ).get(entry.sangat_id)
+    waitlist_type = db.get(WaitlistType, entry.waitlist_type_id)
 
     return WaitlistDetail(
         id=entry.id,
         sangat_id=entry.sangat_id,
+        sangat_human_ref=sangat_human_ref,
+        waitlist_type_code=waitlist_type.code if waitlist_type else None,
         centre_id=entry.centre_id,
         position=queue_position,
         status=entry.status,
