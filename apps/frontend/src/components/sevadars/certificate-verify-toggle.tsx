@@ -16,15 +16,26 @@ import {
 export function CertificateVerifyToggle({
   sevadarId,
   certificateId,
+  certificateName,
   verified,
+  canWrite,
 }: {
   sevadarId: string;
   certificateId: string;
+  certificateName: string;
   verified: boolean;
+  canWrite: boolean;
 }) {
   const verify = useVerifyCertificate(sevadarId);
   const unverify = useUnverifyCertificate(sevadarId);
   const isPending = verify.isPending || unverify.isPending;
+  const actionLabel = canWrite
+    ? verified
+      ? "verified, click to mark as not verified"
+      : "not verified, click to mark as verified"
+    : verified
+      ? "verified, read only"
+      : "not verified, read only";
 
   function handleClick() {
     if (verified) {
@@ -44,13 +55,9 @@ export function CertificateVerifyToggle({
       type="button"
       role="switch"
       aria-checked={verified}
-      aria-label={
-        verified
-          ? "Certificate verified — click to mark as not verified"
-          : "Certificate not verified — click to mark as verified"
-      }
+      aria-label={`${certificateName}: ${actionLabel}`}
       className="verify-toggle"
-      disabled={isPending}
+      disabled={isPending || !canWrite}
       onClick={handleClick}
     >
       <span className="verify-toggle-label">

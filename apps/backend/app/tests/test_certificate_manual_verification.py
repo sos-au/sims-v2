@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
@@ -102,17 +103,55 @@ def test_verify_and_unverify_certificate(authz_client, session: Session) -> None
     assert body["certificate_id"] == cert.id
     assert body["manually_verified"] is True
     assert body["manually_verified_at"]
+    verified_at = body["manually_verified_at"]
+
+    repeated_verify = authz_client.post(f"{API}/sevadars/{sd.id}/certificates/{cert.id}/verify")
+    assert repeated_verify.status_code == 200, repeated_verify.text
+    assert repeated_verify.json()["manually_verified_at"] == verified_at
+
+    verify_rows = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "sevadar.certificate_verify",
+            AuditLog.entity_id == cert.id,
+        )
+    ).all()
+    assert len(verify_rows) == 1
+    verify_row = verify_rows[0]
+    assert verify_row.created_by == user.id
+    assert verify_row.centre_id == centre.id
+    assert verify_row.field == "manually_verified"
+    assert verify_row.old_value == "False"
+    assert verify_row.new_value == "True"
 
     detail = authz_client.get(f"{API}/sevadars/{sd.id}")
     cert_row = detail.json()["certificates"][0]
     assert cert_row["manually_verified"] is True
     assert cert_row["manually_verified_at"]
+    assert cert_row["manually_verified_at"].endswith("+00:00")
 
     unverified = authz_client.delete(f"{API}/sevadars/{sd.id}/certificates/{cert.id}/verify")
     assert unverified.status_code == 200, unverified.text
     body = unverified.json()
     assert body["manually_verified"] is False
     assert body["manually_verified_at"] is None
+
+    repeated_unverify = authz_client.delete(f"{API}/sevadars/{sd.id}/certificates/{cert.id}/verify")
+    assert repeated_unverify.status_code == 200, repeated_unverify.text
+    assert repeated_unverify.json()["manually_verified"] is False
+
+    unverify_rows = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "sevadar.certificate_unverify",
+            AuditLog.entity_id == cert.id,
+        )
+    ).all()
+    assert len(unverify_rows) == 1
+    unverify_row = unverify_rows[0]
+    assert unverify_row.created_by == user.id
+    assert unverify_row.centre_id == centre.id
+    assert unverify_row.field == "manually_verified"
+    assert unverify_row.old_value == "True"
+    assert unverify_row.new_value == "False"
 
     detail = authz_client.get(f"{API}/sevadars/{sd.id}")
     cert_row = detail.json()["certificates"][0]
@@ -145,6 +184,18 @@ def test_verify_certificate_cross_centre_denied(authz_client, session: Session) 
     authz_client.set_user(admin_b)
     denied = authz_client.post(f"{API}/sevadars/{sd.id}/certificates/{cert.id}/verify")
     assert denied.status_code in {403, 404}
+
+
+def test_verify_certificate_requires_write_permission(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "READ")
+    viewer = _make_user(session, "cert-verify-viewer")
+    _assign(session, viewer, centre.id, Role.VIEWER)
+    sd = _make_sevadar(session, centre.id, "Viewer")
+    cert = _make_certificate(session, centre.id, sd.id)
+
+    authz_client.set_user(viewer)
+    denied = authz_client.post(f"{API}/sevadars/{sd.id}/certificates/{cert.id}/verify")
+    assert denied.status_code == 403
 
 
 def test_replace_certificates_preserves_manual_verification(authz_client, session: Session) -> None:

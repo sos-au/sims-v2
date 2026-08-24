@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import UTC, date
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Optional
 
 from fastapi import (
@@ -29,8 +29,8 @@ from fastapi import (
     status,
 )
 from pydantic import model_validator
-from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import text, update
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Field, SQLModel, select
 
 from app.api.deps import (
@@ -48,7 +48,7 @@ from app.api.deps import (
 )
 from app.api.headshot import HeadshotCrop, headshot_crop_from_form
 from app.core.config import settings
-from app.core.time import centre_timezone, centre_today, utc_now
+from app.core.time import as_utc, centre_timezone, centre_today, utc_now
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.hosted_guest import GuestHandoffExportResponse
@@ -680,6 +680,22 @@ def _cert_display_status(
     return _cert_status(expiry)
 
 
+def _utc_datetime_iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Invalid certificate verification timestamp",
+            )
+    if isinstance(value, datetime):
+        return as_utc(value).isoformat()
+    return str(value)
+
+
 def _replace_sevadar_certificates(
     db,
     *,
@@ -842,11 +858,7 @@ def _get_certificates_for_sevadar(db, sevadar_id: str) -> list[CertItem]:
                 review_status=review_status or CertificateReviewStatus.APPROVED.value,
                 waived_at=(waived_at.isoformat() if hasattr(waived_at, "isoformat") else waived_at),
                 manually_verified=bool(manually_verified),
-                manually_verified_at=(
-                    manually_verified_at.isoformat()
-                    if hasattr(manually_verified_at, "isoformat")
-                    else manually_verified_at
-                ),
+                manually_verified_at=_utc_datetime_iso(manually_verified_at),
             )
         )
     return result
@@ -2696,12 +2708,41 @@ def verify_sevadar_certificate(
     physical/scanned copy against the record. Independent of the expiry/
     waiver review_status gate."""
     certificate, centre_id = _load_certificate_for_write(db, access, sevadar_id, certificate_id)
+    if certificate.manually_verified:
+        return CertificateVerificationRead(
+            certificate_id=certificate.id,
+            manually_verified=True,
+            manually_verified_at=certificate.manually_verified_at,
+        )
     verified_at = utc_now()
-    certificate.manually_verified = True
-    certificate.manually_verified_at = verified_at
-    certificate.manually_verified_by = current_user.id
-    certificate.updated_by = current_user.id
-    db.add(certificate)
+    try:
+        result = db.execute(
+            update(SevadarCertificate)
+            .where(
+                SevadarCertificate.id == certificate.id,
+                SevadarCertificate.manually_verified.is_(False),
+            )
+            .values(
+                manually_verified=True,
+                manually_verified_at=verified_at,
+                manually_verified_by=current_user.id,
+                updated_by=current_user.id,
+            )
+        )
+    except OperationalError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Certificate verification is busy; retry",
+        ) from exc
+    if result.rowcount != 1:
+        db.rollback()
+        certificate, _ = _load_certificate_for_write(db, access, sevadar_id, certificate_id)
+        return CertificateVerificationRead(
+            certificate_id=certificate.id,
+            manually_verified=certificate.manually_verified,
+            manually_verified_at=certificate.manually_verified_at,
+        )
     audit_service.record_registered(
         db,
         action="sevadar.certificate_verify",
@@ -2736,11 +2777,40 @@ def unverify_sevadar_certificate(
 ) -> CertificateVerificationRead:
     """Clear manual verification, moving the certificate back to Not Verified."""
     certificate, centre_id = _load_certificate_for_write(db, access, sevadar_id, certificate_id)
-    certificate.manually_verified = False
-    certificate.manually_verified_at = None
-    certificate.manually_verified_by = None
-    certificate.updated_by = current_user.id
-    db.add(certificate)
+    if not certificate.manually_verified:
+        return CertificateVerificationRead(
+            certificate_id=certificate.id,
+            manually_verified=False,
+            manually_verified_at=None,
+        )
+    try:
+        result = db.execute(
+            update(SevadarCertificate)
+            .where(
+                SevadarCertificate.id == certificate.id,
+                SevadarCertificate.manually_verified.is_(True),
+            )
+            .values(
+                manually_verified=False,
+                manually_verified_at=None,
+                manually_verified_by=None,
+                updated_by=current_user.id,
+            )
+        )
+    except OperationalError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Certificate verification is busy; retry",
+        ) from exc
+    if result.rowcount != 1:
+        db.rollback()
+        certificate, _ = _load_certificate_for_write(db, access, sevadar_id, certificate_id)
+        return CertificateVerificationRead(
+            certificate_id=certificate.id,
+            manually_verified=certificate.manually_verified,
+            manually_verified_at=certificate.manually_verified_at,
+        )
     audit_service.record_registered(
         db,
         action="sevadar.certificate_unverify",
