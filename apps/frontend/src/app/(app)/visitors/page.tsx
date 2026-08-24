@@ -183,14 +183,8 @@ export default function InterstateSevadarsPage() {
       )}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}
-        >
-          <div
-            className="searchbar"
-            style={{ maxWidth: 320, flex: "1 1 240px" }}
-          >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
               placeholder="Search name…"
@@ -209,10 +203,7 @@ export default function InterstateSevadarsPage() {
               </button>
             ))}
           </div>
-          <span
-            className="muted"
-            style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600 }}
-          >
+          <span className="muted list-toolbar-results">
             {activeCount} active · {filtered.length} total
           </span>
         </div>

@@ -410,14 +410,8 @@ export default function SevadarsPage() {
 
       {/* toolbar */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}
-        >
-          <div
-            className="searchbar"
-            style={{ maxWidth: 320, flex: "1 1 240px" }}
-          >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
               placeholder="Search name or phone…"
@@ -450,37 +444,16 @@ export default function SevadarsPage() {
             <Icon name="filter" style={{ width: 14, height: 14 }} />
             Filters
             {activeFilterCount > 0 && (
-              <span
-                style={{
-                  background: "var(--brand)",
-                  color: "var(--brand-ink)",
-                  borderRadius: 100,
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  padding: "1px 6px",
-                  marginLeft: 4,
-                }}
-              >
-                {activeFilterCount}
-              </span>
+              <span className="filter-count">{activeFilterCount}</span>
             )}
           </button>
-          <span
-            className="muted"
-            style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600 }}
-          >
+          <span className="muted list-toolbar-results">
             {total.toLocaleString()} results
           </span>
         </div>
 
         {showFilters && (
-          <div
-            style={{
-              marginTop: 14,
-              paddingTop: 14,
-              borderTop: "1px solid var(--line-soft)",
-            }}
-          >
+          <div className="filter-panel">
             <div
               className="row"
               style={{ gap: 7, flexWrap: "wrap", marginBottom: 12 }}
@@ -498,13 +471,7 @@ export default function SevadarsPage() {
                 </button>
               ))}
             </div>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-                gap: 12,
-              }}
-            >
+            <div className="filter-panel-grid">
               <Field label="Gender">
                 <select
                   style={inputStyle}

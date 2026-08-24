@@ -314,20 +314,8 @@ export default function AllocationDemandPage() {
         </Can>
       )}
 
-      <div
-        className="card card-pad"
-        style={{
-          display: "flex",
-          gap: 12,
-          alignItems: "center",
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
-      >
-        <div
-          className="searchbar"
-          style={{ flex: "1 1 auto", maxWidth: "none" }}
-        >
+      <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
+        <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
             placeholder="Search event or area…"
@@ -336,7 +324,7 @@ export default function AllocationDemandPage() {
           />
         </div>
         <select
-          style={{ ...inputStyle, height: "auto", flex: "0 0 200px" }}
+          className="toolbar-select"
           value={eventFilter}
           onChange={(e) => setEventFilter(e.target.value)}
         >
@@ -348,7 +336,7 @@ export default function AllocationDemandPage() {
           ))}
         </select>
         <select
-          style={{ ...inputStyle, height: "auto", flex: "0 0 200px" }}
+          className="toolbar-select"
           value={areaFilter}
           onChange={(e) => setAreaFilter(e.target.value)}
         >
@@ -359,10 +347,7 @@ export default function AllocationDemandPage() {
             </option>
           ))}
         </select>
-        <span
-          className="muted"
-          style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
-        >
+        <span className="muted list-toolbar-results">
           {rows.length.toLocaleString()} results
         </span>
       </div>

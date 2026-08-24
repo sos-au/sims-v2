@@ -42,15 +42,6 @@ const PRESETS: { key: Preset; label: string }[] = [
 
 const PAGE_SIZE = 20;
 
-const filterSelectStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid var(--line-strong)",
-  borderRadius: 7,
-  fontSize: 12.5,
-  background: "var(--surface)",
-  color: "var(--ink)",
-};
-
 const dateInputStyle: React.CSSProperties = {
   height: 34,
   padding: "0 10px",
@@ -330,14 +321,8 @@ export default function AttendancePage() {
 
       {/* filters */}
       <div className="card card-pad" style={{ marginBottom: 18 }}>
-        <div
-          className="row"
-          style={{ gap: 12, flexWrap: "wrap", marginBottom: 14 }}
-        >
-          <div
-            className="searchbar"
-            style={{ flex: "1 1 auto", maxWidth: "none" }}
-          >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"
@@ -346,7 +331,7 @@ export default function AttendancePage() {
             />
           </div>
           <select
-            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            className="toolbar-select"
             value={sevaAreaId}
             onChange={(e) => setSevaAreaId(e.target.value)}
           >
@@ -357,13 +342,7 @@ export default function AttendancePage() {
               </option>
             ))}
           </select>
-        </div>
-
-        <div
-          className="row"
-          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
-        >
-          <div className="seg" style={{ display: "flex", flex: "1 1 auto" }}>
+          <div className="seg">
             {PRESETS.map((p) => (
               <button
                 key={p.key}
@@ -375,10 +354,7 @@ export default function AttendancePage() {
               </button>
             ))}
           </div>
-          <span
-            className="muted"
-            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
-          >
+          <span className="muted list-toolbar-results">
             {total.toLocaleString()} results
           </span>
         </div>

@@ -29,15 +29,6 @@ const INDUCTION_STATUSES = [
   { value: "COMPLETE", label: "Complete" },
 ] as const;
 
-const filterSelectStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid var(--line-strong)",
-  borderRadius: 7,
-  fontSize: 12.5,
-  background: "var(--surface)",
-  color: "var(--ink)",
-};
-
 function statusBadgeKind(status: string): BadgeKind {
   if (status === "INCOMPLETE") return "danger";
   if (status === "COMPLETE_NO_DATE") return "warn";
@@ -134,14 +125,8 @@ export default function InductionReportPage() {
       </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <div
-          className="row"
-          style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}
-        >
-          <div
-            className="searchbar"
-            style={{ flex: "1 1 auto", maxWidth: "none" }}
-          >
+        <div className="list-toolbar">
+          <div className="searchbar list-toolbar-search">
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"
@@ -150,7 +135,7 @@ export default function InductionReportPage() {
             />
           </div>
           <select
-            style={{ ...filterSelectStyle, flex: "0 0 200px" }}
+            className="toolbar-select"
             value={inductionStatus}
             onChange={(e) => setInductionStatus(e.target.value)}
           >
@@ -160,10 +145,7 @@ export default function InductionReportPage() {
               </option>
             ))}
           </select>
-          <span
-            className="muted"
-            style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500 }}
-          >
+          <span className="muted list-toolbar-results">
             {summary
               ? `${rows.length.toLocaleString()} of ${summary.row_count.toLocaleString()} results`
               : ""}

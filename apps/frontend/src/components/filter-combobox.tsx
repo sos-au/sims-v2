@@ -19,6 +19,7 @@ export function FilterCombobox({
   allLabel = "All",
   placeholder,
   required = false,
+  className,
 }: {
   label: string;
   value: string;
@@ -27,6 +28,7 @@ export function FilterCombobox({
   allLabel?: string;
   placeholder?: string;
   required?: boolean;
+  className?: string;
 }) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -135,7 +137,7 @@ export function FilterCombobox({
   return (
     <div
       ref={rootRef}
-      className="row"
+      className={className ? `row ${className}` : "row"}
       style={{
         gap: 6,
         alignItems: "center",
@@ -173,9 +175,15 @@ export function FilterCombobox({
             padding: "5px 28px 5px 9px",
             fontSize: 12.5,
             fontWeight: 600,
-            color: active ? "var(--indigo-700)" : "var(--ink-soft)",
-            background: active ? "var(--indigo-tint)" : "var(--paper-2)",
-            borderColor: active ? "var(--indigo)" : "var(--line)",
+            color: active
+              ? "var(--filter-accent, var(--indigo-700))"
+              : "var(--ink-soft)",
+            background: active
+              ? "var(--filter-accent-soft, var(--indigo-tint))"
+              : "var(--filter-surface, var(--paper-2))",
+            borderColor: active
+              ? "var(--filter-border, var(--indigo))"
+              : "var(--line)",
             outline: "none",
             width: 160,
           }}
@@ -209,7 +217,7 @@ export function FilterCombobox({
           <div
             id={listId}
             role="listbox"
-            className="card"
+            className="card filter-combobox-menu"
             style={{
               position: "absolute",
               top: "calc(100% + 4px)",
@@ -244,7 +252,9 @@ export function FilterCombobox({
                 fontWeight: 600,
                 cursor: "pointer",
                 background:
-                  highlightIndex === 0 ? "var(--indigo-tint)" : "transparent",
+                  highlightIndex === 0
+                    ? "var(--filter-accent-soft, var(--indigo-tint))"
+                    : "transparent",
                 color: "var(--ink)",
               }}
             >
@@ -276,9 +286,11 @@ export function FilterCombobox({
                     cursor: "pointer",
                     background:
                       highlightIndex === row
-                        ? "var(--indigo-tint)"
+                        ? "var(--filter-accent-soft, var(--indigo-tint))"
                         : "transparent",
-                    color: selected ? "var(--indigo-700)" : "var(--ink)",
+                    color: selected
+                      ? "var(--filter-accent, var(--indigo-700))"
+                      : "var(--ink)",
                   }}
                 >
                   {option.label}
