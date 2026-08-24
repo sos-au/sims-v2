@@ -26,9 +26,17 @@ class SevadarProfileKind(str, Enum):
 
 
 class CertificateReviewStatus(str, Enum):
-    PENDING = "PENDING"
-    APPROVED = "APPROVED"
-    REJECTED = "REJECTED"
+    NOT_SIGHTED = "NOT_SIGHTED"
+    SIGHTED = "SIGHTED"
+
+
+def normalise_certificate_review_status(value: object) -> str:
+    if isinstance(value, CertificateReviewStatus):
+        return value.value
+    try:
+        return CertificateReviewStatus(value).value
+    except TypeError, ValueError:
+        return CertificateReviewStatus.NOT_SIGHTED.value
 
 
 class Sevadar(AuditBase, table=True):
@@ -118,7 +126,7 @@ class SevadarCertificate(AuditBase, table=True):
     id_number: Optional[str] = Field(default=None, max_length=100, nullable=True)
     expiry_date: Optional[date] = Field(default=None, nullable=True)
     review_status: CertificateReviewStatus = Field(
-        default=CertificateReviewStatus.APPROVED, max_length=16, nullable=False
+        default=CertificateReviewStatus.NOT_SIGHTED, max_length=16, nullable=False
     )
     waived_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     waiver_note: Optional[str] = Field(default=None, max_length=255, nullable=True)
@@ -127,8 +135,8 @@ class SevadarCertificate(AuditBase, table=True):
         default=None, foreign_key="file.id", max_length=36, nullable=True, index=True
     )
     # Manual verification: a human has checked the physical/scanned copy of
-    # this certificate against the record. Independent of review_status
-    # (expiry/waiver gate) — mirrors Sevadar.verified / last_verified_at.
+    # this certificate against the record. Independent of review_status and
+    # centre check-in rules — mirrors Sevadar.verified / last_verified_at.
     manually_verified: bool = Field(default=False, nullable=False)
     manually_verified_at: Optional[datetime] = Field(
         default=None, sa_type=UTCDateTime, nullable=True

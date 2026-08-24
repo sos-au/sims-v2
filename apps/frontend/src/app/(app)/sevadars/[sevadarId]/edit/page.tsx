@@ -50,7 +50,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
-  review_status: "PENDING" | "APPROVED" | "REJECTED";
+  review_status: "NOT_SIGHTED" | "SIGHTED";
 }
 
 let certKeySeq = 0;
@@ -61,7 +61,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
-    review_status: "PENDING",
+    review_status: "NOT_SIGHTED",
   };
 }
 
@@ -250,8 +250,7 @@ function sevadarCertRows(
 function normaliseReviewStatus(
   value: string | null | undefined,
 ): CertRow["review_status"] {
-  if (value === "APPROVED" || value === "REJECTED") return value;
-  return "PENDING";
+  return value === "SIGHTED" ? "SIGHTED" : "NOT_SIGHTED";
 }
 
 function sevadarContactRows(sevadar: SevadarDetail): ContactRow[] {
@@ -684,7 +683,15 @@ function EditSevadarForm({
                   >
                     <option value="">Select type…</option>
                     {certCatalog.map((c) => (
-                      <option key={c.id} value={c.id}>
+                      <option
+                        key={c.id}
+                        value={c.id}
+                        disabled={certs.some(
+                          (candidate) =>
+                            candidate.key !== row.key &&
+                            candidate.certificate_type_id === c.id,
+                        )}
+                      >
                         {c.name}
                       </option>
                     ))}
@@ -709,7 +716,7 @@ function EditSevadarForm({
                     }
                   />
                 </Field>
-                <Field label="Review status">
+                <Field label="Verification status">
                   <select
                     style={inputStyle}
                     value={row.review_status}
@@ -720,9 +727,8 @@ function EditSevadarForm({
                       })
                     }
                   >
-                    <option value="PENDING">Pending</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="REJECTED">Rejected</option>
+                    <option value="NOT_SIGHTED">Not sighted</option>
+                    <option value="SIGHTED">Sighted</option>
                   </select>
                 </Field>
                 <button

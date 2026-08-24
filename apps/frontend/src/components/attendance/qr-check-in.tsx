@@ -488,6 +488,18 @@ function PreviewCard({
           Pool seva: <strong>None</strong>
         </p>
       )}
+      {!preview.can_check_in && (
+        <p
+          role="alert"
+          style={{
+            color: "var(--danger, #b42318)",
+            fontSize: 12.5,
+            margin: "10px 0 0",
+          }}
+        >
+          Check-in cannot be completed. Please see the admin office.
+        </p>
+      )}
       {preview.attendance_status === "CHECKED_IN" && (
         <p style={{ color: "var(--warn)", fontSize: 12, margin: "10px 0 0" }}>
           Already checked in today. Check out before starting another session.

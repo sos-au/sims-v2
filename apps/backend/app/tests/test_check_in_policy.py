@@ -11,7 +11,13 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
+from app.models.sevadar import (
+    CertificateReviewStatus,
+    CertificateType,
+    Sevadar,
+    SevadarCertificate,
+    SevdarStatus,
+)
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.check_in_policy import evaluate_check_in_gates
@@ -56,12 +62,14 @@ def test_certificate_gate_blocks_until_valid_certificate_exists(session: Session
     )
     assert gates[0].status == CheckInGateStatus.BLOCKED
     assert gates[0].blocks_check_in is True
+    assert "admin office" in gates[0].detail
 
     session.add(
         SevadarCertificate(
             sevadar_id=sevadar.id,
             certificate_type_id=certificate_type.id,
             expiry_date=date.today() + timedelta(days=1),
+            review_status=CertificateReviewStatus.NOT_SIGHTED,
         )
     )
     session.commit()

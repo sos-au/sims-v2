@@ -2192,7 +2192,7 @@
           },
           "review_status": {
             "$ref": "#/components/schemas/CertificateReviewStatus",
-            "default": "APPROVED"
+            "default": "NOT_SIGHTED"
           }
         },
         "required": [
@@ -2270,7 +2270,7 @@
             "type": "string"
           },
           "review_status": {
-            "default": "APPROVED",
+            "default": "NOT_SIGHTED",
             "title": "Review Status",
             "type": "string"
           },
@@ -2572,9 +2572,8 @@
       },
       "CertificateReviewStatus": {
         "enum": [
-          "PENDING",
-          "APPROVED",
-          "REJECTED"
+          "NOT_SIGHTED",
+          "SIGHTED"
         ],
         "title": "CertificateReviewStatus",
         "type": "string"
@@ -25608,7 +25607,7 @@
         ]
       },
       "post": {
-        "description": "Mark a certificate as manually verified \u2014 a human has checked the\nphysical/scanned copy against the record. Independent of the expiry/\nwaiver review_status gate.",
+        "description": "Mark a certificate as manually verified \u2014 a human has checked the\nphysical/scanned copy against the record. Independent of the expiry/\nwaiver and check-in rule evaluation.",
         "operationId": "verify_sevadar_certificate_api_v1_sevadars__sevadar_id__certificates__certificate_id__verify_post",
         "parameters": [
           {
