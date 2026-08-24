@@ -26,6 +26,7 @@ import { Pagination } from "@/components/pagination";
 import { downloadWaitlistListCsv, useWaitlist } from "@/lib/people-api";
 import {
   useBulkAssignCaller,
+  useBulkUpdateContactPreference,
   useCallers,
   useUpdateWaitlistEntry,
   useWaitlistEntry,
@@ -56,6 +57,12 @@ const YES_NO_OPTS = [
   { value: "true", label: "Yes" },
   { value: "false", label: "No" },
 ];
+/** Sangat-level "happy to be contacted?" values (ContactPreference enum). */
+const CONTACT_PREF_OPTS = [
+  { value: "YES", label: "Yes" },
+  { value: "NO", label: "No" },
+  { value: "UNSPECIFIED", label: "Not specified" },
+];
 
 const STATUS_BADGE_KIND: Record<string, BadgeKind> = {
   WAITING: "gray",
@@ -83,11 +90,13 @@ export default function WaitlistPage() {
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [bulkCaller, setBulkCaller] = React.useState("");
+  const [bulkPref, setBulkPref] = React.useState("");
   const [assignRotationOpen, setAssignRotationOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
 
   const { data: callers = [] } = useCallers(centreId);
   const bulkAssign = useBulkAssignCaller();
+  const bulkPrefUpdate = useBulkUpdateContactPreference();
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
@@ -175,6 +184,23 @@ export default function WaitlistPage() {
           setBulkCaller("");
         },
         onError: () => toast.error("Could not assign the caller"),
+      },
+    );
+  };
+  const applyBulkPref = () => {
+    if (!bulkPref || bulkPrefUpdate.isPending) return;
+    const ids = [...selected];
+    bulkPrefUpdate.mutate(
+      { ids, preference: bulkPref },
+      {
+        onSuccess: () => {
+          toast.success(
+            `Updated contact preference on ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,
+          );
+          setSelected(new Set());
+          setBulkPref("");
+        },
+        onError: () => toast.error("Could not update the contact preference"),
       },
     );
   };
@@ -316,6 +342,36 @@ export default function WaitlistPage() {
               opacity: 0.4,
             }}
           />
+          <select
+            value={bulkPref}
+            onChange={(e) => setBulkPref(e.target.value)}
+            style={{ ...inputStyle, maxWidth: 170 }}
+          >
+            <option value="">Contact pref…</option>
+            {CONTACT_PREF_OPTS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={!bulkPref || bulkPrefUpdate.isPending}
+            onClick={applyBulkPref}
+          >
+            <Icon name="check" style={{ width: 15, height: 15 }} />
+            {bulkPrefUpdate.isPending
+              ? "Updating…"
+              : `Set for ${selected.size}`}
+          </button>
+          <div
+            style={{
+              width: 1,
+              height: 22,
+              background: "var(--indigo)",
+              opacity: 0.4,
+            }}
+          />
           <button
             className="btn btn-soft btn-sm"
             onClick={() => setAssignRotationOpen(true)}
@@ -371,6 +427,7 @@ export default function WaitlistPage() {
               <th>Wed. avail.</th>
               <th>Available now</th>
               <th>Transport</th>
+              <th>Contact pref.</th>
               <th style={{ textAlign: "center" }}>Tries</th>
               <th>Status</th>
               <th style={{ width: 40 }}></th>
@@ -380,7 +437,7 @@ export default function WaitlistPage() {
             {isLoading && (
               <tr>
                 <td
-                  colSpan={11}
+                  colSpan={12}
                   style={{
                     textAlign: "center",
                     padding: 32,
@@ -394,7 +451,7 @@ export default function WaitlistPage() {
             {!isLoading && list.length === 0 && (
               <tr>
                 <td
-                  colSpan={11}
+                  colSpan={12}
                   style={{
                     textAlign: "center",
                     padding: 32,
@@ -512,6 +569,19 @@ export default function WaitlistPage() {
                     <span style={{ fontSize: 13 }}>
                       {w.transport_mode ?? "—"}
                     </span>
+                  </td>
+                  <td>
+                    {w.contact_preference === "YES" ? (
+                      <Badge kind="ok">
+                        <Icon name="check" /> Yes
+                      </Badge>
+                    ) : w.contact_preference === "NO" ? (
+                      <Badge kind="danger">No</Badge>
+                    ) : (
+                      <span className="faint" style={{ fontSize: 13 }}>
+                        —
+                      </span>
+                    )}
                   </td>
                   <td style={{ textAlign: "center" }}>
                     <span
@@ -663,6 +733,10 @@ function WaitlistEditModal({
             ? overrides.assigned_caller_id
             : (w.assigned_caller?.id ?? null),
         status: "status" in overrides ? overrides.status : w.status,
+        contact_preference:
+          "contact_preference" in overrides
+            ? overrides.contact_preference
+            : w.contact_preference,
       }
     : null;
   const setDraft = (patch: WaitlistPatch) =>
@@ -824,6 +898,21 @@ function WaitlistEditModal({
                   }
                 >
                   {STATUS_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Contact preference">
+                <select
+                  style={inputStyle}
+                  value={draft.contact_preference ?? "UNSPECIFIED"}
+                  onChange={(e) =>
+                    setDraft({ ...draft, contact_preference: e.target.value })
+                  }
+                >
+                  {CONTACT_PREF_OPTS.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>

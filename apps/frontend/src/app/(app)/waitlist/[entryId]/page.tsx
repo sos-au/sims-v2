@@ -463,6 +463,17 @@ function EditableSummary({
           onChange={(v) => patch({ planned_leave_6m: v })}
         />
       </EditCell>
+      <EditCell label="Contact preference">
+        <select
+          value={w.contact_preference ?? "UNSPECIFIED"}
+          onChange={(e) => patch({ contact_preference: e.target.value })}
+          style={inputStyle}
+        >
+          <option value="UNSPECIFIED">Not specified</option>
+          <option value="YES">Yes</option>
+          <option value="NO">No</option>
+        </select>
+      </EditCell>
       <KV
         label="Added date"
         value={formatDisplayDate(w.original_waitlisted_at, timeZone) ?? "—"}

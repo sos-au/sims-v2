@@ -96,6 +96,34 @@ export function useBulkAssignCaller() {
   });
 }
 
+/** Set the sangat-level contact preference (YES / NO / UNSPECIFIED) on many
+ *  entries at once — same per-entry PATCH fan-out as useBulkAssignCaller. */
+export function useBulkUpdateContactPreference() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      ids,
+      preference,
+    }: {
+      ids: string[];
+      preference: string;
+    }) => {
+      await Promise.all(
+        ids.map((id) =>
+          api.patch(`/api/v1/waitlist/${id}`, {
+            contact_preference: preference,
+          }),
+        ),
+      );
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+      // The preference lives on the sangat person — drop cached details too.
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
+    },
+  });
+}
+
 /** Bulk-remove waitlist entries (status -> REMOVED, same per-entry PATCH
  *  fan-out as useBulkAssignCaller). */
 export function useBulkRemoveWaitlist() {
