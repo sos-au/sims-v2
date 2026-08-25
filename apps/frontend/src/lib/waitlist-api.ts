@@ -23,6 +23,7 @@ import { queryKeys } from "@/lib/query-keys";
 export type { WaitlistPatch } from "@/lib/api-types";
 
 const BULK_PATCH_CONCURRENCY = 8;
+const BULK_PATCH_TIMEOUT_MS = 10_000;
 
 /** Fetch one waitlist entry by ID — enriched detail (sangat person + caller + contact log). */
 export function useWaitlistEntry(entryId: string | undefined) {
@@ -133,9 +134,13 @@ export function useBulkUpdateContactPreference() {
         results.push(
           ...(await Promise.allSettled(
             batch.map((id) =>
-              api.patch(`/api/v1/waitlist/${id}`, {
-                contact_preference: preference,
-              }),
+              api.patch(
+                `/api/v1/waitlist/${id}`,
+                {
+                  contact_preference: preference,
+                },
+                { timeout: BULK_PATCH_TIMEOUT_MS },
+              ),
             ),
           )),
         );

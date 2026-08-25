@@ -40,12 +40,20 @@ describe("useBulkUpdateContactPreference", () => {
     });
 
     expect(patch).toHaveBeenCalledTimes(2);
-    expect(patch).toHaveBeenCalledWith("/api/v1/waitlist/entry-1", {
-      contact_preference: "NO",
-    });
-    expect(patch).toHaveBeenCalledWith("/api/v1/waitlist/entry-2", {
-      contact_preference: "NO",
-    });
+    expect(patch).toHaveBeenCalledWith(
+      "/api/v1/waitlist/entry-1",
+      {
+        contact_preference: "NO",
+      },
+      { timeout: 10_000 },
+    );
+    expect(patch).toHaveBeenCalledWith(
+      "/api/v1/waitlist/entry-2",
+      {
+        contact_preference: "NO",
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it("invalidates the list and cached entry details on success", async () => {

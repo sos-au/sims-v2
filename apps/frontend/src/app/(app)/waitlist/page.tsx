@@ -39,6 +39,7 @@ import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { AssignToRotationModal } from "@/components/waitlist/assign-to-rotation-modal";
 
 const PAGE_SIZE = 50;
+const MAX_BULK_SELECTION = 100;
 
 const STATUS_OPTS = [
   { value: "WAITING", label: "Waiting" },
@@ -157,20 +158,40 @@ export default function WaitlistPage() {
   }
 
   const allSelected = list.length > 0 && list.every((w) => selected.has(w.id));
-  const toggleOne = (id: string) =>
+  const toggleOne = (id: string) => {
+    if (!selected.has(id) && selected.size >= MAX_BULK_SELECTION) {
+      toast.error(`Select up to ${MAX_BULK_SELECTION} entries`);
+      return;
+    }
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  const toggleAll = () =>
+  };
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelected((prev) => {
+        const next = new Set(prev);
+        list.forEach((w) => next.delete(w.id));
+        return next;
+      });
+      return;
+    }
+    const unselected = list.filter((w) => !selected.has(w.id));
+    const available = MAX_BULK_SELECTION - selected.size;
+    if (unselected.length > available) {
+      toast.error(`Select up to ${MAX_BULK_SELECTION} entries`);
+    }
     setSelected((prev) => {
       const next = new Set(prev);
-      if (allSelected) list.forEach((w) => next.delete(w.id));
-      else list.forEach((w) => next.add(w.id));
+      unselected
+        .slice(0, Math.max(0, available))
+        .forEach((w) => next.add(w.id));
       return next;
     });
+  };
   const assignBulk = () => {
     if (!bulkCaller || bulkAssign.isPending) return;
     const ids = [...selected];
@@ -204,8 +225,12 @@ export default function WaitlistPage() {
               `Updated contact preference on ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,
             );
           }
-          setSelected(new Set());
-          setBulkPref("");
+          if (failedIds.length > 0) {
+            setSelected(new Set(failedIds));
+          } else {
+            setSelected(new Set());
+            setBulkPref("");
+          }
         },
         onError: () => toast.error("Could not update the contact preference"),
       },
