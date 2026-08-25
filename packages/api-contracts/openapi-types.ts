@@ -7536,8 +7536,7 @@ export interface components {
         WaitlistEntryUpdate: {
             /** Assigned Caller Id */
             assigned_caller_id?: string | null;
-            /** Contact Preference */
-            contact_preference?: string | null;
+            contact_preference?: components["schemas"]["ContactPreference"];
             /** Family Arrangement */
             family_arrangement?: string | null;
             /** Has Family Dependent */

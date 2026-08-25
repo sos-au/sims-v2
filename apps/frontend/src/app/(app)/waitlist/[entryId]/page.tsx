@@ -31,6 +31,7 @@ import {
 import type {
   ContactAttempt,
   ContactMethod,
+  ContactPreference,
   WaitlistDetail,
 } from "@/lib/api-types";
 import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
@@ -466,7 +467,11 @@ function EditableSummary({
       <EditCell label="Contact preference">
         <select
           value={w.contact_preference ?? "UNSPECIFIED"}
-          onChange={(e) => patch({ contact_preference: e.target.value })}
+          onChange={(e) =>
+            patch({
+              contact_preference: e.target.value as ContactPreference,
+            })
+          }
           style={inputStyle}
         >
           <option value="UNSPECIFIED">Not specified</option>

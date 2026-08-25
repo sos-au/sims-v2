@@ -13,6 +13,7 @@ import type {
   Caller,
   ContactAttempt,
   ContactAttemptCreate,
+  ContactPreference,
   WaitlistPatch,
   WaitlistDetail,
 } from "@/lib/api-types";
@@ -20,6 +21,8 @@ import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
 export type { WaitlistPatch } from "@/lib/api-types";
+
+const BULK_PATCH_CONCURRENCY = 8;
 
 /** Fetch one waitlist entry by ID — enriched detail (sangat person + caller + contact log). */
 export function useWaitlistEntry(entryId: string | undefined) {
@@ -68,6 +71,23 @@ export function useUpdateWaitlistEntry(entryId: string) {
       qc.setQueryData(queryKeys.waitlist.entry(entryId), data);
       // The list shows status — keep it fresh too.
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangat(data.sangat_id) });
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      if (data.sevadar_id) {
+        qc.invalidateQueries({ queryKey: queryKeys.sevadar(data.sevadar_id) });
+      }
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+    },
+    onError: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entry(entryId) });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
     },
   });
 }
@@ -96,8 +116,7 @@ export function useBulkAssignCaller() {
   });
 }
 
-/** Set the sangat-level contact preference (YES / NO / UNSPECIFIED) on many
- *  entries at once — same per-entry PATCH fan-out as useBulkAssignCaller. */
+/** Set sangat-level contact preference on many entries at once. */
 export function useBulkUpdateContactPreference() {
   const qc = useQueryClient();
   return useMutation({
@@ -106,20 +125,38 @@ export function useBulkUpdateContactPreference() {
       preference,
     }: {
       ids: string[];
-      preference: string;
+      preference: ContactPreference;
     }) => {
-      await Promise.all(
-        ids.map((id) =>
-          api.patch(`/api/v1/waitlist/${id}`, {
-            contact_preference: preference,
-          }),
+      const results: PromiseSettledResult<unknown>[] = [];
+      for (let index = 0; index < ids.length; index += BULK_PATCH_CONCURRENCY) {
+        const batch = ids.slice(index, index + BULK_PATCH_CONCURRENCY);
+        results.push(
+          ...(await Promise.allSettled(
+            batch.map((id) =>
+              api.patch(`/api/v1/waitlist/${id}`, {
+                contact_preference: preference,
+              }),
+            ),
+          )),
+        );
+      }
+      return {
+        updatedIds: ids.filter(
+          (_, index) => results[index].status === "fulfilled",
         ),
-      );
+        failedIds: ids.filter(
+          (_, index) => results[index].status === "rejected",
+        ),
+      };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
       // The preference lives on the sangat person — drop cached details too.
       qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangatAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadarAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
     },
   });
 }

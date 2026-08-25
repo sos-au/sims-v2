@@ -107,6 +107,8 @@ export function useUpdateSevadar(sevadarId: string) {
         ),
       );
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
       qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });

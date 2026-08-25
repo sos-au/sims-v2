@@ -33,6 +33,7 @@ import {
   type WaitlistPatch,
 } from "@/lib/waitlist-api";
 import { fileUrl } from "@/lib/api";
+import type { ContactPreference } from "@/lib/api-types";
 import { formatDisplayDate } from "@/lib/utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { AssignToRotationModal } from "@/components/waitlist/assign-to-rotation-modal";
@@ -58,7 +59,7 @@ const YES_NO_OPTS = [
   { value: "false", label: "No" },
 ];
 /** Sangat-level "happy to be contacted?" values (ContactPreference enum). */
-const CONTACT_PREF_OPTS = [
+const CONTACT_PREF_OPTS: { value: ContactPreference; label: string }[] = [
   { value: "YES", label: "Yes" },
   { value: "NO", label: "No" },
   { value: "UNSPECIFIED", label: "Not specified" },
@@ -90,7 +91,7 @@ export default function WaitlistPage() {
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [bulkCaller, setBulkCaller] = React.useState("");
-  const [bulkPref, setBulkPref] = React.useState("");
+  const [bulkPref, setBulkPref] = React.useState<ContactPreference | "">("");
   const [assignRotationOpen, setAssignRotationOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
 
@@ -193,10 +194,16 @@ export default function WaitlistPage() {
     bulkPrefUpdate.mutate(
       { ids, preference: bulkPref },
       {
-        onSuccess: () => {
-          toast.success(
-            `Updated contact preference on ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,
-          );
+        onSuccess: ({ failedIds, updatedIds }) => {
+          if (failedIds.length > 0) {
+            toast.error(
+              `Updated ${updatedIds.length}; could not update ${failedIds.length}`,
+            );
+          } else {
+            toast.success(
+              `Updated contact preference on ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,
+            );
+          }
           setSelected(new Set());
           setBulkPref("");
         },
@@ -344,7 +351,9 @@ export default function WaitlistPage() {
           />
           <select
             value={bulkPref}
-            onChange={(e) => setBulkPref(e.target.value)}
+            onChange={(e) =>
+              setBulkPref(e.target.value as ContactPreference | "")
+            }
             style={{ ...inputStyle, maxWidth: 170 }}
           >
             <option value="">Contact pref…</option>
@@ -736,7 +745,7 @@ function WaitlistEditModal({
         contact_preference:
           "contact_preference" in overrides
             ? overrides.contact_preference
-            : w.contact_preference,
+            : (w.contact_preference ?? "UNSPECIFIED"),
       }
     : null;
   const setDraft = (patch: WaitlistPatch) =>
@@ -745,8 +754,11 @@ function WaitlistEditModal({
   const name = w ? fullName(w.first_name, w.last_name) : "";
 
   const save = () => {
-    if (!draft) return;
-    update.mutate(draft, {
+    if (!draft || Object.keys(overrides).length === 0) {
+      onClose();
+      return;
+    }
+    update.mutate(overrides, {
       onSuccess: () => {
         toast.success("Waitlist entry updated");
         onClose();
@@ -803,19 +815,17 @@ function WaitlistEditModal({
               <TriSelect
                 label="Available"
                 value={draft.is_available ?? null}
-                onChange={(v) => setDraft({ ...draft, is_available: v })}
+                onChange={(v) => setDraft({ is_available: v })}
               />
               <TriSelect
                 label="Wednesday available"
                 value={draft.wednesday_available ?? null}
-                onChange={(v) => setDraft({ ...draft, wednesday_available: v })}
+                onChange={(v) => setDraft({ wednesday_available: v })}
               />
               <TriSelect
                 label="Family dependent"
                 value={draft.has_family_dependent ?? null}
-                onChange={(v) =>
-                  setDraft({ ...draft, has_family_dependent: v })
-                }
+                onChange={(v) => setDraft({ has_family_dependent: v })}
               />
             </div>
 
@@ -832,10 +842,7 @@ function WaitlistEditModal({
                   style={inputStyle}
                   value={draft.transport_mode ?? ""}
                   onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      transport_mode: e.target.value || null,
-                    })
+                    setDraft({ transport_mode: e.target.value || null })
                   }
                 >
                   <option value="">—</option>
@@ -851,10 +858,7 @@ function WaitlistEditModal({
                   style={inputStyle}
                   value={draft.family_arrangement ?? ""}
                   onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      family_arrangement: e.target.value || null,
-                    })
+                    setDraft({ family_arrangement: e.target.value || null })
                   }
                 />
               </Field>
@@ -875,10 +879,7 @@ function WaitlistEditModal({
                   style={inputStyle}
                   value={draft.assigned_caller_id ?? ""}
                   onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      assigned_caller_id: e.target.value || null,
-                    })
+                    setDraft({ assigned_caller_id: e.target.value || null })
                   }
                 >
                   <option value="">Unassigned</option>
@@ -893,9 +894,7 @@ function WaitlistEditModal({
                 <select
                   style={inputStyle}
                   value={draft.status ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, status: e.target.value })
-                  }
+                  onChange={(e) => setDraft({ status: e.target.value })}
                 >
                   {STATUS_OPTS.map((o) => (
                     <option key={o.value} value={o.value}>
@@ -909,7 +908,9 @@ function WaitlistEditModal({
                   style={inputStyle}
                   value={draft.contact_preference ?? "UNSPECIFIED"}
                   onChange={(e) =>
-                    setDraft({ ...draft, contact_preference: e.target.value })
+                    setDraft({
+                      contact_preference: e.target.value as ContactPreference,
+                    })
                   }
                 >
                   {CONTACT_PREF_OPTS.map((o) => (

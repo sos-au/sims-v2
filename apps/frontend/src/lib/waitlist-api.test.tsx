@@ -60,7 +60,7 @@ describe("useBulkUpdateContactPreference", () => {
     });
   });
 
-  it("surfaces a failed entry PATCH as a mutation error", async () => {
+  it("returns per-entry results when one PATCH fails", async () => {
     patch
       .mockResolvedValueOnce({ data: {} })
       .mockRejectedValueOnce(new Error("boom"));
@@ -71,6 +71,9 @@ describe("useBulkUpdateContactPreference", () => {
         ids: ["entry-1", "entry-2"],
         preference: "YES",
       }),
-    ).rejects.toThrow("boom");
+    ).resolves.toEqual({
+      updatedIds: ["entry-1"],
+      failedIds: ["entry-2"],
+    });
   });
 });

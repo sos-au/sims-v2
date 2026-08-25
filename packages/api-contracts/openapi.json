@@ -15029,15 +15029,7 @@
             "title": "Assigned Caller Id"
           },
           "contact_preference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contact Preference"
+            "$ref": "#/components/schemas/ContactPreference"
           },
           "family_arrangement": {
             "anyOf": [

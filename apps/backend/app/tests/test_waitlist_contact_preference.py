@@ -128,6 +128,38 @@ def test_patch_rejects_unknown_preference(authz_client, session):
     assert _preference_audits(session, sangat.id) == []
 
 
+def test_patch_rejects_null_preference(authz_client, session):
+    centre, sangat, entry = _waitlisted_sangat(session)
+    authz_client.set_user(_make_coordinator(session, centre.id))
+
+    response = authz_client.patch(f"{API}/{entry.id}", json={"contact_preference": None})
+    assert response.status_code == 422
+
+    session.expire_all()
+    stored = session.get(Sangat, sangat.id)
+    assert stored is not None
+    assert stored.contact_preference == ContactPreference.UNSPECIFIED
+    assert _preference_audits(session, sangat.id) == []
+
+
+def test_patch_rejects_cross_centre_sangat_link(authz_client, session):
+    centre, sangat, entry = _waitlisted_sangat(session)
+    other_centre = _make_centre(session, "OTHER")
+    sangat.centre_id = other_centre.id
+    session.add(sangat)
+    session.commit()
+    authz_client.set_user(_make_coordinator(session, centre.id))
+
+    response = authz_client.patch(f"{API}/{entry.id}", json={"contact_preference": "YES"})
+    assert response.status_code == 409
+
+    session.expire_all()
+    stored = session.get(Sangat, sangat.id)
+    assert stored is not None
+    assert stored.contact_preference == ContactPreference.UNSPECIFIED
+    assert _preference_audits(session, sangat.id) == []
+
+
 def test_detail_and_list_project_contact_preference(authz_client, session):
     centre, sangat, entry = _waitlisted_sangat(session)
     sangat.contact_preference = ContactPreference.NO

@@ -168,7 +168,7 @@ class WaitlistEntryUpdate(SQLModel):
     planned_leave_6m: Optional[bool] = None
     # Lives on the linked sangat person, not the entry — callers record
     # "happy to be contacted?" answers straight from the waitlist workflow.
-    contact_preference: Optional[str] = None
+    contact_preference: ContactPreference = None
 
 
 # ---------------------------------------------------------------------------
@@ -977,36 +977,76 @@ def update_waitlist_entry(
     # Contact preference lives on the linked sangat person; written via raw SQL
     # like sangat.py (the legacy mixed-case ``title`` enum breaks ORM loads) and
     # audited as a sangat field change, not a waitlist_entry one.
-    if "contact_preference" in data and data["contact_preference"] is not None:
-        try:
-            new_pref = ContactPreference(data["contact_preference"])
-        except ValueError:
+    if "contact_preference" in data:
+        if data["contact_preference"] is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Invalid contact preference: {data['contact_preference']}",
+                detail="contact_preference must be YES, NO or UNSPECIFIED",
+            )
+        try:
+            new_pref = ContactPreference(data["contact_preference"])
+        except TypeError, ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="contact_preference must be YES, NO or UNSPECIFIED",
             )
         pref_row = db.execute(
-            text("SELECT contact_preference FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+            text(
+                "SELECT centre_id, contact_preference FROM sangat "
+                "WHERE id = :sid AND deleted_at IS NULL"
+            ),
             {"sid": entry.sangat_id},
         ).first()
-        if pref_row is not None and pref_row[0] != new_pref.value:
-            db.execute(
+        if pref_row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found"
+            )
+        if pref_row[0] != entry.centre_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Sangat person and waitlist entry must belong to the same centre.",
+            )
+        old_pref = pref_row[1]
+        if old_pref != new_pref.value:
+            updated = db.execute(
                 text(
                     "UPDATE sangat SET contact_preference = :cp, updated_by = :uid, "
-                    "updated_at = CURRENT_TIMESTAMP WHERE id = :sid"
+                    "updated_at = CURRENT_TIMESTAMP WHERE id = :sid "
+                    "AND centre_id = :cid AND deleted_at IS NULL "
+                    "AND contact_preference = :old_cp"
                 ),
-                {"cp": new_pref.value, "uid": current_user.id, "sid": entry.sangat_id},
+                {
+                    "cp": new_pref.value,
+                    "uid": current_user.id,
+                    "sid": entry.sangat_id,
+                    "cid": entry.centre_id,
+                    "old_cp": old_pref,
+                },
             )
-            audit_service.record_field_changes(
-                db,
-                entity_type="sangat",
-                entity_id=entry.sangat_id,
-                actor_id=current_user.id,
-                centre_id=entry.centre_id,
-                before={"contact_preference": pref_row[0]},
-                after={"contact_preference": new_pref.value},
-                action="sangat.update",
-            )
+            if updated.rowcount != 1:
+                current_pref = db.execute(
+                    text(
+                        "SELECT contact_preference FROM sangat "
+                        "WHERE id = :sid AND centre_id = :cid AND deleted_at IS NULL"
+                    ),
+                    {"sid": entry.sangat_id, "cid": entry.centre_id},
+                ).scalar_one_or_none()
+                if current_pref != new_pref.value:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Contact preference changed. Retry this update.",
+                    )
+            else:
+                audit_service.record_field_changes(
+                    db,
+                    entity_type="sangat",
+                    entity_id=entry.sangat_id,
+                    actor_id=current_user.id,
+                    centre_id=entry.centre_id,
+                    before={"contact_preference": old_pref},
+                    after={"contact_preference": new_pref.value},
+                    action="sangat.update",
+                )
 
     entry.updated_by = current_user.id
     db.add(entry)
