@@ -27,6 +27,8 @@ from app.models.audit_log import AuditDenialCoalesce, AuditLogListResponse
 from app.models.centre import Centre
 from app.services.audit_explorer import (
     AuditQueryFilters,
+    centre_reference_map_for_rows,
+    entity_id_for_reference,
     entity_references_for_rows,
     export_audit_evidence,
     query_audit_rows,
@@ -45,7 +47,7 @@ router = APIRouter(prefix="/audit-log", tags=["audit"])
 
 class AuditFilterQuery(BaseModel):
     entity_type: str | None = Field(default=None, max_length=40)
-    entity_id: str | None = Field(default=None, max_length=36)
+    entity_reference: str | None = Field(default=None, max_length=255)
     centre_id: str | None = Field(default=None, max_length=36)
     event_class: str | None = Field(default=None, max_length=32)
     action: str | None = Field(default=None, max_length=40)
@@ -158,11 +160,39 @@ def _persisted_centre_id(db: SessionDep, centre_id: str | None) -> str | None:
     return None
 
 
+def _resolved_entity_id(
+    db: SessionDep,
+    *,
+    entity_type: str | None,
+    entity_id: str | None,
+    entity_reference: str | None,
+    centre_id: str | None,
+    scoped_centre_ids: set[str] | None,
+) -> str | None:
+    if entity_reference is None:
+        return entity_id
+    if not entity_reference.strip():
+        return None
+    return (
+        entity_id_for_reference(
+            db,
+            entity_type=entity_type,
+            reference=entity_reference,
+            centre_id=centre_id,
+            scoped_centre_ids=scoped_centre_ids,
+        )
+        or "__audit_reference_not_found__"
+    )
+
+
 def _filters(
     *,
     entity_type: str | None,
     entity_id: str | None,
+    entity_reference: str | None,
+    entity_reference_not_found: bool,
     centre_id: str | None,
+    centre_reference: str | None,
     event_class: str | None,
     action: str | None,
     source: str | None,
@@ -171,7 +201,10 @@ def _filters(
     return AuditQueryFilters(
         entity_type=entity_type,
         entity_id=entity_id,
+        entity_reference=entity_reference,
+        entity_reference_not_found=entity_reference_not_found,
         centre_id=centre_id,
+        centre_reference=centre_reference,
         event_class=event_class,
         action=action,
         source=source,
@@ -240,10 +273,25 @@ def list_audit_log(
         second_precision=db.get_bind().dialect.name == "mysql",
     )
 
+    resolved_entity_id = _resolved_entity_id(
+        db,
+        entity_type=query.entity_type,
+        entity_id=None,
+        entity_reference=query.entity_reference,
+        centre_id=requested_centre_id,
+        scoped_centre_ids=scoped,
+    )
     filters = _filters(
         entity_type=query.entity_type,
-        entity_id=query.entity_id,
+        entity_id=resolved_entity_id,
+        entity_reference=query.entity_reference,
+        entity_reference_not_found=(
+            query.entity_reference is not None and resolved_entity_id is None
+        ),
         centre_id=query.centre_id,
+        centre_reference=(
+            db.get(Centre, requested_centre_id).code if requested_centre_id else None
+        ),
         event_class=query.event_class,
         action=query.action,
         source=query.source,
@@ -268,12 +316,14 @@ def list_audit_log(
         snapshot_at=snapshot_at,
     )
     entity_references = entity_references_for_rows(db, rows)
+    centre_references = centre_reference_map_for_rows(db, rows)
     return AuditLogListResponse(
         total=total,
         items=[
             row_to_read(
                 row,
                 entity_reference=entity_references.get((row.entity_type, row.entity_id)),
+                centre_reference=centre_references.get(row.centre_id),
             )
             for row in rows
         ],
@@ -332,10 +382,25 @@ def export_audit_log(
             coalesce_key=f"scope:{_scope_digest(requested_centre_id)}",
         )
         raise
+    resolved_entity_id = _resolved_entity_id(
+        db,
+        entity_type=query.entity_type,
+        entity_id=None,
+        entity_reference=query.entity_reference,
+        centre_id=requested_centre_id,
+        scoped_centre_ids=scoped,
+    )
     filters = _filters(
         entity_type=query.entity_type,
-        entity_id=query.entity_id,
+        entity_id=resolved_entity_id,
+        entity_reference=query.entity_reference,
+        entity_reference_not_found=(
+            query.entity_reference is not None and resolved_entity_id is None
+        ),
         centre_id=query.centre_id,
+        centre_reference=(
+            db.get(Centre, requested_centre_id).code if requested_centre_id else None
+        ),
         event_class=query.event_class,
         action=query.action,
         source=query.source,

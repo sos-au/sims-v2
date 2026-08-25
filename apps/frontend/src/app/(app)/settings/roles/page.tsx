@@ -470,7 +470,7 @@ export default function RolesPage() {
                           {can("audit.read") && (
                             <Link
                               className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-muted"
-                              href={auditLogHref("user", user.id)}
+                              href={auditLogHref("user", user.username)}
                               aria-label={`View history for ${user.name}`}
                             >
                               <Icon name="history" /> History

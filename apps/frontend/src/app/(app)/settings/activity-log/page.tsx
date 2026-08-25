@@ -248,24 +248,19 @@ function formatAuditValue(
   return value;
 }
 
-function formatEntity(
-  entityType: string,
-  entityId: string,
-  reference?: string | null,
-): string {
-  if (!reference || reference === entityId) return `${entityType} ${entityId}`;
-  return `${entityType} ${reference} (${entityId})`;
+function formatEntity(entityType: string, reference?: string | null): string {
+  return `${entityType} ${reference ?? "Reference unavailable"}`;
 }
 
 export default function ActivityLogPage() {
   const search = useSearchParams();
   // A record's "History" / "Audit trail" link lands here with
-  // ?entity_type=&entity_id= (see auditLogHref in lib/audit-display.ts).
+  // ?entity_type=&entity_reference= (see auditLogHref in lib/audit-display.ts).
   // Keying the inner view by the incoming scope forces a clean remount
   // (fresh filter state) if the user follows a "History" link for a
   // *different* record while this page is already open — Next's app router
   // otherwise keeps this page instance mounted across such navigations.
-  const key = `${search.get("entity_type") ?? ""}:${search.get("entity_id") ?? ""}`;
+  const key = `${search.get("entity_type") ?? ""}:${search.get("entity_reference") ?? ""}:${search.get("entity_id") ? "legacy" : ""}`;
   return <ActivityLogView key={key} />;
 }
 
@@ -274,8 +269,10 @@ function ActivityLogView() {
   const { centre, centres, centreId } = useCentre();
   const search = useSearchParams();
   const scopedEntityType = search.get("entity_type") ?? "";
-  const scopedEntityId = search.get("entity_id") ?? "";
-  const isRecordScoped = Boolean(scopedEntityType && scopedEntityId);
+  const legacyEntityId = search.get("entity_id");
+  const scopedEntityReference = search.get("entity_reference") ?? "";
+  const isRecordScoped = Boolean(scopedEntityType && scopedEntityReference);
+  const hasLegacyScope = Boolean(legacyEntityId);
   const requestedCentreId = search.get("centre_id");
   const auditCentreId =
     isRecordScoped && !requestedCentreId ? null : requestedCentreId || centreId;
@@ -283,14 +280,16 @@ function ActivityLogView() {
     centres.find((item) => item.id === auditCentreId) ?? centre;
 
   // A record's "History" / "Audit trail" link lands here with
-  // ?entity_type=&entity_id= (see auditLogHref in lib/audit-display.ts).
+  // ?entity_type=&entity_reference= (see auditLogHref in lib/audit-display.ts).
   // When both are present the view is locked to that one record — the
-  // entity-type/entity-id controls become a fixed banner instead of editable
+  // entity-type/entity-reference controls become a fixed banner instead of editable
   // filters, so the scope can't be silently broadened by mistake. Leaving the
   // record-scoped view is an explicit action ("View all activity"), not the
   // default.
   const [entityType, setEntityType] = React.useState(scopedEntityType);
-  const [entityId, setEntityId] = React.useState(scopedEntityId);
+  const [entityReference, setEntityReference] = React.useState(
+    scopedEntityReference,
+  );
   const [eventClass, setEventClass] = React.useState("");
   const [action, setAction] = React.useState("");
   const [source, setSource] = React.useState("");
@@ -307,7 +306,7 @@ function ActivityLogView() {
   const filterKey = JSON.stringify([
     auditCentreId ?? "",
     entityType,
-    entityId,
+    entityReference,
     eventClass,
     action,
     source,
@@ -319,7 +318,7 @@ function ActivityLogView() {
   const { data, isError, isLoading } = useAuditLog({
     centreId: auditCentreId,
     entityType,
-    entityId: entityId || undefined,
+    entityReference: entityReference || undefined,
     eventClass: eventClass || undefined,
     action: action || undefined,
     source: source || undefined,
@@ -327,7 +326,7 @@ function ActivityLogView() {
     limit: PAGE_SIZE,
     offset,
     snapshotAt,
-    enabled: !meLoading && can("audit.read"),
+    enabled: !meLoading && can("audit.read") && !hasLegacyScope,
   });
 
   const setOffset = (next: number) =>
@@ -361,6 +360,21 @@ function ActivityLogView() {
     );
   }
 
+  if (hasLegacyScope) {
+    return (
+      <div
+        className="card card-pad"
+        style={{ maxWidth: 620, margin: "40px auto" }}
+      >
+        <h1 style={{ fontSize: 18, fontWeight: 800 }}>History link expired</h1>
+        <p className="faint" style={{ marginTop: 8 }}>
+          Open History again from its record page to use its current human
+          reference.
+        </p>
+      </div>
+    );
+  }
+
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const page = Math.floor(offset / PAGE_SIZE) + 1;
@@ -380,7 +394,7 @@ function ActivityLogView() {
       await downloadAuditExport({
         centreId: auditCentreId,
         entityType,
-        entityId: entityId || undefined,
+        entityReference: entityReference || undefined,
         eventClass: eventClass || undefined,
         action: action || undefined,
         source: source || undefined,
@@ -469,7 +483,9 @@ function ActivityLogView() {
                 {ENTITY_TYPE_LABEL[scopedEntityType] ?? scopedEntityType}
               </strong>{" "}
               <span className="faint">
-                {items[0]?.entity_reference ?? scopedEntityId}
+                {items[0]?.entity_reference ??
+                  scopedEntityReference ??
+                  "Reference unavailable"}
               </span>
             </span>
             <Link
@@ -537,13 +553,13 @@ function ActivityLogView() {
           </select>
           <input
             type="text"
-            aria-label="Filter by entity ID"
-            placeholder="Filter by entity ID"
+            aria-label="Filter by human reference"
+            placeholder="Filter by human reference"
             style={{ ...inputStyle, width: 260 }}
-            value={entityId}
-            maxLength={36}
+            value={entityReference}
+            maxLength={255}
             disabled={isRecordScoped}
-            onChange={(e) => setEntityId(e.target.value)}
+            onChange={(e) => setEntityReference(e.target.value)}
           />
           <input
             type="text"
@@ -592,21 +608,15 @@ function ActivityLogView() {
                 </td>
               </tr>
             )}
-            {items.map((it) => (
-              <tr key={it.id}>
+            {items.map((it, index) => (
+              <tr key={`${it.created_at}-${index}`}>
                 <td className="faint">
                   {formatDisplayDateTime(
                     it.created_at,
                     auditCentre?.timezone,
                   ) ?? "—"}
                 </td>
-                <td>
-                  {formatEntity(
-                    it.entity_type,
-                    it.entity_id,
-                    it.entity_reference,
-                  )}
-                </td>
+                <td>{formatEntity(it.entity_type, it.entity_reference)}</td>
                 <td>{ACTION_LABEL[it.action] ?? it.action}</td>
                 <td className="faint">{it.event_class}</td>
                 <td className="faint">{it.source}</td>

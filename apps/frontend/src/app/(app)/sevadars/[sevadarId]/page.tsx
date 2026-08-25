@@ -382,16 +382,26 @@ export default function SevadarProfilePage() {
                 </button>
               )}
               <CheckInButton sevadarId={s.id} />
-              {canInCentre("audit.read", s.centre_id) && (
-                <Link
-                  className="btn btn-sm"
-                  href={auditLogHref("sevadar", s.id, s.centre_id)}
-                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
-                >
-                  <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
-                  History
-                </Link>
-              )}
+              {canInCentre("audit.read", s.centre_id) &&
+                (s.human_ref || s.legacy_sevadar_id != null) && (
+                  <Link
+                    className="btn btn-sm"
+                    href={auditLogHref(
+                      "sevadar",
+                      s.human_ref ??
+                        (s.legacy_sevadar_id != null
+                          ? `#${s.legacy_sevadar_id}`
+                          : null),
+                    )}
+                    style={{
+                      color: "white",
+                      background: "oklch(0.42 0.05 262)",
+                    }}
+                  >
+                    <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
+                    History
+                  </Link>
+                )}
               <Link
                 className="btn btn-sm sevadar-profile-action"
                 href={`/sevadars/${s.id}/edit`}
@@ -836,6 +846,7 @@ const CERT_BADGE: Record<CertStatus, CertificateBadge> = {
   EXPIRED: { kind: "danger", label: "Expired" },
   NONE: { kind: "gray", label: "No expiry" },
   PENDING: { kind: "warn", label: "Pending" },
+  NOT_SIGHTED: { kind: "warn", label: "Not sighted" },
   WAIVED: { kind: "gray", label: "Waived" },
 };
 

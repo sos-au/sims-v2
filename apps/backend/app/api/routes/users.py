@@ -55,6 +55,10 @@ class UserRef(SQLModel):
     name: str
 
 
+class RoleAssigneeRef(UserRef):
+    username: str
+
+
 class UserDirectoryItem(UserRef):
     username: str
     email: Optional[str] = None
@@ -208,6 +212,11 @@ class UserStatusUpdate(SQLModel):
 def _user_ref(user: User) -> UserRef:
     name = " ".join(p for p in (user.first_name, user.last_name) if p).strip()
     return UserRef(id=user.id, name=name or user.username)
+
+
+def _role_assignee_ref(user: User) -> RoleAssigneeRef:
+    name = " ".join(p for p in (user.first_name, user.last_name) if p).strip()
+    return RoleAssigneeRef(id=user.id, name=name or user.username, username=user.username)
 
 
 def _directory_item(
@@ -1193,12 +1202,12 @@ def _record_role_revoke_denied(
 
 @router.get(
     "/role-assignees",
-    response_model=list[UserRef],
+    response_model=list[RoleAssigneeRef],
     dependencies=[Depends(require_permission("role.assign"))],
 )
 def list_role_assignees(
     *, db: SessionDep, access: CurrentAccess, query: RoleAssigneeQuery = Depends()
-) -> list[UserRef]:
+) -> list[RoleAssigneeRef]:
     """Active users visible in exact role-assignment scope."""
     centre_ids = _role_assignable_centre_ids(access)
     statement = select(User).where(User.is_active == True)  # noqa: E712
@@ -1233,7 +1242,7 @@ def list_role_assignees(
     users = db.exec(
         statement.order_by(*_user_name_order()).offset(query.offset).limit(query.limit)
     ).all()
-    refs = [_user_ref(user) for user in users]
+    refs = [_role_assignee_ref(user) for user in users]
     return refs
 
 

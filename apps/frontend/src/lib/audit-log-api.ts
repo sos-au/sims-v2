@@ -14,7 +14,7 @@ import { queryKeys } from "@/lib/query-keys";
 export interface AuditLogParams {
   centreId?: string | null;
   entityType?: string;
-  entityId?: string;
+  entityReference?: string;
   eventClass?: string;
   action?: string;
   source?: string;
@@ -29,7 +29,7 @@ function toQueryParams(params: AuditLogParams) {
   return {
     centre_id: params.centreId || undefined,
     entity_type: params.entityType || undefined,
-    entity_id: params.entityId || undefined,
+    entity_reference: params.entityReference || undefined,
     event_class: params.eventClass || undefined,
     action: params.action || undefined,
     source: params.source || undefined,
@@ -44,7 +44,7 @@ export function useAuditLog(params: AuditLogParams) {
   const {
     centreId,
     entityType,
-    entityId,
+    entityReference,
     eventClass,
     action,
     source,
@@ -58,7 +58,7 @@ export function useAuditLog(params: AuditLogParams) {
     queryKey: queryKeys.auditLog(
       centreId ?? "",
       entityType ?? "",
-      entityId ?? "",
+      entityReference ?? "",
       eventClass ?? "",
       action ?? "",
       source ?? "",
@@ -76,7 +76,7 @@ export function useAuditLog(params: AuditLogParams) {
           params: toQueryParams({
             centreId,
             entityType,
-            entityId,
+            entityReference,
             eventClass,
             action,
             source,

@@ -9,12 +9,7 @@ from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.check_in import CheckInGateStatus, CheckInRule, CheckInRuleType
 from app.models.sangat import Sangat
-from app.models.sevadar import (
-    CertificateType,
-    Sevadar,
-    SevadarCertificate,
-    SevdarStatus,
-)
+from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
 from app.services.check_in_policy import evaluate_check_in_gates
 
 pytestmark = pytest.mark.unit
@@ -56,7 +51,8 @@ def test_requires_expiry_has_pending_expired_and_waived_outcomes(session: Sessio
     session.add(certificate)
     session.commit()
     gates, _ = evaluate_check_in_gates(session, centre_id=centre.id, sevadar_id=sevadar.id)
-    assert gates[0].status == CheckInGateStatus.PENDING
+    assert gates[0].status == CheckInGateStatus.BLOCKED
+    assert "admin office" in gates[0].detail
 
     certificate.expiry_date = date.today() - timedelta(days=1)
     session.add(certificate)
@@ -64,6 +60,7 @@ def test_requires_expiry_has_pending_expired_and_waived_outcomes(session: Sessio
     gates, _ = evaluate_check_in_gates(session, centre_id=centre.id, sevadar_id=sevadar.id)
     assert gates[0].status == CheckInGateStatus.BLOCKED
     assert "expired" in gates[0].detail
+    assert "admin office" in gates[0].detail
 
     certificate.waived_at = utc_now()
     certificate.waiver_note = "Approved exception"

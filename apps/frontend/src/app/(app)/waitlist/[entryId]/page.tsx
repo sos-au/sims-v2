@@ -204,16 +204,21 @@ export default function WaitlistDetailPage() {
               </div>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              {canInCentre("audit.read", w.centre_id) && (
-                <Link
-                  className="btn btn-sm"
-                  href={auditLogHref("waitlist_entry", w.id, w.centre_id)}
-                  style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
-                >
-                  <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
-                  History
-                </Link>
-              )}
+              {canInCentre("audit.read", w.centre_id) &&
+                w.sangat_human_ref &&
+                w.waitlist_type_code && (
+                  <Link
+                    className="btn btn-sm"
+                    href={auditLogHref(
+                      "waitlist_entry",
+                      `${w.sangat_human_ref}/${w.waitlist_type_code}`,
+                    )}
+                    style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
+                  >
+                    <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
+                    History
+                  </Link>
+                )}
               <Link
                 href={`/sangat/${w.sangat_id}`}
                 className="btn btn-sm wl-detail-action"

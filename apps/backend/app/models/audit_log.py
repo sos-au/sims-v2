@@ -54,9 +54,7 @@ class AuditDenialCoalesce(SQLModel, table=True):
 
 
 class AuditLogRead(SQLModel):
-    id: str
     entity_type: str
-    entity_id: str
     entity_reference: Optional[str] = None
     action: str
     event_class: str
@@ -69,7 +67,7 @@ class AuditLogRead(SQLModel):
     reason: Optional[str] = None
     subject_version: Optional[int] = None
     redaction_policy: str = "default-v1"
-    centre_id: Optional[str] = None
+    centre_reference: Optional[str] = None
     actor_name: Optional[str] = None
     created_at: datetime
 
