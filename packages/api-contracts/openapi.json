@@ -14597,6 +14597,16 @@
             "title": "Contact Attempts",
             "type": "array"
           },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactPreference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email": {
             "anyOf": [
               {
@@ -15052,6 +15062,9 @@
             ],
             "title": "Assigned Caller Id"
           },
+          "contact_preference": {
+            "$ref": "#/components/schemas/ContactPreference"
+          },
           "family_arrangement": {
             "anyOf": [
               {
@@ -15239,6 +15252,16 @@
             "default": 0,
             "title": "Contact Count",
             "type": "integer"
+          },
+          "contact_preference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactPreference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "first_name": {
             "anyOf": [

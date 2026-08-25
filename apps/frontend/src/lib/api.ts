@@ -50,12 +50,12 @@ function storedCsrfToken(): string | null {
   return csrfToken;
 }
 
-async function ensureCsrfToken(): Promise<string> {
+async function ensureCsrfToken(timeout?: number): Promise<string> {
   const current = storedCsrfToken();
   if (current) return current;
   const { data } = await axios.get<{ csrf_token: string }>(
     `${API_BASE}/api/v1/auth/csrf`,
-    { withCredentials: true },
+    { withCredentials: true, timeout },
   );
   setCsrfToken(data.csrf_token);
   return data.csrf_token;
@@ -81,7 +81,11 @@ api.interceptors.request.use(async (config) => {
     !SAFE_METHODS.has(method) &&
     !CSRF_EXEMPT_PATHS.has(requestPath(config))
   ) {
-    setRequestHeader(config, "x-csrf-token", await ensureCsrfToken());
+    setRequestHeader(
+      config,
+      "x-csrf-token",
+      await ensureCsrfToken(config.timeout),
+    );
   }
   return config;
 });

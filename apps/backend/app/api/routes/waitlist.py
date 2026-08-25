@@ -4,7 +4,7 @@ GET   /waitlist                       — list waitlist entries enriched with sa
 GET   /waitlist/export                — CSV matching list filters (Spec 10 EXP-04)
 POST  /waitlist                       — add a sangat person to a waitlist
 GET   /waitlist/{id}                  — enriched detail (sangat person, caller, contact log)
-PATCH /waitlist/{id}                  — update assigned caller / status
+PATCH /waitlist/{id}                  — update assigned caller / status / contact preference
 POST  /waitlist/{id}/contact-attempts — log a contact attempt (Call/SMS/Email/In person)
 """
 
@@ -32,7 +32,7 @@ from app.api.deps import (
 from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.rotation import RotationCycle, RotationProposal
-from app.models.sangat import GenderEnum, Sangat
+from app.models.sangat import ContactPreference, GenderEnum, Sangat
 from app.models.user import User
 from app.models.waitlist import (
     ContactMethod,
@@ -81,6 +81,7 @@ class WaitlistListItem(SQLModel):
     gender: Optional[GenderEnum]
     birth_year: Optional[int] = None
     suburb: Optional[str] = None
+    contact_preference: Optional[ContactPreference] = None
     photo_url: Optional[str] = None  # /api/v1/files/{id} from the sangat person's photo, else null
     centre_id: str
     waitlist_type_id: str
@@ -137,6 +138,7 @@ class WaitlistDetail(SQLModel):
     email: Optional[str]
     suburb: Optional[str]
     birth_year: Optional[int]
+    contact_preference: Optional[ContactPreference] = None
     photo_url: Optional[str] = None  # /api/v1/files/{id} from the sangat person's photo, else null
     is_sevadar: bool
     sevadar_id: Optional[str]
@@ -167,6 +169,9 @@ class WaitlistEntryUpdate(SQLModel):
     has_family_dependent: Optional[bool] = None
     family_arrangement: Optional[str] = None
     planned_leave_6m: Optional[bool] = None
+    # Lives on the linked sangat person, not the entry — callers record
+    # "happy to be contacted?" answers straight from the waitlist workflow.
+    contact_preference: ContactPreference = None
 
 
 # ---------------------------------------------------------------------------
@@ -265,20 +270,35 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
     mrow = db.execute(
         text(
             "SELECT m.first_name, m.last_name, m.gender, m.mobile, m.email, m.birth_year, "
-            "sd.photo_file_id FROM sangat m "
+            "sd.photo_file_id, m.contact_preference FROM sangat m "
             "LEFT JOIN sevadar sd ON sd.sangat_id = m.id AND sd.deleted_at IS NULL "
             "WHERE m.id = :sid AND m.deleted_at IS NULL"
         ),
         {"sid": entry.sangat_id},
     ).first()
     first_name = last_name = gender_raw = mobile = email = birth_year = photo_file_id = None
+    contact_pref_raw = None
     if mrow is not None:
-        first_name, last_name, gender_raw, mobile, email, birth_year, photo_file_id = mrow
+        (
+            first_name,
+            last_name,
+            gender_raw,
+            mobile,
+            email,
+            birth_year,
+            photo_file_id,
+            contact_pref_raw,
+        ) = mrow
 
     try:
         gender = GenderEnum(gender_raw) if gender_raw else None
     except ValueError:
         gender = None
+
+    try:
+        contact_preference = ContactPreference(contact_pref_raw) if contact_pref_raw else None
+    except ValueError:
+        contact_preference = None
 
     sub_row = db.execute(
         text(
@@ -370,6 +390,7 @@ def _build_detail(db, entry: WaitlistEntry) -> WaitlistDetail:
         email=email,
         suburb=suburb,
         birth_year=birth_year,
+        contact_preference=contact_preference,
         photo_url=_photo_url(photo_file_id if sevadar_id else None),
         is_sevadar=sevadar_id is not None,
         sevadar_id=sevadar_id,
@@ -502,7 +523,8 @@ def list_waitlist(
                 f"SELECT m.id, m.first_name, m.last_name, m.gender, m.birth_year, "
                 f"sd.photo_file_id, "
                 f"EXISTS (SELECT 1 FROM sevadar sv WHERE sv.sangat_id = m.id "
-                f"AND sv.deleted_at IS NULL) AS is_sevadar "
+                f"AND sv.deleted_at IS NULL) AS is_sevadar, "
+                f"m.contact_preference "
                 f"FROM sangat m LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
                 f"AND sd.deleted_at IS NULL "
                 f"WHERE m.deleted_at IS NULL AND m.id IN ({placeholders})"
@@ -516,6 +538,7 @@ def list_waitlist(
                 mrow[4],
                 mrow[5],
                 bool(mrow[6]),
+                mrow[7],
             )
         srows = db.execute(
             text(
@@ -578,12 +601,24 @@ def list_waitlist(
 
     items: list[WaitlistListItem] = []
     for entry in entries:
-        minfo = sangat_lookup.get(entry.sangat_id, (None, None, None, None, None, False))
-        first_name, last_name, gender_raw, birth_year, photo_file_id, is_sevadar = minfo
+        minfo = sangat_lookup.get(entry.sangat_id, (None, None, None, None, None, False, None))
+        (
+            first_name,
+            last_name,
+            gender_raw,
+            birth_year,
+            photo_file_id,
+            is_sevadar,
+            contact_pref_raw,
+        ) = minfo
         try:
             gender = GenderEnum(gender_raw) if gender_raw else None
         except ValueError:
             gender = None
+        try:
+            contact_preference = ContactPreference(contact_pref_raw) if contact_pref_raw else None
+        except ValueError:
+            contact_preference = None
 
         items.append(
             WaitlistListItem(
@@ -594,6 +629,7 @@ def list_waitlist(
                 gender=gender,
                 birth_year=birth_year,
                 suburb=suburb_lookup.get(entry.sangat_id),
+                contact_preference=contact_preference,
                 photo_url=_photo_url(photo_file_id if is_sevadar else None),
                 centre_id=entry.centre_id,
                 waitlist_type_id=entry.waitlist_type_id,
@@ -948,6 +984,80 @@ def update_waitlist_entry(
     ):
         if field in data:
             setattr(entry, field, data[field])
+
+    # Contact preference lives on the linked sangat person; written via raw SQL
+    # like sangat.py (the legacy mixed-case ``title`` enum breaks ORM loads) and
+    # audited as a sangat field change, not a waitlist_entry one.
+    if "contact_preference" in data:
+        if data["contact_preference"] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="contact_preference must be YES, NO or UNSPECIFIED",
+            )
+        try:
+            new_pref = ContactPreference(data["contact_preference"])
+        except TypeError, ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="contact_preference must be YES, NO or UNSPECIFIED",
+            )
+        pref_row = db.execute(
+            text(
+                "SELECT centre_id, contact_preference FROM sangat "
+                "WHERE id = :sid AND deleted_at IS NULL"
+            ),
+            {"sid": entry.sangat_id},
+        ).first()
+        if pref_row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found"
+            )
+        if pref_row[0] != entry.centre_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Sangat person and waitlist entry must belong to the same centre.",
+            )
+        old_pref = pref_row[1]
+        if old_pref != new_pref.value:
+            updated = db.execute(
+                text(
+                    "UPDATE sangat SET contact_preference = :cp, updated_by = :uid, "
+                    "updated_at = CURRENT_TIMESTAMP WHERE id = :sid "
+                    "AND centre_id = :cid AND deleted_at IS NULL "
+                    "AND contact_preference = :old_cp"
+                ),
+                {
+                    "cp": new_pref.value,
+                    "uid": current_user.id,
+                    "sid": entry.sangat_id,
+                    "cid": entry.centre_id,
+                    "old_cp": old_pref,
+                },
+            )
+            if updated.rowcount != 1:
+                current_pref = db.execute(
+                    text(
+                        "SELECT contact_preference FROM sangat "
+                        "WHERE id = :sid AND centre_id = :cid AND deleted_at IS NULL"
+                    ),
+                    {"sid": entry.sangat_id, "cid": entry.centre_id},
+                ).scalar_one_or_none()
+                if current_pref != new_pref.value:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Contact preference changed. Retry this update.",
+                    )
+            else:
+                audit_service.record_field_changes(
+                    db,
+                    entity_type="sangat",
+                    entity_id=entry.sangat_id,
+                    actor_id=current_user.id,
+                    centre_id=entry.centre_id,
+                    before={"contact_preference": old_pref},
+                    after={"contact_preference": new_pref.value},
+                    action="sangat.update",
+                )
 
     entry.updated_by = current_user.id
     db.add(entry)

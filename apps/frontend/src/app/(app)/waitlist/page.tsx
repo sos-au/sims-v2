@@ -26,17 +26,20 @@ import { Pagination } from "@/components/pagination";
 import { downloadWaitlistListCsv, useWaitlist } from "@/lib/people-api";
 import {
   useBulkAssignCaller,
+  useBulkUpdateContactPreference,
   useCallers,
   useUpdateWaitlistEntry,
   useWaitlistEntry,
   type WaitlistPatch,
 } from "@/lib/waitlist-api";
 import { fileUrl } from "@/lib/api";
+import type { ContactPreference } from "@/lib/api-types";
 import { formatDisplayDate } from "@/lib/utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { AssignToRotationModal } from "@/components/waitlist/assign-to-rotation-modal";
 
 const PAGE_SIZE = 50;
+const MAX_BULK_SELECTION = 100;
 
 const STATUS_OPTS = [
   { value: "WAITING", label: "Waiting" },
@@ -55,6 +58,12 @@ const TRANSPORT_OPTS = [
 const YES_NO_OPTS = [
   { value: "true", label: "Yes" },
   { value: "false", label: "No" },
+];
+/** Sangat-level "happy to be contacted?" values (ContactPreference enum). */
+const CONTACT_PREF_OPTS: { value: ContactPreference; label: string }[] = [
+  { value: "YES", label: "Yes" },
+  { value: "NO", label: "No" },
+  { value: "UNSPECIFIED", label: "Not specified" },
 ];
 
 const STATUS_BADGE_KIND: Record<string, BadgeKind> = {
@@ -83,11 +92,13 @@ export default function WaitlistPage() {
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [bulkCaller, setBulkCaller] = React.useState("");
+  const [bulkPref, setBulkPref] = React.useState<ContactPreference | "">("");
   const [assignRotationOpen, setAssignRotationOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
 
   const { data: callers = [] } = useCallers(centreId);
   const bulkAssign = useBulkAssignCaller();
+  const bulkPrefUpdate = useBulkUpdateContactPreference();
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300);
@@ -147,20 +158,42 @@ export default function WaitlistPage() {
   }
 
   const allSelected = list.length > 0 && list.every((w) => selected.has(w.id));
-  const toggleOne = (id: string) =>
+  const toggleOne = (id: string) => {
+    if (!selected.has(id) && selected.size >= MAX_BULK_SELECTION) {
+      toast.error(`Select up to ${MAX_BULK_SELECTION} entries`);
+      return;
+    }
     setSelected((prev) => {
+      if (!prev.has(id) && prev.size >= MAX_BULK_SELECTION) return prev;
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  const toggleAll = () =>
+  };
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelected((prev) => {
+        const next = new Set(prev);
+        list.forEach((w) => next.delete(w.id));
+        return next;
+      });
+      return;
+    }
+    const unselected = list.filter((w) => !selected.has(w.id));
+    const available = MAX_BULK_SELECTION - selected.size;
+    if (unselected.length > available) {
+      toast.error(`Select up to ${MAX_BULK_SELECTION} entries`);
+    }
     setSelected((prev) => {
       const next = new Set(prev);
-      if (allSelected) list.forEach((w) => next.delete(w.id));
-      else list.forEach((w) => next.add(w.id));
+      list
+        .filter((w) => !next.has(w.id))
+        .slice(0, Math.max(0, available))
+        .forEach((w) => next.add(w.id));
       return next;
     });
+  };
   const assignBulk = () => {
     if (!bulkCaller || bulkAssign.isPending) return;
     const ids = [...selected];
@@ -175,6 +208,33 @@ export default function WaitlistPage() {
           setBulkCaller("");
         },
         onError: () => toast.error("Could not assign the caller"),
+      },
+    );
+  };
+  const applyBulkPref = () => {
+    if (!bulkPref || bulkPrefUpdate.isPending) return;
+    const ids = [...selected];
+    bulkPrefUpdate.mutate(
+      { ids, preference: bulkPref },
+      {
+        onSuccess: ({ failedIds, updatedIds }) => {
+          if (failedIds.length > 0) {
+            toast.error(
+              `Updated ${updatedIds.length}; could not update ${failedIds.length}`,
+            );
+          } else {
+            toast.success(
+              `Updated contact preference on ${ids.length} ${ids.length === 1 ? "entry" : "entries"}`,
+            );
+          }
+          if (failedIds.length > 0) {
+            setSelected(new Set(failedIds));
+          } else {
+            setSelected(new Set());
+            setBulkPref("");
+          }
+        },
+        onError: () => toast.error("Could not update the contact preference"),
       },
     );
   };
@@ -316,6 +376,38 @@ export default function WaitlistPage() {
               opacity: 0.4,
             }}
           />
+          <select
+            value={bulkPref}
+            onChange={(e) =>
+              setBulkPref(e.target.value as ContactPreference | "")
+            }
+            style={{ ...inputStyle, maxWidth: 170 }}
+          >
+            <option value="">Contact pref…</option>
+            {CONTACT_PREF_OPTS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={!bulkPref || bulkPrefUpdate.isPending}
+            onClick={applyBulkPref}
+          >
+            <Icon name="check" style={{ width: 15, height: 15 }} />
+            {bulkPrefUpdate.isPending
+              ? "Updating…"
+              : `Set for ${selected.size}`}
+          </button>
+          <div
+            style={{
+              width: 1,
+              height: 22,
+              background: "var(--indigo)",
+              opacity: 0.4,
+            }}
+          />
           <button
             className="btn btn-soft btn-sm"
             onClick={() => setAssignRotationOpen(true)}
@@ -371,6 +463,7 @@ export default function WaitlistPage() {
               <th>Wed. avail.</th>
               <th>Available now</th>
               <th>Transport</th>
+              <th>Contact pref.</th>
               <th style={{ textAlign: "center" }}>Tries</th>
               <th>Status</th>
               <th style={{ width: 40 }}></th>
@@ -380,7 +473,7 @@ export default function WaitlistPage() {
             {isLoading && (
               <tr>
                 <td
-                  colSpan={11}
+                  colSpan={12}
                   style={{
                     textAlign: "center",
                     padding: 32,
@@ -394,7 +487,7 @@ export default function WaitlistPage() {
             {!isLoading && list.length === 0 && (
               <tr>
                 <td
-                  colSpan={11}
+                  colSpan={12}
                   style={{
                     textAlign: "center",
                     padding: 32,
@@ -512,6 +605,19 @@ export default function WaitlistPage() {
                     <span style={{ fontSize: 13 }}>
                       {w.transport_mode ?? "—"}
                     </span>
+                  </td>
+                  <td>
+                    {w.contact_preference === "YES" ? (
+                      <Badge kind="ok">
+                        <Icon name="check" /> Yes
+                      </Badge>
+                    ) : w.contact_preference === "NO" ? (
+                      <Badge kind="danger">No</Badge>
+                    ) : (
+                      <span className="faint" style={{ fontSize: 13 }}>
+                        —
+                      </span>
+                    )}
                   </td>
                   <td style={{ textAlign: "center" }}>
                     <span
@@ -663,6 +769,10 @@ function WaitlistEditModal({
             ? overrides.assigned_caller_id
             : (w.assigned_caller?.id ?? null),
         status: "status" in overrides ? overrides.status : w.status,
+        contact_preference:
+          "contact_preference" in overrides
+            ? overrides.contact_preference
+            : (w.contact_preference ?? "UNSPECIFIED"),
       }
     : null;
   const setDraft = (patch: WaitlistPatch) =>
@@ -671,8 +781,11 @@ function WaitlistEditModal({
   const name = w ? fullName(w.first_name, w.last_name) : "";
 
   const save = () => {
-    if (!draft) return;
-    update.mutate(draft, {
+    if (!draft || Object.keys(overrides).length === 0) {
+      onClose();
+      return;
+    }
+    update.mutate(overrides, {
       onSuccess: () => {
         toast.success("Waitlist entry updated");
         onClose();
@@ -729,19 +842,17 @@ function WaitlistEditModal({
               <TriSelect
                 label="Available"
                 value={draft.is_available ?? null}
-                onChange={(v) => setDraft({ ...draft, is_available: v })}
+                onChange={(v) => setDraft({ is_available: v })}
               />
               <TriSelect
                 label="Wednesday available"
                 value={draft.wednesday_available ?? null}
-                onChange={(v) => setDraft({ ...draft, wednesday_available: v })}
+                onChange={(v) => setDraft({ wednesday_available: v })}
               />
               <TriSelect
                 label="Family dependent"
                 value={draft.has_family_dependent ?? null}
-                onChange={(v) =>
-                  setDraft({ ...draft, has_family_dependent: v })
-                }
+                onChange={(v) => setDraft({ has_family_dependent: v })}
               />
             </div>
 
@@ -758,10 +869,7 @@ function WaitlistEditModal({
                   style={inputStyle}
                   value={draft.transport_mode ?? ""}
                   onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      transport_mode: e.target.value || null,
-                    })
+                    setDraft({ transport_mode: e.target.value || null })
                   }
                 >
                   <option value="">—</option>
@@ -777,10 +885,7 @@ function WaitlistEditModal({
                   style={inputStyle}
                   value={draft.family_arrangement ?? ""}
                   onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      family_arrangement: e.target.value || null,
-                    })
+                    setDraft({ family_arrangement: e.target.value || null })
                   }
                 />
               </Field>
@@ -801,10 +906,7 @@ function WaitlistEditModal({
                   style={inputStyle}
                   value={draft.assigned_caller_id ?? ""}
                   onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      assigned_caller_id: e.target.value || null,
-                    })
+                    setDraft({ assigned_caller_id: e.target.value || null })
                   }
                 >
                   <option value="">Unassigned</option>
@@ -819,11 +921,26 @@ function WaitlistEditModal({
                 <select
                   style={inputStyle}
                   value={draft.status ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, status: e.target.value })
-                  }
+                  onChange={(e) => setDraft({ status: e.target.value })}
                 >
                   {STATUS_OPTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Contact preference">
+                <select
+                  style={inputStyle}
+                  value={draft.contact_preference ?? "UNSPECIFIED"}
+                  onChange={(e) =>
+                    setDraft({
+                      contact_preference: e.target.value as ContactPreference,
+                    })
+                  }
+                >
+                  {CONTACT_PREF_OPTS.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>

@@ -1223,7 +1223,7 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         site="app.api.routes.waitlist:update_waitlist_entry",
         status=CoverageStatus.COVERED,
-        action_codes=("waitlist.status_update", "waitlist.update"),
+        action_codes=("waitlist.status_update", "waitlist.update", "sangat.update"),
     ),
     CoverageEntry(
         site="app.api.routes.waitlist:add_to_waitlist",

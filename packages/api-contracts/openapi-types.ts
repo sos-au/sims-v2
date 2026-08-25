@@ -7438,6 +7438,7 @@ export interface components {
             centre_id: string;
             /** Contact Attempts */
             contact_attempts: components["schemas"]["ContactAttemptRead"][];
+            contact_preference?: components["schemas"]["ContactPreference"] | null;
             /** Email */
             email: string | null;
             /** Family Arrangement */
@@ -7544,6 +7545,7 @@ export interface components {
         WaitlistEntryUpdate: {
             /** Assigned Caller Id */
             assigned_caller_id?: string | null;
+            contact_preference?: components["schemas"]["ContactPreference"];
             /** Family Arrangement */
             family_arrangement?: string | null;
             /** Has Family Dependent */
@@ -7592,6 +7594,7 @@ export interface components {
              * @default 0
              */
             contact_count: number;
+            contact_preference?: components["schemas"]["ContactPreference"] | null;
             /** First Name */
             first_name: string | null;
             gender: components["schemas"]["GenderEnum"] | null;

@@ -31,6 +31,7 @@ import {
 import type {
   ContactAttempt,
   ContactMethod,
+  ContactPreference,
   WaitlistDetail,
 } from "@/lib/api-types";
 import { formatDisplayDate, getTodayIsoDate } from "@/lib/utils";
@@ -467,6 +468,21 @@ function EditableSummary({
           value={w.planned_leave_6m}
           onChange={(v) => patch({ planned_leave_6m: v })}
         />
+      </EditCell>
+      <EditCell label="Contact preference">
+        <select
+          value={w.contact_preference ?? "UNSPECIFIED"}
+          onChange={(e) =>
+            patch({
+              contact_preference: e.target.value as ContactPreference,
+            })
+          }
+          style={inputStyle}
+        >
+          <option value="UNSPECIFIED">Not specified</option>
+          <option value="YES">Yes</option>
+          <option value="NO">No</option>
+        </select>
       </EditCell>
       <KV
         label="Added date"
