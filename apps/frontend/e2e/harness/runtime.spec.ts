@@ -572,15 +572,25 @@ harness.describe("generic browser runtime harness", () => {
       await expect(
         page.getByRole("heading", { name: "Settings" }),
       ).toBeVisible();
-      await expect(page.locator(".settings-register")).toBeVisible();
-      await expect(
-        page.locator(".settings-register-row").first(),
-      ).toBeVisible();
+      await expect(page.locator(".section-register")).toBeVisible();
+      await expect(page.locator(".section-register-row").first()).toBeVisible();
       await assertHeaderCopyFits(".field-sheet-list .page-head .faint");
       await page.screenshot({
         path: testInfo.outputPath("settings-field-sheet.png"),
         fullPage: true,
       });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+        ),
+      ).toBe(true);
+
+      await page.goto("/reports");
+      await expect(
+        page.getByRole("heading", { name: "Reports" }),
+      ).toBeVisible();
+      await expect(page.locator(".section-register")).toBeVisible();
+      await expect(page.locator(".section-register-row").first()).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth + 1,

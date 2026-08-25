@@ -14,30 +14,35 @@ const REPORTS = [
   {
     href: "/reports/attendance",
     permission: "reports.attendance.read",
+    icon: "attendance",
     name: "Sevadar attendance report",
     desc: "Distinct attendance days with contact, status, card ID and seva area columns, plus CSV export.",
   },
   {
     href: "/reports/seva",
     permission: "reports.seva.read",
+    icon: "assign",
     name: "Seva report",
     desc: "Active assignments with category, area, team, role and dynamic certificate columns.",
   },
   {
     href: "/reports/allocation",
     permission: "reports.allocation.read",
+    icon: "demand",
     name: "Allocation report",
     desc: "Planned demand versus distinct active assignments, with CSV export and TOTAL summary.",
   },
   {
     href: "/reports/induction",
     permission: "reports.induction.read",
+    icon: "check",
     name: "Induction compliance report",
     desc: "Which active sevadars have completed induction, with completion dates.",
   },
   {
     href: "/reports/certificates",
     permission: "reports.certificate.read",
+    icon: "id",
     name: "Certificate compliance report",
     desc: "Certificate expiry (expired, expiring, missing) for any centre certificate type.",
   },
@@ -65,63 +70,26 @@ export default function ReportsHubPage() {
       </div>
 
       {!hasAnyReport ? (
-        <div className="empty card card-pad">
+        <div className="section-empty faint">
           No reports available for your permissions.
         </div>
       ) : (
-        <div className="col" style={{ gap: 10 }}>
+        <nav className="section-register" aria-label="Reports">
           {REPORTS.map((r) => (
             <Can key={r.href} permission={r.permission}>
-              <Link
-                href={r.href}
-                className="card card-pad"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 14,
-                  textDecoration: "none",
-                  color: "inherit",
-                }}
-              >
-                <div
-                  style={{
-                    width: 36,
-                    height: 36,
-                    flexShrink: 0,
-                    borderRadius: 9,
-                    display: "grid",
-                    placeItems: "center",
-                    background: "var(--indigo-tint)",
-                    color: "var(--indigo-700)",
-                  }}
-                >
-                  <Icon name="reports" style={{ width: 17, height: 17 }} />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div
-                    style={{
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      color: "var(--ink)",
-                    }}
-                  >
-                    {r.name}
-                  </div>
-                  <div
-                    className="faint"
-                    style={{ fontSize: 12.5, marginTop: 2 }}
-                  >
-                    {r.desc}
-                  </div>
-                </div>
-                <Icon
-                  name="chevRight"
-                  style={{ width: 17, height: 17, color: "var(--ink-faint)" }}
-                />
+              <Link key={r.href} href={r.href} className="section-register-row">
+                <span className="section-register-icon" aria-hidden="true">
+                  <Icon name={r.icon} style={{ width: 20, height: 20 }} />
+                </span>
+                <span className="section-register-copy">
+                  <strong>{r.name}</strong>
+                  <span>{r.desc}</span>
+                </span>
+                <Icon name="chevRight" className="section-register-arrow" />
               </Link>
             </Can>
           ))}
-        </div>
+        </nav>
       )}
     </div>
   );
