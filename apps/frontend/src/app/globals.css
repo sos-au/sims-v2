@@ -2047,6 +2047,7 @@ h2.sec,
   --field-teal: #2a7f88;
   --field-teal-dark: #174b57;
   --field-teal-wash: #e2f0f0;
+  --field-ring: #bfe0e1;
   color: var(--field-ink);
   background: var(--field-paper);
 }
@@ -2167,7 +2168,7 @@ h2.sec,
 .field-sheet .attendance-table input:focus,
 .field-sheet textarea:focus {
   border-color: var(--field-teal) !important;
-  box-shadow: 0 0 0 3px #bfe0e1;
+  box-shadow: 0 0 0 3px var(--field-ring);
 }
 .field-sheet .attendance-entry-foot {
   background: var(--field-teal-wash);
@@ -2822,7 +2823,7 @@ h2.sec,
 .field-sheet-form select:focus,
 .field-sheet-form textarea:focus {
   border-color: var(--field-teal) !important;
-  box-shadow: 0 0 0 3px #bfe0e1;
+  box-shadow: 0 0 0 3px var(--field-ring);
 }
 
 /* Field Sheet extension: security and check-in policy settings. */
@@ -2881,7 +2882,7 @@ h2.sec,
 }
 .settings-detail-page [data-slot="input"].settings-input:focus {
   border-color: var(--field-teal);
-  box-shadow: 0 0 0 3px #bfe0e1;
+  box-shadow: 0 0 0 3px var(--field-ring);
 }
 .settings-detail-page .settings-checkbox {
   border: 1px solid #afc9cc;

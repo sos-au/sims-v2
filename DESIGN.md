@@ -1,12 +1,19 @@
 ---
 name: SIMS
-description: Sevadar Information Management System — teal actions, cool-cyan surfaces, graphite records-first admin UI
-rollout: "The Field Sheet is the system-wide visual language; remaining legacy markup uses shared tokens and primitives."
+description: "Field Sheet records interface for calm, precise sevadar operations"
 colors:
   paper: "oklch(0.975 0.005 262)"
   paper-2: "oklch(0.96 0.005 262)"
   surface: "oklch(0.995 0.002 262)"
   surface-2: "oklch(0.97 0.004 262)"
+  field-paper: "#eef5f5"
+  field-surface: "#ffffff"
+  field-ink: "#1c3039"
+  field-ink-soft: "#4e6873"
+  field-rule: "#c9dadd"
+  field-teal: "#2a7f88"
+  field-teal-dark: "#174b57"
+  field-teal-wash: "#e2f0f0"
   ink: "oklch(0.24 0.015 262)"
   ink-soft: "oklch(0.4 0.015 262)"
   ink-mute: "oklch(0.5 0.02 262)"
@@ -18,23 +25,44 @@ colors:
   indigo-700: "oklch(0.4 0.12 262)"
   indigo-tint: "oklch(0.93 0.025 262)"
   indigo-tint2: "oklch(0.97 0.012 262)"
-  gold: "oklch(0.68 0.11 75)"
-  gold-ink: "oklch(0.22 0.05 75)"
-  gold-700: "oklch(0.58 0.1 75)"
-  gold-tint: "oklch(0.94 0.04 75)"
-  gold-tint-ink: "oklch(0.4 0.08 70)"
+  indigo-ring: "oklch(0.55 0.1 262 / 0.32)"
   action: "#2a7f88"
   action-hover: "#174b57"
   action-ink: "#ffffff"
   brand: "#56679f"
   brand-ink: "#ffffff"
+  keep: "oklch(0.5 0.055 255)"
+  keep-tint: "oklch(0.955 0.018 255)"
+  keep-line: "oklch(0.82 0.04 255)"
+  rotate: "oklch(0.6 0.07 75)"
+  rotate-tint: "oklch(0.955 0.025 80)"
+  rotate-line: "oklch(0.84 0.055 75)"
+  newin: "oklch(0.52 0.055 160)"
+  newin-tint: "oklch(0.955 0.02 160)"
+  newin-line: "oklch(0.83 0.045 160)"
+  discont: "oklch(0.54 0.085 25)"
+  discont-tint: "oklch(0.955 0.025 25)"
+  discont-line: "oklch(0.85 0.05 25)"
+  gold: "oklch(0.68 0.11 75)"
+  gold-ink: "oklch(0.22 0.05 75)"
+  gold-700: "oklch(0.58 0.1 75)"
+  gold-tint: "oklch(0.94 0.04 75)"
+  gold-tint-ink: "oklch(0.4 0.08 70)"
+  ok: "oklch(0.5 0.06 145)"
+  ok-tint: "oklch(0.94 0.025 145)"
+  warn: "oklch(0.68 0.11 75)"
+  warn-tint: "oklch(0.94 0.04 75)"
+  danger: "oklch(0.55 0.15 25)"
+  danger-tint: "oklch(0.955 0.025 25)"
+  field-ring: "#bfe0e1"
   sidebar: "oklch(0.24 0.03 262)"
   sidebar-accent: "oklch(0.3 0.03 262)"
+  sidebar-accent-foreground: "white"
   sidebar-primary: "oklch(0.93 0.025 262)"
-  keep: "oklch(0.5 0.055 255)"
-  rotate: "oklch(0.6 0.07 75)"
-  newin: "oklch(0.52 0.055 160)"
-  discont: "oklch(0.54 0.085 25)"
+  sidebar-primary-foreground: "oklch(0.4 0.12 262)"
+  sidebar-foreground: "oklch(0.85 0.015 262)"
+  sidebar-ring: "oklch(0.48 0.11 262)"
+  sidebar-border: "oklch(0.32 0.02 262 / 0.6)"
 typography:
   display:
     fontFamily: "Source Sans 3, system-ui, -apple-system, Segoe UI, sans-serif"
@@ -61,6 +89,36 @@ typography:
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: "normal"
+  action:
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 500
+    lineHeight: 1.5
+    letterSpacing: "normal"
+  compact:
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "normal"
+  card-title:
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 500
+    lineHeight: 1.35
+    letterSpacing: "normal"
+  chip:
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
+    fontSize: "12.5px"
+    fontWeight: 500
+    lineHeight: 1.2
+    letterSpacing: "normal"
+  field-sheet-title:
+    fontFamily: "Source Sans 3, system-ui, sans-serif"
+    fontSize: "clamp(2.1rem, 3.2vw, 3rem)"
+    fontWeight: 600
+    lineHeight: 0.98
+    letterSpacing: "-0.04em"
   label:
     fontFamily: "Source Sans 3, system-ui, sans-serif"
     fontSize: "11.5px"
@@ -84,426 +142,383 @@ components:
   button-primary:
     backgroundColor: "{colors.action}"
     textColor: "{colors.action-ink}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.lg}"
     padding: "8px 10px"
     height: "32px"
-    fontWeight: 500
+    typography: "{typography.action}"
   button-primary-hover:
-    backgroundColor: "{colors.action-hover}"
+    backgroundColor: "color-mix(in oklch, {colors.action} 80%, transparent)"
   button-ghost:
     backgroundColor: "transparent"
-    textColor: "{colors.ink-soft}"
-    rounded: "{rounded.md}"
-    padding: "9px 15px"
-  button-ghost-hover:
-    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-  button-soft:
+    rounded: "{rounded.lg}"
+    padding: "8px 10px"
+    height: "32px"
+    typography: "{typography.action}"
+  button-ghost-hover:
+    backgroundColor: "{colors.paper-2}"
+    textColor: "{colors.ink}"
+  button-legacy-soft:
     backgroundColor: "{colors.indigo-tint}"
     textColor: "{colors.indigo-700}"
     rounded: "{rounded.md}"
     padding: "9px 15px"
-  card:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    padding: "20px 22px"
   input:
     backgroundColor: "transparent"
     textColor: "{colors.ink}"
     rounded: "{rounded.lg}"
     padding: "4px 10px"
     height: "32px"
-  badge-indigo:
-    backgroundColor: "{colors.indigo-tint}"
-    textColor: "{colors.indigo-700}"
+    typography: "{typography.body}"
+  card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.xl}"
+    padding: "16px"
+    typography: "{typography.body}"
+  badge:
+    backgroundColor: "{colors.paper-2}"
+    textColor: "{colors.ink-soft}"
     rounded: "{rounded.pill}"
     padding: "3px 10px"
     height: "22px"
+    typography: "{typography.compact}"
+  chip:
+    backgroundColor: "{colors.paper-2}"
+    textColor: "{colors.ink-soft}"
+    rounded: "{rounded.sm}"
+    padding: "5px 10px"
+    typography: "{typography.chip}"
   nav-item:
     backgroundColor: "transparent"
-    textColor: "oklch(0.85 0.015 262)"
+    textColor: "{colors.sidebar-accent-foreground}"
     rounded: "9px"
     padding: "9px 12px"
   nav-item-active:
     backgroundColor: "{colors.sidebar-primary}"
-    textColor: "{colors.indigo-700}"
+    textColor: "{colors.sidebar-primary-foreground}"
+    rounded: "9px"
+    padding: "9px 12px"
   table-header:
     backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.ink-mute}"
+    textColor: "{colors.ink-soft}"
     typography: "{typography.label}"
     padding: "11px 14px"
+  field-sheet:
+    backgroundColor: "{colors.field-paper}"
+    textColor: "{colors.field-ink}"
+    rounded: "0"
+    padding: "0"
+  field-sheet-title:
+    backgroundColor: "{colors.field-paper}"
+    textColor: "{colors.field-ink}"
+    rounded: "0"
+    padding: "18px 0 16px"
+    typography: "{typography.field-sheet-title}"
 ---
 
 # Design System: SIMS
 
-## 1. Overview
+## Overview
 
-### Current rollout
+**Creative North Star: "The Field Sheet"**
 
-`Sangat Attendance`, the Sevadar register and the Sevadar profile established **The
-Field Sheet**: an open cool-cyan register with graphite ink, teal rules, grouped
-record fields and restrained closing action bands. This is now the system-wide visual
-language, including navigation, authentication, creation forms, reports and settings.
-The app remains built for a coordinator or administrator recording and checking centre
-data, not for a live event control room. Existing field, table and profile values
-remain product data and must not be renamed during visual work.
+SIMS is a calm working surface for people maintaining a defensible record of
+centre service. The interface feels like an open count sheet: cool paper, graphite
+ink, ruled groups and one clear teal action. It does not compete with the work or
+turn operational data into dashboard theatre.
 
-The pilot's direction contract is recorded in `apps/frontend/src/app/layout.tsx`.
-Seed key: `14e5118e`. The frontend can adopt this world screen by screen; the old
-Ledger description below remains the incumbent reference for surfaces not yet
-migrated.
+The visual system has two speeds. Daily registers and search surfaces are dense,
+aligned and fast to scan. Occasional forms, imports and settings give labels and
+records more room. The visual language stays consistent through tokens, focus
+states and honest alignment rather than forcing every screen into one density.
 
-The earlier Ledger, coral-action and ultramarine/lilac palettes were draft options,
-not binding product decisions. The current pilot uses graphite for information,
-cool cyan for structure, teal for action and no warm accent in its visual world.
-Legacy rotation colours remain only where existing status meaning requires them.
+**Key Characteristics:**
 
-**Legacy Visual Reference: "The Ledger"**
+- Cool-cyan paper and white working surfaces
+- Graphite information hierarchy with teal action and Field Sheet rules
+- Border-first structure with restrained tinted elevation
+- Source Sans 3 at readable volunteer-friendly sizes
+- Tables and forms that preserve provenance, state and scope
 
-The former SIMS direction looked like a well-kept book of record. Cool slate, dark
-ink, ruled lines, warm gold for primary actions and muted indigo for selection. This
-remains evidence for migrated surfaces, not authority for the replacement world. The token vocabulary
-says this outright — `paper`, `ink`, `line`, `surface` — and the whole system
-follows from it. A ledger is not decorated. It is ruled, aligned and legible, and
-it earns trust by being the same on every page.
+## Colors
 
-The register is product: design serves the work. Structure comes from 1px lines
-and honest alignment, not from cards floating on shadows. Colour is spent almost
-entirely on state and consequence. The one theatrical element in the whole system
-is the dark indigo sidebar, and it earns its weight by being the only fixed point
-on the screen — the paper scrolls past it.
-
-Density is deliberate and uneven. Screens people live in daily — attendance,
-rotation, sevadar search — run tight: 13.5px table rows, tabular numerals, 32–34px
-control heights. Screens people touch rarely — profile creation, imports,
-settings — open up. This is not inconsistency; it is the system reading its own
-usage. What this system rejects, in its own words: legacy government database
-chrome, consumer SaaS dashboard theatre, corporate branding placed above the task,
-and the generic AI admin panel with its identical card grids and uppercase eyebrows.
-
-**Key Characteristics of the Pilot:**
-
-- Cool cyan paper, graphite ink and white working surfaces
-- Teal is reserved for primary actions, focus and structural rules
-- No orange, red or warm accent in resting pilot surfaces
-- Border-first structure; shadows are barely there by design
-- Tabular numerals everywhere a number can be compared
-- An open masthead instead of a dominant hero block
-- Light theme only, on purpose
-
-## 2. Colors
-
-A cool-cyan ground carrying graphite ink, with teal for primary actions and focus,
-white for working surfaces, and a four-colour action palette that exists solely for
-rotation decisions. No warm accent owns the pilot.
+The palette is cool, near-neutral and operational. Teal carries action; indigo
+supports navigation and selection; the rotation colours are semantic and reserved.
 
 ### Primary
 
-- **Teal Action** (`colors.action`): Primary buttons, save actions and focus. It stays
-  distinct from legacy warning and destructive hues.
-- **Cool Cyan Wash** (`colors.indigo-tint`): Working surfaces, soft controls and
-  active table states. It carries structure without competing with action.
-- **Brand Slate** (`colors.brand`): SIMS mark and identity accent. It stays quiet so
-  the task remains more prominent than branding.
-- **Graphite Ink** (`colors.ink`): Primary information text and record values.
-- **Indigo Deep** (`colors.indigo-700`): Text on tinted indigo surfaces, and the
-  hover or active text state. Never a primary action fill.
-- **Indigo Wash** (`colors.indigo-tint`): Soft button fills and indigo badges.
-- **Indigo Breath** (`colors.indigo-tint2`): Table row hover, and nothing else.
-  It is one step off the paper — that is the point.
+- **Teal Action** (`colors.action`): Primary buttons, save actions and the Field
+  Sheet rule. Generic primitive focus uses the indigo ring; Field Sheet controls
+  use the pale `colors.field-ring`, while generic primitives such as `SelectTrigger`
+  keep `--ring`. Section-register rows use the darker `colors.field-teal-dark` ring
+  for contrast. The dark companion is used for hover and pressed emphasis.
+- **Field Sheet Teal Wash** (`colors.field-teal-wash`): Closing action bands and
+  light structural emphasis on the pilot surface.
 
 ### Secondary
 
-The **rotation action palette** is the semantic colour subsystem for operator
-decisions, and it maps to four decisions an operator makes about a sevadar in a
-rotation cycle. Legacy `--ok`, `--warn` and `--danger` aliases remain for existing
-status classes; do not add new uses of those aliases.
+- **Service Indigo** (`colors.indigo`): Selection, links, active tabs and small
+  navigation accents. It is supporting colour, not the main call to action.
+- **Indigo Wash** (`colors.indigo-tint`): Soft buttons, badges and selected states.
+- **Brand Slate** (`colors.brand`): SIMS identity mark. Keep it quiet beside the
+  record.
 
-- **Continuing Blue** (`colors.keep`): keep in place.
-- **Rotating Ochre** (`colors.rotate`): move on.
-- **Joining Green** (`colors.newin`): new in this cycle.
-- **Ending Clay** (`colors.discont`): discontinue. Also serves as the destructive
-  colour across the app.
+### Tertiary
+
+- **Continuing Blue** (`colors.keep`, `colors.keep-tint`, `colors.keep-line`):
+  Rotation decision to keep a person in place.
+- **Rotating Ochre** (`colors.rotate`, `colors.rotate-tint`, `colors.rotate-line`):
+  Rotation decision to move a person on.
+- **Joining Green** (`colors.newin`, `colors.newin-tint`, `colors.newin-line`):
+  New person joining a cycle.
+- **Ending Clay** (`colors.discont`, `colors.discont-tint`, `colors.discont-line`):
+  Discontinue and destructive intent.
+
+### Legacy Semantic Aliases
+
+- **Legacy Gold** (`colors.gold`, `colors.gold-tint`): Existing warning and
+  rotation styling. Do not use for new primary actions.
+- **Status Aliases** (`colors.ok`, `colors.warn`, `colors.danger`): Existing
+  badge and verification classes. New status work should use an explicit semantic
+  label and the reserved rotation palette where appropriate.
 
 ### Neutral
 
-- **Cool Slate** (`colors.paper`): The page ground. Everything sits on it.
-- **Paper Shade** (`colors.paper-2`): Recessed fills — search bar, segmented
-  control track, progress track, icon-button hover.
-- **Surface** (`colors.surface`) / **Surface Shade** (`colors.surface-2`): Card
-  and popover grounds, and the sticky table header. Lighter than the page, not
-  darker — surfaces rise toward white, they do not sink into grey.
-- **Ink** (`colors.ink`): All primary text. 13.5:1 on paper.
-- **Ink Soft** (`colors.ink-soft`): Table body text and secondary labels. 7.1:1.
-- **Ink Mute** (`colors.ink-mute`) and **Ink Faint** (`colors.ink-faint`):
-  Currently used for subtitles, helper text, table header labels and placeholders.
-  **Both fail WCAG AA at body sizes** (3.6:1 and 2.26:1 on paper). See Do's and
-  Don'ts; treat these as non-text tokens until corrected.
-- **Line** / **Line Soft** / **Line Strong**: The ruling. `line` for card and
-  section borders, `line-soft` for table row separators, `line-strong` for input
-  strokes and anything that must read as interactive.
-- **Sidebar Ground** (`colors.sidebar`): The dark anchor. Paired with
-  `sidebar-accent` for hover and `sidebar-primary` for the active item.
+- **Cool Paper** (`colors.paper`): Global page ground.
+- **Paper Shade** (`colors.paper-2`): Recessed search, filter and control tracks.
+- **Surface** / **Surface Shade** (`colors.surface`, `colors.surface-2`): Working
+  panels, popovers and sticky table headers.
+- **Graphite Ink** (`colors.ink`): Primary record values and headings.
+- **Soft Ink** (`colors.ink-soft`): Supporting labels and table body text.
+- **Mute Ink** / **Faint Ink** (`colors.ink-mute`, `colors.ink-faint`): Existing
+  low-emphasis tokens. Check contrast before using either for readable body copy.
+- **Rules** (`colors.line`, `colors.line-soft`, `colors.line-strong`): Borders,
+  separators and interactive strokes.
+- **Sidebar Ground** (`colors.sidebar`): The single dark anchor in the shell.
+- **Sidebar Foreground** (`colors.sidebar-foreground`): Current navigation text
+  value; legacy `.nav-item` repeats it as a literal and should use the token when
+  that class is migrated.
+- **Field Sheet Focus Ring** (`colors.field-ring`): CSS variable for Field Sheet
+  input and textarea focus. Section-register rows use `colors.field-teal-dark` for
+  stronger contrast.
 
 ### Named Rules
 
-**The Field Sheet Rule.** Teal is the primary action and structural accent. Cool cyan
-is its working-surface companion. No orange, red or warm accent enters resting pilot
-surfaces. If a new state needs distinguishing, it uses weight, an icon, or a member
-of the legacy rotation palette.
+**The Teal Action Rule.** Teal is for action and Field Sheet structural rules.
+Generic primitive focus uses the indigo ring; do not use teal as a generic status
+colour. Auth inputs retain existing teal focus treatment until that legacy surface
+is migrated.
 
-**The Rotation Palette Is Reserved.** The four action colours mean rotation
-decisions and destructive intent. Using Rotating Ochre for a general warning or
-Joining Green for a generic success drains the one place in this app where colour
-carries real meaning.
+**The Rotation Palette Rule.** Keep, rotate, new-in and discontinue colours mean
+specific roster decisions. Pair every colour with text, an icon or a shape.
 
-**The Cool-Ground, Graphite-Ink Rule.** Backgrounds, lines and surfaces stay cool and
-near-neutral. Teal carries action and focus. Do not add warm tints to resting surfaces
-or use action colour as a status shortcut.
+**The Cool Ground Rule.** Resting surfaces remain cool and near-neutral. Do not add
+warm background treatments or decorative gradients.
 
-**The One-Off Ban.** `--blue: lab(36.54 6.99578 -30.5663)` in `globals.css` is a
-single hard-coded value outside the system, used only for the waitlist detail header
-band and selected segmented control. It is a defect, not a token. Do not reference
-it and do not add siblings to it.
+**The One-Off Blue Ban.** Existing `--blue` is a hard-coded waitlist detail value
+and selected segmented-control highlight. Do not reference it or add siblings; move
+those uses to named tokens when that legacy surface is migrated.
 
-## 3. Typography
+## Typography
 
 **Display Font:** Source Sans 3 (with system-ui, -apple-system, Segoe UI, sans-serif)
-**Body Font:** Source Sans 3 — the same family, differentiated by weight
-**Label/Mono Font:** None for labels. Technical codes in handoff and settings
-surfaces may use the existing monospace exception. Numeric alignment is handled by
-`font-variant-numeric: tabular-nums`, not by a mono family.
 
-**Character:** One sans across the entire system, carrying its hierarchy in weight
-(400 / 500 / 600 / 700 / 800) and negative tracking rather than in contrast between
-families. Source Sans 3 has open shapes and clear numerals at laptop and phone sizes,
-which suits a centre hall where space and attention are limited. It is deliberately
-not a personality face.
+**Body Font:** Source Sans 3 (with system-ui, sans-serif)
+
+**Label/Mono Font:** No separate UI label family. Existing technical-code surfaces
+may retain their established monospace exception.
+
+**Character:** One open sans family carries the hierarchy through weight, size and
+tracking. It keeps names, dates and counts readable on a centre laptop or phone.
+The bundle currently loads Source Sans 3 at 400, 600 and 700. Browser font matching
+uses the closest available loaded face for 500 action/card-title and 800 display/
+headline requests until those cuts are bundled.
 
 ### Hierarchy
 
-- **Display** (800, 30px, tracking -1px, tabular): Statistic values only. The one
-  place a number is allowed to be loud.
-- **Headline** (800, 28px → 22px below 860px, tracking -0.5px): Page titles. One
-  per screen.
-- **Title** (700, 16px, tracking -0.2px): Section and card headings.
-- **Body** (400, 13.5–14.5px, line-height 1.5): Prose, form values, table cells.
-  Subtitles capped at 60ch; general prose must not exceed 75ch.
-- **Label** (700, 11.5–12px, tracking 0.5–0.8px, uppercase): Table column headers
-  and the section eyebrow.
+- **Display** (800, 30px, 1.1): Statistic values only; always tabular.
+- **Headline** (800, 28px, 1.2): One general page title. Drops to 22px below 860px.
+- **Field Sheet title** (600, `clamp(2.1rem, 3.2vw, 3rem)`, 0.98): Attendance
+  title rail variant; it is deliberately lighter and larger than the general page
+  headline.
+- **Title** (700, 16px, 1.35): Standalone section headings.
+- **Body** (400, 14px, 1.5): Prose and form values. Dense tables use 13.5px. Keep
+  prose below 75ch and subtitles below 60ch.
+- **Label** (700, 11.5px, 0.5px tracking, uppercase): Table headers and genuine
+  section labels. Avoid decorative eyebrows.
 
 ### Named Rules
 
-**The One-Family Rule.** Source Sans 3 only for general UI. Do not introduce a second
-family for headings or ordinary identifiers. Existing technical-code surfaces may
-retain their monospace exception.
+**The One-Family Rule.** Do not add a second general-purpose typeface.
 
-**The Tabular Rule.** Any number a person might compare down a column — counts,
-dates, identifiers, cycle numbers, statistics — carries tabular numerals.
-Proportional figures in a table are a bug.
+**The Tabular Rule.** Counts, dates, identifiers and comparable numbers use
+tabular numerals.
 
-**The Eyebrow Budget.** The uppercase `.eyebrow` kicker currently appears on most
-page headers. That is the AI-scaffold pattern by definition. Cap it at one per
-screen where it identifies a genuine section family, and prefer none. The page
-title already says where you are.
+**The Eyebrow Budget Rule.** Use no more than one uppercase kicker on a screen,
+and only when it identifies a real section family.
 
-## 4. Elevation
+## Layout
 
-Border-first. Structure is carried by 1px lines in `line`, `line-soft` and
-`line-strong`; shadow is a whisper on top of that, never the mechanism. All three
-shadow tiers are indigo-tinted at very low alpha (0.05–0.14) rather than neutral
-black, so a lifted surface stays inside the palette instead of dropping a grey
-smudge on cool slate.
+The desktop shell is a two-column grid: a 248px sidebar and a flexible content
+column. The sidebar can collapse to 68px. The topbar is 64px high; content scrolls
+inside the main column rather than moving the shell.
 
-The audit test: if you remove every shadow from a screen and the layout still reads
-correctly, the elevation is right. If it collapses, the borders were doing too
-little.
+Standard pages use a 1320px maximum width with `30px 36px 80px` padding. Wide
+registers can use 1620px. At 860px and below, page padding becomes `16px 14px
+60px`, headings reduce to 22px, and the sidebar becomes an off-canvas drawer up
+to 82vw wide. The drawer always shows full labels and uses a 45% backdrop.
+
+Tables stay tables on small screens. They scroll horizontally inside their card at
+a 640px minimum width. Search and filter toolbars wrap; two-column form grids become
+single-column below the surface-specific breakpoint.
+
+The Field Sheet composition is an open title rail, grouped record form and history
+ledger. It avoids equal metric grids, decorative hero blocks and nested cards.
+
+## Elevation & Depth
+
+SIMS is border-first. A surface should remain understandable when shadows are
+removed. Working panels use a light tinted shadow only where the incumbent
+component needs separation; popovers use the middle tier; the mobile drawer is the
+only large lift. Shadows use cool indigo-tinted black, never neutral black.
 
 ### Shadow Vocabulary
 
-- **shadow-sm** (`0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02
-  262 / 0.05)`): Resting cards, the sidebar collapse button, the selected segment
-  of a segmented control. Almost imperceptible, and meant to be.
-- **shadow** (`0 2px 4px oklch(0.3 0.02 262 / 0.05), 0 6px 16px oklch(0.3 0.02 262
-  / 0.08)`): Popovers, dropdowns, anything that overlays content in place.
-- **shadow-lg** (`0 12px 32px oklch(0.3 0.02 262 / 0.14), 0 4px 8px oklch(0.3 0.02
-  262 / 0.06)`): The mobile sidebar drawer only — the single surface that fully
-  covers the page.
+- **Resting** (`--shadow-sm`): Cards, collapse control and selected segments.
+- **Overlay** (`--shadow`): Search results, popovers and dropdowns.
+- **Drawer** (`--shadow-lg`): Mobile sidebar only.
+- **Legacy action glow:** Existing `.btn-primary:hover` uses a restrained teal glow;
+  this is a legacy action exception, not a new elevation tier.
+- **Focus ring** (`--indigo-ring`, `--field-ring` or section-register
+  `--field-teal-dark`): Keyboard focus. Never remove the ring or replace it with
+  `outline: none`.
 
 ### Named Rules
 
-**The Tinted Shadow Rule.** Named elevation tiers use `oklch(0.3 0.02 262 / α)`.
-The primary button uses a restrained teal shadow. Never use
-`rgba(0,0,0,α)`. A neutral black shadow on cool slate reads as dirt.
+**The Two-Surface Ceiling Rule.** Use paper, surface and one overlay. Do not stack
+resting cards inside cards.
 
-**The Two-Surface Ceiling.** Paper, then surface, then an overlay. There is no
-third resting elevation. Nested cards are prohibited outright.
+**The Tinted Shadow Rule.** Keep elevation inside the cool palette. A neutral black
+shadow reads as dirt on cool paper.
 
-## 5. Components
+## Shapes
 
-**Canonical: the shadcn / base-ui components in `apps/frontend/src/components/ui`.** The ~40
-hand-rolled classes in `globals.css` (`.btn`, `.card`, `.badge`, `.tbl`, `.chip`,
-`.seg`, `.tabs`) are a ported prototype and are **legacy**. They carry the approved
-visual language but not the focus, ARIA and disabled behaviour the primitives
-provide. New work uses the primitives; the legacy classes are restyling targets,
-not building blocks. Where the two disagree on a value, the specification below
-records the primitive's behaviour and notes the legacy value.
+The form language is gently curved, not playful: 8px small controls, 10px standard
+controls, 12px fields and 18px canonical cards. Pills are reserved for badges and
+counts. Borders carry structure; coloured side stripes and heavy corner effects do
+not.
+
+The Field Sheet exception is intentionally flatter: its record panels have square
+corners, no shadow and a thin rule. This makes the attendance surface read like a
+sheet without changing product data or control behaviour.
+
+## Components
+
+New work uses the shadcn/base-ui primitives in `apps/frontend/src/components/ui`.
+The older `.btn`, `.card`, `.badge`, `.tbl`, `.tabs` and `.seg` classes remain in
+the stylesheet for existing surfaces and should be migrated, not extended.
 
 ### Buttons
 
-- **Shape:** Gently curved (`rounded.lg`, 12px on the primitive; the legacy `.btn`
-  uses 10px).
-- **Primary:** Warm Gold ground, Gold Ink text, 500 weight, 32px height and 10px
-  horizontal padding on the primitive. Hover reduces the primary fill to 80% opacity.
-- **Ghost:** Transparent on a `line-strong` stroke, Ink Soft text. Hover fills to
-  surface and darkens the border toward Ink Faint.
-- **Soft:** Indigo Wash ground, Indigo Deep text. For secondary actions that still
-  belong to the accent family.
-- **Focus:** A 3px `ring` at 50% indigo alpha plus a border shift. Never removed,
-  never replaced with an outline-none.
-- **Active:** 1px downward translate. The only tactile flourish in the system.
-- **Disabled:** 50% opacity, pointer events off.
+- **Shape:** Gently curved, 10px legacy or 12px primitive radius.
+- **Primary primitive:** Teal action fill, white text, 12px radius, 32px height and
+  compact padding. The legacy `.btn-primary` uses the same action colour with a
+  10px radius.
+- **Ghost primitive:** Transparent, 12px radius, compact padding and a visible
+  focus ring. The legacy `.btn-ghost` adds a strong rule.
+- **Soft legacy:** Indigo wash with deep indigo text for secondary actions.
+- **Hover / Focus:** Teal darkens on legacy Field Sheet actions; primitives retain
+  a visible ring and a restrained fill change. Active state moves down 1px.
+- **Disabled:** Reduced opacity and no pointer interaction.
 
-### Chips
+### Status Badges
 
-- **Style:** Paper Shade ground, 1px `line` border, 8px radius, 12.5px/500 text,
-  Ink Soft. Leading icon at 13px in Ink Mute.
-- **State:** Selected fills to Indigo Wash with an Indigo border and 700 weight.
-  The weight change carries the state as much as the colour does.
+Badges are compact semantic labels: paper shade or tinted background, 1px rule when
+needed, 20px pill radius and 12px semibold text. Status and rotation states change
+colour and background while retaining the 600 weight.
+
+### Filter Chips
+
+Interactive filter chips use paper shade, a 1px rule, 8px radius, 12.5px medium
+text and a pointer cursor. Selected chips use indigo wash, indigo border and 700
+weight. Do not use interactive chips as a substitute for status badges.
+There is no standalone chip primitive; existing `.chip` styling is legacy. New
+filter controls should use a button primitive with this visual treatment, then
+migrate legacy `.chip` usage without extending its global class.
 
 ### Cards / Containers
 
-- **Corner Style:** 12px (`rounded.lg`).
-- **Background:** Surface, one step lighter than the page.
-- **Shadow Strategy:** `shadow-sm` at rest. See Elevation.
-- **Border:** 1px `line`, always. The border is the structure; the shadow is not.
-- **Internal Padding:** 20px vertical, 22px horizontal.
+- **Corner Style:** 12px legacy card or 18px primitive card.
+- **Background:** Surface against paper; Field Sheet panels use white against cool
+  cyan paper.
+- **Shadow Strategy:** One restrained resting tier, or none on Field Sheet panels.
+- **Border:** 1px rule or primitive foreground ring.
+- **Internal Padding:** 16px primitive spacing; 20px vertical and 22px horizontal
+  on legacy card padding.
+
+Canonical card titles use 500 weight; the 700 title role remains for standalone
+section headings.
 
 ### Inputs / Fields
 
-- **Style:** Transparent ground on a 1px `line-strong` stroke, 12px radius, 32px
-  tall, 14px text (16px on mobile to defeat iOS zoom-on-focus).
-- **Focus:** Border shifts to `ring` and a 3px indigo ring at 50% alpha appears.
-  The search bar variant additionally lifts its ground from Paper Shade to Surface.
-- **Error:** `aria-invalid` drives a destructive border and a 3px destructive ring
-  at 20% alpha. Colour is never the only signal — the field needs its message.
-- **Disabled:** 50% opacity, input ground at 50%, cursor not-allowed.
+Inputs are transparent or near-white with a 1px strong rule, 12px radius and 32px
+primitive height. Text is 16px on mobile to prevent focus zoom and 14px at desktop.
+Attendance Field Sheet forms use 3px radius and taller 42-46px controls for touch
+and scanning. Other form routes retain their own primitive or legacy radius. Focus
+changes the border and adds a 3px ring. Invalid fields use destructive border, ring
+and an explicit message. Disabled fields reduce opacity and block interaction.
 
 ### Navigation
 
-- **Sidebar:** 248px expanded, 68px collapsed, animated over 220ms on a standard
-  ease. Dark indigo ground, section labels in uppercase 10.5px, items at 14px/500
-  with a 19px leading icon.
-- **States:** Hover fills to `sidebar-accent`. Active fills to `sidebar-primary`,
-  goes 600 weight, `sidebar-primary-foreground` text, and grows a 3px rounded
-  marker on the left edge.
-- **Mobile (≤860px):** The sidebar leaves the grid and becomes an off-canvas
-  drawer at 82vw max, over a 45% black backdrop, sliding in over 260ms. Labels
-  always show in the drawer regardless of the desktop collapse state.
-- **Topbar:** 64px, translucent surface at 85% with a 10px backdrop blur, 1px
-  bottom rule. Legacy globals use this as their only backdrop-filter; base-ui modal
-  overlays may use their own supported backdrop blur.
-- **Tabs:** 14px/600 Ink Mute on a 1px bottom rule; the active tab takes Indigo
-  Deep text and a 2px Indigo underline.
+The shell uses a dark 248px sidebar with 14px navigation labels, 19px icons and
+9px item corners. Hover uses the sidebar accent. Active navigation uses a light
+indigo wash, deep indigo text, heavier weight and a 3px marker. The topbar is a
+64px translucent surface with a 10px blur and bottom rule. On mobile the sidebar is
+an 82vw-or-less drawer with full labels and a dimmed backdrop.
 
-### Data Table (signature component)
+### Data Table
 
-The densest and most-used surface in SIMS, and the one that most defines it.
+The register is the signature component: sticky surface-shade header, uppercase
+11.5px labels, 13.5px body rows, tabular numerals, 1px separators and a quiet
+indigo-tint row hover. Rows with links or buttons must be keyboard reachable; do not
+make a plain `<tr>` interactive without link/button semantics. On narrow screens the
+table scrolls inside its containing card rather than breaking columns. The canonical
+header uses `colors.ink-soft`; legacy `.tbl thead th` retains `colors.ink-mute` until
+that class is migrated.
 
-- Sticky header on Surface Shade: 11.5px uppercase label text, 0.5px tracking,
-  1px `line` bottom rule.
-- Body rows: 13.5px, 12px×14px cells, Ink Soft text, `line-soft` separators.
-- Row hover: Indigo Breath — one step off paper, no border change, no lift.
-- Rows are clickable and must therefore be reachable and activatable by keyboard.
-- Below 860px the table scrolls horizontally inside its card at a 640px minimum
-  width rather than reflowing. The card takes `overflow-x: auto`.
+### Field Sheet
 
-## 6. Do's and Don'ts
+The Field Sheet uses cool paper, graphite records, a thin teal title rule and a
+teal-wash closing band. Its title rail is open rather than boxed; its entry and
+history groups are flat white panels. Date context appears first, the primary save
+action follows the final field, and export controls remain reachable on mobile.
+
+## Do's and Don'ts
 
 ### Do:
 
-- **Do** fix the two AA failures before shipping. `ink-mute` measures **3.60:1**
-  on paper and `ink-faint` **2.26:1**; both are used for readable text (subtitles,
-  helper copy, table headers, placeholders, empty states). PRODUCT.md commits to
-  WCAG 2.2 AA. Move body-level uses to `ink-soft` (7.1:1) and darken `ink-mute`
-  to at least L 0.55 before reusing it for text.
-- **Do** darken the sidebar `nav-label` (3.75:1 on the sidebar ground) or accept
-  it only as a non-text divider.
-- **Do** carry every status with a label or icon as well as its colour. The
-  rotation palette is the system's only colour language and roughly 1 in 12 men
-  cannot separate Rotating Ochre from Joining Green reliably.
-- **Do** use tabular numerals on every comparable number.
-- **Do** keep the accent under roughly 10% of any screen. If a screen has three
-  indigo buttons, two of them are the wrong variant.
-- **Do** give every animation a `prefers-reduced-motion: reduce` alternative. The
-  sidebar transition, the drawer slide and `.fade-in` currently have none.
-- **Do** design new surfaces with the shadcn primitives in
-  `apps/frontend/src/components/ui`.
-- **Do** test heading copy at 860px and below. The headline drops 28px → 22px
-  there; long sevadar and centre names are the overflow risk.
+- **Do** make state, provenance and centre scope visible beside the record.
+- **Do** use the UI primitives for new work and preserve their focus and disabled
+  behaviour.
+- **Do** use tabular numerals wherever values are compared.
+- **Do** fix known contrast failures before using muted tokens for readable text:
+  `ink-mute` is 3.60:1 on paper, `ink-faint` is 2.26:1, and sidebar labels are
+  3.75:1. Use `ink-soft` for body-level text and darken tokens before reuse.
+- **Do** provide labels or icons alongside every status colour.
+- **Do** honour `prefers-reduced-motion` for shell, drawer and fade transitions.
+- **Do** keep primary actions visible in the first common desktop viewport.
 
 ### Don't:
 
-- **Don't** build it to look like a **legacy government database UI** — grey
-  chrome, cramped forms, cryptic codes, stacked modals, errors that surface a
-  constraint name. That is the bar to clear, not to match.
-- **Don't** build it to look like a **consumer SaaS dashboard** — gradient hero
-  metrics, celebratory empty states, marketing copy inside the product, tour
-  popovers. Nothing here is being sold.
-- **Don't** allow **corporate or branded heaviness** — logo-forward layouts,
-  colour-drenched surfaces, organisational identity placed above the task.
-- **Don't** produce a **generic AI-generated admin panel** — identical card grids,
-  an uppercase tracked eyebrow above every section, a decorative icon on every
-  heading, three-column feature rows.
-- **Don't** nest a card inside a card. Ever.
-- **Don't** use `border-left` or `border-right` above 1px as a coloured accent
-  stripe. The sidebar active marker is a positioned pseudo-element and is the sole
-  sanctioned exception.
-- **Don't** use gradient text, `background-clip: text`, or glassmorphism. The
-  topbar's backdrop blur is the one permitted blur in the system.
-- **Don't** add a second font family for general UI, a second accent hue, or a
-  fourth resting elevation.
-- **Don't** write `rgba(0,0,0,α)` shadows. Tinted indigo only.
-- **Don't** add dark-mode utilities. The system is light-only by decision; the
-  `dark:` classes currently scattered through seven files are dead code, since no
-  `.dark` token block exists.
-- **Don't** load fonts through a remote CSS `@import`. It blocks render on a
-  LAN-hosted, sometimes-offline deployment where the request may simply hang.
-  Source Sans 3 is bundled locally through Fontsource.
-- **Don't** extend the legacy prototype classes. Restyle the primitives instead.
-
-### Anti-pattern tests
-
-- If a screen still reads correctly with every shadow removed, elevation is right.
-- If you can't name what a colour means without a legend, it shouldn't be coloured.
-- If more than one uppercase eyebrow appears on a page, delete all but one.
-- If a heading wraps to three lines at 860px, the copy is too long — not the type
-  scale too large.
-
-## 7. Field Sheet System
-
-- **Scene:** a centre laptop after satsang, with a count sheet beside it and no
-  requirement for live-event monitoring.
-- **Colour:** `#eef5f5` cool-cyan paper for the page, `#ffffff` for working surfaces,
-  `#1c3039` graphite ink, `#2a7f88` teal for action and focus, and `#e2f0f0` for
-  the form's closing band. No orange, red or warm accent appears in pilot surfaces.
-- **Composition:** one title rail, one grouped entry form, then one history ledger;
-  no dashboard metrics, decorative hero, or equal card grid.
-- **Header:** use an open masthead with a thin teal rule and moderate title weight;
-  reserve teal for action and focus so the first glance feels calm rather than urgent.
-- **Type:** self-hosted Source Sans 3 at 400, 600 and 700; large title only to
-  establish the surface, tabular numerals for counts, readable labels at 12px or
-  above.
-- **Controls:** square 3px corners, 44–46px inputs, visible teal focus ring,
-  keyboard-focusable horizontal table region on narrow screens.
-- **States:** labels and text carry meaning with colour; empty, loading, saving,
-  export and edit states remain explicit.
-- **Responsive rule:** desktop groups related record fields in columns;
-  mobile stacks those groups and keeps export controls reachable without horizontal
-  page overflow.
-- **First viewport:** keep primary Record attendance action visible in a common
-  desktop viewport without avoidable scrolling; reduce spacing before reducing input
-  size or hiding content.
-- **Entry order:** Date is the first form context and aligns with the form's left
-  edge. Keep Save after the final field so completion order matches visual order.
+- **Don't** use government-database chrome, cryptic codes or constraint-name errors.
+- **Don't** add consumer SaaS dashboard theatre, decorative metric grids or
+  marketing copy inside operational screens.
+- **Don't** add gradients, glassmorphism or warm resting backgrounds.
+- **Don't** nest a card inside another resting card.
+- **Don't** use a coloured border stripe as decoration. Structural Field Sheet rules,
+  the active sidebar marker and existing rotation decision bands are sanctioned
+  semantic exceptions; do not add new decorative stripes.
+- **Don't** remove focus treatment or rely on hover-only controls.
+- **Don't** extend legacy prototype classes when a primitive can be restyled.
+- **Don't** load fonts from remote CSS. Source Sans 3 is bundled for LAN-first use.
