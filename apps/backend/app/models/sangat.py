@@ -4,6 +4,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Optional
 
+import sqlalchemy as sa
 from sqlmodel import Field, Relationship, SQLModel
 
 from app.core.time import UTCDateTime
@@ -62,7 +63,17 @@ class Sangat(AuditBase, table=True):
     middle_name: Optional[str] = Field(default=None, max_length=100)
     preferred_name: Optional[str] = Field(default=None, max_length=100)
     gender: Optional[GenderEnum] = Field(default=None, nullable=True)
-    title: Optional[TitleEnum] = Field(default=None, nullable=True)
+    title: Optional[TitleEnum] = Field(
+        default=None,
+        sa_column=sa.Column(
+            sa.Enum(
+                TitleEnum,
+                name="titleenum",
+                values_callable=lambda enum: [item.value for item in enum],
+            ),
+            nullable=True,
+        ),
+    )
     # Person-level facts (single source of truth; sevadar reads/writes reroute here)
     birth_year: Optional[int] = Field(default=None, nullable=True)
     current_occupation: Optional[str] = Field(default=None, max_length=100)
