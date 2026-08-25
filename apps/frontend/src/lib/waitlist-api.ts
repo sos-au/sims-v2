@@ -23,7 +23,7 @@ import { queryKeys } from "@/lib/query-keys";
 export type { WaitlistPatch } from "@/lib/api-types";
 
 const BULK_PATCH_CONCURRENCY = 8;
-const BULK_PATCH_TIMEOUT_MS = 10_000;
+const BULK_PATCH_TIMEOUT_MS = 20_000;
 
 /** Fetch one waitlist entry by ID — enriched detail (sangat person + caller + contact log). */
 export function useWaitlistEntry(entryId: string | undefined) {

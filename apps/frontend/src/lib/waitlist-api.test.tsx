@@ -45,14 +45,14 @@ describe("useBulkUpdateContactPreference", () => {
       {
         contact_preference: "NO",
       },
-      { timeout: 10_000 },
+      { timeout: 20_000 },
     );
     expect(patch).toHaveBeenCalledWith(
       "/api/v1/waitlist/entry-2",
       {
         contact_preference: "NO",
       },
-      { timeout: 10_000 },
+      { timeout: 20_000 },
     );
   });
 

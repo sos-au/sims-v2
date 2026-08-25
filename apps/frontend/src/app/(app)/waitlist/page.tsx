@@ -164,6 +164,7 @@ export default function WaitlistPage() {
       return;
     }
     setSelected((prev) => {
+      if (!prev.has(id) && prev.size >= MAX_BULK_SELECTION) return prev;
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -186,7 +187,8 @@ export default function WaitlistPage() {
     }
     setSelected((prev) => {
       const next = new Set(prev);
-      unselected
+      list
+        .filter((w) => !next.has(w.id))
         .slice(0, Math.max(0, available))
         .forEach((w) => next.add(w.id));
       return next;
