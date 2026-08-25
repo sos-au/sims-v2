@@ -1,0 +1,1196 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-25T00:00:00.000Z",
+  "title": "Design System: SIMS",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Cool Paper",
+        "canonical": "oklch(0.975 0.005 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 262)",
+          "oklch(0.27 0.005 262)",
+          "oklch(0.4 0.005 262)",
+          "oklch(0.53 0.005 262)",
+          "oklch(0.66 0.005 262)",
+          "oklch(0.79 0.005 262)",
+          "oklch(0.9 0.005 262)",
+          "oklch(0.975 0.005 262)"
+        ]
+      },
+      "paper-2": {
+        "role": "neutral",
+        "displayName": "Paper Shade",
+        "canonical": "oklch(0.96 0.005 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 262)",
+          "oklch(0.27 0.005 262)",
+          "oklch(0.4 0.005 262)",
+          "oklch(0.53 0.005 262)",
+          "oklch(0.66 0.005 262)",
+          "oklch(0.78 0.005 262)",
+          "oklch(0.88 0.005 262)",
+          "oklch(0.96 0.005 262)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "oklch(0.995 0.002 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.002 262)",
+          "oklch(0.27 0.002 262)",
+          "oklch(0.4 0.002 262)",
+          "oklch(0.53 0.002 262)",
+          "oklch(0.66 0.002 262)",
+          "oklch(0.79 0.002 262)",
+          "oklch(0.9 0.002 262)",
+          "oklch(0.995 0.002 262)"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Surface Shade",
+        "canonical": "oklch(0.97 0.004 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 262)",
+          "oklch(0.27 0.004 262)",
+          "oklch(0.4 0.004 262)",
+          "oklch(0.53 0.004 262)",
+          "oklch(0.66 0.004 262)",
+          "oklch(0.79 0.004 262)",
+          "oklch(0.9 0.004 262)",
+          "oklch(0.97 0.004 262)"
+        ]
+      },
+      "field-paper": {
+        "role": "neutral",
+        "displayName": "Field Sheet Paper",
+        "canonical": "#eef5f5",
+        "tonalRamp": [
+          "#112329",
+          "#25414a",
+          "#3f626b",
+          "#5e8088",
+          "#7f9da3",
+          "#a1babe",
+          "#c9dadd",
+          "#eef5f5"
+        ]
+      },
+      "field-surface": {
+        "role": "neutral",
+        "displayName": "Field Sheet Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#111827",
+          "#263447",
+          "#405168",
+          "#5e6f84",
+          "#7e8da0",
+          "#a2adbb",
+          "#d7dce2",
+          "#ffffff"
+        ]
+      },
+      "field-ink": {
+        "role": "neutral",
+        "displayName": "Field Sheet Ink",
+        "canonical": "#1c3039",
+        "tonalRamp": [
+          "#0c171b",
+          "#1c3039",
+          "#314954",
+          "#49636d",
+          "#657e87",
+          "#849aa1",
+          "#b0bec2",
+          "#e3eaeb"
+        ]
+      },
+      "field-ink-soft": {
+        "role": "neutral",
+        "displayName": "Field Sheet Soft Ink",
+        "canonical": "#4e6873",
+        "tonalRamp": [
+          "#16262c",
+          "#2c424b",
+          "#4e6873",
+          "#6f8790",
+          "#8da2a9",
+          "#aebdc2",
+          "#cbd6d9",
+          "#edf2f3"
+        ]
+      },
+      "field-rule": {
+        "role": "neutral",
+        "displayName": "Field Sheet Rule",
+        "canonical": "#c9dadd",
+        "tonalRamp": [
+          "#24383e",
+          "#405960",
+          "#61777d",
+          "#82969b",
+          "#9fb0b4",
+          "#b6c7ca",
+          "#c9dadd",
+          "#f0f5f5"
+        ]
+      },
+      "field-ring": {
+        "role": "focus",
+        "displayName": "Field Sheet Focus Ring",
+        "canonical": "#bfe0e1",
+        "tonalRamp": [
+          "#17383c",
+          "#386b70",
+          "#5a999d",
+          "#7bb6b9",
+          "#9ccacc",
+          "#bfe0e1",
+          "#d8ebeb",
+          "#f0f8f8"
+        ]
+      },
+      "field-teal": {
+        "role": "primary",
+        "displayName": "Field Sheet Teal",
+        "canonical": "#2a7f88",
+        "tonalRamp": [
+          "#092024",
+          "#103c43",
+          "#185861",
+          "#2a7f88",
+          "#4a9da4",
+          "#75bcc0",
+          "#a5d3d5",
+          "#e2f0f0"
+        ]
+      },
+      "field-teal-dark": {
+        "role": "primary",
+        "displayName": "Field Sheet Teal Dark",
+        "canonical": "#174b57",
+        "tonalRamp": [
+          "#081c21",
+          "#174b57",
+          "#286773",
+          "#3e8590",
+          "#5ca4aa",
+          "#82bdc1",
+          "#acd5d7",
+          "#e2f0f0"
+        ]
+      },
+      "field-teal-wash": {
+        "role": "primary",
+        "displayName": "Field Sheet Teal Wash",
+        "canonical": "#e2f0f0",
+        "tonalRamp": [
+          "#12343b",
+          "#29545c",
+          "#4b747a",
+          "#709396",
+          "#92b1b3",
+          "#b3ccce",
+          "#cce0e1",
+          "#e2f0f0"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Graphite Ink",
+        "canonical": "oklch(0.24 0.015 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.015 262)",
+          "oklch(0.24 0.015 262)",
+          "oklch(0.36 0.015 262)",
+          "oklch(0.48 0.015 262)",
+          "oklch(0.6 0.015 262)",
+          "oklch(0.72 0.015 262)",
+          "oklch(0.84 0.015 262)",
+          "oklch(0.96 0.015 262)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "oklch(0.4 0.015 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.015 262)",
+          "oklch(0.25 0.015 262)",
+          "oklch(0.4 0.015 262)",
+          "oklch(0.52 0.015 262)",
+          "oklch(0.64 0.015 262)",
+          "oklch(0.75 0.015 262)",
+          "oklch(0.86 0.015 262)",
+          "oklch(0.97 0.015 262)"
+        ]
+      },
+      "ink-mute": {
+        "role": "neutral",
+        "displayName": "Mute Ink",
+        "canonical": "oklch(0.5 0.02 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.02 262)",
+          "oklch(0.28 0.02 262)",
+          "oklch(0.4 0.02 262)",
+          "oklch(0.5 0.02 262)",
+          "oklch(0.62 0.02 262)",
+          "oklch(0.74 0.02 262)",
+          "oklch(0.86 0.02 262)",
+          "oklch(0.97 0.02 262)"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Faint Ink",
+        "canonical": "oklch(0.52 0.012 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.012 262)",
+          "oklch(0.29 0.012 262)",
+          "oklch(0.41 0.012 262)",
+          "oklch(0.52 0.012 262)",
+          "oklch(0.64 0.012 262)",
+          "oklch(0.76 0.012 262)",
+          "oklch(0.87 0.012 262)",
+          "oklch(0.97 0.012 262)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "oklch(0.9 0.008 262)",
+        "tonalRamp": [
+          "oklch(0.2 0.008 262)",
+          "oklch(0.34 0.008 262)",
+          "oklch(0.48 0.008 262)",
+          "oklch(0.62 0.008 262)",
+          "oklch(0.74 0.008 262)",
+          "oklch(0.82 0.008 262)",
+          "oklch(0.9 0.008 262)",
+          "oklch(0.98 0.008 262)"
+        ]
+      },
+      "line-soft": {
+        "role": "neutral",
+        "displayName": "Soft Rule",
+        "canonical": "oklch(0.94 0.006 262)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 262)",
+          "oklch(0.35 0.006 262)",
+          "oklch(0.5 0.006 262)",
+          "oklch(0.65 0.006 262)",
+          "oklch(0.77 0.006 262)",
+          "oklch(0.86 0.006 262)",
+          "oklch(0.94 0.006 262)",
+          "oklch(0.985 0.006 262)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "canonical": "oklch(0.85 0.01 262)",
+        "tonalRamp": [
+          "oklch(0.2 0.01 262)",
+          "oklch(0.34 0.01 262)",
+          "oklch(0.48 0.01 262)",
+          "oklch(0.62 0.01 262)",
+          "oklch(0.73 0.01 262)",
+          "oklch(0.8 0.01 262)",
+          "oklch(0.85 0.01 262)",
+          "oklch(0.97 0.01 262)"
+        ]
+      },
+      "indigo": {
+        "role": "secondary",
+        "displayName": "Service Indigo",
+        "canonical": "oklch(0.48 0.11 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.11 262)",
+          "oklch(0.26 0.11 262)",
+          "oklch(0.37 0.11 262)",
+          "oklch(0.48 0.11 262)",
+          "oklch(0.59 0.11 262)",
+          "oklch(0.7 0.09 262)",
+          "oklch(0.82 0.06 262)",
+          "oklch(0.93 0.025 262)"
+        ]
+      },
+      "indigo-700": {
+        "role": "secondary",
+        "displayName": "Indigo Deep",
+        "canonical": "oklch(0.4 0.12 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.12 262)",
+          "oklch(0.24 0.12 262)",
+          "oklch(0.32 0.12 262)",
+          "oklch(0.4 0.12 262)",
+          "oklch(0.5 0.12 262)",
+          "oklch(0.62 0.1 262)",
+          "oklch(0.78 0.06 262)",
+          "oklch(0.93 0.025 262)"
+        ]
+      },
+      "indigo-tint": {
+        "role": "secondary",
+        "displayName": "Indigo Wash",
+        "canonical": "oklch(0.93 0.025 262)",
+        "tonalRamp": [
+          "oklch(0.16 0.025 262)",
+          "oklch(0.28 0.025 262)",
+          "oklch(0.42 0.025 262)",
+          "oklch(0.56 0.025 262)",
+          "oklch(0.68 0.025 262)",
+          "oklch(0.78 0.025 262)",
+          "oklch(0.86 0.025 262)",
+          "oklch(0.93 0.025 262)"
+        ]
+      },
+      "indigo-tint2": {
+        "role": "secondary",
+        "displayName": "Indigo Breath",
+        "canonical": "oklch(0.97 0.012 262)",
+        "tonalRamp": [
+          "oklch(0.16 0.012 262)",
+          "oklch(0.3 0.012 262)",
+          "oklch(0.44 0.012 262)",
+          "oklch(0.58 0.012 262)",
+          "oklch(0.7 0.012 262)",
+          "oklch(0.8 0.012 262)",
+          "oklch(0.9 0.012 262)",
+          "oklch(0.97 0.012 262)"
+        ]
+      },
+      "indigo-ring": {
+        "role": "focus",
+        "displayName": "Indigo Ring",
+        "canonical": "oklch(0.55 0.1 262 / 0.32)",
+        "tonalRamp": [
+          "oklch(0.2 0.1 262 / 0.32)",
+          "oklch(0.3 0.1 262 / 0.32)",
+          "oklch(0.4 0.1 262 / 0.32)",
+          "oklch(0.55 0.1 262 / 0.32)",
+          "oklch(0.65 0.1 262 / 0.32)",
+          "oklch(0.75 0.08 262 / 0.32)",
+          "oklch(0.85 0.05 262 / 0.32)",
+          "oklch(0.95 0.025 262 / 0.32)"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Teal Action",
+        "canonical": "#2a7f88",
+        "tonalRamp": [
+          "#092024",
+          "#103c43",
+          "#185861",
+          "#2a7f88",
+          "#4a9da4",
+          "#75bcc0",
+          "#a5d3d5",
+          "#e2f0f0"
+        ]
+      },
+      "action-hover": {
+        "role": "primary",
+        "displayName": "Teal Action Dark",
+        "canonical": "#174b57",
+        "tonalRamp": [
+          "#081c21",
+          "#174b57",
+          "#286773",
+          "#3e8590",
+          "#5ca4aa",
+          "#82bdc1",
+          "#acd5d7",
+          "#e2f0f0"
+        ]
+      },
+      "action-ink": {
+        "role": "primary",
+        "displayName": "Action Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#111827",
+          "#263447",
+          "#405168",
+          "#5e6f84",
+          "#7e8da0",
+          "#a2adbb",
+          "#d7dce2",
+          "#ffffff"
+        ]
+      },
+      "brand": {
+        "role": "secondary",
+        "displayName": "Brand Slate",
+        "canonical": "#56679f",
+        "tonalRamp": [
+          "#171d38",
+          "#29345c",
+          "#3d4c7c",
+          "#56679f",
+          "#7182b7",
+          "#929fca",
+          "#b8c1dd",
+          "#e7eaf4"
+        ]
+      },
+      "brand-ink": {
+        "role": "secondary",
+        "displayName": "Brand Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#111827",
+          "#263447",
+          "#405168",
+          "#5e6f84",
+          "#7e8da0",
+          "#a2adbb",
+          "#d7dce2",
+          "#ffffff"
+        ]
+      },
+      "keep": {
+        "role": "tertiary",
+        "displayName": "Continuing Blue",
+        "canonical": "oklch(0.5 0.055 255)",
+        "tonalRamp": [
+          "oklch(0.2 0.055 255)",
+          "oklch(0.3 0.055 255)",
+          "oklch(0.4 0.055 255)",
+          "oklch(0.5 0.055 255)",
+          "oklch(0.62 0.055 255)",
+          "oklch(0.74 0.05 255)",
+          "oklch(0.86 0.035 255)",
+          "oklch(0.955 0.018 255)"
+        ]
+      },
+      "keep-tint": {
+        "role": "tertiary",
+        "displayName": "Continuing Blue Tint",
+        "canonical": "oklch(0.955 0.018 255)",
+        "tonalRamp": [
+          "oklch(0.2 0.018 255)",
+          "oklch(0.32 0.018 255)",
+          "oklch(0.46 0.018 255)",
+          "oklch(0.6 0.018 255)",
+          "oklch(0.72 0.018 255)",
+          "oklch(0.82 0.018 255)",
+          "oklch(0.9 0.018 255)",
+          "oklch(0.955 0.018 255)"
+        ]
+      },
+      "keep-line": {
+        "role": "tertiary",
+        "displayName": "Continuing Blue Line",
+        "canonical": "oklch(0.82 0.04 255)",
+        "tonalRamp": [
+          "oklch(0.2 0.04 255)",
+          "oklch(0.34 0.04 255)",
+          "oklch(0.48 0.04 255)",
+          "oklch(0.62 0.04 255)",
+          "oklch(0.72 0.04 255)",
+          "oklch(0.82 0.04 255)",
+          "oklch(0.9 0.04 255)",
+          "oklch(0.96 0.02 255)"
+        ]
+      },
+      "rotate": {
+        "role": "tertiary",
+        "displayName": "Rotating Ochre",
+        "canonical": "oklch(0.6 0.07 75)",
+        "tonalRamp": [
+          "oklch(0.24 0.07 75)",
+          "oklch(0.34 0.07 75)",
+          "oklch(0.46 0.07 75)",
+          "oklch(0.6 0.07 75)",
+          "oklch(0.7 0.07 75)",
+          "oklch(0.8 0.06 75)",
+          "oklch(0.89 0.045 75)",
+          "oklch(0.955 0.025 80)"
+        ]
+      },
+      "rotate-tint": {
+        "role": "tertiary",
+        "displayName": "Rotating Ochre Tint",
+        "canonical": "oklch(0.955 0.025 80)",
+        "tonalRamp": [
+          "oklch(0.22 0.025 80)",
+          "oklch(0.34 0.025 80)",
+          "oklch(0.46 0.025 80)",
+          "oklch(0.6 0.025 80)",
+          "oklch(0.72 0.025 80)",
+          "oklch(0.82 0.025 80)",
+          "oklch(0.9 0.025 80)",
+          "oklch(0.955 0.025 80)"
+        ]
+      },
+      "rotate-line": {
+        "role": "tertiary",
+        "displayName": "Rotating Ochre Line",
+        "canonical": "oklch(0.84 0.055 75)",
+        "tonalRamp": [
+          "oklch(0.22 0.055 75)",
+          "oklch(0.34 0.055 75)",
+          "oklch(0.46 0.055 75)",
+          "oklch(0.6 0.055 75)",
+          "oklch(0.72 0.055 75)",
+          "oklch(0.84 0.055 75)",
+          "oklch(0.91 0.04 75)",
+          "oklch(0.97 0.02 75)"
+        ]
+      },
+      "newin": {
+        "role": "tertiary",
+        "displayName": "Joining Green",
+        "canonical": "oklch(0.52 0.055 160)",
+        "tonalRamp": [
+          "oklch(0.2 0.055 160)",
+          "oklch(0.32 0.055 160)",
+          "oklch(0.4 0.055 160)",
+          "oklch(0.52 0.055 160)",
+          "oklch(0.64 0.055 160)",
+          "oklch(0.76 0.05 160)",
+          "oklch(0.87 0.035 160)",
+          "oklch(0.955 0.02 160)"
+        ]
+      },
+      "newin-tint": {
+        "role": "tertiary",
+        "displayName": "Joining Green Tint",
+        "canonical": "oklch(0.955 0.02 160)",
+        "tonalRamp": [
+          "oklch(0.2 0.02 160)",
+          "oklch(0.32 0.02 160)",
+          "oklch(0.46 0.02 160)",
+          "oklch(0.6 0.02 160)",
+          "oklch(0.72 0.02 160)",
+          "oklch(0.82 0.02 160)",
+          "oklch(0.9 0.02 160)",
+          "oklch(0.955 0.02 160)"
+        ]
+      },
+      "newin-line": {
+        "role": "tertiary",
+        "displayName": "Joining Green Line",
+        "canonical": "oklch(0.83 0.045 160)",
+        "tonalRamp": [
+          "oklch(0.2 0.045 160)",
+          "oklch(0.34 0.045 160)",
+          "oklch(0.48 0.045 160)",
+          "oklch(0.62 0.045 160)",
+          "oklch(0.73 0.045 160)",
+          "oklch(0.83 0.045 160)",
+          "oklch(0.91 0.035 160)",
+          "oklch(0.97 0.02 160)"
+        ]
+      },
+      "discont": {
+        "role": "tertiary",
+        "displayName": "Ending Clay",
+        "canonical": "oklch(0.54 0.085 25)",
+        "tonalRamp": [
+          "oklch(0.22 0.085 25)",
+          "oklch(0.34 0.085 25)",
+          "oklch(0.46 0.09 25)",
+          "oklch(0.54 0.085 25)",
+          "oklch(0.66 0.08 25)",
+          "oklch(0.78 0.065 25)",
+          "oklch(0.88 0.045 25)",
+          "oklch(0.955 0.025 25)"
+        ]
+      },
+      "discont-tint": {
+        "role": "tertiary",
+        "displayName": "Ending Clay Tint",
+        "canonical": "oklch(0.955 0.025 25)",
+        "tonalRamp": [
+          "oklch(0.2 0.025 25)",
+          "oklch(0.32 0.025 25)",
+          "oklch(0.46 0.025 25)",
+          "oklch(0.6 0.025 25)",
+          "oklch(0.72 0.025 25)",
+          "oklch(0.82 0.025 25)",
+          "oklch(0.9 0.025 25)",
+          "oklch(0.955 0.025 25)"
+        ]
+      },
+      "discont-line": {
+        "role": "tertiary",
+        "displayName": "Ending Clay Line",
+        "canonical": "oklch(0.85 0.05 25)",
+        "tonalRamp": [
+          "oklch(0.2 0.05 25)",
+          "oklch(0.34 0.05 25)",
+          "oklch(0.48 0.05 25)",
+          "oklch(0.62 0.05 25)",
+          "oklch(0.74 0.05 25)",
+          "oklch(0.85 0.05 25)",
+          "oklch(0.92 0.04 25)",
+          "oklch(0.97 0.02 25)"
+        ]
+      },
+      "gold": {
+        "role": "tertiary",
+        "displayName": "Legacy Gold",
+        "canonical": "oklch(0.68 0.11 75)",
+        "tonalRamp": [
+          "oklch(0.22 0.11 75)",
+          "oklch(0.34 0.11 75)",
+          "oklch(0.46 0.11 75)",
+          "oklch(0.58 0.11 75)",
+          "oklch(0.68 0.11 75)",
+          "oklch(0.78 0.09 75)",
+          "oklch(0.88 0.06 75)",
+          "oklch(0.94 0.04 75)"
+        ]
+      },
+      "gold-ink": {
+        "role": "tertiary",
+        "displayName": "Legacy Gold Ink",
+        "canonical": "oklch(0.22 0.05 75)",
+        "tonalRamp": [
+          "oklch(0.15 0.05 75)",
+          "oklch(0.22 0.05 75)",
+          "oklch(0.34 0.05 75)",
+          "oklch(0.46 0.05 75)",
+          "oklch(0.58 0.05 75)",
+          "oklch(0.7 0.05 75)",
+          "oklch(0.82 0.05 75)",
+          "oklch(0.94 0.04 75)"
+        ]
+      },
+      "gold-700": {
+        "role": "tertiary",
+        "displayName": "Legacy Gold Deep",
+        "canonical": "oklch(0.58 0.1 75)",
+        "tonalRamp": [
+          "oklch(0.2 0.1 75)",
+          "oklch(0.3 0.1 75)",
+          "oklch(0.42 0.1 75)",
+          "oklch(0.58 0.1 75)",
+          "oklch(0.68 0.1 75)",
+          "oklch(0.78 0.08 75)",
+          "oklch(0.88 0.06 75)",
+          "oklch(0.94 0.04 75)"
+        ]
+      },
+      "gold-tint": {
+        "role": "tertiary",
+        "displayName": "Legacy Gold Tint",
+        "canonical": "oklch(0.94 0.04 75)",
+        "tonalRamp": [
+          "oklch(0.22 0.04 75)",
+          "oklch(0.34 0.04 75)",
+          "oklch(0.46 0.04 75)",
+          "oklch(0.58 0.04 75)",
+          "oklch(0.7 0.04 75)",
+          "oklch(0.8 0.04 75)",
+          "oklch(0.88 0.04 75)",
+          "oklch(0.94 0.04 75)"
+        ]
+      },
+      "gold-tint-ink": {
+        "role": "tertiary",
+        "displayName": "Legacy Gold Tint Ink",
+        "canonical": "oklch(0.4 0.08 70)",
+        "tonalRamp": [
+          "oklch(0.2 0.08 70)",
+          "oklch(0.3 0.08 70)",
+          "oklch(0.4 0.08 70)",
+          "oklch(0.52 0.08 70)",
+          "oklch(0.64 0.08 70)",
+          "oklch(0.76 0.07 70)",
+          "oklch(0.87 0.05 70)",
+          "oklch(0.94 0.04 70)"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Status Green",
+        "canonical": "oklch(0.5 0.06 145)",
+        "tonalRamp": [
+          "oklch(0.2 0.06 145)",
+          "oklch(0.3 0.06 145)",
+          "oklch(0.4 0.06 145)",
+          "oklch(0.5 0.06 145)",
+          "oklch(0.62 0.06 145)",
+          "oklch(0.74 0.05 145)",
+          "oklch(0.86 0.035 145)",
+          "oklch(0.94 0.025 145)"
+        ]
+      },
+      "ok-tint": {
+        "role": "tertiary",
+        "displayName": "Status Green Tint",
+        "canonical": "oklch(0.94 0.025 145)",
+        "tonalRamp": [
+          "oklch(0.2 0.025 145)",
+          "oklch(0.32 0.025 145)",
+          "oklch(0.46 0.025 145)",
+          "oklch(0.6 0.025 145)",
+          "oklch(0.72 0.025 145)",
+          "oklch(0.82 0.025 145)",
+          "oklch(0.89 0.025 145)",
+          "oklch(0.94 0.025 145)"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Status Gold",
+        "canonical": "oklch(0.68 0.11 75)",
+        "tonalRamp": [
+          "oklch(0.22 0.11 75)",
+          "oklch(0.34 0.11 75)",
+          "oklch(0.46 0.11 75)",
+          "oklch(0.58 0.11 75)",
+          "oklch(0.68 0.11 75)",
+          "oklch(0.78 0.09 75)",
+          "oklch(0.88 0.06 75)",
+          "oklch(0.94 0.04 75)"
+        ]
+      },
+      "warn-tint": {
+        "role": "tertiary",
+        "displayName": "Status Gold Tint",
+        "canonical": "oklch(0.94 0.04 75)",
+        "tonalRamp": [
+          "oklch(0.22 0.04 75)",
+          "oklch(0.34 0.04 75)",
+          "oklch(0.46 0.04 75)",
+          "oklch(0.58 0.04 75)",
+          "oklch(0.7 0.04 75)",
+          "oklch(0.8 0.04 75)",
+          "oklch(0.88 0.04 75)",
+          "oklch(0.94 0.04 75)"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Status Clay",
+        "canonical": "oklch(0.55 0.15 25)",
+        "tonalRamp": [
+          "oklch(0.2 0.15 25)",
+          "oklch(0.3 0.15 25)",
+          "oklch(0.4 0.15 25)",
+          "oklch(0.55 0.15 25)",
+          "oklch(0.66 0.13 25)",
+          "oklch(0.76 0.1 25)",
+          "oklch(0.88 0.06 25)",
+          "oklch(0.955 0.025 25)"
+        ]
+      },
+      "danger-tint": {
+        "role": "tertiary",
+        "displayName": "Status Clay Tint",
+        "canonical": "oklch(0.955 0.025 25)",
+        "tonalRamp": [
+          "oklch(0.2 0.025 25)",
+          "oklch(0.32 0.025 25)",
+          "oklch(0.46 0.025 25)",
+          "oklch(0.6 0.025 25)",
+          "oklch(0.72 0.025 25)",
+          "oklch(0.82 0.025 25)",
+          "oklch(0.9 0.025 25)",
+          "oklch(0.955 0.025 25)"
+        ]
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "Sidebar Ground",
+        "canonical": "oklch(0.24 0.03 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.03 262)",
+          "oklch(0.2 0.03 262)",
+          "oklch(0.24 0.03 262)",
+          "oklch(0.3 0.03 262)",
+          "oklch(0.42 0.03 262)",
+          "oklch(0.56 0.03 262)",
+          "oklch(0.72 0.02 262)",
+          "oklch(0.9 0.01 262)"
+        ]
+      },
+      "sidebar-accent": {
+        "role": "neutral",
+        "displayName": "Sidebar Accent",
+        "canonical": "oklch(0.3 0.03 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.03 262)",
+          "oklch(0.2 0.03 262)",
+          "oklch(0.3 0.03 262)",
+          "oklch(0.4 0.03 262)",
+          "oklch(0.52 0.03 262)",
+          "oklch(0.64 0.03 262)",
+          "oklch(0.78 0.02 262)",
+          "oklch(0.9 0.01 262)"
+        ]
+      },
+      "sidebar-accent-foreground": {
+        "role": "foreground",
+        "displayName": "Sidebar Accent Ink",
+        "canonical": "white",
+        "tonalRamp": [
+          "#1a1a1a",
+          "#333333",
+          "#4d4d4d",
+          "#666666",
+          "#808080",
+          "#999999",
+          "#b3b3b3",
+          "white"
+        ]
+      },
+      "sidebar-primary": {
+        "role": "neutral",
+        "displayName": "Sidebar Active Wash",
+        "canonical": "oklch(0.93 0.025 262)",
+        "tonalRamp": [
+          "oklch(0.16 0.025 262)",
+          "oklch(0.28 0.025 262)",
+          "oklch(0.42 0.025 262)",
+          "oklch(0.56 0.025 262)",
+          "oklch(0.68 0.025 262)",
+          "oklch(0.78 0.025 262)",
+          "oklch(0.86 0.025 262)",
+          "oklch(0.93 0.025 262)"
+        ]
+      },
+      "sidebar-primary-foreground": {
+        "role": "neutral",
+        "displayName": "Sidebar Active Ink",
+        "canonical": "oklch(0.4 0.12 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.12 262)",
+          "oklch(0.24 0.12 262)",
+          "oklch(0.32 0.12 262)",
+          "oklch(0.4 0.12 262)",
+          "oklch(0.5 0.12 262)",
+          "oklch(0.62 0.1 262)",
+          "oklch(0.78 0.06 262)",
+          "oklch(0.93 0.025 262)"
+        ]
+      },
+      "sidebar-foreground": {
+        "role": "neutral",
+        "displayName": "Sidebar Foreground",
+        "canonical": "oklch(0.85 0.015 262)",
+        "tonalRamp": [
+          "oklch(0.16 0.015 262)",
+          "oklch(0.28 0.015 262)",
+          "oklch(0.4 0.015 262)",
+          "oklch(0.52 0.015 262)",
+          "oklch(0.64 0.015 262)",
+          "oklch(0.74 0.015 262)",
+          "oklch(0.85 0.015 262)",
+          "oklch(0.96 0.015 262)"
+        ]
+      },
+      "sidebar-ring": {
+        "role": "focus",
+        "displayName": "Sidebar Focus Ring",
+        "canonical": "oklch(0.48 0.11 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.11 262)",
+          "oklch(0.26 0.11 262)",
+          "oklch(0.37 0.11 262)",
+          "oklch(0.48 0.11 262)",
+          "oklch(0.59 0.11 262)",
+          "oklch(0.7 0.09 262)",
+          "oklch(0.82 0.06 262)",
+          "oklch(0.93 0.025 262)"
+        ]
+      },
+      "sidebar-border": {
+        "role": "neutral",
+        "displayName": "Sidebar Border",
+        "canonical": "oklch(0.32 0.02 262 / 0.6)",
+        "tonalRamp": [
+          "oklch(0.16 0.02 262 / 0.6)",
+          "oklch(0.24 0.02 262 / 0.6)",
+          "oklch(0.32 0.02 262 / 0.6)",
+          "oklch(0.42 0.02 262 / 0.6)",
+          "oklch(0.54 0.02 262 / 0.6)",
+          "oklch(0.66 0.02 262 / 0.6)",
+          "oklch(0.8 0.02 262 / 0.6)",
+          "oklch(0.92 0.01 262 / 0.6)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Statistic values only. Always tabular."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "One page title. Drops to 22px below 860px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Standalone section headings at 700 weight."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose and form values at 14px; dense table cells use 13.5px."
+      },
+      "action": {
+        "displayName": "Action",
+        "purpose": "Primitive button text at 14px and 500 weight."
+      },
+      "compact": {
+        "displayName": "Compact",
+        "purpose": "Status badge text at 12px and 600 weight."
+      },
+      "card-title": {
+        "displayName": "Card Title",
+        "purpose": "Canonical card heading at 16px and 500 weight."
+      },
+      "chip": {
+        "displayName": "Chip",
+        "purpose": "Interactive filter text at 12.5px and 500 weight."
+      },
+      "field-sheet-title": {
+        "displayName": "Field Sheet Title",
+        "purpose": "Attendance title rail at 600 weight with responsive clamp size."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table headers and genuine section labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02 262 / 0.05)",
+        "purpose": "Resting cards, collapse control and selected segments."
+      },
+      {
+        "name": "shadow",
+        "value": "0 2px 4px oklch(0.3 0.02 262 / 0.05), 0 6px 16px oklch(0.3 0.02 262 / 0.08)",
+        "purpose": "Search results, popovers and dropdowns."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 12px 32px oklch(0.3 0.02 262 / 0.14), 0 4px 8px oklch(0.3 0.02 262 / 0.06)",
+        "purpose": "Mobile sidebar drawer only."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px oklch(0.55 0.1 262 / 0.32)",
+        "purpose": "Keyboard focus on interactive elements."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Sidebar collapse and mobile drawer transitions."
+      },
+      {
+        "name": "duration-control",
+        "value": "140ms",
+        "purpose": "Button, nav item, badge and chip state changes."
+      },
+      {
+        "name": "duration-shell",
+        "value": "220ms",
+        "purpose": "Desktop sidebar width transition."
+      },
+      {
+        "name": "duration-drawer",
+        "value": "260ms",
+        "purpose": "Mobile drawer and backdrop transition."
+      },
+      {
+        "name": "duration-fade",
+        "value": "350ms",
+        "purpose": "Page content entrance where used."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-shell",
+        "value": "860px",
+        "purpose": "Switch sidebar to drawer and reduce page chrome."
+      },
+      {
+        "name": "mobile-intake",
+        "value": "720px",
+        "purpose": "Stack attendance import and intake columns."
+      },
+      {
+        "name": "mobile-auth",
+        "value": "520px",
+        "purpose": "Reduce auth card padding."
+      },
+      {
+        "name": "input-desktop",
+        "value": "768px",
+        "purpose": "Reduce primitive input text from 16px to 14px."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Teal action for save, submit and other consequential operations.",
+      "html": "<button type=\"submit\" class=\"ds-btn-primary\">Save record</button>",
+      "css": ".ds-btn-primary { background: var(--action); color: var(--action-ink); border: 1px solid transparent; border-radius: 12px; padding: 8px 10px; height: 32px; font: 500 14px/1.5 'Source Sans 3', system-ui, sans-serif; cursor: pointer; transition: background 140ms, box-shadow 140ms, transform 140ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--action) 80%, transparent); } .ds-btn-primary:focus-visible { border-color: var(--ring); outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { pointer-events: none; opacity: .5; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Low-emphasis action that keeps the record surface visible.",
+      "html": "<button type=\"button\" class=\"ds-btn-ghost\">Cancel</button>",
+      "css": ".ds-btn-ghost { background: transparent; color: var(--ink); border: 1px solid transparent; border-radius: 12px; padding: 8px 10px; height: 32px; font: 500 14px/1.5 'Source Sans 3', system-ui, sans-serif; cursor: pointer; transition: background 140ms, color 140ms, border-color 140ms; } .ds-btn-ghost:hover { background: var(--muted); color: var(--ink); } .ds-btn-ghost:focus-visible { border-color: var(--ring); outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); } .ds-btn-ghost:disabled { pointer-events: none; opacity: .5; }"
+    },
+    {
+      "name": "Record Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Compact field for dense records, with a visible keyboard focus state.",
+      "html": "<label class=\"ds-field\"><span>Date</span><input class=\"ds-input\" placeholder=\"DD/MM/YYYY\" /></label>",
+      "css": ".ds-field { display: grid; gap: 6px; color: var(--ink-soft); font: 700 12px/1.2 'Source Sans 3', system-ui, sans-serif; letter-spacing: .04em; } .ds-input { width: 100%; height: 32px; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 12px; background: transparent; color: var(--ink); font: 400 16px/1.5 'Source Sans 3', system-ui, sans-serif; } .ds-input:focus-visible { border-color: var(--ring); outline: 3px solid color-mix(in srgb, var(--ring) 50%, transparent); outline-offset: 0; } .ds-input:disabled { pointer-events: none; cursor: not-allowed; background: color-mix(in oklch, var(--line-strong) 50%, transparent); opacity: .5; } .ds-input[aria-invalid=\"true\"] { border-color: var(--discont); outline: 3px solid color-mix(in srgb, var(--discont) 20%, transparent); } @media (min-width: 768px) { .ds-input { font-size: 14px; } }"
+    },
+    {
+      "name": "Soft Button",
+      "kind": "button",
+      "refersTo": "button-legacy-soft",
+      "description": "Secondary action that stays inside the indigo support colour.",
+      "html": "<button type=\"button\" class=\"ds-btn-soft\">Open filters</button>",
+      "css": ".ds-btn-soft { background: var(--indigo-tint); color: var(--indigo-700); border: 1px solid transparent; border-radius: 10px; padding: 9px 15px; font: 600 13.5px/1.5 'Source Sans 3', system-ui, sans-serif; cursor: pointer; transition: background 140ms, color 140ms; } .ds-btn-soft:hover { background: oklch(0.9 0.035 262); } .ds-btn-soft:focus-visible { outline: 3px solid var(--indigo-ring); outline-offset: 1px; } .ds-btn-soft:disabled { cursor: not-allowed; opacity: .55; }"
+    },
+    {
+      "name": "Record Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Single working surface for related fields or a short record group.",
+      "html": "<section class=\"ds-card\"><h2>Attendance</h2><p>Previous figures</p></section>",
+      "css": ".ds-card { background: var(--surface); color: var(--ink); border: 0; border-radius: 18px; padding: 16px; box-shadow: 0 0 0 1px color-mix(in oklch, var(--ink) 10%, transparent); } .ds-card h2 { margin: 0; font: 500 16px/1.35 'Source Sans 3', system-ui, sans-serif; } .ds-card p { margin: 6px 0 0; color: var(--ink-soft); font: 400 14px/1.5 'Source Sans 3', system-ui, sans-serif; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "custom",
+      "refersTo": "chip",
+      "description": "Legacy filter-chip visual with a clear selected state; new controls should use a button primitive.",
+      "html": "<button type=\"button\" class=\"ds-filter-chip\" data-state=\"selected\">Active</button>",
+      "css": ".ds-filter-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-2); color: var(--ink-soft); font: 500 12.5px/1.2 'Source Sans 3', system-ui, sans-serif; cursor: pointer; transition: background 140ms, color 140ms, border-color 140ms; } .ds-filter-chip:hover { background: var(--surface); color: var(--ink); } .ds-filter-chip[data-state=\"selected\"] { background: var(--indigo-tint); border-color: var(--indigo); color: var(--indigo-700); font-weight: 700; } .ds-filter-chip:focus-visible { outline: 3px solid var(--indigo-ring); outline-offset: 1px; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Non-interactive state label that pairs colour with readable text.",
+      "html": "<span class=\"ds-badge ds-badge-indigo\">Active</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 10px; border: 1px solid transparent; border-radius: 20px; background: var(--paper-2); color: var(--ink-soft); font: 600 12px/1.2 'Source Sans 3', system-ui, sans-serif; white-space: nowrap; } .ds-badge.ds-badge-indigo { background: var(--indigo-tint); color: var(--indigo-700); }"
+    },
+    {
+      "name": "Sidebar Navigation Item",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Quiet navigation at rest, light indigo wash when active.",
+      "html": "<a class=\"ds-nav-item is-active\" href=\"#\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M4 5h16M4 12h16M4 19h16\" /></svg><span>Sangat</span></a>",
+      "css": ".ds-nav-item { position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 9px; color: var(--sidebar-accent-foreground); background: transparent; font: 500 14px/1.5 'Source Sans 3', system-ui, sans-serif; text-decoration: none; transition: background 140ms, color 140ms; } .ds-nav-item svg { width: 19px; height: 19px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .ds-nav-item:hover { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); } .ds-nav-item.is-active { background: var(--sidebar-primary); color: var(--sidebar-primary-foreground); font-weight: 600; } .ds-nav-item.is-active::before { content: ''; position: absolute; left: -12px; top: 50%; width: 3px; height: 20px; border-radius: 0 3px 3px 0; background: var(--sidebar-ring); transform: translateY(-50%); } .ds-nav-item:focus-visible { outline: 3px solid var(--sidebar-ring); outline-offset: 1px; }"
+    },
+    {
+      "name": "Register Table",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "Canonical dense record surface with sticky headings and horizontal mobile scroll; legacy `.tbl` keeps its existing header token until migration.",
+      "html": "<div class=\"ds-table-wrap\" role=\"region\" aria-label=\"Record table\" tabindex=\"0\"><table class=\"ds-table\"><thead><tr><th>Name</th><th>Centre</th></tr></thead><tbody><tr><td>Asha Singh</td><td>Beas</td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { overflow-x: auto; background: var(--surface); } .ds-table { width: 100%; min-width: 640px; border-collapse: collapse; color: var(--ink-soft); font: 400 13.5px/1.5 'Source Sans 3', system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-table th { position: sticky; top: 0; padding: 11px 14px; background: var(--surface-2); color: var(--ink-soft); border-bottom: 1px solid var(--line); text-align: left; font: 700 11.5px/1.2 'Source Sans 3', system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; } .ds-table td { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); } .ds-table tbody tr:hover { background: var(--indigo-tint2); }"
+    },
+    {
+      "name": "Field Sheet Title Rail",
+      "kind": "custom",
+      "refersTo": "field-sheet-title",
+      "description": "Open masthead that establishes date and record context without a hero block.",
+      "html": "<header class=\"ds-field-title\"><div><h1>Record attendance</h1><p>Centre count sheet</p></div><div class=\"ds-field-meta\"><span>Centre</span><strong>Beas</strong><span>Last entry 24/08/2026</span></div></header>",
+      "css": ".ds-field-title { display: flex; align-items: flex-start; gap: 20px; padding: 18px 0 16px; background: var(--field-paper, #eef5f5); color: var(--field-ink, #1c3039); border-bottom: 2px solid var(--field-teal, #2a7f88); } .ds-field-title h1 { margin: 0; font: 600 clamp(2.1rem, 3.2vw, 3rem)/.98 'Source Sans 3', system-ui, sans-serif; letter-spacing: -.04em; } .ds-field-title p { margin: 6px 0 0; color: var(--field-ink-soft, #4e6873); font: 400 14px/1.5 'Source Sans 3', system-ui, sans-serif; } .ds-field-meta { align-self: flex-end; min-width: 190px; display: flex; flex-direction: column; gap: 4px; margin-left: auto; padding-left: 20px; border-left: 1px solid var(--field-rule, #c9dadd); color: var(--field-ink-soft, #4e6873); font: 400 12px/1.3 'Source Sans 3', system-ui, sans-serif; } .ds-field-meta strong { color: var(--field-ink, #1c3039); font-size: 18px; font-weight: 700; } .ds-field-meta span:last-child { margin-top: 10px; color: var(--field-teal-dark, #174b57); } @media (max-width: 860px) { .ds-field-title { display: block; } .ds-field-meta { margin-top: 24px; padding: 14px 0 0; border-top: 1px solid var(--field-rule, #c9dadd); border-left: 0; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Field Sheet",
+    "overview": "SIMS is a calm working surface for people maintaining a defensible record of centre service. The interface feels like an open count sheet: cool paper, graphite ink, ruled groups and one clear teal action. It does not compete with the work or turn operational data into dashboard theatre.\n\nThe visual system has two speeds. Daily registers and search surfaces are dense, aligned and fast to scan. Occasional forms, imports and settings give labels and records more room. The visual language stays consistent through tokens, focus states and honest alignment rather than forcing every screen into one density.",
+    "keyCharacteristics": [
+      "Cool-cyan paper and white working surfaces",
+      "Graphite information hierarchy with teal action and Field Sheet rules",
+      "Border-first structure with restrained tinted elevation",
+      "Source Sans 3 at readable volunteer-friendly sizes",
+      "Tables and forms that preserve provenance, state and scope"
+    ],
+    "rules": [
+      {
+        "name": "The Teal Action Rule",
+        "body": "Teal is for action and Field Sheet structural rules. Generic primitive focus uses the indigo ring; do not use teal as a generic status colour. Auth inputs retain existing teal focus treatment until that legacy surface is migrated.",
+        "section": "colors"
+      },
+      {
+        "name": "The Rotation Palette Rule",
+        "body": "Keep, rotate, new-in and discontinue colours mean specific roster decisions. Pair every colour with text, an icon or a shape.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cool Ground Rule",
+        "body": "Resting surfaces remain cool and near-neutral. Do not add warm background treatments or decorative gradients.",
+        "section": "colors"
+      },
+      {
+        "name": "The One-Off Blue Ban",
+        "body": "Existing `--blue` is a hard-coded waitlist detail value and selected segmented-control highlight. Do not reference it or add siblings; move those uses to named tokens when that legacy surface is migrated.",
+        "section": "colors"
+      },
+      {
+        "name": "The One-Family Rule",
+        "body": "Do not add a second general-purpose typeface.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Counts, dates, identifiers and comparable numbers use tabular numerals.",
+        "section": "typography"
+      },
+      {
+        "name": "The Eyebrow Budget Rule",
+        "body": "Use no more than one uppercase kicker on a screen, and only when it identifies a real section family.",
+        "section": "typography"
+      },
+      {
+        "name": "The Two-Surface Ceiling Rule",
+        "body": "Use paper, surface and one overlay. Do not stack resting cards inside cards.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Tinted Shadow Rule",
+        "body": "Keep elevation inside the cool palette. A neutral black shadow reads as dirt on cool paper.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do make state, provenance and centre scope visible beside the record.",
+      "Do use the UI primitives for new work and preserve their focus and disabled behaviour.",
+      "Do use tabular numerals wherever values are compared.",
+      "Do fix known contrast failures before using muted tokens for readable text: `ink-mute` is 3.60:1 on paper, `ink-faint` is 2.26:1, and sidebar labels are 3.75:1. Use `ink-soft` for body-level text and darken tokens before reuse.",
+      "Do provide labels or icons alongside every status colour.",
+      "Do honour `prefers-reduced-motion` for shell, drawer and fade transitions.",
+      "Do keep primary actions visible in the first common desktop viewport."
+    ],
+    "donts": [
+      "Don't use government-database chrome, cryptic codes or constraint-name errors.",
+      "Don't add consumer SaaS dashboard theatre, decorative metric grids or marketing copy inside operational screens.",
+      "Don't add gradients, glassmorphism or warm resting backgrounds.",
+      "Don't nest a card inside another resting card.",
+      "Don't use a coloured border stripe as decoration. Structural Field Sheet rules, the active sidebar marker and existing rotation decision bands are sanctioned semantic exceptions; do not add new decorative stripes.",
+      "Don't remove focus treatment or rely on hover-only controls.",
+      "Don't extend legacy prototype classes when a primitive can be restyled.",
+      "Don't load fonts from remote CSS. Source Sans 3 is bundled for LAN-first use."
+    ]
+  }
+}
