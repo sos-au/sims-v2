@@ -111,26 +111,28 @@ export default function SettingsPage() {
       </div>
 
       {visible.length === 0 && (
-        <div className="settings-empty faint">
+        <div className="section-empty faint">
           Nothing to configure here yet — none of the settings sections apply to
           your role.
         </div>
       )}
 
-      <nav className="settings-register" aria-label="Settings sections">
-        {visible.map((c) => (
-          <Link key={c.href} href={c.href} className="settings-register-row">
-            <span className="settings-register-icon" aria-hidden="true">
-              <Icon name={c.icon} style={{ width: 20, height: 20 }} />
-            </span>
-            <span className="settings-register-copy">
-              <strong>{c.title}</strong>
-              <span>{c.desc}</span>
-            </span>
-            <Icon name="chevRight" className="settings-register-arrow" />
-          </Link>
-        ))}
-      </nav>
+      {visible.length > 0 && (
+        <nav className="section-register" aria-label="Settings sections">
+          {visible.map((c) => (
+            <Link key={c.href} href={c.href} className="section-register-row">
+              <span className="section-register-icon" aria-hidden="true">
+                <Icon name={c.icon} style={{ width: 20, height: 20 }} />
+              </span>
+              <span className="section-register-copy">
+                <strong>{c.title}</strong>
+                <span>{c.desc}</span>
+              </span>
+              <Icon name="chevRight" className="section-register-arrow" />
+            </Link>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

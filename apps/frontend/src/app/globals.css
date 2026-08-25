@@ -2549,12 +2549,12 @@ h2.sec,
   color: var(--field-teal-dark) !important;
 }
 
-.settings-register {
+.section-register {
   overflow: hidden;
   border: 1px solid var(--field-rule);
   background: var(--field-surface);
 }
-.settings-register-row {
+.section-register-row {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr) 20px;
   align-items: center;
@@ -2568,19 +2568,19 @@ h2.sec,
     background 140ms ease,
     color 140ms ease;
 }
-.settings-register-row:last-child {
+.section-register-row:last-child {
   border-bottom: 0;
 }
-.settings-register-row:hover,
-.settings-register-row:focus-visible {
+.section-register-row:hover,
+.section-register-row:focus-visible {
   background: #f2f9f9;
   color: var(--field-teal-dark);
 }
-.settings-register-row:focus-visible {
+.section-register-row:focus-visible {
   outline: 3px solid var(--field-teal-dark);
   outline-offset: -3px;
 }
-.settings-register-icon {
+.section-register-icon {
   display: grid;
   width: 42px;
   height: 42px;
@@ -2589,27 +2589,27 @@ h2.sec,
   border: 1px solid var(--field-rule);
   background: var(--field-teal-wash);
 }
-.settings-register-copy {
+.section-register-copy {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
-.settings-register-copy strong {
+.section-register-copy strong {
   font-size: 15px;
   font-weight: 700;
 }
-.settings-register-copy span {
+.section-register-copy span {
   overflow-wrap: anywhere;
   color: var(--field-ink-soft);
   font-size: 13px;
   line-height: 1.45;
 }
-.settings-register-arrow {
+.section-register-arrow {
   width: 18px;
   height: 18px;
   color: var(--field-teal);
 }
-.settings-empty {
+.section-empty {
   padding: 22px 20px;
   border: 1px solid var(--field-rule);
   background: var(--field-surface);
@@ -2618,20 +2618,20 @@ h2.sec,
 }
 
 @media (max-width: 620px) {
-  .settings-register-row {
+  .section-register-row {
     grid-template-columns: 38px minmax(0, 1fr) 18px;
     gap: 12px;
     min-height: 76px;
     padding: 14px 15px;
   }
-  .settings-register-icon {
+  .section-register-icon {
     width: 36px;
     height: 36px;
   }
-  .settings-register-copy strong {
+  .section-register-copy strong {
     font-size: 14px;
   }
-  .settings-register-copy span {
+  .section-register-copy span {
     font-size: 12.5px;
   }
 }
