@@ -254,7 +254,12 @@ def build_sevadar_export_rows(
     if verified is not None:
         stmt = stmt.where(Sevadar.verified == verified)
 
-    stmt = apply_search(stmt, search, numeric_id_col="sevadar.legacy_sevadar_id")
+    stmt = apply_search(
+        stmt,
+        search,
+        phone_cols=["mobile", "alt_phone"],
+        numeric_id_col="sevadar.legacy_sevadar_id",
+    )
 
     if category_leaf_ids is not None:
         stmt = stmt.where(

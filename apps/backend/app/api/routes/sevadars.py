@@ -1083,7 +1083,12 @@ def list_sevadars(
     # Name + phone search — identical semantics across all three list endpoints
     # (see app.services.people_search). Sangat is already joined above. A
     # numeric token also matches the old (legacy Django) sevadar id.
-    stmt = apply_search(stmt, search, numeric_id_col="sevadar.legacy_sevadar_id")
+    stmt = apply_search(
+        stmt,
+        search,
+        phone_cols=["mobile", "alt_phone"],
+        numeric_id_col="sevadar.legacy_sevadar_id",
+    )
 
     if category_leaf_ids is not None:
         # Only include sevadars who have an active seva in this category. Use a

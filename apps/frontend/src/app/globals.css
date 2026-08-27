@@ -2681,6 +2681,9 @@ h2.sec,
 .field-sheet-profile .sevadar-profile-tabs {
   gap: 0;
   overflow-x: auto;
+  /* overflow-x other than visible makes overflow-y compute to auto, and
+     the tabs' -1px underline offset is enough to raise a stray bar. */
+  overflow-y: hidden;
   border-bottom: 0;
 }
 .field-sheet-profile .sevadar-profile-tabs .tab {
