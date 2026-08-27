@@ -668,12 +668,12 @@ function Overview({
                   }}
                 />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                    Sangat person
-                  </div>
-                  <div className="faint" style={{ fontSize: 12 }}>
+                  <Link
+                    className="btn btn-ghost btn-sm"
+                    href={`/sangat/${s.sangat_id}`}
+                  >
                     Sangat ID {s.sangat_human_ref ?? "—"}
-                  </div>
+                  </Link>
                 </div>
               </div>
             </div>
@@ -907,7 +907,9 @@ function CertsLangs({
             {certificates.map((c, i) => {
               const badge = certificateBadge(c.status);
               const expiry = formatDisplayDate(c.expiry_date);
-              const scanHref = c.file_id ? `/api/v1/files/${c.file_id}` : null;
+              const scanHref = c.file_id
+                ? fileUrl(`/api/v1/files/${c.file_id}`)
+                : null;
               return (
                 <div
                   key={c.id ?? c.name + i}
@@ -942,10 +944,10 @@ function CertsLangs({
                       >
                         {scanHref ? (
                           <a
+                            className="btn btn-ghost btn-sm"
                             href={scanHref}
                             target="_blank"
                             rel="noreferrer"
-                            style={{ fontSize: 12 }}
                           >
                             View scan
                           </a>
