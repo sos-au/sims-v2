@@ -30,6 +30,8 @@ import {
   useRegenerateQrCode,
   useRevertQrCode,
   useSevadar,
+  useUpdateSevadar,
+  useCertTypeCatalog,
   useUploadSevadarPhoto,
 } from "@/lib/people-api";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
@@ -458,6 +460,7 @@ export default function SevadarProfilePage() {
         {tab === "Certs & Languages" && (
           <CertsLangs
             sevadarId={s.id}
+            centreId={s.centre_id}
             languages={s.languages ?? []}
             certificates={s.certificates ?? []}
             canWrite={canWrite}
@@ -849,21 +852,123 @@ export function certificateBadge(
   );
 }
 
+interface CertDraft {
+  certificate_type_id: string;
+  id_number: string;
+  expiry_date: string;
+  review_status: "NOT_SIGHTED" | "SIGHTED";
+  file: File | null;
+}
+
+const BLANK_CERT_DRAFT: CertDraft = {
+  certificate_type_id: "",
+  id_number: "",
+  expiry_date: "",
+  review_status: "NOT_SIGHTED",
+  file: null,
+};
+
+const CERT_SCAN_ACCEPT = ".pdf,.png,.jpg,.jpeg,.doc,.docx";
+
+/** The read model widens review_status to string; the write model does not. */
+function normaliseCertReviewStatus(
+  value: string | null | undefined,
+): CertDraft["review_status"] {
+  return value === "SIGHTED" ? "SIGHTED" : "NOT_SIGHTED";
+}
+
+const certFieldStyle: React.CSSProperties = {
+  border: "1px solid var(--line-strong)",
+  borderRadius: 9,
+  padding: "9px 12px",
+  fontSize: 14,
+  color: "var(--ink)",
+  background: "var(--surface)",
+  outline: "none",
+  width: "100%",
+};
+
 function CertsLangs({
   sevadarId,
+  centreId,
   languages,
   certificates,
   canWrite,
 }: {
   sevadarId: string;
+  centreId: string | null | undefined;
   languages: string[];
   certificates: CertItem[];
   canWrite: boolean;
 }) {
   const uploadEvidence = useUploadCertificateEvidence(sevadarId);
+  const update = useUpdateSevadar(sevadarId);
+  const { data: certCatalog = [] } = useCertTypeCatalog(centreId);
+  const [draft, setDraft] = React.useState<CertDraft | null>(null);
+  const draftScanRef = React.useRef<HTMLInputElement | null>(null);
   const fileInputRefs = React.useRef<Record<string, HTMLInputElement | null>>(
     {},
   );
+
+  const takenTypeIds = new Set(certificates.map((c) => c.certificate_type_id));
+
+  const addCertificate = async () => {
+    if (!draft?.certificate_type_id) {
+      toast.error("Choose a certificate type");
+      return;
+    }
+    // The API replaces the whole list, so resend every existing row alongside
+    // the new one or the others are dropped.
+    const payload = {
+      certificates: [
+        ...certificates.map((c) => ({
+          certificate_type_id: c.certificate_type_id,
+          id_number: c.id_number ?? null,
+          expiry_date: c.expiry_date ?? null,
+          review_status: normaliseCertReviewStatus(c.review_status),
+        })),
+        {
+          certificate_type_id: draft.certificate_type_id,
+          id_number: draft.id_number.trim() || null,
+          expiry_date: draft.expiry_date || null,
+          review_status: draft.review_status,
+        },
+      ],
+    };
+
+    let saved;
+    try {
+      saved = await update.mutateAsync(payload);
+    } catch {
+      toast.error("Could not add certificate");
+      return;
+    }
+
+    if (draft.file) {
+      // Ids are minted fresh by the save, so the scan can only go up after it.
+      const typeName = certCatalog.find(
+        (c) => c.id === draft.certificate_type_id,
+      )?.name;
+      const created = (saved.certificates ?? []).find(
+        (c) => c.name === typeName,
+      );
+      if (created?.id) {
+        try {
+          await uploadEvidence.mutateAsync({
+            certificateId: created.id,
+            file: draft.file,
+          });
+        } catch {
+          toast.error("Certificate added, but the scan did not upload");
+          setDraft(null);
+          return;
+        }
+      }
+    }
+
+    toast.success("Certificate added");
+    setDraft(null);
+  };
 
   return (
     <div className="sevadar-profile-grid">
@@ -885,8 +990,130 @@ function CertsLangs({
         )}
       </Section>
 
-      <Section title="Certificates & licences">
-        {certificates.length === 0 ? (
+      <Section
+        title="Certificates & licences"
+        action={
+          canWrite && !draft ? (
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => setDraft({ ...BLANK_CERT_DRAFT })}
+            >
+              <Icon name="plus" /> Add certificate
+            </button>
+          ) : null
+        }
+      >
+        {draft && (
+          <div
+            className="card card-pad"
+            style={{ padding: "14px 15px", marginBottom: 10 }}
+          >
+            <div className="col" style={{ gap: 10 }}>
+              <select
+                style={certFieldStyle}
+                aria-label="Certificate type"
+                value={draft.certificate_type_id}
+                onChange={(e) =>
+                  setDraft({ ...draft, certificate_type_id: e.target.value })
+                }
+              >
+                <option value="">Select type…</option>
+                {certCatalog.map((c) => (
+                  <option
+                    key={c.id}
+                    value={c.id}
+                    disabled={takenTypeIds.has(c.id)}
+                  >
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                style={certFieldStyle}
+                aria-label="ID or licence number"
+                placeholder="ID / licence no."
+                value={draft.id_number}
+                onChange={(e) =>
+                  setDraft({ ...draft, id_number: e.target.value })
+                }
+              />
+              <input
+                style={certFieldStyle}
+                aria-label="Expiry date"
+                type="date"
+                value={draft.expiry_date}
+                onChange={(e) =>
+                  setDraft({ ...draft, expiry_date: e.target.value })
+                }
+              />
+              <select
+                style={certFieldStyle}
+                aria-label="Verification status"
+                value={draft.review_status}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    review_status: e.target.value as CertDraft["review_status"],
+                  })
+                }
+              >
+                <option value="NOT_SIGHTED">Not sighted</option>
+                <option value="SIGHTED">Sighted</option>
+              </select>
+              <input
+                ref={draftScanRef}
+                type="file"
+                accept={CERT_SCAN_ACCEPT}
+                style={{ display: "none" }}
+                onChange={(e) =>
+                  setDraft({ ...draft, file: e.target.files?.[0] ?? null })
+                }
+              />
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => draftScanRef.current?.click()}
+                  title={draft.file?.name}
+                >
+                  {draft.file ? "Replace scan" : "Choose"}
+                </button>
+                {draft.file && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label="Clear chosen scan"
+                    onClick={() => {
+                      if (draftScanRef.current) draftScanRef.current.value = "";
+                      setDraft({ ...draft, file: null });
+                    }}
+                  >
+                    <Icon name="x" />
+                  </button>
+                )}
+                <div style={{ flex: 1 }} />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setDraft(null)}
+                  disabled={update.isPending || uploadEvidence.isPending}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={addCertificate}
+                  disabled={update.isPending || uploadEvidence.isPending}
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {certificates.length === 0 && !draft ? (
           <div className="card card-pad">
             <p className="faint" style={{ fontSize: 13, margin: 0 }}>
               No certificates recorded for this sevadar.

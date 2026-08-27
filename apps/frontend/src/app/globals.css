@@ -3049,17 +3049,6 @@ h2.sec,
   font-weight: 600;
   letter-spacing: -0.04em;
 }
-.field-sheet-profile .wl-detail-phone {
-  gap: 6px;
-  padding: 5px 11px;
-  border: 1px solid var(--field-rule);
-  border-radius: 3px;
-  color: var(--field-teal-dark);
-  background: var(--field-teal-wash);
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-}
 .field-sheet-profile .wl-detail-muted,
 .field-sheet-profile .wl-detail-meta {
   color: var(--field-ink-soft) !important;
