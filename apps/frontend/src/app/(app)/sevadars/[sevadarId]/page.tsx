@@ -815,16 +815,6 @@ function EmergencyContacts({
                       </div>
                     )}
                   </div>
-                  {c.phone && (
-                    <a
-                      className="btn btn-ghost btn-sm"
-                      href={`tel:${c.phone}`}
-                      title={`Call ${c.name}`}
-                      style={{ flexShrink: 0 }}
-                    >
-                      <Icon name="phone" style={{ width: 15, height: 15 }} />
-                    </a>
-                  )}
                 </div>
               </div>
             );
