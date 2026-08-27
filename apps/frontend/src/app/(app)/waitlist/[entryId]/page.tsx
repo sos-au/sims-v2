@@ -141,10 +141,13 @@ export default function WaitlistDetailPage() {
                 <h1 className="wl-detail-name">{name}</h1>
                 <GenderTag g={w.gender} />
                 {w.mobile ? (
-                  <a href={`tel:${w.mobile}`} className="row wl-detail-phone">
+                  <span
+                    className="row wl-detail-muted"
+                    style={{ fontWeight: 700 }}
+                  >
                     <Icon name="phone" style={{ width: 14, height: 14 }} />
                     {w.mobile}
-                  </a>
+                  </span>
                 ) : (
                   <span className="row wl-detail-muted">
                     <Icon name="phone" style={{ width: 13, height: 13 }} /> No

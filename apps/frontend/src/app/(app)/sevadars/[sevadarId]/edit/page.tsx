@@ -31,6 +31,8 @@ import type {
   SevadarDetail,
   Title,
 } from "@/lib/api-types";
+import { fileUrl } from "@/lib/api";
+import { useUploadCertificateEvidence } from "@/lib/certificate-evidence-api";
 import { getTodayIsoDate } from "@/lib/utils";
 
 const inputStyle: React.CSSProperties = {
@@ -51,7 +53,21 @@ interface CertRow {
   id_number: string;
   expiry_date: string;
   review_status: "NOT_SIGHTED" | "SIGHTED";
+  /** Chosen but not yet sent — the scan endpoint needs a saved row's id. */
+  file: File | null;
+  /** A scan already held for this certificate, so the control offers replace. */
+  existing_file_id: string | null;
 }
+
+const SCAN_ACCEPT = ".pdf,.png,.jpg,.jpeg,.doc,.docx";
+
+/** Sized to the row's inputs so the scan controls sit on the same baseline. */
+const scanButtonStyle: React.CSSProperties = {
+  flex: "1 1 0",
+  minWidth: 0,
+  height: 38,
+  padding: "0 10px",
+};
 
 let certKeySeq = 0;
 function blankCertRow(): CertRow {
@@ -62,6 +78,8 @@ function blankCertRow(): CertRow {
     id_number: "",
     expiry_date: "",
     review_status: "NOT_SIGHTED",
+    file: null,
+    existing_file_id: null,
   };
 }
 
@@ -244,6 +262,7 @@ function sevadarCertRows(
     id_number: c.id_number ?? "",
     expiry_date: c.expiry_date ?? "",
     review_status: normaliseReviewStatus(c.review_status),
+    existing_file_id: c.has_evidence ? (c.file_id ?? null) : null,
   }));
 }
 
@@ -277,6 +296,10 @@ function EditSevadarForm({
   const router = useRouter();
   const { centre, centres } = useCentre();
   const update = useUpdateSevadar(sevadarId);
+  const uploadEvidence = useUploadCertificateEvidence(sevadarId);
+  const scanInputRefs = React.useRef<Record<string, HTMLInputElement | null>>(
+    {},
+  );
 
   const [form, setForm] = React.useState<SevadarUpdate>(() => sevadarToForm(s));
   const [langIds, setLangIds] = React.useState<string[]>(() =>
@@ -327,7 +350,7 @@ function EditSevadarForm({
   const removeContact = (key: string) =>
     setContacts((cur) => cur.filter((r) => r.key !== key));
 
-  const onSave = () => {
+  const onSave = async () => {
     const payload: SevadarUpdate = {
       ...form,
       title: form.title || null,
@@ -349,13 +372,58 @@ function EditSevadarForm({
           is_primary: r.is_primary,
         })),
     };
-    update.mutate(payload, {
-      onSuccess: () => {
-        toast.success("Sevadar updated");
-        router.push(`/sevadars/${sevadarId}`);
-      },
-      onError: () => toast.error("Could not save changes"),
-    });
+    let saved: SevadarDetail;
+    try {
+      saved = await update.mutateAsync(payload);
+    } catch {
+      toast.error("Could not save changes");
+      return;
+    }
+
+    // Certificate ids are minted fresh by every save, so a scan can only be
+    // attached once the server has returned the rows it wrote. Match on type
+    // name — the API allows each certificate type at most once per sevadar.
+    const idByName = new Map(
+      (saved.certificates ?? []).map((c) => [c.name, c.id]),
+    );
+    const nameById = new Map(certCatalog.map((c) => [c.id, c.name]));
+    const failed: string[] = [];
+    const uploaded = new Map<string, string>();
+
+    for (const row of certs) {
+      if (!row.file || !row.certificate_type_id) continue;
+      const name = nameById.get(row.certificate_type_id);
+      const certificateId = name ? idByName.get(name) : undefined;
+      if (!certificateId) {
+        failed.push(name ?? "Certificate");
+        continue;
+      }
+      try {
+        const stored = await uploadEvidence.mutateAsync({
+          certificateId,
+          file: row.file,
+        });
+        uploaded.set(row.key, stored.file_id);
+      } catch {
+        failed.push(name ?? "Certificate");
+      }
+    }
+
+    if (failed.length > 0) {
+      // Details saved; only some scans failed, so keep the user here to retry
+      // and leave every failed row's file selected.
+      setCerts((cur) =>
+        cur.map((r) => {
+          const fileId = uploaded.get(r.key);
+          return fileId ? { ...r, file: null, existing_file_id: fileId } : r;
+        }),
+      );
+      toast.error(`Saved, but could not upload: ${failed.join(", ")}`);
+      return;
+    }
+
+    toast.success("Sevadar updated");
+    router.push(`/sevadars/${sevadarId}`);
   };
 
   return (
@@ -654,7 +722,8 @@ function EditSevadarForm({
           </button>
         </div>
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
-          Each row records a certificate type, its reference number, and expiry.
+          Each row records a certificate type, its reference number, expiry and
+          an optional scan. Scans upload when you save.
         </p>
 
         {certs.length === 0 ? (
@@ -668,7 +737,7 @@ function EditSevadarForm({
                 key={row.key}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr auto",
+                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr 1.7fr auto",
                   gap: 10,
                   alignItems: "end",
                 }}
@@ -731,6 +800,69 @@ function EditSevadarForm({
                     <option value="SIGHTED">Sighted</option>
                   </select>
                 </Field>
+                {/* Not a Field: its <label> would re-open the picker on any click. */}
+                <div className="col" style={{ gap: 6, minWidth: 0 }}>
+                  <span
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: "var(--ink-soft)",
+                    }}
+                  >
+                    Scan
+                  </span>
+                  <input
+                    ref={(el) => {
+                      scanInputRefs.current[row.key] = el;
+                    }}
+                    type="file"
+                    accept={SCAN_ACCEPT}
+                    style={{ display: "none" }}
+                    onChange={(e) =>
+                      setCert(row.key, { file: e.target.files?.[0] ?? null })
+                    }
+                  />
+                  <div className="row" style={{ gap: 6, minWidth: 0 }}>
+                    {row.existing_file_id && (
+                      <a
+                        className="btn btn-ghost"
+                        href={fileUrl(`/api/v1/files/${row.existing_file_id}`)}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={scanButtonStyle}
+                      >
+                        View scan
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => scanInputRefs.current[row.key]?.click()}
+                      title={row.file?.name}
+                      style={scanButtonStyle}
+                    >
+                      {row.existing_file_id || row.file
+                        ? "Replace scan"
+                        : "Choose"}
+                    </button>
+                    {row.file && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => {
+                          const input = scanInputRefs.current[row.key];
+                          if (input) input.value = "";
+                          setCert(row.key, { file: null });
+                        }}
+                        aria-label="Clear chosen scan"
+                        title={row.file.name}
+                        style={{ ...scanButtonStyle, flex: "0 0 auto" }}
+                      >
+                        <Icon name="x" />
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"

@@ -949,9 +949,17 @@ function WaitlistEditModal({
               </Field>
             </div>
 
-            <p className="faint" style={{ fontSize: 12, marginBottom: 20 }}>
-              Contact log, planned-leave and full history live on the{" "}
-              <Link href={`/waitlist/${entryId}`} onClick={onClose}>
+            <p className="faint" style={{ fontSize: 13.5, marginBottom: 20 }}>
+              Contact log, planned-leave and full history lives on the{" "}
+              <Link
+                href={`/waitlist/${entryId}`}
+                onClick={onClose}
+                style={{
+                  color: "var(--indigo)",
+                  fontWeight: 600,
+                  textDecoration: "underline",
+                }}
+              >
                 full profile
               </Link>
               .
