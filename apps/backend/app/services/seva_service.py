@@ -24,7 +24,7 @@ from datetime import date
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlmodel import SQLModel, select
+from sqlmodel import Field, SQLModel, select
 
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
@@ -41,6 +41,10 @@ EXCLUDED_AREA_NAMES = {"Attendance Register"}
 # ---------------------------------------------------------------------------
 
 
+#: Free-text comment cap, matching the notes/reason limit used elsewhere.
+COMMENTS_MAX_LENGTH = 500
+
+
 class SevaRecord(SQLModel):
     """One seva row, enriched with resolved area names + event name."""
 
@@ -55,6 +59,7 @@ class SevaRecord(SQLModel):
     end_date: Optional[str] = None
     event_id: str
     event_name: Optional[str] = None
+    comments: Optional[str] = None
 
 
 class SevaCreateBody(SQLModel):
@@ -64,6 +69,7 @@ class SevaCreateBody(SQLModel):
     seva_area_id: str
     role: str = SevaRole.SEVADAR.value
     start_date: Optional[date] = None
+    comments: Optional[str] = Field(default=None, max_length=COMMENTS_MAX_LENGTH)
 
 
 class SevaUpdateBody(SQLModel):
@@ -72,6 +78,7 @@ class SevaUpdateBody(SQLModel):
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     status: Optional[str] = None
+    comments: Optional[str] = Field(default=None, max_length=COMMENTS_MAX_LENGTH)
 
 
 # ---------------------------------------------------------------------------
@@ -122,7 +129,16 @@ def _to_record(db, seva: Seva) -> SevaRecord:
         end_date=seva.end_date.isoformat() if seva.end_date else None,
         event_id=seva.event_id,
         event_name=event.name if event else None,
+        comments=seva.comments,
     )
+
+
+def _normalise_comments(value: Optional[str]) -> Optional[str]:
+    """Trim the comment; treat a blank string as clearing it."""
+    if value is None:
+        return None
+    trimmed = value.strip()
+    return trimmed or None
 
 
 def _parse_role(value: str) -> SevaRole:
@@ -230,6 +246,7 @@ def create_seva_for_sevadar(
         role=role,
         status=SevaStatus.ACTIVE,
         start_date=body.start_date,
+        comments=_normalise_comments(body.comments),
         created_by=current_user_id,
         updated_by=current_user_id,
     )
@@ -272,6 +289,7 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
         "status": seva.status,
         "start_date": seva.start_date,
         "end_date": seva.end_date,
+        "comments": seva.comments,
     }
 
     if "seva_area_id" in data and data["seva_area_id"] is not None:
@@ -286,6 +304,8 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
         seva.start_date = data["start_date"]
     if "end_date" in data:
         seva.end_date = data["end_date"]
+    if "comments" in data:
+        seva.comments = _normalise_comments(data["comments"])
 
     seva.updated_by = current_user_id
     db.add(seva)
@@ -295,6 +315,7 @@ def update_seva(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) ->
         "status": seva.status,
         "start_date": seva.start_date,
         "end_date": seva.end_date,
+        "comments": seva.comments,
     }
     audit_service.record_field_changes(
         db,
