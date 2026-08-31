@@ -132,6 +132,16 @@ def test_legacy_import_accepts_later_migration_revision() -> None:
     assert migrate_sangat_attendance._is_at_or_after(
         scripts, "0095_coordinator_event_read", "0094_sangat_attendance_drop_event"
     )
+    assert migrate_sangat_attendance._is_at_or_after(
+        scripts, "0115_sevadar_attendance_corrections", "0094_sangat_attendance_drop_event"
+    )
+
+
+def test_legacy_import_skips_empty_insert(migrated_session: Session) -> None:
+    migrate_sangat_attendance._insert_rows(migrated_session, [])
+    assert (
+        migrated_session.execute(text("SELECT COUNT(*) FROM sangat_attendance")).scalar_one() == 0
+    )
 
 
 def test_legacy_import_rejects_duplicate_centre_days() -> None:

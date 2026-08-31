@@ -1,0 +1,182 @@
+"""Sevadar attendance void and correct (supersede) flows."""
+
+from __future__ import annotations
+
+from datetime import datetime, time, timedelta
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.attendance import AttendanceSource, SevadarAttendance
+from app.models.audit_log import AuditLog
+from app.models.centre import Centre
+from app.models.role_enum import Role
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+
+pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit, pytest.mark.regression]
+
+
+def _centre_sevadar(session: Session) -> tuple[Centre, Sevadar]:
+    centre = Centre(name="Corrections Centre", code="ATT-COR", state="VIC")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(centre_id=centre.id, first_name="Attendee")
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
+    session.add(sevadar)
+    session.commit()
+    return centre, sevadar
+
+
+def _attendance(
+    session: Session,
+    *,
+    sevadar_id: str,
+    centre_id: str,
+    source: AttendanceSource = AttendanceSource.MANUAL,
+    start: datetime | None = None,
+) -> SevadarAttendance:
+    start = start or datetime.combine(datetime.now().date(), time(9))
+    row = SevadarAttendance(
+        sevadar_id=sevadar_id,
+        centre_id=centre_id,
+        start_time=start,
+        event_time=start,
+        business_day=start.date(),
+        end_time=start + timedelta(hours=2),
+        event_end_time=start + timedelta(hours=2),
+        source=source,
+    )
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return row
+
+
+def _assign_role(session: Session, user: User, role: Role, centre_id: str) -> None:
+    role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre_id))
+    session.commit()
+
+
+def test_void_requires_delete_permission(authz_client, session: Session) -> None:
+    centre, sevadar = _centre_sevadar(session)
+    row = _attendance(session, sevadar_id=sevadar.id, centre_id=centre.id)
+    user = User(username="att-coord", email="att-coord@example.invalid")
+    session.add(user)
+    session.commit()
+    _assign_role(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"/api/v1/sevadars/{sevadar.id}/attendance/{row.id}/void",
+        json={"reason": "duplicate entry"},
+    )
+    assert response.status_code == 403, response.text
+
+
+def test_centre_admin_can_void_any_source(authz_client, session: Session) -> None:
+    centre, sevadar = _centre_sevadar(session)
+    row = _attendance(
+        session,
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        source=AttendanceSource.IMPORT,
+    )
+    user = User(username="att-admin", email="att-admin@example.invalid")
+    session.add(user)
+    session.commit()
+    _assign_role(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"/api/v1/sevadars/{sevadar.id}/attendance/{row.id}/void",
+        json={"reason": "imported in error"},
+    )
+    assert response.status_code == 200, response.text
+
+    session.expire_all()
+    voided = session.get(SevadarAttendance, row.id)
+    assert voided is not None
+    assert voided.deleted_at is not None
+    assert voided.void_reason == "imported in error"
+
+    audit = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "attendance.void",
+            AuditLog.entity_id == row.id,
+        )
+    ).one()
+    assert audit.reason == "imported in error"
+
+    listed = authz_client.get(f"/api/v1/sevadars/{sevadar.id}/attendance")
+    assert listed.status_code == 200
+    assert listed.json()["total"] == 0
+
+
+def test_void_rejects_empty_reason(authz_client, session: Session) -> None:
+    centre, sevadar = _centre_sevadar(session)
+    row = _attendance(session, sevadar_id=sevadar.id, centre_id=centre.id)
+    user = User(username="att-admin2", email="att-admin2@example.invalid")
+    session.add(user)
+    session.commit()
+    _assign_role(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"/api/v1/sevadars/{sevadar.id}/attendance/{row.id}/void",
+        json={"reason": "   "},
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_correct_supersedes_with_linked_row(authz_client, session: Session) -> None:
+    centre, sevadar = _centre_sevadar(session)
+    start = datetime.combine(datetime.now().date() - timedelta(days=1), time(9))
+    row = _attendance(session, sevadar_id=sevadar.id, centre_id=centre.id, start=start)
+    user = User(username="att-writer", email="att-writer@example.invalid")
+    session.add(user)
+    session.commit()
+    _assign_role(session, user, Role.COORDINATOR, centre.id)
+    authz_client.set_user(user)
+
+    corrected_start = start + timedelta(hours=1)
+    corrected_end = start + timedelta(hours=3)
+    response = authz_client.post(
+        f"/api/v1/sevadars/{sevadar.id}/attendance/{row.id}/correct",
+        json={
+            "reason": "wrong check-in time",
+            "start_time": corrected_start.isoformat(),
+            "end_time": corrected_end.isoformat(),
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["id"] != row.id
+
+    session.expire_all()
+    original = session.get(SevadarAttendance, row.id)
+    replacement = session.get(SevadarAttendance, body["id"])
+    assert original is not None and replacement is not None
+    assert original.deleted_at is not None
+    assert original.superseded_by_id == replacement.id
+    assert replacement.corrects_attendance_id == original.id
+    assert replacement.manual_reason == "wrong check-in time"
+
+    audit = session.exec(
+        select(AuditLog).where(
+            AuditLog.action == "attendance.correct",
+            AuditLog.entity_id == replacement.id,
+        )
+    ).one()
+    assert audit.reason == "wrong check-in time"
+
+    listed = authz_client.get(f"/api/v1/sevadars/{sevadar.id}/attendance")
+    assert listed.status_code == 200
+    payload = listed.json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["id"] == replacement.id
