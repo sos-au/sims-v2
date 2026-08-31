@@ -7,7 +7,7 @@
  *
  * Covers every editable part of the profile:
  *  - Personal details (incl. suburb)
- *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
+ *  - Sevadar details (occupations, year initiated, status, init/induction, comments)
  *  - Languages       (toggleable chips, sent as language_ids)
  *  - Certificates    (repeatable rows, sent with review state)
  */
@@ -237,7 +237,6 @@ function sevadarToForm(sevadar: SevadarDetail): SevadarUpdate {
     is_initiated: sevadar.is_initiated ?? false,
     induction_completed: sevadar.induction_completed ?? false,
     induction_completed_at: sevadar.induction_completed_at ?? null,
-    verified: sevadar.verified ?? false,
     current_occupation: sevadar.current_occupation ?? "",
     general_comments: sevadar.general_comments ?? "",
   };
@@ -600,13 +599,15 @@ function EditSevadarForm({
           <Field label="Status">
             <select
               style={inputStyle}
-              value={form.status ?? "ACTIVE"}
+              value={form.status ?? "Pipeline"}
               onChange={(e) => set("status", e.target.value)}
             >
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="BLOCKED">Blocked</option>
-              <option value="PENDING">Pending</option>
+              <option value="Active">Active</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="On Break">On Break</option>
+              <option value="Pipeline">Pipeline</option>
+              <option value="Closed">Closed</option>
+              <option value="Blocked">Blocked</option>
             </select>
           </Field>
           <Field label="Current occupation">
@@ -630,12 +631,6 @@ function EditSevadarForm({
             label="Induction completed"
             checked={!!form.induction_completed}
             onChange={(v) => set("induction_completed", v)}
-            style={{ width: "100%" }}
-          />
-          <Toggle
-            label="Verified"
-            checked={!!form.verified}
-            onChange={(v) => set("verified", v)}
             style={{ width: "100%" }}
           />
         </div>

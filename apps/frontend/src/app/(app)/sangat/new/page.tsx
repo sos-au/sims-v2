@@ -116,7 +116,6 @@ export default function AddSangatPage() {
     gender: "U",
     mobile: "",
     alt_phone: "",
-    email: "",
     on_waitlist: false,
     family_mode: "new",
     family_id: "",
@@ -155,13 +154,10 @@ export default function AddSangatPage() {
       gender: form.gender,
       mobile: form.mobile,
       alt_phone: form.alt_phone,
-      email: form.email,
       title: form.title,
       middle_name: form.middle_name,
       contact_preference: form.contact_preference,
       comments: form.comments,
-      birth_year: form.birth_year,
-      current_occupation: form.current_occupation,
       on_waitlist: form.on_waitlist,
       ...(familyMode === "existing"
         ? { family_id: familyId }
@@ -316,19 +312,6 @@ export default function AddSangatPage() {
               <option value="U">Unspecified</option>
             </select>
           </Field>
-          <Field label="Birth year">
-            <input
-              style={inputStyle}
-              type="number"
-              value={form.birth_year ?? ""}
-              onChange={(e) =>
-                set(
-                  "birth_year",
-                  e.target.value ? Number(e.target.value) : undefined,
-                )
-              }
-            />
-          </Field>
         </div>
 
         <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
@@ -338,15 +321,6 @@ export default function AddSangatPage() {
                 style={inputStyle}
                 value={form.mobile ?? ""}
                 onChange={(e) => set("mobile", e.target.value)}
-              />
-            </Field>
-          </div>
-          <div style={{ flex: "1 1 200px" }}>
-            <Field label="Email">
-              <input
-                style={inputStyle}
-                value={form.email ?? ""}
-                onChange={(e) => set("email", e.target.value)}
               />
             </Field>
           </div>
@@ -520,14 +494,6 @@ export default function AddSangatPage() {
           <span style={{ fontSize: 13.5 }}>Add to seva waitlist</span>
         </label>
 
-        <Field label="Current occupation">
-          <input
-            style={inputStyle}
-            value={form.current_occupation ?? ""}
-            onChange={(e) => set("current_occupation", e.target.value)}
-            placeholder="e.g. Engineer"
-          />
-        </Field>
       </div>
     </div>
   );

@@ -71,3 +71,43 @@ The brief's `scripts/verify_api_contract.py` path does not exist under `apps/bac
   - Result: passed with no output.
 - Formatters, linters, and project-wide suites were not run, as required for the focused review-fix pass.
 
+## Scoped re-review round 2 fix report
+
+- Removed retired Sangat email, birth-year and current-occupation fields from the Add/Edit form state, controls and request payloads. Removed the stale create payload field from `test_profile_scope`.
+- Removed retired Sevadar verification from the Add/Edit form state and controls, and removed the stale list/profile verification client surface. Certificate manual verification remains unchanged.
+- Replaced Sevadar status filters, badges, defaults and options with `Active`, `Cancelled`, `On Break`, `Pipeline`, `Closed` and `Blocked`.
+
+### Verification
+
+Command:
+
+```text
+npx vitest run --config vitest.component.config.ts 'src/app/(app)/sangat/new/page.test.tsx' 'src/app/(app)/sangat/[sangatId]/edit/page.test.tsx'
+```
+
+Exact output:
+
+```text
+ RUN  v4.1.10 /Users/uk/Projects/rssb-aureconSystem/sims_v2/sims-v2-worktrees/sims-v2-uat-domain-work/apps/frontend
+
+
+ Test Files  2 passed (2)
+      Tests  3 passed (3)
+   Start at  09:34:40
+   Duration  966ms (transform 108ms, setup 249ms, import 488ms, tests 249ms, environment 754ms)
+```
+
+Command:
+
+```text
+uv run --directory apps/backend pytest app/tests/test_schema_integrity.py app/tests/test_fixtures.py app/tests/test_sevadar_registration.py app/tests/test_profile_scope.py -q
+```
+
+Exact output:
+
+```text
+....................................                                     [100%]
+```
+
+Formatters, linters and project-wide test suites were not run.
+

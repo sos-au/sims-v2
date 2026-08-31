@@ -7,7 +7,7 @@
  * At full parity with the Edit form — every editable part of the profile is
  * captured here, just starting blank (no seeding):
  *  - Personal details (incl. suburb)
- *  - Sevadar details (occupations, year initiated, status, init/induction/verified, comments)
+ *  - Sevadar details (occupations, year initiated, status, init/induction, comments)
  *  - Languages       (toggleable chips, sent as language_ids)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  *  - Emergency contacts (repeatable rows, sent as {name, phone, relationship, is_primary})
@@ -209,16 +209,15 @@ function initialRegisterForm(prefill: SangatDetail | null): SevadarRegister {
     gender: (prefill?.gender ?? "U") as Gender,
     mobile: prefill?.mobile ?? "",
     alt_phone: prefill?.alt_phone ?? "",
-    email: prefill?.email ?? "",
+    email: "",
     suburb: prefill?.suburb ?? "",
-    birth_year: prefill?.birth_year ?? null,
+    birth_year: null,
     year_initiated: null,
     is_initiated: false,
     induction_completed: false,
-    verified: false,
-    current_occupation: prefill?.current_occupation ?? "",
+    current_occupation: "",
     general_comments: "",
-    status: "ACTIVE",
+    status: "Pipeline",
   };
 }
 
@@ -493,13 +492,15 @@ function AddSevadarForm({
           <Field label="Status">
             <select
               style={inputStyle}
-              value={form.status ?? "ACTIVE"}
+              value={form.status ?? "Pipeline"}
               onChange={(e) => set("status", e.target.value)}
             >
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="BLOCKED">Blocked</option>
-              <option value="PENDING">Pending</option>
+              <option value="Active">Active</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="On Break">On Break</option>
+              <option value="Pipeline">Pipeline</option>
+              <option value="Closed">Closed</option>
+              <option value="Blocked">Blocked</option>
             </select>
           </Field>
           <Field label="Current occupation">
@@ -523,12 +524,6 @@ function AddSevadarForm({
             label="Induction completed"
             checked={!!form.induction_completed}
             onChange={(v) => set("induction_completed", v)}
-            style={{ width: "100%" }}
-          />
-          <Toggle
-            label="Verified"
-            checked={!!form.verified}
-            onChange={(v) => set("verified", v)}
             style={{ width: "100%" }}
           />
         </div>

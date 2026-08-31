@@ -29,12 +29,9 @@ vi.mock("@/lib/sangat-api", () => ({
       gender: "F",
       mobile: "+61491570001",
       alt_phone: null,
-      email: "aditi@example.invalid",
       status: "ACTIVE",
       contact_preference: "UNSPECIFIED",
       comments: null,
-      birth_year: 1985,
-      current_occupation: null,
       on_waitlist: false,
       household: [],
       family_id: null,
@@ -77,6 +74,9 @@ describe("Sangat edit form", () => {
     expect(
       screen.queryByRole("button", { name: /change photo/i }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("Email")).not.toBeInTheDocument();
+    expect(screen.queryByText("Year of birth")).not.toBeInTheDocument();
+    expect(screen.queryByText("Current occupation")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
     expect(updateMutate).toHaveBeenCalledWith(

@@ -95,13 +95,10 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     gender: (sangat.gender ?? "U") as Gender,
     mobile: sangat.mobile ?? "",
     alt_phone: sangat.alt_phone ?? "",
-    email: sangat.email ?? "",
     status: sangat.status,
     contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
     comments: sangat.comments ?? "",
-    birth_year: sangat.birth_year ?? null,
-    current_occupation: sangat.current_occupation ?? "",
     on_waitlist: sangat.on_waitlist,
   };
 }
@@ -251,13 +248,6 @@ function EditSangatForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
-          <Field label="Email">
-            <input
-              style={inputStyle}
-              value={form.email ?? ""}
-              onChange={(e) => set("email", e.target.value)}
-            />
-          </Field>
         </div>
       </div>
 
@@ -308,9 +298,7 @@ function EditSangatForm({
           Seva waitlist
         </h2>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 14 }}>
-          Place this sangat person on the Satsang seva waitlist. Capture their
-          year of birth and current occupation so callers can prioritise during
-          rotation.
+          Place this sangat person on the Satsang seva waitlist.
         </p>
         <label
           className="row"
@@ -326,39 +314,6 @@ function EditSangatForm({
             On the seva waitlist
           </span>
         </label>
-        {form.on_waitlist && (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 16,
-              marginTop: 16,
-            }}
-          >
-            <Field label="Year of birth">
-              <input
-                type="number"
-                style={inputStyle}
-                value={form.birth_year ?? ""}
-                onChange={(e) =>
-                  set(
-                    "birth_year",
-                    e.target.value ? Number(e.target.value) : null,
-                  )
-                }
-                placeholder="e.g. 1985"
-              />
-            </Field>
-            <Field label="Current occupation">
-              <input
-                style={inputStyle}
-                value={form.current_occupation ?? ""}
-                onChange={(e) => set("current_occupation", e.target.value)}
-                placeholder="e.g. Engineer"
-              />
-            </Field>
-          </div>
-        )}
       </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>

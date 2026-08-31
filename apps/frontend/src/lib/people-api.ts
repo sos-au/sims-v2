@@ -255,7 +255,6 @@ export function useSevadars(params: {
   status?: string;
   gender?: string;
   initiated?: boolean | null;
-  verified?: boolean | null;
   sevaAreaId?: string;
   offset?: number;
   limit?: number;
@@ -267,7 +266,6 @@ export function useSevadars(params: {
     status,
     gender,
     initiated,
-    verified,
     sevaAreaId,
     offset = 0,
     limit = 50,
@@ -280,7 +278,6 @@ export function useSevadars(params: {
       status ?? "",
       gender ?? "",
       initiated ?? "",
-      verified ?? "",
       sevaAreaId ?? "",
       offset,
       limit,
@@ -297,7 +294,6 @@ export function useSevadars(params: {
           ...(status && status !== "All" ? { status } : {}),
           ...(gender ? { gender } : {}),
           ...(initiated != null ? { initiated } : {}),
-          ...(verified != null ? { verified } : {}),
           ...(sevaAreaId ? { seva_area_id: sevaAreaId } : {}),
           offset,
           limit,
@@ -519,7 +515,6 @@ export async function downloadSevadarListCsv(params: {
   status?: string;
   gender?: string;
   initiated?: boolean | null;
-  verified?: boolean | null;
   sevaAreaId?: string;
   search?: string;
 }): Promise<void> {
@@ -537,10 +532,6 @@ export async function downloadSevadarListCsv(params: {
         params.initiated === null || params.initiated === undefined
           ? undefined
           : params.initiated,
-      verified:
-        params.verified === null || params.verified === undefined
-          ? undefined
-          : params.verified,
       seva_area_id: params.sevaAreaId || undefined,
       search: params.search || undefined,
     },

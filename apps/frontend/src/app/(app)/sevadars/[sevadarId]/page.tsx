@@ -91,23 +91,19 @@ const TABS = [
 type Tab = (typeof TABS)[number];
 
 const STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  BLOCKED: "Blocked",
-  PENDING: "Pending",
+  Active: "Active",
+  Cancelled: "Cancelled",
+  "On Break": "On Break",
+  Pipeline: "Pipeline",
+  Closed: "Closed",
+  Blocked: "Blocked",
 };
 
 function statusBadge(s: string) {
   const label = STATUS_LABEL[s] ?? s;
-  if (s === "ACTIVE")
+  if (s === "Active")
     return (
       <Badge kind="gray" dot="var(--indigo)">
-        {label}
-      </Badge>
-    );
-  if (s === "BLOCKED")
-    return (
-      <Badge kind="gray" dot="var(--danger)">
         {label}
       </Badge>
     );
@@ -350,9 +346,6 @@ export default function SevadarProfilePage() {
               </div>
               <div className="row" style={{ gap: 8, marginTop: 14 }}>
                 {statusBadge(s.status)}
-                <Badge kind={s.verified ? "ok" : "danger"}>
-                  {s.verified ? "Verified" : "Not verified"}
-                </Badge>
                 {s.centre_id && s.profile_kind !== "HOSTED_GUEST" ? (
                   <PlacementVisitBadge
                     sevadarId={s.id}
@@ -636,7 +629,6 @@ function Overview({
                 : "No"
             }
           />
-          <Row label="Verified" value={s.verified ? "Yes" : "No"} />
         </Section>
 
         {s.centre_id && s.profile_kind !== "HOSTED_GUEST" ? (

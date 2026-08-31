@@ -66,6 +66,9 @@ describe("Sangat creation form", () => {
     expect(
       screen.queryByRole("button", { name: /change photo/i }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("Email")).not.toBeInTheDocument();
+    expect(screen.queryByText("Birth year")).not.toBeInTheDocument();
+    expect(screen.queryByText("Current occupation")).not.toBeInTheDocument();
   });
 
   it("enables save after first name and suburb are provided", async () => {
