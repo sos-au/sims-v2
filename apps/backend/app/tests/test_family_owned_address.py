@@ -646,3 +646,93 @@ def test_family_search_matches_suburb_case_insensitively(authz_client, session: 
     )
     assert response.status_code == 200, response.text
     assert [item["id"] for item in response.json()] == [family.id]
+
+
+def test_family_search_matches_member_mobile(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "FMOB")
+    user = _make_user(session, "family-search-mobile")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    family = Family(centre_id=centre.id, suburb="Preston", state="VIC")
+    member = _make_sangat(session, centre.id, "Asha")
+    member.last_name = "Singh"
+    member.mobile = "0400 111 222"
+    other_family = Family(centre_id=centre.id, suburb="Carlton", state="VIC")
+    other_member = _make_sangat(session, centre.id, "Other")
+    other_member.last_name = "Person"
+    other_member.mobile = "0499 888 777"
+    session.add_all([family, other_family])
+    session.flush()
+    session.add_all(
+        [
+            FamilySangat(family_id=family.id, sangat_id=member.id),
+            FamilySangat(family_id=other_family.id, sangat_id=other_member.id),
+        ]
+    )
+    session.commit()
+
+    response = authz_client.get(
+        f"{API}/families",
+        params={"centre_id": centre.id, "search": "0400111222"},
+    )
+    assert response.status_code == 200, response.text
+    assert [item["id"] for item in response.json()] == [family.id]
+
+
+def test_family_search_matches_member_alt_phone(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "FALT")
+    user = _make_user(session, "family-search-alt-phone")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    family = Family(centre_id=centre.id, suburb="Preston", state="VIC")
+    member = _make_sangat(session, centre.id, "Asha")
+    member.last_name = "Singh"
+    member.alt_phone = "0433 987 654"
+    session.add(family)
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=member.id))
+    session.commit()
+
+    response = authz_client.get(
+        f"{API}/families",
+        params={"centre_id": centre.id, "search": "0433987654"},
+    )
+    assert response.status_code == 200, response.text
+    assert [item["id"] for item in response.json()] == [family.id]
+
+
+def test_patch_sangat_updates_linked_family_suburb(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "PSUB")
+    user = _make_user(session, "sangat-suburb-patch")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    member_a = _make_sangat(session, centre.id, "Asha")
+    member_a.last_name = "Singh"
+    member_b = _make_sangat(session, centre.id, "Ravi")
+    member_b.last_name = "Singh"
+    family = Family(centre_id=centre.id, suburb="Preston", state="VIC")
+    session.add(family)
+    session.flush()
+    session.add_all(
+        [
+            FamilySangat(family_id=family.id, sangat_id=member_a.id),
+            FamilySangat(family_id=family.id, sangat_id=member_b.id),
+        ]
+    )
+    session.commit()
+
+    response = authz_client.patch(
+        f"{API}/sangat/{member_a.id}",
+        json={"suburb": "Reservoir"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["suburb"] == "Reservoir"
+    assert response.json()["family_id"] == family.id
+    assert session.get(Family, family.id).suburb == "Reservoir"
+
+    detail_b = authz_client.get(f"{API}/sangat/{member_b.id}")
+    assert detail_b.status_code == 200, detail_b.text
+    assert detail_b.json()["suburb"] == "Reservoir"

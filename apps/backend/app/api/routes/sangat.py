@@ -61,8 +61,11 @@ from app.models.sangat import (
 from app.services import audit_service
 from app.services.family_household import (
     create_family,
+    family_search_where_parts,
+    family_suburb_for_sangat,
     link_sangat_to_family,
     require_family_in_centre,
+    set_family_suburb_for_sangat,
     suburb_contains_param,
     suburb_contains_sql,
 )
@@ -189,7 +192,7 @@ class SangatUpdate(SQLModel):
     All optional — only fields present in the request are updated. Mirrors
     SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
     legacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
-    is owned by the family (Decision 031) — use family assign/create to change it.
+    updates the linked family (Decision 031).
     """
 
     first_name: Optional[str] = None
@@ -200,6 +203,7 @@ class SangatUpdate(SQLModel):
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
     email: Optional[str] = None
+    suburb: Optional[str] = None
     status: Optional[str] = None
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
@@ -1332,8 +1336,8 @@ def update_sangat(
     """Update an existing sangat person's contact / status fields.
 
     Sangat columns are written via raw SQL (mirrors sevadars.py — the legacy
-    mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb is
-    owned by the family (Decision 031).
+    mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
+    updates the linked family (Decision 031).
     """
     exists = db.execute(
         text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
@@ -1430,6 +1434,29 @@ def update_sangat(
             text(f"UPDATE sangat SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :sid"),
             params,
         )
+
+    if "suburb" in data and data["suburb"] is not None and str(data["suburb"]).strip():
+        old_suburb = family_suburb_for_sangat(db, sangat_id)
+        set_family_suburb_for_sangat(
+            db,
+            sangat_id=sangat_id,
+            centre_id=sangat_centre_id,
+            suburb=str(data["suburb"]),
+            actor_id=current_user.id,
+        )
+        new_suburb = str(data["suburb"]).strip()
+        if (old_suburb or "") != new_suburb:
+            audit_service.record_registered(
+                db,
+                action="sangat.update",
+                entity_type="sangat",
+                entity_id=sangat_id,
+                actor_id=current_user.id,
+                centre_id=sangat_centre_id,
+                field="suburb",
+                old_value=old_suburb,
+                new_value=new_suburb,
+            )
 
     if "on_waitlist" in data and data["on_waitlist"] is not None:
         if data["on_waitlist"]:
@@ -1754,7 +1781,7 @@ def export_families_csv(
     search: Optional[str] = Query(
         default=None,
         max_length=100,
-        description="Search by suburb or active family member name",
+        description="Search by suburb, family member name or phone (digits)",
     ),
     limit: int = Query(default=10000, ge=1, le=10000),
 ) -> Response:
@@ -1903,7 +1930,7 @@ def list_families(
     search: Optional[str] = Query(
         default=None,
         max_length=100,
-        description="Search by suburb or active family member name",
+        description="Search by suburb, family member name or phone (digits)",
     ),
     limit: Optional[int] = Query(default=None, ge=1, le=200),
 ) -> list[FamilyItem]:
@@ -1923,31 +1950,9 @@ def list_families(
     search_term = (search or "").strip()
     search_limit_sql = ""
     if search_term:
-        token_keys: list[str] = []
-        for index, token in enumerate(search_term.split()):
-            key = f"search{index}"
-            token_keys.append(key)
-            params[key] = f"%{token.lower()}%"
-        suburb_match = " AND ".join(
-            f"LOWER(TRIM(COALESCE(f.suburb, ''))) LIKE :{key}" for key in token_keys
-        )
-        member_match = " AND ".join(
-            "("
-            f"LOWER(TRIM(COALESCE(m_search.first_name, ''))) LIKE :{key} "
-            f"OR LOWER(TRIM(COALESCE(m_search.last_name, ''))) LIKE :{key}"
-            ")"
-            for key in token_keys
-        )
-        where_parts.append(
-            f"(({suburb_match}) OR EXISTS ("
-            "SELECT 1 FROM family_sangat fm_search "
-            "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-            "AND m_search.deleted_at IS NULL "
-            "AND m_search.centre_id = f.centre_id "
-            "WHERE fm_search.family_id = f.id "
-            f"AND {member_match}"
-            "))"
-        )
+        search_parts, search_params = family_search_where_parts(search)
+        where_parts.extend(search_parts)
+        params.update(search_params)
 
     family_limit = limit if limit is not None else (50 if search_term else None)
     if family_limit is not None:

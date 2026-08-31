@@ -22,6 +22,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
+from app.services.family_household import family_search_where_parts
 from app.services.identifiers import current_human_references, display_reference
 
 CLASSIFICATION = "TRANSIENT"
@@ -48,6 +49,20 @@ def csv_neutralise(value: Any) -> str:
     if _FORMULA_PREFIX.match(text_value):
         return f"'{text_value}"
     return text_value
+
+
+def format_family_export_comments(
+    family_comments: str | None,
+    member_comments: list[tuple[str, str | None]],
+) -> str | None:
+    """Merge household-level and per-member sangat comments for EXP-03."""
+    parts: list[str] = []
+    if (family_comments or "").strip():
+        parts.append(family_comments.strip())
+    for name, comment in member_comments:
+        if (comment or "").strip():
+            parts.append(f"{name}: {comment.strip()}")
+    return "; ".join(parts) if parts else None
 
 
 @dataclass(frozen=True)
@@ -116,34 +131,10 @@ def build_family_export_rows(
         params["centre_id"] = centre_id
 
     search_term = (search or "").strip()
-    if len(search_term) > 100:
-        raise ValueError("search must be 100 characters or fewer")
     if search_term:
-        token_keys: list[str] = []
-        for index, token in enumerate(search_term.split()):
-            key = f"search{index}"
-            token_keys.append(key)
-            params[key] = f"%{token.lower()}%"
-        suburb_match = " AND ".join(
-            f"LOWER(TRIM(COALESCE(f.suburb, ''))) LIKE :{key}" for key in token_keys
-        )
-        member_match = " AND ".join(
-            "("
-            f"LOWER(TRIM(COALESCE(m_search.first_name, ''))) LIKE :{key} "
-            f"OR LOWER(TRIM(COALESCE(m_search.last_name, ''))) LIKE :{key}"
-            ")"
-            for key in token_keys
-        )
-        where_parts.append(
-            f"(({suburb_match}) OR EXISTS ("
-            "SELECT 1 FROM family_sangat fm_search "
-            "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-            "AND m_search.deleted_at IS NULL "
-            "AND m_search.centre_id = f.centre_id "
-            "WHERE fm_search.family_id = f.id "
-            f"AND {member_match}"
-            "))"
-        )
+        search_parts, search_params = family_search_where_parts(search)
+        where_parts.extend(search_parts)
+        params.update(search_params)
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
     family_rows = db.execute(
@@ -165,7 +156,7 @@ def build_family_export_rows(
     fid_params = {f"f{i}": fid for i, fid in enumerate(family_ids)}
     sangat_rows = db.execute(
         text(
-            f"SELECT fm.family_id, m.first_name, m.last_name, "
+            f"SELECT fm.family_id, m.first_name, m.last_name, m.comments, "
             f"(sv.id IS NOT NULL) AS is_sv "
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
@@ -179,9 +170,12 @@ def build_family_export_rows(
     ).all()
 
     members_map: dict[str, list[str]] = {fid: [] for fid in family_ids}
+    member_comments_map: dict[str, list[tuple[str, str | None]]] = {
+        fid: [] for fid in family_ids
+    }
     sevadar_counts: dict[str, int] = {fid: 0 for fid in family_ids}
     for mr in sangat_rows:
-        fid, first_name, last_name, is_sv = mr
+        fid, first_name, last_name, comments, is_sv = mr
         if fid not in members_map:
             continue
         name = " ".join(p for p in (first_name, last_name) if p).strip() or "(unnamed)"
@@ -189,6 +183,7 @@ def build_family_export_rows(
             sevadar_counts[fid] += 1
             name = f"{name} (Sevadar)"
         members_map[fid].append(name)
+        member_comments_map[fid].append((name, comments))
 
     centre_ids = {r[4] for r in family_rows if r[4]}
     centres = {
@@ -209,7 +204,10 @@ def build_family_export_rows(
                 sangat_count=len(members),
                 sevadar_count=sevadar_counts.get(fid, 0),
                 members="; ".join(members),
-                comments=comments,
+                comments=format_family_export_comments(
+                    comments,
+                    member_comments_map.get(fid, []),
+                ),
             )
         )
     return rows
