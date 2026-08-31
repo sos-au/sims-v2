@@ -261,10 +261,10 @@ def build_sangat_export_rows(
             m.last_name,
             m.gender,
             m.mobile,
-            m.email,
+            sv.email,
             m.status,
             m.centre_id,
-            m.birth_year,
+            sv.birth_year,
             sv.id AS sevadar_id
         FROM sangat m
         {join_clause}

@@ -17,7 +17,7 @@ from app.models.operational_placement import (
     PlacementStatus,
     SevadarOperationalPlacement,
 )
-from app.models.sevadar import Sevadar, SevadarProfileKind, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarProfileKind, SevadarStatus
 from app.services import audit_service
 from app.services.sevadar_centre import sevadar_home_centre_id
 
@@ -55,7 +55,7 @@ def create_placement(
     sevadar = db.get(Sevadar, sevadar_id)
     if sevadar is None or sevadar.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
-    if sevadar.status != SevdarStatus.ACTIVE:
+    if sevadar.status != SevadarStatus.ACTIVE:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Sevadar is not active")
     if sevadar.profile_kind == SevadarProfileKind.HOSTED_GUEST.value:
         raise HTTPException(

@@ -62,7 +62,7 @@ def find_duplicate_candidates(
         match_clauses.append(f"{phone_sql} = :mobile_digits")
         rank_terms.append(f"CASE WHEN {phone_sql} = :mobile_digits THEN 55 ELSE 0 END")
     if wanted_email:
-        email_sql = "LOWER(TRIM(COALESCE(m.email, '')))"
+        email_sql = "LOWER(TRIM(COALESCE(sd.email, '')))"
         params["email"] = wanted_email
         match_clauses.append(f"{email_sql} = :email")
         rank_terms.append(f"CASE WHEN {email_sql} = :email THEN 55 ELSE 0 END")
@@ -93,9 +93,10 @@ def find_duplicate_candidates(
 
     rows = db.execute(
         text(
-            "SELECT m.id, m.first_name, m.last_name, m.mobile, m.email "
-            "FROM sangat m WHERE m.centre_id = :centre_id "
-            "AND m.deleted_at IS NULL AND m.status != 'DECEASED' "
+            "SELECT m.id, m.first_name, m.last_name, m.mobile, sd.email "
+            "FROM sangat m LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
+            "WHERE m.centre_id = :centre_id "
+            "AND m.deleted_at IS NULL "
             f"AND ({' OR '.join(match_clauses)}) {exclude_sql} "
             f"ORDER BY ({' + '.join(rank_terms)}) DESC, m.id "
             "LIMIT :candidate_limit"

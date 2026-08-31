@@ -2083,7 +2083,7 @@ export interface paths {
          * @description List sevadars, enriched with sangat name/gender and current active seva area.
          *
          *     Supports filtering by centre_id, category (root seva area name), sevadar
-         *     status, gender, initiated/verified flags, and a search on sangat name or
+         *     status, gender, and initiated flags, and a search on sangat name or
          *     phone number.
          */
         get: operations["list_sevadars_api_v1_sevadars_get"];
@@ -4541,7 +4541,7 @@ export interface components {
          * GenderEnum
          * @enum {string}
          */
-        GenderEnum: "M" | "F" | "O" | "U";
+        GenderEnum: "MALE" | "FEMALE";
         /** GenerateProposalsResponse */
         GenerateProposalsResponse: {
             /** Created */
@@ -5949,17 +5949,11 @@ export interface components {
         SangatCreate2: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
             /** Centre Id */
             centre_id: string;
             /** Comments */
             comments?: string | null;
             contact_preference?: components["schemas"]["ContactPreference"] | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             family?: components["schemas"]["FamilyCreateInline"] | null;
             /** Family Id */
             family_id?: string | null;
@@ -5989,22 +5983,14 @@ export interface components {
         });
         /** SangatDetail */
         SangatDetail: {
-            /** Age */
-            age?: number | null;
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
             /** Centre Id */
             centre_id?: string | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
             contact_preference?: string | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             /** Family Id */
             family_id?: string | null;
             /** Family Label */
@@ -6055,8 +6041,6 @@ export interface components {
         };
         /** SangatListItem */
         SangatListItem: {
-            /** Age */
-            age?: number | null;
             /** Family Id */
             family_id?: string | null;
             /** Family Label */
@@ -6105,16 +6089,10 @@ export interface components {
         SangatUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
             contact_preference?: string | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             /** First Name */
             first_name?: string | null;
             gender?: components["schemas"]["GenderEnum"] | null;
@@ -6379,7 +6357,7 @@ export interface components {
          * SevaRole
          * @enum {string}
          */
-        SevaRole: "SEVADAR" | "COORDINATOR" | "ASSISTANT_COORDINATOR" | "LEAD";
+        SevaRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE" | "RELIEF_SEVADAR" | "ASSISTANT_SECRETARY" | "TREASURER" | "CONVENOR" | "SECRETARY" | "NATIONAL_TREASURER" | "CHAIRMAN" | "REPRESENTATIVE" | "THIRD_INCHARGE";
         /**
          * SevaStatus
          * @enum {string}
@@ -6588,11 +6566,6 @@ export interface components {
             suburb?: string | null;
             /** Title */
             title?: string | null;
-            /**
-             * Verified
-             * @default false
-             */
-            verified: boolean;
             /** Year Initiated */
             year_initiated?: number | null;
         };
@@ -6779,20 +6752,20 @@ export interface components {
             sangat_id?: string | null;
             /**
              * Status
-             * @default ACTIVE
+             * @default Active
              */
             status: string;
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
-            /**
-             * Verified
-             * @default false
-             */
-            verified: boolean;
             /** Year Initiated */
             year_initiated?: number | null;
         };
+        /**
+         * SevadarStatus
+         * @enum {string}
+         */
+        SevadarStatus: "Active" | "Cancelled" | "On Break" | "Pipeline" | "Closed" | "Blocked";
         /**
          * SevadarUpdate
          * @description Editable fields across the whole sevadar profile.
@@ -6843,8 +6816,6 @@ export interface components {
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
-            /** Verified */
-            verified?: boolean | null;
             /** Year Initiated */
             year_initiated?: number | null;
         };
@@ -6854,6 +6825,8 @@ export interface components {
             birth_year?: number | null;
             /** Current Occupation */
             current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
             /** General Comments */
             general_comments?: string | null;
             /**
@@ -6874,8 +6847,8 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date?: string | null;
-            /** @default PENDING */
-            status: components["schemas"]["SevdarStatus"];
+            /** @default Pipeline */
+            status: components["schemas"]["SevadarStatus"];
             /** Year Initiated */
             year_initiated?: number | null;
         };
@@ -6885,6 +6858,8 @@ export interface components {
             birth_year: number | null;
             /** Current Occupation */
             current_occupation: string | null;
+            /** Email */
+            email?: string | null;
             /** General Comments */
             general_comments: string | null;
             /** Human Ref */
@@ -6897,8 +6872,6 @@ export interface components {
             induction_completed_at?: string | null;
             /** Is Initiated */
             is_initiated: boolean;
-            /** Last Verified At */
-            last_verified_at: string | null;
             /** Legacy Sevadar Id */
             legacy_sevadar_id?: number | null;
             /** Previous Occupation */
@@ -6920,17 +6893,10 @@ export interface components {
             sangat_id: string;
             /** Seva Continuous Start Date */
             seva_continuous_start_date: string | null;
-            status: components["schemas"]["SevdarStatus"];
-            /** Verified */
-            verified: boolean;
+            status: components["schemas"]["SevadarStatus"];
             /** Year Initiated */
             year_initiated: number | null;
         };
-        /**
-         * SevdarStatus
-         * @enum {string}
-         */
-        SevdarStatus: "ACTIVE" | "INACTIVE" | "BLOCKED" | "PENDING";
         /** SuburbOption */
         SuburbOption: {
             /** Name */
@@ -7075,7 +7041,7 @@ export interface components {
          * TitleEnum
          * @enum {string}
          */
-        TitleEnum: "Mr" | "Mrs" | "Ms" | "Dr" | "Other";
+        TitleEnum: "MR" | "MRS" | "MS" | "OTHER";
         /**
          * TourCanonicalisationVersion
          * @enum {string}
@@ -12253,12 +12219,10 @@ export interface operations {
                 /** @description Category name e.g. 'Satsang' */
                 category?: string | null;
                 status?: string | null;
-                /** @description M | F | O | U */
+                /** @description MALE | FEMALE */
                 gender?: string | null;
                 /** @description Filter on is_initiated */
                 initiated?: boolean | null;
-                /** @description Filter on verified */
-                verified?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
                 /** @description Search by name or phone (digits) */
@@ -12516,12 +12480,10 @@ export interface operations {
                 /** @description Category name e.g. 'Satsang' */
                 category?: string | null;
                 status?: string | null;
-                /** @description M | F | O | U */
+                /** @description MALE | FEMALE */
                 gender?: string | null;
                 /** @description Filter on is_initiated */
                 initiated?: boolean | null;
-                /** @description Filter on verified */
-                verified?: boolean | null;
                 /** @description Filter to sevadars with an active seva in this seva area */
                 seva_area_id?: string | null;
                 /** @description Search by name or phone (digits) */

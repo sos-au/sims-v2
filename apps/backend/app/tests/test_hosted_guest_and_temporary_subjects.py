@@ -27,7 +27,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevadarProfileKind, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarProfileKind, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import guest_handoff as guest_service
@@ -74,7 +74,7 @@ def _world(session: Session) -> _World:
     session.add_all([area_b, event_b, sangat_a])
     session.commit()
 
-    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevdarStatus.ACTIVE)
+    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevadarStatus.ACTIVE)
     session.add(sevadar_a)
     session.commit()
     return _World(

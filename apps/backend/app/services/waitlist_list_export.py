@@ -23,6 +23,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.rotation import RotationCycle, RotationProposal
 from app.models.sangat import GenderEnum, Sangat
+from app.models.sevadar import Sevadar
 from app.models.waitlist import WaitlistEntry, WaitlistStatus
 from app.services import audit_service
 from app.services.export_bounds import mark_limit_reached
@@ -207,7 +208,7 @@ def build_waitlist_export_rows(
         stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
     if birth_year is not None:
         stmt = stmt.where(
-            WaitlistEntry.sangat_id.in_(select(Sangat.id).where(Sangat.birth_year == birth_year))
+            WaitlistEntry.sangat_id.in_(select(Sevadar.sangat_id).where(Sevadar.birth_year == birth_year))
         )
     if search:
         stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])

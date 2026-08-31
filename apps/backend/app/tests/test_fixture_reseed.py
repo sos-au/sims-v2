@@ -71,7 +71,7 @@ def test_demo_seed_remaps_old_event_and_seva_together(migrated_session) -> None:
         sevadar_id=sevadar.id,
         event_id=event.id,
         seva_area_id=leaf.id,
-        role=SevaRole.LEAD,
+        role=SevaRole.RELIEF_SEVADAR,
         status=SevaStatus.ACTIVE,
     )
     migrated_session.add(sangat)

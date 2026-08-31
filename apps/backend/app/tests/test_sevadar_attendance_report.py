@@ -18,7 +18,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat, SangatAddress
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import EmergencyContact, Sevadar, SevdarStatus
+from app.models.sevadar import EmergencyContact, Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -58,7 +58,7 @@ def _make_sevadar(
     mobile: str = "0400111222",
     email: str = "sev@example.com",
     birth_year: int = 1990,
-    status: SevdarStatus = SevdarStatus.ACTIVE,
+    status: SevadarStatus = SevadarStatus.ACTIVE,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,

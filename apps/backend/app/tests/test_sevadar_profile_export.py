@@ -15,7 +15,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.sevadar_profile_pdf import (
@@ -66,12 +66,12 @@ def _make_sevadar(
         last_name=last_name,
         mobile=mobile,
         email=email,
-        gender=GenderEnum.F,
+        gender=GenderEnum.FEMALE,
         birth_year=1990,
     )
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1990)
+    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1990)
     session.add(sd)
     session.commit()
     session.refresh(sd)

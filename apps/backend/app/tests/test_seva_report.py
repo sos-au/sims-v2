@@ -17,7 +17,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat, SangatAddress, TitleEnum
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
+from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import seva_report as seva_report_service
@@ -97,7 +97,7 @@ def _make_sevadar(
             is_primary=True,
         )
     )
-    sd = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1985)
+    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1985)
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -124,7 +124,7 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
             sevadar_id=sd.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.LEAD,
+            role=SevaRole.RELIEF_SEVADAR,
             status=SevaStatus.ACTIVE,
             start_date=date(2024, 1, 15),
         )
@@ -225,7 +225,7 @@ def test_seva_report_filters_category_area_role(authz_client, session: Session) 
             sevadar_id=a.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.LEAD,
+            role=SevaRole.RELIEF_SEVADAR,
             status=SevaStatus.ACTIVE,
         )
     )

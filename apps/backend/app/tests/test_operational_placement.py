@@ -17,7 +17,7 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import operational_placement as placement_service
@@ -75,7 +75,7 @@ def _world(session: Session) -> _World:
     session.add_all([event_a, event_b, sangat_a])
     session.commit()
 
-    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevdarStatus.ACTIVE)
+    sevadar_a = Sevadar(sangat_id=sangat_a.id, status=SevadarStatus.ACTIVE)
     session.add(sevadar_a)
     session.commit()
     return _World(

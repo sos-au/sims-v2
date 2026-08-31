@@ -265,7 +265,7 @@ def build_sevadar_attendance_report(
             m.centre_id AS centre_id,
             {full_name_sql} AS sevadar_name,
             m.mobile AS phone,
-            m.email AS email,
+            sv.email AS email,
             CASE
                 WHEN ec.name IS NOT NULL AND ec.phone IS NOT NULL
                     THEN {emergency_name_sql}
@@ -275,8 +275,8 @@ def build_sevadar_attendance_report(
             addr.suburb AS suburb,
             addr.postcode AS postcode,
             CASE
-                WHEN COALESCE(sv.birth_year, m.birth_year) IS NOT NULL
-                    THEN :as_of_year - COALESCE(sv.birth_year, m.birth_year)
+                WHEN sv.birth_year IS NOT NULL
+                    THEN :as_of_year - sv.birth_year
                 ELSE NULL
             END AS age,
             dc.attendance_count AS attendance_count,

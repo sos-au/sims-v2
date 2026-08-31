@@ -34,7 +34,7 @@ from app.models.sevadar import (
     Sevadar,
     SevadarCertificate,
     SevadarProfileKind,
-    SevdarStatus,
+    SevadarStatus,
 )
 from app.services import audit_service
 from app.services.files import set_sevadar_photo
@@ -496,7 +496,7 @@ def import_hosted_guest(
 
     sevadar = Sevadar(
         sangat_id=sangat.id,
-        status=SevdarStatus.ACTIVE,
+        status=SevadarStatus.ACTIVE,
         profile_kind=SevadarProfileKind.HOSTED_GUEST.value,
         is_initiated=packet.is_initiated,
         year_initiated=packet.year_initiated,
@@ -674,7 +674,7 @@ def end_hosted_guest(
 
     sevadar = db.get(Sevadar, row.local_sevadar_id)
     if sevadar is not None:
-        sevadar.status = SevdarStatus.INACTIVE
+        sevadar.status = SevadarStatus.INACTIVE
         sevadar.updated_by = actor_id
         db.add(sevadar)
 

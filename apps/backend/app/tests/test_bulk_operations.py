@@ -22,7 +22,7 @@ from app.models.file import File
 from app.models.id_card import IdCardTemplate
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import AuthSession, User, UserCentreRole
 from app.models.user import Role as RoleModel
 from app.services import id_card_paper_print, privileged_assurance
@@ -79,7 +79,7 @@ def _sangat(session: Session, centre_id: str, first_name: str) -> Sangat:
         centre_id=centre_id,
         first_name=first_name,
         last_name="Selected",
-        gender=GenderEnum.F,
+        gender=GenderEnum.FEMALE,
         birth_year=1990,
     )
     session.add(person)
@@ -90,7 +90,7 @@ def _sangat(session: Session, centre_id: str, first_name: str) -> Sangat:
 
 def _sevadar(session: Session, centre_id: str, first_name: str) -> Sevadar:
     person = _sangat(session, centre_id, first_name)
-    sevadar = Sevadar(sangat_id=person.id, status=SevdarStatus.ACTIVE, birth_year=1990)
+    sevadar = Sevadar(sangat_id=person.id, status=SevadarStatus.ACTIVE, birth_year=1990)
     session.add(sevadar)
     session.commit()
     session.refresh(sevadar)

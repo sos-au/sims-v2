@@ -45,7 +45,7 @@ from app.models.sangat import (
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.waitlist import TransportMode, WaitlistEntry, WaitlistStatus, WaitlistType
 from app.services.audit_append_only import audit_log_mutation_window
 from app.services.identifiers import create_external_alias, ensure_human_references
@@ -91,14 +91,14 @@ def map_gender(sd):
         return None
     s = sd.strip().lower()
     if s.startswith("female"):
-        return GenderEnum.F
+        return GenderEnum.FEMALE
     if s.startswith("male"):
-        return GenderEnum.M
-    return GenderEnum.U
+        return GenderEnum.MALE
+    return GenderEnum.FEMALE
 
 
 def map_title(sd):
-    return {"Mr": TitleEnum.MR, "Mrs": TitleEnum.MRS, "Ms": TitleEnum.MS, "Dr": TitleEnum.DR}.get(
+    return {"Mr": TitleEnum.MR, "Mrs": TitleEnum.MRS, "Ms": TitleEnum.MS}.get(
         (sd or "").strip(), TitleEnum.OTHER
     )
 
@@ -107,21 +107,21 @@ def map_sangat_status(fv):
     return {
         "SACTIVE": SangatStatus.ACTIVE,
         "SINACTI": SangatStatus.INACTIVE,
-        "OPTOUT": SangatStatus.INACTIVE,
-        "LEFTCO": SangatStatus.MOVED,
-        "MOVEINT": SangatStatus.MOVED,
+        "OPTOUT": SangatStatus.OPTOUT,
+        "LEFTCO": SangatStatus.LEFT_COUNTRY,
+        "MOVEINT": SangatStatus.MOVED_INTERSTATE,
     }.get(fv, SangatStatus.ACTIVE)
 
 
 def map_sevadar_status(fv):
     return {
-        "ACTIVE": SevdarStatus.ACTIVE,
-        "BLOCK": SevdarStatus.BLOCKED,
-        "CLOSED": SevdarStatus.INACTIVE,
-        "INACTIV": SevdarStatus.INACTIVE,
-        "ONBREAK": SevdarStatus.INACTIVE,
-        "DRAFT": SevdarStatus.PENDING,
-    }.get(fv, SevdarStatus.PENDING)
+        "ACTIVE": SevadarStatus.ACTIVE,
+        "BLOCK": SevadarStatus.BLOCKED,
+        "CLOSED": SevadarStatus.CLOSED,
+        "INACTIV": SevadarStatus.ON_BREAK,
+        "ONBREAK": SevadarStatus.ON_BREAK,
+        "DRAFT": SevadarStatus.PIPELINE,
+    }.get(fv, SevadarStatus.PIPELINE)
 
 
 def map_seva_status(fv):
@@ -136,11 +136,13 @@ def map_seva_status(fv):
 def map_seva_role(fv):
     return {
         "SEVADAR": SevaRole.SEVADAR,
-        "HSEVADR": SevaRole.LEAD,
-        "2ND_INC": SevaRole.ASSISTANT_COORDINATOR,
-        "RELISVDR": SevaRole.SEVADAR,
+        "HSEVADR": SevaRole.HEAD_SEVADAR,
+        "2ND_INC": SevaRole.SECOND_INCHARGE,
+        "RELISVDR": SevaRole.RELIEF_SEVADAR,
         "EXTCNTR": SevaRole.SEVADAR,
-    }.get(fv, SevaRole.COORDINATOR if fv else SevaRole.SEVADAR)
+    }.get(fv, SevaRole.SEVADAR)
+
+
 
 
 def map_transport(fv):

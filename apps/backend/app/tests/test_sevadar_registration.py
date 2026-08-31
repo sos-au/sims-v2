@@ -53,20 +53,20 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
             "first_name": "Amrita",
             "middle_name": "Kaur",
             "last_name": "Singh",
-            "title": "Dr",
-            "gender": "F",
+            "title": "OTHER",
+            "gender": "FEMALE",
             "suburb": "Carlton",
             "contact_preference": "NO",
             "comments": "Call after 6 pm",
             "current_occupation": "Nurse",
-            "status": "ACTIVE",
+            "status": "Active",
         },
     )
 
     assert response.status_code == 201, response.text
     assert response.headers["cache-control"] == "no-store"
     created = response.json()
-    assert created["title"] == "Dr"
+    assert created["title"] == "OTHER"
     assert created["middle_name"] == "Kaur"
     assert created["contact_preference"] == "NO"
     assert created["comments"] == "Call after 6 pm"
@@ -79,7 +79,7 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
 
     assert profile.status_code == 200, profile.text
     data = profile.json()
-    assert data["title"] == "Dr"
+    assert data["title"] == "OTHER"
     assert data["middle_name"] == "Kaur"
     assert data["contact_preference"] == "NO"
     assert data["comments"] == "Call after 6 pm"
@@ -98,7 +98,7 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
 
     direct_response = authz_client.post(
         f"{API}/sevadars",
-        json={"sangat_id": sangat.id, "status": "ACTIVE"},
+        json={"sangat_id": sangat.id, "status": "Active"},
     )
 
     assert direct_response.status_code == 201, direct_response.text

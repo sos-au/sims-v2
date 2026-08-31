@@ -26,7 +26,7 @@ from app.models.rotation import (
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import SevaArea
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
 from app.services.files import photo_url as _photo_url
 
@@ -145,7 +145,7 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
             Sangat.deleted_at.is_(None),
             Sangat.status == SangatStatus.ACTIVE,
             Sevadar.deleted_at.is_(None),
-            Sevadar.status == SevdarStatus.ACTIVE,
+            Sevadar.status == SevadarStatus.ACTIVE,
         )
     )
 

@@ -16,7 +16,7 @@ from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -60,14 +60,14 @@ def _make_sevadar(
         last_name=last_name,
         mobile="0400123456",
         email="worker@example.com",
-        gender=GenderEnum.F,
+        gender=GenderEnum.FEMALE,
         birth_year=1985,
     )
     session.add(sangat)
     session.flush()
     sd = Sevadar(
         sangat_id=sangat.id,
-        status=SevdarStatus.ACTIVE,
+        status=SevadarStatus.ACTIVE,
         birth_year=1985,
         legacy_sevadar_id=legacy_id,
     )
@@ -104,7 +104,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
             sevadar_id=alpha.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.LEAD,
+            role=SevaRole.RELIEF_SEVADAR,
             status=SevaStatus.ACTIVE,
             start_date=date(2024, 1, 10),
             comments="+note",

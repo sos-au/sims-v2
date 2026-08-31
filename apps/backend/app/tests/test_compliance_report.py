@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
-from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevdarStatus
+from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.compliance_report import WWCC_CERTIFICATE_CODE
@@ -56,7 +56,7 @@ def _make_sevadar(
     session.flush()
     sd = Sevadar(
         sangat_id=sangat.id,
-        status=SevdarStatus.ACTIVE,
+        status=SevadarStatus.ACTIVE,
         induction_completed=induction_completed,
         induction_completed_at=induction_completed_at,
     )

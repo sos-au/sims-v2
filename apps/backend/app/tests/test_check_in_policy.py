@@ -16,7 +16,7 @@ from app.models.sevadar import (
     CertificateType,
     Sevadar,
     SevadarCertificate,
-    SevdarStatus,
+    SevadarStatus,
 )
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -33,7 +33,7 @@ def _sevadar(session: Session, code: str) -> tuple[Centre, Sevadar]:
     sangat = Sangat(centre_id=centre.id, first_name="Test", last_name="Sevadar")
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE)
+    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
     session.add(sevadar)
     session.commit()
     session.refresh(sevadar)

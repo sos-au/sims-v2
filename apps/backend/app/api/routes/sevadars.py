@@ -72,7 +72,7 @@ from app.models.sevadar import (
     SevadarCertificate,
     SevdarCreate,
     SevdarRead,
-    SevdarStatus,
+    SevadarStatus,
     normalise_certificate_review_status,
 )
 from app.services import audit_service, seva_service
@@ -328,7 +328,6 @@ class SevadarDetail(SQLModel):
     comments: Optional[str] = None
     induction_completed: bool = False
     induction_completed_at: Optional[str] = None
-    verified: bool = False
     general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[str] = None
     current_seva: Optional[SevaAreaSummary] = None
@@ -432,7 +431,6 @@ class SevadarUpdate(SQLModel):
     existing rows. Weekday availability is retired (Decision 028).
     """
 
-    # sangat contact
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[TitleEnum] = None
@@ -440,18 +438,17 @@ class SevadarUpdate(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
     suburb: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
     # sevadar details
     status: Optional[str] = None
+    email: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: Optional[bool] = None
     induction_completed: Optional[bool] = None
     induction_completed_at: Optional[date] = None
-    verified: Optional[bool] = None
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
@@ -489,19 +486,18 @@ class SevadarRegister(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
     suburb: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
+    email: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
     is_initiated: bool = False
     induction_completed: bool = False
-    verified: bool = False
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
-    status: str = "ACTIVE"
+    status: str = "Active"
     # sub-resources — inserted on create when provided
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
@@ -1004,9 +1000,8 @@ def list_sevadars(
     centre_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
     status_filter: str | None = Query(default=None, alias="status"),
-    gender: str | None = Query(default=None, description="M | F | O | U"),
+    gender: str | None = Query(default=None, description="MALE | FEMALE"),
     initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
-    verified: bool | None = Query(default=None, description="Filter on verified"),
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
@@ -1019,7 +1014,7 @@ def list_sevadars(
     """List sevadars, enriched with sangat name/gender and current active seva area.
 
     Supports filtering by centre_id, category (root seva area name), sevadar
-    status, gender, initiated/verified flags, and a search on sangat name or
+    status, gender, and initiated flags, and a search on sangat name or
     phone number.
     """
     # Event types to exclude from "current area" resolution (Master Tour)
@@ -1077,8 +1072,6 @@ def list_sevadars(
     if initiated is not None:
         stmt = stmt.where(Sevadar.is_initiated == initiated)
 
-    if verified is not None:
-        stmt = stmt.where(Sevadar.verified == verified)
 
     # Name + phone search — identical semantics across all three list endpoints
     # (see app.services.people_search). Sangat is already joined above. A
@@ -1213,9 +1206,8 @@ def export_sevadars_csv(
     centre_id: str | None = Query(default=None),
     category: str | None = Query(default=None, description="Category name e.g. 'Satsang'"),
     status_filter: str | None = Query(default=None, alias="status"),
-    gender: str | None = Query(default=None, description="M | F | O | U"),
+    gender: str | None = Query(default=None, description="MALE | FEMALE"),
     initiated: bool | None = Query(default=None, description="Filter on is_initiated"),
-    verified: bool | None = Query(default=None, description="Filter on verified"),
     seva_area_id: str | None = Query(
         default=None, description="Filter to sevadars with an active seva in this seva area"
     ),
@@ -1231,7 +1223,6 @@ def export_sevadars_csv(
         "status": status_filter,
         "gender": gender,
         "initiated": initiated,
-        "verified": verified,
         "seva_area_id": seva_area_id,
         "search": search,
         "limit": limit,
@@ -1708,15 +1699,14 @@ def get_sevadar(
     # Sangat projection via raw SQL (legacy mixed-case title enum breaks ORM load)
     row = db.execute(
         text(
-            "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, email, "
-            "centre_id, birth_year, current_occupation, contact_preference, comments "
+            "SELECT first_name, last_name, title, middle_name, gender, mobile, alt_phone, "
+            "centre_id, contact_preference, comments "
             "FROM sangat WHERE id = :sid"
         ),
         {"sid": sd.sangat_id},
     ).first()
-    first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = email = None
+    first_name = last_name = title = middle_name = gender_raw = mobile = alt_phone = None
     centre_id = contact_preference = comments = None
-    m_birth_year = m_current_occupation = None
     photo_file_id = sd.photo_file_id
     if row is not None:
         (
@@ -1727,18 +1717,14 @@ def get_sevadar(
             gender_raw,
             mobile,
             alt_phone,
-            email,
             centre_id,
-            m_birth_year,
-            m_current_occupation,
             contact_preference,
             comments,
         ) = row
-
-    try:
-        gender = GenderEnum(gender_raw) if gender_raw else None
-    except ValueError:
-        gender = None
+    gender = None
+    email = sd.email
+    m_birth_year = sd.birth_year
+    m_current_occupation = sd.current_occupation
 
     centre_name = None
     if centre_id is not None:
@@ -1803,7 +1789,6 @@ def get_sevadar(
         induction_completed_at=(
             sd.induction_completed_at.isoformat() if sd.induction_completed_at else None
         ),
-        verified=sd.verified,
         general_comments=sd.general_comments,
         seva_continuous_start_date=(
             sd.seva_continuous_start_date.isoformat() if sd.seva_continuous_start_date else None
@@ -1857,19 +1842,18 @@ def update_sevadar(
         "gender",
         "mobile",
         "alt_phone",
-        "email",
-        "birth_year",
-        "current_occupation",
         "contact_preference",
         "comments",
     )
     _SEVADAR_AUDIT_FIELDS = (
         "status",
+        "email",
+        "birth_year",
         "year_initiated",
         "is_initiated",
         "induction_completed",
         "induction_completed_at",
-        "verified",
+        "current_occupation",
         "previous_occupation",
         "general_comments",
     )
@@ -1897,7 +1881,6 @@ def update_sevadar(
         audit_before["induction_completed_at"] = sd.induction_completed_at
 
     # Sangat fields via raw SQL (avoid the legacy mixed-case title enum ORM issue).
-    # birth_year + current_occupation are person-level and live on sangat now.
     sangat_cols: dict[str, object] = {}
     for k in (
         "first_name",
@@ -1907,9 +1890,6 @@ def update_sevadar(
         "gender",
         "mobile",
         "alt_phone",
-        "email",
-        "birth_year",
-        "current_occupation",
         "contact_preference",
         "comments",
     ):
@@ -1954,18 +1934,20 @@ def update_sevadar(
     # Sevadar scalar fields
     if "status" in data and data["status"]:
         try:
-            sd.status = SevdarStatus(data["status"])
+            sd.status = SevadarStatus(data["status"])
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Invalid status: {data['status']}",
             )
     for k in (
+        "email",
+        "birth_year",
         "year_initiated",
         "is_initiated",
         "induction_completed",
         "induction_completed_at",
-        "verified",
+        "current_occupation",
         "previous_occupation",
         "general_comments",
     ):
@@ -2271,9 +2253,6 @@ def register_sevadar(
             "gender",
             "mobile",
             "alt_phone",
-            "email",
-            "birth_year",
-            "current_occupation",
             "contact_preference",
             "comments",
         ):
@@ -2324,12 +2303,9 @@ def register_sevadar(
             gender=body.gender,
             mobile=body.mobile,
             alt_phone=body.alt_phone,
-            email=body.email,
             middle_name=body.middle_name,
             contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
             comments=body.comments,
-            birth_year=body.birth_year,
-            current_occupation=body.current_occupation,
             status=SangatStatus.ACTIVE,
             created_by=current_user.id,
             updated_by=current_user.id,
@@ -2379,16 +2355,18 @@ def register_sevadar(
     )
 
     try:
-        sd_status = SevdarStatus(body.status)
+        sd_status = SevadarStatus(body.status)
     except ValueError:
-        sd_status = SevdarStatus.ACTIVE
+        sd_status = SevadarStatus.ACTIVE
     sd = Sevadar(
         sangat_id=sangat_id,
+        email=body.email,
         status=sd_status,
+        birth_year=body.birth_year,
         year_initiated=body.year_initiated,
         is_initiated=body.is_initiated,
+        current_occupation=body.current_occupation,
         induction_completed=body.induction_completed,
-        verified=body.verified,
         previous_occupation=body.previous_occupation,
         general_comments=body.general_comments,
         created_by=current_user.id,

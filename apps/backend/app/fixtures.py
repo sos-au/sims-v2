@@ -50,7 +50,7 @@ from app.models.sangat import (
 )
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import CertificateType, Language, Sevadar, SevdarStatus
+from app.models.sevadar import CertificateType, Language, Sevadar, SevadarStatus
 from app.models.sevadar_document import SevadarDocumentType
 from app.models.user import IdentityAccount, LocalCredential, User, UserCentreRole
 from app.models.waitlist import (
@@ -141,10 +141,7 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
                 "last_name",
                 "preferred_name",
                 "gender",
-                "birth_year",
-                "current_occupation",
                 "mobile",
-                "email",
                 "contact_preference",
                 "comments",
                 "address",
@@ -155,8 +152,6 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
             raise ValueError("additional demo Sangat key is not synthetic")
         if not str(row["first_name"]).strip() or not str(row["last_name"]).strip():
             raise ValueError("additional demo Sangat name is empty")
-        if not str(row["current_occupation"]).strip():
-            raise ValueError("additional demo Sangat occupation is empty")
         if not str(row["comments"]).startswith("Synthetic demo profile"):
             raise ValueError("additional demo Sangat comment is not synthetic")
         address = row.get("address")
@@ -165,7 +160,6 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
         _require_allowed_fields(address, {"suburb", "state", "postcode"}, f"{row['key']} address")
         if not all(str(address[field]).strip() for field in ("suburb", "state", "postcode")):
             raise ValueError("additional demo Sangat address is not synthetic")
-        _assert_demo_email(row.get("email"), f"synthetic Sangat {row['key']}")
         _assert_demo_phone(row.get("mobile"), f"synthetic Sangat {row['key']}")
     for row in payload["families"]:
         _require_allowed_fields(
@@ -192,12 +186,13 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
                 "key",
                 "sangat_key",
                 "legacy_sevadar_id",
+                "email",
+                "birth_year",
                 "status",
                 "year_initiated",
                 "is_initiated",
                 "current_occupation",
                 "induction_completed",
-                "verified",
                 "qr_code",
             },
             f"synthetic Sevadar {row['key']}",
@@ -206,8 +201,9 @@ def _validate_synthetic_profile_payload(payload: dict[str, Any]) -> None:
             raise ValueError("additional demo Sevadar reference is not synthetic")
         if not str(row.get("current_occupation", "")).strip():
             raise ValueError("additional demo Sevadar occupation is empty")
+        _assert_demo_email(row.get("email"), f"synthetic Sevadar {row['key']}")
         if row.get("qr_code") and not str(row["qr_code"]).startswith("DEMO-SYNTHETIC-"):
-            raise ValueError("additional demo Sevadar QR code is not synthetic")
+            raise ValueError("additional demo QR code is not synthetic")
 
 
 def _require_allowed_fields(row: dict[str, Any], allowed: set[str], label: str) -> None:
@@ -958,11 +954,8 @@ def _seed_sangats(
         sangat.preferred_name = row.get("preferred_name")
         sangat.gender = GenderEnum(row["gender"])
         sangat.title = row.get("title")
-        sangat.birth_year = row.get("birth_year")
-        sangat.current_occupation = row.get("current_occupation")
         sangat.mobile = row.get("mobile")
         sangat.alt_phone = row.get("alt_phone")
-        sangat.email = row.get("email")
         sangat.status = SangatStatus(row.get("status", SangatStatus.ACTIVE.value))
         sangat.contact_preference = ContactPreference(row["contact_preference"])
         sangat.comments = row.get("comments")
@@ -1241,7 +1234,8 @@ def _seed_sevadars(
         )
         sevadar.sangat_id = sangat_ids[row["sangat_key"]]
         sevadar.legacy_sevadar_id = row.get("legacy_sevadar_id")
-        sevadar.status = SevdarStatus(row["status"])
+        sevadar.email = row.get("email")
+        sevadar.status = SevadarStatus(row["status"])
         sevadar.birth_year = row.get("birth_year")
         sevadar.year_initiated = row.get("year_initiated")
         sevadar.is_initiated = row.get("is_initiated", False)
@@ -1250,8 +1244,6 @@ def _seed_sevadars(
         sevadar.induction_completed_at = _parse_date(row.get("induction_completed_at"))
         sevadar.general_comments = row.get("general_comments")
         sevadar.seva_continuous_start_date = _parse_date(row.get("seva_continuous_start_date"))
-        sevadar.verified = row.get("verified", False)
-        sevadar.last_verified_at = _parse_date(row.get("last_verified_at"))
         _set_audit(sevadar)
         session.add(sevadar)
         sevadar_ids[row["key"]] = sevadar_id

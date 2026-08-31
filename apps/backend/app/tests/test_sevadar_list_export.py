@@ -15,7 +15,7 @@ from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 
@@ -53,8 +53,8 @@ def _make_sevadar(
     last_name: str = "Worker",
     mobile: str = "0400123456",
     email: str = "worker@example.com",
-    gender: GenderEnum = GenderEnum.F,
-    status: SevdarStatus = SevdarStatus.ACTIVE,
+    gender: GenderEnum = GenderEnum.FEMALE,
+    status: SevadarStatus = SevadarStatus.ACTIVE,
     legacy_id: int | None = None,
 ) -> Sevadar:
     sangat = Sangat(
@@ -102,7 +102,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         session, centre.id, "=Asha", last_name="Alpha", email="+x@ex.com", legacy_id=101
     )
     beta = _make_sevadar(
-        session, centre.id, "Beta", last_name="Inactive", status=SevdarStatus.INACTIVE
+        session, centre.id, "Beta", last_name="Inactive", status=SevadarStatus.INACTIVE
     )
     _make_sevadar(session, other.id, "Other", last_name="Centre")
     session.add(
@@ -110,7 +110,7 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
             sevadar_id=alpha.id,
             event_id=event.id,
             seva_area_id=leaf.id,
-            role=SevaRole.LEAD,
+            role=SevaRole.RELIEF_SEVADAR,
             status=SevaStatus.ACTIVE,
         )
     )

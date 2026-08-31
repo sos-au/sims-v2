@@ -15,7 +15,7 @@ from app.models.centre import Centre
 from app.models.family import FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
-from app.models.sevadar import Sevadar, SevdarStatus
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.family_household import create_family, link_sangat_to_family
@@ -58,13 +58,13 @@ def _make_sangat(
         first_name=first_name,
         last_name="Person",
         mobile="0400111222",
-        gender=GenderEnum.F,
+        gender=GenderEnum.FEMALE,
         birth_year=1990,
     )
     session.add(sangat)
     session.flush()
     if as_sevadar:
-        session.add(Sevadar(sangat_id=sangat.id, status=SevdarStatus.ACTIVE, birth_year=1990))
+        session.add(Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1990))
     session.commit()
     session.refresh(sangat)
     return sangat

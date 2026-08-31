@@ -115,7 +115,6 @@ class SangatListItem(SQLModel):
     seva_area: Optional[str] = None  # "Category · Area" for active non-noise seva
     family_id: Optional[str] = None
     family_label: Optional[str] = None  # the family's canonical human reference
-    age: Optional[int] = None  # current year - sangat.birth_year
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
 
 
@@ -161,21 +160,17 @@ class SangatDetail(SQLModel):
     middle_name: Optional[str] = None
     gender: Optional[str] = None
     mobile: Optional[str] = None
-    email: Optional[str] = None
     alt_phone: Optional[str] = None
     status: str
     suburb: Optional[str] = None
     contact_preference: Optional[str] = None
     comments: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     sevadar_human_ref: Optional[str] = None
     seva_area: Optional[str] = None
     family_id: Optional[str] = None
     family_label: Optional[str] = None
-    age: Optional[int] = None
     on_waitlist: bool = False
     waitlist_entry_id: Optional[str] = None
     photo_url: Optional[str] = None  # /api/v1/files/{id} for the current photo, else null
@@ -199,12 +194,9 @@ class SangatUpdate(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
     status: Optional[str] = None
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
     # Tick the seva waitlist on/off for this sangat person (SATSANG, centre's
     # default waitlist). True ensures an entry exists; False soft-removes it.
     on_waitlist: Optional[bool] = None
@@ -247,11 +239,8 @@ class SangatCreate2(SQLModel):
     gender: Optional[GenderEnum] = None
     mobile: Optional[str] = None
     alt_phone: Optional[str] = None
-    email: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
     on_waitlist: bool = False
     family_id: Optional[str] = Field(
         default=None,
@@ -690,8 +679,7 @@ def list_sangats(
             m.gender,
             m.mobile,
             m.status,
-            sv.id     AS sevadar_id,
-            m.birth_year
+            sv.id AS sevadar_id
         FROM sangat m
         {join_clause}
         {where_sql}
@@ -742,11 +730,9 @@ def list_sangats(
 
     items: list[SangatListItem] = []
     for row in sangat_rows:
-        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id, birth_year = row
+        sid, first_name, last_name, gender_raw, mobile, sangat_status, sevadar_id = row
 
         is_sevadar = sevadar_id is not None
-        age: Optional[int] = (current_year - birth_year) if birth_year else None
-
         # seva_area label — one per-sevadar query (acceptable for paginated 50-row pages)
         seva_area: Optional[str] = None
         if is_sevadar:
@@ -772,7 +758,6 @@ def list_sangats(
                 seva_area=seva_area,
                 family_id=family_id,
                 family_label=family_label,
-                age=age,
                 photo_url=_photo_url(sangat_photo.get(sid) if is_sevadar else None),
             )
         )
@@ -956,13 +941,12 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     same enriched shape the read endpoint produces. Raises 404 if not found.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
-    current_year = date.today().year
 
     row = db.execute(
         text(
-            "SELECT m.id, m.centre_id, m.first_name, m.last_name, m.gender, m.mobile, m.email, "
+            "SELECT m.id, m.centre_id, m.first_name, m.last_name, m.gender, m.mobile, "
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
-            "m.birth_year, m.current_occupation, m.title, m.middle_name, sv.photo_file_id "
+            "m.title, m.middle_name, sv.photo_file_id "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
             "AND sv.deleted_at IS NULL WHERE m.id = :sid"
         ),
@@ -979,20 +963,16 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         last_name,
         gender_raw,
         mobile,
-        email,
         alt_phone,
         m_status,
         contact_pref,
         comments,
-        birth_year,
-        current_occupation,
         title,
         middle_name,
         photo_file_id,
     ) = row
 
-    # Age now derives from the sangat person's own birth_year (no longer sevadar-only).
-    age: Optional[int] = (current_year - birth_year) if birth_year else None
+    # Personal birth and occupation facts belong to Sevadar, not Sangat.
 
     # Waitlist tick-box state — active entry on any (currently only SATSANG) waitlist.
     wl_row = db.execute(
@@ -1092,21 +1072,17 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         middle_name=middle_name,
         gender=gender_raw,
         mobile=mobile,
-        email=email,
         alt_phone=alt_phone,
         status=m_status,
         suburb=suburb,
         contact_preference=contact_pref,
         comments=comments,
-        birth_year=birth_year,
-        current_occupation=current_occupation,
         is_sevadar=is_sevadar,
         sevadar_id=sevadar_id,
         sevadar_human_ref=sevadar_ref,
         seva_area=seva_area,
         family_id=family_id,
         family_label=family_label,
-        age=age,
         on_waitlist=on_waitlist,
         waitlist_entry_id=waitlist_entry_id,
         photo_url=_photo_url(photo_file_id if is_sevadar else None),
@@ -1195,7 +1171,6 @@ def create_sangat(
         first_name=body.first_name,
         last_name=body.last_name,
         mobile=body.mobile,
-        email=body.email,
     )
     likely = [candidate for candidate in candidates if candidate.score >= 0.9]
     if likely:
@@ -1256,12 +1231,9 @@ def create_sangat(
         gender=body.gender,
         mobile=body.mobile,
         alt_phone=body.alt_phone,
-        email=body.email,
         middle_name=body.middle_name,
         contact_preference=body.contact_preference or ContactPreference.UNSPECIFIED,
         comments=body.comments,
-        birth_year=body.birth_year,
-        current_occupation=body.current_occupation,
         status=SangatStatus.ACTIVE,
         created_by=current_user.id,
         updated_by=current_user.id,
@@ -1348,9 +1320,9 @@ def update_sangat(
 
     before_row = db.execute(
         text(
-            "SELECT first_name, last_name, gender, mobile, alt_phone, email, title, "
-            "middle_name, status, comments, contact_preference, birth_year, "
-            "current_occupation FROM sangat WHERE id = :sid"
+            "SELECT first_name, last_name, gender, mobile, alt_phone, title, "
+            "middle_name, status, comments, contact_preference "
+            "FROM sangat WHERE id = :sid"
         ),
         {"sid": sangat_id},
     ).first()
@@ -1362,14 +1334,11 @@ def update_sangat(
         "gender": before_row[2],
         "mobile": before_row[3],
         "alt_phone": before_row[4],
-        "email": before_row[5],
-        "title": before_row[6],
-        "middle_name": before_row[7],
-        "status": before_row[8],
-        "comments": before_row[9],
-        "contact_preference": before_row[10],
-        "birth_year": before_row[11],
-        "current_occupation": before_row[12],
+        "title": before_row[5],
+        "middle_name": before_row[6],
+        "status": before_row[7],
+        "comments": before_row[8],
+        "contact_preference": before_row[9],
     }
     audit_after = dict(audit_before)
 
@@ -1389,14 +1358,11 @@ def update_sangat(
         "gender",
         "mobile",
         "alt_phone",
-        "email",
         "title",
         "middle_name",
         "status",
         "comments",
         "contact_preference",
-        "birth_year",
-        "current_occupation",
     ):
         if k in data:
             v = data[k]

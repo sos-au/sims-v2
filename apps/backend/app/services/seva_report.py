@@ -268,7 +268,7 @@ def build_seva_report(
             s.start_date AS start_date,
             sv.seva_continuous_start_date AS seva_since,
             m.mobile AS mobile,
-            m.email AS email
+            sv.email AS email
         FROM seva s
         JOIN sevadar sv ON sv.id = s.sevadar_id
         JOIN sangat m ON m.id = sv.sangat_id
