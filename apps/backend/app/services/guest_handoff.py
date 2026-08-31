@@ -252,7 +252,7 @@ def build_handoff_packet(
     row = db.execute(
         text(
             "SELECT s.first_name, s.last_name, s.preferred_name, s.title, s.gender, "
-            "s.mobile, s.email, s.birth_year, sd.photo_file_id, "
+            "s.mobile, sd.email, sd.birth_year, sd.photo_file_id, "
             "sd.is_initiated, sd.year_initiated "
             "FROM sevadar sd JOIN sangat s ON s.id = sd.sangat_id WHERE sd.id = :sid"
         ),
@@ -485,8 +485,6 @@ def import_hosted_guest(
         title=_parse_title(packet.title),
         gender=_parse_gender(packet.gender),
         mobile=packet.mobile,
-        email=packet.email,
-        birth_year=packet.birth_year,
         status=SangatStatus.ACTIVE,
         created_by=actor_id,
         updated_by=actor_id,
@@ -496,12 +494,12 @@ def import_hosted_guest(
 
     sevadar = Sevadar(
         sangat_id=sangat.id,
+        email=packet.email,
         status=SevadarStatus.ACTIVE,
         profile_kind=SevadarProfileKind.HOSTED_GUEST.value,
         is_initiated=packet.is_initiated,
         year_initiated=packet.year_initiated,
         birth_year=packet.birth_year,
-        verified=False,
         created_by=actor_id,
         updated_by=actor_id,
     )
@@ -674,7 +672,7 @@ def end_hosted_guest(
 
     sevadar = db.get(Sevadar, row.local_sevadar_id)
     if sevadar is not None:
-        sevadar.status = SevadarStatus.INACTIVE
+        sevadar.status = SevadarStatus.CLOSED
         sevadar.updated_by = actor_id
         db.add(sevadar)
 

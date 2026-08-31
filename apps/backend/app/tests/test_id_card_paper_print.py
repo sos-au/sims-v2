@@ -442,7 +442,7 @@ def test_missing_photo_placeholder_requires_reason_and_is_not_profile_media(
     candidate = next(
         item for item in candidates.json()["items"] if item["sevadar_id"] == sevadar.id
     )
-    assert candidate["gender"] == "F"
+    assert candidate["gender"] == "FEMALE"
     assert candidate["has_photo"] is False
 
     missing_reason = authz_client.post(

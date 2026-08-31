@@ -7,6 +7,7 @@ from sqlmodel import Session
 
 from app.models.centre import Centre
 from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.sangat_identity import find_duplicate_candidates
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
@@ -29,9 +30,15 @@ def test_duplicate_candidate_limit_is_applied_after_scoring(migrated_session: Se
         centre_id=centre.id,
         first_name="Target",
         last_name="Person",
-        email="target@example.invalid",
     )
     migrated_session.add(target)
+    migrated_session.add(
+        Sevadar(
+            sangat_id=target.id,
+            status=SevadarStatus.PIPELINE,
+            email="target@example.invalid",
+        )
+    )
     migrated_session.commit()
 
     candidates = find_duplicate_candidates(

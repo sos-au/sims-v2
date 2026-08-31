@@ -28,7 +28,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from pydantic import model_validator
+from pydantic import ConfigDict, model_validator
 from sqlalchemy import text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Field, SQLModel, select
@@ -431,6 +431,8 @@ class SevadarUpdate(SQLModel):
     existing rows. Weekday availability is retired (Decision 028).
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[TitleEnum] = None
@@ -442,7 +444,7 @@ class SevadarUpdate(SQLModel):
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
     # sevadar details
-    status: Optional[str] = None
+    status: Optional[SevadarStatus] = None
     email: Optional[str] = None
     birth_year: Optional[int] = None
     year_initiated: Optional[int] = None
@@ -477,6 +479,8 @@ class SevadarRegister(SQLModel):
     Weekday availability is retired (Decision 028).
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     sangat_id: Optional[str] = None
     centre_id: str
     first_name: str
@@ -497,7 +501,7 @@ class SevadarRegister(SQLModel):
     current_occupation: Optional[str] = None
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
-    status: str = "Active"
+    status: SevadarStatus = SevadarStatus.ACTIVE
     # sub-resources — inserted on create when provided
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
@@ -1721,7 +1725,7 @@ def get_sevadar(
             contact_preference,
             comments,
         ) = row
-    gender = None
+    gender = gender_raw
     email = sd.email
     m_birth_year = sd.birth_year
     m_current_occupation = sd.current_occupation
@@ -2354,10 +2358,7 @@ def register_sevadar(
         data=body.model_dump(exclude_unset=True),
     )
 
-    try:
-        sd_status = SevadarStatus(body.status)
-    except ValueError:
-        sd_status = SevadarStatus.ACTIVE
+    sd_status = body.status
     sd = Sevadar(
         sangat_id=sangat_id,
         email=body.email,

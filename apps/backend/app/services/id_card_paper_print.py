@@ -223,7 +223,7 @@ def list_paper_print_candidates(
         "m.deleted_at IS NULL",
         "m.status = 'ACTIVE'",
         "sd.deleted_at IS NULL",
-        "sd.status = 'ACTIVE'",
+        "sd.status = 'Active'",
         "("
         "NOT EXISTS (SELECT 1 FROM id_card c WHERE c.active_key = sd.id) "
         "OR EXISTS ("
@@ -700,7 +700,7 @@ def _prepare_existing_print_batch(
             or centre_row[0] != centre_id
             or centre_row[1] != "ACTIVE"
             or centre_row[2] is not None
-            or sevadar.status.value != "ACTIVE"
+            or sevadar.status.value != "Active"
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -872,7 +872,7 @@ def prepare_print_batch(
             centre_row[0] != centre_id
             or centre_row[1] != "ACTIVE"
             or centre_row[2] is not None
-            or sevadar.status.value != "ACTIVE"
+            or sevadar.status.value != "Active"
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

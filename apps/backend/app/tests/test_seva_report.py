@@ -83,8 +83,6 @@ def _make_sevadar(
         last_name=last_name,
         title=title,
         mobile=mobile,
-        email=email,
-        birth_year=1985,
     )
     session.add(sangat)
     session.flush()
@@ -97,7 +95,12 @@ def _make_sevadar(
             is_primary=True,
         )
     )
-    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1985)
+    sd = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.ACTIVE,
+        birth_year=1985,
+        email=email,
+    )
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -187,14 +190,14 @@ def test_seva_report_rows_and_dynamic_cert_columns(authz_client, session: Sessio
     assert body["certificate_columns"] == ["First Aid", "Working With Children"]
     row = body["rows"][0]
     assert row["serial_no"] == 1
-    assert row["title"] == "Mr"
+    assert row["title"] == "MR"
     assert row["first_name"] == "Asha"
     assert row["last_name"] == "Worker"
     assert row["suburb"] == "Richmond"
     assert row["category_name"].upper() == "PROPERTY"
     assert row["area_name"].upper() == "KITCHEN"
     assert row["team_name"] == "Dishwash"
-    assert row["role"] == "LEAD"
+    assert row["role"] == "RELIEF_SEVADAR"
     assert row["in_seva_since"] == "1 March 2020"
     assert row["mobile"] == "0400123456"
     assert row["email"] == "worker@example.com"

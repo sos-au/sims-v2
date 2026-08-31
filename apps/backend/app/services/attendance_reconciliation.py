@@ -858,7 +858,7 @@ def _assert_target(
     row = db.execute(
         text(
             "SELECT sd.id FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
-            "WHERE sd.id = :id AND m.centre_id = :centre_id AND sd.status = 'ACTIVE' "
+            "WHERE sd.id = :id AND m.centre_id = :centre_id AND sd.status = 'Active' "
             "AND sd.deleted_at IS NULL AND m.deleted_at IS NULL"
         ),
         {"id": target_id, "centre_id": centre_id},

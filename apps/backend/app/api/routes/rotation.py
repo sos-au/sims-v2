@@ -984,7 +984,7 @@ def download_feedback_form(
         "JOIN sangat m ON m.id = p.sangat_id "
         "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
         "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
-        "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
+        "AND sd.status = 'Active' AND sd.deleted_at IS NULL "
         "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
         "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
         "AND alias.valid_from <= CURRENT_TIMESTAMP "
@@ -1037,7 +1037,11 @@ def _final_rotation_items(db: SessionDep, cycle_id: str) -> list[dict]:
     if sangat_ids:
         placeholders = ", ".join(f":s{i}" for i in range(len(sangat_ids)))
         rows = db.execute(
-            text(f"SELECT id, title, mobile, email FROM sangat WHERE id IN ({placeholders})"),
+            text(
+                f"SELECT s.id, s.title, s.mobile, sd.email "
+                f"FROM sangat s LEFT JOIN sevadar sd ON sd.sangat_id = s.id "
+                f"WHERE s.id IN ({placeholders})"
+            ),
             {f"s{i}": sid for i, sid in enumerate(sangat_ids)},
         ).all()
         sangat_rows = {str(r[0]): {"title": r[1], "mobile": r[2], "email": r[3]} for r in rows}
@@ -1210,7 +1214,7 @@ def upload_feedback(
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
             "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL "
             "JOIN sevadar sd ON sd.sangat_id = p.sangat_id "
-            "AND sd.status = 'ACTIVE' AND sd.deleted_at IS NULL "
+            "AND sd.status = 'Active' AND sd.deleted_at IS NULL "
             "LEFT JOIN external_identifier_alias alias ON alias.entity_type = 'sevadar' "
             "AND alias.entity_uuid = sd.id AND alias.identifier_type = 'HUMAN_REF' "
             "AND alias.valid_from <= CURRENT_TIMESTAMP "

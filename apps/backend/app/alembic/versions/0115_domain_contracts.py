@@ -74,7 +74,12 @@ def upgrade() -> None:
 
         with op.batch_alter_table("sevadar", recreate="always") as batch:
             batch.add_column(sa.Column("email", sa.String(length=255), nullable=True))
-            batch.alter_column("status", existing_type=sa.String(), type_=SEVADAR_STATUS)
+            batch.alter_column(
+                "status",
+                existing_type=sa.String(),
+                type_=SEVADAR_STATUS,
+                server_default="Pipeline",
+            )
             batch.drop_column("verified")
             batch.drop_column("last_verified_at")
 

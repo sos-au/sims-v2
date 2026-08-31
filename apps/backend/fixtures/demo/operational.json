@@ -348,7 +348,6 @@
       "induction_completed_at": "2026-01-10",
       "qr_code": "DEMO-MEL-9001",
       "seva_continuous_start_date": "2024-02-01",
-      "last_verified_at": "2026-07-01",
       "email": "mira.bedi@example.invalid",
       "birth_year": 1980
     },
@@ -364,7 +363,6 @@
       "induction_completed_at": "2026-01-12",
       "qr_code": "DEMO-SYD-9002",
       "seva_continuous_start_date": "2022-03-01",
-      "last_verified_at": "2026-07-01",
       "email": "arun.mehta@example.invalid",
       "birth_year": 1981
     },
@@ -380,7 +378,6 @@
       "induction_completed_at": "2026-01-15",
       "qr_code": "DEMO-HBA-9003",
       "seva_continuous_start_date": "2023-05-01",
-      "last_verified_at": "2026-07-01",
       "email": "leela.shah@example.invalid",
       "birth_year": 1982
     },
@@ -396,7 +393,6 @@
       "induction_completed_at": "2026-01-18",
       "qr_code": "DEMO-MEL-9004",
       "seva_continuous_start_date": "2025-04-01",
-      "last_verified_at": "2026-07-01",
       "email": "asha.iyer@example.invalid",
       "birth_year": 1983
     }

@@ -5,6 +5,8 @@ from decimal import Decimal
 from enum import Enum
 from typing import Optional
 
+import sqlalchemy as sa
+
 from pydantic import ConfigDict
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
@@ -37,7 +39,7 @@ def normalise_certificate_review_status(value: object) -> str:
         return value.value
     try:
         return CertificateReviewStatus(value).value
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return CertificateReviewStatus.NOT_SIGHTED.value
 
 
@@ -57,7 +59,19 @@ class Sevadar(AuditBase, table=True):
     profile_kind: str = Field(
         default=SevadarProfileKind.PERMANENT.value, max_length=16, nullable=False
     )
-    status: SevadarStatus = Field(default=SevadarStatus.PIPELINE, nullable=False)
+    status: SevadarStatus = Field(
+        default=SevadarStatus.PIPELINE,
+        sa_column=sa.Column(
+            sa.Enum(
+                SevadarStatus,
+                name="sevadarstatus",
+                values_callable=lambda enum: [item.value for item in enum],
+                create_constraint=True,
+            ),
+            nullable=False,
+            server_default=SevadarStatus.PIPELINE.value,
+        ),
+    )
     birth_year: Optional[int] = Field(default=None, nullable=True)
     year_initiated: Optional[int] = Field(default=None, nullable=True)
     is_initiated: bool = Field(default=False, nullable=False)

@@ -9229,6 +9229,7 @@
         "type": "object"
       },
       "SangatCreate2": {
+        "additionalProperties": false,
         "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Requires joining an existing family or creating one with\nsuburb (Decision 031).",
         "oneOf": [
           {
@@ -9811,6 +9812,7 @@
         "type": "object"
       },
       "SangatUpdate": {
+        "additionalProperties": false,
         "description": "Editable fields on a sangat person (contact + status).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nis owned by the family (Decision 031) \u2014 use family assign/create to change it.",
         "properties": {
           "alt_phone": {
@@ -12062,6 +12064,7 @@
         "type": "object"
       },
       "SevadarRegister": {
+        "additionalProperties": false,
         "description": "Create a brand-new sangat person + sevadar in one step (Add sevadar form).\n\nMirrors the editable surface of ``SevadarUpdate`` so the Add form reaches\nfull parity with the Edit form. Only ``centre_id`` + ``first_name`` are\nrequired; everything else (including the list sub-resources) is optional.\n\nWhen ``sangat_id`` is supplied the sevadar is created for that EXISTING\nsangat person (no new sangat row) \u2014 used by the \"Create sevadar\" action on a\nsangat profile; personal fields are updated from the pre-filled form.\nWeekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
@@ -12266,9 +12269,8 @@
             "title": "Sangat Id"
           },
           "status": {
-            "default": "Active",
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/SevadarStatus",
+            "default": "Active"
           },
           "suburb": {
             "anyOf": [
@@ -12323,6 +12325,7 @@
         "type": "string"
       },
       "SevadarUpdate": {
+        "additionalProperties": false,
         "description": "Editable fields across the whole sevadar profile.\n\nAll optional \u2014 only fields present in the request are updated. The list\nfields (certificates), when present, REPLACE the sevadar's\nexisting rows. Weekday availability is retired (Decision 028).",
         "properties": {
           "alt_phone": {
@@ -12545,13 +12548,12 @@
           "status": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/SevadarStatus"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Status"
+            ]
           },
           "suburb": {
             "anyOf": [
@@ -22496,6 +22498,24 @@
             }
           },
           {
+            "description": "MALE | FEMALE",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "MALE | FEMALE",
+              "title": "Gender"
+            }
+          },
+          {
             "description": "all | sevadars | non_sevadars",
             "in": "query",
             "name": "filter",
@@ -22512,24 +22532,6 @@
               "default": "all",
               "description": "all | sevadars | non_sevadars",
               "title": "Filter"
-            }
-          },
-          {
-            "description": "M | F | O | U",
-            "in": "query",
-            "name": "gender",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "M | F | O | U",
-              "title": "Gender"
             }
           },
           {
@@ -23103,6 +23105,24 @@
             }
           },
           {
+            "description": "MALE | FEMALE",
+            "in": "query",
+            "name": "gender",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "MALE | FEMALE",
+              "title": "Gender"
+            }
+          },
+          {
             "description": "all | sevadars | non_sevadars",
             "in": "query",
             "name": "filter",
@@ -23119,24 +23139,6 @@
               "default": "all",
               "description": "all | sevadars | non_sevadars",
               "title": "Filter"
-            }
-          },
-          {
-            "description": "M | F | O | U",
-            "in": "query",
-            "name": "gender",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "M | F | O | U",
-              "title": "Gender"
             }
           },
           {

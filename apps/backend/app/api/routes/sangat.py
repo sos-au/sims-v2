@@ -106,7 +106,7 @@ class SangatListItem(SQLModel):
     human_ref: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
-    gender: Optional[str] = None  # "M" | "F" | "O" | "U" | null
+    gender: Optional[str] = None  # "MALE" | "FEMALE" | null
     mobile: Optional[str] = None
     status: str
     suburb: Optional[str] = None  # from linked family (Decision 031)
@@ -187,6 +187,7 @@ class SangatUpdate(SQLModel):
     is owned by the family (Decision 031) — use family assign/create to change it.
     """
 
+    model_config = ConfigDict(extra="forbid")
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[TitleEnum] = None
@@ -251,6 +252,7 @@ class SangatCreate2(SQLModel):
     family: Optional[FamilyCreateInline] = None
 
     model_config = ConfigDict(
+        extra="forbid",
         json_schema_extra={
             "oneOf": [
                 {
@@ -270,7 +272,7 @@ class SangatCreate2(SQLModel):
                     },
                 },
             ]
-        }
+        },
     )
 
     @model_validator(mode="after")
@@ -580,8 +582,8 @@ def list_sangats(
     access: CurrentAccess,
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, max_length=100),
+    gender: Optional[str] = Query(default=None, description="MALE | FEMALE"),
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
-    gender: Optional[str] = Query(default=None, description="M | F | O | U"),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     suburb: Optional[str] = Query(
         default=None,
@@ -782,8 +784,8 @@ def export_sangats_csv(
     auth_session: CurrentAuthSession,
     centre_id: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None, max_length=100),
+    gender: Optional[str] = Query(default=None, description="MALE | FEMALE"),
     filter: Optional[str] = Query(default="all", description="all | sevadars | non_sevadars"),
-    gender: Optional[str] = Query(default=None, description="M | F | O | U"),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     suburb: Optional[str] = Query(
         default=None,

@@ -182,7 +182,7 @@ def _search_aliases(
             "AND m.status = 'ACTIVE' AND m.deleted_at IS NULL) "
             "OR (a.entity_type = 'family' AND f.centre_id = :centre_id) "
             "OR (a.entity_type = 'sevadar' AND m.centre_id = :centre_id "
-            "AND s.status = 'ACTIVE' AND s.deleted_at IS NULL AND m.deleted_at IS NULL)) "
+            "AND s.status = 'Active' AND s.deleted_at IS NULL AND m.deleted_at IS NULL)) "
             "ORDER BY a.entity_type, a.entity_uuid LIMIT :limit"
         ),
         params,
@@ -238,7 +238,7 @@ def _has_alias_collision(
             "WHERE f.id = a.entity_uuid AND f.centre_id = :centre_id)) "
             "OR (a.entity_type = 'sevadar' AND EXISTS (SELECT 1 FROM sevadar s "
             "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = a.entity_uuid "
-            "AND m.centre_id = :centre_id AND s.status = 'ACTIVE' "
+            "AND m.centre_id = :centre_id AND s.status = 'Active' "
             "AND s.deleted_at IS NULL AND m.deleted_at IS NULL))) "
             "LIMIT 2"
         ),
@@ -261,14 +261,15 @@ def _search_people(
     name_sql = _person_name_sql(dialect)
     if entity_type == "sangat":
         source = (
-            "FROM sangat m WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
+            "FROM sangat m "
+            "WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
             "AND m.deleted_at IS NULL"
         )
         entity_id = "m.id"
     else:
         source = (
             "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE m.centre_id = :centre_id AND s.status = 'ACTIVE' "
+            "WHERE m.centre_id = :centre_id AND s.status = 'Active' "
             "AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
         )
         entity_id = "s.id"
@@ -488,7 +489,7 @@ def _entity_is_resolvable(db: Session, entity_type: str, entity_uuid: str) -> bo
         "family": "SELECT 1 FROM family WHERE id = :entity_uuid",
         "sevadar": (
             "SELECT 1 FROM sevadar WHERE id = :entity_uuid "
-            "AND status = 'ACTIVE' AND deleted_at IS NULL"
+            "AND status = 'Active' AND deleted_at IS NULL"
         ),
     }
     statement = statements.get(entity_type)

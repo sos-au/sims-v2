@@ -97,7 +97,7 @@ def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
     ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
-    if row.status != "ACTIVE" or row.deleted_at is not None:
+    if row.status != "Active" or row.deleted_at is not None:
         raise HTTPException(
             status_code=409,
             detail="Sevadar is not active",

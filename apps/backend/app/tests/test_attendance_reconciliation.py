@@ -72,11 +72,14 @@ def _world(session: Session) -> tuple[Centre, str, Sevadar]:
         first_name="Asha",
         last_name="Singh",
         mobile="0400000001",
-        email="asha@example.invalid",
     )
     session.add(sangat)
     session.flush()
-    sevadar = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sevadar = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.ACTIVE,
+        email="asha@example.invalid",
+    )
     session.add(sevadar)
     session.commit()
     return centre, user.id, sevadar

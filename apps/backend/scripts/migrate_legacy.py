@@ -110,6 +110,7 @@ def map_sangat_status(fv):
         "OPTOUT": SangatStatus.OPTOUT,
         "LEFTCO": SangatStatus.LEFT_COUNTRY,
         "MOVEINT": SangatStatus.MOVED_INTERSTATE,
+        "NOTREAC": SangatStatus.UNREACHABLE_BY_PHONE,
     }.get(fv, SangatStatus.ACTIVE)
 
 
@@ -479,7 +480,7 @@ def main():
             lite.execute("""
             SELECT id, person_id, status_id, birth_year, year_initiated, initiated,
                    current_occupation, previous_occupation, relevant_experience,
-                   induction_completed, qr_code, general_comments, verified, last_verify_date
+                   induction_completed, qr_code, general_comments, email
             FROM sevamgmt_sevadar
         """).fetchall(),
             1,
@@ -513,6 +514,7 @@ def main():
                     sangat_id=sangat_map[r["person_id"]],
                     legacy_sevadar_id=legacy_id,
                     status=map_sevadar_status(r["status_id"]),
+                    email=r["email"],
                     birth_year=r["birth_year"],
                     year_initiated=r["year_initiated"],
                     is_initiated=bool(r["initiated"]),
@@ -521,8 +523,6 @@ def main():
                     relevant_experience_yrs=r["relevant_experience"],
                     induction_completed=bool(r["induction_completed"]),
                     general_comments=r["general_comments"],
-                    verified=bool(r["verified"]),
-                    last_verified_at=parse_date(r["last_verify_date"]),
                 )
             )
             if qr:

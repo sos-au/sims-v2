@@ -6750,11 +6750,8 @@ export interface components {
             previous_occupation?: string | null;
             /** Sangat Id */
             sangat_id?: string | null;
-            /**
-             * Status
-             * @default Active
-             */
-            status: string;
+            /** @default Active */
+            status: components["schemas"]["SevadarStatus"];
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
@@ -6811,8 +6808,7 @@ export interface components {
             mobile?: string | null;
             /** Previous Occupation */
             previous_occupation?: string | null;
-            /** Status */
-            status?: string | null;
+            status?: components["schemas"]["SevadarStatus"] | null;
             /** Suburb */
             suburb?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
@@ -11268,10 +11264,10 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 search?: string | null;
+                /** @description MALE | FEMALE */
+                gender?: string | null;
                 /** @description all | sevadars | non_sevadars */
                 filter?: string | null;
-                /** @description M | F | O | U */
-                gender?: string | null;
                 status?: string | null;
                 /** @description Case-insensitive contains match on household suburb */
                 suburb?: string | null;
@@ -11578,10 +11574,10 @@ export interface operations {
             query?: {
                 centre_id?: string | null;
                 search?: string | null;
+                /** @description MALE | FEMALE */
+                gender?: string | null;
                 /** @description all | sevadars | non_sevadars */
                 filter?: string | null;
-                /** @description M | F | O | U */
-                gender?: string | null;
                 status?: string | null;
                 /** @description Case-insensitive contains match on household suburb */
                 suburb?: string | null;

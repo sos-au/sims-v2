@@ -67,7 +67,6 @@ def test_duplicate_review_blocks_new_sangat_without_attachment(
         first_name="Asha",
         last_name="Kaur",
         mobile="0400 111 222",
-        email="asha@example.invalid",
     )
     session.add(existing)
     session.commit()

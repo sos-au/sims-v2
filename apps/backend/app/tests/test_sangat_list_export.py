@@ -60,14 +60,19 @@ def _make_sangat(
         first_name=first_name,
         last_name=last_name,
         mobile=mobile,
-        email=email,
         gender=gender,
-        birth_year=1990,
     )
     session.add(sangat)
     session.flush()
     if as_sevadar:
-        session.add(Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, birth_year=1990))
+        session.add(
+            Sevadar(
+                sangat_id=sangat.id,
+                status=SevadarStatus.ACTIVE,
+                email=email,
+                birth_year=1990,
+            )
+        )
     session.commit()
     session.refresh(sangat)
     return sangat

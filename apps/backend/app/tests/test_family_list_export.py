@@ -59,7 +59,6 @@ def _make_sangat(
         last_name="Person",
         mobile="0400111222",
         gender=GenderEnum.FEMALE,
-        birth_year=1990,
     )
     session.add(sangat)
     session.flush()

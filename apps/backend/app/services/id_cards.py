@@ -273,7 +273,7 @@ def issue_id_card(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     if centre_row[2] is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    if centre_row[1] != "ACTIVE" or sevadar.status.value != "ACTIVE":
+    if centre_row[1] != "ACTIVE" or sevadar.status.value != "Active":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Only active sevadars may have ID cards"
         )

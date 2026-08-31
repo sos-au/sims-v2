@@ -80,6 +80,7 @@ class SevadarExportRow:
     area: str | None
     sub_area: str | None
     in_seva_since: str | None
+    initiated: bool
     sevadar_id: str
 
 
@@ -279,11 +280,12 @@ def build_sevadar_export_rows(
     )
 
     sangat_ids = [sd.sangat_id for sd in sevadars]
+    sevadar_emails = {sd.sangat_id: sd.email for sd in sevadars}
     placeholders = ",".join(f":s{i}" for i in range(len(sangat_ids)))
     params = {f"s{i}": sid for i, sid in enumerate(sangat_ids)}
     sangat_rows = db.execute(
         text(
-            f"SELECT id, first_name, last_name, gender, centre_id, mobile, email "
+            f"SELECT id, first_name, last_name, gender, centre_id, mobile "
             f"FROM sangat WHERE id IN ({placeholders})"
         ),
         params,
@@ -295,7 +297,7 @@ def build_sevadar_export_rows(
             "gender": row[3],
             "centre_id": row[4],
             "mobile": row[5],
-            "email": row[6],
+            "email": sevadar_emails.get(row[0]),
         }
         for row in sangat_rows
     }
@@ -325,7 +327,7 @@ def build_sevadar_export_rows(
                 last_name=info["last_name"],
                 gender=gender_val,
                 mobile=info["mobile"],
-                email=info["email"],
+                email=sd.email,
                 status=sd.status.value,
                 role=role,
                 centre_name=centres.get(info["centre_id"], info["centre_id"] or ""),
