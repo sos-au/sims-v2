@@ -749,7 +749,7 @@ function EditSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {certs.map((row) => (
-              <div key={row.key} className="task8-repeatable-grid">
+              <div key={row.key} className="task8-repeatable-grid task8-certificate-grid">
                 <Field label="Certificate type">
                   <select
                     style={inputStyle}

@@ -151,6 +151,17 @@
   --warn-tint: oklch(0.94 0.04 75);
   --danger: oklch(0.55 0.15 25);
   --danger-tint: oklch(0.955 0.025 25);
+  /* Field Sheet tokens also style dialogs rendered through document.body. */
+  --field-ink: #1c3039;
+  --field-ink-soft: #4e6873;
+  --field-paper: #eef5f5;
+  --field-surface: #ffffff;
+  --field-rule: #c9dadd;
+  --field-teal: #2a7f88;
+  --field-teal-dark: #174b57;
+  --field-teal-wash: #e2f0f0;
+  --field-ring: #bfe0e1;
+
 
   --shadow-sm:
     0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02 262 / 0.05);
@@ -2039,15 +2050,6 @@ h2.sec,
 
 /* The Field Sheet system: cool paper, graphite records and teal action. */
 .field-sheet {
-  --field-ink: #1c3039;
-  --field-ink-soft: #4e6873;
-  --field-paper: #eef5f5;
-  --field-surface: #ffffff;
-  --field-rule: #c9dadd;
-  --field-teal: #2a7f88;
-  --field-teal-dark: #174b57;
-  --field-teal-wash: #e2f0f0;
-  --field-ring: #bfe0e1;
   color: var(--field-ink);
   background: var(--field-paper);
 }
@@ -3448,6 +3450,15 @@ h2.sec,
   overflow-wrap: anywhere;
   color: var(--field-ink);
 }
+.task8-duplicate-value-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.task8-duplicate-mobile-label {
+  display: none;
+}
+
 .task8-duplicate-heading {
   background: var(--field-teal-wash);
 }
@@ -3497,6 +3508,9 @@ h2.sec,
   grid-template-columns: minmax(180px, 1.6fr) repeat(3, minmax(120px, 1fr)) auto !important;
   gap: 10px;
   align-items: end;
+}
+.task8-repeatable-grid.task8-certificate-grid {
+  grid-template-columns: minmax(140px, 1.3fr) repeat(3, minmax(96px, 1fr)) minmax(100px, auto) auto !important;
 }
 .task8-pipeline-details {
   display: grid;
@@ -3563,6 +3577,26 @@ h2.sec,
   .task8-duplicate-heading {
     display: none;
   }
+  .task8-duplicate-value-pair {
+    display: grid;
+    gap: 3px;
+  }
+  .task8-duplicate-value-pair > span[aria-hidden="true"] {
+    display: none;
+  }
+  .task8-duplicate-mobile-label {
+    display: inline-block;
+    min-width: 72px;
+    margin-right: 6px;
+    color: var(--field-teal-dark);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .task8-repeatable-grid.task8-certificate-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+
   .task8-duplicate-contact {
     align-items: flex-start;
     flex-direction: column;

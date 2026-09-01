@@ -106,6 +106,7 @@ export default function SevaAreasPage() {
       { parent_centre_id: centreId, event_type_id: eventTypeId, name: name.trim() },
       {
         onSuccess: () => {
+          setCreateError(null);
           toast.success("Category added");
           setName("");
           setEventTypeId("");
@@ -225,7 +226,24 @@ function SevaAreaNodeRow({
         <div className="row task8-catalogue-actions" style={{ gap: 6, flexShrink: 0 }}>
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ reorder: "up" })} disabled={update.isPending} aria-label="Move up">↑</button>
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ reorder: "down" })} disabled={update.isPending} aria-label="Move down">↓</button>
-          <select aria-label={`Parent for ${node.name}`} style={{ ...inputStyle, maxWidth: 180 }} value={node.parent_id ?? ""} onChange={(event) => update.mutate({ parent_id: event.target.value || null }, { onError: () => { setActionError("Could not move area. Choose a parent in the same event type."); toast.error("Could not move area"); } })} disabled={update.isPending}>
+          <select
+            aria-label={`Parent for ${node.name}`}
+            style={{ ...inputStyle, maxWidth: 180 }}
+            value={node.parent_id ?? ""}
+            onChange={(event) =>
+              update.mutate(
+                { parent_id: event.target.value || null },
+                {
+                  onSuccess: () => setActionError(null),
+                  onError: () => {
+                    setActionError("Could not move area. Choose a parent in the same event type.");
+                    toast.error("Could not move area");
+                  },
+                },
+              )
+            }
+            disabled={update.isPending}
+          >
             <option value="">No parent</option>
             {parentOptions.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} ({candidate.code})</option>)}
           </select>

@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventTypeOption, SevaAreaNode } from "@/lib/api-types";
@@ -6,12 +7,14 @@ import SevaAreasPage, { groupCategoriesByEventType } from "./page";
 
 const useSevaAreaAdminTree = vi.fn();
 const useEventTypes = vi.fn();
+const createMutate = vi.fn();
+const updateMutate = vi.fn();
 
 vi.mock("@/lib/areas-api", () => ({
   useSevaAreaAdminTree: () => useSevaAreaAdminTree(),
   useEventTypes: () => useEventTypes(),
-  useCreateSevaArea: () => ({ mutate: vi.fn(), isPending: false }),
-  useUpdateSevaArea: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateSevaArea: () => ({ mutate: createMutate, isPending: false }),
+  useUpdateSevaArea: () => ({ mutate: updateMutate, isPending: false }),
 }));
 
 vi.mock("@/components/centre-context", () => ({
@@ -66,6 +69,27 @@ const tree: SevaAreaNode[] = [
     depth: 0,
   }),
 ];
+const childNode = areaNode({
+  id: "area-child",
+  name: "Child area",
+  event_type_id: "et-regs",
+  depth: 1,
+  parent_id: "cat-parent",
+});
+const reparentTree: SevaAreaNode[] = [
+  areaNode({
+    id: "cat-parent",
+    name: "Parent area",
+    event_type_id: "et-regs",
+    depth: 0,
+    children: [childNode],
+  }),
+];
+type MutationCallbacks = {
+  onSuccess?: () => void;
+  onError?: () => void;
+};
+
 
 function renderPage() {
   const client = new QueryClient({
@@ -83,8 +107,9 @@ beforeEach(() => {
   useSevaAreaAdminTree.mockReturnValue({ data: tree, isLoading: false });
   useEventTypes.mockReset();
   useEventTypes.mockReturnValue({ data: eventTypes });
+  createMutate.mockReset();
+  updateMutate.mockReset();
 });
-
 afterEach(() => {
   cleanup();
 });
@@ -117,5 +142,33 @@ describe("SevaAreasPage", () => {
     ).toBeVisible();
     expect(screen.getAllByText("Administration")).toHaveLength(2);
     expect(screen.getByText("Property")).toBeVisible();
+  });
+  it("clears the create error after a successful retry", async () => {
+    createMutate
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onError?.())
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onSuccess?.());
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByPlaceholderText("e.g. Langar"), "New area");
+    await user.selectOptions(screen.getByLabelText("Event type"), "et-regs");
+    await user.click(screen.getByRole("button", { name: "Add category" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not add category");
+    await user.click(screen.getByRole("button", { name: "Add category" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("clears a reparent error after a successful retry", async () => {
+    useSevaAreaAdminTree.mockReturnValue({ data: reparentTree, isLoading: false });
+    updateMutate
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onError?.())
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onSuccess?.());
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Expand" }));
+    const parentSelect = screen.getByRole("combobox", { name: "Parent for Child area" });
+    await user.selectOptions(parentSelect, "cat-parent");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not move area");
+    await user.selectOptions(parentSelect, "cat-parent");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

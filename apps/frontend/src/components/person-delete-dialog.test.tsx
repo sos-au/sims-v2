@@ -1,12 +1,18 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PersonDeletionPreflight } from "@/lib/person-deletion-api";
 import { PersonDeleteDialog } from "./person-delete-dialog";
 
 const mutate = vi.fn();
 const reset = vi.fn();
 const refetch = vi.fn();
-let preflightState = {
+type PreflightState = {
+  data: PersonDeletionPreflight | undefined;
+  isPending: boolean;
+  isError: boolean;
+};
+let preflightState: PreflightState = {
   data: {
     subject_type: "SEVADAR",
     subject_id: "sevadar-1",
@@ -19,10 +25,11 @@ let preflightState = {
   isPending: false,
   isError: false,
 };
+let deletionState = { mutate, reset, isPending: false, error: null as Error | null };
 vi.mock("@/lib/person-deletion-api", () => ({
   PERSON_DELETION_REASONS: ["DATA_CORRECTION"],
   usePersonDeletionPreflight: () => ({ ...preflightState, refetch }),
-  useDeletePerson: () => ({ mutate, reset, isPending: false, error: null }),
+  useDeletePerson: () => deletionState,
   useRetryPersonDeletion: () => ({ mutate: vi.fn(), reset, isPending: false, error: null }),
 }));
 
@@ -43,6 +50,7 @@ afterEach(() => {
     isPending: false,
     isError: false,
   };
+  deletionState = { mutate, reset, isPending: false, error: null };
 });
 
 describe("PersonDeleteDialog", () => {
@@ -60,5 +68,12 @@ describe("PersonDeleteDialog", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Retry preflight");
     await userEvent.click(screen.getByRole("button", { name: "Retry preflight" }));
     expect(refetch).toHaveBeenCalledOnce();
+  });
+  it("offers deletion retry when no purge operation was created", async () => {
+    deletionState = { mutate, reset, isPending: false, error: new Error("deletion failed") };
+    render(<PersonDeleteDialog open type="SEVADAR" personId="sevadar-1" onOpenChange={vi.fn()} />);
+    await userEvent.click(screen.getByLabelText(/permanently deletes/i));
+    expect(screen.getByRole("alert")).toHaveTextContent("Retry the deletion request");
+    expect(screen.getByRole("button", { name: "Retry deletion" })).toBeInTheDocument();
   });
 });

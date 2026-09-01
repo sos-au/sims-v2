@@ -39,6 +39,22 @@ describe("DuplicateReviewDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm separate" }));
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ action: "CREATE_SEPARATE", score: 90 }));
   });
+  it("keeps existing and submitted labels in every comparison row", () => {
+    render(
+      <DuplicateReviewDialog
+        open
+        candidate={candidate}
+        submitted={{ first_name: "Submitted", last_name: "Candidate" }}
+        centreId="centre-1"
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText("Existing", { exact: true })).toHaveLength(4);
+    expect(screen.getAllByText("Submitted", { exact: true })).toHaveLength(4);
+  });
+
   it("uses an explicit contact payload for submitted and existing emergency contacts", async () => {
     const onConfirm = vi.fn();
     render(

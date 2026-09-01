@@ -109,9 +109,15 @@ export function PersonDeleteDialog({ open, type, personId, onOpenChange, onCompl
         </div>
         <DialogFooter className="task8-dialog-footer">
           {operationId && <p className="task8-dialog-status" role="status">Operation {operationId} is pending physical purge.</p>}
-          {(deletion.error || retry.error) && <p className="task8-error" role="alert">Deletion did not finish. Retry the physical purge below.</p>}
+          {(deletion.error || retry.error) && (
+            <p className="task8-error" role="alert">
+              {operationId
+                ? "Deletion did not finish. Retry the physical purge below."
+                : "Deletion request failed before a purge operation was created. Retry the deletion request."}
+            </p>
+          )}
           <button type="button" className="btn btn-ghost" onClick={() => onOpenChange(false)}>Cancel</button>
-          <button type="button" className="btn btn-danger" onClick={submit} disabled={!canSubmit}>{deletion.isPending ? "Deleting…" : "Delete permanently"}</button>
+          <button type="button" className="btn btn-danger" onClick={submit} disabled={!canSubmit}>{deletion.isPending ? "Deleting…" : deletion.error && !operationId ? "Retry deletion" : "Delete permanently"}</button>
           {operationId && <button type="button" className="btn btn-ghost" onClick={() => retry.mutate(operationId, { onSuccess: onComplete })} disabled={retry.isPending}>{retry.isPending ? "Retrying…" : "Retry purge"}</button>}
         </DialogFooter>
       </DialogContent>

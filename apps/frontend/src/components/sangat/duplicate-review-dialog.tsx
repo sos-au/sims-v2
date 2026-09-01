@@ -166,7 +166,12 @@ export function DuplicateReviewDialog({
             </div>
             {FIELDS.map(([field, label]) => (
               <div className="task8-duplicate-row" role="row" key={field}>
-                <strong role="rowheader">{label}</strong><span role="cell">{valueFor(field, candidate)} / {valueFor(field, submitted)}</span>
+                <strong role="rowheader">{label}</strong>
+                <span role="cell" className="task8-duplicate-value-pair">
+                  <span><strong className="task8-duplicate-mobile-label">Existing</strong>{valueFor(field, candidate)}</span>
+                  <span aria-hidden="true"> / </span>
+                  <span><strong className="task8-duplicate-mobile-label">Submitted</strong>{valueFor(field, submitted)}</span>
+                </span>
                 {reviewMode && <select aria-label={`${label} decision`} value={decisions[field] || "LEAVE_UNCHANGED"} onChange={(event) => setDecisions((current) => ({ ...current, [field]: event.target.value }))}>
                   <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
                 </select>}
