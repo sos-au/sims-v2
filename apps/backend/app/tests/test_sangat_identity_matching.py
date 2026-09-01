@@ -176,6 +176,12 @@ def test_duplicate_contact_decisions_match_explicit_raw_contact_payload() -> Non
     assert emergency_contact_decision(
         decisions, {"name": "STRASSE", "phone": "+61 400 555 666"}
     ) == "USE_SUBMITTED"
+def test_duplicate_contact_decision_handles_non_string_decisions() -> None:
+    assert emergency_contact_decision(
+        [{"contact": {"name": "Alex", "phone": "0400333444"}, "decision": []}],
+        {"name": "Alex", "phone": "0400333444"},
+    ) == "LEAVE_UNCHANGED"
+
 
 
 def test_duplicate_contact_decision_precedence_handles_casefold_and_underscore() -> None:

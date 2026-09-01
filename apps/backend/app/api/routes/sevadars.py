@@ -522,6 +522,17 @@ class SevadarRegister(SQLModel):
         data = reject_retired_skill_payload(data)
         return _validate_resource_collections(reject_retired_availability_payload(data))
 
+    @model_validator(mode="after")
+    def _validate_duplicate_contact_decisions(self) -> "SevadarRegister":
+        contact_decisions = self.duplicate_field_decisions.get("emergency_contacts")
+        if isinstance(contact_decisions, list):
+            for item in contact_decisions:
+                if isinstance(item, dict) and "decision" in item and not isinstance(
+                    item["decision"], str
+                ):
+                    raise ValueError("Emergency contact decisions must be strings")
+        return self
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -2327,6 +2338,7 @@ def register_sevadar(
             contact_decisions = decisions.get("emergency_contacts", [])
             emergency_contacts_for_insert = []
             for contact in merged_contacts:
+                key = normalise_emergency_contact_key(contact)
                 decision = emergency_contact_decision(contact_decisions, contact)
                 existing = next(
                     (

@@ -179,9 +179,10 @@ def emergency_contact_decision(decisions: object, contact: dict[str, Any]) -> st
         if (
             isinstance(reviewed_contact, dict)
             and normalise_emergency_contact_key(reviewed_contact) == contact_key
+            and isinstance(decision, str)
             and decision in {"KEEP_EXISTING", "USE_SUBMITTED", "LEAVE_UNCHANGED"}
         ):
-            matched_decisions.append(str(decision))
+            matched_decisions.append(decision)
     if "USE_SUBMITTED" in matched_decisions:
         return "USE_SUBMITTED"
     if "KEEP_EXISTING" in matched_decisions:

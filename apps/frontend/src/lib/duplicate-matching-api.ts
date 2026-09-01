@@ -46,6 +46,7 @@ export type DuplicateReviewInput = {
   centre_id: string;
   candidate_ids: string[];
   candidate_scores?: Record<string, number>;
+  score: number;
   field_decisions: Record<string, string | Record<string, string> | DuplicateEmergencyContactDecision[]>;
   action: "USE_EXISTING" | "CREATE_SEPARATE";
   result_sangat_id?: string | null;

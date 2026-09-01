@@ -5,8 +5,10 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
+from app.api.routes.sevadars import SevadarRegister
 from app.main import MAX_SEVADAR_JSON_BYTES
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
@@ -14,6 +16,25 @@ from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+
+
+def test_malformed_emergency_contact_decision_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        SevadarRegister.model_validate(
+            {
+                "centre_id": "centre-1",
+                "first_name": "Synthetic",
+                "duplicate_field_decisions": {
+                    "emergency_contacts": [
+                        {
+                            "contact": {"name": "Alex", "phone": "0400333444"},
+                            "decision": [],
+                        }
+                    ]
+                },
+            }
+        )
+
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"

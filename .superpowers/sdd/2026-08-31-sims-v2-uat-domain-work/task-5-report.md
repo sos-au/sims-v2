@@ -356,3 +356,74 @@ npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx src/lib
 Result: unit `8` files / `39` tests passed; component `2` files / `7` tests passed. npm reported its normal `--run` argument-forwarding warnings.
 
 No formatters, linters or project-wide suites were run.
+
+## Scoped re-review round 5 remediation
+
+Fixes applied:
+
+- Recomputed `normalise_emergency_contact_key(contact)` inside the merged-contact lookup loop before both candidate and submitted lookups. The loop now has no stale key dependency and remains safe when the merged contact list is empty.
+- Restored the required scalar `score: number` member in the frontend `DuplicateReviewInput`, matching the dialog payload, backend `DuplicateReviewRequest`, and generated OpenAPI contract.
+- Added schema validation to reject non-string emergency-contact decisions with a controlled Pydantic validation error, and kept the service resolver defensive by ignoring malformed decisions instead of performing an unsafe set membership check.
+
+Focused RED tests:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py::test_duplicate_contact_decision_handles_non_string_decisions app/tests/test_sevadar_registration.py::test_malformed_emergency_contact_decision_is_rejected -q
+```
+
+Result: both tests failed for the expected defects: the service raised `TypeError` for an unhashable decision and the schema did not raise `ValidationError`.
+
+Focused backend GREEN tests:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py app/tests/test_sevadar_registration.py -q
+```
+
+Result: `23 passed in 11.09s`.
+
+Required backend route-authorisation command:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py app/tests/test_route_authz.py app/tests/test_sevadar_registration.py -q
+```
+
+Result: duplicate matching and registration tests passed. Existing `test_route_authz.py` fixtures remain red because unrelated centre hierarchy-role validation and `seva_area.parent_centre_id` integrity constraints fail before the duplicate route assertions.
+
+Focused frontend tests:
+
+```text
+cd apps/frontend
+npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx src/lib/duplicate-matching-api.test.tsx
+```
+
+Result: unit `8` files / `39` tests passed; component `2` files / `7` tests passed. npm reported its normal `--run` argument-forwarding warnings.
+
+Amended backend syntax check:
+
+```text
+cd apps/backend
+uv run python -m py_compile app/services/sangat_identity.py app/api/routes/sevadars.py app/tests/test_sangat_identity_matching.py app/tests/test_sevadar_registration.py
+```
+
+Result: passed with no output.
+
+Frontend type and contract checks:
+
+```text
+cd apps/frontend
+npm run typecheck
+npm run contract:check
+```
+
+Result: typecheck reports 20 pre-existing diagnostics in three unrelated files (`rotation/board.tsx`, `rotation/feedback-dialog.tsx`, and `seva-dialog.test.tsx`); no diagnostic references the amended duplicate matching files. `npm run contract:check` passed.
+
+Self-review:
+
+- Confirmed every merged-contact iteration computes its own normalised key, including the zero-contact case.
+- Confirmed the frontend scalar score remains required and agrees with the backend request and generated OpenAPI schema.
+- Confirmed malformed non-string contact decisions fail at the registration schema boundary with 422-compatible validation, while direct service calls cannot raise `TypeError`.
+- Confirmed no allocation, placement, matching scope, redaction, or deletion-event behaviour changed.
+- No formatters, linters, or project-wide test suites were run.
