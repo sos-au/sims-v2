@@ -6459,6 +6459,12 @@ export interface components {
         };
         /** SangatSevadarSummary */
         SangatSevadarSummary: {
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
             /**
              * Has Active Seva
              * @default false

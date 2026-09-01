@@ -1802,6 +1802,8 @@ def get_sevadar(
         alt_phone=alt_phone,
         email=email,
         status=sd.status.value,
+        centre_id=centre_id,
+        centre_name=centre_name,
         role=role,
         suburb=suburb,
         state=state,

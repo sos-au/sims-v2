@@ -101,6 +101,9 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     comments: sangat.comments ?? "",
     waitlist: {
       on_waitlist: sangat.on_waitlist,
+      email: sangat.sevadar?.email ?? undefined,
+      birth_year: sangat.sevadar?.birth_year ?? undefined,
+      current_occupation: sangat.sevadar?.current_occupation ?? undefined,
     },
   };
 }
@@ -148,7 +151,9 @@ function EditSangatForm({
   const onSave = () => {
     const waitlist = form.waitlist;
     const requiresPipelineFields =
-      waitlist?.on_waitlist && !sangat.sevadar?.has_active_seva;
+      waitlist?.on_waitlist &&
+      !sangat.sevadar?.has_active_seva &&
+      !sangat.sevadar;
     if (requiresPipelineFields && !waitlist?.email?.trim())
       return toast.error("Email is required for the seva waitlist");
     if (requiresPipelineFields && waitlist?.birth_year == null)

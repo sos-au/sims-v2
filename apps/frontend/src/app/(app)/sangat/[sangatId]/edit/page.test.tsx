@@ -1,9 +1,36 @@
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EditSangatPage from "./page";
 
-const updateMutate = vi.fn();
+const { updateMutate, useSangat } = vi.hoisted(() => ({
+  updateMutate: vi.fn(),
+  useSangat: vi.fn(),
+}));
+const baseSangat = {
+  id: "sangat-1",
+  first_name: "Aditi",
+  last_name: "Shah",
+  middle_name: null,
+  title: null,
+  gender: "F",
+  mobile: "+61491570001",
+  alt_phone: null,
+  status: "ACTIVE",
+  contact_preference: "UNSPECIFIED",
+  comments: null,
+  on_waitlist: false,
+  sevadar: {
+    id: "sevadar-1",
+    status: "Active",
+    has_active_seva: true,
+  },
+  household: [],
+  family_id: null,
+  family_label: null,
+  suburb: "Glenroy",
+  photo_url: null,
+};
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ sangatId: "sangat-1" }),
@@ -18,33 +45,7 @@ vi.mock("@/components/centre-context", () => ({
 }));
 
 vi.mock("@/lib/sangat-api", () => ({
-  useSangat: () => ({
-    isLoading: false,
-    data: {
-      id: "sangat-1",
-      first_name: "Aditi",
-      last_name: "Shah",
-      middle_name: null,
-      title: null,
-      gender: "F",
-      mobile: "+61491570001",
-      alt_phone: null,
-      status: "ACTIVE",
-      contact_preference: "UNSPECIFIED",
-      comments: null,
-      on_waitlist: false,
-      sevadar: {
-        id: "sevadar-1",
-        status: "Active",
-        has_active_seva: true,
-      },
-      household: [],
-      family_id: null,
-      family_label: null,
-      suburb: "Glenroy",
-      photo_url: null,
-    },
-  }),
+  useSangat,
   useUpdateSangat: () => ({ mutate: updateMutate }),
   useFamilies: () => ({ data: [] }),
   useAssignFamily: () => ({ mutate: vi.fn(), isPending: false }),
@@ -61,6 +62,10 @@ vi.mock("@/components/suburb-input", () => ({
 vi.mock("@/components/can", () => ({
   Can: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
+
+beforeEach(() => {
+  useSangat.mockReturnValue({ isLoading: false, data: baseSangat });
+});
 
 afterEach(() => {
   cleanup();
@@ -140,5 +145,46 @@ describe("Sangat edit form", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /on the seva waitlist/i }));
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     expect(updateMutate).toHaveBeenCalled();
+  });
+
+  it("preserves existing Pipeline fields for unrelated Sangat edits", () => {
+    useSangat.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSangat,
+        on_waitlist: true,
+        sevadar: {
+          id: "sevadar-1",
+          status: "Pipeline",
+          birth_year: 1985,
+          current_occupation: "Existing occupation",
+          email: "existing@example.com",
+          has_active_seva: false,
+        },
+      },
+    });
+    updateMutate.mockImplementation(
+      (_form: unknown, options: { onSuccess: () => void }) =>
+        options.onSuccess(),
+    );
+    render(<EditSangatPage />);
+
+    fireEvent.change(screen.getByDisplayValue("Aditi"), {
+      target: { value: "Aditi updated" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    expect(updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        first_name: "Aditi updated",
+        waitlist: {
+          on_waitlist: true,
+          email: "existing@example.com",
+          birth_year: 1985,
+          current_occupation: "Existing occupation",
+        },
+      }),
+      expect.any(Object),
+    );
   });
 });

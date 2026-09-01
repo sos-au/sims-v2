@@ -106,6 +106,8 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
 
     assert profile.status_code == 200, profile.text
     data = profile.json()
+    assert data["centre_id"] == centre.id
+    assert data["centre_name"] == "Melbourne"
     assert data["title"] == "OTHER"
     assert data["middle_name"] == "Kaur"
     assert data["contact_preference"] == "NO"
