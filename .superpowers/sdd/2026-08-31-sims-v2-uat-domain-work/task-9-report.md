@@ -365,3 +365,124 @@ npm run test:e2e:harness
 Running 24 tests using 1 worker
 24 passed (1.9m)
 ```
+## Commit integrity and final verification
+
+At HEAD `3c0ad19`, the exact dirty state was:
+
+```text
+git status --short --branch
+branch feat/sims-v2-uat-domain-work
+staged 0, unstaged 98, untracked 0
+git diff --stat
+98 files changed, 1154 insertions(+), 501 deletions(-)
+```
+
+The dirty patch was branch-owned passing-state work left outside the earlier
+Task 9 repair commits. It was classified as:
+
+- approved backend domain, API, migration, model, service, storage and fixture
+  changes;
+- affected backend tests updated for the approved field ownership, enum,
+  catalogue-scope and deletion contracts;
+- approved frontend UAT behaviour, error-state polish and affected tests;
+- required formatter output across the touched backend and frontend files; and
+- regenerated OpenAPI contract artefacts.
+
+No accidental tracked or untracked tool artefacts were present. The two
+allocation page files were not part of the dirty patch and remain byte-for-byte
+equal to `origin/main`. `operational_placement.py` was already committed in
+`3c0ad19`; its only remaining branch diff is the required `SevadarStatus` and
+removed-`deleted_at` compatibility propagation, with placement behaviour
+unchanged.
+
+The complete dirty patch was committed atomically:
+
+```text
+e8b54b0 fix(task9): commit passing state
+98 files changed, 1154 insertions(+), 501 deletions(-)
+```
+
+Post-commit checks:
+
+```text
+git status --short --branch
+## feat/sims-v2-uat-domain-work
+git diff --check
+<no output>
+git diff --exit-code
+<no output>
+git status --porcelain=v1 | wc -l
+0
+```
+
+Repository:
+
+```text
+uv run --project apps/backend --locked python scripts/verify_api_contract.py
+PASS: API contract artefacts are current
+uv run python scripts/validate_docs.py docs
+PASS: documentation validated at docs
+uv run python scripts/validate_schema_refs.py
+PASS: runtime SQL table references match SQLModel declarations
+```
+
+Backend:
+
+```text
+uv run --locked ruff check .
+All checks passed!
+uv run --locked ruff format --check .
+412 files already formatted
+uv run --locked mypy app
+Success: no issues found in 386 source files
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests -q
+........................................................................ [ 10%]
+........................................................................ [ 20%]
+........................................................................ [ 30%]
+........................................................................ [ 40%]
+........................................................................ [ 50%]
+........................................................................ [ 61%]
+........................................................................ [ 71%]
+........................................................................ [ 81%]
+........................................................................ [ 91%]
+...........................................................              [100%]
+```
+
+Disposable database and migration checks:
+
+```text
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test python -m app.cli verify-test-database
+PASS: disposable SQLite database path verified: .../apps/backend/.local/test-sims.db
+uv run --locked --env-file .env.test alembic heads
+0119_person_delete_triggers (head)
+rm -f /tmp/sims-task9-final.db && DB_URL=sqlite:////tmp/sims-task9-final.db APP_ENV=test uv run --locked --env-file .env.test alembic upgrade head
+INFO [alembic.runtime.migration] Running upgrade 0118_person_deletion -> 0119_person_delete_triggers, Repair triggers needed by the person deletion mutation window.
+DB_URL=sqlite:////tmp/sims-task9-final.db APP_ENV=test uv run --locked --env-file .env.test alembic current
+0119_person_delete_triggers (head)
+```
+
+Frontend:
+
+```text
+npm run contract:check
+exit 0
+npm run lint
+exit 0
+npm run typecheck
+exit 0
+npm test -- --run
+Test Files 8 passed (8); Tests 39 passed (39)
+Test Files 15 passed (15); Tests 68 passed (68)
+npm run format
+All matched files use Prettier code style!
+npm run build
+Compiled successfully; TypeScript and static page generation completed.
+```
+
+Browser smoke:
+
+```text
+npm run test:e2e:harness
+Running 24 tests using 1 worker
+24 passed (1.5m)
+```
