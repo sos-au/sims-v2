@@ -35,11 +35,12 @@ from app.services.person_deletion import (
     retry_person_deletion_purge,
     stage_person_files,
 )
+router = APIRouter(prefix="/person-deletion", tags=["person-deletion"])
 
 
 class ReviewResolution(BaseModel):
+    model_config = {"extra": "forbid"}
     action: Literal["PERSON_DELETE_REVIEW_RESOLVED", "PERSON_DELETE_APPROVED"]
-router = APIRouter(prefix="/person-deletion", tags=["person-deletion"])
 _ADMIN_ROLES = {Role.CENTRE_ADMIN.value, Role.NATIONAL_ADMIN.value}
 
 
@@ -158,13 +159,13 @@ def _delete(
         commit_person_deletion(db, preflight, operation_id)
         purge_staged_files(operation_id, db)
     except Exception as exc:
+        db.rollback()
         operation = db.get(DeletionOperation, operation_id)
         if operation and operation.status == DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={"operation_id": operation_id, "status": operation.status.value, "retryable": True},
             ) from exc
-        db.rollback()
         try:
             restore_staged_files(operation_id, db)
         except Exception as restore_exc:
@@ -219,6 +220,8 @@ def resolve_deletion_review(
     review = db.get(DuplicateReview, review_id)
     if review is None or review.linked_sangat_id is None:
         raise HTTPException(status_code=404, detail="Deletion review not found.")
+    if review.action != "PERSON_DELETE_REVIEW_REQUIRED":
+        raise HTTPException(status_code=409, detail="Deletion review is already resolved or not a deletion handoff.")
     review.action = body.action
     review.updated_by = current_user.id
     db.add(review)

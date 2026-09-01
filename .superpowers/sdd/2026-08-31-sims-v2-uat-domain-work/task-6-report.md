@@ -60,3 +60,22 @@ uv run pytest app/tests/test_person_deletion.py -q
 - Added audit cleanup for empty-family files and retained family ownership behaviour for partial Sangat deletion graphs.
 - Repaired migrated deletion tests to create real active Seva and ownership graphs, and to assert the no-personal-values event contract.
 - Repaired the dialog test mock for controlled reasons and reset behaviour.
+
+## Re-review follow-up verification
+
+- `uv run python -m py_compile app/services/person_deletion.py app/api/routes/person_deletion.py app/storage/azure.py app/alembic/versions/0118_person_deletion.py`: passed.
+- `uv run pytest app/tests/test_person_deletion.py -q`: `4 passed`, including durable staging failure and authorised retry.
+- `npm test -- --run src/components/person-delete-dialog.test.tsx`: unit suite `39 passed`; targeted component test `1 passed`.
+- Migrated obsolete person-deletion fixtures from removed `deleted_at` fields to explicit inactive or cancelled status. Family and seva report queries now exclude inactive Sangat rows.
+- Re-review fixes include durable persisted duplicate handoffs, National Admin resolution attribution, request-scoped actor state, commit-time blocker revalidation, append-only audit and card-event maintenance windows, snapshot scrubbing, derivative-before-master file deletion, safe storage errors, and migration downgrade support.
+
+## Follow-up self-review
+
+- Confirmed `person_deletion.py` has no process-global actor or rollback state.
+- Confirmed resolved duplicate handoffs require a National Admin in `updated_by` or `created_by`, and pending handoffs are reused.
+- Confirmed staged operation keys contain no person identifier and staged operation rows survive failed restoration.
+
+## Remaining concerns
+
+- The broader requested backend command remains non-green on pre-existing Seva Area fixture `parent_centre_id` failures and one obsolete centre-create assertion; these occur outside the deletion tests.
+- Full frontend typecheck remains blocked by unrelated existing diagnostics.

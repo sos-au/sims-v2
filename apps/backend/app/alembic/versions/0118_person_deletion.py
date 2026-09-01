@@ -47,5 +47,19 @@ def upgrade() -> None:
 
     bind = op.get_bind()
     from app.services.auth import seed_permissions
-
     seed_permissions(bind, {"person.delete"})
+
+def downgrade() -> None:
+    connection = op.get_bind()
+    trigger_module = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
+    trigger_module._drop_rebuild_triggers(connection)
+    op.drop_index("ix_person_deletion_operation_centre_id", table_name="person_deletion_operation")
+    op.drop_index("ix_person_deletion_operation_status", table_name="person_deletion_operation")
+    op.drop_table("person_deletion_operation")
+    with trigger_module._sqlite_foreign_keys_disabled(connection):
+        with op.batch_alter_table("sangat") as batch_op:
+            batch_op.add_column(sa.Column("deleted_at", sa.DateTime(), nullable=True))
+        with op.batch_alter_table("sevadar") as batch_op:
+            batch_op.add_column(sa.Column("deleted_at", sa.DateTime(), nullable=True))
+    trigger_module._restore_sqlite_triggers(connection)
+    trigger_module._restore_mysql_triggers(connection)

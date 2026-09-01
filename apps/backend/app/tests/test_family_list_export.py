@@ -14,7 +14,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import GenderEnum, Sangat
+from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -183,7 +183,7 @@ def test_export_rows_match_active_member_name(authz_client, session: Session) ->
     )
     member = _make_sangat(session, centre.id, "Asha")
     deleted = _make_sangat(session, centre.id, "Deleted")
-    deleted.deleted_at = datetime.now(UTC)
+    deleted.status = SangatStatus.INACTIVE
     foreign = _make_sangat(session, other_centre.id, "Foreign")
     link_sangat_to_family(
         session,

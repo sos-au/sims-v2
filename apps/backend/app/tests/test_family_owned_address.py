@@ -14,7 +14,7 @@ from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.role_enum import Role
-from app.models.sangat import Sangat, SangatAddress
+from app.models.sangat import Sangat, SangatAddress, SangatStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.tests.conftest import _run_migrations, insert_historical_centre
@@ -201,7 +201,7 @@ def test_family_search_matches_active_member_name(authz_client, session: Session
     )
     deleted_member = _make_sangat(session, centre.id, "Hidden")
     deleted_member.last_name = "Singh"
-    deleted_member.deleted_at = datetime.now(timezone.utc)
+    deleted_member.status = SangatStatus.INACTIVE
     session.add(FamilySangat(family_id=family.id, sangat_id=deleted_member.id))
     foreign_centre = _make_centre(session, "FOREIGN")
     foreign_member = _make_sangat(session, foreign_centre.id, "Foreign")
@@ -266,7 +266,7 @@ def test_deleted_family_members_are_not_rostered(authz_client, session: Session)
 
     active = _make_sangat(session, centre.id, "Visible")
     deleted = _make_sangat(session, centre.id, "Hidden")
-    deleted.deleted_at = datetime.now(timezone.utc)
+    deleted.status = SangatStatus.INACTIVE
     family = Family(centre_id=centre.id, suburb="Roster")
     session.add(family)
     session.flush()
@@ -480,7 +480,10 @@ def test_family_followup_ignores_deleted_member_address(tmp_path: Path) -> None:
         centre = _make_centre(session, "DEL")
         deleted = _make_sangat(session, centre.id, "Deleted")
         active = _make_sangat(session, centre.id, "Active")
-        deleted.deleted_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        session.execute(
+            text("UPDATE sangat SET deleted_at = :deleted_at WHERE id = :id"),
+            {"deleted_at": datetime(2020, 1, 1, tzinfo=timezone.utc), "id": deleted.id},
+        )
         family = Family(centre_id=centre.id, suburb=None, state=None, postcode=None)
         session.add(family)
         session.flush()

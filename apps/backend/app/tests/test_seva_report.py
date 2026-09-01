@@ -14,7 +14,7 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
-from app.models.sangat import Sangat, SangatAddress, TitleEnum
+from app.models.sangat import Sangat, SangatAddress, SangatStatus, TitleEnum
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
@@ -290,7 +290,8 @@ def test_seva_report_filters_category_area_role(authz_client, session: Session) 
     deleted = _make_sevadar(session, centre.id, "Deleted")
     deleted_sangat = session.get(Sangat, deleted.sangat_id)
     assert deleted_sangat is not None
-    deleted_sangat.deleted_at = datetime.now(UTC)
+    deleted_sangat.status = SangatStatus.INACTIVE
+    session.add(deleted_sangat)
     session.add(
         Seva(
             sevadar_id=deleted.id,

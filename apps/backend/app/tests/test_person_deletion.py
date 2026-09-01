@@ -8,8 +8,9 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
+from app.models.file import File
 from app.models.family import Family, FamilySangat
-from app.models.person_deletion import DeletionOperation, DeletionType
+from app.models.person_deletion import DeletionOperation, DeletionOperationStatus, DeletionType
 from app.models.sangat import Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
@@ -20,10 +21,32 @@ from app.models.waitlist import WaitlistEntry, WaitlistType
 from app.services.person_deletion import (
     commit_person_deletion,
     preflight_person_deletion,
+    retry_person_deletion_purge,
     stage_person_files,
 )
 
 pytestmark = pytest.mark.integration
+class _Storage:
+    def __init__(self) -> None:
+        self.blobs: dict[str, bytes] = {}
+        self.fail_stage = True
+        self.fail_restore = True
+
+    def exists(self, key: str) -> bool:
+        return key in self.blobs
+
+    def move(self, source: str, destination: str) -> None:
+        if self.fail_stage and source.startswith("source/"):
+            self.blobs[destination] = self.blobs.pop(source)
+            raise OSError("stage failed")
+        if self.fail_restore and source.startswith("__deletion_staging/"):
+            raise OSError("restore failed")
+        self.blobs[destination] = self.blobs.pop(source)
+
+    def delete(self, key: str) -> None:
+        self.blobs.pop(key, None)
+
+
 
 
 def test_sevadar_delete_retains_sangat_family_and_waitlist(migrated_session: Session):
@@ -160,3 +183,44 @@ def test_sangat_delete_removes_owned_graph(migrated_session: Session):
     assert "Owned" not in event.new_value
     for identifier in (sangat_id, sevadar_id, family_id, family_link_id, waitlist_id):
         assert identifier not in event.new_value
+
+
+def test_staging_failure_is_durable_and_retryable(migrated_session: Session, monkeypatch) -> None:
+    centre = Centre(name="Storage Centre", code="STOR")
+    role = migrated_session.exec(select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)).one()
+    actor = User(id="storage-actor", username="storage-actor")
+    migrated_session.add_all([centre, actor])
+    migrated_session.flush()
+    migrated_session.add(UserCentreRole(user_id=actor.id, role_id=role.id, centre_id=None))
+    sangat = Sangat(centre_id=centre.id, first_name="Storage")
+    migrated_session.add(sangat)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    file = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="profile_photo",
+        storage_key="source/storage-photo.jpg",
+        content_type="image/jpeg",
+        size_bytes=3,
+    )
+    migrated_session.add_all([sevadar, file])
+    migrated_session.commit()
+
+    storage = _Storage()
+    storage.blobs[file.storage_key] = b"jpg"
+    monkeypatch.setattr("app.services.person_deletion.get_storage", lambda: storage)
+    with pytest.raises(RuntimeError, match="physical storage operation failed"):
+        stage_person_files(migrated_session, DeletionType.SEVADAR, sevadar.id, "operation-storage")
+
+    operation = migrated_session.get(DeletionOperation, "operation-storage")
+    assert operation is not None
+    assert operation.status is DeletionOperationStatus.STAGED
+    assert operation.last_error == "staged file restoration failed"
+    assert all(sevadar.id not in key for key in operation.staged_keys)
+
+    storage.fail_stage = False
+    storage.fail_restore = False
+    retry_person_deletion_purge("operation-storage", actor.id, migrated_session)
+    assert migrated_session.get(DeletionOperation, "operation-storage") is None
+    assert storage.blobs[file.storage_key] == b"jpg"

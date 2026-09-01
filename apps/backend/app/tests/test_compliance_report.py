@@ -248,7 +248,7 @@ def test_compliance_filters_apply_before_limit_and_ignore_deleted_sevadars(
         induction_completed_at=date.today(),
     )
     deleted = _make_sevadar(session, centre.id, "Deleted")
-    deleted.deleted_at = datetime.now(timezone.utc)
+    deleted.status = SevadarStatus.CANCELLED
     session.add(deleted)
 
     certificate_type = CertificateType(

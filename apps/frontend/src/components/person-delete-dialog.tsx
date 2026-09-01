@@ -31,7 +31,7 @@ export function PersonDeleteDialog({ open, type, personId, onOpenChange, onCompl
   const data = preflight.data;
   const requiresCardReturn = Boolean(data?.required_confirmations.includes("ID_CARDS") || data?.blockers.some((item) => item.code === "RECENT_CARD_ATTENDANCE"));
   const confirmationsComplete = Boolean(data && data.required_confirmations.every((item) => selected.includes(item)));
-  const canSubmit = Boolean(data && data.blockers.length === 0 && confirmationsComplete && confirmed && reason && (!requiresCardReturn || returned !== null) && !deletion.isPending);
+  const canSubmit = Boolean(data && data.blockers.length === 0 && confirmationsComplete && confirmed && (!requiresCardReturn || returned === true) && !deletion.isPending);
 
   React.useEffect(() => {
     if (!open) return;
@@ -49,8 +49,8 @@ export function PersonDeleteDialog({ open, type, personId, onOpenChange, onCompl
     const request: PersonDeletionRequest = {
       confirmed,
       confirmations: selected,
-      physical_card_returned: returned,
-      reason_code: reason as PersonDeletionRequest["reason_code"],
+      physical_card_returned: requiresCardReturn ? returned : null,
+      reason_code: reason ? (reason as PersonDeletionRequest["reason_code"]) : null,
     };
     deletion.mutate({ type, id: personId, request }, { onSuccess: onComplete });
   };
@@ -90,9 +90,9 @@ export function PersonDeleteDialog({ open, type, personId, onOpenChange, onCompl
                 <label><input type="radio" name="card-return" checked={returned === false} onChange={() => setReturned(false)} /> Not returned</label>
               </fieldset>
             )}
-            <label>Reason
-              <select value={reason} onChange={(event) => setReason(event.target.value)} required>
-                <option value="">Select a reason</option>
+            <label>Reason (optional)
+              <select aria-label="Reason" value={reason} onChange={(event) => setReason(event.target.value)}>
+                <option value="">No reason provided</option>
                 {PERSON_DELETION_REASONS.map((code) => <option key={code} value={code}>{code.replaceAll("_", " ")}</option>)}
               </select>
             </label>

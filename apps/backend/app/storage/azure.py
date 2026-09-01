@@ -75,17 +75,25 @@ class AzureBlobStorage:
         destination = self._blob(destination_key)
         destination.start_copy_from_url(source.url)
         deadline = time.monotonic() + 30
-        while True:
-            copy = destination.get_blob_properties().copy
-            status = str(getattr(copy, "status", "")).lower()
-            if status == "success":
-                source.delete_blob()
-                return
-            if status in {"failed", "aborted"}:
-                raise RuntimeError(f"Azure blob copy failed with status {status}")
-            if time.monotonic() >= deadline:
-                raise TimeoutError("Azure blob copy did not complete within 30 seconds")
-            time.sleep(0.1)
+        try:
+            while True:
+                copy = destination.get_blob_properties().copy
+                status = str(getattr(copy, "status", "")).lower()
+                if status == "success":
+                    try:
+                        source.delete_blob()
+                    except Exception:
+                        self.delete(destination_key)
+                        raise
+                    return
+                if status in {"failed", "aborted"}:
+                    raise RuntimeError(f"Azure blob copy failed with status {status}")
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Azure blob copy did not complete within 30 seconds")
+                time.sleep(0.1)
+        except Exception:
+            self.delete(destination_key)
+            raise
 
     def exists(self, key: str) -> bool:
         return self._blob(key).exists()

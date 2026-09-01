@@ -66,6 +66,8 @@ class PersonDeletionPreflight(SQLModel):
     review_request_id: str | None = Field(default=None, max_length=36)
     review_request_status: str | None = Field(default=None, max_length=32)
     review_request_action: str | None = Field(default=None, max_length=64)
+    actor_id: str | None = Field(default=None, max_length=36, exclude=True)
+    physical_card_returned: bool | None = Field(default=None, exclude=True)
 
     @property
     def counts(self) -> dict[str, int]:
