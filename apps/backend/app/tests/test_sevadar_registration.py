@@ -126,3 +126,31 @@ def test_sevadar_document_upload_is_not_json_bounded(client):
     )
 
     assert response.status_code == 401
+
+
+def test_complete_direct_application_creates_active_sevadar(authz_client, session):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Complete",
+            "last_name": "Application",
+            "title": "OTHER",
+            "gender": "FEMALE",
+            "mobile": "0400000000",
+            "suburb": "Carlton",
+            "birth_year": 1990,
+            "current_occupation": "Engineer",
+            "email": "complete@example.com",
+            "status": "Active",
+            "emergency_contacts": [],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "Active"

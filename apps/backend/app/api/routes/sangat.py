@@ -58,6 +58,12 @@ from app.models.sangat import (
     SangatStatus,
     TitleEnum,
 )
+from app.services.pipeline import (
+    BlockedSevadarError,
+    MissingPipelineFieldsError,
+    PipelineError,
+    apply_waitlist_checkbox,
+)
 from app.services import audit_service
 from app.services.family_household import (
     create_family,
@@ -150,6 +156,14 @@ class HouseholdSangat(SQLModel):
     is_sevadar: bool
 
 
+class SangatSevadarSummary(SQLModel):
+    id: str
+    status: str
+    email: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
+
+
 class SangatDetail(SQLModel):
     id: str
     centre_id: Optional[str] = None
@@ -168,6 +182,7 @@ class SangatDetail(SQLModel):
     is_sevadar: bool
     sevadar_id: Optional[str] = None
     sevadar_human_ref: Optional[str] = None
+    sevadar: Optional[SangatSevadarSummary] = None
     seva_area: Optional[str] = None
     family_id: Optional[str] = None
     family_label: Optional[str] = None
@@ -198,9 +213,14 @@ class SangatUpdate(SQLModel):
     status: Optional[str] = None
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
+    email: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
     # Tick the seva waitlist on/off for this sangat person (SATSANG, centre's
     # default waitlist). True ensures an entry exists; False soft-removes it.
     on_waitlist: Optional[bool] = None
+
+
 
 
 class FamilyCreateInline(SQLModel):
@@ -242,6 +262,9 @@ class SangatCreate2(SQLModel):
     alt_phone: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
+    email: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
     on_waitlist: bool = False
     family_id: Optional[str] = Field(
         default=None,
@@ -492,22 +515,27 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
 
 
 def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
-    """Soft-remove any active waitlist entries for this sangat person (untick)."""
+    """Soft-remove the active default SATSANG entry for this sangat person."""
+    type_id = _satsang_type_id(db)
+    if type_id is None:
+        return
     now = utc_now_naive()
     active = db.execute(
         text(
-            "SELECT id, centre_id FROM waitlist_entry WHERE sangat_id = :sid AND deleted_at IS NULL"
+            "SELECT id, centre_id FROM waitlist_entry "
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid AND deleted_at IS NULL"
         ),
-        {"sid": sangat_id},
+        {"sid": sangat_id, "tid": type_id},
     ).all()
     if not active:
         return
     db.execute(
         text(
-            "UPDATE waitlist_entry SET deleted_at = :now, updated_by = :uid, "
-            "updated_at = :now WHERE sangat_id = :sid AND deleted_at IS NULL"
+            "UPDATE waitlist_entry SET deleted_at = :now, removed_at = :now, "
+            "status = 'REMOVED', updated_by = :uid, updated_at = :now "
+            "WHERE sangat_id = :sid AND waitlist_type_id = :tid AND deleted_at IS NULL"
         ),
-        {"now": now, "sid": sangat_id, "uid": user_id},
+        {"now": now, "sid": sangat_id, "tid": type_id, "uid": user_id},
     )
     for row in active:
         audit_service.record_registered(
@@ -522,6 +550,34 @@ def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
             new_value=now,
             reason="sangat_off_waitlist",
         )
+def _apply_waitlist_request(
+    db,
+    *,
+    sangat_id: str,
+    centre_id: str,
+    on_waitlist: bool,
+    fields: dict[str, object],
+    actor_id: str,
+) -> None:
+    try:
+        apply_waitlist_checkbox(
+            db,
+            sangat_id,
+            centre_id,
+            on_waitlist,
+            fields,
+            actor_id,
+        )
+    except BlockedSevadarError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except MissingPipelineFieldsError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    except PipelineError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
 
 
 # ---------------------------------------------------------------------------
@@ -643,10 +699,12 @@ def list_sangats(
         params["suburb"] = suburb_term
 
     if on_waitlist is not None:
-        # EXISTS against active waitlist entries (deleted_at IS NULL).
+        # The Sangat checkbox represents only the centre's default SATSANG queue.
         exists_sql = (
             "EXISTS (SELECT 1 FROM waitlist_entry we "
-            "WHERE we.sangat_id = m.id AND we.deleted_at IS NULL)"
+            "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
+            "WHERE we.sangat_id = m.id AND wt.code = 'SATSANG' "
+            "AND we.deleted_at IS NULL)"
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
@@ -974,26 +1032,39 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         photo_file_id,
     ) = row
 
-    # Personal birth and occupation facts belong to Sevadar, not Sangat.
-
-    # Waitlist tick-box state — active entry on any (currently only SATSANG) waitlist.
+    # Waitlist tick-box state — active default SATSANG entry.
     wl_row = db.execute(
-        text("SELECT id FROM waitlist_entry WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
+        text(
+            "SELECT we.id FROM waitlist_entry we "
+            "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
+            "WHERE we.sangat_id = :sid AND wt.code = 'SATSANG' "
+            "AND we.deleted_at IS NULL LIMIT 1"
+        ),
         {"sid": mid},
     ).first()
     on_waitlist = wl_row is not None
     waitlist_entry_id = wl_row[0] if wl_row else None
 
-    # Sevadar enrichment (sevadar_id + active seva area; age/occupation are sangat-level now)
     sv_row = db.execute(
-        text("SELECT id FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"),
+        text(
+            "SELECT id, status, email, birth_year, current_occupation "
+            "FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"
+        ),
         {"sid": mid},
     ).first()
     is_sevadar = sv_row is not None
     sevadar_id: Optional[str] = None
+    sevadar_summary: Optional[SangatSevadarSummary] = None
     seva_area: Optional[str] = None
     if is_sevadar:
         sevadar_id = sv_row[0]
+        sevadar_summary = SangatSevadarSummary(
+            id=sv_row[0],
+            status=sv_row[1],
+            email=sv_row[2],
+            birth_year=sv_row[3],
+            current_occupation=sv_row[4],
+        )
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
     # Family membership + household suburb (Decision 031)
@@ -1081,6 +1152,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         comments=comments,
         is_sevadar=is_sevadar,
         sevadar_id=sevadar_id,
+        sevadar=sevadar_summary,
         sevadar_human_ref=sevadar_ref,
         seva_area=seva_area,
         family_id=family_id,
@@ -1279,7 +1351,18 @@ def create_sangat(
     )
 
     if body.on_waitlist:
-        _ensure_waitlist_entry(db, new_sangat_id, body.centre_id, current_user.id)
+        _apply_waitlist_request(
+            db,
+            sangat_id=new_sangat_id,
+            centre_id=body.centre_id,
+            on_waitlist=True,
+            fields={
+                "birth_year": body.birth_year,
+                "current_occupation": body.current_occupation,
+                "email": body.email,
+            },
+            actor_id=current_user.id,
+        )
 
     db.commit()
     return _build_sangat_detail(db, new_sangat_id)
@@ -1400,10 +1483,18 @@ def update_sangat(
         )
 
     if "on_waitlist" in data and data["on_waitlist"] is not None:
-        if data["on_waitlist"]:
-            _ensure_waitlist_entry(db, sangat_id, sangat_centre_id, current_user.id)
-        else:
-            _remove_waitlist_entry(db, sangat_id, current_user.id)
+        _apply_waitlist_request(
+            db,
+            sangat_id=sangat_id,
+            centre_id=sangat_centre_id,
+            on_waitlist=bool(data["on_waitlist"]),
+            fields={
+                "birth_year": data.get("birth_year"),
+                "current_occupation": data.get("current_occupation"),
+                "email": data.get("email"),
+            },
+            actor_id=current_user.id,
+        )
 
     audit_service.record_field_changes(
         db,

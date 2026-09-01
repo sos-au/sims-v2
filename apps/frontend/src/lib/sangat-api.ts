@@ -43,6 +43,9 @@ export function useCreateSangat() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
       qc.invalidateQueries({ queryKey: queryKeys.familiesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
+      qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
       qc.invalidateQueries({ queryKey: queryKeys.familySuburbsAll });
     },
   });

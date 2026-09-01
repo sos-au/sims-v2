@@ -1,0 +1,171 @@
+"""Focused Pipeline lifecycle tests."""
+
+from datetime import date
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.centre import Centre
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.role_enum import Role
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
+from app.services.pipeline import create_pipeline_for_sangat
+
+pytestmark = pytest.mark.unit
+
+
+def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session):
+    centre = Centre(name="Melbourne", code="MEL")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(centre_id=centre.id, first_name="Amrita", last_name="Singh")
+    session.add(sangat)
+    session.commit()
+
+    sevadar = create_pipeline_for_sangat(
+        session,
+        sangat.id,
+        centre.id,
+        1990,
+        "Engineer",
+        "a@example.com",
+        "actor-id",
+    )
+
+    stored = session.exec(select(Sevadar).where(Sevadar.id == sevadar.id)).one()
+    assert stored.status is SevadarStatus.PIPELINE
+    assert stored.birth_year == 1990
+    assert stored.current_occupation == "Engineer"
+    assert stored.email == "a@example.com"
+    assert stored.induction_completed is False
+def test_waitlist_conversion_changes_only_default_queue(session: Session):
+    from app.models.waitlist import WaitlistEntry, WaitlistStatus, WaitlistType
+    from app.services.pipeline import apply_waitlist_checkbox
+
+    centre = Centre(name="Melbourne", code="MEL")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Amrita",
+        last_name="Singh",
+        title="MR",
+        gender="FEMALE",
+        mobile="0400000000",
+    )
+    session.add(sangat)
+    satsang = WaitlistType(code="SATSANG", name="Satsang")
+    other = WaitlistType(code="OTHER", name="Other")
+    session.add(satsang)
+    session.add(other)
+    session.flush()
+    user = User(username="pipeline-admin", email="pipeline-admin@example.com")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.add(
+        WaitlistEntry(
+            sangat_id=sangat.id,
+            waitlist_type_id=other.id,
+            centre_id=centre.id,
+            original_waitlisted_at=date.today(),
+        )
+    )
+    session.commit()
+
+    result = apply_waitlist_checkbox(
+        session,
+        sangat.id,
+        centre.id,
+        True,
+        {"birth_year": 1990, "current_occupation": "Engineer", "email": "a@example.com"},
+        user.id,
+    )
+    assert result.on_waitlist is True
+    assert result.sevadar is not None
+    session.commit()
+
+    apply_waitlist_checkbox(session, sangat.id, centre.id, False, None, user.id)
+    session.commit()
+    rows = session.exec(select(WaitlistEntry).where(WaitlistEntry.sangat_id == sangat.id)).all()
+    by_type = {row.waitlist_type_id: row for row in rows}
+    assert by_type[other.id].status is WaitlistStatus.WAITING
+    assert by_type[other.id].deleted_at is None
+    assert by_type[satsang.id].status is WaitlistStatus.REMOVED
+    assert by_type[satsang.id].deleted_at is not None
+
+
+def test_under_fourteen_pipeline_requires_parent_contact(session: Session):
+    from app.models.sevadar import EmergencyContact, EmergencyContactRelationship
+    from app.services.pipeline import is_full_application_complete
+
+    centre = Centre(name="Melbourne", code="MEL")
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Young",
+        last_name="Person",
+        title="MR",
+        gender="MALE",
+        mobile="0400000000",
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(
+        sangat_id=sangat.id,
+        status=SevadarStatus.PIPELINE,
+        birth_year=date.today().year - 10,
+        current_occupation="Student",
+        email="young@example.com",
+    )
+    session.add(sevadar)
+    session.commit()
+
+    assert is_full_application_complete(session, sevadar.id) is False
+    session.add(
+        EmergencyContact(
+            sevadar_id=sevadar.id,
+            name="Parent Person",
+            phone="0400000001",
+            relationship=EmergencyContactRelationship.PARENT,
+        )
+    )
+    session.commit()
+    assert is_full_application_complete(session, sevadar.id) is True
+
+
+def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Session):
+    from app.models.waitlist import WaitlistType
+
+    centre = Centre(name="Melbourne", code="MEL")
+    session.add(centre)
+    session.flush()
+    session.add(WaitlistType(code="SATSANG", name="Satsang"))
+    user = User(username="sangat-admin", email="sangat-admin@example.com")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.commit()
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        "/api/v1/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Waitlisted",
+            "last_name": "Person",
+            "family": {"suburb": "Carlton"},
+            "on_waitlist": True,
+            "birth_year": 1990,
+            "current_occupation": "Engineer",
+            "email": "waitlisted@example.com",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["sevadar"]["status"] == "Pipeline"

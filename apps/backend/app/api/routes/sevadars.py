@@ -76,6 +76,7 @@ from app.models.sevadar import (
     normalise_certificate_review_status,
 )
 from app.services import audit_service, seva_service
+from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
 from app.services.family_household import (
@@ -2094,6 +2095,10 @@ def update_sevadar(
                 old_value=f"count:{before_count};digest:{before_digest}",
                 new_value=f"count:{after_count};digest:{after_digest}",
             )
+    promoted = promote_pipeline_if_complete(db, sd.id, current_user.id)
+    if promoted:
+        audit_before["status"] = SevadarStatus.PIPELINE.value
+        audit_after["status"] = SevadarStatus.ACTIVE.value
 
     audit_service.record_field_changes(
         db,
@@ -2358,7 +2363,8 @@ def register_sevadar(
         data=body.model_dump(exclude_unset=True),
     )
 
-    sd_status = body.status
+    requested_status = body.status
+    sd_status = SevadarStatus.PIPELINE if requested_status is SevadarStatus.ACTIVE else requested_status
     sd = Sevadar(
         sangat_id=sangat_id,
         email=body.email,
@@ -2430,6 +2436,12 @@ def register_sevadar(
                     "notes": ec.notes or None,
                 },
             )
+    if requested_status is SevadarStatus.ACTIVE and is_full_application_complete(db, sd.id):
+        sd.status = SevadarStatus.ACTIVE
+        sd.updated_by = current_user.id
+        db.add(sd)
+        db.flush()
+
 
     audit_service.record_registered(
         db,

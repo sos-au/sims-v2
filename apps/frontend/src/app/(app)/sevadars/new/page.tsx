@@ -320,7 +320,11 @@ function AddSevadarForm({
     };
     register.mutate(payload, {
       onSuccess: (data) => {
-        toast.success("Sevadar created");
+        toast.success(
+          data.status === "Active"
+            ? "Application complete — Sevadar is Active"
+            : "Sevadar created as Pipeline",
+        );
         router.push(`/sevadars/${data.id}`);
       },
       onError: (err: unknown) => {

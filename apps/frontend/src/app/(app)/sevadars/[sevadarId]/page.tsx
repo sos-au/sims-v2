@@ -353,6 +353,15 @@ export default function SevadarProfilePage() {
                   />
                 ) : null}
               </div>
+              {s.status === "Pipeline" && (
+                <p
+                  className="faint"
+                  style={{ fontSize: 12.5, margin: "8px 0 0" }}
+                >
+                  Pipeline profile — complete the required fields to activate
+                  this Sevadar.
+                </p>
+              )}
             </div>
             <div className="row" style={{ gap: 8 }}>
               {canExportProfile && (

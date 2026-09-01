@@ -117,6 +117,9 @@ export default function AddSangatPage() {
     mobile: "",
     alt_phone: "",
     on_waitlist: false,
+    email: "",
+    birth_year: null,
+    current_occupation: "",
     family_mode: "new",
     family_id: "",
     new_suburb: "",
@@ -133,6 +136,10 @@ export default function AddSangatPage() {
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
+    (!form.on_waitlist ||
+      (!!form.email?.trim() &&
+        form.birth_year != null &&
+        !!form.current_occupation?.trim())) &&
     (familyMode === "new"
       ? !!(form.new_suburb ?? "").trim()
       : !familyLookupError && !!familyId);
@@ -142,6 +149,12 @@ export default function AddSangatPage() {
       return toast.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
+    if (form.on_waitlist && !form.email?.trim())
+      return toast.error("Email is required for the seva waitlist");
+    if (form.on_waitlist && form.birth_year == null)
+      return toast.error("Birth year is required for the seva waitlist");
+    if (form.on_waitlist && !form.current_occupation?.trim())
+      return toast.error("Current occupation is required for the seva waitlist");
     if (familyMode === "existing" && !familyId)
       return toast.error("Select an existing family");
     if (familyMode === "new" && !(form.new_suburb ?? "").trim())
@@ -153,6 +166,11 @@ export default function AddSangatPage() {
       last_name: form.last_name,
       gender: form.gender,
       mobile: form.mobile,
+      email: form.on_waitlist ? form.email : undefined,
+      birth_year: form.on_waitlist ? form.birth_year : undefined,
+      current_occupation: form.on_waitlist
+        ? form.current_occupation
+        : undefined,
       alt_phone: form.alt_phone,
       title: form.title,
       middle_name: form.middle_name,
@@ -493,6 +511,48 @@ export default function AddSangatPage() {
           />
           <span style={{ fontSize: 13.5 }}>Add to seva waitlist</span>
         </label>
+        {form.on_waitlist && (
+          <div
+            className="col"
+            style={{
+              gap: 12,
+              marginTop: 10,
+              padding: 12,
+              borderRadius: 9,
+              border: "1px solid var(--line)",
+            }}
+          >
+            <strong style={{ fontSize: 13 }}>Pipeline details</strong>
+            <Field label="Email" required>
+              <input
+                style={inputStyle}
+                type="email"
+                value={form.email ?? ""}
+                onChange={(e) => set("email", e.target.value)}
+              />
+            </Field>
+            <Field label="Birth year" required>
+              <input
+                style={inputStyle}
+                type="number"
+                value={form.birth_year ?? ""}
+                onChange={(e) =>
+                  set(
+                    "birth_year",
+                    e.target.value ? Number(e.target.value) : null,
+                  )
+                }
+              />
+            </Field>
+            <Field label="Current occupation" required>
+              <input
+                style={inputStyle}
+                value={form.current_occupation ?? ""}
+                onChange={(e) => set("current_occupation", e.target.value)}
+              />
+            </Field>
+          </div>
+        )}
 
       </div>
     </div>

@@ -83,6 +83,10 @@ export function useRegisterSevadar() {
     onSuccess: (data) => {
       qc.setQueryData(queryKeys.sevadar(data.id), data);
       qc.invalidateQueries({ queryKey: queryKeys.sevadars.all });
+      qc.invalidateQueries({ queryKey: queryKeys.sangats.all });
+      qc.invalidateQueries({ queryKey: queryKeys.sangat(data.sangat_id) });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.all });
+      qc.invalidateQueries({ queryKey: queryKeys.waitlist.entriesAll });
       qc.invalidateQueries({ queryKey: queryKeys.idCards.printCandidatesAll });
     },
   });

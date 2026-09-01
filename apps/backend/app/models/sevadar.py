@@ -218,6 +218,7 @@ class CertificateVerificationRead(SQLModel):
 
 class EmergencyContactRelationship(str, Enum):
     PARENT = "PARENT"
+    GUARDIAN = "GUARDIAN"
     SPOUSE = "SPOUSE"
     SIBLING = "SIBLING"
     CHILD = "CHILD"

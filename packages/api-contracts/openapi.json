@@ -1808,15 +1808,45 @@
         "title": "CategoryOption",
         "type": "object"
       },
+      "CentreClassification": {
+        "enum": [
+          "SATSANG",
+          "CONSTRUCTION_SITE"
+        ],
+        "title": "CentreClassification",
+        "type": "string"
+      },
       "CentreCreate": {
+        "additionalProperties": false,
         "properties": {
-          "centre_type": {
-            "$ref": "#/components/schemas/CentreType",
-            "default": "PARENT"
+          "catalogue_source_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalogue Source Centre Id"
+          },
+          "classification": {
+            "$ref": "#/components/schemas/CentreClassification",
+            "default": "SATSANG"
           },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "hierarchy_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CentreHierarchyRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "title": "Name",
@@ -1913,14 +1943,32 @@
         "title": "CentreDeactivateRequest",
         "type": "object"
       },
+      "CentreHierarchyRole": {
+        "enum": [
+          "PARENT",
+          "SATELLITE"
+        ],
+        "title": "CentreHierarchyRole",
+        "type": "string"
+      },
       "CentreRead": {
         "properties": {
-          "centre_type": {
-            "$ref": "#/components/schemas/CentreType"
+          "classification": {
+            "$ref": "#/components/schemas/CentreClassification"
           },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "hierarchy_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CentreHierarchyRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "title": "Id",
@@ -2013,7 +2061,8 @@
           "name",
           "code",
           "state",
-          "centre_type",
+          "classification",
+          "hierarchy_role",
           "parent_centre_id",
           "timezone",
           "street_address",
@@ -2026,20 +2075,13 @@
         "title": "CentreRead",
         "type": "object"
       },
-      "CentreType": {
-        "enum": [
-          "PARENT",
-          "SATELLITE"
-        ],
-        "title": "CentreType",
-        "type": "string"
-      },
       "CentreUpdate": {
+        "additionalProperties": false,
         "properties": {
-          "centre_type": {
+          "classification": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CentreType"
+                "$ref": "#/components/schemas/CentreClassification"
               },
               {
                 "type": "null"
@@ -2056,6 +2098,16 @@
               }
             ],
             "title": "Code"
+          },
+          "hierarchy_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CentreHierarchyRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "is_active": {
             "anyOf": [
@@ -4170,6 +4222,29 @@
         "title": "EventRead",
         "type": "object"
       },
+      "EventTypeCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "EventTypeCreate",
+        "type": "object"
+      },
       "EventTypeOption": {
         "properties": {
           "code": {
@@ -4191,6 +4266,65 @@
           "name"
         ],
         "title": "EventTypeOption",
+        "type": "object"
+      },
+      "EventTypeRead": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "EventTypeRead",
+        "type": "object"
+      },
+      "EventTypeUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "EventTypeUpdate",
         "type": "object"
       },
       "EventUpdate": {
@@ -9273,6 +9407,17 @@
             ],
             "title": "Alt Phone"
           },
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -9297,6 +9442,28 @@
                 "type": "null"
               }
             ]
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "family": {
             "anyOf": [
@@ -9578,6 +9745,16 @@
             ],
             "title": "Seva Area"
           },
+          "sevadar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SangatSevadarSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sevadar_human_ref": {
             "anyOf": [
               {
@@ -9811,6 +9988,57 @@
         "title": "SangatListResponse",
         "type": "object"
       },
+      "SangatSevadarSummary": {
+        "properties": {
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "SangatSevadarSummary",
+        "type": "object"
+      },
       "SangatUpdate": {
         "additionalProperties": false,
         "description": "Editable fields on a sangat person (contact + status).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nis owned by the family (Decision 031) \u2014 use family assign/create to change it.",
@@ -9825,6 +10053,17 @@
               }
             ],
             "title": "Alt Phone"
+          },
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
           },
           "comments": {
             "anyOf": [
@@ -9847,6 +10086,28 @@
               }
             ],
             "title": "Contact Preference"
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "first_name": {
             "anyOf": [
@@ -9939,11 +10200,12 @@
         "type": "object"
       },
       "SevaAreaCreate": {
-        "description": "Create a new node. ``event_type_id`` is required only for a new\ndepth-0 category \u2014 a new area/sub-area inherits its parent's event type.",
+        "additionalProperties": false,
         "properties": {
           "event_type_id": {
             "anyOf": [
               {
+                "maxLength": 36,
                 "type": "string"
               },
               {
@@ -9953,12 +10215,27 @@
             "title": "Event Type Id"
           },
           "name": {
+            "maxLength": 100,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "parent_centre_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Centre Id"
           },
           "parent_id": {
             "anyOf": [
               {
+                "maxLength": 36,
                 "type": "string"
               },
               {
@@ -9966,6 +10243,18 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
           }
         },
         "required": [
@@ -10008,6 +10297,10 @@
             "title": "Name",
             "type": "string"
           },
+          "parent_centre_id": {
+            "title": "Parent Centre Id",
+            "type": "string"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -10018,15 +10311,21 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
           }
         },
         "required": [
           "id",
+          "parent_centre_id",
           "parent_id",
           "event_type_id",
           "name",
           "code",
           "depth",
+          "sort_order",
           "is_active"
         ],
         "title": "SevaAreaRead",
@@ -10083,6 +10382,7 @@
         "type": "object"
       },
       "SevaAreaUpdate": {
+        "additionalProperties": false,
         "properties": {
           "is_active": {
             "anyOf": [
@@ -10098,6 +10398,8 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -10105,6 +10407,45 @@
               }
             ],
             "title": "Name"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "reorder": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorder"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
           }
         },
         "title": "SevaAreaUpdate",
@@ -14728,6 +15069,7 @@
         "type": "object"
       },
       "WaitlistEntryCreate": {
+        "additionalProperties": false,
         "properties": {
           "centre_id": {
             "title": "Centre Id",
@@ -17543,6 +17885,144 @@
           }
         },
         "summary": "Create Event",
+        "tags": [
+          "events"
+        ]
+      }
+    },
+    "/api/v1/events/event-types": {
+      "get": {
+        "operationId": "list_event_type_admin_api_v1_events_event_types_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventTypeRead"
+                  },
+                  "title": "Response List Event Type Admin Api V1 Events Event Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Event Type Admin",
+        "tags": [
+          "events"
+        ]
+      },
+      "post": {
+        "operationId": "create_event_type_api_v1_events_event_types_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventTypeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventTypeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Event Type",
+        "tags": [
+          "events"
+        ]
+      }
+    },
+    "/api/v1/events/event-types/{event_type_id}": {
+      "patch": {
+        "operationId": "update_event_type_api_v1_events_event_types__event_type_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_type_id",
+            "required": true,
+            "schema": {
+              "title": "Event Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventTypeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventTypeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Event Type",
         "tags": [
           "events"
         ]
@@ -21488,8 +21968,25 @@
     },
     "/api/v1/rotation/categories": {
       "get": {
-        "description": "Depth-0 seva areas for centre rotation (Property / Satsang / National / \u2026).\n\nScoped to the regular ``REGS.*`` taxonomy \u2014 the ``MASTR.*`` duplicates belong\nto the master-tour module, not centre rotation, and would only confuse the picker.",
         "operationId": "list_categories_api_v1_rotation_categories_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -21504,6 +22001,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Categories",
@@ -23387,11 +23894,25 @@
     },
     "/api/v1/seva-areas": {
       "get": {
-        "description": "Return the seva area tree.\n\nBy default returns depth-0 categories with their full nested children\n(selectin-loaded via the relationship).  Use ?flat=true for a flat list,\n?depth=0 for categories only, or ?category=Satsang to restrict to one subtree.",
         "operationId": "list_seva_areas_api_v1_seva_areas_get",
         "parameters": [
           {
-            "description": "Filter to this category name (depth-0)",
+            "in": "query",
+            "name": "centre_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centre Id"
+            }
+          },
+          {
             "in": "query",
             "name": "category",
             "required": false,
@@ -23404,12 +23925,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter to this category name (depth-0)",
               "title": "Category"
             }
           },
           {
-            "description": "Filter by event_type code",
             "in": "query",
             "name": "event_type",
             "required": false,
@@ -23422,12 +23941,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by event_type code",
               "title": "Event Type"
             }
           },
           {
-            "description": "Return only nodes at this depth (0=categories)",
             "in": "query",
             "name": "depth",
             "required": false,
@@ -23440,30 +23957,25 @@
                   "type": "null"
                 }
               ],
-              "description": "Return only nodes at this depth (0=categories)",
               "title": "Depth"
             }
           },
           {
-            "description": "Return flat list instead of nested tree",
             "in": "query",
             "name": "flat",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Return flat list instead of nested tree",
               "title": "Flat",
               "type": "boolean"
             }
           },
           {
-            "description": "Include inactive nodes",
             "in": "query",
             "name": "include_inactive",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Include inactive nodes",
               "title": "Include Inactive",
               "type": "boolean"
             }
@@ -23542,7 +24054,6 @@
     },
     "/api/v1/seva-areas/event-types": {
       "get": {
-        "description": "All event types, for the new-category picker.",
         "operationId": "list_event_types_api_v1_seva_areas_event_types_get",
         "responses": {
           "200": {

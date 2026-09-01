@@ -519,6 +519,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/event-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Event Type Admin */
+        get: operations["list_event_type_admin_api_v1_events_event_types_get"];
+        put?: never;
+        /** Create Event Type */
+        post: operations["create_event_type_api_v1_events_event_types_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/event-types/{event_type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Event Type */
+        patch: operations["update_event_type_api_v1_events_event_types__event_type_id__patch"];
+        trace?: never;
+    };
     "/api/v1/events/{event_id}": {
         parameters: {
             query?: never;
@@ -1354,13 +1389,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Categories
-         * @description Depth-0 seva areas for centre rotation (Property / Satsang / National / …).
-         *
-         *     Scoped to the regular ``REGS.*`` taxonomy — the ``MASTR.*`` duplicates belong
-         *     to the master-tour module, not centre rotation, and would only confuse the picker.
-         */
+        /** List Categories */
         get: operations["list_categories_api_v1_rotation_categories_get"];
         put?: never;
         post?: never;
@@ -1895,14 +1924,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Seva Areas
-         * @description Return the seva area tree.
-         *
-         *     By default returns depth-0 categories with their full nested children
-         *     (selectin-loaded via the relationship).  Use ?flat=true for a flat list,
-         *     ?depth=0 for categories only, or ?category=Satsang to restrict to one subtree.
-         */
+        /** List Seva Areas */
         get: operations["list_seva_areas_api_v1_seva_areas_get"];
         put?: never;
         /** Create Seva Area */
@@ -1920,10 +1942,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Event Types
-         * @description All event types, for the new-category picker.
-         */
+        /** List Event Types */
         get: operations["list_event_types_api_v1_seva_areas_event_types_get"];
         put?: never;
         post?: never;
@@ -3709,12 +3728,20 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * CentreClassification
+         * @enum {string}
+         */
+        CentreClassification: "SATSANG" | "CONSTRUCTION_SITE";
         /** CentreCreate */
         CentreCreate: {
-            /** @default PARENT */
-            centre_type: components["schemas"]["CentreType"];
+            /** Catalogue Source Centre Id */
+            catalogue_source_centre_id?: string | null;
+            /** @default SATSANG */
+            classification: components["schemas"]["CentreClassification"];
             /** Code */
             code: string;
+            hierarchy_role?: components["schemas"]["CentreHierarchyRole"] | null;
             /** Name */
             name: string;
             /** Notes */
@@ -3742,11 +3769,17 @@ export interface components {
              */
             reason: string;
         };
+        /**
+         * CentreHierarchyRole
+         * @enum {string}
+         */
+        CentreHierarchyRole: "PARENT" | "SATELLITE";
         /** CentreRead */
         CentreRead: {
-            centre_type: components["schemas"]["CentreType"];
+            classification: components["schemas"]["CentreClassification"];
             /** Code */
             code: string;
+            hierarchy_role: components["schemas"]["CentreHierarchyRole"] | null;
             /** Id */
             id: string;
             /** Is Active */
@@ -3769,16 +3802,12 @@ export interface components {
             /** Topology Version */
             topology_version: number;
         };
-        /**
-         * CentreType
-         * @enum {string}
-         */
-        CentreType: "PARENT" | "SATELLITE";
         /** CentreUpdate */
         CentreUpdate: {
-            centre_type?: components["schemas"]["CentreType"] | null;
+            classification?: components["schemas"]["CentreClassification"] | null;
             /** Code */
             code?: string | null;
+            hierarchy_role?: components["schemas"]["CentreHierarchyRole"] | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -4405,6 +4434,13 @@ export interface components {
             /** Start Date */
             start_date: string | null;
         };
+        /** EventTypeCreate */
+        EventTypeCreate: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
         /** EventTypeOption */
         EventTypeOption: {
             /** Code */
@@ -4413,6 +4449,24 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** EventTypeRead */
+        EventTypeRead: {
+            /** Code */
+            code: string;
+            /** Id */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+        };
+        /** EventTypeUpdate */
+        EventTypeUpdate: {
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
         };
         /** EventUpdate */
         EventUpdate: {
@@ -5949,11 +6003,17 @@ export interface components {
         SangatCreate2: {
             /** Alt Phone */
             alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
             /** Centre Id */
             centre_id: string;
             /** Comments */
             comments?: string | null;
             contact_preference?: components["schemas"]["ContactPreference"] | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
             family?: components["schemas"]["FamilyCreateInline"] | null;
             /** Family Id */
             family_id?: string | null;
@@ -6026,6 +6086,7 @@ export interface components {
             photo_url?: string | null;
             /** Seva Area */
             seva_area?: string | null;
+            sevadar?: components["schemas"]["SangatSevadarSummary"] | null;
             /** Sevadar Human Ref */
             sevadar_human_ref?: string | null;
             /** Sevadar Id */
@@ -6077,6 +6138,19 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** SangatSevadarSummary */
+        SangatSevadarSummary: {
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+        };
         /**
          * SangatUpdate
          * @description Editable fields on a sangat person (contact + status).
@@ -6089,10 +6163,16 @@ export interface components {
         SangatUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
+            /** Birth Year */
+            birth_year?: number | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
             contact_preference?: string | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
             /** First Name */
             first_name?: string | null;
             gender?: components["schemas"]["GenderEnum"] | null;
@@ -6108,18 +6188,18 @@ export interface components {
             status?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
         };
-        /**
-         * SevaAreaCreate
-         * @description Create a new node. ``event_type_id`` is required only for a new
-         *     depth-0 category — a new area/sub-area inherits its parent's event type.
-         */
+        /** SevaAreaCreate */
         SevaAreaCreate: {
             /** Event Type Id */
             event_type_id?: string | null;
             /** Name */
             name: string;
+            /** Parent Centre Id */
+            parent_centre_id?: string | null;
             /** Parent Id */
             parent_id?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
         };
         /** SevaAreaRead */
         SevaAreaRead: {
@@ -6140,8 +6220,12 @@ export interface components {
             is_active: boolean;
             /** Name */
             name: string;
+            /** Parent Centre Id */
+            parent_centre_id: string;
             /** Parent Id */
             parent_id: string | null;
+            /** Sort Order */
+            sort_order: number;
         };
         /** SevaAreaSummary */
         SevaAreaSummary: {
@@ -6160,6 +6244,12 @@ export interface components {
             is_active?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Reorder */
+            reorder?: ("up" | "down") | null;
+            /** Sort Order */
+            sort_order?: number | null;
         };
         /**
          * SevaCreateBody
@@ -8753,6 +8843,105 @@ export interface operations {
             };
         };
     };
+    list_event_type_admin_api_v1_events_event_types_get: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTypeRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_event_type_api_v1_events_event_types_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTypeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_event_type_api_v1_events_event_types__event_type_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventTypeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTypeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_event_api_v1_events__event_id__get: {
         parameters: {
             query?: never;
@@ -10615,7 +10804,9 @@ export interface operations {
     };
     list_categories_api_v1_rotation_categories_get: {
         parameters: {
-            query?: never;
+            query?: {
+                centre_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10629,6 +10820,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -11716,15 +11916,11 @@ export interface operations {
     list_seva_areas_api_v1_seva_areas_get: {
         parameters: {
             query?: {
-                /** @description Filter to this category name (depth-0) */
+                centre_id?: string | null;
                 category?: string | null;
-                /** @description Filter by event_type code */
                 event_type?: string | null;
-                /** @description Return only nodes at this depth (0=categories) */
                 depth?: number | null;
-                /** @description Return flat list instead of nested tree */
                 flat?: boolean;
-                /** @description Include inactive nodes */
                 include_inactive?: boolean;
             };
             header?: never;

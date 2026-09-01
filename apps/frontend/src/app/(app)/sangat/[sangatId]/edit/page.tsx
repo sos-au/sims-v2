@@ -100,6 +100,9 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
       "UNSPECIFIED") as ContactPreference,
     comments: sangat.comments ?? "",
     on_waitlist: sangat.on_waitlist,
+    email: sangat.sevadar?.email ?? "",
+    birth_year: sangat.sevadar?.birth_year ?? null,
+    current_occupation: sangat.sevadar?.current_occupation ?? "",
   };
 }
 
@@ -137,11 +140,20 @@ function EditSangatForm({
   const displayName = [firstName, middleName, lastName].some(Boolean)
     ? fullName(firstName, lastName, middleName)
     : "Sangat";
-
   const onSave = () => {
+    if (form.on_waitlist && !form.email?.trim())
+      return toast.error("Email is required for the seva waitlist");
+    if (form.on_waitlist && form.birth_year == null)
+      return toast.error("Birth year is required for the seva waitlist");
+    if (form.on_waitlist && !form.current_occupation?.trim())
+      return toast.error("Current occupation is required for the seva waitlist");
     update.mutate(form, {
-      onSuccess: () => {
-        toast.success("Sangat person updated");
+      onSuccess: (data) => {
+        toast.success(
+          data?.sevadar?.status === "Pipeline"
+            ? "Added to seva waitlist as Pipeline"
+            : "Sangat person updated",
+        );
         router.push(`/sangat/${sangatId}`);
       },
       onError: (error) => {
@@ -314,6 +326,48 @@ function EditSangatForm({
             On the seva waitlist
           </span>
         </label>
+        {form.on_waitlist && (
+          <div
+            className="col"
+            style={{
+              gap: 12,
+              marginTop: 10,
+              padding: 12,
+              borderRadius: 9,
+              border: "1px solid var(--line)",
+            }}
+          >
+            <strong style={{ fontSize: 13 }}>Pipeline details</strong>
+            <Field label="Email">
+              <input
+                style={inputStyle}
+                type="email"
+                value={form.email ?? ""}
+                onChange={(e) => set("email", e.target.value)}
+              />
+            </Field>
+            <Field label="Birth year">
+              <input
+                style={inputStyle}
+                type="number"
+                value={form.birth_year ?? ""}
+                onChange={(e) =>
+                  set(
+                    "birth_year",
+                    e.target.value ? Number(e.target.value) : null,
+                  )
+                }
+              />
+            </Field>
+            <Field label="Current occupation">
+              <input
+                style={inputStyle}
+                value={form.current_occupation ?? ""}
+                onChange={(e) => set("current_occupation", e.target.value)}
+              />
+            </Field>
+          </div>
+        )}
       </div>
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>

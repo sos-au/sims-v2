@@ -87,4 +87,41 @@ describe("Sangat edit form", () => {
       }),
     );
   });
+
+  it("requires Pipeline fields when waitlist is selected", () => {
+    updateMutate.mockImplementation(
+      (_form: unknown, options: { onSuccess: () => void }) =>
+        options.onSuccess(),
+    );
+    render(<EditSangatPage />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /on the seva waitlist/i }));
+    expect(screen.getByText("Pipeline details")).toBeInTheDocument();
+    fireEvent.change(
+      screen.getByText("Email").closest("label")!.querySelector("input")!,
+      { target: { value: "aditi@example.com" } },
+    );
+    fireEvent.change(
+      screen.getByText("Birth year").closest("label")!.querySelector("input")!,
+      { target: { value: "1990" } },
+    );
+    fireEvent.change(
+      screen
+        .getByText("Current occupation")
+        .closest("label")!
+        .querySelector("input")!,
+      { target: { value: "Engineer" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    expect(updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        on_waitlist: true,
+        email: "aditi@example.com",
+        birth_year: 1990,
+        current_occupation: "Engineer",
+      }),
+      expect.any(Object),
+    );
+  });
 });

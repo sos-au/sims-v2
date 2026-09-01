@@ -421,8 +421,11 @@ function EditSevadarForm({
       return;
     }
 
-    toast.success("Sevadar updated");
-    router.push(`/sevadars/${sevadarId}`);
+    toast.success(
+      saved.status === "Active"
+        ? "Application complete — Sevadar is now Active"
+        : "Sevadar updated",
+    );
   };
 
   return (
