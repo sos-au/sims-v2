@@ -222,6 +222,18 @@ def resolve_deletion_review(
         raise HTTPException(status_code=404, detail="Deletion review not found.")
     if review.action != "PERSON_DELETE_REVIEW_REQUIRED":
         raise HTTPException(status_code=409, detail="Deletion review is already resolved or not a deletion handoff.")
+    metadata = review.field_decisions or {}
+    try:
+        subject_type = DeletionType(metadata["person_delete_subject_type"])
+        subject_id = str(metadata["person_delete_subject_id"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail="Deletion review subject is invalid.") from exc
+    if _subject_centre(db, subject_type, subject_id) != review.centre_id:
+        raise HTTPException(status_code=409, detail="Deletion review subject is invalid.")
+    subject = db.get(Sangat if subject_type is DeletionType.SANGAT else Sevadar, subject_id)
+    linked_id = subject_id if subject_type is DeletionType.SANGAT else (subject.sangat_id if subject else None)
+    if linked_id != review.linked_sangat_id:
+        raise HTTPException(status_code=409, detail="Deletion review subject is invalid.")
     review.action = body.action
     review.updated_by = current_user.id
     db.add(review)

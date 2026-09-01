@@ -747,6 +747,11 @@ def _prepare_existing_print_batch(
         placeholder_reason=stored_placeholder_reason,
         placeholder_count=sum(card.photo_source != "PHOTO" for card in cards),
     )
+    if source_batch.selection_snapshot_hash is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Source print batch was invalidated by person deletion and cannot be reused.",
+        )
     if source_batch.selection_snapshot_hash != selection_snapshot_hash(prepared):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

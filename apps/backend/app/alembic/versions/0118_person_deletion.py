@@ -16,6 +16,8 @@ depends_on = None
 def upgrade() -> None:
     connection = op.get_bind()
     trigger_module = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
+    audit_module = import_module("app.services.audit_append_only")
+    event_module = import_module("app.alembic.versions.0072_domain_integrity")
     trigger_module._drop_rebuild_triggers(connection)
     op.create_table(
         "person_deletion_operation",
@@ -41,8 +43,11 @@ def upgrade() -> None:
             batch_op.drop_column("deleted_at")
         with op.batch_alter_table("sevadar") as batch_op:
             batch_op.drop_column("deleted_at")
-    trigger_module._restore_sqlite_triggers(connection)
-    trigger_module._restore_mysql_triggers(connection)
+    if connection.dialect.name == "mysql":
+        audit_module.drop_append_only_triggers(connection)
+        audit_module.create_append_only_triggers(connection)
+        event_module._drop_event_append_only_triggers()
+        event_module._create_event_append_only_triggers()
     op.create_index("ix_person_deletion_operation_centre_id", "person_deletion_operation", ["centre_id"])
 
     bind = op.get_bind()

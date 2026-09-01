@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from datetime import date, datetime, timezone
+
 import pytest
-from datetime import date
+from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
@@ -19,6 +22,7 @@ from app.models.role_enum import Role as RoleEnum
 from app.models.user import Role as RoleModel, User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistType
 from app.services.person_deletion import (
+    _scrub_card_batch_snapshots,
     commit_person_deletion,
     preflight_person_deletion,
     retry_person_deletion_purge,
@@ -224,3 +228,82 @@ def test_staging_failure_is_durable_and_retryable(migrated_session: Session, mon
     retry_person_deletion_purge("operation-storage", actor.id, migrated_session)
     assert migrated_session.get(DeletionOperation, "operation-storage") is None
     assert storage.blobs[file.storage_key] == b"jpg"
+
+
+def test_preflight_audit_count_includes_owned_file_rows(migrated_session: Session) -> None:
+    centre = Centre(name="Audit Centre", code="AUDIT")
+    migrated_session.add(centre)
+    migrated_session.flush()
+    sangat = Sangat(centre_id=centre.id, first_name="Audit")
+    migrated_session.add(sangat)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    file = File(
+        entity_type="sevadar",
+        entity_id=sevadar.id,
+        document_type="profile_photo",
+        storage_key="source/audit-photo.jpg",
+        content_type="image/jpeg",
+        size_bytes=3,
+    )
+    migrated_session.add_all([sevadar, file])
+    migrated_session.flush()
+    migrated_session.add(
+        AuditLog(entity_type="file", entity_id=file.id, action="file.update")
+    )
+    migrated_session.commit()
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    audit_group = next(group for group in preflight.groups if group.key == "audit_rows")
+    assert audit_group.count == 1
+    assert audit_group.details[0]["id"]
+
+
+def test_scrubbed_card_batch_is_explicitly_invalidated(migrated_session: Session) -> None:
+    centre = Centre(name="Batch Centre", code="BATCH")
+    migrated_session.add(centre)
+    migrated_session.flush()
+    deleted_id = "deleted-sevadar"
+    retained_id = "retained-sevadar"
+    snapshot = {
+        "selected_sevadar_ids": [deleted_id, retained_id],
+        "excluded_missing_photo": [],
+        "placeholder_sevadar_ids": [deleted_id],
+    }
+    now = datetime.now(timezone.utc)
+    migrated_session.execute(
+        text(
+            "INSERT INTO id_card_batch "
+            "(id, centre_id, batch_number, status, output_format, item_count, warning_count, "
+            "selection_snapshot_hash, selection_snapshot, created_at, updated_at) "
+            "VALUES (:id, :centre_id, :batch_number, :status, :output_format, :item_count, "
+            ":warning_count, :hash, :snapshot, :created_at, :updated_at)"
+        ),
+        {
+            "id": "batch-delete-test",
+            "centre_id": centre.id,
+            "batch_number": "B-1",
+            "status": "OUTPUT_GENERATED",
+            "output_format": "PAPER_PDF",
+            "item_count": 2,
+            "warning_count": 0,
+            "hash": "stale",
+            "snapshot": json.dumps(snapshot),
+            "created_at": now,
+            "updated_at": now,
+        },
+    )
+    _scrub_card_batch_snapshots(migrated_session, {deleted_id})
+    row = migrated_session.execute(
+        text("SELECT selection_snapshot, selection_snapshot_hash FROM id_card_batch WHERE id = :id"),
+        {"id": "batch-delete-test"},
+    ).one()
+    migrated_session.rollback()
+
+    scrubbed = json.loads(row[0])
+    assert scrubbed["selected_sevadar_ids"] == [retained_id]
+    assert scrubbed["placeholder_sevadar_ids"] == []
+    assert row[1] is None

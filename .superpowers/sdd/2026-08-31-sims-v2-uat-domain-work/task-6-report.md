@@ -79,3 +79,57 @@ uv run pytest app/tests/test_person_deletion.py -q
 
 - The broader requested backend command remains non-green on pre-existing Seva Area fixture `parent_centre_id` failures and one obsolete centre-create assertion; these occur outside the deletion tests.
 - Full frontend typecheck remains blocked by unrelated existing diagnostics.
+
+## Round-2 correction evidence
+
+### TDD
+
+RED:
+
+```text
+uv run pytest app/tests/test_person_deletion.py::test_preflight_audit_count_includes_owned_file_rows -q
+FAILED: expected audit group count 1, got 0
+```
+
+GREEN:
+
+```text
+uv run pytest app/tests/test_person_deletion.py -q
+6 passed
+```
+
+### Focused commands and results
+
+```text
+uv run pytest app/tests/test_person_deletion.py -q
+6 passed
+
+uv run pytest app/tests/test_id_card_paper_print.py -q
+17 passed
+
+uv run python -m py_compile app/services/person_deletion.py app/services/audit_append_only.py app/services/id_card_paper_print.py app/api/routes/person_deletion.py app/alembic/versions/0072_domain_integrity.py app/alembic/versions/0118_person_deletion.py
+passed
+
+git diff --check
+passed
+```
+
+The combined `test_person_deletion.py test_route_authz.py` command remains non-green on existing Seva Area fixture `parent_centre_id` failures and one obsolete centre-create assertion. The unrelated `test_audit_append_only.py::test_append_only_triggers_are_installed` check also reports existing audit updated-at trigger fixture drift.
+
+### Fix details
+
+- Added commit-time `FOR UPDATE` locking for the subject, parent Sangat, linked Sevadars and safety rows before the final safety query and hard delete.
+- Centralised the ownership-specific deletion scope. Preflight audit counts/details now use the same entity set as commit, refreshed after duplicate handoff creation.
+- Replaced MySQL trigger drop/create windows with connection-local session flags. Migration trigger definitions enforce the flags while SQLite keeps its transaction-safe maintenance window.
+- Scrubbed deleted Sevadar IDs from retained card-batch snapshots and explicitly set their hash to `NULL`; print-batch reuse now fails with a clear invalidation conflict instead of a false canonical hash match.
+- Stored deletion subject type/ID and centre in the handoff metadata. Resolved handoffs require an exact subject match and a National Admin resolver; resolution rejects malformed or mismatched reviews while preserving the returned request ID, state and action.
+
+### Self-review
+
+- Checked Sevadar-only deletion does not add the retained Sangat, family or waitlist rows to the destructive audit/alias scope.
+- Checked Sangat deletion still includes empty-family records and all linked review candidates, while shared family files stay retained when the family remains populated.
+- Checked MySQL hard-delete code performs no trigger DDL inside the transaction. Audit and ID-card mutation flags are cleared in `finally` blocks.
+- `uv run pytest app/tests/test_person_deletion.py app/tests/test_id_card_paper_print.py -q`: `23 passed`.
+- `uv run pytest app/tests/test_audit_append_only.py app/tests/test_id_cards_register.py app/tests/test_operational_placement.py app/tests/test_seva_assignment_integrity.py -q`: failed on existing audit updated-at trigger fixture drift, Seva Area fixtures with missing `parent_centre_id`, and pre-existing SQLite trigger expectations; no deletion test failed.
+- `uv run pytest app/tests/test_audit_append_only.py -q -k 'direct_sql or orm_and_bulk or insert_via_writer or converge_fails or trigger_disabled or manual_drop'`: `6 passed`.
+- Checked preflight and commit both use the refreshed scope, and the new tests cover owned-file audit detail and card snapshot invalidation.

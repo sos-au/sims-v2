@@ -108,22 +108,24 @@ def create_append_only_triggers(bind: Connection) -> None:
         )
         return
     if dialect == "mysql":
-        # MySQL has no CREATE TRIGGER IF NOT EXISTS — drop first.
+        # A connection-local flag lets maintenance deletes remain transactional.
         drop_append_only_triggers(bind)
         bind.execute(
             text(
                 f"CREATE TRIGGER `{APPEND_ONLY_UPDATE_TRIGGER}` "
                 "BEFORE UPDATE ON `audit_log` FOR EACH ROW BEGIN "
+                "IF COALESCE(@sims_allow_audit_mutation, 0) = 0 THEN "
                 f"SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '{APPEND_ONLY_ABORT_MESSAGE}'; "
-                "END"
+                "END IF; END"
             )
         )
         bind.execute(
             text(
                 f"CREATE TRIGGER `{APPEND_ONLY_DELETE_TRIGGER}` "
                 "BEFORE DELETE ON `audit_log` FOR EACH ROW BEGIN "
+                "IF COALESCE(@sims_allow_audit_mutation, 0) = 0 THEN "
                 f"SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '{APPEND_ONLY_ABORT_MESSAGE}'; "
-                "END"
+                "END IF; END"
             )
         )
         return
@@ -132,15 +134,31 @@ def create_append_only_triggers(bind: Connection) -> None:
 
 @contextmanager
 def audit_log_mutation_window(bind: Connection) -> Iterator[None]:
-    """Maintenance-only: temporarily allow UPDATE/DELETE on ``audit_log``."""
-    installed = append_only_triggers_installed(bind)
-    if installed:
-        drop_append_only_triggers(bind)
+    """Allow deletion cleanup without breaking the surrounding transaction."""
+    connection = _resolve_connection(bind)
+    close_after = isinstance(bind, Engine)
     try:
-        yield
-    finally:
+        dialect = _dialect_name(connection)
+        installed = append_only_triggers_installed(connection)
+        if dialect == "mysql":
+            if not installed:
+                raise RuntimeError("audit append-only triggers are unavailable")
+            connection.execute(text("SET @sims_allow_audit_mutation = 1"))
+            try:
+                yield
+            finally:
+                connection.execute(text("SET @sims_allow_audit_mutation = NULL"))
+            return
         if installed:
-            create_append_only_triggers(bind)
+            drop_append_only_triggers(connection)
+        try:
+            yield
+        finally:
+            if installed:
+                create_append_only_triggers(connection)
+    finally:
+        if close_after:
+            connection.close()
 
 
 def run_with_audit_mutation_window(bind: Connection, fn: Callable[[], None]) -> None:
