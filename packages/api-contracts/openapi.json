@@ -9364,7 +9364,7 @@
       },
       "SangatCreate2": {
         "additionalProperties": false,
-        "description": "Create a brand-new sangat person (Add sangat form).\n\nNamed ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in\napp.models.sangat. Requires joining an existing family or creating one with\nsuburb (Decision 031).",
+        "description": "Create a brand-new sangat person (Add sangat form).",
         "oneOf": [
           {
             "properties": {
@@ -9407,17 +9407,6 @@
             ],
             "title": "Alt Phone"
           },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
-          },
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
@@ -9442,28 +9431,6 @@
                 "type": "null"
               }
             ]
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
           },
           "family": {
             "anyOf": [
@@ -9535,15 +9502,20 @@
             ],
             "title": "Mobile"
           },
-          "on_waitlist": {
-            "default": false,
-            "title": "On Waitlist",
-            "type": "boolean"
-          },
           "title": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TitleEnum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitlist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SangatWaitlistPayload"
               },
               {
                 "type": "null"
@@ -10023,6 +9995,11 @@
             ],
             "title": "Email"
           },
+          "has_active_seva": {
+            "default": false,
+            "title": "Has Active Seva",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -10041,7 +10018,7 @@
       },
       "SangatUpdate": {
         "additionalProperties": false,
-        "description": "Editable fields on a sangat person (contact + status).\n\nAll optional \u2014 only fields present in the request are updated. Mirrors\nSevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the\nlegacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb\nis owned by the family (Decision 031) \u2014 use family assign/create to change it.",
+        "description": "Editable fields on a sangat person (contact + status).",
         "properties": {
           "alt_phone": {
             "anyOf": [
@@ -10053,17 +10030,6 @@
               }
             ],
             "title": "Alt Phone"
-          },
-          "birth_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Year"
           },
           "comments": {
             "anyOf": [
@@ -10086,28 +10052,6 @@
               }
             ],
             "title": "Contact Preference"
-          },
-          "current_occupation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Occupation"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
           },
           "first_name": {
             "anyOf": [
@@ -10163,17 +10107,6 @@
             ],
             "title": "Mobile"
           },
-          "on_waitlist": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "On Waitlist"
-          },
           "status": {
             "anyOf": [
               {
@@ -10194,9 +10127,67 @@
                 "type": "null"
               }
             ]
+          },
+          "waitlist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SangatWaitlistPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "SangatUpdate",
+        "type": "object"
+      },
+      "SangatWaitlistPayload": {
+        "additionalProperties": false,
+        "description": "Default SATSANG waitlist checkbox and its Sevadar-owned fields.",
+        "properties": {
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "current_occupation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Occupation"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "on_waitlist": {
+            "title": "On Waitlist",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on_waitlist"
+        ],
+        "title": "SangatWaitlistPayload",
         "type": "object"
       },
       "SevaAreaCreate": {

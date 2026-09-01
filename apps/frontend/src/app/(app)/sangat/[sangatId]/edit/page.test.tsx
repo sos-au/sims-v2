@@ -33,6 +33,11 @@ vi.mock("@/lib/sangat-api", () => ({
       contact_preference: "UNSPECIFIED",
       comments: null,
       on_waitlist: false,
+      sevadar: {
+        id: "sevadar-1",
+        status: "Active",
+        has_active_seva: true,
+      },
       household: [],
       family_id: null,
       family_label: null,
@@ -116,12 +121,24 @@ describe("Sangat edit form", () => {
 
     expect(updateMutate).toHaveBeenCalledWith(
       expect.objectContaining({
-        on_waitlist: true,
-        email: "aditi@example.com",
-        birth_year: 1990,
-        current_occupation: "Engineer",
+        waitlist: {
+          on_waitlist: true,
+          email: "aditi@example.com",
+          birth_year: 1990,
+          current_occupation: "Engineer",
+        },
       }),
       expect.any(Object),
     );
+  });
+  it("allows Active-Seva people to activate the waitlist without Pipeline fields", () => {
+    updateMutate.mockImplementation(
+      (_form: unknown, options: { onSuccess: () => void }) =>
+        options.onSuccess(),
+    );
+    render(<EditSangatPage />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /on the seva waitlist/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+    expect(updateMutate).toHaveBeenCalled();
   });
 });

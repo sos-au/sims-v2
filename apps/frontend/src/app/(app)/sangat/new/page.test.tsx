@@ -151,10 +151,12 @@ describe("Sangat creation form", () => {
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        on_waitlist: true,
-        email: "amar@example.com",
-        birth_year: 1990,
-        current_occupation: "Engineer",
+        waitlist: {
+          on_waitlist: true,
+          email: "amar@example.com",
+          birth_year: 1990,
+          current_occupation: "Engineer",
+        },
       }),
       expect.any(Object),
     );

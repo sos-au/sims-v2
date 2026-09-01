@@ -161,3 +161,63 @@ Result: passed with no output.
 - The existing frontend npm test wrapper runs all unit tests before the requested component files. The focused component files passed.
 - OpenAPI generation was first attempted from the backend directory with the npm command and correctly failed because that directory has no `package.json`; the command was then run from `apps/frontend` and passed.
 - The completion service uses the current calendar year because only birth year is stored. Parent/guardian contact requires a non-blank name and phone.
+
+## Review round 1 fixes
+
+### Fix details
+
+- Manual `Active` status requests now check the complete application before
+  applying the status. This includes the under-14 parent/guardian contact rule.
+  Direct Active registration rejects incomplete applications.
+- Sangat waitlist requests now use a strict nested `waitlist` payload. The
+  backend passes only supplied nested fields, so checkbox reactivation retains
+  existing Pipeline email, birth year and occupation.
+- Sangat detail exposes whether the linked Sevadar has Active Seva. The edit
+  form skips Pipeline-field validation for that branch and shows a removal
+  outcome when clearing the checkbox.
+- Active Seva creation rejects non-Active Sevadars.
+- Successful Sevadar edits navigate back to the profile.
+- Updated focused tests and regenerated both OpenAPI contract artefacts.
+
+### Focused verification
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_pipeline.py app/tests/test_sevadar_registration.py app/tests/test_waitlist_contact_preference.py -q
+16 passed
+
+uv run pytest app/tests/test_sevadar_registration.py::test_manual_active_update_requires_complete_under_fourteen_application -q
+1 passed
+
+uv run python -m compileall -q app/api/routes/sangat.py app/api/routes/sevadars.py app/services/pipeline.py
+passed with no output
+
+cd apps/frontend
+npm test -- --run src/app/\(app\)/sangat/new/page.test.tsx src/app/\(app\)/sangat/\[sangatId\]/edit/page.test.tsx
+Test Files 8 passed (unit); Tests 39 passed (unit)
+Test Files 2 passed (component); Tests 6 passed (component)
+
+npm run contract:check
+passed with no output
+
+cd apps/backend
+uv run python ../../scripts/verify_api_contract.py
+PASS: API contract artefacts are current
+```
+
+The attempted `npm run contract:check` from `apps/backend` failed because that
+directory has no `package.json`; the same command passed from `apps/frontend`.
+
+### Self-review
+
+- The request contract no longer exposes Sevadar-owned waitlist fields at the
+  top level; extra fields remain forbidden.
+- Waitlist changes remain SATSANG-only, do not auto-activate Pipeline records,
+  and do not alter allocation or placement.
+- Reactivation with `{ "waitlist": { "on_waitlist": true } }` preserves stored
+  Pipeline fields; explicitly supplied null values remain invalid.
+- Manual Active promotion and direct Active registration both enforce the full
+  required field set, including parent/guardian contact for under-14 records.
+- Active-Seva waitlist activation retains status and does not require the three
+  Pipeline fields.
+- No draft/final flag, speculative alias or unrelated queue behaviour was added.

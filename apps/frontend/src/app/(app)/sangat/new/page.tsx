@@ -103,23 +103,28 @@ export default function AddSangatPage() {
   const familySelectDisabled =
     familyLookupError || (familyLookupPending && familyOptions.length === 0);
 
-  const [form, setForm] = React.useState<
-    Omit<SangatCreate, "family_id" | "family"> & {
-      family_mode: FamilyMode;
-      family_id: string;
-      new_suburb: string;
-    }
-  >({
+  type SangatCreateForm = Omit<
+    SangatCreate,
+    "family_id" | "family" | "waitlist"
+  > & {
+    waitlist: {
+      on_waitlist: boolean;
+      email?: string | null;
+      birth_year?: number | null;
+      current_occupation?: string | null;
+    };
+    family_mode: FamilyMode;
+    family_id: string;
+    new_suburb: string;
+  };
+  const [form, setForm] = React.useState<SangatCreateForm>({
     centre_id: "",
     first_name: "",
     last_name: "",
     gender: "U",
     mobile: "",
     alt_phone: "",
-    on_waitlist: false,
-    email: "",
-    birth_year: null,
-    current_occupation: "",
+    waitlist: { on_waitlist: false, email: "", birth_year: null, current_occupation: "" },
     family_mode: "new",
     family_id: "",
     new_suburb: "",
@@ -127,6 +132,9 @@ export default function AddSangatPage() {
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+  const setWaitlist = (
+    patch: Partial<SangatCreateForm["waitlist"]>,
+  ) => setForm((f) => ({ ...f, waitlist: { ...f.waitlist, ...patch } }));
 
   const selectedFamilyForCentre =
     selectedFamily?.centre_id === centreId ? selectedFamily : null;
@@ -136,10 +144,10 @@ export default function AddSangatPage() {
   const canSave =
     !!centreId &&
     !!(form.first_name ?? "").trim() &&
-    (!form.on_waitlist ||
-      (!!form.email?.trim() &&
-        form.birth_year != null &&
-        !!form.current_occupation?.trim())) &&
+    (!form.waitlist.on_waitlist ||
+      (!!form.waitlist.email?.trim() &&
+        form.waitlist.birth_year != null &&
+        !!form.waitlist.current_occupation?.trim())) &&
     (familyMode === "new"
       ? !!(form.new_suburb ?? "").trim()
       : !familyLookupError && !!familyId);
@@ -149,11 +157,14 @@ export default function AddSangatPage() {
       return toast.error("Family lookup must recover before saving");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
-    if (form.on_waitlist && !form.email?.trim())
+    if (form.waitlist.on_waitlist && !form.waitlist.email?.trim())
       return toast.error("Email is required for the seva waitlist");
-    if (form.on_waitlist && form.birth_year == null)
+    if (form.waitlist.on_waitlist && form.waitlist.birth_year == null)
       return toast.error("Birth year is required for the seva waitlist");
-    if (form.on_waitlist && !form.current_occupation?.trim())
+    if (
+      form.waitlist.on_waitlist &&
+      !form.waitlist.current_occupation?.trim()
+    )
       return toast.error("Current occupation is required for the seva waitlist");
     if (familyMode === "existing" && !familyId)
       return toast.error("Select an existing family");
@@ -166,17 +177,14 @@ export default function AddSangatPage() {
       last_name: form.last_name,
       gender: form.gender,
       mobile: form.mobile,
-      email: form.on_waitlist ? form.email : undefined,
-      birth_year: form.on_waitlist ? form.birth_year : undefined,
-      current_occupation: form.on_waitlist
-        ? form.current_occupation
-        : undefined,
       alt_phone: form.alt_phone,
       title: form.title,
       middle_name: form.middle_name,
       contact_preference: form.contact_preference,
       comments: form.comments,
-      on_waitlist: form.on_waitlist,
+      waitlist: form.waitlist.on_waitlist
+        ? form.waitlist
+        : { on_waitlist: false },
       ...(familyMode === "existing"
         ? { family_id: familyId }
         : { family: { suburb: form.new_suburb.trim() } }),
@@ -506,12 +514,12 @@ export default function AddSangatPage() {
         <label className="row" style={{ gap: 8, alignItems: "center" }}>
           <input
             type="checkbox"
-            checked={!!form.on_waitlist}
-            onChange={(e) => set("on_waitlist", e.target.checked)}
+            checked={form.waitlist.on_waitlist}
+            onChange={(e) => setWaitlist({ on_waitlist: e.target.checked })}
           />
           <span style={{ fontSize: 13.5 }}>Add to seva waitlist</span>
         </label>
-        {form.on_waitlist && (
+        {form.waitlist.on_waitlist && (
           <div
             className="col"
             style={{
@@ -527,28 +535,29 @@ export default function AddSangatPage() {
               <input
                 style={inputStyle}
                 type="email"
-                value={form.email ?? ""}
-                onChange={(e) => set("email", e.target.value)}
+                value={form.waitlist.email ?? ""}
+                onChange={(e) => setWaitlist({ email: e.target.value })}
               />
             </Field>
             <Field label="Birth year" required>
               <input
                 style={inputStyle}
                 type="number"
-                value={form.birth_year ?? ""}
+                value={form.waitlist.birth_year ?? ""}
                 onChange={(e) =>
-                  set(
-                    "birth_year",
-                    e.target.value ? Number(e.target.value) : null,
-                  )
+                  setWaitlist({
+                    birth_year: e.target.value ? Number(e.target.value) : null,
+                  })
                 }
               />
             </Field>
             <Field label="Current occupation" required>
               <input
                 style={inputStyle}
-                value={form.current_occupation ?? ""}
-                onChange={(e) => set("current_occupation", e.target.value)}
+                value={form.waitlist.current_occupation ?? ""}
+                onChange={(e) =>
+                  setWaitlist({ current_occupation: e.target.value })
+                }
               />
             </Field>
           </div>

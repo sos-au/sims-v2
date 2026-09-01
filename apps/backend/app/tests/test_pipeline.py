@@ -97,6 +97,12 @@ def test_waitlist_conversion_changes_only_default_queue(session: Session):
     assert by_type[satsang.id].status is WaitlistStatus.REMOVED
     assert by_type[satsang.id].deleted_at is not None
 
+    reactivated = apply_waitlist_checkbox(session, sangat.id, centre.id, True, {}, user.id)
+    assert reactivated.sevadar is not None
+    assert reactivated.sevadar.birth_year == 1990
+    assert reactivated.sevadar.current_occupation == "Engineer"
+    assert reactivated.sevadar.email == "a@example.com"
+
 
 def test_under_fourteen_pipeline_requires_parent_contact(session: Session):
     from app.models.sevadar import EmergencyContact, EmergencyContactRelationship
@@ -160,11 +166,13 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
             "first_name": "Waitlisted",
             "last_name": "Person",
             "family": {"suburb": "Carlton"},
-            "on_waitlist": True,
-            "birth_year": 1990,
-            "current_occupation": "Engineer",
-            "email": "waitlisted@example.com",
-        },
+            "waitlist": {
+                "on_waitlist": True,
+                "birth_year": 1990,
+                "current_occupation": "Engineer",
+                "email": "waitlisted@example.com",
+            },
+        }
     )
 
     assert response.status_code == 201, response.text

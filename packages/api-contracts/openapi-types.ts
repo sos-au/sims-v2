@@ -5995,25 +5995,15 @@ export interface components {
         /**
          * SangatCreate2
          * @description Create a brand-new sangat person (Add sangat form).
-         *
-         *     Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
-         *     app.models.sangat. Requires joining an existing family or creating one with
-         *     suburb (Decision 031).
          */
         SangatCreate2: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
             /** Centre Id */
             centre_id: string;
             /** Comments */
             comments?: string | null;
             contact_preference?: components["schemas"]["ContactPreference"] | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             family?: components["schemas"]["FamilyCreateInline"] | null;
             /** Family Id */
             family_id?: string | null;
@@ -6026,12 +6016,8 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
-            /**
-             * On Waitlist
-             * @default false
-             */
-            on_waitlist: boolean;
             title?: components["schemas"]["TitleEnum"] | null;
+            waitlist?: components["schemas"]["SangatWaitlistPayload"] | null;
         } & ({
             /** @enum {unknown} */
             family?: never;
@@ -6146,6 +6132,11 @@ export interface components {
             current_occupation?: string | null;
             /** Email */
             email?: string | null;
+            /**
+             * Has Active Seva
+             * @default false
+             */
+            has_active_seva: boolean;
             /** Id */
             id: string;
             /** Status */
@@ -6154,25 +6145,14 @@ export interface components {
         /**
          * SangatUpdate
          * @description Editable fields on a sangat person (contact + status).
-         *
-         *     All optional — only fields present in the request are updated. Mirrors
-         *     SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
-         *     legacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
-         *     is owned by the family (Decision 031) — use family assign/create to change it.
          */
         SangatUpdate: {
             /** Alt Phone */
             alt_phone?: string | null;
-            /** Birth Year */
-            birth_year?: number | null;
             /** Comments */
             comments?: string | null;
             /** Contact Preference */
             contact_preference?: string | null;
-            /** Current Occupation */
-            current_occupation?: string | null;
-            /** Email */
-            email?: string | null;
             /** First Name */
             first_name?: string | null;
             gender?: components["schemas"]["GenderEnum"] | null;
@@ -6182,11 +6162,24 @@ export interface components {
             middle_name?: string | null;
             /** Mobile */
             mobile?: string | null;
-            /** On Waitlist */
-            on_waitlist?: boolean | null;
             /** Status */
             status?: string | null;
             title?: components["schemas"]["TitleEnum"] | null;
+            waitlist?: components["schemas"]["SangatWaitlistPayload"] | null;
+        };
+        /**
+         * SangatWaitlistPayload
+         * @description Default SATSANG waitlist checkbox and its Sevadar-owned fields.
+         */
+        SangatWaitlistPayload: {
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Current Occupation */
+            current_occupation?: string | null;
+            /** Email */
+            email?: string | null;
+            /** On Waitlist */
+            on_waitlist: boolean;
         };
         /** SevaAreaCreate */
         SevaAreaCreate: {

@@ -1834,6 +1834,8 @@ def update_sevadar(
     _assert_qr_write_access(access, centre_id)
 
     data = body.model_dump(exclude_unset=True)
+    requested_status = data.get("status")
+    explicit_active = requested_status is SevadarStatus.ACTIVE or requested_status == SevadarStatus.ACTIVE.value
     _validate_resource_references(db, centre_id=centre_id, data=data)
 
     # Snapshot the "before" value of every scalar field this request touches,
@@ -1936,15 +1938,6 @@ def update_sevadar(
                 ),
             )
 
-    # Sevadar scalar fields
-    if "status" in data and data["status"]:
-        try:
-            sd.status = SevadarStatus(data["status"])
-        except ValueError:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Invalid status: {data['status']}",
-            )
     for k in (
         "email",
         "birth_year",
@@ -2095,6 +2088,24 @@ def update_sevadar(
                 old_value=f"count:{before_count};digest:{before_digest}",
                 new_value=f"count:{after_count};digest:{after_digest}",
             )
+    if explicit_active:
+        db.flush()
+        if not is_full_application_complete(db, sd.id):
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Complete all required application fields before setting status to Active.",
+            )
+    if requested_status is not None:
+        try:
+            sd.status = SevadarStatus(requested_status)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid status: {requested_status}",
+            )
+        db.add(sd)
+        db.flush()
     promoted = promote_pipeline_if_complete(db, sd.id, current_user.id)
     if promoted:
         audit_before["status"] = SevadarStatus.PIPELINE.value
@@ -2364,7 +2375,7 @@ def register_sevadar(
     )
 
     requested_status = body.status
-    sd_status = SevadarStatus.PIPELINE if requested_status is SevadarStatus.ACTIVE else requested_status
+    sd_status = requested_status
     sd = Sevadar(
         sangat_id=sangat_id,
         email=body.email,
@@ -2436,11 +2447,14 @@ def register_sevadar(
                     "notes": ec.notes or None,
                 },
             )
-    if requested_status is SevadarStatus.ACTIVE and is_full_application_complete(db, sd.id):
-        sd.status = SevadarStatus.ACTIVE
-        sd.updated_by = current_user.id
-        db.add(sd)
+    if requested_status is SevadarStatus.ACTIVE:
         db.flush()
+        if not is_full_application_complete(db, sd.id):
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Complete all required application fields before creating an Active Sevadar.",
+            )
 
 
     audit_service.record_registered(
@@ -2512,6 +2526,11 @@ def create_sevadar_seva(
     sd = db.get(Sevadar, sevadar_id)
     if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
+    if sd.status is not SevadarStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only Active Sevadars may receive Active Seva.",
+        )
     home_centre = _sevadar_centre_id(db, sevadar_id)
     if home_centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")

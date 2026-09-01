@@ -162,6 +162,18 @@ class SangatSevadarSummary(SQLModel):
     email: Optional[str] = None
     birth_year: Optional[int] = None
     current_occupation: Optional[str] = None
+    has_active_seva: bool = False
+
+
+class SangatWaitlistPayload(SQLModel):
+    """Default SATSANG waitlist checkbox and its Sevadar-owned fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    on_waitlist: bool
+    email: Optional[str] = None
+    birth_year: Optional[int] = None
+    current_occupation: Optional[str] = None
 
 
 class SangatDetail(SQLModel):
@@ -194,15 +206,10 @@ class SangatDetail(SQLModel):
 
 
 class SangatUpdate(SQLModel):
-    """Editable fields on a sangat person (contact + status).
-
-    All optional — only fields present in the request are updated. Mirrors
-    SevadarUpdate in sevadars.py. Sangat columns are written via raw SQL (the
-    legacy mixed-case ``title`` enum breaks ORM Sangat loads). Household suburb
-    is owned by the family (Decision 031) — use family assign/create to change it.
-    """
+    """Editable fields on a sangat person (contact + status)."""
 
     model_config = ConfigDict(extra="forbid")
+
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     title: Optional[TitleEnum] = None
@@ -213,12 +220,8 @@ class SangatUpdate(SQLModel):
     status: Optional[str] = None
     comments: Optional[str] = None
     contact_preference: Optional[str] = None
-    email: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
-    # Tick the seva waitlist on/off for this sangat person (SATSANG, centre's
-    # default waitlist). True ensures an entry exists; False soft-removes it.
-    on_waitlist: Optional[bool] = None
+    # The nested payload keeps Sevadar-owned fields out of Sangat's schema.
+    waitlist: Optional[SangatWaitlistPayload] = None
 
 
 
@@ -245,12 +248,7 @@ class FamilyCreateInline(SQLModel):
 
 
 class SangatCreate2(SQLModel):
-    """Create a brand-new sangat person (Add sangat form).
-
-    Named ``SangatCreate2`` to avoid clashing with ``SangatCreate`` in
-    app.models.sangat. Requires joining an existing family or creating one with
-    suburb (Decision 031).
-    """
+    """Create a brand-new sangat person (Add sangat form)."""
 
     centre_id: str
     first_name: str
@@ -262,10 +260,7 @@ class SangatCreate2(SQLModel):
     alt_phone: Optional[str] = None
     contact_preference: Optional[ContactPreference] = None
     comments: Optional[str] = None
-    email: Optional[str] = None
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
-    on_waitlist: bool = False
+    waitlist: Optional[SangatWaitlistPayload] = None
     family_id: Optional[str] = Field(
         default=None,
         min_length=1,
@@ -1047,7 +1042,9 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     sv_row = db.execute(
         text(
-            "SELECT id, status, email, birth_year, current_occupation "
+            "SELECT id, status, email, birth_year, current_occupation, "
+            "EXISTS (SELECT 1 FROM seva WHERE sevadar_id = sevadar.id "
+            "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva "
             "FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"
         ),
         {"sid": mid},
@@ -1064,6 +1061,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             email=sv_row[2],
             birth_year=sv_row[3],
             current_occupation=sv_row[4],
+            has_active_seva=bool(sv_row[5]),
         )
         seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
@@ -1350,23 +1348,22 @@ def create_sangat(
         new_value=SangatStatus.ACTIVE.value,
     )
 
-    if body.on_waitlist:
+    if body.waitlist is not None:
+        waitlist = body.waitlist.model_dump(exclude_unset=True)
         _apply_waitlist_request(
             db,
             sangat_id=new_sangat_id,
             centre_id=body.centre_id,
-            on_waitlist=True,
+            on_waitlist=bool(waitlist["on_waitlist"]),
             fields={
-                "birth_year": body.birth_year,
-                "current_occupation": body.current_occupation,
-                "email": body.email,
+                key: waitlist[key]
+                for key in ("birth_year", "current_occupation", "email")
+                if key in waitlist
             },
             actor_id=current_user.id,
         )
-
     db.commit()
     return _build_sangat_detail(db, new_sangat_id)
-
 
 # ---------------------------------------------------------------------------
 # PATCH /sangat/{id}
@@ -1482,16 +1479,17 @@ def update_sangat(
             params,
         )
 
-    if "on_waitlist" in data and data["on_waitlist"] is not None:
+    if body.waitlist is not None:
+        waitlist = body.waitlist.model_dump(exclude_unset=True)
         _apply_waitlist_request(
             db,
             sangat_id=sangat_id,
             centre_id=sangat_centre_id,
-            on_waitlist=bool(data["on_waitlist"]),
+            on_waitlist=bool(waitlist["on_waitlist"]),
             fields={
-                "birth_year": data.get("birth_year"),
-                "current_occupation": data.get("current_occupation"),
-                "email": data.get("email"),
+                key: waitlist[key]
+                for key in ("birth_year", "current_occupation", "email")
+                if key in waitlist
             },
             actor_id=current_user.id,
         )

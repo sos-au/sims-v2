@@ -426,6 +426,7 @@ function EditSevadarForm({
         ? "Application complete — Sevadar is now Active"
         : "Sevadar updated",
     );
+    router.push(`/sevadars/${sevadarId}`);
   };
 
   return (

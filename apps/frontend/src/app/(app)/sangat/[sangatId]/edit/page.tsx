@@ -99,10 +99,12 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     contact_preference: (sangat.contact_preference ??
       "UNSPECIFIED") as ContactPreference,
     comments: sangat.comments ?? "",
-    on_waitlist: sangat.on_waitlist,
-    email: sangat.sevadar?.email ?? "",
-    birth_year: sangat.sevadar?.birth_year ?? null,
-    current_occupation: sangat.sevadar?.current_occupation ?? "",
+    waitlist: {
+      on_waitlist: sangat.on_waitlist,
+      email: sangat.sevadar?.email ?? "",
+      birth_year: sangat.sevadar?.birth_year ?? null,
+      current_occupation: sangat.sevadar?.current_occupation ?? "",
+    },
   };
 }
 
@@ -123,9 +125,15 @@ function EditSangatForm({
   const [form, setForm] = React.useState<SangatUpdate>(() =>
     sangatToForm(sangat),
   );
-
   const set = <K extends keyof SangatUpdate>(k: K, v: SangatUpdate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+  const setWaitlist = (
+    patch: Partial<NonNullable<SangatUpdate["waitlist"]>>,
+  ) =>
+    setForm((f) => ({
+      ...f,
+      waitlist: { ...f.waitlist, ...patch } as SangatUpdate["waitlist"],
+    }));
 
   const householdLabel = householdDisplayLabel({
     surname: surnameFromMembers([
@@ -141,19 +149,26 @@ function EditSangatForm({
     ? fullName(firstName, lastName, middleName)
     : "Sangat";
   const onSave = () => {
-    if (form.on_waitlist && !form.email?.trim())
+    const waitlist = form.waitlist;
+    const requiresPipelineFields =
+      waitlist?.on_waitlist && !sangat.sevadar?.has_active_seva;
+    if (requiresPipelineFields && !waitlist?.email?.trim())
       return toast.error("Email is required for the seva waitlist");
-    if (form.on_waitlist && form.birth_year == null)
+    if (requiresPipelineFields && waitlist?.birth_year == null)
       return toast.error("Birth year is required for the seva waitlist");
-    if (form.on_waitlist && !form.current_occupation?.trim())
+    if (requiresPipelineFields && !waitlist?.current_occupation?.trim())
       return toast.error("Current occupation is required for the seva waitlist");
     update.mutate(form, {
       onSuccess: (data) => {
-        toast.success(
-          data?.sevadar?.status === "Pipeline"
-            ? "Added to seva waitlist as Pipeline"
-            : "Sangat person updated",
-        );
+        if (!waitlist?.on_waitlist) {
+          toast.success("Removed from seva waitlist");
+        } else {
+          toast.success(
+            data?.sevadar?.status === "Pipeline"
+              ? "Added to seva waitlist as Pipeline"
+              : "Added to seva waitlist",
+          );
+        }
         router.push(`/sangat/${sangatId}`);
       },
       onError: (error) => {
@@ -318,15 +333,15 @@ function EditSangatForm({
         >
           <input
             type="checkbox"
-            checked={!!form.on_waitlist}
-            onChange={(e) => set("on_waitlist", e.target.checked)}
+            checked={!!form.waitlist?.on_waitlist}
+            onChange={(e) => setWaitlist({ on_waitlist: e.target.checked })}
             style={{ width: 16, height: 16, accentColor: "var(--indigo-600)" }}
           />
           <span style={{ fontSize: 14, color: "var(--ink)", fontWeight: 600 }}>
             On the seva waitlist
           </span>
         </label>
-        {form.on_waitlist && (
+        {form.waitlist?.on_waitlist && (
           <div
             className="col"
             style={{
@@ -342,28 +357,29 @@ function EditSangatForm({
               <input
                 style={inputStyle}
                 type="email"
-                value={form.email ?? ""}
-                onChange={(e) => set("email", e.target.value)}
+                value={form.waitlist.email ?? ""}
+                onChange={(e) => setWaitlist({ email: e.target.value })}
               />
             </Field>
             <Field label="Birth year">
               <input
                 style={inputStyle}
                 type="number"
-                value={form.birth_year ?? ""}
+                value={form.waitlist.birth_year ?? ""}
                 onChange={(e) =>
-                  set(
-                    "birth_year",
-                    e.target.value ? Number(e.target.value) : null,
-                  )
+                  setWaitlist({
+                    birth_year: e.target.value ? Number(e.target.value) : null,
+                  })
                 }
               />
             </Field>
             <Field label="Current occupation">
               <input
                 style={inputStyle}
-                value={form.current_occupation ?? ""}
-                onChange={(e) => set("current_occupation", e.target.value)}
+                value={form.waitlist.current_occupation ?? ""}
+                onChange={(e) =>
+                  setWaitlist({ current_occupation: e.target.value })
+                }
               />
             </Field>
           </div>

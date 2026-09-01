@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from sqlmodel import Session, select
 
@@ -58,6 +60,9 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
             "suburb": "Carlton",
             "contact_preference": "NO",
             "comments": "Call after 6 pm",
+            "mobile": "0400000000",
+            "birth_year": 1990,
+            "email": "amrita@example.com",
             "current_occupation": "Nurse",
             "status": "Active",
         },
@@ -154,3 +159,72 @@ def test_complete_direct_application_creates_active_sevadar(authz_client, sessio
 
     assert response.status_code == 201, response.text
     assert response.json()["status"] == "Active"
+
+
+def test_manual_active_update_requires_complete_under_fourteen_application(
+    authz_client, session: Session
+):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    created = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Young",
+            "last_name": "Applicant",
+            "title": "OTHER",
+            "gender": "FEMALE",
+            "mobile": "0400000000",
+            "suburb": "Carlton",
+            "birth_year": date.today().year - 10,
+            "current_occupation": "Student",
+            "email": "young@example.com",
+            "status": "Pipeline",
+        },
+    )
+    assert created.status_code == 201, created.text
+    sevadar_id = created.json()["id"]
+
+    rejected = authz_client.patch(
+        f"{API}/sevadars/{sevadar_id}", json={"status": "Active"}
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert "required application fields" in rejected.json()["detail"]
+    assert authz_client.get(f"{API}/sevadars/{sevadar_id}").json()["status"] == "Pipeline"
+
+    completed = authz_client.patch(
+        f"{API}/sevadars/{sevadar_id}",
+        json={
+            "status": "Active",
+            "emergency_contacts": [
+                {
+                    "name": "Parent Applicant",
+                    "phone": "0400000001",
+                    "relationship": "PARENT",
+                }
+            ],
+        },
+    )
+
+
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "Active"
+
+def test_direct_active_registration_rejects_incomplete_application(authz_client, session: Session):
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Incomplete",
+            "last_name": "Applicant",
+            "status": "Active",
+            "suburb": "Carlton",
+        },
+    )
+    assert response.status_code == 422, response.text
