@@ -7,8 +7,8 @@ from datetime import date
 import pytest
 from sqlmodel import Session, select
 
-from app.main import MAX_SEVADAR_JSON_BYTES
 from app.models.centre import Centre
+from app.models.family import Family, FamilySangat
 from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.user import Role as RoleModel
@@ -110,6 +110,90 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert direct_response.headers["cache-control"] == "no-store"
     assert len(direct_response.json()["qr_code"]) >= 32
 
+
+
+def test_duplicate_use_existing_honours_leave_unchanged_suburb(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session)
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sangat = Sangat(
+        centre_id=centre.id,
+        first_name="Existing",
+        last_name="Person",
+        mobile="0400000000",
+    )
+    family = Family(centre_id=centre.id, suburb="Oldtown")
+    session.add_all([sangat, family])
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=sangat.id))
+    session.commit()
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Existing",
+            "last_name": "Person",
+            "mobile": "0400000000",
+            "suburb": "Newtown",
+            "status": "Pipeline",
+            "duplicate_action": "USE_EXISTING",
+            "duplicate_candidate_id": sangat.id,
+            "duplicate_score": 90,
+            "duplicate_field_decisions": {
+                "name": "LEAVE_UNCHANGED",
+                "mobile": "LEAVE_UNCHANGED",
+                "suburb": "LEAVE_UNCHANGED",
+                "emergency_contacts": {},
+            },
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["sangat_id"] == sangat.id
+    assert response.json()["suburb"] == "Oldtown"
+
+
+def test_duplicate_registration_redacts_cross_centre_details(authz_client, session: Session) -> None:
+    centre = _make_centre(session)
+    other = Centre(name="Other Centre", code="OTH")
+    session.add(other)
+    session.flush()
+    user = _make_user(session)
+    _assign(session, user, centre.id)
+    candidate = Sangat(
+        centre_id=other.id,
+        first_name="Cross",
+        last_name="Centre",
+        mobile="0400 111 222",
+    )
+    session.add(candidate)
+    session.commit()
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sevadars/register",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Cross",
+            "last_name": "Centre",
+            "mobile": "0400111222",
+            "suburb": "Carlton",
+            "status": "Pipeline",
+        },
+    )
+
+    assert response.status_code == 409, response.text
+    payload = next(
+        item for item in response.json()["detail"]["candidates"]
+        if item["candidate_id"] == candidate.id
+    )
+    assert payload["centre_id"] == other.id
+    assert payload["first_name"] is None
+    assert payload["mobile"] is None
 
 def test_sevadar_chunked_request_body_is_bounded(client):
     payload = iter([b"{" + b'"first_name":"' + b"x" * MAX_SEVADAR_JSON_BYTES + b'"}'])

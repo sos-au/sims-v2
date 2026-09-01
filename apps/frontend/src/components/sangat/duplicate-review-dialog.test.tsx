@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DuplicateReviewDialog } from "./duplicate-review-dialog";
+
+afterEach(cleanup);
 
 const candidate = {
   candidate_id: "person-1",
@@ -55,5 +57,33 @@ describe("DuplicateReviewDialog", () => {
     expect(screen.getByLabelText("Email decision")).toBeInTheDocument();
     expect(screen.getByLabelText("Emergency contact Synthetic Contact decision")).toBeInTheDocument();
     expect(screen.getByText("Confirm use existing")).toBeInTheDocument();
+  });
+
+  it("resets field decisions when the selected candidate changes", async () => {
+    const secondCandidate = {
+      ...candidate,
+      candidate_id: "person-2",
+      first_name: "Another",
+      emergency_contacts: [{ name: "Different Contact", phone: "0400555666" }],
+    };
+    render(
+      <DuplicateReviewDialog
+        open
+        candidate={candidate}
+        candidates={[candidate, secondCandidate]}
+        submitted={{ first_name: "Submitted", mobile: "0400999888" }}
+        centreId="centre-1"
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Use existing" }));
+    await userEvent.selectOptions(screen.getAllByLabelText("Mobile decision")[0], "USE_SUBMITTED");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Duplicate candidate" }), "person-2");
+    expect(screen.getAllByLabelText("Mobile decision")[0]).toHaveValue("LEAVE_UNCHANGED");
+    expect(screen.getByLabelText("Emergency contact Different Contact decision")).toHaveValue(
+      "LEAVE_UNCHANGED",
+    );
   });
 });

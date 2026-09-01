@@ -621,7 +621,47 @@ def test_create_sangat_rejects_duplicate_name_and_mobile(authz_client, session: 
         },
     )
     assert duplicate.status_code == 409, duplicate.text
-    assert "same first name, last name and mobile" in duplicate.json()["detail"]
+    assert duplicate.json()["detail"]["code"] == "DUPLICATE_REVIEW_REQUIRED"
+
+
+def test_create_sangat_redacts_cross_centre_duplicate_details(
+    authz_client, session: Session
+) -> None:
+    centre = _make_centre(session, "LOCAL")
+    other = _make_centre(session, "OTHER")
+    user = _make_user(session, "local-admin")
+    _assign(session, user, centre.id)
+    candidate = Sangat(
+        centre_id=other.id,
+        first_name="Cross",
+        last_name="Centre",
+        mobile="0400 111 222",
+    )
+    session.add(candidate)
+    session.commit()
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        f"{API}/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Cross",
+            "last_name": "Centre",
+            "mobile": "0400111222",
+            "family": {"suburb": "Carlton"},
+        },
+    )
+
+    assert response.status_code == 409, response.text
+    payload = next(
+        item for item in response.json()["detail"]["candidates"]
+        if item["candidate_id"] == candidate.id
+    )
+    assert payload["centre_id"] == other.id
+    assert payload["first_name"] is None
+    assert payload["last_name"] is None
+    assert payload["mobile"] is None
+    assert payload["emergency_contacts"] == []
 
 
 def test_family_search_matches_suburb_case_insensitively(authz_client, session: Session) -> None:

@@ -155,6 +155,16 @@ def _contact_values(person: dict[str, Any]) -> tuple[str, str]:
     )
 
 
+def normalise_emergency_contact_key(contact: dict[str, Any]) -> str:
+    """Return the shared key used to merge and decide emergency contacts."""
+    return "|".join(
+        (
+            normalise_match_value(contact.get("name"), "name"),
+            normalise_match_value(contact.get("phone"), "mobile"),
+        )
+    )
+
+
 def _emergency_matches(submitted: dict[str, Any], candidate: dict[str, Any]) -> bool:
     submitted_contacts = submitted.get("emergency_contacts") or submitted.get("emergency_contact") or []
     candidate_contacts = candidate.get("emergency_contacts") or candidate.get("emergency_contact") or []
@@ -271,60 +281,79 @@ def find_duplicate_candidates(
          wanted.get("emergency_contacts"))
     ):
         return []
-    params: dict[str, Any] = {}
-    exclude_sql = ""
-    params["query_limit"] = 10_000
-    if exclude_sangat_id:
-        params["exclude_id"] = exclude_sangat_id
-        exclude_sql = "AND m.id != :exclude_id"
-    rows = db.execute(
-        text(
-            "SELECT m.id, m.first_name, m.last_name, m.mobile, m.status, m.centre_id, "
-            "sd.email, c.name, f.suburb FROM sangat m "
-            "LEFT JOIN sevadar sd ON sd.sangat_id = m.id AND sd.deleted_at IS NULL "
-            "LEFT JOIN centre c ON c.id = m.centre_id "
-            "LEFT JOIN family_sangat fs ON fs.sangat_id = m.id "
-            "LEFT JOIN family f ON f.id = fs.family_id "
-            "WHERE m.deleted_at IS NULL "
-            f"{exclude_sql} ORDER BY m.id LIMIT :query_limit"
-        ),
-        params,
-    ).all()
     candidates: list[DuplicateCandidate] = []
-    for row in rows:
-        contacts = db.execute(
+    after_id: str | None = None
+    scan_page_size = 500
+    while True:
+        params: dict[str, Any] = {"scan_limit": scan_page_size}
+        cursor_sql = ""
+        if after_id is not None:
+            params["after_id"] = after_id
+            cursor_sql = "AND m.id > :after_id "
+        if exclude_sangat_id:
+            params["exclude_id"] = exclude_sangat_id
+            exclude_sql = "AND m.id != :exclude_id "
+        else:
+            exclude_sql = ""
+        rows = db.execute(
             text(
-                "SELECT ec.name, ec.phone, ec.relationship, ec.is_primary, ec.notes "
-                "FROM emergency_contact ec JOIN sevadar sd2 ON sd2.id = ec.sevadar_id "
-                "WHERE sd2.sangat_id = :sid AND sd2.deleted_at IS NULL "
-                "ORDER BY ec.is_primary DESC, ec.name"
+                "SELECT m.id, m.first_name, m.last_name, m.mobile, m.status, m.centre_id, "
+                "sd.email, c.name, f.suburb FROM sangat m "
+                "LEFT JOIN sevadar sd ON sd.sangat_id = m.id AND sd.deleted_at IS NULL "
+                "LEFT JOIN centre c ON c.id = m.centre_id "
+                "LEFT JOIN family_sangat fs ON fs.sangat_id = m.id "
+                "LEFT JOIN family f ON f.id = fs.family_id "
+                "WHERE m.deleted_at IS NULL "
+                f"{exclude_sql}{cursor_sql}"
+                "ORDER BY m.id LIMIT :scan_limit"
             ),
-            {"sid": row.id},
-        ).mappings().all()
-        candidate_dict = {
-            "first_name": row.first_name, "last_name": row.last_name,
-            "mobile": row.mobile, "email": row.email, "suburb": row.suburb,
-            "emergency_contacts": [dict(contact) for contact in contacts],
-        }
-        result = score_candidate(wanted, candidate_dict)
-        if result.score < 20:
-            continue
-        candidates.append(
-            DuplicateCandidate(
-                candidate_id=str(row.id), first_name=row.first_name,
-                last_name=row.last_name, mobile=row.mobile, email=row.email,
-                score=result.score, reasons=result.reasons, centre_id=row.centre_id,
-                centre_name=row.name, suburb=row.suburb,
-                emergency_contacts=tuple(dict(contact) for contact in contacts),
-                status=row.status,
+            params,
+        ).all()
+        if not rows:
+            break
+        for row in rows:
+            contacts = db.execute(
+                text(
+                    "SELECT ec.name, ec.phone, ec.relationship, ec.is_primary, ec.notes "
+                    "FROM emergency_contact ec JOIN sevadar sd2 ON sd2.id = ec.sevadar_id "
+                    "WHERE sd2.sangat_id = :sid AND sd2.deleted_at IS NULL "
+                    "ORDER BY ec.is_primary DESC, ec.name"
+                ),
+                {"sid": row.id},
+            ).mappings().all()
+            candidate_dict = {
+                "first_name": row.first_name, "last_name": row.last_name,
+                "mobile": row.mobile, "email": row.email, "suburb": row.suburb,
+                "emergency_contacts": [dict(contact) for contact in contacts],
+            }
+            result = score_candidate(wanted, candidate_dict)
+            if result.score < 20:
+                continue
+            candidates.append(
+                DuplicateCandidate(
+                    candidate_id=str(row.id), first_name=row.first_name,
+                    last_name=row.last_name, mobile=row.mobile, email=row.email,
+                    score=result.score, reasons=result.reasons, centre_id=row.centre_id,
+                    centre_name=row.name, suburb=row.suburb,
+                    emergency_contacts=tuple(dict(contact) for contact in contacts),
+                    status=row.status,
+                )
             )
-        )
-    candidates.sort(key=lambda item: (-item.score, item.candidate_id))
-    return candidates[:limit]
+            candidates.sort(key=lambda item: (-item.score, item.candidate_id))
+            if len(candidates) > limit:
+                candidates.pop()
+        after_id = str(rows[-1].id)
+        if len(rows) < scan_page_size:
+            break
+    return candidates
 
 
-def duplicate_candidate_payload(candidate: DuplicateCandidate) -> dict[str, object]:
-    return {
+def duplicate_candidate_payload(
+    candidate: DuplicateCandidate,
+    *,
+    redact_personal: bool = False,
+) -> dict[str, object]:
+    payload: dict[str, object] = {
         "candidate_id": candidate.candidate_id,
         "first_name": candidate.first_name,
         "last_name": candidate.last_name,
@@ -338,6 +367,11 @@ def duplicate_candidate_payload(candidate: DuplicateCandidate) -> dict[str, obje
         "emergency_contacts": list(candidate.emergency_contacts),
         "status": candidate.status,
     }
+    if redact_personal:
+        for key in ("first_name", "last_name", "mobile", "email", "suburb"):
+            payload[key] = None
+        payload["emergency_contacts"] = []
+    return payload
 
 
 def find_duplicate_sangat_id(

@@ -10,6 +10,7 @@ from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services.sangat_identity import (
     find_duplicate_candidates,
+    normalise_emergency_contact_key,
     normalise_match_value,
     score_candidate,
 )
@@ -148,3 +149,45 @@ def test_duplicate_candidates_include_bounded_fuzzy_name_matches(
 
     assert [candidate.candidate_id for candidate in candidates] == [target.id]
     assert candidates[0].reasons == ("name_phonetic",)
+
+
+def test_duplicate_contact_key_normalises_name_and_australian_phone() -> None:
+    assert normalise_emergency_contact_key({"name": " Alex ", "phone": "+61 (400) 111-222"}) == (
+        "alex|0400111222"
+    )
+
+
+def test_duplicate_candidate_scan_reaches_records_after_legacy_cutoff(
+    migrated_session: Session,
+) -> None:
+    centre = Centre(name="Large Identity Centre", code="IDENTITY-4", state="VIC")
+    migrated_session.add(centre)
+    migrated_session.flush()
+    for index in range(10_001):
+        migrated_session.add(
+            Sangat(
+                id=f"00000000-0000-7000-8000-{index:012d}",
+                centre_id=centre.id,
+                first_name=f"Unrelated {index}",
+            )
+        )
+    target = Sangat(
+        id="ffffffff-ffff-7fff-8fff-ffffffffffff",
+        centre_id=centre.id,
+        first_name="Target",
+        last_name="Person",
+        mobile="0400 111 222",
+    )
+    migrated_session.add(target)
+    migrated_session.commit()
+
+    candidates = find_duplicate_candidates(
+        migrated_session,
+        centre_id=centre.id,
+        first_name="Target",
+        last_name="Person",
+        mobile="0400 111 222",
+        limit=1,
+    )
+
+    assert [candidate.candidate_id for candidate in candidates] == [target.id]

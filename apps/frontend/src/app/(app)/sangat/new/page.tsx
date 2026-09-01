@@ -153,7 +153,13 @@ export default function AddSangatPage() {
   const familyId = selectedFamilyForCentre ? form.family_id : "";
   const duplicateLookup = React.useMemo(() => {
     if (!centreId) return null;
-    const values = [form.first_name, form.last_name, form.mobile, form.waitlist.email, form.new_suburb]
+    const values = [
+      form.first_name,
+      form.last_name,
+      form.mobile,
+      form.waitlist.email,
+      selectedFamilyForCentre?.suburb ?? form.new_suburb,
+    ]
       .map((value) => value?.trim())
       .filter(Boolean);
     if (!values.length) return null;
@@ -163,9 +169,17 @@ export default function AddSangatPage() {
       last_name: form.last_name,
       mobile: form.mobile,
       email: form.waitlist.email,
-      suburb: familyMode === "new" ? form.new_suburb : undefined,
+      suburb: selectedFamilyForCentre?.suburb ?? form.new_suburb,
     };
-  }, [centreId, familyMode, form.first_name, form.last_name, form.mobile, form.new_suburb, form.waitlist.email]);
+  }, [
+    centreId,
+    form.first_name,
+    form.last_name,
+    form.mobile,
+    form.new_suburb,
+    form.waitlist.email,
+    selectedFamilyForCentre?.suburb,
+  ]);
   const { data: liveDuplicateCandidates = [] } = useDuplicateCandidates(duplicateLookup);
 
   const canSave =
@@ -335,6 +349,29 @@ export default function AddSangatPage() {
         <Icon name="warning" style={{ width: 15, height: 15, flexShrink: 0 }} />
         Matching centre, name and mobile blocks duplicate creation on save.
       </div>
+
+      {liveDuplicateCandidates.length > 0 && (
+        <div
+          role="status"
+          className="card col"
+          style={{ gap: 8, padding: "12px 14px", marginBottom: 14, maxWidth: 720 }}
+        >
+          <strong>Live duplicate matches</strong>
+          <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
+            Review these possible matches before saving.
+          </span>
+          {liveDuplicateCandidates.map((item) => (
+            <div key={item.candidate_id} className="row" style={{ justifyContent: "space-between" }}>
+              <span>
+                {[item.first_name, item.last_name].filter(Boolean).join(" ") || "Candidate"}
+                {" — "}
+                {item.centre_name || item.centre_id || "Centre"}
+              </span>
+              <strong>{item.score}/100</strong>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div
         className="card col"

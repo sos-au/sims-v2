@@ -79,11 +79,12 @@ def candidates(
         exclude_sangat_id=body.exclude_sangat_id,
     )
     for item in result:
-        payload = duplicate_candidate_payload(item)
-        if not access.is_national and item.centre_id != body.centre_id:
-            for key in ("first_name", "last_name", "mobile", "email", "suburb", "emergency_contacts"):
-                payload[key] = None if key != "emergency_contacts" else []
-        payloads.append(payload)
+        payloads.append(
+            duplicate_candidate_payload(
+                item,
+                redact_personal=not access.is_national and item.centre_id != body.centre_id,
+            )
+        )
     return payloads
 
 

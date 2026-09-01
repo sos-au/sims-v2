@@ -54,8 +54,18 @@ function valueFor(field: string, value: DuplicateSubmitted | DuplicateCandidate)
   return value[key] || "Not recorded";
 }
 
+function normaliseContactPart(value: string | null | undefined, kind: "name" | "mobile") {
+  const raw = (value || "").normalize("NFKD").replace(/\p{M}/gu, "");
+  if (kind === "mobile") {
+    const digits = raw.replace(/\D/gu, "");
+    return digits.startsWith("61") && digits.length === 11 ? `0${digits.slice(2)}` : digits;
+  }
+  const tokens = raw.replace(/[^\p{L}\p{N}]+/gu, " ").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return kind === "name" ? tokens.sort().join(" ") : tokens.join(" ");
+}
+
 function contactKey(contact: DuplicateEmergencyContact) {
-  return `${contact.name}:${contact.phone || ""}`;
+  return `${normaliseContactPart(contact.name, "name")}|${normaliseContactPart(contact.phone, "mobile")}`;
 }
 
 export function DuplicateReviewDialog({
@@ -81,6 +91,11 @@ export function DuplicateReviewDialog({
   React.useEffect(() => {
     setSelectedId(firstCandidateId);
   }, [firstCandidateId]);
+
+  React.useEffect(() => {
+    setDecisions({});
+    setEmergencyDecisions({});
+  }, [selectedId]);
 
   React.useEffect(() => {
     if (!open) {

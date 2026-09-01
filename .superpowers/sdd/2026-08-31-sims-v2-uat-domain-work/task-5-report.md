@@ -209,3 +209,52 @@ npm run contract:check
 ```
 
 Result: all commands passed. Self-review found and fixed a missing query-parameter initialisation, a damaged Sevadar sub-resource block, aggregate-name decision handling, and a candidate-list effect dependency that could churn live lookup state. `git diff --check` passed.
+
+## Scoped re-review round 1 remediation
+
+Fixes applied:
+
+- Initialised selected Sevadar updates and linked `USE_EXISTING` to the selected Sangat.
+- Applied `KEEP_EXISTING`, `USE_SUBMITTED` and `LEAVE_UNCHANGED` decisions, including family suburb handling.
+- Applied requested waitlist/Pipeline side effects before returning a reused Sangat.
+- Redacted cross-centre personal fields in Sangat and Sevadar create conflicts for non-national users. National access retains complete comparison data.
+- Replaced the arbitrary 10,000-row matcher cutoff with keyset-paged scoring across every eligible non-deleted Sangat before retaining the bounded top results.
+- Added a visible live-match result panel during Sangat entry and included the selected existing-family suburb in requests.
+- Reset field and emergency-contact decisions when the selected candidate changes.
+- Shared a normalised emergency-contact key across the frontend dialog and Sevadar save path.
+
+Focused backend command:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py app/tests/test_family_owned_address.py::test_create_sangat_rejects_duplicate_name_and_mobile app/tests/test_family_owned_address.py::test_create_sangat_redacts_cross_centre_duplicate_details app/tests/test_pipeline.py::test_sangat_waitlist_creation_creates_pipeline app/tests/test_pipeline.py::test_reused_sangat_applies_requested_waitlist app/tests/test_sevadar_registration.py::test_duplicate_use_existing_honours_leave_unchanged_suburb app/tests/test_sevadar_registration.py::test_duplicate_registration_redacts_cross_centre_details -q
+```
+
+Result: `16 passed`.
+
+Focused frontend command:
+
+```text
+cd apps/frontend
+npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx src/lib/duplicate-matching-api.test.tsx
+```
+
+Result: unit `8` files / `39` tests passed; component `2` files / `5` tests passed. npm reported its normal `--run` argument-forwarding warnings.
+
+Additional verification:
+
+```text
+cd apps/backend
+uv run python -m py_compile app/services/sangat_identity.py app/api/routes/sangat.py app/api/routes/sevadars.py app/api/routes/duplicate_matching.py
+uv run pytest app/tests/test_route_authz.py -q
+```
+
+Result: compilation passed. `test_route_authz.py` remains red in unrelated existing fixtures: one centre hierarchy-role validation failure and six `seva_area.parent_centre_id` integrity failures.
+
+Self-review:
+
+- Confirmed complete all-centre, all-status, non-deleted scanning with no arbitrary scan cutoff; only the bounded output list is retained.
+- Confirmed create conflicts expose candidate ids, centre and score while cross-centre personal fields are redacted for non-national access.
+- Confirmed selected Sevadar decisions no longer raise `NameError`, preserve unchanged suburb, and use one contact-key format.
+- Confirmed reused Sangat waitlist fields are applied before the authoritative response.
+- Confirmed live requests include Pipeline email and existing-family suburb, and live scores are visible before save.

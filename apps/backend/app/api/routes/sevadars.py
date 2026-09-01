@@ -109,6 +109,7 @@ from app.services.qr_credentials import (
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
     find_duplicate_candidates,
+    normalise_emergency_contact_key,
     record_duplicate_review,
 )
 from app.services.duplicate_matching import effective_duplicate_threshold
@@ -2231,6 +2232,7 @@ def register_sevadar(
     is set) for an existing person, in one step."""
     duplicate_candidates: list = []
     selected_duplicate = None
+    selected_updates: dict[str, object] = {}
     emergency_contacts_for_insert: list[dict[str, object]] | None = None
     if body.sangat_id is None:
         _assert_qr_write_access(access, body.centre_id)
@@ -2271,7 +2273,15 @@ def register_sevadar(
                 detail={
                     "code": "DUPLICATE_REVIEW_REQUIRED",
                     "message": "Review likely duplicate profiles before registration.",
-                    "candidates": [duplicate_candidate_payload(item) for item in duplicate_candidates],
+                    "candidates": [
+                        duplicate_candidate_payload(
+                            item,
+                            redact_personal=(
+                                not access.is_national and item.centre_id != body.centre_id
+                            ),
+                        )
+                        for item in duplicate_candidates
+                    ],
                 },
             )
         if body.duplicate_action == "USE_EXISTING":
@@ -2286,6 +2296,7 @@ def register_sevadar(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={"code": "DUPLICATE_CANDIDATE_CHANGED", "message": "Candidate changed; review again."},
                 )
+            selected_updates["sangat_id"] = selected_duplicate.candidate_id
             decisions = body.duplicate_field_decisions
             if decisions.get("name") in {"KEEP_EXISTING", "USE_SUBMITTED", "LEAVE_UNCHANGED"}:
                 decisions = {
@@ -2303,32 +2314,35 @@ def register_sevadar(
                 selected_updates["email"] = selected_duplicate.email
             if decisions.get("suburb") == "KEEP_EXISTING":
                 selected_updates["suburb"] = selected_duplicate.suburb
-            submitted_contacts = [item.model_dump() for item in (body.emergency_contacts or [])]
+            submitted_contacts = [
+                item.model_dump() for item in (body.emergency_contacts or [])
+            ]
             candidate_contacts = [dict(item) for item in selected_duplicate.emergency_contacts]
             merged_contacts: list[dict[str, object]] = []
             for contact in [*candidate_contacts, *submitted_contacts]:
-                key = (str(contact.get("name") or "").strip().casefold(), str(contact.get("phone") or "").strip())
-                if not any(
-                    (str(existing.get("name") or "").strip().casefold(), str(existing.get("phone") or "").strip()) == key
-                    for existing in merged_contacts
-                ):
+                key = normalise_emergency_contact_key(contact)
+                if not any(normalise_emergency_contact_key(existing) == key for existing in merged_contacts):
                     merged_contacts.append(contact)
             contact_decisions = decisions.get("emergency_contacts", {})
             emergency_contacts_for_insert = []
-            for index, contact in enumerate(merged_contacts):
-                decision = contact_decisions.get(str(index), "LEAVE") if isinstance(contact_decisions, dict) else "LEAVE"
-                key = (str(contact.get("name") or "").strip().casefold(), str(contact.get("phone") or "").strip())
+            for contact in merged_contacts:
+                key = normalise_emergency_contact_key(contact)
+                decision = (
+                    contact_decisions.get(key, "LEAVE_UNCHANGED")
+                    if isinstance(contact_decisions, dict)
+                    else "LEAVE_UNCHANGED"
+                )
                 existing = next(
                     (
                         item for item in candidate_contacts
-                        if (str(item.get("name") or "").strip().casefold(), str(item.get("phone") or "").strip()) == key
+                        if normalise_emergency_contact_key(item) == key
                     ),
                     None,
                 )
                 submitted = next(
                     (
                         item for item in submitted_contacts
-                        if (str(item.get("name") or "").strip().casefold(), str(item.get("phone") or "").strip()) == key
+                        if normalise_emergency_contact_key(item) == key
                     ),
                     None,
                 )
@@ -2387,17 +2401,8 @@ def register_sevadar(
             )
         if body.suburb is not None and str(body.suburb).strip() and (
             selected_duplicate is None
-            or body.duplicate_field_decisions.get("suburb") in {"USE_SUBMITTED", "KEEP_EXISTING"}
+            or body.duplicate_field_decisions.get("suburb") == "USE_SUBMITTED"
         ):
-            sangat_cols["updated_by"] = current_user.id
-            sets = ", ".join(f"{c}=:{c}" for c in sangat_cols)
-            params = dict(sangat_cols)
-            params["sid"] = sangat_id
-            db.execute(
-                text(f"UPDATE sangat SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:sid"),
-                params,
-            )
-        if body.suburb is not None and str(body.suburb).strip():
             set_family_suburb_for_sangat(
                 db,
                 sangat_id=sangat_id,

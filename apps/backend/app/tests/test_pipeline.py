@@ -6,6 +6,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.centre import Centre
+from app.models.family import Family, FamilySangat
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.role_enum import Role
@@ -176,4 +177,53 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
     )
 
     assert response.status_code == 201, response.text
+    assert response.json()["sevadar"]["status"] == "Pipeline"
+
+
+def test_reused_sangat_applies_requested_waitlist(authz_client, session: Session):
+    from app.models.waitlist import WaitlistType
+
+    centre = Centre(name="Melbourne", code="MEL")
+    candidate = Sangat(
+        centre_id=centre.id,
+        first_name="Existing",
+        last_name="Person",
+        mobile="0400000000",
+    )
+    family = Family(centre_id=centre.id, suburb="Carlton")
+    session.add_all([centre, candidate, family])
+    session.flush()
+    session.add(FamilySangat(family_id=family.id, sangat_id=candidate.id))
+    session.add(WaitlistType(code="SATSANG", name="Satsang"))
+    user = User(username="reuse-admin", email="reuse-admin@example.com")
+    session.add(user)
+    session.flush()
+    role = session.exec(select(RoleModel).where(RoleModel.name == Role.CENTRE_ADMIN.value)).one()
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=centre.id))
+    session.commit()
+    authz_client.set_user(user)
+
+    response = authz_client.post(
+        "/api/v1/sangat",
+        json={
+            "centre_id": centre.id,
+            "first_name": "Existing",
+            "last_name": "Person",
+            "mobile": "0400000000",
+            "family_id": family.id,
+            "duplicate_action": "USE_EXISTING",
+            "duplicate_candidate_id": candidate.id,
+            "duplicate_score": 100,
+            "duplicate_field_decisions": {"name": "KEEP_EXISTING", "mobile": "KEEP_EXISTING"},
+            "waitlist": {
+                "on_waitlist": True,
+                "birth_year": 1990,
+                "current_occupation": "Engineer",
+                "email": "existing@example.com",
+            },
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["id"] == candidate.id
     assert response.json()["sevadar"]["status"] == "Pipeline"

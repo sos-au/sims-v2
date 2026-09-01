@@ -627,11 +627,12 @@ def review_duplicate_candidates(
     )
     payloads = []
     for item in candidates:
-        payload = duplicate_candidate_payload(item)
-        if not access.is_national and item.centre_id != body.centre_id:
-            for key in ("first_name", "last_name", "mobile", "email", "suburb", "emergency_contacts"):
-                payload[key] = None if key != "emergency_contacts" else []
-        payloads.append(DuplicateCandidateRead(**payload))
+        payloads.append(
+            duplicate_candidate_payload(
+                item,
+                redact_personal=not access.is_national and item.centre_id != body.centre_id,
+            )
+        )
     return payloads
 
 
@@ -1263,7 +1264,15 @@ def create_sangat(
             detail={
                 "code": "DUPLICATE_REVIEW_REQUIRED",
                 "message": "Review likely duplicate profiles before creating a new person.",
-                "candidates": [duplicate_candidate_payload(item) for item in candidates],
+                "candidates": [
+                    duplicate_candidate_payload(
+                        item,
+                        redact_personal=(
+                            not access.is_national and item.centre_id != body.centre_id
+                        ),
+                    )
+                    for item in candidates
+                ],
             },
         )
     if body.duplicate_action == "USE_EXISTING":
@@ -1306,6 +1315,20 @@ def create_sangat(
             db, action="duplicate_review.record", entity_type="duplicate_review",
             entity_id=review.id, actor_id=current_user.id, centre_id=body.centre_id,
             field="decision", old_value=None, new_value=body.duplicate_action)
+        if body.waitlist is not None:
+            waitlist = body.waitlist.model_dump(exclude_unset=True)
+            _apply_waitlist_request(
+                db,
+                sangat_id=selected.candidate_id,
+                centre_id=selected.centre_id,
+                on_waitlist=bool(waitlist["on_waitlist"]),
+                fields={
+                    key: waitlist[key]
+                    for key in ("birth_year", "current_occupation", "email")
+                    if key in waitlist
+                },
+                actor_id=current_user.id,
+            )
         db.commit()
         return _build_sangat_detail(db, selected.candidate_id)
     if body.family_id:
