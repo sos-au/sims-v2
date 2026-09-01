@@ -146,3 +146,98 @@ Result: both commands passed. The TypeScript contract was regenerated after the 
 - Running `scripts/verify_api_contract.py` from `apps/frontend` without the backend uv environment failed with `ModuleNotFoundError: No module named 'fastapi'`; the same verification passed from `apps/backend` with its uv environment.
 - The frontend npm wrapper runs the unit suite before the requested component test and reports npm argument warnings. The requested component test and all wrapper unit tests passed.
 - Direct database writes that bypass the service and API are outside the central application guard boundary; existing database integrity triggers continue to protect assignment centre and event-type consistency.
+
+## Review round 1 fixes
+
+### TDD red
+
+Added the hosted-guest closure regression before adding the guard call:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_hosted_guest_and_temporary_subjects.py -q -k end_hosted_guest_rejects_active_seva
+```
+
+Result after correcting the test fixture's required `parent_centre_id`:
+
+```text
+FAILED ...::test_end_hosted_guest_rejects_active_seva - Failed: DID NOT RAISE HTTPException
+```
+
+Added the contract regression before changing the request annotations:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_seva_assignment_integrity.py -q -k seva_request_roles_expose_approved_enum
+```
+
+Result:
+
+```text
+FAILED ...::test_seva_request_roles_expose_approved_enum - KeyError: '$ref'
+```
+
+### Fixes
+
+- `end_hosted_guest` now loads the local Sevadar and calls
+  `seva_service.assert_no_active_seva_before_status_change` with `CLOSED`
+  before mutating either the hosted-guest profile or Sevadar. Active Seva
+  therefore rejects closure with HTTP 422 and leaves both records unchanged.
+- `SevaCreateBody.role` is now `SevaRole`, and `SevaUpdateBody.role` is now
+  `SevaRole | None`. `_parse_role` accepts the typed enum and string boundary
+  values.
+- Regenerated `packages/api-contracts/openapi.json` and
+  `packages/api-contracts/openapi-types.ts`; both request bodies now reference
+  the exact approved `SevaRole` enum.
+- Typed the Seva dialog, rotation board, report selector and report filter
+  role values from the generated `SevaRole` type. Selector values and labels
+  remain the exact approved 12 assignment roles.
+- Added the hosted-guest closure regression and request-schema enum regression.
+  Existing Seva dialog coverage still asserts the exact selector values.
+- Updated the hosted-guest test taxonomy fixture with the required centre
+  scope. No allocation, placement, QR, attendance, card, rotation or
+  authentication behaviour changed.
+
+### Focused verification
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_seva_assignment_integrity.py app/tests/test_seva_create_explicit_event.py app/tests/test_qr_credentials.py app/tests/test_hosted_guest_and_temporary_subjects.py -q -rA
+```
+
+Result: `31 passed`.
+
+```text
+cd apps/frontend
+./node_modules/.bin/vitest run --config vitest.component.config.ts src/components/sevadars/seva-dialog.test.tsx
+```
+
+Result: `Test Files 1 passed; Tests 7 passed`.
+
+```text
+cd apps/backend
+uv run python ../../scripts/verify_api_contract.py --write
+uv run python ../../scripts/verify_api_contract.py
+```
+
+Result: both commands printed `PASS: API contract artefacts are current`.
+
+```text
+cd apps/frontend
+npm run contract:generate
+```
+
+Result: `openapi.json → openapi-types.ts`.
+
+### Self-review
+
+- Hosted-guest closure now uses the same central reverse guard as direct
+  Sevadar status updates, before any closure mutation or commit.
+- The guard checks non-deleted Active Seva and rejects only non-Active targets;
+  normal closure remains allowed when no Active Seva exists.
+- OpenAPI create and update bodies expose `SevaRole`, not unrestricted strings.
+- Generated TypeScript request types and all amended selectors use the same
+  approved enum. No retired or person-level role was introduced.
+- The new tests fail on the pre-fix behaviour and pass after the fix.
+- `git diff --check` passed. No formatter, linter, typecheck or project-wide
+  suite was run.

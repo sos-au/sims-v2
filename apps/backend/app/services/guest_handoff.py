@@ -37,6 +37,7 @@ from app.models.sevadar import (
     SevadarStatus,
 )
 from app.services import audit_service
+from app.services import seva_service
 from app.services.files import set_sevadar_photo
 from app.services.identifiers import IdentifierAliasConflict, create_external_alias
 from app.services.presentation_filenames import (
@@ -662,6 +663,12 @@ def end_hosted_guest(
             detail="Hosted guest is not active",
         )
 
+    sevadar = db.get(Sevadar, row.local_sevadar_id)
+    if sevadar is not None:
+        seva_service.assert_no_active_seva_before_status_change(
+            db, sevadar.id, SevadarStatus.CLOSED
+        )
+
     now = ended_at or utc_now()
     if now.tzinfo is not None:
         now = now.replace(tzinfo=None)
@@ -670,7 +677,6 @@ def end_hosted_guest(
     row.updated_by = actor_id
     db.add(row)
 
-    sevadar = db.get(Sevadar, row.local_sevadar_id)
     if sevadar is not None:
         sevadar.status = SevadarStatus.CLOSED
         sevadar.updated_by = actor_id

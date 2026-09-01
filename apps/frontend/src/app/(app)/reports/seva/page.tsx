@@ -19,8 +19,9 @@ import { useSevaAreaFullTree } from "@/lib/areas-api";
 import { downloadSevaReportCsv, useSevaReport } from "@/lib/seva-report-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { getTodayIsoDate } from "@/lib/utils";
+import type { SevaRole } from "@/lib/api-types";
 
-const ROLES = [
+const ROLES: { value: "" | SevaRole; label: string }[] = [
   { value: "", label: "Any role" },
   { value: "SEVADAR", label: "Sevadar" },
   { value: "HEAD_SEVADAR", label: "Head Sevadar" },
@@ -34,7 +35,7 @@ const ROLES = [
   { value: "CHAIRMAN", label: "Chairman" },
   { value: "REPRESENTATIVE", label: "Representative" },
   { value: "THIRD_INCHARGE", label: "Third Incharge" },
-] as const;
+];
 
 export default function SevaReportPage() {
   const router = useRouter();
@@ -45,7 +46,7 @@ export default function SevaReportPage() {
   const [search, setSearch] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");
   const [areaId, setAreaId] = React.useState("");
-  const [role, setRole] = React.useState("");
+  const [role, setRole] = React.useState<"" | SevaRole>("");
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
 

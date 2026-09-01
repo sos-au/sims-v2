@@ -10450,9 +10450,8 @@
             "type": "string"
           },
           "role": {
-            "default": "SEVADAR",
-            "title": "Role",
-            "type": "string"
+            "$ref": "#/components/schemas/SevaRole",
+            "default": "SEVADAR"
           },
           "seva_area_id": {
             "title": "Seva Area Id",
@@ -11206,13 +11205,12 @@
           "role": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/SevaRole"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Role"
+            ]
           },
           "seva_area_id": {
             "anyOf": [

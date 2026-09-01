@@ -17,7 +17,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
 import { useEvents } from "@/lib/events-api";
 import { useCreateSeva, useUpdateSeva } from "@/lib/seva-api";
-import type { SevaAreaNode, SevaRecord } from "@/lib/api-types";
+import type { SevaAreaNode, SevaRecord, SevaRole } from "@/lib/api-types";
 import { useCentre } from "@/components/centre-context";
 import { getTodayIsoDate } from "@/lib/utils";
 
@@ -29,7 +29,7 @@ import { getTodayIsoDate } from "@/lib/utils";
 const EXCLUDED_NAMES = new Set(["Attendance Register", "Master Tour"]);
 
 /** Role options: ground label -> enum value. */
-const ROLE_OPTIONS: { value: string; label: string }[] = [
+const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
   { value: "SEVADAR", label: "Sevadar" },
   { value: "HEAD_SEVADAR", label: "Head Sevadar" },
   { value: "SECOND_INCHARGE", label: "Second Incharge" },
@@ -186,7 +186,7 @@ function SevaDialogBody({
   const [categoryId, setCategoryId] = React.useState(initial.categoryId);
   const [areaId, setAreaId] = React.useState(initial.areaId);
   const [leafId, setLeafId] = React.useState(initial.leafId);
-  const [role, setRole] = React.useState(initial.role);
+  const [role, setRole] = React.useState<SevaRole>(initial.role as SevaRole);
   const [startDate, setStartDate] = React.useState(initial.startDate);
   const [startDateTouched, setStartDateTouched] = React.useState(false);
   const [endDate, setEndDate] = React.useState(initial.endDate);

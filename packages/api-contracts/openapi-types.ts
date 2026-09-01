@@ -6251,11 +6251,8 @@ export interface components {
         SevaCreateBody: {
             /** Event Id */
             event_id: string;
-            /**
-             * Role
-             * @default SEVADAR
-             */
-            role: string;
+            /** @default SEVADAR */
+            role: components["schemas"]["SevaRole"];
             /** Seva Area Id */
             seva_area_id: string;
             /** Start Date */
@@ -6450,8 +6447,7 @@ export interface components {
         SevaUpdateBody: {
             /** End Date */
             end_date?: string | null;
-            /** Role */
-            role?: string | null;
+            role?: components["schemas"]["SevaRole"] | null;
             /** Seva Area Id */
             seva_area_id?: string | null;
             /** Start Date */

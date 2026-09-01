@@ -241,3 +241,11 @@ def test_seva_activation_requires_active_sevadar(migrated_session: Session) -> N
         )
     assert error.value.status_code == 422
     assert "Active Sevadar" in error.value.detail
+
+
+def test_seva_request_roles_expose_approved_enum() -> None:
+    create_role = SevaCreateBody.model_json_schema()["properties"]["role"]
+    update_role = SevaUpdateBody.model_json_schema()["properties"]["role"]
+
+    assert create_role["$ref"] == "#/$defs/SevaRole"
+    assert update_role["anyOf"][0]["$ref"] == "#/$defs/SevaRole"

@@ -101,13 +101,13 @@ class SevaCreateBody(SQLModel):
 
     event_id: str
     seva_area_id: str
-    role: str = SevaRole.SEVADAR.value
+    role: SevaRole = SevaRole.SEVADAR
     start_date: Optional[date] = None
 
 
 class SevaUpdateBody(SQLModel):
     seva_area_id: Optional[str] = None
-    role: Optional[str] = None
+    role: Optional[SevaRole] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     status: Optional[str] = None
@@ -164,7 +164,7 @@ def _to_record(db, seva: Seva) -> SevaRecord:
     )
 
 
-def _parse_role(value: str) -> SevaRole:
+def _parse_role(value: str | SevaRole) -> SevaRole:
     try:
         return SevaRole(value)
     except ValueError:

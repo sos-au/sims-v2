@@ -167,7 +167,7 @@ function RotatePicker({
   );
 }
 
-const ROLE_OPTIONS = [
+const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
   { value: "SEVADAR", label: "Sevadar" },
   { value: "HEAD_SEVADAR", label: "Head Sevadar" },
   { value: "SECOND_INCHARGE", label: "Second Incharge" },
