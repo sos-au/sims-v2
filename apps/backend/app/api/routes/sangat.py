@@ -1015,6 +1015,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     Shared by GET /sangat/{id}, and reused by PATCH/POST so a write returns the
     same enriched shape the read endpoint produces. Raises 404 if not found.
     """
+    exclude_et_ids = _get_exclude_et_ids(db)
 
     row = db.execute(
         text(
@@ -1079,6 +1080,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             status=sv_row[1],
             has_active_seva=bool(sv_row[2]),
         )
+        seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
     # Family membership + household suburb (Decision 031)
     fam_row = db.execute(

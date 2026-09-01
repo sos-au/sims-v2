@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import zlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -16,6 +16,8 @@ from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
+from app.models.seva import Seva
+from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -267,12 +269,46 @@ def test_sangat_detail_does_not_expose_sevadar_owned_fields(authz_client, sessio
     user = _make_user(session, "ownership-check")
     _assign(session, user, centre.id)
     sevadar = _make_sevadar(session, centre.id)
-    authz_client.set_user(user)
 
+    event_type = EventType(code="OWN-ET", name="Ownership test event")
+    category = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Seva category",
+        code="CATEGORY",
+        depth=0,
+    )
+    area = SevaArea(
+        parent_centre_id=centre.id,
+        parent_id=category.id,
+        event_type_id=event_type.id,
+        name="Seva area",
+        code="AREA",
+        depth=1,
+    )
+    event = Event(
+        centre_id=centre.id,
+        event_type_id=event_type.id,
+        name="Ownership test seva",
+    )
+    session.add_all([event_type, category, area, event])
+    session.add(
+        Seva(
+            sevadar_id=sevadar.id,
+            event_id=event.id,
+            seva_area_id=area.id,
+            start_date=date(2026, 1, 1),
+        )
+    )
+    session.commit()
+
+    authz_client.set_user(user)
     response = authz_client.get(f"/api/v1/sangat/{sevadar.sangat_id}")
 
     assert response.status_code == 200, response.text
-    summary = response.json()["sevadar"]
+    body = response.json()
+    assert body["seva_area"] == "Seva category · Seva area"
+    summary = body["sevadar"]
     assert "email" not in summary
     assert "birth_year" not in summary
     assert "current_occupation" not in summary

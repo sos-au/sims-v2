@@ -486,3 +486,29 @@ npm run test:e2e:harness
 Running 24 tests using 1 worker
 24 passed (1.5m)
 ```
+
+## Final review regression repair
+
+`_build_sangat_detail` now retains the existing `_resolve_seva_area_label`
+lookup. It resolves the current active non-noise Seva assignment with the
+existing event-type exclusions and populates `SangatDetail.seva_area`. The
+Sangat Sevadar summary remains limited to the ownership-safe fields; email,
+birth year and current occupation remain excluded.
+
+Focused regression test:
+
+```text
+uv run --locked --env-file .env.test pytest app/tests/test_sevadar_profile_export.py::test_sangat_detail_does_not_expose_sevadar_owned_fields -q
+.                                                                        [100%]
+```
+
+Focused backend checks:
+
+```text
+uv run --locked ruff check app/api/routes/sangat.py app/tests/test_sevadar_profile_export.py
+All checks passed!
+uv run --locked ruff format --check app/api/routes/sangat.py app/tests/test_sevadar_profile_export.py
+2 files already formatted
+uv run --locked mypy app/api/routes/sangat.py
+Success: no issues found in 1 source file
+```
