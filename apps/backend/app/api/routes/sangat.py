@@ -674,7 +674,7 @@ def list_sangats(
     current_year = date.today().year
 
     # Build WHERE clauses
-    where_parts: list[str] = ["m.deleted_at IS NULL"]
+    where_parts: list[str] = []
     params: dict = {}
 
     # Centre scoping: limit to the centres this user may see.
@@ -725,12 +725,12 @@ def list_sangats(
     # Sevadar filter join clause
     filter_val = (filter or "all").lower()
     if filter_val == "sevadars":
-        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "JOIN sevadar sv ON sv.sangat_id = m.id"
     elif filter_val == "non_sevadars":
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
         where_parts.append("sv.id IS NULL")
     else:
-        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id AND sv.deleted_at IS NULL"
+        join_clause = "LEFT JOIN sevadar sv ON sv.sangat_id = m.id"
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
@@ -797,7 +797,7 @@ def list_sangats(
     photo_rows = db.execute(
         text(
             f"SELECT s.sangat_id, s.photo_file_id FROM sevadar s "
-            f"WHERE s.sangat_id IN ({placeholders}) AND s.deleted_at IS NULL"
+            f"WHERE s.sangat_id IN ({placeholders})"
         )
     ).all()
     sangat_photo: dict[str, str] = {r[0]: r[1] for r in photo_rows if r[1]}
@@ -1022,7 +1022,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             "m.alt_phone, m.status, m.contact_preference, m.comments, "
             "m.title, m.middle_name, sv.photo_file_id "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
-            "AND sv.deleted_at IS NULL WHERE m.id = :sid"
+            "WHERE m.id = :sid"
         ),
         {"sid": sangat_id},
     ).first()
@@ -1064,7 +1064,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             "SELECT id, status, email, birth_year, current_occupation, "
             "EXISTS (SELECT 1 FROM seva WHERE sevadar_id = sevadar.id "
             "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva "
-            "FROM sevadar WHERE sangat_id = :sid AND deleted_at IS NULL LIMIT 1"
+            "FROM sevadar WHERE sangat_id = :sid LIMIT 1"
         ),
         {"sid": mid},
     ).first()
@@ -1114,9 +1114,8 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             text(
                 "SELECT fm2.sangat_id, m2.first_name, m2.last_name, sv2.id IS NOT NULL AS is_sv "
                 "FROM family_sangat fm2 "
-                "JOIN sangat m2 ON m2.id = fm2.sangat_id AND m2.deleted_at IS NULL "
+                "JOIN sangat m2 ON m2.id = fm2.sangat_id "
                 "LEFT JOIN sevadar sv2 ON sv2.sangat_id = fm2.sangat_id "
-                "AND sv2.deleted_at IS NULL "
                 "WHERE fm2.family_id = :fid AND fm2.sangat_id != :sid"
             ),
             {"fid": family_id, "sid": mid},
@@ -1196,7 +1195,7 @@ def get_sangat(
 ) -> SangatDetail:
     """Get one sangat person with full contact info and household."""
     row = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT centre_id FROM sangat WHERE id = :sid"),
         {"sid": sangat_id},
     ).first()
     if row is None:
@@ -1298,7 +1297,7 @@ def create_sangat(
                        {**updates, "sid": selected.candidate_id})
         if decisions.get("email") == "USE_SUBMITTED" and submitted["email"]:
             db.execute(text("UPDATE sevadar SET email=:email, updated_by=:uid, updated_at=CURRENT_TIMESTAMP "
-                            "WHERE sangat_id=:sid AND deleted_at IS NULL"),
+                            "WHERE sangat_id=:sid"),
                        {"email": submitted["email"], "uid": current_user.id, "sid": selected.candidate_id})
         if decisions.get("suburb") == "USE_SUBMITTED" and suburb:
             set_family_suburb_for_sangat(db, sangat_id=selected.candidate_id,
@@ -1488,7 +1487,7 @@ def update_sangat(
     owned by the family (Decision 031).
     """
     exists = db.execute(
-        text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT id, centre_id FROM sangat WHERE id = :sid"),
         {"sid": sangat_id},
     ).first()
     if exists is None:
@@ -1692,7 +1691,7 @@ def assign_family(
 ) -> SangatDetail:
     """Join an existing family or create a new household with suburb."""
     row = db.execute(
-        text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT id, centre_id FROM sangat WHERE id = :sid"),
         {"sid": sangat_id},
     ).first()
     if row is None:
@@ -2097,7 +2096,6 @@ def list_families(
             f"(({suburb_match}) OR EXISTS ("
             "SELECT 1 FROM family_sangat fm_search "
             "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-            "AND m_search.deleted_at IS NULL "
             "AND m_search.centre_id = f.centre_id "
             "WHERE fm_search.family_id = f.id "
             f"AND {member_match}"
@@ -2147,8 +2145,8 @@ def list_families(
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
-            f"AND m.deleted_at IS NULL AND m.centre_id = f.centre_id "
-            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id AND sv.deleted_at IS NULL "
+            f"AND m.centre_id = f.centre_id "
+            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
         )

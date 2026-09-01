@@ -53,7 +53,7 @@ def create_placement(
     actor_id: str,
 ) -> PlacementRecord:
     sevadar = db.get(Sevadar, sevadar_id)
-    if sevadar is None or sevadar.deleted_at is not None:
+    if sevadar is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     if sevadar.status != SevadarStatus.ACTIVE:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Sevadar is not active")

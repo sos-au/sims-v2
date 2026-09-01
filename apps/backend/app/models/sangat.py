@@ -1,13 +1,11 @@
 """Sangat and SangatAddress models."""
 
-from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Optional
 
 import sqlalchemy as sa
 from sqlmodel import Field, Relationship, SQLModel
 
-from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 from app.models.centre import AustralianState
 
@@ -80,7 +78,6 @@ class Sangat(AuditBase, table=True):
         default=ContactPreference.UNSPECIFIED, nullable=False
     )
     comments: Optional[str] = Field(default=None, nullable=True)
-    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
     # Relationships
     addresses: list["SangatAddress"] = Relationship(back_populates="sangat")

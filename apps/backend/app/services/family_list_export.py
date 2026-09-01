@@ -138,7 +138,6 @@ def build_family_export_rows(
             f"(({suburb_match}) OR EXISTS ("
             "SELECT 1 FROM family_sangat fm_search "
             "JOIN sangat m_search ON m_search.id = fm_search.sangat_id "
-            "AND m_search.deleted_at IS NULL "
             "AND m_search.centre_id = f.centre_id "
             "WHERE fm_search.family_id = f.id "
             f"AND {member_match}"
@@ -170,8 +169,8 @@ def build_family_export_rows(
             f"FROM family_sangat fm "
             f"JOIN family f ON f.id = fm.family_id "
             f"JOIN sangat m ON m.id = fm.sangat_id "
-            f"AND m.deleted_at IS NULL AND m.centre_id = f.centre_id "
-            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id AND sv.deleted_at IS NULL "
+            f"AND m.centre_id = f.centre_id "
+            f"LEFT JOIN sevadar sv ON sv.sangat_id = fm.sangat_id "
             f"WHERE fm.family_id IN ({placeholders}) "
             f"ORDER BY fm.family_id, m.last_name, m.first_name"
         ),

@@ -312,7 +312,7 @@ def export_placement_handoff(
     placement_id: str,
 ) -> GuestHandoffExportResponse:
     sevadar = db.get(Sevadar, sevadar_id)
-    if sevadar is None or sevadar.deleted_at is not None:
+    if sevadar is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     if sevadar.profile_kind == SevadarProfileKind.HOSTED_GUEST.value:
         raise HTTPException(

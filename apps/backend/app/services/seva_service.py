@@ -40,7 +40,7 @@ EXCLUDED_AREA_NAMES = {"Attendance Register"}
 def assert_sevadar_active_for_seva(db, sevadar_id: str) -> None:
     """Reject Active Seva unless the linked Sevadar is Active."""
     sevadar = db.get(Sevadar, sevadar_id)
-    if sevadar is None or sevadar.deleted_at is not None:
+    if sevadar is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Sevadar not found.",

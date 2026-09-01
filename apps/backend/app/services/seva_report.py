@@ -190,8 +190,6 @@ def build_seva_report(
 
     where = [
         "s.deleted_at IS NULL",
-        "sv.deleted_at IS NULL",
-        "m.deleted_at IS NULL",
         "s.status = 'ACTIVE'",
     ]
     params: dict[str, Any] = {"lim": limit}

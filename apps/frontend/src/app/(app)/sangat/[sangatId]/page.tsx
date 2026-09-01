@@ -428,6 +428,7 @@ export default function SangatProfilePage() {
             </div>
           )}
         </div>
+        </div>
       <PersonDeleteDialog
         open={showDelete}
         type="SANGAT"
@@ -437,3 +438,4 @@ export default function SangatProfilePage() {
       />
     </div>
   );
+}

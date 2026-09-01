@@ -92,12 +92,12 @@ def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
         )
     lock_clause = " FOR UPDATE" if dialect != "sqlite" else ""
     row = db.execute(
-        text("SELECT id, status, deleted_at FROM sevadar WHERE id = :sid" + lock_clause),
+        text("SELECT id, status FROM sevadar WHERE id = :sid" + lock_clause),
         {"sid": sevadar_id},
     ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
-    if row.status != "Active" or row.deleted_at is not None:
+    if row.status != "Active":
         raise HTTPException(
             status_code=409,
             detail="Sevadar is not active",
@@ -593,7 +593,7 @@ def _attendance_where(
             "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
             "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
             "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' AND s.deleted_at IS NULL "
+            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
             "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
             "OR (leaf.depth = 0 AND leaf.name = :cat)))"
         )

@@ -212,7 +212,7 @@ def create_pipeline_for_sangat(
 ) -> Sevadar:
     """Create or update the single linked Pipeline record for a Sangat person."""
     sangat = db.get(Sangat, sangat_id)
-    if sangat is None or sangat.deleted_at is not None or sangat.centre_id != centre_id:
+    if sangat is None or sangat.centre_id != centre_id:
         raise PipelineError("Sangat person does not belong to this centre.")
     birth_year, occupation, email = _require_pipeline_values(birth_year, occupation, email)
     sevadar = db.exec(select(Sevadar).where(Sevadar.sangat_id == sangat_id)).first()
@@ -255,7 +255,7 @@ def apply_waitlist_checkbox(
     if type_id is None:
         raise PipelineError("The default SATSANG waitlist is not configured.")
     sangat = db.get(Sangat, sangat_id)
-    if sangat is None or sangat.deleted_at is not None or sangat.centre_id != centre_id:
+    if sangat is None or sangat.centre_id != centre_id:
         raise PipelineError("Sangat person does not belong to this centre.")
     fields = pipeline_fields or {}
     if not on_waitlist:
@@ -317,7 +317,7 @@ def is_full_application_complete(db: Session, sevadar_id: str) -> bool:
             "SELECT s.centre_id, s.title, s.gender, s.first_name, s.last_name, s.mobile, "
             "d.birth_year, d.current_occupation, d.email "
             "FROM sevadar d JOIN sangat s ON s.id = d.sangat_id "
-            "WHERE d.id = :sid AND d.deleted_at IS NULL AND s.deleted_at IS NULL"
+            "WHERE d.id = :sid"
         ),
         {"sid": sevadar_id},
     ).first()

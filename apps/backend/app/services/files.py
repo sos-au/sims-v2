@@ -567,8 +567,8 @@ def purge_files(db: Session, *, older_than_days: int = 7, dry_run: bool = False)
                 "AND created_at < :cutoff "
                 "AND NOT EXISTS ("
                 "SELECT 1 FROM sevadar s "
-                "JOIN sangat m ON m.id = s.sangat_id AND m.deleted_at IS NULL "
-                "WHERE s.id = file.entity_id AND s.deleted_at IS NULL "
+                "JOIN sangat m ON m.id = s.sangat_id "
+                "WHERE s.id = file.entity_id "
                 "AND (s.photo_file_id = file.id OR s.photo_file_id = file.source_file_id)"
                 ")"
             ),

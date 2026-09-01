@@ -263,15 +263,13 @@ def issue_id_card(
             detail="initial_status must be DRAFT or READY.",
         )
     sevadar = db.get(Sevadar, body.sevadar_id)
-    if sevadar is None or sevadar.deleted_at is not None:
+    if sevadar is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     centre_row = db.execute(
-        text("SELECT centre_id, status, deleted_at FROM sangat WHERE id = :sid"),
+        text("SELECT centre_id, status FROM sangat WHERE id = :sid"),
         {"sid": sevadar.sangat_id},
     ).first()
     if centre_row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
-    if centre_row[2] is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sangat person not found")
     if centre_row[1] != "ACTIVE" or sevadar.status.value != "Active":
         raise HTTPException(
@@ -630,7 +628,7 @@ def list_id_cards(
     offset: int = 0,
 ) -> IdCardListResponse:
     params: dict = {"lim": limit, "off": offset}
-    where = ["sd.deleted_at IS NULL", "m.deleted_at IS NULL"]
+    where: list[str] = []
     if centre_id:
         where.append("c.centre_id = :centre_id")
         params["centre_id"] = centre_id

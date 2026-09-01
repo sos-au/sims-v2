@@ -142,8 +142,6 @@ def build_id_card_export_rows(
         raise ValueError("limit must be between 1 and 10000")
 
     where = [
-        "sd.deleted_at IS NULL",
-        "m.deleted_at IS NULL",
     ]
     params: dict[str, Any] = {"lim": limit}
 

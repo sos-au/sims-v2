@@ -190,8 +190,6 @@ def build_sevadar_attendance_report(
     where = [
         "att.deleted_at IS NULL",
         "att.business_day IS NOT NULL",
-        "sv.deleted_at IS NULL",
-        "m.deleted_at IS NULL",
     ]
     params: dict[str, Any] = {"lim": limit}
 

@@ -3,6 +3,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 
+export const PERSON_DELETION_REASONS = [
+  "DUPLICATE_RECORD",
+  "DATA_CORRECTION",
+  "SUBJECT_REQUEST",
+  "DECEASED",
+  "MIGRATION_CLEANUP",
+  "OTHER",
+] as const;
+export type PersonDeletionReason = (typeof PERSON_DELETION_REASONS)[number];
 export type DeletionBlocker = { code: string; message: string; details: Record<string, unknown>[] };
 export type DeletionGroup = { key: string; count: number; details: Record<string, unknown>[] };
 export type PersonDeletionPreflight = {
@@ -13,12 +22,14 @@ export type PersonDeletionPreflight = {
   blockers: DeletionBlocker[];
   required_confirmations: string[];
   review_request_id: string | null;
+  review_request_status?: string | null;
+  review_request_action?: string | null;
 };
 export type PersonDeletionRequest = {
   confirmed: boolean;
   confirmations: string[];
   physical_card_returned?: boolean | null;
-  reason_code?: string | null;
+  reason_code?: PersonDeletionReason | null;
 };
 export type PersonDeletionResponse = {
   operation_id: string;
@@ -26,9 +37,14 @@ export type PersonDeletionResponse = {
   preflight: PersonDeletionPreflight;
 };
 
-export async function getPersonDeletionPreflight(type: "SANGAT" | "SEVADAR", id: string) {
+export async function getPersonDeletionPreflight(
+  type: "SANGAT" | "SEVADAR",
+  id: string,
+  physicalCardReturned: boolean | null = null,
+) {
   const resource = type === "SANGAT" ? "sangat" : "sevadar";
-  const { data } = await api.get<PersonDeletionPreflight>(`/api/v1/person-deletion/${resource}/${id}`);
+  const params = physicalCardReturned === null ? undefined : { physical_card_returned: physicalCardReturned };
+  const { data } = await api.get<PersonDeletionPreflight>(`/api/v1/person-deletion/${resource}/${id}`, { params });
   return data;
 }
 
@@ -42,10 +58,15 @@ export async function retryPersonDeletion(operationId: string) {
   await api.post(`/api/v1/person-deletion/operations/${operationId}/retry`);
 }
 
-export function usePersonDeletionPreflight(type: "SANGAT" | "SEVADAR", id: string, enabled = true) {
+export function usePersonDeletionPreflight(
+  type: "SANGAT" | "SEVADAR",
+  id: string,
+  enabled = true,
+  physicalCardReturned: boolean | null = null,
+) {
   return useQuery({
-    queryKey: ["person-deletion", type, id],
-    queryFn: () => getPersonDeletionPreflight(type, id),
+    queryKey: ["person-deletion", type, id, physicalCardReturned],
+    queryFn: () => getPersonDeletionPreflight(type, id, physicalCardReturned),
     enabled,
   });
 }

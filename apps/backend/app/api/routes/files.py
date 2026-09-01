@@ -58,7 +58,7 @@ def serve_file(
             text(
                 "SELECT m.centre_id FROM sevadar s "
                 "JOIN sangat m ON m.id = s.sangat_id "
-                "WHERE s.id = :sevadar_id AND s.deleted_at IS NULL AND m.deleted_at IS NULL "
+                "WHERE s.id = :sevadar_id "
                 "AND (s.photo_file_id = :file_id OR s.photo_file_id = :source_file_id)"
             ),
             {
@@ -74,8 +74,7 @@ def serve_file(
                     "JOIN sangat m ON m.id = s.sangat_id "
                     "JOIN sevadar_document sd ON sd.sevadar_id = s.id "
                     "AND sd.file_id = :file_id "
-                    "WHERE s.id = :sevadar_id AND s.deleted_at IS NULL "
-                    "AND m.deleted_at IS NULL AND sd.superseded_at IS NULL"
+                    "WHERE s.id = :sevadar_id AND sd.superseded_at IS NULL"
                 ),
                 {"sevadar_id": f.entity_id, "file_id": f.id},
             ).first()
@@ -86,7 +85,7 @@ def serve_file(
                     "JOIN sangat m ON m.id = s.sangat_id "
                     "JOIN sevadar_certificate sc ON sc.sevadar_id = s.id "
                     "AND sc.file_id = :file_id "
-                    "WHERE s.id = :sevadar_id AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
+                "WHERE s.id = :sevadar_id"
                 ),
                 {"sevadar_id": f.entity_id, "file_id": f.id},
             ).first()

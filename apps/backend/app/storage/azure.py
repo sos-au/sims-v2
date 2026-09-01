@@ -8,8 +8,12 @@ instantiate this class). It's only required when STORAGE_BACKEND=azure.
 from __future__ import annotations
 
 import io
+import time
 from typing import BinaryIO, Iterator
 
+
+def _is_missing_blob_error(exc: Exception) -> bool:
+    return getattr(exc, "status_code", None) == 404
 
 class AzureBlobStorage:
     def __init__(self, connection_string: str, container: str) -> None:
@@ -62,13 +66,26 @@ class AzureBlobStorage:
     def delete(self, key: str) -> None:
         try:
             self._blob(key).delete_blob()
-        except Exception:  # noqa: BLE001 — missing blob is not an error
-            pass
+        except Exception as exc:
+            if not _is_missing_blob_error(exc):
+                raise
+
     def move(self, source_key: str, destination_key: str) -> None:
         source = self._blob(source_key)
         destination = self._blob(destination_key)
         destination.start_copy_from_url(source.url)
-        source.delete_blob()
+        deadline = time.monotonic() + 30
+        while True:
+            copy = destination.get_blob_properties().copy
+            status = str(getattr(copy, "status", "")).lower()
+            if status == "success":
+                source.delete_blob()
+                return
+            if status in {"failed", "aborted"}:
+                raise RuntimeError(f"Azure blob copy failed with status {status}")
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Azure blob copy did not complete within 30 seconds")
+            time.sleep(0.1)
 
     def exists(self, key: str) -> bool:
         return self._blob(key).exists()

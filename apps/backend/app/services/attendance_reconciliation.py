@@ -163,7 +163,6 @@ def _candidate_targets(db: Session, record: AttendanceIntakeRecord) -> list[dict
             "SELECT sd.id, m.first_name, m.last_name, m.mobile, sd.email "
             "FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
             "WHERE m.centre_id = :centre_id AND sd.status = 'Active' "
-            "AND sd.deleted_at IS NULL AND m.deleted_at IS NULL "
             "ORDER BY sd.id LIMIT 500"
         ),
         {"centre_id": record.centre_id},
@@ -859,7 +858,6 @@ def _assert_target(
         text(
             "SELECT sd.id FROM sevadar sd JOIN sangat m ON m.id = sd.sangat_id "
             "WHERE sd.id = :id AND m.centre_id = :centre_id AND sd.status = 'Active' "
-            "AND sd.deleted_at IS NULL AND m.deleted_at IS NULL"
         ),
         {"id": target_id, "centre_id": centre_id},
     ).first()

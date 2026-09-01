@@ -323,11 +323,11 @@ def find_duplicate_candidates(
             text(
                 "SELECT m.id, m.first_name, m.last_name, m.mobile, m.status, m.centre_id, "
                 "sd.email, c.name, f.suburb FROM sangat m "
-                "LEFT JOIN sevadar sd ON sd.sangat_id = m.id AND sd.deleted_at IS NULL "
+                "LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
                 "LEFT JOIN centre c ON c.id = m.centre_id "
                 "LEFT JOIN family_sangat fs ON fs.sangat_id = m.id "
                 "LEFT JOIN family f ON f.id = fs.family_id "
-                "WHERE m.deleted_at IS NULL "
+                "WHERE 1 = 1 "
                 f"{exclude_sql}{cursor_sql}"
                 "ORDER BY m.id LIMIT :scan_limit"
             ),
@@ -340,7 +340,7 @@ def find_duplicate_candidates(
                 text(
                     "SELECT ec.name, ec.phone, ec.relationship, ec.is_primary, ec.notes "
                     "FROM emergency_contact ec JOIN sevadar sd2 ON sd2.id = ec.sevadar_id "
-                    "WHERE sd2.sangat_id = :sid AND sd2.deleted_at IS NULL "
+                    "WHERE sd2.sangat_id = :sid "
                     "ORDER BY ec.is_primary DESC, ec.name"
                 ),
                 {"sid": row.id},

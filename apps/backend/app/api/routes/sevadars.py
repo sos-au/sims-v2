@@ -1077,7 +1077,6 @@ def list_sevadars(
     stmt = (
         select(Sevadar)
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
-        .where(Sevadar.deleted_at.is_(None), Sangat.deleted_at.is_(None))
     )
 
     # Centre scoping (via the sevadar's sangat person): national users see all.
@@ -1360,7 +1359,7 @@ def create_sevadar(
 ) -> SevdarRead:
     # Scope to the sangat person's centre — cannot enrol a sevadar in another centre.
     mrow = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT centre_id FROM sangat WHERE id = :sid"),
         {"sid": body.sangat_id},
     ).first()
     if mrow is None:
@@ -1486,7 +1485,7 @@ def _sevadar_photo_row(db, sevadar_id: str):
         text(
             "SELECT s.id, m.centre_id, s.photo_file_id "
             "FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "WHERE s.id = :sid AND s.deleted_at IS NULL AND m.deleted_at IS NULL"
+            "WHERE s.id = :sid"
         ),
         {"sid": sevadar_id},
     ).first()
@@ -1618,7 +1617,7 @@ def export_sevadar_profile_pdf(
 ) -> Response:
     """Export a sevadar profile sheet as PDF (Spec 10 RPT-07)."""
     sd = db.get(Sevadar, sevadar_id)
-    if sd is None or sd.deleted_at is not None:
+    if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
 
     centre_id = _sevadar_centre_id(db, sevadar_id)
@@ -1710,10 +1709,10 @@ def get_sevadar(
     centre-scoped user can't pull a profile from another centre.
     """
     sd = db.get(Sevadar, sevadar_id)
-    if sd is None or sd.deleted_at is not None:
+    if sd is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sevadar not found")
     sangat_row = db.execute(
-        text("SELECT centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+        text("SELECT centre_id FROM sangat WHERE id = :sid"),
         {"sid": sd.sangat_id},
     ).first()
     if sangat_row is None:
@@ -2361,7 +2360,7 @@ def register_sevadar(
     if body.sangat_id:
         # Link to existing sangat person rather than creating duplicate.
         mrow = db.execute(
-            text("SELECT id, centre_id FROM sangat WHERE id = :sid AND deleted_at IS NULL"),
+            text("SELECT id, centre_id FROM sangat WHERE id = :sid"),
             {"sid": body.sangat_id},
         ).first()
         if mrow is None:

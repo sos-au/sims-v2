@@ -1,9 +1,11 @@
 """Add staged permanent person deletion state and remove person soft delete."""
 
-from __future__ import annotations
+from importlib import import_module
 
 from alembic import op
+
 import sqlalchemy as sa
+
 
 revision = "0118_person_deletion"
 down_revision = "0117_duplicate_review"
@@ -12,6 +14,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    connection = op.get_bind()
+    trigger_module = import_module("app.alembic.versions.0101_sevadar_photo_pointer")
+    trigger_module._drop_rebuild_triggers(connection)
     op.create_table(
         "person_deletion_operation",
         sa.Column("id", sa.String(length=36), primary_key=True),
@@ -31,6 +36,13 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False),
     )
     op.create_index("ix_person_deletion_operation_status", "person_deletion_operation", ["status"])
+    with trigger_module._sqlite_foreign_keys_disabled(connection):
+        with op.batch_alter_table("sangat") as batch_op:
+            batch_op.drop_column("deleted_at")
+        with op.batch_alter_table("sevadar") as batch_op:
+            batch_op.drop_column("deleted_at")
+    trigger_module._restore_sqlite_triggers(connection)
+    trigger_module._restore_mysql_triggers(connection)
     op.create_index("ix_person_deletion_operation_centre_id", "person_deletion_operation", ["centre_id"])
 
     bind = op.get_bind()

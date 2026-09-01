@@ -142,9 +142,7 @@ def generate_proposals_for_cycle(db: Session, cycle: RotationCycle, created_by: 
             Seva.seva_area_id.in_(list(all_leaf_ids)),
             Event.centre_id == cycle.centre_id,
             Sangat.centre_id == cycle.centre_id,
-            Sangat.deleted_at.is_(None),
             Sangat.status == SangatStatus.ACTIVE,
-            Sevadar.deleted_at.is_(None),
             Sevadar.status == SevadarStatus.ACTIVE,
         )
     )
@@ -247,8 +245,7 @@ def _fetch_sangat_basic(
             "SELECT m.first_name, m.last_name, m.gender, sv.photo_file_id, "
             "sv.id IS NOT NULL "
             "FROM sangat m LEFT JOIN sevadar sv ON sv.sangat_id = m.id "
-            "AND sv.deleted_at IS NULL "
-            "WHERE m.id = :sid AND m.deleted_at IS NULL"
+            "WHERE m.id = :sid"
         ),
         {"sid": sangat_id},
     ).first()

@@ -83,7 +83,6 @@ class Sevadar(AuditBase, table=True):
     general_comments: Optional[str] = Field(default=None, nullable=True)
     seva_continuous_start_date: Optional[date] = Field(default=None, nullable=True)
     # Live verification is retained only on certificate records.
-    deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
 
     # Relationships
     sangat: Optional["Sangat"] = Relationship(back_populates="sevadar")  # noqa: F821

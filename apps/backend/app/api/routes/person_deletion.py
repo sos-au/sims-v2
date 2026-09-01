@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 
 from app.api.deps import (
     CurrentAccess,
@@ -12,6 +15,7 @@ from app.api.deps import (
     require_privileged_permission,
 )
 from app.models.base import new_uuid
+from app.models.duplicate_review import DuplicateReview
 from app.models.person_deletion import (
     DeletionOperation,
     DeletionOperationStatus,
@@ -27,10 +31,14 @@ from app.services.person_deletion import (
     commit_person_deletion,
     preflight_person_deletion,
     purge_staged_files,
+    restore_staged_files,
     retry_person_deletion_purge,
     stage_person_files,
 )
 
+
+class ReviewResolution(BaseModel):
+    action: Literal["PERSON_DELETE_REVIEW_RESOLVED", "PERSON_DELETE_APPROVED"]
 router = APIRouter(prefix="/person-deletion", tags=["person-deletion"])
 _ADMIN_ROLES = {Role.CENTRE_ADMIN.value, Role.NATIONAL_ADMIN.value}
 
@@ -77,9 +85,13 @@ def _preflight(
     dependencies=[Depends(require_privileged_permission("person.delete"))],
 )
 def preflight_sangat_deletion(
-    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, sangat_id: str
+    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, sangat_id: str,
+    physical_card_returned: bool | None = Query(default=None),
 ) -> PersonDeletionPreflight:
-    return _preflight(db, access, current_user, DeletionType.SANGAT, sangat_id)
+    return _preflight(
+        db, access, current_user, DeletionType.SANGAT, sangat_id,
+        physical_card_returned=physical_card_returned,
+    )
 
 
 @router.get(
@@ -88,9 +100,13 @@ def preflight_sangat_deletion(
     dependencies=[Depends(require_privileged_permission("person.delete"))],
 )
 def preflight_sevadar_deletion(
-    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, sevadar_id: str
+    *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, sevadar_id: str,
+    physical_card_returned: bool | None = Query(default=None),
 ) -> PersonDeletionPreflight:
-    return _preflight(db, access, current_user, DeletionType.SEVADAR, sevadar_id)
+    return _preflight(
+        db, access, current_user, DeletionType.SEVADAR, sevadar_id,
+        physical_card_returned=physical_card_returned,
+    )
 
 
 def _delete(
@@ -125,15 +141,20 @@ def _delete(
             },
         )
     operation_id = new_uuid()
-    stage_person_files(db, subject_type, subject_id, operation_id)
-    operation = db.get(DeletionOperation, operation_id)
-    if operation is None:
-        raise HTTPException(status_code=500, detail="Deletion staging failed")
-    operation.actor_id = current_user.id
-    operation.reason_code = body.reason_code
+    operation = DeletionOperation(
+        id=operation_id,
+        status=DeletionOperationStatus.STAGED,
+        deletion_type=subject_type,
+        centre_id=preflight.centre_id,
+        actor_id=current_user.id,
+        reason_code=body.reason_code.value if body.reason_code else None,
+        grouped_counts=preflight.counts,
+        staged_keys=[],
+    )
     db.add(operation)
-    db.flush()
+    db.commit()
     try:
+        stage_person_files(db, subject_type, subject_id, operation_id)
         commit_person_deletion(db, preflight, operation_id)
         purge_staged_files(operation_id, db)
     except Exception as exc:
@@ -143,6 +164,14 @@ def _delete(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={"operation_id": operation_id, "status": operation.status.value, "retryable": True},
             ) from exc
+        db.rollback()
+        try:
+            restore_staged_files(operation_id, db)
+        except Exception as restore_exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={"operation_id": operation_id, "status": DeletionOperationStatus.STAGED.value, "retryable": True},
+            ) from restore_exc
         raise HTTPException(status_code=500, detail="Person deletion failed") from exc
     return PersonDeletionResponse(
         operation_id=operation_id,
@@ -171,6 +200,30 @@ def delete_sevadar(
     *, db: SessionDep, access: CurrentAccess, current_user: CurrentUser, sevadar_id: str, body: PersonDeletionRequest
 ) -> PersonDeletionResponse:
     return _delete(db, access, current_user, DeletionType.SEVADAR, sevadar_id, body)
+
+
+@router.post(
+    "/reviews/{review_id}/resolve",
+    dependencies=[Depends(require_privileged_permission("person.delete"))],
+)
+def resolve_deletion_review(
+    *,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    review_id: str,
+    body: ReviewResolution,
+) -> dict[str, str]:
+    if not access.is_national:
+        raise HTTPException(status_code=403, detail="National Admin scope required.")
+    review = db.get(DuplicateReview, review_id)
+    if review is None or review.linked_sangat_id is None:
+        raise HTTPException(status_code=404, detail="Deletion review not found.")
+    review.action = body.action
+    review.updated_by = current_user.id
+    db.add(review)
+    db.commit()
+    return {"review_request_id": review.id, "status": "RESOLVED", "action": review.action}
 
 
 @router.post(

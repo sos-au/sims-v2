@@ -179,7 +179,6 @@ def build_waitlist_export_rows(
         .join(Sangat, Sangat.id == WaitlistEntry.sangat_id)
         .where(
             WaitlistEntry.deleted_at.is_(None),
-            Sangat.deleted_at.is_(None),
             Sangat.centre_id == WaitlistEntry.centre_id,
         )
     )

@@ -220,9 +220,7 @@ def list_paper_print_candidates(
     }
     where = [
         "m.centre_id = :centre_id",
-        "m.deleted_at IS NULL",
         "m.status = 'ACTIVE'",
-        "sd.deleted_at IS NULL",
         "sd.status = 'Active'",
         "("
         "NOT EXISTS (SELECT 1 FROM id_card c WHERE c.active_key = sd.id) "
@@ -306,8 +304,7 @@ def preflight_paper_print_selection(
     keys = [f"sid{i}" for i in range(len(sevadar_ids))]
     rows = db.execute(
         text(
-            "SELECT sd.id, sd.status, sd.deleted_at, m.centre_id, m.status, "
-            "m.deleted_at, sd.photo_file_id, "
+            "SELECT sd.id, sd.status, NULL, m.centre_id, m.status, NULL, sd.photo_file_id, "
             "EXISTS (SELECT 1 FROM qr_credential q "
             "WHERE q.sevadar_id = sd.id AND q.status = 'ACTIVE'), "
             "(SELECT q.id FROM qr_credential q WHERE q.sevadar_id = sd.id "
@@ -688,7 +685,7 @@ def _prepare_existing_print_batch(
             )
         centre_row = db.execute(
             text(
-                "SELECT m.centre_id, m.status, m.deleted_at, m.first_name, m.last_name, "
+                "SELECT m.centre_id, m.status, NULL, m.first_name, m.last_name, "
                 "sd.photo_file_id, m.gender "
                 "FROM sangat m JOIN sevadar sd ON sd.sangat_id = m.id "
                 "WHERE m.id = :sid AND sd.id = :sevadar_id"
@@ -699,7 +696,6 @@ def _prepare_existing_print_batch(
             centre_row is None
             or centre_row[0] != centre_id
             or centre_row[1] != "ACTIVE"
-            or centre_row[2] is not None
             or sevadar.status.value != "Active"
         ):
             raise HTTPException(
@@ -849,14 +845,14 @@ def prepare_print_batch(
     excluded_sevadar_ids: list[str] = []
     for sevadar_id in ordered_ids:
         sevadar = db.get(Sevadar, sevadar_id)
-        if sevadar is None or sevadar.deleted_at is not None:
+        if sevadar is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Sevadar not found: {sevadar_id}",
             )
         centre_row = db.execute(
             text(
-                "SELECT m.centre_id, m.status, m.deleted_at, m.first_name, m.last_name, "
+                "SELECT m.centre_id, m.status, NULL, m.first_name, m.last_name, "
                 "sd.photo_file_id, m.gender "
                 "FROM sangat m JOIN sevadar sd ON sd.sangat_id = m.id "
                 "WHERE m.id = :sid AND sd.id = :sevadar_id"
@@ -871,7 +867,6 @@ def prepare_print_batch(
         if (
             centre_row[0] != centre_id
             or centre_row[1] != "ACTIVE"
-            or centre_row[2] is not None
             or sevadar.status.value != "Active"
         ):
             raise HTTPException(

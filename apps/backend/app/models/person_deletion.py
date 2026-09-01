@@ -18,6 +18,19 @@ class DeletionType(str, Enum):
     SEVADAR = "SEVADAR"
 
 
+class PersonDeletionReason(str, Enum):
+    DUPLICATE_RECORD = "DUPLICATE_RECORD"
+    DATA_CORRECTION = "DATA_CORRECTION"
+    SUBJECT_REQUEST = "SUBJECT_REQUEST"
+    DECEASED = "DECEASED"
+    MIGRATION_CLEANUP = "MIGRATION_CLEANUP"
+    OTHER = "OTHER"
+
+
+class PersonDeletionReviewAction(str, Enum):
+    RESOLVED = "PERSON_DELETE_REVIEW_RESOLVED"
+    APPROVED = "PERSON_DELETE_APPROVED"
+
 class DeletionOperationStatus(str, Enum):
     STAGED = "STAGED"
     DB_COMMITTED_PENDING_PURGE = "DB_COMMITTED_PENDING_PURGE"
@@ -51,11 +64,12 @@ class PersonDeletionPreflight(SQLModel):
     blockers: list[DeletionBlocker] = Field(default_factory=list)
     required_confirmations: list[str] = Field(default_factory=list, max_length=20)
     review_request_id: str | None = Field(default=None, max_length=36)
+    review_request_status: str | None = Field(default=None, max_length=32)
+    review_request_action: str | None = Field(default=None, max_length=64)
 
     @property
     def counts(self) -> dict[str, int]:
         return {group.key: group.count for group in self.groups}
-
 
 class PersonDeletionRequest(SQLModel):
     model_config = {"extra": "forbid"}
@@ -63,7 +77,7 @@ class PersonDeletionRequest(SQLModel):
     confirmed: bool = False
     confirmations: list[str] = Field(default_factory=list, max_length=20)
     physical_card_returned: bool | None = None
-    reason_code: str | None = Field(default=None, max_length=64)
+    reason_code: PersonDeletionReason | None = None
 
 
 class PersonDeletionResponse(SQLModel):
