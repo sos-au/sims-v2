@@ -6,10 +6,10 @@ Also contains EventType and Event models since they are tightly coupled.
 from datetime import date
 from typing import Optional
 
-from pydantic import field_validator, model_validator
+from pydantic import ConfigDict, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
-
 from app.models.base import AuditBase
 
 # ---------------------------------------------------------------------------
@@ -36,7 +36,13 @@ class EventType(AuditBase, table=True):
 
 class SevaArea(AuditBase, table=True):
     __tablename__ = "seva_area"
+    __table_args__ = (
+        UniqueConstraint("parent_centre_id", "code", name="uq_seva_area_parent_code"),
+    )
 
+    parent_centre_id: str = Field(
+        foreign_key="centre.id", max_length=36, nullable=False, index=True
+    )
     parent_id: Optional[str] = Field(
         default=None, foreign_key="seva_area.id", max_length=36, nullable=True, index=True
     )
@@ -44,11 +50,11 @@ class SevaArea(AuditBase, table=True):
         foreign_key="event_type.id", max_length=36, nullable=False, index=True
     )
     name: str = Field(max_length=100, nullable=False)
-    code: str = Field(max_length=30, unique=True, nullable=False, index=True)
-    depth: int = Field(default=0, nullable=False)  # 0=category, 1=area, 2=sub-area
+    code: str = Field(max_length=30, nullable=False, index=True)
+    depth: int = Field(default=0, nullable=False)
+    sort_order: int = Field(default=0, nullable=False)
     is_active: bool = Field(default=True, nullable=False)
 
-    # Relationships
     event_type: Optional[EventType] = Relationship(back_populates="seva_areas")
     parent: Optional["SevaArea"] = Relationship(
         back_populates="children",
@@ -90,11 +96,13 @@ class Event(AuditBase, table=True):
 
 class SevaAreaRead(SQLModel):
     id: str
+    parent_centre_id: str
     parent_id: Optional[str]
     event_type_id: str
     name: str
     code: str
     depth: int
+    sort_order: int
     is_active: bool
     children: list["SevaAreaRead"] = []
 
@@ -103,24 +111,42 @@ SevaAreaRead.model_rebuild()
 
 
 class SevaAreaCreate(SQLModel):
-    """Create a new node. ``event_type_id`` is required only for a new
-    depth-0 category — a new area/sub-area inherits its parent's event type."""
+    model_config = ConfigDict(extra="forbid")
 
-    parent_id: Optional[str] = None
-    event_type_id: Optional[str] = None
-    name: str
+    parent_centre_id: Optional[str] = Field(default=None, max_length=36)
+    parent_id: Optional[str] = Field(default=None, max_length=36)
+    event_type_id: Optional[str] = Field(default=None, max_length=36)
+    name: str = Field(min_length=1, max_length=100)
+    sort_order: Optional[int] = Field(default=None, ge=0)
 
 
 class SevaAreaUpdate(SQLModel):
-    name: Optional[str] = None
-    is_active: Optional[bool] = None
+    model_config = ConfigDict(extra="forbid")
 
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    is_active: Optional[bool] = None
+    parent_id: Optional[str] = Field(default=None, max_length=36)
+    sort_order: Optional[int] = Field(default=None, ge=0)
 
 class EventTypeRead(SQLModel):
     id: str
     code: str
     name: str
     is_active: bool
+
+class EventTypeCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=20)
+    name: str = Field(min_length=1, max_length=100)
+
+
+class EventTypeUpdate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: Optional[str] = Field(default=None, min_length=1, max_length=20)
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    is_active: Optional[bool] = None
 
 
 class EventCreate(SQLModel):

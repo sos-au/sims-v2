@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import pytest
 from sqlmodel import Session, select
-
-from app.models.centre import Centre, CentreType
+from app.models.centre import (
+    Centre,
+    CentreClassification,
+    CentreHierarchyRole,
+)
+from app.services.catalogue_scope import resolve_catalogue_centre
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
@@ -31,7 +35,7 @@ def test_centre_update_rejects_self_parent_and_parent_with_satellites(
     child = Centre(
         name="Topology Child",
         code="TOP-C",
-        centre_type=CentreType.SATELLITE,
+        hierarchy_role=CentreHierarchyRole.SATELLITE,
         parent_centre_id=parent.id,
     )
     session.add_all([parent, child])
@@ -53,7 +57,7 @@ def test_satellite_deactivation_increments_topology_version(authz_client, sessio
     child = Centre(
         name="Topology Child 2",
         code="TOP-3",
-        centre_type=CentreType.SATELLITE,
+        hierarchy_role=CentreHierarchyRole.SATELLITE,
         parent_centre_id=parent.id,
     )
     session.add_all([parent, child])
@@ -65,3 +69,37 @@ def test_satellite_deactivation_increments_topology_version(authz_client, sessio
     assert response.status_code == 200, response.text
     assert response.json()["is_active"] is False
     assert response.json()["topology_version"] == 2
+
+
+def test_construction_site_has_no_hierarchy_or_parent(authz_client, session: Session) -> None:
+    operator = _national_admin(session)
+    authz_client.set_user(operator)
+    response = authz_client.post(
+        API,
+        json={
+            "name": "Construction Site",
+            "code": "CONST",
+            "classification": "CONSTRUCTION_SITE",
+            "hierarchy_role": "PARENT",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_satellite_uses_parent_catalogue_without_duplicate_scope(session: Session) -> None:
+    parent = Centre(
+        name="Catalogue Parent",
+        code="CAT-P",
+        classification=CentreClassification.SATSANG,
+        hierarchy_role=CentreHierarchyRole.PARENT,
+    )
+    satellite = Centre(
+        name="Catalogue Satellite",
+        code="CAT-S",
+        classification=CentreClassification.SATSANG,
+        hierarchy_role=CentreHierarchyRole.SATELLITE,
+        parent_centre_id=parent.id,
+    )
+    session.add_all([parent, satellite])
+    session.commit()
+    assert resolve_catalogue_centre(session, satellite.id) == parent.id

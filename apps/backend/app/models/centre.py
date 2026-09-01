@@ -4,10 +4,9 @@ import re
 from enum import Enum
 from typing import Any, Optional
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from sqlalchemy import CheckConstraint
 from sqlmodel import Field, SQLModel
-
 from app.models.base import AuditBase
 
 
@@ -22,10 +21,18 @@ class AustralianState(str, Enum):
     NT = "NT"
 
 
-class CentreType(str, Enum):
+class CentreClassification(str, Enum):
+    SATSANG = "SATSANG"
+    CONSTRUCTION_SITE = "CONSTRUCTION_SITE"
+
+
+class CentreHierarchyRole(str, Enum):
     PARENT = "PARENT"
     SATELLITE = "SATELLITE"
 
+
+# Kept for model-only callers while request schemas use separate topology fields.
+CentreType = CentreHierarchyRole
 
 _STATE_TIMEZONES = {
     "VIC": "Australia/Melbourne",
@@ -55,7 +62,10 @@ class Centre(AuditBase, table=True):
     name: str = Field(max_length=100, nullable=False)
     code: str = Field(max_length=10, unique=True, nullable=False, index=True)
     state: Optional[AustralianState] = Field(default=None, nullable=True)
-    centre_type: CentreType = Field(default=CentreType.PARENT, nullable=False)
+    classification: CentreClassification = Field(
+        default=CentreClassification.SATSANG, nullable=False
+    )
+    hierarchy_role: Optional[CentreHierarchyRole] = Field(default=None, nullable=True)
     parent_centre_id: Optional[str] = Field(
         default=None, foreign_key="centre.id", max_length=36, nullable=True, index=True
     )
@@ -68,6 +78,18 @@ class Centre(AuditBase, table=True):
     notes: Optional[str] = Field(default=None, nullable=True)
 
     def __init__(self, **data: Any) -> None:
+        # Existing model-only code may still construct a hierarchy role under
+        # the old name; all API bodies use classification/hierarchy_role.
+        legacy_type = data.pop("centre_type", None)
+        if legacy_type is not None and "hierarchy_role" not in data:
+            data["hierarchy_role"] = legacy_type
+        if (
+            "hierarchy_role" not in data
+            and data.get("classification", CentreClassification.SATSANG)
+            == CentreClassification.SATSANG
+            and data.get("parent_centre_id") is None
+        ):
+            data["hierarchy_role"] = CentreHierarchyRole.PARENT
         if "timezone" not in data and data.get("state") is not None:
             state = getattr(data["state"], "value", data["state"])
             data["timezone"] = _STATE_TIMEZONES.get(state, "Australia/Melbourne")
@@ -85,11 +107,15 @@ class Centre(AuditBase, table=True):
 
 
 class CentreCreate(SQLModel):
+    model_config = {"extra": "forbid"}
+
     name: str
     code: str
     state: Optional[AustralianState] = None
-    centre_type: CentreType = CentreType.PARENT
+    classification: CentreClassification = CentreClassification.SATSANG
+    hierarchy_role: Optional[CentreHierarchyRole] = None
     parent_centre_id: Optional[str] = None
+    catalogue_source_centre_id: Optional[str] = None
     timezone: str = "Australia/Melbourne"
     street_address: Optional[str] = None
     suburb: Optional[str] = None
@@ -101,6 +127,11 @@ class CentreCreate(SQLModel):
     def normalise_code(cls, value: str) -> str:
         return _normalise_centre_code(value)
 
+    @model_validator(mode="after")
+    def validate_topology_shape(self) -> "CentreCreate":
+        _validate_topology_shape(self.classification, self.hierarchy_role, self.parent_centre_id)
+        return self
+
     def __init__(self, **data: Any) -> None:
         if "timezone" not in data and data.get("state") is not None:
             state = getattr(data["state"], "value", data["state"])
@@ -109,10 +140,13 @@ class CentreCreate(SQLModel):
 
 
 class CentreUpdate(SQLModel):
+    model_config = {"extra": "forbid"}
+
     name: Optional[str] = None
     code: Optional[str] = None
     state: Optional[AustralianState] = None
-    centre_type: Optional[CentreType] = None
+    classification: Optional[CentreClassification] = None
+    hierarchy_role: Optional[CentreHierarchyRole] = None
     parent_centre_id: Optional[str] = None
     timezone: Optional[str] = None
     street_address: Optional[str] = None
@@ -136,7 +170,8 @@ class CentreRead(SQLModel):
     name: str
     code: str
     state: Optional[AustralianState]
-    centre_type: CentreType
+    classification: CentreClassification
+    hierarchy_role: Optional[CentreHierarchyRole]
     parent_centre_id: Optional[str]
     timezone: str
     street_address: Optional[str]
@@ -145,3 +180,20 @@ class CentreRead(SQLModel):
     is_active: bool
     topology_version: int
     notes: Optional[str]
+
+
+def _validate_topology_shape(
+    classification: CentreClassification,
+    hierarchy_role: CentreHierarchyRole | None,
+    parent_centre_id: str | None,
+) -> None:
+    if classification == CentreClassification.CONSTRUCTION_SITE:
+        if hierarchy_role is not None or parent_centre_id is not None:
+            raise ValueError("Construction sites must not have a hierarchy role or parent centre.")
+        return
+    if hierarchy_role is None:
+        raise ValueError("Satsang centres require a hierarchy role.")
+    if hierarchy_role == CentreHierarchyRole.PARENT and parent_centre_id is not None:
+        raise ValueError("Parent centres must not have a parent centre.")
+    if hierarchy_role == CentreHierarchyRole.SATELLITE and parent_centre_id is None:
+        raise ValueError("Satellite centres require a parent centre.")

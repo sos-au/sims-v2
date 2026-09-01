@@ -8,8 +8,10 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useEventTypes } from "@/lib/areas-api";
 import {
   useCreateEvent,
+  useEventTypesAdmin,
   useEvents,
   useUpdateEvent,
+  useUpdateEventType,
   type EventRecord,
 } from "@/lib/events-api";
 
@@ -50,9 +52,11 @@ function errorDetail(error: unknown, fallback: string): string {
 
 export default function EventsPage() {
   const { centre, centreId } = useCentre();
-  const { canInCentre, isLoading: meLoading } = useCurrentUser();
-  const canRead = canInCentre("event.read", centreId);
-  const canWrite = canInCentre("event.write", centreId);
+  const { can, canInCentre, isNational, isLoading: meLoading } = useCurrentUser();
+  const canManageEventTypes = isNational && can("event_type.manage");
+  const eventTypesAdmin = useEventTypesAdmin(canManageEventTypes);
+  const updateEventType = useUpdateEventType();
+  const { data: eventTypes = [] } = useEventTypes(canInCentre("event.read", centreId));
   const [includeInactive, setIncludeInactive] = React.useState(false);
   const [pagination, setPagination] = React.useState<{
     centreId: string | null;
@@ -69,6 +73,8 @@ export default function EventsPage() {
   const isEditing = editingEventId !== null && editingCentreId === centreId;
   const formDraft = editingEventId !== null && !isEditing ? emptyDraft : draft;
 
+  const canRead = canInCentre("event.read", centreId);
+  const canWrite = canInCentre("event.write", centreId);
   const eventsQuery = useEvents(
     centreId,
     includeInactive,
@@ -76,7 +82,6 @@ export default function EventsPage() {
     page * PAGE_SIZE,
     PAGE_SIZE,
   );
-  const { data: eventTypes = [] } = useEventTypes(canRead);
   const createEvent = useCreateEvent(centreId);
   const updateEvent = useUpdateEvent(centreId);
   const events = eventsQuery.data ?? [];
@@ -190,6 +195,24 @@ export default function EventsPage() {
           Show inactive
         </label>
       </div>
+      {canManageEventTypes && (
+        <section className="card card-pad" style={{ marginBottom: 18 }}>
+          <div className="sec" style={{ marginBottom: 10 }}>Event types</div>
+          <p className="faint" style={{ fontSize: 12, marginBottom: 10 }}>
+            Global event types are editable by National Admin only.
+          </p>
+          {(eventTypesAdmin.data ?? []).map((eventType) => (
+            <div key={eventType.id} className="row" style={{ gap: 8, alignItems: "center", marginTop: 6 }}>
+              <code>{eventType.code}</code>
+              <span style={{ flex: 1 }}>{eventType.name}</span>
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => {
+                const name = window.prompt("Event type name", eventType.name);
+                if (name?.trim()) updateEventType.mutate({ eventTypeId: eventType.id, body: { name: name.trim() } });
+              }}>Rename</button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {canWrite && (
         <>

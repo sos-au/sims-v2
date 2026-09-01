@@ -1,11 +1,4 @@
-"""Centre endpoints.
-
-GET  /centres       — list all active centres
-POST /centres       — create a new centre
-GET  /centres/{id}  — get a single centre by id
-PATCH /centres/{id} — update centre reference data
-POST /centres/{id}/deactivate — deactivate a centre without deleting history
-"""
+"""Centre endpoints and centre catalogue setup."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import select
@@ -20,16 +13,13 @@ from app.api.deps import (
     assert_centre_permission,
     require_permission,
 )
-from app.models.centre import (
-    Centre,
-    CentreCreate,
-    CentreDeactivateRequest,
-    CentreRead,
-    CentreType,
-    CentreUpdate,
-)
+from app.models.centre import Centre, CentreCreate, CentreDeactivateRequest, CentreRead, CentreUpdate
 from app.services import audit_service, id_card_paper_print
-from app.services.centre_topology import assert_can_deactivate, validate_parent_assignment
+from app.services.catalogue_scope import (
+    clone_parent_catalogue,
+    validate_centre_topology,
+)
+from app.services.centre_topology import assert_can_deactivate
 
 router = APIRouter(prefix="/centres", tags=["centres"])
 
@@ -42,10 +32,8 @@ router = APIRouter(prefix="/centres", tags=["centres"])
 def list_centres(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess
 ) -> list[CentreRead]:
+    del current_user
     stmt = select(Centre).where(Centre.is_active == True)  # noqa: E712
-    # Scope the centre list to the centres the user holds a role in (national
-    # users see every centre). Drives the centre switcher, so this is the
-    # primary place a non-national user's world is bounded.
     ids = allowed_centre_ids(access)
     if ids is not None:
         if not ids:
@@ -62,29 +50,26 @@ def list_centres(
     dependencies=[Depends(require_permission("centre.write"))],
 )
 def create_centre(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    body: CentreCreate,
+    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, body: CentreCreate
 ) -> CentreRead:
     if body.parent_centre_id:
         allowed_centre_ids_for_permission(access, "centre.write", body.parent_centre_id)
-    validate_parent_assignment(
-        db,
-        centre_id=None,
-        centre_type=body.centre_type,
-        parent_centre_id=body.parent_centre_id,
-        is_active=True,
-    )
-    centre = Centre(**body.model_dump(), created_by=current_user.id, updated_by=current_user.id)
+    source_id = body.catalogue_source_centre_id
+    if body.hierarchy_role is not None and body.hierarchy_role.value == "PARENT" and not source_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A new parent centre requires an existing catalogue source.",
+        )
+    if source_id:
+        allowed_centre_ids_for_permission(access, "centre.write", source_id)
+    validate_centre_topology(db, body.classification, body.hierarchy_role, body.parent_centre_id)
+    values = body.model_dump(exclude={"catalogue_source_centre_id"})
+    centre = Centre(**values, created_by=current_user.id, updated_by=current_user.id)
     db.add(centre)
     db.flush()
-    id_card_paper_print.create_default_template(
-        db,
-        centre_id=centre.id,
-        actor_id=current_user.id,
-    )
+    if source_id:
+        clone_parent_catalogue(db, source_id, centre.id, current_user.id)
+    id_card_paper_print.create_default_template(db, centre_id=centre.id, actor_id=current_user.id)
     audit_service.record_registered(
         db,
         action="centre.create",
@@ -109,6 +94,7 @@ def create_centre(
 def get_centre(
     *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, centre_id: str
 ) -> CentreRead:
+    del current_user
     assert_centre_access(access, centre_id)
     centre = db.get(Centre, centre_id)
     if centre is None:
@@ -121,7 +107,8 @@ def _centre_values(centre: Centre) -> dict[str, object]:
         "name": centre.name,
         "code": centre.code,
         "state": centre.state,
-        "centre_type": centre.centre_type,
+        "classification": centre.classification,
+        "hierarchy_role": centre.hierarchy_role,
         "parent_centre_id": centre.parent_centre_id,
         "timezone": centre.timezone,
         "street_address": centre.street_address,
@@ -145,18 +132,11 @@ def _update_centre(
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
 
-    candidate_type = updates.get("centre_type", centre.centre_type)
+    candidate_classification = updates.get("classification", centre.classification)
+    candidate_role = updates.get("hierarchy_role", centre.hierarchy_role)
     candidate_parent = updates.get("parent_centre_id", centre.parent_centre_id)
     candidate_active = updates.get("is_active", centre.is_active)
-    assert isinstance(candidate_type, CentreType)
-    assert isinstance(candidate_active, bool)
-    validate_parent_assignment(
-        db,
-        centre_id=centre.id,
-        centre_type=candidate_type,
-        parent_centre_id=candidate_parent,
-        is_active=candidate_active,
-    )
+    validate_centre_topology(db, candidate_classification, candidate_role, candidate_parent)
     if candidate_parent and candidate_parent != centre.parent_centre_id:
         allowed_centre_ids_for_permission(access, "centre.write", candidate_parent)
     if centre.is_active and not candidate_active:

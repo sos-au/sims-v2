@@ -33,9 +33,17 @@ def _assign_national_admin(session: Session, user: User) -> None:
 
 def test_create_area_auto_creates_same_named_leaf(authz_client, session: Session) -> None:
     et = EventType(code="ET-D029", name="Type D029")
-    cat = SevaArea(event_type_id=et.id, name="Category D029", code="CAT.D029", depth=0)
-    session.add(et)
-    session.add(cat)
+    from app.models.centre import Centre
+
+    centre = Centre(name="D029 Centre", code="D029")
+    cat = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        name="Category D029",
+        code="CAT.D029",
+        depth=0,
+    )
+    session.add_all([centre, et, cat])
     session.commit()
     session.refresh(cat)
 
@@ -45,7 +53,7 @@ def test_create_area_auto_creates_same_named_leaf(authz_client, session: Session
 
     resp = authz_client.post(
         "/api/v1/seva-areas",
-        json={"parent_id": cat.id, "name": "Kitchen"},
+        json={"parent_id": cat.id, "parent_centre_id": centre.id, "name": "Kitchen"},
     )
     assert resp.status_code == 201, resp.text
     area_id = resp.json()["id"]
@@ -64,30 +72,28 @@ def test_create_area_auto_creates_same_named_leaf(authz_client, session: Session
 
 def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
     et = EventType(code="ET-BF", name="Type BF")
-    cat = SevaArea(event_type_id=et.id, name="Cat BF", code="CAT.BF", depth=0)
+    from app.models.centre import Centre
+
+    centre = Centre(name="BF Centre", code="BFC")
+    cat = SevaArea(
+        parent_centre_id=centre.id, event_type_id=et.id, name="Cat BF", code="CAT.BF", depth=0
+    )
     area = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=et.id,
         parent_id=cat.id,
         name="Parking",
         code="AREA.BF.PARK",
         depth=1,
     )
-    session.add(et)
-    session.add(cat)
-    session.add(area)
+    session.add_all([centre, et, cat, area])
     session.commit()
     session.refresh(area)
 
     # Minimal seva row pointing at terminal depth-1 (pre-Decision 030 shape).
-    from app.models.centre import Centre
     from app.models.sangat import Sangat
     from app.models.seva_area import Event
     from app.models.sevadar import Sevadar
-
-    centre = Centre(name="BF Centre", code="BFC")
-    session.add(centre)
-    session.commit()
-    session.refresh(centre)
     event = Event(centre_id=centre.id, event_type_id=et.id, name="BF Event", is_active=True)
     sangat = Sangat(centre_id=centre.id, first_name="BF")
     session.add(event)
@@ -121,9 +127,17 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
 
 def test_ensure_idempotent(session: Session) -> None:
     et = EventType(code="ET-ID", name="Type ID")
-    area = SevaArea(event_type_id=et.id, name="Audio", code="AREA.ID.AUD", depth=1)
-    session.add(et)
-    session.add(area)
+    from app.models.centre import Centre
+
+    centre = Centre(name="ID Centre", code="IDC")
+    area = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        name="Audio",
+        code="AREA.ID.AUD",
+        depth=1,
+    )
+    session.add_all([centre, et, area])
     session.commit()
     session.refresh(area)
     first = ensure_default_leaf_for_area(session, area)

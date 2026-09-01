@@ -19,8 +19,7 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.core.database import engine
 from app.models.base import AuditBase
-from app.models.centre import AustralianState, Centre
-from app.models.dev_fixture import DevFixtureMarker
+from app.models.centre import AustralianState, Centre, CentreClassification, CentreHierarchyRole
 from app.models.family import Family, FamilySangat
 from app.models.id_card import IdCardTemplate
 from app.models.identifier_alias import IdentifierType
@@ -597,7 +596,14 @@ def _seed_legacy_event_types_and_areas(
         for row in payload["seva_area_details"]
         if row.get("event_type_id")
     )
-    event_type_ids: dict[str, str] = {}
+    parent_centre = session.exec(
+        select(Centre)
+        .where(Centre.hierarchy_role == CentreHierarchyRole.PARENT)
+        .order_by(Centre.id)
+    ).first()
+    if parent_centre is None:
+        raise RuntimeError("reference fixture requires a Satsang parent centre")
+    catalogue_owner_id = parent_centre.id
     for code in sorted(type_codes):
         event_type_id = fixture_id("legacy-event-type", code)
         event_type = session.get(EventType, event_type_id) or EventType(
@@ -634,11 +640,13 @@ def _seed_legacy_event_types_and_areas(
             category_id = fixture_id("legacy-seva-category", f"{event_type_code}:{category_code}")
             category = session.get(SevaArea, category_id) or SevaArea(
                 id=category_id,
+                parent_centre_id=catalogue_owner_id,
                 event_type_id=event_type_ids[event_type_code],
                 name=category_names.get(category_code, category_code),
                 code=f"{event_type_code}.{category_code}",
                 depth=0,
             )
+            category.parent_centre_id = catalogue_owner_id
             category.event_type_id = event_type_ids[event_type_code]
             category.name = category_names.get(category_code, category_code)
             category.code = f"{event_type_code}.{category_code}"
@@ -654,12 +662,14 @@ def _seed_legacy_event_types_and_areas(
         area_id = fixture_id("legacy-seva-area", f"{event_type_code}:{category_code}:{area_code}")
         area = session.get(SevaArea, area_id) or SevaArea(
             id=area_id,
+            parent_centre_id=catalogue_owner_id,
             parent_id=category_id,
             event_type_id=event_type_ids[event_type_code],
             name=area_names.get(area_code, area_code),
             code=f"{event_type_code}.{category_code}.{area_code}",
             depth=1,
         )
+        area.parent_centre_id = catalogue_owner_id
         area.parent_id = category_id
         area.event_type_id = event_type_ids[event_type_code]
         area.name = area_names.get(area_code, area_code)
@@ -678,6 +688,7 @@ def _seed_legacy_event_types_and_areas(
         sub_area_id = fixture_id("legacy-seva-sub-area", source_id)
         sub_area = session.get(SevaArea, sub_area_id) or SevaArea(
             id=sub_area_id,
+            parent_centre_id=catalogue_owner_id,
             parent_id=area_ids[(event_type_code, category_code, area_code)],
             event_type_id=event_type_ids[event_type_code],
             name=str(row["seva_sub_area"]),
@@ -692,6 +703,16 @@ def _seed_legacy_event_types_and_areas(
         sub_area.is_active = _legacy_status_active(row.get("status_id"))
         _set_audit(sub_area)
         session.add(sub_area)
+    session.flush()
+    from app.services.catalogue_scope import clone_parent_catalogue
+
+    for target in session.exec(
+        select(Centre).where(
+            Centre.hierarchy_role == CentreHierarchyRole.PARENT,
+            Centre.id != catalogue_owner_id,
+        )
+    ).all():
+        clone_parent_catalogue(session, catalogue_owner_id, target.id, FIXTURE_MARKER)
     session.flush()
     return event_type_ids
 
@@ -806,12 +827,24 @@ def seed_reference_data(session: Session) -> dict[str, int]:
     seed_rbac(session.connection())
     payload = _read_fixture(FIXTURE_ROOT / "reference" / "centres.json")
     count = 0
-    for row in payload["centres"]:
+    centre_rows = payload["centres"]
+    satellite_parents = {
+        "hobart-satellite": "melbourne",
+        "launceston-satellite": "melbourne",
+        "darwin-satellite": "sydney",
+    }
+    for row in centre_rows:
         centre_id = fixture_id("centre", row["key"])
         centre = session.get(Centre, centre_id) or Centre(id=centre_id)
         centre.name = row["name"]
         centre.code = row["code"]
         centre.state = AustralianState(row["state"])
+        centre.classification = CentreClassification.SATSANG
+        parent_key = satellite_parents.get(row["key"])
+        centre.hierarchy_role = (
+            CentreHierarchyRole.SATELLITE if parent_key else CentreHierarchyRole.PARENT
+        )
+        centre.parent_centre_id = fixture_id("centre", parent_key) if parent_key else None
         centre.street_address = row.get("street_address")
         centre.suburb = row.get("suburb")
         centre.postcode = row.get("postcode")

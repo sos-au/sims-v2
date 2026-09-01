@@ -145,14 +145,15 @@ export function useSevaAreaGroups(): AreaGroup[] {
 // behind the `seva_area.manage` permission (NATIONAL_ADMIN only).
 // ---------------------------------------------------------------------------
 
-/** Full tree including inactive nodes, for the admin management page. */
-export function useSevaAreaAdminTree() {
+/** Full tree for the selected centre's parent catalogue, including inactive nodes. */
+export function useSevaAreaAdminTree(centreId?: string | null) {
   return useQuery({
-    queryKey: queryKeys.areas.admin,
+    queryKey: [...queryKeys.areas.admin, centreId ?? ""],
+    enabled: !!centreId,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
-        params: { include_inactive: true },
+        params: { centre_id: centreId, include_inactive: true },
       });
       return data;
     },
@@ -174,10 +175,20 @@ export function useEventTypes(enabled = true) {
   });
 }
 
+export interface ScopedSevaAreaCreateBody extends SevaAreaCreateBody {
+  parent_centre_id: string;
+  sort_order?: number;
+}
+
+export interface ScopedSevaAreaUpdateBody extends SevaAreaUpdateBody {
+  parent_id?: string | null;
+  sort_order?: number;
+}
+
 export function useCreateSevaArea() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: SevaAreaCreateBody) => {
+    mutationFn: async (body: ScopedSevaAreaCreateBody) => {
       const { data } = await api.post<SevaAreaNode>("/api/v1/seva-areas", body);
       return data;
     },
@@ -188,7 +199,7 @@ export function useCreateSevaArea() {
 export function useUpdateSevaArea(areaId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: SevaAreaUpdateBody) => {
+    mutationFn: async (body: ScopedSevaAreaUpdateBody) => {
       const { data } = await api.patch<SevaAreaNode>(
         `/api/v1/seva-areas/${areaId}`,
         body,

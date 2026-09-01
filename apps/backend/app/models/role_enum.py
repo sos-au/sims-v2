@@ -84,6 +84,7 @@ PERMISSIONS: dict[str, str] = {
     "seva_area.manage": "Add, edit and deactivate seva area categories/areas/sub-areas",
     "event.read": "View events and schedules",
     "event.write": "Create, edit and deactivate events",
+    "event_type.manage": "Create, edit and deactivate event types",
     "seva_demand.read": "View planned seva demand (headcount) per event and area",
     "seva_demand.write": "Create, update and soft-delete planned seva demand",
     "reports.allocation.read": "View the seva demand vs allocated variance report",
@@ -113,10 +114,9 @@ PERMISSIONS: dict[str, str] = {
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 READ_PERMISSIONS: frozenset[str] = frozenset(p for p in PERMISSIONS if p.endswith(".read"))
-# These permissions change shared national configuration and must not be scoped
-# to a centre-owned custom role.
-NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"seva_area.manage"})
-
+# Event Type management is national configuration; Seva Area management is
+# scoped to the parent centre catalogue.
+NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"event_type.manage"})
 # Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
 _CENTRE_ADMIN_MODULES = {
     "centre",
@@ -174,6 +174,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "id_cards.template.write",
     "id_cards.template.approve",
     "tour.manage",
+    "seva_area.manage",
     "role.manage",
 }
 

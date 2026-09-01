@@ -93,6 +93,7 @@ def test_event_create_update_deactivate_and_history(authz_client, session: Sessi
 
     replacement_type = _make_event_type(session, "EVT-CRUD-REPLACEMENT")
     area = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=event_type.id,
         name="Spring area",
         code="EVT.CRUD.AREA",

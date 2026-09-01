@@ -43,6 +43,7 @@ def _world(session: Session) -> dict[str, object]:
     session.add_all([sangat_a, sangat_b, waitlist_type, event_type])
     session.flush()
     category = SevaArea(
+        parent_centre_id=centre_a.id,
         event_type_id=event_type.id,
         name="Auth Category",
         code="AUTH.CATEGORY",

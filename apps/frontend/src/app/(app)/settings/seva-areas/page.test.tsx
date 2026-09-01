@@ -14,9 +14,12 @@ vi.mock("@/lib/areas-api", () => ({
   useUpdateSevaArea: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock("@/components/centre-context", () => ({
+  useCentre: () => ({ centre: { name: "Test Centre" }, centreId: "centre-1" }),
+}));
 vi.mock("@/lib/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
-    can: (perm: string) => perm === "seva_area.manage",
+    canInCentre: (perm: string) => perm === "seva_area.manage",
     isLoading: false,
   }),
 }));
