@@ -57,7 +57,14 @@ def _normalise_centre_code(value: str) -> str:
 
 class Centre(AuditBase, table=True):
     __tablename__ = "centre"
-    __table_args__ = (CheckConstraint("code = UPPER(code)", name="ck_centre_code_upper"),)
+    __table_args__ = (
+        CheckConstraint("code = UPPER(code)", name="ck_centre_code_upper"),
+        CheckConstraint(
+            "duplicate_match_threshold IS NULL OR "
+            "(duplicate_match_threshold >= 0 AND duplicate_match_threshold <= 100)",
+            name="ck_centre_duplicate_match_threshold_range",
+        ),
+    )
 
     name: str = Field(max_length=100, nullable=False)
     code: str = Field(max_length=10, unique=True, nullable=False, index=True)
@@ -76,6 +83,7 @@ class Centre(AuditBase, table=True):
     is_active: bool = Field(default=True, nullable=False)
     topology_version: int = Field(default=1, nullable=False)
     notes: Optional[str] = Field(default=None, nullable=True)
+    duplicate_match_threshold: Optional[int] = Field(default=None, ge=0, le=100, nullable=True)
 
     def __init__(self, **data: Any) -> None:
         # Existing model-only code may still construct a hierarchy role under

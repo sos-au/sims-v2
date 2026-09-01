@@ -817,6 +817,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Block very likely duplicate sevadar registration",
         ),
         _action(
+            "duplicate_review.record",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Record a duplicate review decision",
+        ),
+        _action(
+            "duplicate_match_threshold.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Change duplicate matching threshold",
+        ),
+        _action(
             "sevadar.certificate_waive",
             event_class=AuditEventClass.SECURITY_DECISION,
             description="Approve a sevadar certificate check-in waiver",
@@ -1732,6 +1742,8 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "sangat.duplicate_candidates.review",
             "sangat.duplicate_candidates.blocked",
+            "duplicate_review.record",
+            "duplicate_match_threshold.update",
         ),
     ),
     CoverageEntry(

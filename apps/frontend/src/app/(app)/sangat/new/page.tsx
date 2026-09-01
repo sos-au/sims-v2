@@ -12,12 +12,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
+import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import {
   useCreateSangat,
   useFamilies,
   uploadFamilyPhoneTree,
   type SangatCreate,
 } from "@/lib/sangat-api";
+import {
+  type DuplicateCandidate,
+  type DuplicateReviewInput,
+} from "@/lib/duplicate-matching-api";
 import { queryKeys } from "@/lib/query-keys";
 import { familyOptionLabel } from "@/lib/family-utils";
 import type {
@@ -67,6 +72,10 @@ export default function AddSangatPage() {
   const router = useRouter();
   const { centre, centreId } = useCentre();
   const queryClient = useQueryClient();
+  const [duplicateCandidate, setDuplicateCandidate] =
+    React.useState<DuplicateCandidate | null>(null);
+  const [duplicateConflict, setDuplicateConflict] = React.useState<string | null>(null);
+  const [pendingBody, setPendingBody] = React.useState<SangatCreate | null>(null);
   const create = useCreateSangat();
   const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
     null,
@@ -189,7 +198,7 @@ export default function AddSangatPage() {
         ? { family_id: familyId }
         : { family: { suburb: form.new_suburb.trim() } }),
     };
-
+    setPendingBody(body);
     create.mutate(body, {
       onSuccess: (data) => {
         if (pendingPhoneTree && data.family_id) {
@@ -220,13 +229,38 @@ export default function AddSangatPage() {
         router.push(`/sangat/${data.id}`);
       },
       onError: (error) => {
-        const detail = (error as { response?: { data?: { detail?: string } } })
-          ?.response?.data?.detail;
-        toast.error(
-          typeof detail === "string"
-            ? detail
-            : "Could not create sangat person",
-        );
+        const detail = (error as {
+          response?: { data?: { detail?: unknown } };
+        })?.response?.data?.detail;
+        if (
+          detail &&
+          typeof detail === "object" &&
+          "code" in detail &&
+          (detail as { code?: string }).code === "DUPLICATE_REVIEW_REQUIRED"
+        ) {
+          const candidates = (detail as { candidates?: DuplicateCandidate[] }).candidates;
+          setDuplicateCandidate(candidates?.[0] ?? null);
+          setDuplicateConflict(null);
+          return;
+        }
+        toast.error(typeof detail === "string" ? detail : "Could not create sangat person");
+      },
+    });
+  };
+  const confirmDuplicateReview = (review: DuplicateReviewInput) => {
+    if (!pendingBody) return;
+    const nextBody = {
+      ...pendingBody,
+      duplicate_action: review.action,
+      duplicate_candidate_id: review.result_sangat_id,
+      duplicate_score: review.score,
+      duplicate_field_decisions: review.field_decisions,
+    } as SangatCreate;
+    setDuplicateCandidate(null);
+    create.mutate(nextBody, {
+      onSuccess: (data) => router.push(`/sangat/${data.id}`),
+      onError: () => {
+        setDuplicateConflict("The candidate changed. Review the current comparison.");
       },
     });
   };
@@ -564,6 +598,24 @@ export default function AddSangatPage() {
         )}
 
       </div>
+      <DuplicateReviewDialog
+        open={duplicateCandidate !== null}
+        candidate={duplicateCandidate}
+        submitted={{
+          first_name: form.first_name,
+          last_name: form.last_name,
+          mobile: form.mobile,
+          email: form.waitlist.email,
+          suburb: familyMode === "new" ? form.new_suburb : selectedFamilyForCentre?.suburb,
+        }}
+        centreId={centreId || ""}
+        onOpenChange={(open) => {
+          if (!open) setDuplicateCandidate(null);
+        }}
+        onConfirm={confirmDuplicateReview}
+        submitting={create.isPending}
+        conflictMessage={duplicateConflict}
+      />
     </div>
   );
 }

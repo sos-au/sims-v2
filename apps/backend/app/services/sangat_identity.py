@@ -1,14 +1,116 @@
-"""Sangat identity helpers — duplicate detection for create/update."""
+"""Deterministic duplicate matching for Sangat and Sevadar entry flows."""
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from typing import Any
 
 from sqlalchemy import text
 from sqlmodel import Session
 
 from app.services.people_search import _digits, _normalise_phone_sql
+
+
+_DEFAULT_LIMIT = 200
+_MAX_LIMIT = 500
+
+
+def normalise_match_value(value: object, kind: str) -> str:
+    """Return a stable comparison value without changing the stored value."""
+    raw = unicodedata.normalize("NFKD", str(value or ""))
+    raw = "".join(char for char in raw if not unicodedata.combining(char))
+    if kind == "mobile":
+        digits = re.sub(r"\D", "", raw)
+        if digits.startswith("61") and len(digits) == 11:
+            digits = "0" + digits[2:]
+        return digits
+    if kind == "email":
+        return " ".join(raw.strip().casefold().split())
+    cleaned = re.sub(r"[^\w]+", " ", raw, flags=re.UNICODE)
+    tokens = cleaned.casefold().split()
+    if kind == "name":
+        return " ".join(sorted(tokens))
+    return " ".join(tokens)
+
+
+def _soundex(value: str) -> str:
+    """Small ASCII Soundex implementation used for deterministic name matching."""
+    letters = re.sub(r"[^a-z]", "", value.casefold())
+    if not letters:
+        return ""
+    groups = {**dict.fromkeys("bfpv", "1"), **dict.fromkeys("cgjkqsxz", "2")}
+    groups.update(dict.fromkeys("dt", "3"), **dict.fromkeys("l", "4"))
+    groups.update(dict.fromkeys("mn", "5"), **dict.fromkeys("r", "6"))
+    result = letters[0].upper()
+    previous = groups.get(letters[0], "")
+    for char in letters[1:]:
+        code = groups.get(char, "")
+        if code and code != previous:
+            result += code
+        previous = code
+
+    return (result + "000")[:4]
+
+def _metaphone(value: str) -> str:
+    letters = re.sub(r"[^a-z]", "", value.casefold())
+    if not letters:
+        return ""
+    letters = re.sub(r"^kn", "n", letters)
+    letters = re.sub(r"^ph", "f", letters)
+    letters = letters.replace("ph", "f").replace("ght", "t")
+    letters = letters.translate(str.maketrans({"c": "k", "q": "k", "x": "ks"}))
+    first = letters[0]
+    tail = re.sub(r"[aeiouy]", "", letters[1:])
+    return first + re.sub(r"(.)\1+", r"\1", tail)
+
+
+def _double_metaphone(value: str) -> tuple[str, str]:
+    primary = _metaphone(value)
+    alternate = primary.replace("k", "c", 1) if "k" in primary else primary
+    return primary, alternate
+
+
+def _phonetic_match(left: str, right: str) -> bool:
+    methods = (
+        (_soundex(left), _soundex(right)),
+        (_metaphone(left), _metaphone(right)),
+        (_double_metaphone(left), _double_metaphone(right)),
+    )
+    return any(first and first == second for first, second in methods)
+
+
+def _name_similarity(submitted: str, candidate: str) -> tuple[int, str] | None:
+    if not submitted or not candidate:
+        return None
+    if submitted == candidate:
+        return 45, "name_exact"
+    submitted_tokens = submitted.split()
+    candidate_tokens = candidate.split()
+    if len(submitted_tokens) == len(candidate_tokens) and all(
+        _phonetic_match(left, right)
+        for left, right in zip(submitted_tokens, candidate_tokens)
+    ):
+        return 40, "name_phonetic"
+    ratio = SequenceMatcher(None, submitted, candidate).ratio()
+    if ratio >= 0.84:
+        return 30, "name_similar"
+    return None
+
+
+@dataclass(frozen=True)
+class DuplicateScore:
+    score: int
+    reasons: tuple[str, ...]
+    has_name_match: bool = False
+    has_contact_match: bool = False
+
+    @property
+    def is_high(self) -> bool:
+        """High means a name and at least one direct contact agree."""
+        return self.has_name_match and self.has_contact_match and self.score >= 80
 
 
 @dataclass(frozen=True)
@@ -20,116 +122,209 @@ class DuplicateCandidate:
     last_name: str | None
     mobile: str | None
     email: str | None
-    score: float
+    score: int
     reasons: tuple[str, ...]
+    centre_id: str | None = None
+    centre_name: str | None = None
+    suburb: str | None = None
+    emergency_contacts: tuple[dict[str, Any], ...] = ()
+    status: str | None = None
 
 
-def _normalise_text(value: str | None) -> str:
-    return " ".join(str(value or "").strip().casefold().split())
+def _as_dict(value: object | None) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return value
+    if value is None:
+        return {}
+    return {key: getattr(value, key) for key in dir(value) if not key.startswith("_")}
+
+
+def _person_name(person: dict[str, Any]) -> str:
+    name = person.get("name")
+    if name:
+        return normalise_match_value(name, "name")
+    return normalise_match_value(
+        " ".join(str(person.get(key) or "") for key in ("first_name", "last_name")), "name"
+    )
+
+
+def _contact_values(person: dict[str, Any]) -> tuple[str, str]:
+    return (
+        normalise_match_value(person.get("mobile"), "mobile"),
+        normalise_match_value(person.get("email"), "email"),
+    )
+
+
+def _emergency_matches(submitted: dict[str, Any], candidate: dict[str, Any]) -> bool:
+    submitted_contacts = submitted.get("emergency_contacts") or submitted.get("emergency_contact") or []
+    candidate_contacts = candidate.get("emergency_contacts") or candidate.get("emergency_contact") or []
+    for left in submitted_contacts:
+        left_dict = _as_dict(left)
+        for right in candidate_contacts:
+            right_dict = _as_dict(right)
+            if (
+                normalise_match_value(left_dict.get("phone"), "mobile")
+                and normalise_match_value(left_dict.get("phone"), "mobile")
+                == normalise_match_value(right_dict.get("phone"), "mobile")
+            ):
+                return True
+            if (
+                normalise_match_value(left_dict.get("name"), "name")
+                and normalise_match_value(left_dict.get("name"), "name")
+                == normalise_match_value(right_dict.get("name"), "name")
+            ):
+                return True
+    return False
+
+
+def score_candidate(submitted: dict[str, Any], candidate: dict[str, Any]) -> DuplicateScore:
+    """Score identity signals on an integer 0–100 scale; never a probability."""
+    submitted = _as_dict(submitted)
+    candidate = _as_dict(candidate)
+    score = 0
+    reasons: list[str] = []
+    name_match = _name_similarity(_person_name(submitted), _person_name(candidate))
+    if name_match:
+        score += name_match[0]
+        reasons.append(name_match[1])
+    submitted_mobile, submitted_email = _contact_values(submitted)
+    candidate_mobile, candidate_email = _contact_values(candidate)
+    contact_match = False
+    if submitted_mobile and submitted_mobile == candidate_mobile:
+        score += 45
+        reasons.append("mobile_exact")
+        contact_match = True
+    if submitted_email and submitted_email == candidate_email:
+        score += 45
+        reasons.append("email_exact")
+        contact_match = True
+    submitted_suburb = normalise_match_value(submitted.get("suburb"), "suburb")
+    candidate_suburb = normalise_match_value(candidate.get("suburb"), "suburb")
+    if submitted_suburb and submitted_suburb == candidate_suburb:
+        score += 10
+        reasons.append("suburb_exact")
+    if _emergency_matches(submitted, candidate):
+        score += 15
+        reasons.append("emergency_contact_exact")
+    return DuplicateScore(
+        score=min(score, 100),
+        reasons=tuple(reasons),
+        has_name_match=name_match is not None,
+        has_contact_match=contact_match,
+    )
+
+
+def _submitted_from_args(
+    submitted: dict[str, Any] | None,
+    *,
+    centre_id: str | None = None,
+    first_name: str | None = None,
+    last_name: str | None = None,
+    mobile: str | None = None,
+    email: str | None = None,
+    suburb: str | None = None,
+    emergency_contacts: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    if submitted is not None:
+        return dict(submitted)
+    return {
+        "centre_id": centre_id,
+        "first_name": first_name,
+        "last_name": last_name,
+        "mobile": mobile,
+        "email": email,
+        "suburb": suburb,
+        "emergency_contacts": emergency_contacts or [],
+    }
 
 
 def find_duplicate_candidates(
     db: Session,
+    submitted: dict[str, Any] | None = None,
     *,
-    centre_id: str,
-    first_name: str | None,
-    last_name: str | None,
-    mobile: str | None,
+    centre_id: str | None = None,
+    first_name: str | None = None,
+    last_name: str | None = None,
+    mobile: str | None = None,
     email: str | None = None,
+    suburb: str | None = None,
+    emergency_contacts: list[dict[str, Any]] | None = None,
     exclude_sangat_id: str | None = None,
-    limit: int = 200,
+    limit: int = _DEFAULT_LIMIT,
 ) -> list[DuplicateCandidate]:
-    """Return bounded, explainable candidates without attaching any identity."""
-    if limit < 1 or limit > 500:
+    """Search all centres and statuses, excluding only deleted people."""
+    if not 1 <= limit <= _MAX_LIMIT:
         raise ValueError("duplicate candidate limit must be between 1 and 500")
-    wanted_name = " ".join(
-        part for part in (_normalise_text(first_name), _normalise_text(last_name)) if part
+    wanted = _submitted_from_args(
+        submitted,
+        centre_id=centre_id,
+        first_name=first_name,
+        last_name=last_name,
+        mobile=mobile,
+        email=email,
+        suburb=suburb,
+        emergency_contacts=emergency_contacts,
     )
-    wanted_mobile = _digits(str(mobile or ""))
-    wanted_email = _normalise_text(email)
-    if not any((wanted_name, wanted_mobile, wanted_email)):
+    wanted_name = _person_name(wanted)
+    wanted_mobile, wanted_email = _contact_values(wanted)
+    wanted_suburb = normalise_match_value(wanted.get("suburb"), "suburb")
+    if not any((wanted_name, wanted_mobile, wanted_email, wanted_suburb, wanted.get("emergency_contacts"))):
         return []
-
-    params: dict[str, object] = {
-        "centre_id": centre_id,
-        "candidate_limit": min(max(limit, 200), 500),
-    }
-    match_clauses: list[str] = []
-    rank_terms: list[str] = []
+    params: dict[str, Any] = {"candidate_limit": _MAX_LIMIT}
+    clauses: list[str] = []
     if wanted_mobile:
         phone_sql = _normalise_phone_sql("m.mobile")
         params["mobile_digits"] = wanted_mobile
-        match_clauses.append(f"{phone_sql} = :mobile_digits")
-        rank_terms.append(f"CASE WHEN {phone_sql} = :mobile_digits THEN 55 ELSE 0 END")
+        clauses.append(f"{phone_sql} = :mobile_digits")
     if wanted_email:
-        email_sql = "LOWER(TRIM(COALESCE(sd.email, '')))"
         params["email"] = wanted_email
-        match_clauses.append(f"{email_sql} = :email")
-        rank_terms.append(f"CASE WHEN {email_sql} = :email THEN 55 ELSE 0 END")
+        clauses.append("LOWER(TRIM(COALESCE(sd.email, ''))) = :email")
     if wanted_name:
-        first_name_sql = "LOWER(TRIM(COALESCE(m.first_name, '')))"
-        last_name_sql = "LOWER(TRIM(COALESCE(m.last_name, '')))"
-        wanted_first_name = _normalise_text(first_name)
-        wanted_last_name = _normalise_text(last_name)
-        params["first_name"] = wanted_first_name
-        params["last_name"] = wanted_last_name
-        name_sql = f"{first_name_sql} = :first_name AND {last_name_sql} = :last_name"
-        match_clauses.append(f"({name_sql})")
-        rank_terms.append(f"CASE WHEN {name_sql} THEN 35 ELSE 0 END")
-        fuzzy_clauses: list[str] = []
-        if wanted_first_name:
-            params["first_name_prefix"] = f"{wanted_first_name[:2]}%"
-            fuzzy_clauses.append(f"{first_name_sql} LIKE :first_name_prefix")
-        if wanted_last_name:
-            params["last_name_prefix"] = f"{wanted_last_name[:2]}%"
-            fuzzy_clauses.append(f"{last_name_sql} LIKE :last_name_prefix")
-        if fuzzy_clauses:
-            match_clauses.append(f"({' OR '.join(fuzzy_clauses)})")
-
+        name_tokens = wanted_name.split()
+        if name_tokens:
+            params["name_prefix"] = f"{name_tokens[0][:2]}%"
+            clauses.append("LOWER(TRIM(COALESCE(m.first_name, ''))) LIKE :name_prefix")
+            params["last_prefix"] = f"{name_tokens[-1][:2]}%"
+            clauses.append("LOWER(TRIM(COALESCE(m.last_name, ''))) LIKE :last_prefix")
+    if wanted_suburb:
+        params["suburb"] = wanted_suburb
+        clauses.append("LOWER(TRIM(COALESCE(f.suburb, ''))) = :suburb")
     exclude_sql = ""
     if exclude_sangat_id:
-        exclude_sql = "AND m.id != :exclude_id"
         params["exclude_id"] = exclude_sangat_id
-
+        exclude_sql = "AND m.id != :exclude_id"
+    where = f"AND ({' OR '.join(clauses)})" if clauses else ""
     rows = db.execute(
         text(
-            "SELECT m.id, m.first_name, m.last_name, m.mobile, sd.email "
-            "FROM sangat m LEFT JOIN sevadar sd ON sd.sangat_id = m.id "
-            "WHERE m.centre_id = :centre_id "
-            "AND m.deleted_at IS NULL "
-            f"AND ({' OR '.join(match_clauses)}) {exclude_sql} "
-            f"ORDER BY ({' + '.join(rank_terms)}) DESC, m.id "
-            "LIMIT :candidate_limit"
+            "SELECT m.id, m.first_name, m.last_name, m.mobile, m.status, m.centre_id, "
+            "sd.email, c.name, f.suburb FROM sangat m "
+            "LEFT JOIN sevadar sd ON sd.sangat_id = m.id AND sd.deleted_at IS NULL "
+            "LEFT JOIN centre c ON c.id = m.centre_id "
+            "LEFT JOIN family_sangat fs ON fs.sangat_id = m.id "
+            "LEFT JOIN family f ON f.id = fs.family_id "
+            "WHERE m.deleted_at IS NULL "
+            f"{where} {exclude_sql} ORDER BY m.id LIMIT :candidate_limit"
         ),
         params,
     ).all()
-
     candidates: list[DuplicateCandidate] = []
     for row in rows:
-        candidate_name = " ".join(
-            part
-            for part in (_normalise_text(row.first_name), _normalise_text(row.last_name))
-            if part
-        )
-        candidate_mobile = _digits(str(row.mobile or ""))
-        candidate_email = _normalise_text(row.email)
-        reasons: list[str] = []
-        score = 0.0
-        if wanted_mobile and wanted_mobile == candidate_mobile:
-            score += 0.55
-            reasons.append("mobile matches after normalisation")
-        if wanted_email and wanted_email == candidate_email:
-            score += 0.55
-            reasons.append("email matches after normalisation")
-        if wanted_name and wanted_name == candidate_name:
-            score += 0.35
-            reasons.append("full name matches after normalisation")
-        elif wanted_name and candidate_name:
-            similarity = SequenceMatcher(None, wanted_name, candidate_name).ratio()
-            if similarity >= 0.88:
-                score += 0.2
-                reasons.append("name is highly similar")
-        if score < 0.2:
+        contacts = db.execute(
+            text("SELECT name, phone, relationship, is_primary, notes FROM emergency_contact ec "
+                 "JOIN sevadar sd2 ON sd2.id = ec.sevadar_id WHERE sd2.sangat_id = :sid "
+                 "ORDER BY ec.is_primary DESC, ec.name"),
+            {"sid": row.id},
+        ).mappings().all()
+        candidate_dict = {
+            "first_name": row.first_name,
+            "last_name": row.last_name,
+            "mobile": row.mobile,
+            "email": row.email,
+            "suburb": row.suburb,
+            "emergency_contacts": [dict(contact) for contact in contacts],
+        }
+        result = score_candidate(wanted, candidate_dict)
+        if result.score < 20:
             continue
         candidates.append(
             DuplicateCandidate(
@@ -138,14 +333,17 @@ def find_duplicate_candidates(
                 last_name=row.last_name,
                 mobile=row.mobile,
                 email=row.email,
-                score=min(round(score, 2), 1.0),
-                reasons=tuple(reasons),
+                score=result.score,
+                reasons=result.reasons,
+                centre_id=row.centre_id,
+                centre_name=row.name,
+                suburb=row.suburb,
+                emergency_contacts=tuple(dict(contact) for contact in contacts),
+                status=row.status,
             )
         )
-        candidates.sort(key=lambda item: (-item.score, item.candidate_id))
-        if len(candidates) > limit:
-            candidates.pop()
-    return candidates
+    candidates.sort(key=lambda item: (-item.score, item.candidate_id))
+    return candidates[:limit]
 
 
 def duplicate_candidate_payload(candidate: DuplicateCandidate) -> dict[str, object]:
@@ -157,6 +355,11 @@ def duplicate_candidate_payload(candidate: DuplicateCandidate) -> dict[str, obje
         "email": candidate.email,
         "score": candidate.score,
         "reasons": list(candidate.reasons),
+        "centre_id": candidate.centre_id,
+        "centre_name": candidate.centre_name,
+        "suburb": candidate.suburb,
+        "emergency_contacts": list(candidate.emergency_contacts),
+        "status": candidate.status,
     }
 
 
@@ -169,38 +372,62 @@ def find_duplicate_sangat_id(
     mobile: str | None,
     exclude_sangat_id: str | None = None,
 ) -> str | None:
-    """Return an active sangat id with the same centre + name + mobile combo.
+    """Return an exact active Sangat id for legacy callers."""
+    result = find_duplicate_candidates(
+        db,
+        {
+            "first_name": first_name,
+            "last_name": last_name,
+            "mobile": mobile,
+        },
+        exclude_sangat_id=exclude_sangat_id,
+        limit=500,
+    )
+    wanted_name = _person_name({"first_name": first_name, "last_name": last_name})
+    wanted_mobile = normalise_match_value(mobile, "mobile")
+    for candidate in result:
+        if (
+            candidate.centre_id == centre_id
+            and _person_name({"first_name": candidate.first_name, "last_name": candidate.last_name}) == wanted_name
+            and normalise_match_value(candidate.mobile, "mobile") == wanted_mobile
+        ):
+            return candidate.candidate_id
+    return None
 
-    Names compare case-insensitively after trim. Mobiles compare digits-only so
-    ``0400 111 222`` matches ``0400111222``. Empty mobile only matches empty.
-    Soft-deleted rows are ignored.
-    """
-    fn = str(first_name or "").strip().lower()
-    ln = str(last_name or "").strip().lower()
-    mobile_digits = _digits(str(mobile or ""))
-    params: dict[str, str] = {
-        "centre_id": centre_id,
-        "first_name": fn,
-        "last_name": ln,
-        "mobile_digits": mobile_digits,
-    }
-    exclude_sql = ""
-    if exclude_sangat_id:
-        exclude_sql = "AND m.id != :exclude_id"
-        params["exclude_id"] = exclude_sangat_id
 
-    phone_sql = _normalise_phone_sql("m.mobile")
-    row = db.execute(
-        text(
-            "SELECT m.id FROM sangat m "
-            "WHERE m.centre_id = :centre_id "
-            "AND m.deleted_at IS NULL "
-            "AND LOWER(TRIM(COALESCE(m.first_name, ''))) = :first_name "
-            "AND LOWER(TRIM(COALESCE(m.last_name, ''))) = :last_name "
-            f"AND {phone_sql} = :mobile_digits "
-            f"{exclude_sql} "
-            "LIMIT 1"
-        ),
-        params,
-    ).first()
-    return str(row[0]) if row else None
+def record_duplicate_review(db: Session, review_input: dict[str, Any], actor_id: str):
+    """Persist complete operator decisions in the caller's transaction."""
+    from app.models.duplicate_review import DuplicateReview
+
+    candidate_ids = [str(value) for value in review_input.get("candidate_ids", [])]
+    score = int(review_input.get("score", 0))
+    if not 0 <= score <= 100:
+        raise ValueError("duplicate review score must be between 0 and 100")
+    review = DuplicateReview(
+        centre_id=str(review_input["centre_id"]),
+        candidate_ids=candidate_ids,
+        score=score,
+        action=str(review_input["action"]),
+        field_decisions=dict(review_input.get("field_decisions") or {}),
+        result_sangat_id=review_input.get("result_sangat_id"),
+        linked_sangat_id=review_input.get("linked_sangat_id"),
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+    db.add(review)
+    db.flush()
+    return review
+
+def delete_duplicate_reviews_for_sangat(db: Session, sangat_id: str) -> int:
+    """Remove personal review detail before a person graph is permanently deleted."""
+    from app.models.duplicate_review import DuplicateReview
+
+    reviews = db.query(DuplicateReview).filter(
+        (DuplicateReview.linked_sangat_id == sangat_id)
+        | (DuplicateReview.result_sangat_id == sangat_id)
+    ).all()
+    count = len(reviews)
+    for review in reviews:
+        db.delete(review)
+    db.flush()
+    return count

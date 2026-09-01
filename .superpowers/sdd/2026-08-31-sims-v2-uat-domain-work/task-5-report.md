@@ -1,0 +1,177 @@
+# Task 5: Deterministic duplicate matching and review
+
+## Scope
+
+Implemented deterministic duplicate matching, threshold configuration, authoritative Sangat and Sevadar review paths, review persistence, audit registration, and the Sangat duplicate-review dialog/API.
+
+Scores are integer values from 0 to 100. Matching searches non-deleted Sangat people across all centres and all Sangat statuses. Strong contact signals alone never produce a high match: high requires a matching name signal and a matching mobile or email. Name matching is token-aware and evaluates deterministic Soundex, Metaphone and Double Metaphone keys after normalisation. Suburb and emergency-contact signals are included in the score and candidate response.
+
+## TDD evidence
+
+### RED
+
+Added synthetic matching and review tests before the production interfaces existed.
+
+Command:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py -q
+```
+
+Result:
+
+```text
+ImportError: cannot import name 'DuplicateScore' from app.services.sangat_identity
+ModuleNotFoundError: No module named 'app.services.duplicate_matching'
+```
+
+This was the expected missing-interface failure. The synthetic fixtures use only non-personal names and identifiers.
+
+### GREEN
+
+Matching and persistence tests:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py -q
+```
+
+Result:
+
+```text
+8 passed
+```
+
+Required frontend command:
+
+```text
+cd apps/frontend
+npm test -- --run src/components/sangat/duplicate-review-dialog.test.tsx src/lib/duplicate-matching-api.test.tsx
+```
+
+Result:
+
+```text
+Unit: 8 test files passed, 39 tests passed
+Component: 2 test files passed, 4 tests passed
+```
+
+The npm wrapper reports argument-forwarding warnings for `--run`; the requested Vitest files passed.
+
+Focused backend command from the brief:
+
+```text
+cd apps/backend
+uv run pytest app/tests/test_sangat_identity_matching.py app/tests/test_duplicate_review.py app/tests/test_route_authz.py -q
+```
+
+Result: the two Task 5 files passed. The existing route-authorisation file has unrelated failures from earlier centre/catalogue contract changes: old fixtures create centres without the now-required hierarchy role and create Seva Areas without `parent_centre_id`. No unrelated fixes were made.
+
+Additional checks:
+
+```text
+cd apps/backend
+uv run python ../../scripts/verify_api_contract.py --write
+uv run python ../../scripts/verify_api_contract.py
+```
+
+Result:
+
+```text
+PASS: API contract artefacts are current
+PASS: API contract artefacts are current
+```
+
+```text
+cd apps/frontend
+npm run contract:generate
+npm run contract:check
+```
+
+Result: both commands passed.
+
+```text
+cd apps/backend
+APP_ENV=development uv run alembic heads
+APP_ENV=development uv run python -c 'from app.services.audit_registry import require_action, covered_action_codes; require_action("duplicate_review.record"); require_action("duplicate_match_threshold.update"); print("audit actions registered", {"duplicate_review.record", "duplicate_match_threshold.update"} <= covered_action_codes())'
+```
+
+Result:
+
+```text
+0117_duplicate_review (head)
+audit actions registered True
+```
+
+The first migration-head attempt without `APP_ENV=development` failed because the local settings rejected the development secret; the corrected command passed.
+
+## Changes
+
+### Backend
+
+- Added `normalise_match_value`, `DuplicateScore`, phonetic/token-aware matching, bounded candidate search, complete comparison payloads, and review persistence in `app/services/sangat_identity.py`.
+- Candidate search now covers all centres, all statuses, and non-deleted Sangat records. Candidate result limits remain bounded.
+- Added threshold service with global default `80`, integer validation, centre override precedence, and global/centre read/update route contracts.
+- Added `SystemSetting` and `DuplicateReview` models.
+- Added migration `0117_duplicate_review` for the centre override, global setting, and review table.
+- Registered duplicate review and threshold audit actions. Review audit values contain the action only, not personal comparison values.
+- Added duplicate matching routes for candidate preview, threshold reads/updates, and review persistence.
+- Extended Sangat and Sevadar create flows with live candidate comparison, threshold checks, authoritative selected-candidate score rechecks, separate-person decisions, and review persistence.
+- Added detailed comparison fields to the existing Sangat candidate response.
+- Registered models in SQLModel metadata and Alembic imports.
+- Regenerated OpenAPI JSON and TypeScript artefacts.
+
+### Frontend
+
+- Added `duplicate-matching-api.ts` with typed candidate and review contracts, request functions, and React Query hooks.
+- Added `DuplicateReviewDialog` with name, centre, mobile, email, suburb, emergency contacts, score, separate confirmation, existing-person review, per-field choices, per-contact choices, and conflict display.
+- Connected the Sangat create page to duplicate review responses and authoritative review submission.
+- Added focused API and dialog tests.
+
+## Files
+
+- `apps/backend/app/alembic/env.py`
+- `apps/backend/app/alembic/versions/0117_duplicate_review.py`
+- `apps/backend/app/api/main.py`
+- `apps/backend/app/api/routes/duplicate_matching.py`
+- `apps/backend/app/api/routes/sangat.py`
+- `apps/backend/app/api/routes/sevadars.py`
+- `apps/backend/app/models/__init__.py`
+- `apps/backend/app/models/centre.py`
+- `apps/backend/app/models/duplicate_review.py`
+- `apps/backend/app/models/system_setting.py`
+- `apps/backend/app/services/audit_registry.py`
+- `apps/backend/app/services/audit_service.py`
+- `apps/backend/app/services/duplicate_matching.py`
+- `apps/backend/app/services/sangat_identity.py`
+- `apps/backend/app/tests/test_duplicate_review.py`
+- `apps/backend/app/tests/test_sangat_identity_matching.py`
+- `apps/frontend/src/app/(app)/sangat/new/page.tsx`
+- `apps/frontend/src/components/sangat/duplicate-review-dialog.test.tsx`
+- `apps/frontend/src/components/sangat/duplicate-review-dialog.tsx`
+- `apps/frontend/src/lib/duplicate-matching-api.test.tsx`
+- `apps/frontend/src/lib/duplicate-matching-api.ts`
+- `packages/api-contracts/openapi.json`
+- `packages/api-contracts/openapi-types.ts`
+
+## Self-review
+
+- Matching uses integer scores and explicit reason codes, never probabilities.
+- Exact mobile/email can score strongly but cannot be high without a name signal.
+- Synthetic phonetic coverage demonstrates the approved spelling variant and false-positive guard without legacy personal data.
+- Candidate discovery has no centre filter in the identity service and excludes only deleted Sangat rows.
+- Threshold values are validated at both Pydantic and service/route boundaries; centre override takes precedence over the global setting.
+- Final create and registration paths rerun matching and reject a missing candidate or changed score with `DUPLICATE_CANDIDATE_CHANGED`.
+- Use-existing updates only fields explicitly selected as `USE_SUBMITTED`; unchanged fields remain untouched.
+- Review rows retain candidate IDs, score, action, field decisions, operator and timestamps. Candidate/result IDs are not foreign keys so detail can be removed safely during later person deletion.
+- Audit review events store only non-personal action metadata.
+- No allocation or operational placement behaviour changed.
+- No formatters, linters, or project-wide test suites were run.
+- Commit created for this work; see the final status for its SHA.
+
+## Concerns
+
+- The route-authorisation command from the brief is not fully green because its pre-existing fixtures do not satisfy the Task 2 centre/catalogue schema. The failures are unrelated to duplicate matching.
+- The existing Sangat edit page still uses the legacy exact duplicate guard; the new authoritative review flow is wired to Sangat creation and Sevadar registration, which are the duplicate-review entry flows.
+- The dialog receives the first candidate from a 409 response. The backend persists the full candidate set returned by the authoritative rerun; a future list-oriented page can expose additional candidates without changing the persistence contract.

@@ -109,7 +109,9 @@ from app.services.qr_credentials import (
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
     find_duplicate_candidates,
+    record_duplicate_review,
 )
+from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.seva_service import SevaCreateBody, SevaRecord
 from app.services.sevadar_list_export import (
     build_sevadar_list_export,
@@ -503,6 +505,10 @@ class SevadarRegister(SQLModel):
     previous_occupation: Optional[str] = None
     general_comments: Optional[str] = None
     status: SevadarStatus = SevadarStatus.ACTIVE
+    duplicate_action: Optional[str] = None
+    duplicate_candidate_id: Optional[str] = None
+    duplicate_score: Optional[int] = None
+    duplicate_field_decisions: dict[str, object] = {}
     # sub-resources — inserted on create when provided
     language_ids: Optional[list[str]] = None
     certificates: Optional[list[CertEdit]] = None
@@ -2223,18 +2229,24 @@ def register_sevadar(
 ) -> SevadarDetail:
     """Create a sevadar — for a brand-new sangat person, or (when body.sangat_id
     is set) for an existing person, in one step."""
+    duplicate_candidates: list = []
+    selected_duplicate = None
     if body.sangat_id is None:
         _assert_qr_write_access(access, body.centre_id)
-        candidates = find_duplicate_candidates(
+        duplicate_candidates = find_duplicate_candidates(
             db,
-            centre_id=body.centre_id,
-            first_name=body.first_name,
-            last_name=body.last_name,
-            mobile=body.mobile,
-            email=body.email,
+            {
+                "first_name": body.first_name,
+                "last_name": body.last_name,
+                "mobile": body.mobile,
+                "email": body.email,
+                "suburb": body.suburb,
+                "emergency_contacts": [item.model_dump() for item in (body.emergency_contacts or [])],
+            },
         )
-        likely = [candidate for candidate in candidates if candidate.score >= 0.9]
-        if likely:
+        threshold = effective_duplicate_threshold(db, body.centre_id)
+        likely = [candidate for candidate in duplicate_candidates if candidate.score >= threshold]
+        if likely and body.duplicate_action not in {"CREATE_SEPARATE", "USE_EXISTING"}:
             audit_service.record_registered(
                 db,
                 action="sevadar.duplicate_candidates.blocked",
@@ -2256,6 +2268,20 @@ def register_sevadar(
                     "candidates": [duplicate_candidate_payload(item) for item in likely],
                 },
             )
+        if body.duplicate_action == "USE_EXISTING":
+            selected_duplicate = next(
+                (item for item in likely if item.candidate_id == body.duplicate_candidate_id),
+                None,
+            )
+            if selected_duplicate is None or (
+                body.duplicate_score is not None and body.duplicate_score != selected_duplicate.score
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={"code": "DUPLICATE_CANDIDATE_CHANGED", "message": "Candidate changed; review again."},
+                )
+            assert_centre_access(access, selected_duplicate.centre_id)
+            body = body.model_copy(update={"sangat_id": selected_duplicate.candidate_id})
     if body.sangat_id:
         # Link to existing sangat person rather than creating duplicate.
         mrow = db.execute(
@@ -2418,6 +2444,34 @@ def register_sevadar(
         created_by=current_user.id,
     )
     db.refresh(sd)
+
+    if body.duplicate_action in {"USE_EXISTING", "CREATE_SEPARATE"} and duplicate_candidates:
+        review = record_duplicate_review(
+            db,
+            {
+                "centre_id": sangat_centre_id,
+                "candidate_ids": [item.candidate_id for item in duplicate_candidates],
+                "score": selected_duplicate.score
+                if selected_duplicate is not None
+                else max(item.score for item in duplicate_candidates),
+                "action": body.duplicate_action,
+                "field_decisions": body.duplicate_field_decisions,
+                "result_sangat_id": selected_duplicate.candidate_id
+                if selected_duplicate is not None
+                else sangat_id,
+                "linked_sangat_id": selected_duplicate.candidate_id
+                if selected_duplicate is not None
+                else sangat_id,
+            },
+            actor_id=current_user.id,
+        )
+        audit_service.record_duplicate_review_event(
+            db,
+            review_id=review.id,
+            actor_id=current_user.id,
+            centre_id=sangat_centre_id,
+            action=body.duplicate_action,
+        )
 
     # Sub-resources — insert rows when provided (same SQL as update_sevadar).
     if body.language_ids:

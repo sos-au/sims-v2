@@ -501,6 +501,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/duplicate-matching/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Candidates */
+        post: operations["candidates_api_v1_duplicate_matching_candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duplicate-matching/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Review */
+        post: operations["create_review_api_v1_duplicate_matching_reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duplicate-matching/threshold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Threshold */
+        get: operations["read_threshold_api_v1_duplicate_matching_threshold_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duplicate-matching/threshold/centres/{centre_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Centre Threshold */
+        put: operations["update_centre_threshold_api_v1_duplicate_matching_threshold_centres__centre_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duplicate-matching/threshold/global": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Global Threshold */
+        put: operations["update_global_threshold_api_v1_duplicate_matching_threshold_global_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -4337,8 +4422,19 @@ export interface components {
         DuplicateCandidateRead: {
             /** Candidate Id */
             candidate_id: string;
+            /** Centre Id */
+            centre_id?: string | null;
+            /** Centre Name */
+            centre_name?: string | null;
             /** Email */
             email?: string | null;
+            /**
+             * Emergency Contacts
+             * @default []
+             */
+            emergency_contacts: {
+                [key: string]: unknown;
+            }[];
             /** First Name */
             first_name?: string | null;
             /** Last Name */
@@ -4349,6 +4445,10 @@ export interface components {
             reasons: string[];
             /** Score */
             score: number;
+            /** Status */
+            status?: string | null;
+            /** Suburb */
+            suburb?: string | null;
         };
         /** DuplicateCandidateRequest */
         DuplicateCandidateRequest: {
@@ -4356,6 +4456,13 @@ export interface components {
             centre_id: string;
             /** Email */
             email?: string | null;
+            /**
+             * Emergency Contacts
+             * @default []
+             */
+            emergency_contacts: {
+                [key: string]: unknown;
+            }[];
             /** Exclude Sangat Id */
             exclude_sangat_id?: string | null;
             /** First Name */
@@ -4364,6 +4471,72 @@ export interface components {
             last_name?: string | null;
             /** Mobile */
             mobile?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /** DuplicateMatchRequest */
+        DuplicateMatchRequest: {
+            /** Centre Id */
+            centre_id: string;
+            /** Email */
+            email?: string | null;
+            /**
+             * Emergency Contacts
+             * @default []
+             */
+            emergency_contacts: {
+                [key: string]: unknown;
+            }[];
+            /** Exclude Sangat Id */
+            exclude_sangat_id?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Mobile */
+            mobile?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Suburb */
+            suburb?: string | null;
+        };
+        /** DuplicateReviewRequest */
+        DuplicateReviewRequest: {
+            /** Action */
+            action: string;
+            /** Candidate Ids */
+            candidate_ids: string[];
+            /** Centre Id */
+            centre_id: string;
+            /**
+             * Field Decisions
+             * @default {}
+             */
+            field_decisions: {
+                [key: string]: unknown;
+            };
+            /** Linked Sangat Id */
+            linked_sangat_id?: string | null;
+            /** Result Sangat Id */
+            result_sangat_id?: string | null;
+            /** Score */
+            score: number;
+        };
+        /** DuplicateThresholdRead */
+        DuplicateThresholdRead: {
+            /** Centre Id */
+            centre_id?: string | null;
+            /** Source */
+            source: string;
+            /** Threshold */
+            threshold: number;
+        };
+        /** DuplicateThresholdUpdate */
+        DuplicateThresholdUpdate: {
+            /** Threshold */
+            threshold: number;
         };
         /** EmergencyContactEdit */
         EmergencyContactEdit: {
@@ -6004,6 +6177,19 @@ export interface components {
             /** Comments */
             comments?: string | null;
             contact_preference?: components["schemas"]["ContactPreference"] | null;
+            /** Duplicate Action */
+            duplicate_action?: string | null;
+            /** Duplicate Candidate Id */
+            duplicate_candidate_id?: string | null;
+            /**
+             * Duplicate Field Decisions
+             * @default {}
+             */
+            duplicate_field_decisions: {
+                [key: string]: unknown;
+            };
+            /** Duplicate Score */
+            duplicate_score?: number | null;
             family?: components["schemas"]["FamilyCreateInline"] | null;
             /** Family Id */
             family_id?: string | null;
@@ -6798,6 +6984,19 @@ export interface components {
             contact_preference?: components["schemas"]["ContactPreference"] | null;
             /** Current Occupation */
             current_occupation?: string | null;
+            /** Duplicate Action */
+            duplicate_action?: string | null;
+            /** Duplicate Candidate Id */
+            duplicate_candidate_id?: string | null;
+            /**
+             * Duplicate Field Decisions
+             * @default {}
+             */
+            duplicate_field_decisions: {
+                [key: string]: unknown;
+            };
+            /** Duplicate Score */
+            duplicate_score?: number | null;
             /** Email */
             email?: string | null;
             /** Emergency Contacts */
@@ -8749,6 +8948,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckInRuleRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    candidates_api_v1_duplicate_matching_candidates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateMatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_review_api_v1_duplicate_matching_reviews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_threshold_api_v1_duplicate_matching_threshold_get: {
+        parameters: {
+            query?: {
+                centre_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateThresholdRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_centre_threshold_api_v1_duplicate_matching_threshold_centres__centre_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                centre_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateThresholdUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateThresholdRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_global_threshold_api_v1_duplicate_matching_threshold_global_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateThresholdUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateThresholdRead"];
                 };
             };
             /** @description Validation Error */

@@ -11,6 +11,7 @@ from app.api.routes import (
     centres,
     certificate_types,
     check_in_policy,
+    duplicate_matching,
     events,
     files,
     hosted_guests,
@@ -46,6 +47,7 @@ api_router.include_router(centres.router)
 api_router.include_router(events.router)
 api_router.include_router(bulk_operations.router)
 api_router.include_router(sangat.router)
+api_router.include_router(duplicate_matching.router)
 api_router.include_router(sangat.families_router)
 api_router.include_router(sevadars.router)
 api_router.include_router(hosted_guests.router)
