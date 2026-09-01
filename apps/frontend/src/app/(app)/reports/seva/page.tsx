@@ -212,7 +212,12 @@ export default function SevaReportPage() {
               <select
                 style={inputStyle}
                 value={role}
-                onChange={(e) => setRole(e.target.value)}
+                onChange={(e) => {
+                  const selectedRole = ROLES.find(
+                    (option) => option.value === e.target.value,
+                  )?.value;
+                  if (selectedRole !== undefined) setRole(selectedRole);
+                }}
               >
                 {ROLES.map((r) => (
                   <option key={r.value || "any"} value={r.value}>

@@ -241,3 +241,18 @@ Result: `openapi.json → openapi-types.ts`.
 - The new tests fail on the pre-fix behaviour and pass after the fix.
 - `git diff --check` passed. No formatter, linter, typecheck or project-wide
   suite was run.
+
+## Scoped re-review round 1 fix
+
+- Updated both role `<select>` handlers to resolve the DOM string through
+  their approved role-option arrays before calling `setRole`. Unknown values
+  are ignored; the report's empty "Any role" value remains supported.
+- Command: `cd apps/frontend && npm run typecheck`
+  Result: exit 2; 20 diagnostics in 3 unrelated files (12 `TS2304` in
+  `src/components/rotation/board.tsx`, 7 `TS2304` in
+  `src/components/rotation/feedback-dialog.tsx`, and 1 `TS2322` in
+  `src/components/sevadars/seva-dialog.test.tsx`). The two changed source
+  files report no diagnostics.
+- Command: `cd apps/frontend && ./node_modules/.bin/vitest run --config
+  vitest.component.config.ts src/components/sevadars/seva-dialog.test.tsx`
+  Result: `Test Files 1 passed (1); Tests 7 passed (7)`.

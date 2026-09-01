@@ -431,7 +431,12 @@ function SevaDialogBody({
             <select
               style={inputStyle}
               value={role}
-              onChange={(e) => setRole(e.target.value)}
+              onChange={(e) => {
+                const selectedRole = ROLE_OPTIONS.find(
+                  (option) => option.value === e.target.value,
+                )?.value;
+                if (selectedRole !== undefined) setRole(selectedRole);
+              }}
             >
               {ROLE_OPTIONS.map((r) => (
                 <option key={r.value} value={r.value}>
