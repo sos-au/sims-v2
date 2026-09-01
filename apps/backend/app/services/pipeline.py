@@ -43,7 +43,11 @@ def _pipeline_values(
     occupation: str | None,
     email: str | None,
 ) -> tuple[int | None, str | None, str | None]:
-    return birth_year, occupation.strip() if isinstance(occupation, str) else occupation, email.strip() if isinstance(email, str) else email
+    return (
+        birth_year,
+        occupation.strip() if isinstance(occupation, str) else occupation,
+        email.strip() if isinstance(email, str) else email,
+    )
 
 
 def _require_pipeline_values(
@@ -63,6 +67,9 @@ def _require_pipeline_values(
         raise MissingPipelineFieldsError(
             "Complete these waitlist fields before adding the person: " + ", ".join(missing)
         )
+    assert birth_year is not None
+    assert occupation
+    assert email
     return birth_year, occupation, email
 
 
@@ -321,7 +328,9 @@ def is_full_application_complete(db: Session, sevadar_id: str) -> bool:
         ),
         {"sid": sevadar_id},
     ).first()
-    if row is None or any(value is None or (isinstance(value, str) and not value.strip()) for value in row):
+    if row is None or any(
+        value is None or (isinstance(value, str) and not value.strip()) for value in row
+    ):
         return False
     birth_year = row[6]
     if not isinstance(birth_year, int):

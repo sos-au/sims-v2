@@ -19,9 +19,7 @@ from app.models.base import new_uuid
 from app.models.duplicate_review import DuplicateReview
 from app.models.family import FamilySangat
 from app.models.file import File
-from app.models.sangat import Sangat
-from app.models.id_card import IdCard, LIVE_ID_CARD_STATUSES
-from app.models.sevadar import Sevadar
+from app.models.id_card import LIVE_ID_CARD_STATUSES, IdCard
 from app.models.person_deletion import (
     DeletionBlocker,
     DeletionGroup,
@@ -30,10 +28,13 @@ from app.models.person_deletion import (
     DeletionType,
     PersonDeletionPreflight,
 )
-from app.models.user import Role as RoleModel, UserCentreRole
 from app.models.role_enum import Role as RoleEnum
-from app.models.waitlist import WaitlistEntry, WaitlistStatus
+from app.models.sangat import Sangat
 from app.models.seva import Seva, SevaStatus
+from app.models.sevadar import Sevadar
+from app.models.user import Role as RoleModel
+from app.models.user import UserCentreRole
+from app.models.waitlist import WaitlistStatus
 from app.services import audit_service
 from app.services.audit_append_only import audit_log_mutation_window
 from app.services.duplicate_matching import effective_duplicate_threshold
@@ -245,7 +246,11 @@ def _duplicate_review(
         candidates = find_duplicate_candidates(db, submitted, exclude_sangat_id=sangat.id)
     except Exception as exc:
         raise DuplicateSafetyError("Duplicate matching could not be completed safely.") from exc
-    high = [candidate for candidate in candidates if candidate.score >= threshold and candidate.centre_id != centre_id]
+    high = [
+        candidate
+        for candidate in candidates
+        if candidate.score >= threshold and candidate.centre_id != centre_id
+    ]
     if not high:
         return None
     review = DuplicateReview(
@@ -265,9 +270,12 @@ def _duplicate_review(
     return review
 
 
-
 def _family_scope(db: Session, sangat_ids: list[str]) -> tuple[list[str], list[str]]:
-    links = db.exec(select(FamilySangat).where(FamilySangat.sangat_id.in_(sangat_ids))).all() if sangat_ids else []
+    links = (
+        db.exec(select(FamilySangat).where(FamilySangat.sangat_id.in_(sangat_ids))).all()
+        if sangat_ids
+        else []
+    )
     family_ids = sorted({link.family_id for link in links})
     empty: list[str] = []
     for family_id in family_ids:
@@ -293,7 +301,7 @@ def _selected_files(db: Session, subject_type: DeletionType, subject_id: str) ->
         entity_ids += empty_family_ids
     if not entity_ids:
         return []
-    return db.exec(select(File).where(File.entity_id.in_(entity_ids))).all()
+    return list(db.exec(select(File).where(File.entity_id.in_(entity_ids))).all())
 
 
 @dataclass(frozen=True)
@@ -313,12 +321,12 @@ class _DeletionScope:
     delete_entity_ids: set[str]
 
 
-def _deletion_scope(
-    db: Session, subject_type: DeletionType, subject_id: str
-) -> _DeletionScope:
+def _deletion_scope(db: Session, subject_type: DeletionType, subject_id: str) -> _DeletionScope:
     sevadar_ids = _sevadar_ids(db, subject_type, subject_id)
     sangat_id = _sangat_id(db, subject_type, subject_id)
-    deleting_sangat_ids = {sangat_id} if subject_type is DeletionType.SANGAT and sangat_id else set()
+    deleting_sangat_ids = (
+        {sangat_id} if subject_type is DeletionType.SANGAT and sangat_id else set()
+    )
     _, empty_family_ids = _family_scope(db, list(deleting_sangat_ids))
     family_membership_ids = set(_ids(db, "family_sangat", "sangat_id", list(deleting_sangat_ids)))
     address_ids = set(_ids(db, "sangat_address", "sangat_id", list(deleting_sangat_ids)))
@@ -418,16 +426,85 @@ def preflight_person_deletion(
     family_membership_ids = _ids(db, "family_sangat", "sangat_id", linked_sangat_ids)
     preflight.groups.extend(
         [
-            _group("files", len(scope.selected_files), [{"id": f.id, "document_type": f.document_type, "size_bytes": f.size_bytes} for f in scope.selected_files]),
-            _group("audit_rows", len(audit_ids), _details(db, "audit_log", "entity_id", sorted(scope.delete_entity_ids), ("id", "action", "entity_type"))),
-            _group("emergency_contacts", _count(db, "emergency_contact", "sevadar_id", sevadar_ids), _details(db, "emergency_contact", "sevadar_id", sevadar_ids, ("id", "relationship"))),
-            _group("certificates", _count(db, "sevadar_certificate", "sevadar_id", sevadar_ids), _details(db, "sevadar_certificate", "sevadar_id", sevadar_ids, ("id", "certificate_type_id", "review_status"))),
-            _group("languages", _count(db, "sevadar_language", "sevadar_id", sevadar_ids), _details(db, "sevadar_language", "sevadar_id", sevadar_ids, ("id", "language_id"))),
-            _group("id_cards", len(scope.card_ids), _details(db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "card_code"))),
-            _group("attendance", len(scope.attendance_ids), _details(db, "sevadar_attendance", "sevadar_id", sevadar_ids, ("id", "recorded_at", "card_reference"))),
-            _group("waitlist", len(waitlist_ids), _details(db, "waitlist_entry", "sangat_id", linked_sangat_ids, ("id", "status", "position"))),
-            _group("family_membership", len(family_membership_ids), _details(db, "family_sangat", "sangat_id", linked_sangat_ids, ("id", "family_id"))),
-            _group("seva_resources", _count(db, "seva", "sevadar_id", sevadar_ids), _details(db, "seva", "sevadar_id", sevadar_ids, ("id", "status", "event_id"))),
+            _group(
+                "files",
+                len(scope.selected_files),
+                [
+                    {"id": f.id, "document_type": f.document_type, "size_bytes": f.size_bytes}
+                    for f in scope.selected_files
+                ],
+            ),
+            _group(
+                "audit_rows",
+                len(audit_ids),
+                _details(
+                    db,
+                    "audit_log",
+                    "entity_id",
+                    sorted(scope.delete_entity_ids),
+                    ("id", "action", "entity_type"),
+                ),
+            ),
+            _group(
+                "emergency_contacts",
+                _count(db, "emergency_contact", "sevadar_id", sevadar_ids),
+                _details(
+                    db, "emergency_contact", "sevadar_id", sevadar_ids, ("id", "relationship")
+                ),
+            ),
+            _group(
+                "certificates",
+                _count(db, "sevadar_certificate", "sevadar_id", sevadar_ids),
+                _details(
+                    db,
+                    "sevadar_certificate",
+                    "sevadar_id",
+                    sevadar_ids,
+                    ("id", "certificate_type_id", "review_status"),
+                ),
+            ),
+            _group(
+                "languages",
+                _count(db, "sevadar_language", "sevadar_id", sevadar_ids),
+                _details(db, "sevadar_language", "sevadar_id", sevadar_ids, ("id", "language_id")),
+            ),
+            _group(
+                "id_cards",
+                len(scope.card_ids),
+                _details(db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "card_code")),
+            ),
+            _group(
+                "attendance",
+                len(scope.attendance_ids),
+                _details(
+                    db,
+                    "sevadar_attendance",
+                    "sevadar_id",
+                    sevadar_ids,
+                    ("id", "recorded_at", "card_reference"),
+                ),
+            ),
+            _group(
+                "waitlist",
+                len(waitlist_ids),
+                _details(
+                    db,
+                    "waitlist_entry",
+                    "sangat_id",
+                    linked_sangat_ids,
+                    ("id", "status", "position"),
+                ),
+            ),
+            _group(
+                "family_membership",
+                len(family_membership_ids),
+                _details(db, "family_sangat", "sangat_id", linked_sangat_ids, ("id", "family_id")),
+            ),
+            _group(
+                "seva_resources",
+                _count(db, "seva", "sevadar_id", sevadar_ids),
+                _details(db, "seva", "sevadar_id", sevadar_ids, ("id", "status", "event_id")),
+            ),
         ]
     )
     safety = _current_safety_blockers(db, subject_type, subject_id, physical_card_returned)
@@ -455,11 +532,18 @@ def preflight_person_deletion(
     else:
         if review is not None:
             preflight.review_request_id = review.id
-            resolved = review.action in _RESOLVED_HANDOFF_ACTIONS and _is_national_admin(db, review.updated_by)
+            resolved = review.action in _RESOLVED_HANDOFF_ACTIONS and _is_national_admin(
+                db, review.updated_by
+            )
             preflight.review_request_status = "RESOLVED" if resolved else "PENDING"
             preflight.review_request_action = review.action
             if not resolved:
-                preflight.blockers.append(_block("CROSS_CENTRE_DUPLICATE", "National Admin review is required for a cross-centre duplicate."))
+                preflight.blockers.append(
+                    _block(
+                        "CROSS_CENTRE_DUPLICATE",
+                        "National Admin review is required for a cross-centre duplicate.",
+                    )
+                )
     # Duplicate matching can create the handoff row, so refresh the shared scope
     # before reporting audit counts.
     scope = _deletion_scope(db, subject_type, subject_id)
@@ -474,6 +558,8 @@ def preflight_person_deletion(
         ("id", "action", "entity_type"),
     )
     return preflight
+
+
 def _file_pairs(db: Session, subject_type: DeletionType, subject_id: str) -> list[tuple[str, str]]:
     return [(file.storage_key, file.id) for file in _selected_files(db, subject_type, subject_id)]
 
@@ -585,7 +671,10 @@ def _delete_rows(db: Session, table: str, column: str, values: list[str]) -> Non
     if not values or column not in _available_columns(db, table):
         return
     marks = ",".join(f":v{i}" for i in range(len(values)))
-    db.execute(text(f"DELETE FROM {table} WHERE {column} IN ({marks})"), {f"v{i}": value for i, value in enumerate(values)})
+    db.execute(
+        text(f"DELETE FROM {table} WHERE {column} IN ({marks})"),
+        {f"v{i}": value for i, value in enumerate(values)},
+    )
 
 
 def _delete_audits(db: Session, entity_ids: set[str]) -> None:
@@ -601,48 +690,80 @@ def _duplicate_reviews_for_sangat(db: Session, sangat_ids: set[str]) -> list[Dup
             continue
         try:
             candidates = {str(value) for value in review.candidate_ids}
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             candidates = set()
         if candidates & sangat_ids:
             matched.append(review)
     return matched
+
+
 def _current_safety_blockers(
     db: Session, subject_type: DeletionType, subject_id: str, returned: bool | None
 ) -> list[DeletionBlocker]:
     sevadar_ids = _sevadar_ids(db, subject_type, subject_id)
     blockers: list[DeletionBlocker] = []
-    active_seva = db.exec(
-        select(Seva).where(
-            Seva.sevadar_id.in_(sevadar_ids),
-            Seva.status == SevaStatus.ACTIVE,
-            Seva.deleted_at.is_(None),
-        )
-    ).all() if sevadar_ids else []
+    active_seva = (
+        db.exec(
+            select(Seva).where(
+                Seva.sevadar_id.in_(sevadar_ids),
+                Seva.status == SevaStatus.ACTIVE,
+                Seva.deleted_at.is_(None),
+            )
+        ).all()
+        if sevadar_ids
+        else []
+    )
     if active_seva:
         blockers.append(_block("ACTIVE_SEVA", "Active Seva must be ended before deletion."))
-    if "sevadar_operational_placement" in inspect(db.connection()).get_table_names() and sevadar_ids:
+    if (
+        "sevadar_operational_placement" in inspect(db.connection()).get_table_names()
+        and sevadar_ids
+    ):
         marks = ",".join(f":p{i}" for i in range(len(sevadar_ids)))
         if db.execute(
-            text(f"SELECT id FROM sevadar_operational_placement WHERE sevadar_id IN ({marks}) AND status = 'ACTIVE'"),
+            text(
+                f"SELECT id FROM sevadar_operational_placement "
+                f"WHERE sevadar_id IN ({marks}) AND status = 'ACTIVE'"
+            ),
             {f"p{i}": value for i, value in enumerate(sevadar_ids)},
         ).first():
-            blockers.append(_block("ACTIVE_PLACEMENT", "Active operational placement must be ended before deletion."))
-    cards = db.exec(select(IdCard).where(IdCard.sevadar_id.in_(sevadar_ids))).all() if sevadar_ids else []
+            blockers.append(
+                _block(
+                    "ACTIVE_PLACEMENT",
+                    "Active operational placement must be ended before deletion.",
+                )
+            )
+    cards = (
+        db.exec(select(IdCard).where(IdCard.sevadar_id.in_(sevadar_ids))).all()
+        if sevadar_ids
+        else []
+    )
     live_cards = [card for card in cards if card.status in LIVE_ID_CARD_STATUSES]
     if live_cards and returned is not True:
-        blockers.append(_block("PHYSICAL_CARD_NOT_RETURNED", "Every physical ID card must be returned before deletion."))
+        blockers.append(
+            _block(
+                "PHYSICAL_CARD_NOT_RETURNED",
+                "Every physical ID card must be returned before deletion.",
+            )
+        )
     window_days = int(getattr(settings, "CARD_ATTENDANCE_WINDOW_DAYS", CARD_ATTENDANCE_WINDOW_DAYS))
     cutoff = utc_now() - timedelta(days=window_days)
-    recent = db.execute(
-        text(
-            "SELECT id FROM sevadar_attendance WHERE sevadar_id IN "
-            f"({','.join(f':a{i}' for i in range(len(sevadar_ids)))}) "
-            "AND card_reference IS NOT NULL AND recorded_at >= :cutoff"
-        ),
-        {**{f"a{i}": value for i, value in enumerate(sevadar_ids)}, "cutoff": cutoff},
-    ).first() if sevadar_ids else None
+    recent = (
+        db.execute(
+            text(
+                "SELECT id FROM sevadar_attendance WHERE sevadar_id IN "
+                f"({','.join(f':a{i}' for i in range(len(sevadar_ids)))}) "
+                "AND card_reference IS NOT NULL AND recorded_at >= :cutoff"
+            ),
+            {**{f"a{i}": value for i, value in enumerate(sevadar_ids)}, "cutoff": cutoff},
+        ).first()
+        if sevadar_ids
+        else None
+    )
     if recent and returned is not True:
-        blockers.append(_block("RECENT_CARD_ATTENDANCE", "Recent card attendance must be resolved."))
+        blockers.append(
+            _block("RECENT_CARD_ATTENDANCE", "Recent card attendance must be resolved.")
+        )
     return blockers
 
 
@@ -651,10 +772,7 @@ def _id_card_event_mutation_window(db: Session) -> Iterator[None]:
     connection = db.connection()
     dialect = connection.dialect.name
     if dialect == "mysql":
-        installed = {
-            str(row[0])
-            for row in connection.execute(text("SHOW TRIGGERS")).all()
-        }
+        installed = {str(row[0]) for row in connection.execute(text("SHOW TRIGGERS")).all()}
         required = {"trg_id_card_event_no_update", "trg_id_card_event_no_delete"}
         if not required <= installed:
             raise RuntimeError("id-card event append-only triggers are unavailable")
@@ -671,10 +789,7 @@ def _id_card_event_mutation_window(db: Session) -> Iterator[None]:
     existing = {
         row[0]
         for row in connection.execute(
-            text(
-                "SELECT name FROM sqlite_master WHERE type = 'trigger' "
-                "AND name IN (:u, :d)"
-            ),
+            text("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN (:u, :d)"),
             {"u": names[0], "d": names[1]},
         ).all()
     }
@@ -685,14 +800,17 @@ def _id_card_event_mutation_window(db: Session) -> Iterator[None]:
     try:
         yield
     finally:
-        if installed:
-            connection.execute(text(f'CREATE TRIGGER IF NOT EXISTS "{names[0]}" BEFORE UPDATE ON "id_card_event" FOR EACH ROW BEGIN SELECT RAISE(ABORT, \'id_card_event is append-only\'); END'))
-            connection.execute(text(f'CREATE TRIGGER IF NOT EXISTS "{names[1]}" BEFORE DELETE ON "id_card_event" FOR EACH ROW BEGIN SELECT RAISE(ABORT, \'id_card_event is append-only\'); END'))
+        for name, operation in zip(names, ("UPDATE", "DELETE")):
+            connection.execute(
+                text(
+                    f'CREATE TRIGGER IF NOT EXISTS "{name}" BEFORE {operation} ON '
+                    '"id_card_event" FOR EACH ROW BEGIN SELECT RAISE(ABORT, '
+                    "'id_card_event is append-only'); END"
+                )
+            )
 
 
-def _lock_rows(
-    db: Session, table: str, column: str, values: list[str]
-) -> None:
+def _lock_rows(db: Session, table: str, column: str, values: list[str]) -> None:
     if not values or column not in _available_columns(db, table):
         return
     suffix = " FOR UPDATE" if db.connection().dialect.name in {"mysql", "postgresql"} else ""
@@ -703,9 +821,7 @@ def _lock_rows(
     ).all()
 
 
-def _lock_deletion_graph(
-    db: Session, subject_type: DeletionType, subject_id: str
-) -> None:
+def _lock_deletion_graph(db: Session, subject_type: DeletionType, subject_id: str) -> None:
     subject_model = Sangat if subject_type is DeletionType.SANGAT else Sevadar
     subject = db.exec(
         select(subject_model).where(subject_model.id == subject_id).with_for_update()
@@ -723,11 +839,15 @@ def _lock_deletion_graph(
 def _scrub_card_batch_snapshots(db: Session, deleted_sevadar_ids: set[str]) -> None:
     if not deleted_sevadar_ids or "id_card_batch" not in inspect(db.connection()).get_table_names():
         return
-    rows = db.execute(text("SELECT id, selection_snapshot FROM id_card_batch WHERE selection_snapshot IS NOT NULL")).all()
+    rows = db.execute(
+        text(
+            "SELECT id, selection_snapshot FROM id_card_batch WHERE selection_snapshot IS NOT NULL"
+        )
+    ).all()
     for batch_id, raw_snapshot in rows:
         try:
             snapshot = json.loads(raw_snapshot or "{}")
-        except (TypeError, ValueError, json.JSONDecodeError):
+        except TypeError, ValueError, json.JSONDecodeError:
             continue
         changed = False
         for key in ("selected_sevadar_ids", "excluded_missing_photo", "placeholder_sevadar_ids"):
@@ -739,7 +859,8 @@ def _scrub_card_batch_snapshots(db: Session, deleted_sevadar_ids: set[str]) -> N
         cards = snapshot.get("cards")
         if isinstance(cards, list):
             filtered_cards = [
-                card for card in cards
+                card
+                for card in cards
                 if not isinstance(card, dict) or card.get("sevadar_id") not in deleted_sevadar_ids
             ]
             changed |= filtered_cards != cards
@@ -747,12 +868,17 @@ def _scrub_card_batch_snapshots(db: Session, deleted_sevadar_ids: set[str]) -> N
         if changed:
             encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
             db.execute(
-                text("UPDATE id_card_batch SET selection_snapshot = :snapshot, selection_snapshot_hash = NULL WHERE id = :id"),
+                text(
+                    "UPDATE id_card_batch SET selection_snapshot = :snapshot, "
+                    "selection_snapshot_hash = NULL WHERE id = :id"
+                ),
                 {"snapshot": encoded, "id": batch_id},
             )
 
 
-def commit_person_deletion(db: Session, preflight: PersonDeletionPreflight, operation_id: str) -> None:
+def commit_person_deletion(
+    db: Session, preflight: PersonDeletionPreflight, operation_id: str
+) -> None:
     if preflight.blockers:
         raise ValueError("person deletion is blocked")
     operation = db.get(DeletionOperation, operation_id)
@@ -764,7 +890,9 @@ def commit_person_deletion(db: Session, preflight: PersonDeletionPreflight, oper
         raise ValueError("deletion actor is required")
     subject_type = DeletionType(preflight.subject_type)
     _lock_deletion_graph(db, subject_type, preflight.subject_id)
-    if _current_safety_blockers(db, subject_type, preflight.subject_id, preflight.physical_card_returned):
+    if _current_safety_blockers(
+        db, subject_type, preflight.subject_id, preflight.physical_card_returned
+    ):
         raise ValueError("person deletion safety blockers changed")
     scope = _deletion_scope(db, subject_type, preflight.subject_id)
     sevadar_ids = scope.sevadar_ids
@@ -781,21 +909,39 @@ def commit_person_deletion(db: Session, preflight: PersonDeletionPreflight, oper
         _scrub_card_batch_snapshots(db, set(sevadar_ids))
         if card_ids:
             marks = ",".join(f":s{i}" for i in range(len(sevadar_ids)))
-            db.execute(text(f"UPDATE id_card SET replaced_by_id = NULL, replaces_id = NULL WHERE sevadar_id IN ({marks})"), {f"s{i}": value for i, value in enumerate(sevadar_ids)})
+            db.execute(
+                text(
+                    f"UPDATE id_card SET replaced_by_id = NULL, replaces_id = NULL "
+                    f"WHERE sevadar_id IN ({marks})"
+                ),
+                {f"s{i}": value for i, value in enumerate(sevadar_ids)},
+            )
         _delete_rows(db, "id_card_event", "id_card_id", list(card_ids))
         _delete_rows(db, "id_card_batch_item", "card_id", list(card_ids))
         _delete_rows(db, "id_card_batch_item", "sevadar_id", sevadar_ids)
         _delete_rows(db, "id_card", "sevadar_id", sevadar_ids)
-        _delete_rows(db, "hosted_guest_profile", "id", list(_ids(db, "hosted_guest_profile", "local_sevadar_id", sevadar_ids) + _ids(db, "hosted_guest_profile", "home_sevadar_id", sevadar_ids)))
+        _delete_rows(
+            db,
+            "hosted_guest_profile",
+            "id",
+            list(
+                _ids(db, "hosted_guest_profile", "local_sevadar_id", sevadar_ids)
+                + _ids(db, "hosted_guest_profile", "home_sevadar_id", sevadar_ids)
+            ),
+        )
         temporary_ids = _ids(db, "temporary_attendance_subject", "linked_sevadar_id", sevadar_ids)
         _delete_rows(db, "temporary_card_assignment", "temporary_subject_id", temporary_ids)
         _delete_rows(db, "temporary_subject_attendance", "temporary_subject_id", temporary_ids)
         _delete_rows(db, "temporary_attendance_subject", "id", temporary_ids)
         for table, column in (
-            ("seva", "sevadar_id"), ("sevadar_attendance", "sevadar_id"),
-            ("sevadar_operational_placement", "sevadar_id"), ("sevadar_language", "sevadar_id"),
-            ("sevadar_certificate", "sevadar_id"), ("sevadar_document", "sevadar_id"),
-            ("emergency_contact", "sevadar_id"), ("qr_credential", "sevadar_id"),
+            ("seva", "sevadar_id"),
+            ("sevadar_attendance", "sevadar_id"),
+            ("sevadar_operational_placement", "sevadar_id"),
+            ("sevadar_language", "sevadar_id"),
+            ("sevadar_certificate", "sevadar_id"),
+            ("sevadar_document", "sevadar_id"),
+            ("emergency_contact", "sevadar_id"),
+            ("qr_credential", "sevadar_id"),
         ):
             _delete_rows(db, table, column, sevadar_ids)
         _delete_rows(db, "external_identifier_alias", "entity_uuid", list(delete_entity_ids))
@@ -812,10 +958,23 @@ def commit_person_deletion(db: Session, preflight: PersonDeletionPreflight, oper
             _delete_rows(db, "family_sangat", "sangat_id", list(deleting_sangat_ids))
             _delete_rows(db, "family", "id", list(scope.empty_family_ids))
         for file_id in file_ids:
-            db.execute(text("UPDATE sevadar SET photo_file_id = NULL WHERE photo_file_id = :file_id"), {"file_id": file_id})
-            db.execute(text("UPDATE family SET phone_tree_file_id = NULL WHERE phone_tree_file_id = :file_id"), {"file_id": file_id})
-        derivative_ids = [file.id for file in selected_files if file.id in file_ids and file.source_file_id]
-        master_ids = [file.id for file in selected_files if file.id in file_ids and not file.source_file_id]
+            db.execute(
+                text("UPDATE sevadar SET photo_file_id = NULL WHERE photo_file_id = :file_id"),
+                {"file_id": file_id},
+            )
+            db.execute(
+                text(
+                    "UPDATE family SET phone_tree_file_id = NULL "
+                    "WHERE phone_tree_file_id = :file_id"
+                ),
+                {"file_id": file_id},
+            )
+        derivative_ids = [
+            file.id for file in selected_files if file.id in file_ids and file.source_file_id
+        ]
+        master_ids = [
+            file.id for file in selected_files if file.id in file_ids and not file.source_file_id
+        ]
         _delete_rows(db, "file", "id", derivative_ids)
         _delete_rows(db, "file", "id", master_ids)
         _delete_rows(db, "audit_log", "entity_id", list(delete_entity_ids))
@@ -827,8 +986,13 @@ def commit_person_deletion(db: Session, preflight: PersonDeletionPreflight, oper
         operation.grouped_counts = preflight.counts
         db.add(operation)
         audit_service.record_registered(
-            db, action="person.delete", entity_type="person_deletion", entity_id=operation.id,
-            actor_id=operation.actor_id, centre_id=operation.centre_id, field="deletion",
+            db,
+            action="person.delete",
+            entity_type="person_deletion",
+            entity_id=operation.id,
+            actor_id=operation.actor_id,
+            centre_id=operation.centre_id,
+            field="deletion",
             new_value={"deletion_type": operation.deletion_type.value, "counts": preflight.counts},
             reason=operation.reason_code,
         )
@@ -848,7 +1012,10 @@ def purge_staged_files(operation_id: str, db: Session | None = None) -> None:
     session = db or _operation_session()
     try:
         operation = session.get(DeletionOperation, operation_id)
-        if operation is None or operation.status not in {DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE, DeletionOperationStatus.PURGE_FAILED}:
+        if operation is None or operation.status not in {
+            DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE,
+            DeletionOperationStatus.PURGE_FAILED,
+        }:
             raise ValueError("operation is not ready for purge")
         storage = get_storage()
         for staged_key in operation.staged_keys:
@@ -862,7 +1029,10 @@ def purge_staged_files(operation_id: str, db: Session | None = None) -> None:
     except Exception:
         session.rollback()
         operation = session.get(DeletionOperation, operation_id)
-        if operation is not None and operation.status in {DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE, DeletionOperationStatus.PURGE_FAILED}:
+        if operation is not None and operation.status in {
+            DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE,
+            DeletionOperationStatus.PURGE_FAILED,
+        }:
             operation.status = DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE
             operation.last_error = _SAFE_PURGE_ERROR
             operation.updated_at = utc_now()
@@ -874,19 +1044,26 @@ def purge_staged_files(operation_id: str, db: Session | None = None) -> None:
             session.close()
 
 
-def retry_person_deletion_purge(operation_id: str, actor_id: str, db: Session | None = None) -> None:
+def retry_person_deletion_purge(
+    operation_id: str, actor_id: str, db: Session | None = None
+) -> None:
     own_session = db is None
     session = db or _operation_session()
     try:
         operation = session.get(DeletionOperation, operation_id)
         if operation is None:
             raise ValueError("deletion operation not found")
-        if not operation.centre_id or not _is_authorised_admin(session, actor_id, operation.centre_id):
+        if not operation.centre_id or not _is_authorised_admin(
+            session, actor_id, operation.centre_id
+        ):
             raise PermissionError("actor cannot retry this deletion")
         if operation.status is DeletionOperationStatus.STAGED:
             restore_staged_files(operation_id, session)
             return
-        if operation.status not in {DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE, DeletionOperationStatus.PURGE_FAILED}:
+        if operation.status not in {
+            DeletionOperationStatus.DB_COMMITTED_PENDING_PURGE,
+            DeletionOperationStatus.PURGE_FAILED,
+        }:
             raise ValueError("only a committed pending purge can be retried")
     finally:
         if own_session:

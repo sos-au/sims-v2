@@ -39,6 +39,8 @@ function areaNode(
     code: overrides.id,
     is_active: true,
     parent_id: null,
+    parent_centre_id: "centre-1",
+    sort_order: 0,
     children: [],
     ...overrides,
   };
@@ -89,7 +91,6 @@ type MutationCallbacks = {
   onSuccess?: () => void;
   onError?: () => void;
 };
-
 
 function renderPage() {
   const client = new QueryClient({
@@ -145,27 +146,42 @@ describe("SevaAreasPage", () => {
   });
   it("clears the create error after a successful retry", async () => {
     createMutate
-      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onError?.())
-      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onSuccess?.());
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) =>
+        callbacks.onError?.(),
+      )
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) =>
+        callbacks.onSuccess?.(),
+      );
     const user = userEvent.setup();
     renderPage();
     await user.type(screen.getByPlaceholderText("e.g. Langar"), "New area");
     await user.selectOptions(screen.getByLabelText("Event type"), "et-regs");
     await user.click(screen.getByRole("button", { name: "Add category" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Could not add category");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not add category",
+    );
     await user.click(screen.getByRole("button", { name: "Add category" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("clears a reparent error after a successful retry", async () => {
-    useSevaAreaAdminTree.mockReturnValue({ data: reparentTree, isLoading: false });
+    useSevaAreaAdminTree.mockReturnValue({
+      data: reparentTree,
+      isLoading: false,
+    });
     updateMutate
-      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onError?.())
-      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) => callbacks.onSuccess?.());
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) =>
+        callbacks.onError?.(),
+      )
+      .mockImplementationOnce((_body: unknown, callbacks: MutationCallbacks) =>
+        callbacks.onSuccess?.(),
+      );
     const user = userEvent.setup();
     renderPage();
     await user.click(screen.getByRole("button", { name: "Expand" }));
-    const parentSelect = screen.getByRole("combobox", { name: "Parent for Child area" });
+    const parentSelect = screen.getByRole("combobox", {
+      name: "Parent for Child area",
+    });
     await user.selectOptions(parentSelect, "cat-parent");
     expect(screen.getByRole("alert")).toHaveTextContent("Could not move area");
     await user.selectOptions(parentSelect, "cat-parent");

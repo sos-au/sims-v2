@@ -47,6 +47,8 @@ function areaNode(
     event_type_id: "et-1",
     is_active: true,
     parent_id: null,
+    parent_centre_id: "centre-1",
+    sort_order: 0,
     children: [],
     ...overrides,
   };
@@ -281,12 +283,13 @@ describe("SevaDialog edit mode", () => {
   });
 });
 
-
 describe("assignment roles", () => {
   it("offers only the approved assignment roles", () => {
     renderDialog();
     const roleSelect = screen.getAllByRole("combobox")[4];
-    expect(Array.from(roleSelect.querySelectorAll("option")).map((o) => o.value)).toEqual([
+    expect(
+      Array.from(roleSelect.querySelectorAll("option")).map((o) => o.value),
+    ).toEqual([
       "SEVADAR",
       "HEAD_SEVADAR",
       "SECOND_INCHARGE",

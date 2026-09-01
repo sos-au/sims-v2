@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import UTC, date
-from typing import Literal, Optional
+from datetime import UTC
+from typing import Any, Literal, Optional
 
 from fastapi import (
     APIRouter,
@@ -58,13 +58,8 @@ from app.models.sangat import (
     SangatStatus,
     TitleEnum,
 )
-from app.services.pipeline import (
-    BlockedSevadarError,
-    MissingPipelineFieldsError,
-    PipelineError,
-    apply_waitlist_checkbox,
-)
 from app.services import audit_service
+from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
     create_family,
     link_sangat_to_family,
@@ -89,13 +84,18 @@ from app.services.identifiers import (
     current_human_references,
 )
 from app.services.people_search import build_search_clauses
+from app.services.pipeline import (
+    BlockedSevadarError,
+    MissingPipelineFieldsError,
+    PipelineError,
+    apply_waitlist_checkbox,
+)
 from app.services.sangat_identity import (
     duplicate_candidate_payload,
     find_duplicate_candidates,
     find_duplicate_sangat_id,
     record_duplicate_review,
 )
-from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.sangat_list_export import (
     build_sangat_list_export,
     freeze_filter_scope,
@@ -176,6 +176,7 @@ class SangatSevadarSummary(SQLModel):
     email: Optional[str] = None
     has_active_seva: bool = False
 
+
 class SangatWaitlistPayload(SQLModel):
     """Default SATSANG waitlist checkbox and its Sevadar-owned fields."""
 
@@ -233,8 +234,6 @@ class SangatUpdate(SQLModel):
     contact_preference: Optional[str] = None
     # The nested payload keeps Sevadar-owned fields out of Sangat's schema.
     waitlist: Optional[SangatWaitlistPayload] = None
-
-
 
 
 class FamilyCreateInline(SQLModel):
@@ -560,6 +559,8 @@ def _remove_waitlist_entry(db, sangat_id: str, user_id: str) -> None:
             new_value=now,
             reason="sangat_off_waitlist",
         )
+
+
 def _apply_waitlist_request(
     db,
     *,
@@ -583,11 +584,14 @@ def _apply_waitlist_request(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except MissingPipelineFieldsError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
     except PipelineError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
-
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -624,12 +628,14 @@ def review_duplicate_candidates(
         old_value=None,
         new_value=len(candidates),
     )
-    payloads = []
+    payloads: list[DuplicateCandidateRead] = []
     for item in candidates:
         payloads.append(
-            duplicate_candidate_payload(
-                item,
-                redact_personal=not access.is_national and item.centre_id != body.centre_id,
+            DuplicateCandidateRead.model_validate(
+                duplicate_candidate_payload(
+                    item,
+                    redact_personal=not access.is_national and item.centre_id != body.centre_id,
+                )
             )
         )
     return payloads
@@ -670,7 +676,6 @@ def list_sangats(
     and avoid the legacy mixed-case 'title' enum issue.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
-    current_year = date.today().year
 
     # Build WHERE clauses
     where_parts: list[str] = []
@@ -1242,18 +1247,26 @@ def create_sangat(
     }
     candidates = find_duplicate_candidates(db, submitted)
     threshold = effective_duplicate_threshold(db, body.centre_id)
+
     def high(candidate) -> bool:
         return (
             candidate.score >= threshold
             and any(reason.startswith("name_") for reason in candidate.reasons)
             and any(reason in {"mobile_exact", "email_exact"} for reason in candidate.reasons)
         )
+
     likely = [candidate for candidate in candidates if high(candidate)]
     if likely and body.duplicate_action not in {"CREATE_SEPARATE", "USE_EXISTING"}:
         audit_service.record_registered(
-            db, action="sangat.duplicate_candidates.blocked", entity_type="centre",
-            entity_id=body.centre_id, actor_id=current_user.id, centre_id=body.centre_id,
-            field="candidate_count", old_value=None, new_value=len(likely),
+            db,
+            action="sangat.duplicate_candidates.blocked",
+            entity_type="centre",
+            entity_id=body.centre_id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="candidate_count",
+            old_value=None,
+            new_value=len(likely),
             reason="review_required",
         )
         db.commit()
@@ -1274,48 +1287,85 @@ def create_sangat(
             },
         )
     if body.duplicate_action == "USE_EXISTING":
-        selected = next((item for item in likely if item.candidate_id == body.duplicate_candidate_id), None)
-        if selected is None or (body.duplicate_score is not None and body.duplicate_score != selected.score):
+        selected = next(
+            (item for item in likely if item.candidate_id == body.duplicate_candidate_id), None
+        )
+        if selected is None or (
+            body.duplicate_score is not None and body.duplicate_score != selected.score
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail={"code": "DUPLICATE_CANDIDATE_CHANGED", "message": "Candidate changed; review again."},
+                detail={
+                    "code": "DUPLICATE_CANDIDATE_CHANGED",
+                    "message": "Candidate changed; review again.",
+                },
             )
         assert_centre_access(access, selected.centre_id)
         decisions = body.duplicate_field_decisions
         updates: dict[str, object] = {}
-        if decisions.get("first_name") == "USE_SUBMITTED" or decisions.get("name") == "USE_SUBMITTED":
+        if (
+            decisions.get("first_name") == "USE_SUBMITTED"
+            or decisions.get("name") == "USE_SUBMITTED"
+        ):
             updates["first_name"] = body.first_name
-        if decisions.get("last_name") == "USE_SUBMITTED" or decisions.get("name") == "USE_SUBMITTED":
+        if (
+            decisions.get("last_name") == "USE_SUBMITTED"
+            or decisions.get("name") == "USE_SUBMITTED"
+        ):
             updates["last_name"] = body.last_name
         if decisions.get("mobile") == "USE_SUBMITTED":
             updates["mobile"] = body.mobile
         if updates:
             updates["updated_by"] = current_user.id
             sets = ", ".join(f"{field} = :{field}" for field in updates)
-            db.execute(text(f"UPDATE sangat SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :sid"),
-                       {**updates, "sid": selected.candidate_id})
+            db.execute(
+                text(f"UPDATE sangat SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = :sid"),
+                {**updates, "sid": selected.candidate_id},
+            )
         if decisions.get("email") == "USE_SUBMITTED" and submitted["email"]:
-            db.execute(text("UPDATE sevadar SET email=:email, updated_by=:uid, updated_at=CURRENT_TIMESTAMP "
-                            "WHERE sangat_id=:sid"),
-                       {"email": submitted["email"], "uid": current_user.id, "sid": selected.candidate_id})
+            db.execute(
+                text(
+                    "UPDATE sevadar SET email=:email, updated_by=:uid, "
+                    "updated_at=CURRENT_TIMESTAMP WHERE sangat_id=:sid"
+                ),
+                {"email": submitted["email"], "uid": current_user.id, "sid": selected.candidate_id},
+            )
         if decisions.get("suburb") == "USE_SUBMITTED" and suburb:
-            set_family_suburb_for_sangat(db, sangat_id=selected.candidate_id,
-                                         centre_id=selected.centre_id, suburb=suburb,
-                                         actor_id=current_user.id)
+            set_family_suburb_for_sangat(
+                db,
+                sangat_id=selected.candidate_id,
+                centre_id=selected.centre_id,
+                suburb=suburb,
+                actor_id=current_user.id,
+            )
         review = record_duplicate_review(
-            db, {"centre_id": body.centre_id,
-                 "candidate_ids": [item.candidate_id for item in candidates],
-                 "candidate_scores": {item.candidate_id: item.score for item in candidates},
-                 "score": selected.score, "action": body.duplicate_action,
-                 "field_decisions": decisions, "result_sangat_id": selected.candidate_id,
-                 "linked_sangat_id": selected.candidate_id}, actor_id=current_user.id)
+            db,
+            {
+                "centre_id": body.centre_id,
+                "candidate_ids": [item.candidate_id for item in candidates],
+                "candidate_scores": {item.candidate_id: item.score for item in candidates},
+                "score": selected.score,
+                "action": body.duplicate_action,
+                "field_decisions": decisions,
+                "result_sangat_id": selected.candidate_id,
+                "linked_sangat_id": selected.candidate_id,
+            },
+            actor_id=current_user.id,
+        )
         audit_service.record_registered(
-            db, action="duplicate_review.record", entity_type="duplicate_review",
-            entity_id=review.id, actor_id=current_user.id, centre_id=body.centre_id,
-            field="decision", old_value=None, new_value=body.duplicate_action)
+            db,
+            action="duplicate_review.record",
+            entity_type="duplicate_review",
+            entity_id=review.id,
+            actor_id=current_user.id,
+            centre_id=body.centre_id,
+            field="decision",
+            old_value=None,
+            new_value=body.duplicate_action,
+        )
         if body.waitlist is not None:
-            waitlist = body.waitlist.model_dump(exclude_unset=True)
-            waitlist_fields = {
+            waitlist: dict[str, Any] = body.waitlist.model_dump(exclude_unset=True)
+            waitlist_fields: dict[str, object] = {
                 key: waitlist[key]
                 for key in ("birth_year", "current_occupation")
                 if key in waitlist
@@ -1460,6 +1510,7 @@ def create_sangat(
         )
     db.commit()
     return _build_sangat_detail(db, new_sangat_id)
+
 
 # ---------------------------------------------------------------------------
 # PATCH /sangat/{id}
