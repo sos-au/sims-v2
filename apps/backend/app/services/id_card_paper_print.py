@@ -336,7 +336,10 @@ def preflight_paper_print_selection(
             reason = "not_accessible"
         elif row[2] is not None or row[5] is not None:
             reason = "deleted"
-        elif row[1] != "ACTIVE" or row[4] != "ACTIVE":
+        elif (
+            str(getattr(row[1], "value", row[1])).lower() != "active"
+            or str(getattr(row[4], "value", row[4])).upper() != "ACTIVE"
+        ):
             reason = "not_active"
         elif row[11] not in (None, centre_id):
             reason = "card_other_centre"

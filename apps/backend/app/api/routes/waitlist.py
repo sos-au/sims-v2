@@ -476,7 +476,9 @@ def list_waitlist(
         stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
     if birth_year is not None:
         stmt = stmt.where(
-            WaitlistEntry.sangat_id.in_(select(Sevadar.sangat_id).where(Sevadar.birth_year == birth_year))
+            WaitlistEntry.sangat_id.in_(
+                select(Sevadar.sangat_id).where(Sevadar.birth_year == birth_year)
+            )
         )
 
     # Name + phone search — join sangat (1:1 via sangat_id, no fan-out) and apply
@@ -1002,10 +1004,7 @@ def update_waitlist_entry(
                 detail="contact_preference must be YES, NO or UNSPECIFIED",
             )
         pref_row = db.execute(
-            text(
-                "SELECT centre_id, contact_preference FROM sangat "
-                "WHERE id = :sid"
-            ),
+            text("SELECT centre_id, contact_preference FROM sangat WHERE id = :sid"),
             {"sid": entry.sangat_id},
         ).first()
         if pref_row is None:
@@ -1037,8 +1036,7 @@ def update_waitlist_entry(
             if updated.rowcount != 1:
                 current_pref = db.execute(
                     text(
-                        "SELECT contact_preference FROM sangat "
-                        "WHERE id = :sid AND centre_id = :cid"
+                        "SELECT contact_preference FROM sangat WHERE id = :sid AND centre_id = :cid"
                     ),
                     {"sid": entry.sangat_id, "cid": entry.centre_id},
                 ).scalar_one_or_none()

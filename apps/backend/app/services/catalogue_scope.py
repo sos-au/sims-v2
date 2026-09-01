@@ -40,9 +40,11 @@ def validate_centre_topology(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Construction sites must not have a hierarchy role or parent centre.",
             )
-        if centre_id is not None and db.exec(
-            select(Centre).where(Centre.parent_centre_id == centre_id)
-        ).first() is not None:
+        if (
+            centre_id is not None
+            and db.exec(select(Centre).where(Centre.parent_centre_id == centre_id)).first()
+            is not None
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Cannot change a parent centre while satellite centres exist.",
@@ -81,6 +83,7 @@ def validate_centre_topology(
             detail="An active centre must have an active parent centre.",
         )
 
+
 def clone_parent_catalogue(
     db: Session, source_parent_id: str, target_parent_id: str, actor_id: str
 ) -> None:
@@ -88,7 +91,9 @@ def clone_parent_catalogue(
     source = db.get(Centre, source_parent_id)
     target = db.get(Centre, target_parent_id)
     if source is None or target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Catalogue centre not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Catalogue centre not found"
+        )
     for centre in (source, target):
         if centre.classification != CentreClassification.SATSANG or (
             centre.hierarchy_role != CentreHierarchyRole.PARENT

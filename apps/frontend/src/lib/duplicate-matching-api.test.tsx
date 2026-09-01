@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "@/lib/api";
-import { findDuplicateCandidates, recordDuplicateReview } from "./duplicate-matching-api";
+import {
+  findDuplicateCandidates,
+  recordDuplicateReview,
+} from "./duplicate-matching-api";
 
 vi.mock("@/lib/api", () => ({
   default: { post: vi.fn() },
@@ -12,10 +15,22 @@ describe("duplicate matching API", () => {
   beforeEach(() => vi.resetAllMocks());
 
   it("posts the complete comparison request", async () => {
-    const candidates = [{ candidate_id: "person-1", score: 90, reasons: [], emergency_contacts: [] }];
+    const candidates = [
+      {
+        candidate_id: "person-1",
+        score: 90,
+        reasons: [],
+        emergency_contacts: [],
+      },
+    ];
     post.mockResolvedValueOnce({ data: candidates } as never);
 
-    await expect(findDuplicateCandidates({ centre_id: "centre-1", name: "Synthetic Person" })).resolves.toEqual(candidates);
+    await expect(
+      findDuplicateCandidates({
+        centre_id: "centre-1",
+        name: "Synthetic Person",
+      }),
+    ).resolves.toEqual(candidates);
     expect(post).toHaveBeenCalledWith("/api/v1/duplicate-matching/candidates", {
       centre_id: "centre-1",
       name: "Synthetic Person",
@@ -35,6 +50,9 @@ describe("duplicate matching API", () => {
     post.mockResolvedValueOnce({ data: review } as never);
 
     await expect(recordDuplicateReview(review)).resolves.toEqual(review);
-    expect(post).toHaveBeenCalledWith("/api/v1/duplicate-matching/reviews", review);
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/duplicate-matching/reviews",
+      review,
+    );
   });
 });

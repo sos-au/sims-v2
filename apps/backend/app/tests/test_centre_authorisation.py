@@ -8,12 +8,12 @@ import pytest
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.api.routes.seva_areas import list_event_types, list_seva_areas, update_seva_area
 from app.api.routes.rotation import (
     WaitlistIntakeRequest,
     intake_waitlist,
     submit_feedback,
 )
+from app.api.routes.seva_areas import list_event_types, list_seva_areas, update_seva_area
 from app.api.routes.waitlist import WaitlistEntryUpdate, add_to_waitlist, update_waitlist_entry
 from app.models.centre import Centre
 from app.models.role_enum import Role

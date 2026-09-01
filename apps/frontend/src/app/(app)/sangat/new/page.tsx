@@ -75,9 +75,15 @@ export default function AddSangatPage() {
   const queryClient = useQueryClient();
   const [duplicateCandidate, setDuplicateCandidate] =
     React.useState<DuplicateCandidate | null>(null);
-  const [duplicateCandidates, setDuplicateCandidates] = React.useState<DuplicateCandidate[]>([]);
-  const [duplicateConflict, setDuplicateConflict] = React.useState<string | null>(null);
-  const [pendingBody, setPendingBody] = React.useState<SangatCreate | null>(null);
+  const [duplicateCandidates, setDuplicateCandidates] = React.useState<
+    DuplicateCandidate[]
+  >([]);
+  const [duplicateConflict, setDuplicateConflict] = React.useState<
+    string | null
+  >(null);
+  const [pendingBody, setPendingBody] = React.useState<SangatCreate | null>(
+    null,
+  );
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const create = useCreateSangat();
   const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
@@ -136,7 +142,12 @@ export default function AddSangatPage() {
     gender: null,
     mobile: "",
     alt_phone: "",
-    waitlist: { on_waitlist: false, email: "", birth_year: null, current_occupation: "" },
+    waitlist: {
+      on_waitlist: false,
+      email: "",
+      birth_year: null,
+      current_occupation: "",
+    },
     family_mode: "new",
     family_id: "",
     new_suburb: "",
@@ -144,9 +155,8 @@ export default function AddSangatPage() {
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
-  const setWaitlist = (
-    patch: Partial<SangatCreateForm["waitlist"]>,
-  ) => setForm((f) => ({ ...f, waitlist: { ...f.waitlist, ...patch } }));
+  const setWaitlist = (patch: Partial<SangatCreateForm["waitlist"]>) =>
+    setForm((f) => ({ ...f, waitlist: { ...f.waitlist, ...patch } }));
 
   const selectedFamilyForCentre =
     selectedFamily?.centre_id === centreId ? selectedFamily : null;
@@ -181,7 +191,8 @@ export default function AddSangatPage() {
     form.waitlist.email,
     selectedFamilyForCentre?.suburb,
   ]);
-  const { data: liveDuplicateCandidates = [] } = useDuplicateCandidates(duplicateLookup);
+  const { data: liveDuplicateCandidates = [] } =
+    useDuplicateCandidates(duplicateLookup);
 
   const canSave =
     !!centreId &&
@@ -204,11 +215,10 @@ export default function AddSangatPage() {
       return toast.error("Email is required for the seva waitlist");
     if (form.waitlist.on_waitlist && form.waitlist.birth_year == null)
       return toast.error("Birth year is required for the seva waitlist");
-    if (
-      form.waitlist.on_waitlist &&
-      !form.waitlist.current_occupation?.trim()
-    )
-      return toast.error("Current occupation is required for the seva waitlist");
+    if (form.waitlist.on_waitlist && !form.waitlist.current_occupation?.trim())
+      return toast.error(
+        "Current occupation is required for the seva waitlist",
+      );
     if (familyMode === "existing" && !familyId)
       return toast.error("Select an existing family");
     if (familyMode === "new" && !(form.new_suburb ?? "").trim())
@@ -264,23 +274,34 @@ export default function AddSangatPage() {
         router.push(`/sangat/${data.id}`);
       },
       onError: (error) => {
-        const detail = (error as {
-          response?: { data?: { detail?: unknown } };
-        })?.response?.data?.detail;
+        const detail = (
+          error as {
+            response?: { data?: { detail?: unknown } };
+          }
+        )?.response?.data?.detail;
         if (
           detail &&
           typeof detail === "object" &&
           "code" in detail &&
           (detail as { code?: string }).code === "DUPLICATE_REVIEW_REQUIRED"
         ) {
-          const candidates = (detail as { candidates?: DuplicateCandidate[] }).candidates ?? [];
+          const candidates =
+            (detail as { candidates?: DuplicateCandidate[] }).candidates ?? [];
           setDuplicateCandidates(candidates);
           setDuplicateCandidate(candidates[0] ?? null);
           setDuplicateConflict(null);
           return;
         }
-        setSubmitError(typeof detail === "string" ? detail : "Could not create sangat person. Check the fields and try again.");
-        toast.error(typeof detail === "string" ? detail : "Could not create sangat person");
+        setSubmitError(
+          typeof detail === "string"
+            ? detail
+            : "Could not create sangat person. Check the fields and try again.",
+        );
+        toast.error(
+          typeof detail === "string"
+            ? detail
+            : "Could not create sangat person",
+        );
       },
     });
   };
@@ -297,7 +318,9 @@ export default function AddSangatPage() {
     create.mutate(nextBody, {
       onSuccess: (data) => router.push(`/sangat/${data.id}`),
       onError: () => {
-        setDuplicateConflict("The candidate changed. Review the current comparison.");
+        setDuplicateConflict(
+          "The candidate changed. Review the current comparison.",
+        );
       },
     });
   };
@@ -332,7 +355,22 @@ export default function AddSangatPage() {
               : "Save"}
         </button>
       </div>
-      {submitError && <div className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} /><p>{submitError}</p><button type="button" className="btn btn-ghost btn-sm" onClick={onSave}>Try again</button></div>}
+      {submitError && (
+        <div className="task8-form-error" role="alert">
+          <Icon
+            name="warning"
+            style={{ width: 16, height: 16, flexShrink: 0 }}
+          />
+          <p>{submitError}</p>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onSave}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       <div
         className="row"
@@ -358,16 +396,26 @@ export default function AddSangatPage() {
         <div
           role="status"
           className="card col"
-          style={{ gap: 8, padding: "12px 14px", marginBottom: 14, maxWidth: 720 }}
+          style={{
+            gap: 8,
+            padding: "12px 14px",
+            marginBottom: 14,
+            maxWidth: 720,
+          }}
         >
           <strong>Live duplicate matches</strong>
           <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
             Review these possible matches before saving.
           </span>
           {liveDuplicateCandidates.map((item) => (
-            <div key={item.candidate_id} className="row" style={{ justifyContent: "space-between" }}>
+            <div
+              key={item.candidate_id}
+              className="row"
+              style={{ justifyContent: "space-between" }}
+            >
               <span>
-                {[item.first_name, item.last_name].filter(Boolean).join(" ") || "Candidate"}
+                {[item.first_name, item.last_name].filter(Boolean).join(" ") ||
+                  "Candidate"}
                 {" — "}
                 {item.centre_name || item.centre_id || "Centre"}
               </span>
@@ -644,7 +692,6 @@ export default function AddSangatPage() {
             </Field>
           </div>
         )}
-
       </div>
       <DuplicateReviewDialog
         open={duplicateCandidate !== null}
@@ -655,7 +702,10 @@ export default function AddSangatPage() {
           last_name: form.last_name,
           mobile: form.mobile,
           email: form.waitlist.email,
-          suburb: familyMode === "new" ? form.new_suburb : selectedFamilyForCentre?.suburb,
+          suburb:
+            familyMode === "new"
+              ? form.new_suburb
+              : selectedFamilyForCentre?.suburb,
         }}
         centreId={centreId || ""}
         onOpenChange={(open) => {

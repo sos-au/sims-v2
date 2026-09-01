@@ -225,6 +225,7 @@ def record_field_changes(
             reason=reason,
         )
 
+
 def record_duplicate_review_event(
     db: Session,
     *,

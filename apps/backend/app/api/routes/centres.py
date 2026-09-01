@@ -13,7 +13,13 @@ from app.api.deps import (
     assert_centre_permission,
     require_permission,
 )
-from app.models.centre import Centre, CentreCreate, CentreDeactivateRequest, CentreRead, CentreUpdate
+from app.models.centre import (
+    Centre,
+    CentreCreate,
+    CentreDeactivateRequest,
+    CentreRead,
+    CentreUpdate,
+)
 from app.services import audit_service, id_card_paper_print
 from app.services.catalogue_scope import (
     clone_parent_catalogue,

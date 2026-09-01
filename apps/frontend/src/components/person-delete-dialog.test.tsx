@@ -25,12 +25,22 @@ let preflightState: PreflightState = {
   isPending: false,
   isError: false,
 };
-let deletionState = { mutate, reset, isPending: false, error: null as Error | null };
+let deletionState = {
+  mutate,
+  reset,
+  isPending: false,
+  error: null as Error | null,
+};
 vi.mock("@/lib/person-deletion-api", () => ({
   PERSON_DELETION_REASONS: ["DATA_CORRECTION"],
   usePersonDeletionPreflight: () => ({ ...preflightState, refetch }),
   useDeletePerson: () => deletionState,
-  useRetryPersonDeletion: () => ({ mutate: vi.fn(), reset, isPending: false, error: null }),
+  useRetryPersonDeletion: () => ({
+    mutate: vi.fn(),
+    reset,
+    isPending: false,
+    error: null,
+  }),
 }));
 
 afterEach(() => {
@@ -55,25 +65,65 @@ afterEach(() => {
 
 describe("PersonDeleteDialog", () => {
   it("shows grouped counts and submits an explicit confirmation", async () => {
-    render(<PersonDeleteDialog open type="SEVADAR" personId="sevadar-1" onOpenChange={vi.fn()} />);
+    render(
+      <PersonDeleteDialog
+        open
+        type="SEVADAR"
+        personId="sevadar-1"
+        onOpenChange={vi.fn()}
+      />,
+    );
     expect(screen.getByText("files: 2")).toBeInTheDocument();
     await userEvent.click(screen.getByLabelText(/permanently deletes/i));
-    await userEvent.selectOptions(screen.getByLabelText("Reason"), "DATA_CORRECTION");
-    await userEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
-    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ type: "SEVADAR", id: "sevadar-1" }), expect.anything());
+    await userEvent.selectOptions(
+      screen.getByLabelText("Reason"),
+      "DATA_CORRECTION",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete permanently" }),
+    );
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SEVADAR", id: "sevadar-1" }),
+      expect.anything(),
+    );
   });
   it("offers a retry action when preflight fails", async () => {
     preflightState = { data: undefined, isPending: false, isError: true };
-    render(<PersonDeleteDialog open type="SEVADAR" personId="sevadar-1" onOpenChange={vi.fn()} />);
+    render(
+      <PersonDeleteDialog
+        open
+        type="SEVADAR"
+        personId="sevadar-1"
+        onOpenChange={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent("Retry preflight");
-    await userEvent.click(screen.getByRole("button", { name: "Retry preflight" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Retry preflight" }),
+    );
     expect(refetch).toHaveBeenCalledOnce();
   });
   it("offers deletion retry when no purge operation was created", async () => {
-    deletionState = { mutate, reset, isPending: false, error: new Error("deletion failed") };
-    render(<PersonDeleteDialog open type="SEVADAR" personId="sevadar-1" onOpenChange={vi.fn()} />);
+    deletionState = {
+      mutate,
+      reset,
+      isPending: false,
+      error: new Error("deletion failed"),
+    };
+    render(
+      <PersonDeleteDialog
+        open
+        type="SEVADAR"
+        personId="sevadar-1"
+        onOpenChange={vi.fn()}
+      />,
+    );
     await userEvent.click(screen.getByLabelText(/permanently deletes/i));
-    expect(screen.getByRole("alert")).toHaveTextContent("Retry the deletion request");
-    expect(screen.getByRole("button", { name: "Retry deletion" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Retry the deletion request",
+    );
+    expect(
+      screen.getByRole("button", { name: "Retry deletion" }),
+    ).toBeInTheDocument();
   });
 });

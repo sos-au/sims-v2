@@ -12,8 +12,16 @@ export const PERSON_DELETION_REASONS = [
   "OTHER",
 ] as const;
 export type PersonDeletionReason = (typeof PERSON_DELETION_REASONS)[number];
-export type DeletionBlocker = { code: string; message: string; details: Record<string, unknown>[] };
-export type DeletionGroup = { key: string; count: number; details: Record<string, unknown>[] };
+export type DeletionBlocker = {
+  code: string;
+  message: string;
+  details: Record<string, unknown>[];
+};
+export type DeletionGroup = {
+  key: string;
+  count: number;
+  details: Record<string, unknown>[];
+};
 export type PersonDeletionPreflight = {
   subject_type: "SANGAT" | "SEVADAR";
   subject_id: string;
@@ -43,14 +51,27 @@ export async function getPersonDeletionPreflight(
   physicalCardReturned: boolean | null = null,
 ) {
   const resource = type === "SANGAT" ? "sangat" : "sevadar";
-  const params = physicalCardReturned === null ? undefined : { physical_card_returned: physicalCardReturned };
-  const { data } = await api.get<PersonDeletionPreflight>(`/api/v1/person-deletion/${resource}/${id}`, { params });
+  const params =
+    physicalCardReturned === null
+      ? undefined
+      : { physical_card_returned: physicalCardReturned };
+  const { data } = await api.get<PersonDeletionPreflight>(
+    `/api/v1/person-deletion/${resource}/${id}`,
+    { params },
+  );
   return data;
 }
 
-export async function deletePerson(type: "SANGAT" | "SEVADAR", id: string, request: PersonDeletionRequest) {
+export async function deletePerson(
+  type: "SANGAT" | "SEVADAR",
+  id: string,
+  request: PersonDeletionRequest,
+) {
   const resource = type === "SANGAT" ? "sangat" : "sevadar";
-  const { data } = await api.post<PersonDeletionResponse>(`/api/v1/person-deletion/${resource}/${id}`, request);
+  const { data } = await api.post<PersonDeletionResponse>(
+    `/api/v1/person-deletion/${resource}/${id}`,
+    request,
+  );
   return data;
 }
 
@@ -72,7 +93,17 @@ export function usePersonDeletionPreflight(
 }
 
 export function useDeletePerson() {
-  return useMutation({ mutationFn: ({ type, id, request }: { type: "SANGAT" | "SEVADAR"; id: string; request: PersonDeletionRequest }) => deletePerson(type, id, request) });
+  return useMutation({
+    mutationFn: ({
+      type,
+      id,
+      request,
+    }: {
+      type: "SANGAT" | "SEVADAR";
+      id: string;
+      request: PersonDeletionRequest;
+    }) => deletePerson(type, id, request),
+  });
 }
 
 export function useRetryPersonDeletion() {

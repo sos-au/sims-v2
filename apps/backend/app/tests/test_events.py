@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
@@ -62,6 +61,7 @@ def _make_event(session: Session, centre_id: str, event_type_id: str, name: str)
     session.commit()
     session.refresh(event)
     return event
+
 
 def test_event_type_update_rejects_code_mutation() -> None:
     with pytest.raises(ValidationError):

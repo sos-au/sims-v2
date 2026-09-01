@@ -171,9 +171,6 @@ class HouseholdSangat(SQLModel):
 class SangatSevadarSummary(SQLModel):
     id: str
     status: str
-    birth_year: Optional[int] = None
-    current_occupation: Optional[str] = None
-    email: Optional[str] = None
     has_active_seva: bool = False
 
 
@@ -1018,7 +1015,6 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
     Shared by GET /sangat/{id}, and reused by PATCH/POST so a write returns the
     same enriched shape the read endpoint produces. Raises 404 if not found.
     """
-    exclude_et_ids = _get_exclude_et_ids(db)
 
     row = db.execute(
         text(
@@ -1065,7 +1061,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
 
     sv_row = db.execute(
         text(
-            "SELECT id, status, birth_year, current_occupation, email, "
+            "SELECT id, status, "
             "EXISTS (SELECT 1 FROM seva WHERE sevadar_id = sevadar.id "
             "AND status = 'ACTIVE' AND deleted_at IS NULL) AS has_active_seva "
             "FROM sevadar WHERE sangat_id = :sid LIMIT 1"
@@ -1081,12 +1077,8 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
         sevadar_summary = SangatSevadarSummary(
             id=sv_row[0],
             status=sv_row[1],
-            birth_year=sv_row[2],
-            current_occupation=sv_row[3],
-            email=sv_row[4],
-            has_active_seva=bool(sv_row[5]),
+            has_active_seva=bool(sv_row[2]),
         )
-        seva_area = _resolve_seva_area_label(db, sevadar_id, exclude_et_ids)
 
     # Family membership + household suburb (Decision 031)
     fam_row = db.execute(

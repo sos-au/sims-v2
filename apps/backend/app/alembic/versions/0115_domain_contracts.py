@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from importlib import import_module
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0115_domain_contracts"
 down_revision = "0114_merge_certificate_and_role_heads"
@@ -56,6 +56,8 @@ SEVA_ROLE = sa.Enum(
 def upgrade() -> None:
     bind = op.get_bind()
     sqlite = bind.dialect.name == "sqlite"
+    for trigger_name in ("trg_audit_log_updated_at", "trg_audit_log_updated_at_not_null"):
+        bind.execute(sa.text(f'DROP TRIGGER IF EXISTS "{trigger_name}"'))
     trigger_module = None
     foreign_keys_enabled = True
     if sqlite:
@@ -72,6 +74,16 @@ def upgrade() -> None:
             batch.drop_column("birth_year")
             batch.drop_column("current_occupation")
 
+        bind.execute(
+            sa.text(
+                "UPDATE sevadar SET status = CASE status "
+                "WHEN 'ACTIVE' THEN 'Active' "
+                "WHEN 'INACTIVE' THEN 'Closed' "
+                "WHEN 'BLOCKED' THEN 'Blocked' "
+                "WHEN 'PENDING' THEN 'Pipeline' "
+                "ELSE status END"
+            )
+        )
         with op.batch_alter_table("sevadar", recreate="always") as batch:
             batch.add_column(sa.Column("email", sa.String(length=255), nullable=True))
             batch.alter_column(
@@ -99,6 +111,11 @@ def upgrade() -> None:
             trigger_module._create_sqlite_triggers()
             updated_at_module = import_module("app.alembic.versions.0049_updated_at_authority")
             updated_at_module._apply(strict=True)
+            for trigger_name in (
+                "trg_audit_log_updated_at",
+                "trg_audit_log_updated_at_not_null",
+            ):
+                bind.execute(sa.text(f'DROP TRIGGER IF EXISTS "{trigger_name}"'))
 
 
 def downgrade() -> None:
@@ -118,7 +135,12 @@ def downgrade() -> None:
         "ACTIVE", "INACTIVE", "BLOCKED", "PENDING", name="sevdarstatus", create_constraint=True
     )
     old_role = sa.Enum(
-        "SEVADAR", "COORDINATOR", "ASSISTANT_COORDINATOR", "LEAD", name="sevarole", create_constraint=True
+        "SEVADAR",
+        "COORDINATOR",
+        "ASSISTANT_COORDINATOR",
+        "LEAD",
+        name="sevarole",
+        create_constraint=True,
     )
 
     with op.batch_alter_table("seva", recreate="always") as batch:
@@ -127,7 +149,9 @@ def downgrade() -> None:
     with op.batch_alter_table("sevadar", recreate="always") as batch:
         batch.drop_column("email")
         batch.alter_column("status", existing_type=SEVADAR_STATUS, type_=old_sevadar_status)
-        batch.add_column(sa.Column("verified", sa.Boolean(), nullable=False, server_default=sa.false()))
+        batch.add_column(
+            sa.Column("verified", sa.Boolean(), nullable=False, server_default=sa.false())
+        )
         batch.add_column(sa.Column("last_verified_at", sa.Date(), nullable=True))
 
     with op.batch_alter_table("sangat", recreate="always") as batch:

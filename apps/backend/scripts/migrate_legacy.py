@@ -144,8 +144,6 @@ def map_seva_role(fv):
     }.get(fv, SevaRole.SEVADAR)
 
 
-
-
 def map_transport(fv):
     return {"CAR": TransportMode.OWN_CAR, "TRAIN": TransportMode.PUBLIC}.get(fv)
 

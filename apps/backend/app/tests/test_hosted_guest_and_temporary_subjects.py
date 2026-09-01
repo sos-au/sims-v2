@@ -242,9 +242,7 @@ def test_end_hosted_guest_rejects_active_seva(migrated_session: Session) -> None
     )
 
     with pytest.raises(HTTPException) as blocked:
-        guest_service.end_hosted_guest(
-            migrated_session, profile_id=imported.id, actor_id=actor
-        )
+        guest_service.end_hosted_guest(migrated_session, profile_id=imported.id, actor_id=actor)
 
     assert blocked.value.status_code == 422
     assert "active Seva" in str(blocked.value.detail)

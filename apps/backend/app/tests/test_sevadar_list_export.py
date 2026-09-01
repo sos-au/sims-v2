@@ -86,10 +86,28 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     _assign(session, user, centre.id)
 
     et = EventType(code="ET-EXP", name="Regular")
-    cat = SevaArea(event_type_id=et.id, name="Property", code="CAT.EXP", depth=0)
-    area = SevaArea(event_type_id=et.id, parent_id=cat.id, name="Kitchen", code="AREA.EXP", depth=1)
+    cat = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        name="Property",
+        code="CAT.EXP",
+        depth=0,
+    )
+    area = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        parent_id=cat.id,
+        name="Kitchen",
+        code="AREA.EXP",
+        depth=1,
+    )
     leaf = SevaArea(
-        event_type_id=et.id, parent_id=area.id, name="Dishwash", code="LEAF.EXP", depth=2
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        parent_id=area.id,
+        name="Dishwash",
+        code="LEAF.EXP",
+        depth=2,
     )
     session.add_all([et, cat, area, leaf])
     session.flush()

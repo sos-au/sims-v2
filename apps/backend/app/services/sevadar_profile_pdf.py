@@ -62,6 +62,7 @@ class ProfileCertItem:
     name: str
     status: str | None = None
 
+
 @dataclass(frozen=True)
 class ProfileEmergencyContact:
     name: str
@@ -326,8 +327,7 @@ def _render_work(pdf: _ProfilePDF, data: SevadarProfilePdfInput) -> None:
     label_w = CONTENT_W * 0.25
     value_w = CONTENT_W * 0.75
     cert_names = ", ".join(
-        f"{cert.name} ({cert.status})" if cert.status else cert.name
-        for cert in data.certificates
+        f"{cert.name} ({cert.status})" if cert.status else cert.name for cert in data.certificates
     )
     rows = [
         ("Occupation:", _pdf_text(data.current_occupation)),

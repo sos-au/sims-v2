@@ -10,6 +10,7 @@ from pydantic import ConfigDict, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
+
 from app.models.base import AuditBase
 
 # ---------------------------------------------------------------------------
@@ -129,11 +130,13 @@ class SevaAreaUpdate(SQLModel):
     sort_order: Optional[int] = Field(default=None, ge=0)
     reorder: Optional[Literal["up", "down"]] = None
 
+
 class EventTypeRead(SQLModel):
     id: str
     code: str
     name: str
     is_active: bool
+
 
 class EventTypeCreate(SQLModel):
     model_config = ConfigDict(extra="forbid")

@@ -84,10 +84,28 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
     _assign(session, user, centre.id)
 
     et = EventType(code="ET-SAX", name="Regular")
-    cat = SevaArea(event_type_id=et.id, name="Property", code="CAT.SAX", depth=0)
-    area = SevaArea(event_type_id=et.id, parent_id=cat.id, name="Kitchen", code="AREA.SAX", depth=1)
+    cat = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        name="Property",
+        code="CAT.SAX",
+        depth=0,
+    )
+    area = SevaArea(
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        parent_id=cat.id,
+        name="Kitchen",
+        code="AREA.SAX",
+        depth=1,
+    )
     leaf = SevaArea(
-        event_type_id=et.id, parent_id=area.id, name="Dishwash", code="LEAF.SAX", depth=2
+        parent_centre_id=centre.id,
+        event_type_id=et.id,
+        parent_id=area.id,
+        name="Dishwash",
+        code="LEAF.SAX",
+        depth=2,
     )
     session.add_all([et, cat, area, leaf])
     session.flush()
@@ -122,7 +140,13 @@ def test_export_rows_filters_checksum_and_formula_safety(authz_client, session: 
         )
     )
     other_et = EventType(code="ET-OTH", name="Other")
-    other_leaf = SevaArea(event_type_id=other_et.id, name="Misc", code="LEAF.OTH", depth=0)
+    other_leaf = SevaArea(
+        parent_centre_id=other.id,
+        event_type_id=other_et.id,
+        name="Misc",
+        code="LEAF.OTH",
+        depth=0,
+    )
     session.add_all([other_et, other_leaf])
     session.flush()
     other_event = Event(

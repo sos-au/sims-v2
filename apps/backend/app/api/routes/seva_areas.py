@@ -43,9 +43,7 @@ def list_event_types(*, db: SessionDep, current_user: CurrentUser) -> list[Event
     return [EventTypeOption(id=row.id, code=row.code, name=row.name) for row in rows]
 
 
-def _owner_filter(
-    db: SessionDep, access: CurrentAccess, centre_id: str | None
-) -> list[str] | None:
+def _owner_filter(db: SessionDep, access: CurrentAccess, centre_id: str | None) -> list[str] | None:
     if centre_id is not None:
         allowed_centre_ids_for_permission(access, "sevadar.read", centre_id)
         return [resolve_catalogue_centre(db, centre_id)]
@@ -73,6 +71,7 @@ def _read_area(node: SevaArea, children: list[SevaAreaRead]) -> SevaAreaRead:
         is_active=node.is_active,
         children=children,
     )
+
 
 def _area_tree(rows: list[SevaArea]) -> list[SevaAreaRead]:
     by_parent: dict[str | None, list[SevaArea]] = {}
@@ -229,7 +228,9 @@ def create_seva_area(
         code = generate_seva_area_code(db, body.name, parent.code, owner_id)
     else:
         if not body.event_type_id:
-            raise HTTPException(status_code=400, detail="event_type_id is required for a new category")
+            raise HTTPException(
+                status_code=400, detail="event_type_id is required for a new category"
+            )
         event_type = db.get(EventType, body.event_type_id)
         if event_type is None:
             raise HTTPException(status_code=404, detail="Event type not found")
@@ -265,8 +266,14 @@ def create_seva_area(
     if depth == 1:
         ensure_default_leaf_for_area(db, node, actor_id=current_user.id)
     audit_service.record_registered(
-        db, action="seva_area.create", entity_type="seva_area", entity_id=node.id,
-        actor_id=current_user.id, centre_id=owner_id, field="code", new_value=node.code,
+        db,
+        action="seva_area.create",
+        entity_type="seva_area",
+        entity_id=node.id,
+        actor_id=current_user.id,
+        centre_id=owner_id,
+        field="code",
+        new_value=node.code,
     )
     db.commit()
     db.refresh(node)
@@ -279,7 +286,12 @@ def create_seva_area(
     dependencies=[Depends(require_permission("seva_area.manage"))],
 )
 def update_seva_area(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, area_id: str, body: SevaAreaUpdate
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    area_id: str,
+    body: SevaAreaUpdate,
 ) -> SevaAreaRead:
     node = db.get(SevaArea, area_id)
     if node is None:

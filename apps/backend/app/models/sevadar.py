@@ -6,7 +6,6 @@ from enum import Enum
 from typing import Optional
 
 import sqlalchemy as sa
-
 from pydantic import ConfigDict
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
@@ -39,7 +38,7 @@ def normalise_certificate_review_status(value: object) -> str:
         return value.value
     try:
         return CertificateReviewStatus(value).value
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return CertificateReviewStatus.NOT_SIGHTED.value
 
 
@@ -257,6 +256,7 @@ class SevdarCreate(SQLModel):
     induction_completed: bool = False
     general_comments: Optional[str] = None
     seva_continuous_start_date: Optional[date] = None
+
 
 class SevdarRead(SQLModel):
     id: str

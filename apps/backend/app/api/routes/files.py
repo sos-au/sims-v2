@@ -85,7 +85,7 @@ def serve_file(
                     "JOIN sangat m ON m.id = s.sangat_id "
                     "JOIN sevadar_certificate sc ON sc.sevadar_id = s.id "
                     "AND sc.file_id = :file_id "
-                "WHERE s.id = :sevadar_id"
+                    "WHERE s.id = :sevadar_id"
                 ),
                 {"sevadar_id": f.entity_id, "file_id": f.id},
             ).first()

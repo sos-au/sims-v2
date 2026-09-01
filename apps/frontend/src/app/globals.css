@@ -162,7 +162,6 @@
   --field-teal-wash: #e2f0f0;
   --field-ring: #bfe0e1;
 
-
   --shadow-sm:
     0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02 262 / 0.05);
   --shadow:
@@ -3436,7 +3435,10 @@ h2.sec,
 }
 .task8-duplicate-row {
   display: grid;
-  grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.5fr) minmax(170px, 1fr);
+  grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.5fr) minmax(
+      170px,
+      1fr
+    );
   gap: 12px;
   align-items: center;
   padding: 10px 12px;
@@ -3510,7 +3512,9 @@ h2.sec,
   align-items: end;
 }
 .task8-repeatable-grid.task8-certificate-grid {
-  grid-template-columns: minmax(140px, 1.3fr) repeat(3, minmax(96px, 1fr)) minmax(100px, auto) auto !important;
+  grid-template-columns:
+    minmax(140px, 1.3fr) repeat(3, minmax(96px, 1fr))
+    minmax(100px, auto) auto !important;
 }
 .task8-pipeline-details {
   display: grid;
@@ -3595,7 +3599,6 @@ h2.sec,
   .task8-repeatable-grid.task8-certificate-grid {
     grid-template-columns: 1fr !important;
   }
-
 
   .task8-duplicate-contact {
     align-items: flex-start;

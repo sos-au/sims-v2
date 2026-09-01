@@ -47,7 +47,10 @@ export type DuplicateReviewInput = {
   candidate_ids: string[];
   candidate_scores?: Record<string, number>;
   score: number;
-  field_decisions: Record<string, string | Record<string, string> | DuplicateEmergencyContactDecision[]>;
+  field_decisions: Record<
+    string,
+    string | Record<string, string> | DuplicateEmergencyContactDecision[]
+  >;
   action: "USE_EXISTING" | "CREATE_SEPARATE";
   result_sangat_id?: string | null;
   linked_sangat_id?: string | null;
@@ -73,9 +76,7 @@ export async function recordDuplicateReview(
   return data;
 }
 
-export function useDuplicateCandidates(
-  request: DuplicateMatchRequest | null,
-) {
+export function useDuplicateCandidates(request: DuplicateMatchRequest | null) {
   return useQuery({
     queryKey: ["duplicate-matching", request],
     enabled: request !== null,

@@ -340,6 +340,7 @@ def test_export_denied_without_export_perm(authz_client, session: Session) -> No
     ).all()
     assert len(audits) >= 1
 
+
 def test_attendance_export_applies_search_filter(authz_client, session: Session) -> None:
     centre = _make_centre(session, "SEARCH")
     user = _make_user(session, "att-search")

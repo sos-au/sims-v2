@@ -27,8 +27,8 @@ from fastapi import HTTPException, status
 from sqlmodel import SQLModel, select
 
 from app.models.seva import Seva, SevaRole, SevaStatus
-from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.seva_area import Event, SevaArea
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
 from app.services.sevadar_centre import assert_sevadar_may_operate_at
 

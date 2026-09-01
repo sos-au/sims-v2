@@ -135,7 +135,6 @@ def test_sevadar_creation_issues_qr_and_returns_sangat_fields(authz_client, sess
     assert len(direct_response.json()["qr_code"]) >= 32
 
 
-
 def test_duplicate_use_existing_honours_leave_unchanged_suburb(
     authz_client, session: Session
 ) -> None:
@@ -184,7 +183,9 @@ def test_duplicate_use_existing_honours_leave_unchanged_suburb(
     assert response.json()["suburb"] == "Oldtown"
 
 
-def test_duplicate_registration_redacts_cross_centre_details(authz_client, session: Session) -> None:
+def test_duplicate_registration_redacts_cross_centre_details(
+    authz_client, session: Session
+) -> None:
     centre = _make_centre(session)
     other = Centre(name="Other Centre", code="OTH")
     session.add(other)
@@ -215,12 +216,14 @@ def test_duplicate_registration_redacts_cross_centre_details(authz_client, sessi
 
     assert response.status_code == 409, response.text
     payload = next(
-        item for item in response.json()["detail"]["candidates"]
+        item
+        for item in response.json()["detail"]["candidates"]
         if item["candidate_id"] == candidate.id
     )
     assert payload["centre_id"] == other.id
     assert payload["first_name"] is None
     assert payload["mobile"] is None
+
 
 def test_sevadar_chunked_request_body_is_bounded(client):
     payload = iter([b"{" + b'"first_name":"' + b"x" * MAX_SEVADAR_JSON_BYTES + b'"}'])
@@ -298,9 +301,7 @@ def test_manual_active_update_requires_complete_under_fourteen_application(
     assert created.status_code == 201, created.text
     sevadar_id = created.json()["id"]
 
-    rejected = authz_client.patch(
-        f"{API}/sevadars/{sevadar_id}", json={"status": "Active"}
-    )
+    rejected = authz_client.patch(f"{API}/sevadars/{sevadar_id}", json={"status": "Active"})
     assert rejected.status_code == 422, rejected.text
     assert "required application fields" in rejected.json()["detail"]
     assert authz_client.get(f"{API}/sevadars/{sevadar_id}").json()["status"] == "Pipeline"
@@ -319,9 +320,9 @@ def test_manual_active_update_requires_complete_under_fourteen_application(
         },
     )
 
-
     assert completed.status_code == 200, completed.text
     assert completed.json()["status"] == "Active"
+
 
 def test_direct_active_registration_rejects_incomplete_application(authz_client, session: Session):
     centre = _make_centre(session)

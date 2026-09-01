@@ -21,7 +21,7 @@ from app.models.centre import Centre
 from app.models.file import File
 from app.models.id_card import IdCardTemplate
 from app.models.role_enum import Role
-from app.models.sangat import GenderEnum, Sangat
+from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import AuthSession, User, UserCentreRole
 from app.models.user import Role as RoleModel
@@ -80,6 +80,7 @@ def _sangat(session: Session, centre_id: str, first_name: str) -> Sangat:
         first_name=first_name,
         last_name="Selected",
         gender=GenderEnum.FEMALE,
+        status=SangatStatus.ACTIVE,
         birth_year=1990,
     )
     session.add(person)

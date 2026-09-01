@@ -24,6 +24,7 @@ class SevaRole(str, Enum):
     REPRESENTATIVE = "REPRESENTATIVE"
     THIRD_INCHARGE = "THIRD_INCHARGE"
 
+
 class SevaStatus(str, Enum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"

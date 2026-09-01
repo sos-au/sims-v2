@@ -235,8 +235,8 @@ def _has_alias_collision(
             "WHERE f.id = a.entity_uuid AND f.centre_id = :centre_id)) "
             "OR (a.entity_type = 'sevadar' AND EXISTS (SELECT 1 FROM sevadar s "
             "JOIN sangat m ON m.id = s.sangat_id WHERE s.id = a.entity_uuid "
-            "AND m.centre_id = :centre_id AND s.status = 'Active')))"
-            "LIMIT 2"
+            "AND m.centre_id = :centre_id AND s.status = 'Active'))))"
+            " LIMIT 2"
         ),
         params,
     ).all()
@@ -256,10 +256,7 @@ def _search_people(
     dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
     name_sql = _person_name_sql(dialect)
     if entity_type == "sangat":
-        source = (
-            "FROM sangat m "
-            "WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
-        )
+        source = "FROM sangat m WHERE m.centre_id = :centre_id AND m.status = 'ACTIVE' "
         entity_id = "m.id"
     else:
         source = (
@@ -476,14 +473,9 @@ def _entity_centre_id(db: Session, entity_type: str, entity_uuid: str) -> str | 
 
 def _entity_is_resolvable(db: Session, entity_type: str, entity_uuid: str) -> bool:
     statements = {
-        "sangat": (
-            "SELECT 1 FROM sangat WHERE id = :entity_uuid AND status = 'ACTIVE'"
-        ),
+        "sangat": ("SELECT 1 FROM sangat WHERE id = :entity_uuid AND status = 'ACTIVE'"),
         "family": "SELECT 1 FROM family WHERE id = :entity_uuid",
-        "sevadar": (
-            "SELECT 1 FROM sevadar WHERE id = :entity_uuid "
-            "AND status = 'Active'"
-        ),
+        "sevadar": ("SELECT 1 FROM sevadar WHERE id = :entity_uuid AND status = 'Active'"),
     }
     statement = statements.get(entity_type)
     if statement is None:
@@ -647,9 +639,7 @@ def ensure_human_references(db: Session, *, writer_id: str, created_by: str | No
     """Backfill missing human refs for current centre-owned domain records."""
     created = 0
     entity_queries = {
-        "sangat": (
-            "SELECT id FROM sangat WHERE centre_id = :centre_id ORDER BY id"
-        ),
+        "sangat": ("SELECT id FROM sangat WHERE centre_id = :centre_id ORDER BY id"),
         "family": "SELECT id FROM family WHERE centre_id = :centre_id ORDER BY id",
         "sevadar": (
             "SELECT s.id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "

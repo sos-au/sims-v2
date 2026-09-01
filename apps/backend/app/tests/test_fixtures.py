@@ -221,14 +221,12 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     )
 
     sevadar_by_email = {
-        sevadar.email: sevadar
-        for sevadar in session.exec(select(Sevadar)).all()
-        if sevadar.email
+        sevadar.email: sevadar for sevadar in session.exec(select(Sevadar)).all() if sevadar.email
     }
     assert sevadar_by_email["mira.bedi@example.invalid"].current_occupation == "Operations analyst"
-    assert session.get(Sangat, sevadar_by_email["leela.shah@example.invalid"].sangat_id).centre_id == fixture_id(
-        "centre", "hobart-satellite"
-    )
+    assert session.get(
+        Sangat, sevadar_by_email["leela.shah@example.invalid"].sangat_id
+    ).centre_id == fixture_id("centre", "hobart-satellite")
     assert session.get(Sangat, fixture_id("member", "drw-gill-sohan")).centre_id == fixture_id(
         "centre", "darwin-satellite"
     )
@@ -244,8 +242,14 @@ def test_demo_seed_includes_operational_fixture_shape(session: Session):
     proposal_sangats = session.exec(select(Sangat).where(Sangat.id.in_(proposal_sangat_ids))).all()
     assert {sangat.centre_id for sangat in proposal_sangats} == {fixture_id("centre", "melbourne")}
 
-    assert all(sevadar.email and sevadar.email.endswith(".invalid") for sevadar in session.exec(select(Sevadar)).all())
-    assert all(sangat.mobile and sangat.mobile.startswith("+61491570") for sangat in session.exec(select(Sangat)).all())
+    assert all(
+        sevadar.email and sevadar.email.endswith(".invalid")
+        for sevadar in session.exec(select(Sevadar)).all()
+    )
+    assert all(
+        sangat.mobile and sangat.mobile.startswith("+61491570")
+        for sangat in session.exec(select(Sangat)).all()
+    )
 
 
 def test_demo_seed_replaces_obsolete_community_taxonomy(session: Session):

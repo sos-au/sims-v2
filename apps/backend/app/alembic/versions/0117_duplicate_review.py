@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0117_duplicate_review"
 down_revision = "0116_centre_catalogue_scope"
@@ -25,7 +25,9 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_by", sa.String(length=36), nullable=True),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.CheckConstraint("value_int >= 0 AND value_int <= 100", name="ck_system_setting_value_int_range"),
+        sa.CheckConstraint(
+            "value_int >= 0 AND value_int <= 100", name="ck_system_setting_value_int_range"
+        ),
         sa.UniqueConstraint("key", name="uq_system_setting_key"),
     )
     op.create_index("ix_system_setting_key", "system_setting", ["key"], unique=False)
@@ -45,9 +47,16 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False),
     )
     op.create_index("ix_duplicate_review_centre_id", "duplicate_review", ["centre_id"])
-    op.add_column("duplicate_review", sa.Column("candidate_scores", sa.JSON(), nullable=False, server_default="{}"))
-    op.create_index("ix_duplicate_review_result_sangat_id", "duplicate_review", ["result_sangat_id"])
-    op.create_index("ix_duplicate_review_linked_sangat_id", "duplicate_review", ["linked_sangat_id"])
+    op.add_column(
+        "duplicate_review",
+        sa.Column("candidate_scores", sa.JSON(), nullable=False, server_default="{}"),
+    )
+    op.create_index(
+        "ix_duplicate_review_result_sangat_id", "duplicate_review", ["result_sangat_id"]
+    )
+    op.create_index(
+        "ix_duplicate_review_linked_sangat_id", "duplicate_review", ["linked_sangat_id"]
+    )
     bind = op.get_bind()
     bind.execute(
         sa.text(
@@ -55,7 +64,11 @@ def upgrade() -> None:
             "(id, key, value_int, created_at, updated_at) "
             "VALUES (:id, :key, :value, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         ),
-        {"id": "00000000-0000-7000-8000-000000000117", "key": "duplicate_match_threshold", "value": 80},
+        {
+            "id": "00000000-0000-7000-8000-000000000117",
+            "key": "duplicate_match_threshold",
+            "value": 80,
+        },
     )
 
 

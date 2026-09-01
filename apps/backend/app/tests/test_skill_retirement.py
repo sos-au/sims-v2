@@ -215,6 +215,7 @@ def test_skill_retirement_source_tree_has_no_operational_references():
         "apps/backend/app/alembic/versions/0029_types_per_centre.py",
         "apps/backend/app/alembic/versions/0098_retire_skills.py",
         "apps/backend/app/alembic/versions/0099_family_phone_tree.py",
+        "apps/backend/app/alembic/versions/0115_domain_contracts.py",
     }
     test_files = {
         "apps/backend/app/tests/test_availability_retirement.py",

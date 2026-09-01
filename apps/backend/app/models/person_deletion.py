@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import Column, JSON
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
 from app.core.time import UTCDateTime, utc_now
@@ -30,6 +30,7 @@ class PersonDeletionReason(str, Enum):
 class PersonDeletionReviewAction(str, Enum):
     RESOLVED = "PERSON_DELETE_REVIEW_RESOLVED"
     APPROVED = "PERSON_DELETE_APPROVED"
+
 
 class DeletionOperationStatus(str, Enum):
     STAGED = "STAGED"
@@ -73,6 +74,7 @@ class PersonDeletionPreflight(SQLModel):
     def counts(self) -> dict[str, int]:
         return {group.key: group.count for group in self.groups}
 
+
 class PersonDeletionRequest(SQLModel):
     model_config = {"extra": "forbid"}
 
@@ -100,7 +102,9 @@ class DeletionOperation(AuditBase, table=True):
     centre_id: str | None = Field(default=None, max_length=36, nullable=True, index=True)
     actor_id: str | None = Field(default=None, max_length=36, nullable=True)
     reason_code: str | None = Field(default=None, max_length=64, nullable=True)
-    grouped_counts: dict[str, int] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    grouped_counts: dict[str, int] = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
     staged_keys: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     last_error: str | None = Field(default=None, max_length=500, nullable=True)
     committed_at: datetime | None = Field(default=None, sa_type=UTCDateTime, nullable=True)

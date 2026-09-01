@@ -7,9 +7,9 @@ from sqlmodel import Session, select
 
 from app.models.centre import Centre
 from app.models.family import Family, FamilySangat
+from app.models.role_enum import Role
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
-from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services.pipeline import create_pipeline_for_sangat
@@ -41,6 +41,8 @@ def test_create_pipeline_for_sangat_stores_only_pipeline_fields(session: Session
     assert stored.current_occupation == "Engineer"
     assert stored.email == "a@example.com"
     assert stored.induction_completed is False
+
+
 def test_waitlist_conversion_changes_only_default_queue(session: Session):
     from app.models.waitlist import WaitlistEntry, WaitlistStatus, WaitlistType
     from app.services.pipeline import apply_waitlist_checkbox
@@ -173,7 +175,7 @@ def test_sangat_waitlist_creation_creates_pipeline(authz_client, session: Sessio
                 "current_occupation": "Engineer",
                 "email": "waitlisted@example.com",
             },
-        }
+        },
     )
 
     assert response.status_code == 201, response.text
@@ -287,4 +289,5 @@ def test_reused_sangat_preserves_reviewed_existing_email(
     )
 
     assert response.status_code == 201, response.text
-    assert response.json()["sevadar"]["email"] == "existing@example.com"
+    stored = session.exec(select(Sevadar).where(Sevadar.sangat_id == candidate.id)).one()
+    assert stored.email == "existing@example.com"

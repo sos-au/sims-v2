@@ -101,9 +101,9 @@ function sangatToForm(sangat: SangatDetail): SangatUpdate {
     comments: sangat.comments ?? "",
     waitlist: {
       on_waitlist: sangat.on_waitlist,
-      email: sangat.sevadar?.email ?? undefined,
-      birth_year: sangat.sevadar?.birth_year ?? undefined,
-      current_occupation: sangat.sevadar?.current_occupation ?? undefined,
+      email: undefined,
+      birth_year: undefined,
+      current_occupation: undefined,
     },
   };
 }
@@ -128,9 +128,7 @@ function EditSangatForm({
   );
   const set = <K extends keyof SangatUpdate>(k: K, v: SangatUpdate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
-  const setWaitlist = (
-    patch: Partial<NonNullable<SangatUpdate["waitlist"]>>,
-  ) =>
+  const setWaitlist = (patch: Partial<NonNullable<SangatUpdate["waitlist"]>>) =>
     setForm((f) => ({
       ...f,
       waitlist: { ...f.waitlist, ...patch } as SangatUpdate["waitlist"],
@@ -161,7 +159,9 @@ function EditSangatForm({
     if (requiresPipelineFields && waitlist?.birth_year == null)
       return toast.error("Birth year is required for the seva waitlist");
     if (requiresPipelineFields && !waitlist?.current_occupation?.trim())
-      return toast.error("Current occupation is required for the seva waitlist");
+      return toast.error(
+        "Current occupation is required for the seva waitlist",
+      );
     update.mutate(form, {
       onSuccess: (data) => {
         if (!waitlist?.on_waitlist) {
@@ -203,7 +203,22 @@ function EditSangatForm({
           <h1 className="title">{displayName}</h1>
         </div>
       </div>
-      {submitError && <div className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} /><p>{submitError}</p><button type="button" className="btn btn-ghost btn-sm" onClick={onSave}>Try again</button></div>}
+      {submitError && (
+        <div className="task8-form-error" role="alert">
+          <Icon
+            name="warning"
+            style={{ width: 16, height: 16, flexShrink: 0 }}
+          />
+          <p>{submitError}</p>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onSave}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>

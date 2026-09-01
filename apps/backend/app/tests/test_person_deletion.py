@@ -11,15 +11,16 @@ from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.file import File
 from app.models.family import Family, FamilySangat
+from app.models.file import File
 from app.models.person_deletion import DeletionOperation, DeletionOperationStatus, DeletionType
+from app.models.role_enum import Role as RoleEnum
 from app.models.sangat import Sangat
 from app.models.seva import Seva
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
-from app.models.role_enum import Role as RoleEnum
-from app.models.user import Role as RoleModel, User, UserCentreRole
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistType
 from app.services.person_deletion import (
     _scrub_card_batch_snapshots,
@@ -30,6 +31,8 @@ from app.services.person_deletion import (
 )
 
 pytestmark = pytest.mark.integration
+
+
 class _Storage:
     def __init__(self) -> None:
         self.blobs: dict[str, bytes] = {}
@@ -51,10 +54,10 @@ class _Storage:
         self.blobs.pop(key, None)
 
 
-
-
 def test_sevadar_delete_retains_sangat_family_and_waitlist(migrated_session: Session):
-    role = migrated_session.exec(select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)).one()
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)
+    ).one()
     migrated_session.add(UserCentreRole(user_id="actor-1", role_id=role.id, centre_id=None))
     centre = Centre(name="Test Centre", code="TST")
     migrated_session.add(User(id="actor-1", username="actor-1"))
@@ -135,12 +138,16 @@ def test_sangat_delete_blocks_active_seva(migrated_session: Session):
 
 def test_sangat_delete_removes_owned_graph(migrated_session: Session):
     centre = Centre(name="Owned Centre", code="OWNED")
-    role = migrated_session.exec(select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)).one()
-    migrated_session.add_all([
-        centre,
-        User(id="actor-1", username="actor-1"),
-        UserCentreRole(user_id="actor-1", role_id=role.id, centre_id=None),
-    ])
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)
+    ).one()
+    migrated_session.add_all(
+        [
+            centre,
+            User(id="actor-1", username="actor-1"),
+            UserCentreRole(user_id="actor-1", role_id=role.id, centre_id=None),
+        ]
+    )
     migrated_session.flush()
     sangat = Sangat(centre_id=centre.id, first_name="Owned")
     family = Family(centre_id=centre.id)
@@ -191,7 +198,9 @@ def test_sangat_delete_removes_owned_graph(migrated_session: Session):
 
 def test_staging_failure_is_durable_and_retryable(migrated_session: Session, monkeypatch) -> None:
     centre = Centre(name="Storage Centre", code="STOR")
-    role = migrated_session.exec(select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)).one()
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)
+    ).one()
     actor = User(id="storage-actor", username="storage-actor")
     migrated_session.add_all([centre, actor])
     migrated_session.flush()
@@ -248,9 +257,7 @@ def test_preflight_audit_count_includes_owned_file_rows(migrated_session: Sessio
     )
     migrated_session.add_all([sevadar, file])
     migrated_session.flush()
-    migrated_session.add(
-        AuditLog(entity_type="file", entity_id=file.id, action="file.update")
-    )
+    migrated_session.add(AuditLog(entity_type="file", entity_id=file.id, action="file.update"))
     migrated_session.commit()
 
     preflight = preflight_person_deletion(
@@ -298,7 +305,9 @@ def test_scrubbed_card_batch_is_explicitly_invalidated(migrated_session: Session
     )
     _scrub_card_batch_snapshots(migrated_session, {deleted_id})
     row = migrated_session.execute(
-        text("SELECT selection_snapshot, selection_snapshot_hash FROM id_card_batch WHERE id = :id"),
+        text(
+            "SELECT selection_snapshot, selection_snapshot_hash FROM id_card_batch WHERE id = :id"
+        ),
         {"id": "batch-delete-test"},
     ).one()
     migrated_session.rollback()
@@ -307,6 +316,8 @@ def test_scrubbed_card_batch_is_explicitly_invalidated(migrated_session: Session
     assert scrubbed["selected_sevadar_ids"] == [retained_id]
     assert scrubbed["placeholder_sevadar_ids"] == []
     assert row[1] is None
+
+
 def test_post_0118_file_and_waitlist_callers_use_live_people(
     migrated_session: Session,
 ) -> None:
@@ -456,9 +467,7 @@ def test_0119_mysql_refresh_restores_domain_triggers(monkeypatch) -> None:
     from types import SimpleNamespace
 
     migration = importlib.import_module("app.alembic.versions.0119_person_delete_triggers")
-    trigger_module = importlib.import_module(
-        "app.alembic.versions.0101_sevadar_photo_pointer"
-    )
+    trigger_module = importlib.import_module("app.alembic.versions.0101_sevadar_photo_pointer")
     audit_module = importlib.import_module("app.services.audit_append_only")
     event_module = importlib.import_module("app.alembic.versions.0072_domain_integrity")
     bind = SimpleNamespace(dialect=SimpleNamespace(name="mysql"))

@@ -7,6 +7,7 @@ from typing import Any, Optional
 from pydantic import field_validator, model_validator
 from sqlalchemy import CheckConstraint
 from sqlmodel import Field, SQLModel
+
 from app.models.base import AuditBase
 
 

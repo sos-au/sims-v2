@@ -52,14 +52,21 @@ function errorDetail(error: unknown, fallback: string): string {
 
 export default function EventsPage() {
   const { centre, centreId } = useCentre();
-  const { can, canInCentre, isNational, isLoading: meLoading } = useCurrentUser();
+  const {
+    can,
+    canInCentre,
+    isNational,
+    isLoading: meLoading,
+  } = useCurrentUser();
   const canManageEventTypes = isNational && can("event_type.manage");
   const eventTypesAdmin = useEventTypesAdmin(canManageEventTypes);
   const updateEventType = useUpdateEventType();
   const createEventType = useCreateEventType();
   const [newEventTypeCode, setNewEventTypeCode] = React.useState("");
   const [newEventTypeName, setNewEventTypeName] = React.useState("");
-  const { data: eventTypes = [] } = useEventTypes(canInCentre("event.read", centreId));
+  const { data: eventTypes = [] } = useEventTypes(
+    canInCentre("event.read", centreId),
+  );
   const [includeInactive, setIncludeInactive] = React.useState(false);
   const [pagination, setPagination] = React.useState<{
     centreId: string | null;
@@ -219,25 +226,72 @@ export default function EventsPage() {
       </div>
       {canManageEventTypes && (
         <section className="card card-pad" style={{ marginBottom: 18 }}>
-          <div className="sec" style={{ marginBottom: 10 }}>Event types</div>
+          <div className="sec" style={{ marginBottom: 10 }}>
+            Event types
+          </div>
           <p className="faint" style={{ fontSize: 12, marginBottom: 10 }}>
             Global event types are editable by National Admin only.
           </p>
-          <form onSubmit={saveEventType} className="row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-            <input aria-label="New event type code" placeholder="Code" style={{ ...inputStyle, width: 140 }} value={newEventTypeCode} onChange={(event) => setNewEventTypeCode(event.target.value)} />
-            <input aria-label="New event type name" placeholder="Name" style={{ ...inputStyle, width: 220 }} value={newEventTypeName} onChange={(event) => setNewEventTypeName(event.target.value)} />
-            <button className="btn btn-primary btn-sm" type="submit" disabled={createEventType.isPending}>Create event type</button>
+          <form
+            onSubmit={saveEventType}
+            className="row"
+            style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}
+          >
+            <input
+              aria-label="New event type code"
+              placeholder="Code"
+              style={{ ...inputStyle, width: 140 }}
+              value={newEventTypeCode}
+              onChange={(event) => setNewEventTypeCode(event.target.value)}
+            />
+            <input
+              aria-label="New event type name"
+              placeholder="Name"
+              style={{ ...inputStyle, width: 220 }}
+              value={newEventTypeName}
+              onChange={(event) => setNewEventTypeName(event.target.value)}
+            />
+            <button
+              className="btn btn-primary btn-sm"
+              type="submit"
+              disabled={createEventType.isPending}
+            >
+              Create event type
+            </button>
           </form>
           {(eventTypesAdmin.data ?? []).map((eventType) => (
-            <div key={eventType.id} className="row" style={{ gap: 8, alignItems: "center", marginTop: 6 }}>
+            <div
+              key={eventType.id}
+              className="row"
+              style={{ gap: 8, alignItems: "center", marginTop: 6 }}
+            >
               <code>{eventType.code}</code>
               <span style={{ flex: 1 }}>{eventType.name}</span>
               {!eventType.is_active && <span className="faint">Inactive</span>}
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => {
-                const name = window.prompt("Event type name", eventType.name);
-                if (name?.trim()) updateEventType.mutate({ eventTypeId: eventType.id, body: { name: name.trim() } });
-              }}>Rename</button>
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => updateEventType.mutate({ eventTypeId: eventType.id, body: { is_active: !eventType.is_active } })}>
+              <button
+                className="btn btn-ghost btn-sm"
+                type="button"
+                onClick={() => {
+                  const name = window.prompt("Event type name", eventType.name);
+                  if (name?.trim())
+                    updateEventType.mutate({
+                      eventTypeId: eventType.id,
+                      body: { name: name.trim() },
+                    });
+                }}
+              >
+                Rename
+              </button>
+              <button
+                className="btn btn-ghost btn-sm"
+                type="button"
+                onClick={() =>
+                  updateEventType.mutate({
+                    eventTypeId: eventType.id,
+                    body: { is_active: !eventType.is_active },
+                  })
+                }
+              >
                 {eventType.is_active ? "Deactivate" : "Reactivate"}
               </button>
             </div>

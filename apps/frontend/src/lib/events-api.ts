@@ -2,7 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-import type { EventCreate, EventRead, EventUpdate, EventTypeOption } from "@/lib/api-types";
+import type {
+  EventCreate,
+  EventRead,
+  EventUpdate,
+  EventTypeOption,
+} from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -39,9 +44,12 @@ export function useEventTypesAdmin(enabled = true) {
     enabled,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
-      const { data } = await api.get<EventTypeAdmin[]>("/api/v1/events/event-types", {
-        params: { include_inactive: true },
-      });
+      const { data } = await api.get<EventTypeAdmin[]>(
+        "/api/v1/events/event-types",
+        {
+          params: { include_inactive: true },
+        },
+      );
       return data;
     },
   });
@@ -53,10 +61,14 @@ export function useCreateEventType() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: { code: string; name: string }) => {
-      const { data } = await api.post<EventTypeAdmin>("/api/v1/events/event-types", body);
+      const { data } = await api.post<EventTypeAdmin>(
+        "/api/v1/events/event-types",
+        body,
+      );
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.areas.eventTypes }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.areas.eventTypes }),
   });
 }
 
@@ -76,7 +88,8 @@ export function useUpdateEventType() {
       );
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.areas.eventTypes }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.areas.eventTypes }),
   });
 }
 

@@ -20,11 +20,11 @@ from app.core.config import settings
 from app.core.database import engine
 from app.models.base import AuditBase
 from app.models.centre import AustralianState, Centre, CentreClassification, CentreHierarchyRole
+from app.models.dev_fixture import DevFixtureMarker
 from app.models.family import Family, FamilySangat
 from app.models.id_card import IdCardTemplate
 from app.models.identifier_alias import IdentifierType
 from app.models.legacy_configuration import LegacyConfigurationCode
-from app.models.dev_fixture import DevFixtureMarker
 from app.models.qr_credential import (
     QrCredential,
     QrCredentialKind,

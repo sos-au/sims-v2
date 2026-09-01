@@ -36,8 +36,7 @@ from app.models.sevadar import (
     SevadarProfileKind,
     SevadarStatus,
 )
-from app.services import audit_service
-from app.services import seva_service
+from app.services import audit_service, seva_service
 from app.services.files import set_sevadar_photo
 from app.services.identifiers import IdentifierAliasConflict, create_external_alias
 from app.services.presentation_filenames import (

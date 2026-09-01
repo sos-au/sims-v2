@@ -416,7 +416,11 @@ export default function SevadarProfilePage() {
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
               {canInCentre("person.delete", s.centre_id) && (
-                <button type="button" className="btn btn-sm" onClick={() => setShowDelete(true)}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setShowDelete(true)}
+                >
                   Delete permanently
                 </button>
               )}

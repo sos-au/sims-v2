@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import ConfigDict, Field
 from sqlmodel import SQLModel
 
-from app.api.deps import CurrentAccess, CurrentUser, SessionDep, assert_centre_permission, require_permission
+from app.api.deps import (
+    CurrentAccess,
+    CurrentUser,
+    SessionDep,
+    assert_centre_permission,
+    require_permission,
+)
 from app.models.centre import Centre
 from app.services import audit_service
 from app.services.duplicate_matching import (
@@ -61,6 +66,7 @@ class DuplicateReviewRequest(SQLModel):
     result_sangat_id: str | None = None
     linked_sangat_id: str | None = None
 
+
 @router.post(
     "/candidates",
     response_model=list[dict[str, Any]],
@@ -75,7 +81,8 @@ def candidates(
     payloads: list[dict[str, Any]] = []
     assert_centre_permission(access, "sangat.write", body.centre_id)
     result = find_duplicate_candidates(
-        db, body.model_dump(exclude={"centre_id", "exclude_sangat_id"}),
+        db,
+        body.model_dump(exclude={"centre_id", "exclude_sangat_id"}),
         exclude_sangat_id=body.exclude_sangat_id,
     )
     for item in result:
@@ -125,12 +132,16 @@ def update_global_threshold(
     body: DuplicateThresholdUpdate,
 ) -> DuplicateThresholdRead:
     if not access.is_national:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="National Admin scope required")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="National Admin scope required"
+        )
     old = global_duplicate_threshold(db)
     try:
         set_global_threshold(db, body.threshold, actor_id=current_user.id)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
     audit_service.record_registered(
         db,
         action="duplicate_match_threshold.update",
@@ -161,7 +172,10 @@ def update_centre_threshold(
 ) -> DuplicateThresholdRead:
     assert_centre_permission(access, "sangat.write", centre_id)
     if not 0 <= body.threshold <= 100:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="threshold must be between 0 and 100")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="threshold must be between 0 and 100",
+        )
     centre = db.get(Centre, centre_id)
     if centre is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
@@ -201,7 +215,9 @@ def create_review(
     try:
         review = record_duplicate_review(db, body.model_dump(), actor_id=current_user.id)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
     audit_service.record_registered(
         db,
         action="duplicate_review.record",

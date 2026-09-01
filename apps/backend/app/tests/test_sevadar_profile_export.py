@@ -11,13 +11,14 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlmodel import Session, select
 
+from app.api.routes.sevadars import SevadarUpdate
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
-from app.models.user import Role as RoleModel, User, UserCentreRole
-from app.api.routes.sevadars import SevadarDetail, SevadarUpdate
+from app.models.user import Role as RoleModel
+from app.models.user import User, UserCentreRole
 from app.services.sevadar_profile_pdf import (
     ProfileCertItem,
     ProfileEmergencyContact,
@@ -204,6 +205,7 @@ def test_profile_pdf_includes_expired_certificate_status() -> None:
     )
     assert b"Expired" in body
 
+
 def test_profile_pdf_accepts_jpeg_photo() -> None:
     jpeg = (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
@@ -254,9 +256,11 @@ def test_profile_pdf_accepts_jpeg_photo() -> None:
     content = _pdf_content_bytes(body)
     assert len(re.findall(rb"510\.24 [-\d.]+ re f", content)) == 3
 
+
 def test_sevadar_update_accepts_relevant_experience() -> None:
     update = SevadarUpdate(relevant_experience_yrs=4.5)
     assert update.relevant_experience_yrs == 4.5
+
 
 def test_sangat_detail_does_not_expose_sevadar_owned_fields(authz_client, session: Session) -> None:
     centre = _make_centre(session, "OWN")

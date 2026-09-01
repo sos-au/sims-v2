@@ -48,23 +48,55 @@ def _world(session: Session) -> _World:
     session.add_all([centre_a, centre_b, type_a, type_b])
     session.commit()
 
-    cat_a = SevaArea(event_type_id=type_a.id, name="Cat A", code="PLC.CAT.A", depth=0)
-    cat_b = SevaArea(event_type_id=type_b.id, name="Cat B", code="PLC.CAT.B", depth=0)
+    cat_a = SevaArea(
+        parent_centre_id=centre_a.id,
+        event_type_id=type_a.id,
+        name="Cat A",
+        code="PLC.CAT.A",
+        depth=0,
+    )
+    cat_b = SevaArea(
+        parent_centre_id=centre_b.id,
+        event_type_id=type_b.id,
+        name="Cat B",
+        code="PLC.CAT.B",
+        depth=0,
+    )
     session.add_all([cat_a, cat_b])
     session.commit()
     mid_a = SevaArea(
-        event_type_id=type_a.id, name="Mid A", code="PLC.MID.A", depth=1, parent_id=cat_a.id
+        parent_centre_id=centre_a.id,
+        event_type_id=type_a.id,
+        name="Mid A",
+        code="PLC.MID.A",
+        depth=1,
+        parent_id=cat_a.id,
     )
     mid_b = SevaArea(
-        event_type_id=type_b.id, name="Mid B", code="PLC.MID.B", depth=1, parent_id=cat_b.id
+        parent_centre_id=centre_b.id,
+        event_type_id=type_b.id,
+        name="Mid B",
+        code="PLC.MID.B",
+        depth=1,
+        parent_id=cat_b.id,
     )
     session.add_all([mid_a, mid_b])
     session.commit()
     area_a = SevaArea(
-        event_type_id=type_a.id, name="Area A", code="PLC.AREA.A", depth=2, parent_id=mid_a.id
+        parent_centre_id=centre_a.id,
+        event_type_id=type_a.id,
+        name="Area A",
+        code="PLC.AREA.A",
+        depth=2,
+        parent_id=mid_a.id,
     )
     area_b = SevaArea(
-        event_type_id=type_b.id, name="Area B", code="PLC.AREA.B", depth=2, parent_id=mid_b.id
+        parent_centre_id=centre_b.id,
+        event_type_id=type_b.id,
+        name="Area B",
+        code="PLC.AREA.B",
+        depth=2,
+        parent_id=mid_b.id,
     )
     session.add_all([area_a, area_b])
     session.commit()

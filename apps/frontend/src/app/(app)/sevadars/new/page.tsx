@@ -331,7 +331,9 @@ function AddSevadarForm({
         router.push(`/sevadars/${data.id}`);
       },
       onError: (err: unknown) => {
-        const message = registrationErrorMessage(err) ?? "Could not create sevadar. Check the required fields and try again.";
+        const message =
+          registrationErrorMessage(err) ??
+          "Could not create sevadar. Check the required fields and try again.";
         setSubmitError(message);
         toast.error(message);
       },
@@ -365,7 +367,22 @@ function AddSevadarForm({
           </p>
         </div>
       </div>
-      {submitError && <div className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} /><p>{submitError}</p><button type="button" className="btn btn-ghost btn-sm" onClick={onSave}>Try again</button></div>}
+      {submitError && (
+        <div className="task8-form-error" role="alert">
+          <Icon
+            name="warning"
+            style={{ width: 16, height: 16, flexShrink: 0 }}
+          />
+          <p>{submitError}</p>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onSave}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
@@ -624,10 +641,7 @@ function AddSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {certs.map((row) => (
-              <div
-                key={row.key}
-                className="task8-repeatable-grid"
-              >
+              <div key={row.key} className="task8-repeatable-grid">
                 <Field label="Certificate type">
                   <select
                     style={inputStyle}
@@ -753,10 +767,7 @@ function AddSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {contacts.map((row) => (
-              <div
-                key={row.key}
-                className="task8-repeatable-grid"
-              >
+              <div key={row.key} className="task8-repeatable-grid">
                 <Field label="Name">
                   <input
                     style={inputStyle}

@@ -29,6 +29,7 @@ from app.models.seva_area import (
 )
 from app.models.seva_demand import SevaDemand
 from app.services import audit_service
+
 router = APIRouter(prefix="/events", tags=["events"])
 
 
@@ -65,14 +66,17 @@ def _validate_update_dates(event: Event, updates: dict) -> None:
         )
 
 
-
 @router.get(
     "/event-types",
     response_model=list[EventTypeRead],
     dependencies=[Depends(require_permission("event.read"))],
 )
 def list_event_type_admin(
-    *, db: SessionDep, current_user: CurrentUser, access: CurrentAccess, include_inactive: bool = False
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    include_inactive: bool = False,
 ) -> list[EventTypeRead]:
     del current_user
     if "event_type.manage" not in access.permissions_for(None):
@@ -120,6 +124,8 @@ def update_event_type(
     db.commit()
     db.refresh(row)
     return EventTypeRead.model_validate(row, from_attributes=True)
+
+
 @router.get(
     "",
     response_model=list[EventRead],

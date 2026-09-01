@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import pytest
 from sqlmodel import Session, select
+
 from app.models.centre import (
     Centre,
     CentreClassification,
     CentreHierarchyRole,
 )
-from app.services.catalogue_scope import resolve_catalogue_centre
 from app.models.role_enum import Role
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
+from app.services.catalogue_scope import resolve_catalogue_centre
 
 API = "/api/v1/centres"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]

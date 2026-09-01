@@ -94,6 +94,7 @@ def test_backfill_remaps_seva_from_terminal_area(session: Session) -> None:
     from app.models.sangat import Sangat
     from app.models.seva_area import Event
     from app.models.sevadar import Sevadar
+
     event = Event(centre_id=centre.id, event_type_id=et.id, name="BF Event", is_active=True)
     sangat = Sangat(centre_id=centre.id, first_name="BF")
     session.add(event)

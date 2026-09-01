@@ -43,7 +43,10 @@ def _taxonomy(session: Session, *, suffix: str, centre_id: str) -> tuple[EventTy
     et = EventType(code=f"ET-{suffix}", name=f"Type {suffix}")
     category = SevaArea(
         parent_centre_id=centre_id,
-        event_type_id=et.id, name=f"Category {suffix}", code=f"CAT.{suffix}", depth=0
+        event_type_id=et.id,
+        name=f"Category {suffix}",
+        code=f"CAT.{suffix}",
+        depth=0,
     )
     area = SevaArea(
         parent_centre_id=centre_id,
@@ -231,9 +234,7 @@ def test_create_rejects_event_at_other_centre(authz_client, session: Session) ->
 
 
 def test_create_rejects_pipeline_sevadar(authz_client, session: Session) -> None:
-    _centre, event, leaf, sevadar, user = _fixture(
-        session, "PIPE", status=SevadarStatus.PIPELINE
-    )
+    _centre, event, leaf, sevadar, user = _fixture(session, "PIPE", status=SevadarStatus.PIPELINE)
     authz_client.set_user(user)
     resp = authz_client.post(
         f"{API}/{sevadar.id}/seva",

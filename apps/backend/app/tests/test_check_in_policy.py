@@ -83,6 +83,7 @@ def test_tour_gate_requires_active_current_assignment(session: Session) -> None:
     centre, sevadar = _sevadar(session, "GATE-TOUR")
     event_type = EventType(code="TOUR", name="Tour")
     area = SevaArea(
+        parent_centre_id=centre.id,
         event_type=event_type,
         name="Tour seva",
         code="GATE-TOUR-AREA",

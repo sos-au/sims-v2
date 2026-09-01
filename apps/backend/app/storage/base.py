@@ -36,6 +36,7 @@ class Storage(Protocol):
     def delete(self, key: str) -> None:
         """Delete ``key``. Idempotent — a missing key is not an error."""
         ...
+
     def move(self, source_key: str, destination_key: str) -> None:
         """Move a blob without exposing its contents to application memory."""
         ...

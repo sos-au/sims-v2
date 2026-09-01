@@ -20,8 +20,8 @@ from app.services.seva_service import (
     SevaCreateBody,
     SevaUpdateBody,
     assert_no_active_seva_before_status_change,
-    create_seva_for_sevadar,
     assert_sevadar_active_for_seva,
+    create_seva_for_sevadar,
     update_seva,
 )
 

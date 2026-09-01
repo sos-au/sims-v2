@@ -15,17 +15,17 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine
 
-from app.core.sqlite import configure_sqlite_connection, engine_connect_args
-from app.models.base import new_uuid
 from app.api.routes.sangat import SangatCreate2
 from app.api.routes.sevadars import SevadarRegister
+from app.core.sqlite import configure_sqlite_connection, engine_connect_args
+from app.models import sevadar as sevadar_models
+from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sangat import GenderEnum, Sangat, SangatStatus, TitleEnum
 from app.models.seva import SevaRole, SevaStatus
 from app.models.seva_area import Event, EventType, SevaArea
-from app.models import sevadar as sevadar_models
-from app.models.sevadar import Sevadar, SevdarRead
 from app.models.seva_demand import SevaDemand
+from app.models.sevadar import Sevadar, SevdarRead
 from app.tests.conftest import _run_migrations
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
@@ -82,7 +82,6 @@ def test_sangat_model_removes_sevadar_owned_fields() -> None:
     assert {"email", "birth_year", "current_occupation"}.isdisjoint(Sangat.model_fields)
 
 
-
 def test_direct_update_refreshes_updated_at(migrated_session: Session) -> None:
     old_timestamp = datetime(2000, 1, 1)
     centre = Centre(name="Melbourne", code="MEL", updated_at=old_timestamp)
@@ -108,6 +107,7 @@ def test_seva_demand_integrity_survives_migration(migrated_session: Session) -> 
     centre = Centre(name="Integrity Centre", code="INT-DEMAND")
     event_type = EventType(code="ET-INT", name="Integrity type")
     category = SevaArea(
+        parent_centre_id=centre.id,
         event_type_id=event_type.id,
         name="Integrity category",
         code="CAT.INT-DEMAND",

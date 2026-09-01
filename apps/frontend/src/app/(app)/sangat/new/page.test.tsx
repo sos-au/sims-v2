@@ -127,7 +127,9 @@ describe("Sangat creation form", () => {
       screen.getByText("Suburb").closest("label")!.querySelector("input")!,
       "Beas",
     );
-    await user.click(screen.getByRole("checkbox", { name: /add to seva waitlist/i }));
+    await user.click(
+      screen.getByRole("checkbox", { name: /add to seva waitlist/i }),
+    );
     expect(screen.getByText("Pipeline details")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 

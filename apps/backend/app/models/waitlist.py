@@ -6,6 +6,7 @@ from typing import Optional
 
 from pydantic import ConfigDict
 from sqlmodel import Field, Relationship, SQLModel, UniqueConstraint
+
 from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 

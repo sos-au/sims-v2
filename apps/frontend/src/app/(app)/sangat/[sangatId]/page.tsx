@@ -216,7 +216,11 @@ export default function SangatProfilePage() {
                 </Link>
               )}
               {canDelete && (
-                <button className="btn btn-sm" type="button" onClick={() => setShowDelete(true)}>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => setShowDelete(true)}
+                >
                   Delete permanently
                 </button>
               )}
@@ -421,7 +425,7 @@ export default function SangatProfilePage() {
             </div>
           )}
         </div>
-        </div>
+      </div>
       <PersonDeleteDialog
         open={showDelete}
         type="SANGAT"

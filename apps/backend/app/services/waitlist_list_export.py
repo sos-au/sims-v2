@@ -207,7 +207,9 @@ def build_waitlist_export_rows(
         stmt = stmt.where(extract("year", WaitlistEntry.original_waitlisted_at) == year)
     if birth_year is not None:
         stmt = stmt.where(
-            WaitlistEntry.sangat_id.in_(select(Sevadar.sangat_id).where(Sevadar.birth_year == birth_year))
+            WaitlistEntry.sangat_id.in_(
+                select(Sevadar.sangat_id).where(Sevadar.birth_year == birth_year)
+            )
         )
     if search:
         stmt = apply_search(stmt, search, phone_cols=["mobile", "alt_phone"])
@@ -223,8 +225,9 @@ def build_waitlist_export_rows(
     sid_params = {f"s{i}": sid for i, sid in enumerate(entry_sangat_ids)}
     mrows = db.execute(
         text(
-            f"SELECT id, first_name, last_name, gender, birth_year "
-            f"FROM sangat WHERE id IN ({placeholders})"
+            f"SELECT s.id, s.first_name, s.last_name, s.gender, sv.birth_year "
+            f"FROM sangat s LEFT JOIN sevadar sv ON sv.sangat_id = s.id "
+            f"WHERE s.id IN ({placeholders})"
         ),
         sid_params,
     ).all()

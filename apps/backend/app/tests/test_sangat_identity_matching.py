@@ -46,6 +46,7 @@ def test_match_values_use_australian_phone_and_email_normalisation():
     assert normalise_match_value("  PERSON@Example.COM ", "email") == "person@example.com"
     assert normalise_match_value("Singh,  Asha", "name") == "asha singh"
 
+
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 
 
@@ -87,6 +88,7 @@ def test_duplicate_candidate_limit_is_applied_after_scoring(migrated_session: Se
     )
 
     assert [candidate.candidate_id for candidate in candidates] == [target.id]
+
 
 def test_duplicate_candidate_query_ranks_exact_signals_before_limit(
     migrated_session: Session,
@@ -170,18 +172,24 @@ def test_duplicate_contact_decisions_match_explicit_raw_contact_payload() -> Non
         },
     ]
 
-    assert emergency_contact_decision(
-        decisions, {"name": "Alex_B", "phone": "0400333444"}
-    ) == "KEEP_EXISTING"
-    assert emergency_contact_decision(
-        decisions, {"name": "STRASSE", "phone": "+61 400 555 666"}
-    ) == "USE_SUBMITTED"
-def test_duplicate_contact_decision_handles_non_string_decisions() -> None:
-    assert emergency_contact_decision(
-        [{"contact": {"name": "Alex", "phone": "0400333444"}, "decision": []}],
-        {"name": "Alex", "phone": "0400333444"},
-    ) == "LEAVE_UNCHANGED"
+    assert (
+        emergency_contact_decision(decisions, {"name": "Alex_B", "phone": "0400333444"})
+        == "KEEP_EXISTING"
+    )
+    assert (
+        emergency_contact_decision(decisions, {"name": "STRASSE", "phone": "+61 400 555 666"})
+        == "USE_SUBMITTED"
+    )
 
+
+def test_duplicate_contact_decision_handles_non_string_decisions() -> None:
+    assert (
+        emergency_contact_decision(
+            [{"contact": {"name": "Alex", "phone": "0400333444"}, "decision": []}],
+            {"name": "Alex", "phone": "0400333444"},
+        )
+        == "LEAVE_UNCHANGED"
+    )
 
 
 def test_duplicate_contact_decision_precedence_handles_casefold_and_underscore() -> None:
@@ -195,9 +203,10 @@ def test_duplicate_contact_decision_precedence_handles_casefold_and_underscore()
             "decision": "USE_SUBMITTED",
         },
     ]
-    assert emergency_contact_decision(
-        casefolded_decisions, {"name": "strasse", "phone": "0400555666"}
-    ) == "USE_SUBMITTED"
+    assert (
+        emergency_contact_decision(casefolded_decisions, {"name": "strasse", "phone": "0400555666"})
+        == "USE_SUBMITTED"
+    )
 
     underscore_decisions = [
         {
@@ -209,9 +218,10 @@ def test_duplicate_contact_decision_precedence_handles_casefold_and_underscore()
             "decision": "USE_SUBMITTED",
         },
     ]
-    assert emergency_contact_decision(
-        underscore_decisions, {"name": "Alex_B", "phone": "0400333444"}
-    ) == "KEEP_EXISTING"
+    assert (
+        emergency_contact_decision(underscore_decisions, {"name": "Alex_B", "phone": "0400333444"})
+        == "KEEP_EXISTING"
+    )
 
 
 def test_duplicate_contact_key_preserves_underscore_and_casefolds_unicode() -> None:
@@ -221,6 +231,7 @@ def test_duplicate_contact_key_preserves_underscore_and_casefolds_unicode() -> N
     assert normalise_emergency_contact_key({"name": "Straße", "phone": "0400 333 444"}) == (
         "strasse|0400333444"
     )
+
 
 def test_duplicate_candidate_scan_reaches_records_after_legacy_cutoff(
     migrated_session: Session,

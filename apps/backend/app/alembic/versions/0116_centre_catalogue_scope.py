@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from importlib import import_module
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
+
 from app.services.auth import seed_permissions
 
 revision = "0116_centre_catalogue_scope"
 down_revision = "0115_domain_contracts"
 branch_labels = None
 depends_on = None
+
 
 def upgrade() -> None:
     bind = op.get_bind()
@@ -30,15 +32,21 @@ def upgrade() -> None:
     try:
         op.add_column(
             "centre",
-            sa.Column("classification", sa.String(length=20), nullable=False, server_default="SATSANG"),
+            sa.Column(
+                "classification", sa.String(length=20), nullable=False, server_default="SATSANG"
+            ),
         )
         op.add_column("centre", sa.Column("hierarchy_role", sa.String(length=20), nullable=True))
         with op.batch_alter_table("seva_area", recreate="always") as batch:
             batch.add_column(sa.Column("parent_centre_id", sa.String(length=36), nullable=False))
-            batch.add_column(sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0"))
+            batch.add_column(
+                sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0")
+            )
             batch.drop_constraint("uq_seva_area_code", type_="unique")
             batch.create_unique_constraint("uq_seva_area_parent_code", ["parent_centre_id", "code"])
-            batch.create_foreign_key("fk_seva_area_parent_centre", "centre", ["parent_centre_id"], ["id"])
+            batch.create_foreign_key(
+                "fk_seva_area_parent_centre", "centre", ["parent_centre_id"], ["id"]
+            )
         seed_permissions(bind, ["seva_area.manage", "event_type.manage"])
         if sqlite:
             bind.exec_driver_sql("PRAGMA foreign_keys = ON")
@@ -51,6 +59,8 @@ def upgrade() -> None:
             assert trigger_module is not None
             trigger_module._drop_triggers(bind)
             trigger_module._create_sqlite_triggers()
+
+
 def downgrade() -> None:
     bind = op.get_bind()
     sqlite = bind.dialect.name == "sqlite"

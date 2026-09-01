@@ -8,6 +8,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
+import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import {
   Avatar,

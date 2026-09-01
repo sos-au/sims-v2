@@ -2,10 +2,8 @@
 
 from importlib import import_module
 
-from alembic import op
-
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "0118_person_deletion"
 down_revision = "0117_duplicate_review"
@@ -51,11 +49,15 @@ def upgrade() -> None:
         audit_module.create_append_only_triggers(connection)
         event_module._drop_event_append_only_triggers()
         event_module._create_event_append_only_triggers()
-    op.create_index("ix_person_deletion_operation_centre_id", "person_deletion_operation", ["centre_id"])
+    op.create_index(
+        "ix_person_deletion_operation_centre_id", "person_deletion_operation", ["centre_id"]
+    )
 
     bind = op.get_bind()
     from app.services.auth import seed_permissions
+
     seed_permissions(bind, {"person.delete"})
+
 
 def downgrade() -> None:
     connection = op.get_bind()

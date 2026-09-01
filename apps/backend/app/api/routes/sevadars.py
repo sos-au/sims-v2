@@ -71,15 +71,15 @@ from app.models.sevadar import (
     CertificateWaiverRead,
     Sevadar,
     SevadarCertificate,
+    SevadarStatus,
     SevdarCreate,
     SevdarRead,
-    SevadarStatus,
     normalise_certificate_review_status,
 )
 from app.services import audit_service, seva_service
-from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
 from app.services import operational_placement as placement_service
 from app.services.availability_retirement import reject_retired_availability_payload
+from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.family_household import (
     create_family,
     family_state_for_sangat,
@@ -100,6 +100,7 @@ from app.services.identifiers import (
     display_reference,
 )
 from app.services.people_search import apply_search
+from app.services.pipeline import is_full_application_complete, promote_pipeline_if_complete
 from app.services.qr_credentials import (
     QrCredentialNotFound,
     active_qr_credential,
@@ -114,7 +115,6 @@ from app.services.sangat_identity import (
     normalise_emergency_contact_key,
     record_duplicate_review,
 )
-from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.seva_service import SevaCreateBody, SevaRecord
 from app.services.sevadar_list_export import (
     build_sevadar_list_export,
@@ -531,8 +531,10 @@ class SevadarRegister(SQLModel):
         contact_decisions = self.duplicate_field_decisions.get("emergency_contacts")
         if isinstance(contact_decisions, list):
             for item in contact_decisions:
-                if isinstance(item, dict) and "decision" in item and not isinstance(
-                    item["decision"], str
+                if (
+                    isinstance(item, dict)
+                    and "decision" in item
+                    and not isinstance(item["decision"], str)
                 ):
                     raise ValueError("Emergency contact decisions must be strings")
         return self
@@ -1080,10 +1082,7 @@ def list_sevadars(
         category_leaf_ids = set(leaf_ids_list) | set(area_ids)
 
     # Build base sevadar query
-    stmt = (
-        select(Sevadar)
-        .join(Sangat, Sangat.id == Sevadar.sangat_id)
-    )
+    stmt = select(Sevadar).join(Sangat, Sangat.id == Sevadar.sangat_id)
 
     # Centre scoping (via the sevadar's sangat person): national users see all.
     scoped_ids = allowed_centre_ids(access, centre_id)
@@ -1100,7 +1099,6 @@ def list_sevadars(
 
     if initiated is not None:
         stmt = stmt.where(Sevadar.is_initiated == initiated)
-
 
     # Name + phone search — identical semantics across all three list endpoints
     # (see app.services.people_search). Sangat is already joined above. A
@@ -1860,7 +1858,9 @@ def update_sevadar(
 
     data = body.model_dump(exclude_unset=True)
     requested_status = data.get("status")
-    explicit_active = requested_status is SevadarStatus.ACTIVE or requested_status == SevadarStatus.ACTIVE.value
+    explicit_active = (
+        requested_status is SevadarStatus.ACTIVE or requested_status == SevadarStatus.ACTIVE.value
+    )
     if requested_status is not None:
         try:
             target_status = SevadarStatus(requested_status)
@@ -1869,9 +1869,7 @@ def update_sevadar(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Invalid status: {requested_status}",
             )
-        seva_service.assert_no_active_seva_before_status_change(
-            db, sevadar_id, target_status
-        )
+        seva_service.assert_no_active_seva_before_status_change(db, sevadar_id, target_status)
     _validate_resource_references(db, centre_id=centre_id, data=data)
 
     # Snapshot the "before" value of every scalar field this request touches,
@@ -2264,12 +2262,15 @@ def register_sevadar(
                 "mobile": body.mobile,
                 "email": body.email,
                 "suburb": body.suburb,
-                "emergency_contacts": [item.model_dump() for item in (body.emergency_contacts or [])],
+                "emergency_contacts": [
+                    item.model_dump() for item in (body.emergency_contacts or [])
+                ],
             },
         )
         threshold = effective_duplicate_threshold(db, body.centre_id)
         likely = [
-            candidate for candidate in duplicate_candidates
+            candidate
+            for candidate in duplicate_candidates
             if candidate.score >= threshold
             and any(reason.startswith("name_") for reason in candidate.reasons)
             and any(reason in {"mobile_exact", "email_exact"} for reason in candidate.reasons)
@@ -2310,11 +2311,15 @@ def register_sevadar(
                 None,
             )
             if selected_duplicate is None or (
-                body.duplicate_score is not None and body.duplicate_score != selected_duplicate.score
+                body.duplicate_score is not None
+                and body.duplicate_score != selected_duplicate.score
             ):
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail={"code": "DUPLICATE_CANDIDATE_CHANGED", "message": "Candidate changed; review again."},
+                    detail={
+                        "code": "DUPLICATE_CANDIDATE_CHANGED",
+                        "message": "Candidate changed; review again.",
+                    },
                 )
             selected_updates["sangat_id"] = selected_duplicate.candidate_id
             decisions = body.duplicate_field_decisions
@@ -2334,14 +2339,14 @@ def register_sevadar(
                 selected_updates["email"] = selected_duplicate.email
             if decisions.get("suburb") == "KEEP_EXISTING":
                 selected_updates["suburb"] = selected_duplicate.suburb
-            submitted_contacts = [
-                item.model_dump() for item in (body.emergency_contacts or [])
-            ]
+            submitted_contacts = [item.model_dump() for item in (body.emergency_contacts or [])]
             candidate_contacts = [dict(item) for item in selected_duplicate.emergency_contacts]
             merged_contacts: list[dict[str, object]] = []
             for contact in [*candidate_contacts, *submitted_contacts]:
                 key = normalise_emergency_contact_key(contact)
-                if not any(normalise_emergency_contact_key(existing) == key for existing in merged_contacts):
+                if not any(
+                    normalise_emergency_contact_key(existing) == key for existing in merged_contacts
+                ):
                     merged_contacts.append(contact)
             contact_decisions = decisions.get("emergency_contacts", [])
             emergency_contacts_for_insert = []
@@ -2350,14 +2355,16 @@ def register_sevadar(
                 decision = emergency_contact_decision(contact_decisions, contact)
                 existing = next(
                     (
-                        item for item in candidate_contacts
+                        item
+                        for item in candidate_contacts
                         if normalise_emergency_contact_key(item) == key
                     ),
                     None,
                 )
                 submitted = next(
                     (
-                        item for item in submitted_contacts
+                        item
+                        for item in submitted_contacts
                         if normalise_emergency_contact_key(item) == key
                     ),
                     None,
@@ -2400,7 +2407,8 @@ def register_sevadar(
             if selected_duplicate is not None and decisions.get(k) in {"LEAVE", "LEAVE_UNCHANGED"}:
                 continue
             if selected_duplicate is not None and decisions.get(k) not in {
-                "USE_SUBMITTED", "KEEP_EXISTING"
+                "USE_SUBMITTED",
+                "KEEP_EXISTING",
             }:
                 continue
             if k in body.model_fields_set:
@@ -2415,9 +2423,13 @@ def register_sevadar(
                 text(f"UPDATE sangat SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=:sid"),
                 params,
             )
-        if body.suburb is not None and str(body.suburb).strip() and (
-            selected_duplicate is None
-            or body.duplicate_field_decisions.get("suburb") == "USE_SUBMITTED"
+        if (
+            body.suburb is not None
+            and str(body.suburb).strip()
+            and (
+                selected_duplicate is None
+                or body.duplicate_field_decisions.get("suburb") == "USE_SUBMITTED"
+            )
         ):
             set_family_suburb_for_sangat(
                 db,
@@ -2544,7 +2556,9 @@ def register_sevadar(
             db,
             {
                 "centre_id": sangat_centre_id,
-                "candidate_scores": {item.candidate_id: item.score for item in duplicate_candidates},
+                "candidate_scores": {
+                    item.candidate_id: item.score for item in duplicate_candidates
+                },
                 "candidate_ids": [item.candidate_id for item in duplicate_candidates],
                 "score": selected_duplicate.score
                 if selected_duplicate is not None
@@ -2616,9 +2630,10 @@ def register_sevadar(
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Complete all required application fields before creating an Active Sevadar.",
+                detail=(
+                    "Complete all required application fields before creating an Active Sevadar."
+                ),
             )
-
 
     audit_service.record_registered(
         db,

@@ -475,6 +475,8 @@ def record_export_denied(
         new_value=reason,
     )
     db.commit()
+
+
 def build_sevadar_attendance_export(
     db: Session,
     *,

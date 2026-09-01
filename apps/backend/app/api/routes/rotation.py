@@ -470,10 +470,7 @@ def add_proposal(
     _validate_proposal_areas(db, cycle=cycle, body=body)
 
     sangat = db.execute(
-        text(
-            "SELECT centre_id FROM sangat "
-            "WHERE id = :sangat_id AND status = 'ACTIVE'"
-        ),
+        text("SELECT centre_id FROM sangat WHERE id = :sangat_id AND status = 'ACTIVE'"),
         {"sangat_id": body.sangat_id},
     ).first()
     if sangat is None:

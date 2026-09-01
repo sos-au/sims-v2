@@ -13,6 +13,7 @@
  * not the six individual criterion scores — so we render the aggregate and an
  * honest note where the per-criterion grid would be.
  */
+import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import {
   Avatar,

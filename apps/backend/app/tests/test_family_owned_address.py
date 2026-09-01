@@ -349,8 +349,8 @@ def test_sevadar_register_creates_family_from_suburb(authz_client, session: Sess
         json={
             "centre_id": centre.id,
             "first_name": "NoSuburb",
-            "gender": "F",
-            "status": "ACTIVE",
+            "gender": "FEMALE",
+            "status": "Active",
         },
     )
     assert missing.status_code == 422, missing.text
@@ -360,8 +360,8 @@ def test_sevadar_register_creates_family_from_suburb(authz_client, session: Sess
         json={
             "centre_id": centre.id,
             "first_name": "WithSuburb",
-            "gender": "F",
-            "status": "ACTIVE",
+            "gender": "FEMALE",
+            "status": "Pipeline",
             "suburb": "Brunswick",
         },
     )
@@ -657,7 +657,8 @@ def test_create_sangat_redacts_cross_centre_duplicate_details(
 
     assert response.status_code == 409, response.text
     payload = next(
-        item for item in response.json()["detail"]["candidates"]
+        item
+        for item in response.json()["detail"]["candidates"]
         if item["candidate_id"] == candidate.id
     )
     assert payload["centre_id"] == other.id

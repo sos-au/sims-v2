@@ -15,6 +15,7 @@ from typing import BinaryIO, Iterator
 def _is_missing_blob_error(exc: Exception) -> bool:
     return getattr(exc, "status_code", None) == 404
 
+
 class AzureBlobStorage:
     def __init__(self, connection_string: str, container: str) -> None:
         if not connection_string:

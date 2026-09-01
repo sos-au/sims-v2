@@ -22,7 +22,10 @@ export function useSevaAreaTree(
   centreId?: string | null,
 ) {
   return useQuery({
-    queryKey: [...queryKeys.areas.tree(category, eventType ?? ""), centreId ?? ""],
+    queryKey: [
+      ...queryKeys.areas.tree(category, eventType ?? ""),
+      centreId ?? "",
+    ],
     enabled: !!centreId,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
