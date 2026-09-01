@@ -117,6 +117,7 @@ function EditSangatForm({
 }) {
   const router = useRouter();
   const update = useUpdateSangat(sangatId);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const { centre, centreId } = useCentre();
   const { data: families } = useFamilies({ centreId });
   const assignFamily = useAssignFamily(sangatId);
@@ -149,6 +150,7 @@ function EditSangatForm({
     ? fullName(firstName, lastName, middleName)
     : "Sangat";
   const onSave = () => {
+    setSubmitError(null);
     const waitlist = form.waitlist;
     const requiresPipelineFields =
       waitlist?.on_waitlist &&
@@ -176,9 +178,12 @@ function EditSangatForm({
       onError: (error) => {
         const detail = (error as { response?: { data?: { detail?: string } } })
           ?.response?.data?.detail;
-        toast.error(
-          typeof detail === "string" ? detail : "Could not save changes",
-        );
+        const message =
+          typeof detail === "string"
+            ? detail
+            : "Could not save changes. Check the fields and try again.";
+        setSubmitError(message);
+        toast.error(message);
       },
     });
   };
@@ -198,14 +203,13 @@ function EditSangatForm({
           <h1 className="title">{displayName}</h1>
         </div>
       </div>
+      {submitError && <div className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} /><p>{submitError}</p><button type="button" className="btn btn-ghost btn-sm" onClick={onSave}>Try again</button></div>}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <Field label="Title">
             <select
               style={inputStyle}
@@ -282,9 +286,7 @@ function EditSangatForm({
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sangat status
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <Field label="Status">
             <select
               style={inputStyle}
@@ -342,16 +344,7 @@ function EditSangatForm({
           </span>
         </label>
         {form.waitlist?.on_waitlist && (
-          <div
-            className="col"
-            style={{
-              gap: 12,
-              marginTop: 10,
-              padding: 12,
-              borderRadius: 9,
-              border: "1px solid var(--line)",
-            }}
-          >
+          <div className="task8-pipeline-details">
             <strong style={{ fontSize: 13 }}>Pipeline details</strong>
             <Field label="Email">
               <input

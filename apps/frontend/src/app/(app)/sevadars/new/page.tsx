@@ -251,6 +251,7 @@ function AddSevadarForm({
   const [langIds, setLangIds] = React.useState<string[]>([]);
   const [certs, setCerts] = React.useState<CertRow[]>([]);
   const [contacts, setContacts] = React.useState<ContactRow[]>([]);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   // Under-14 emphasis: a parent/guardian contact is expected.
   const age =
@@ -293,6 +294,7 @@ function AddSevadarForm({
     (!!sangatId || !!(form.suburb ?? "").trim());
 
   const onSave = () => {
+    setSubmitError(null);
     if (!centreId) return toast.error("Select a centre first");
     if (!(form.first_name ?? "").trim())
       return toast.error("First name is required");
@@ -329,14 +331,15 @@ function AddSevadarForm({
         router.push(`/sevadars/${data.id}`);
       },
       onError: (err: unknown) => {
-        const message = registrationErrorMessage(err);
-        if (message) toast.error(message);
+        const message = registrationErrorMessage(err) ?? "Could not create sevadar. Check the required fields and try again.";
+        setSubmitError(message);
+        toast.error(message);
       },
     });
   };
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-form">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link
           className="btn btn-ghost btn-sm"
@@ -362,15 +365,14 @@ function AddSevadarForm({
           </p>
         </div>
       </div>
+      {submitError && <div className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} /><p>{submitError}</p><button type="button" className="btn btn-ghost btn-sm" onClick={onSave}>Try again</button></div>}
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <Field label="Title">
             <select
               style={inputStyle}
@@ -468,9 +470,7 @@ function AddSevadarForm({
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sevadar details
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <div style={{ alignSelf: "end", width: "100%" }}>
             <Toggle
               label="Is initiated"
@@ -530,14 +530,7 @@ function AddSevadarForm({
           </Field>
         </div>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: 12,
-            marginTop: 16,
-          }}
-        >
+        <div className="task8-form-grid">
           <Toggle
             label="Induction completed"
             checked={!!form.induction_completed}
@@ -633,12 +626,7 @@ function AddSevadarForm({
             {certs.map((row) => (
               <div
                 key={row.key}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr auto",
-                  gap: 10,
-                  alignItems: "end",
-                }}
+                className="task8-repeatable-grid"
               >
                 <Field label="Certificate type">
                   <select
@@ -767,12 +755,7 @@ function AddSevadarForm({
             {contacts.map((row) => (
               <div
                 key={row.key}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr auto auto",
-                  gap: 10,
-                  alignItems: "end",
-                }}
+                className="task8-repeatable-grid"
               >
                 <Field label="Name">
                   <input

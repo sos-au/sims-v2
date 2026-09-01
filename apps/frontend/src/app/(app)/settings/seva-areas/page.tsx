@@ -73,6 +73,7 @@ export default function SevaAreasPage() {
   const create = useCreateSevaArea();
   const [name, setName] = React.useState("");
   const [eventTypeId, setEventTypeId] = React.useState("");
+  const [createError, setCreateError] = React.useState<string | null>(null);
   const allNodes = React.useMemo(() => {
     const flatten = (nodes: SevaAreaNode[]): SevaAreaNode[] =>
       nodes.flatMap((node) => [node, ...flatten(node.children)]);
@@ -96,7 +97,11 @@ export default function SevaAreasPage() {
 
   function handleCreateCategory(event: React.FormEvent) {
     event.preventDefault();
-    if (!name.trim() || !eventTypeId) return;
+    setCreateError(null);
+    if (!name.trim() || !eventTypeId) {
+      setCreateError("Enter a category name and choose an event type, then try again.");
+      return;
+    }
     create.mutate(
       { parent_centre_id: centreId, event_type_id: eventTypeId, name: name.trim() },
       {
@@ -105,7 +110,10 @@ export default function SevaAreasPage() {
           setName("");
           setEventTypeId("");
         },
-        onError: () => toast.error("Could not add category"),
+        onError: () => {
+          setCreateError("Could not add category. Check the fields and try again.");
+          toast.error("Could not add category");
+        },
       },
     );
   }
@@ -121,16 +129,23 @@ export default function SevaAreasPage() {
           </p>
         </div>
       </div>
-      <form onSubmit={handleCreateCategory} className="card card-pad" style={{ marginBottom: 18 }}>
+      <form onSubmit={handleCreateCategory} className="card card-pad task8-catalogue-create" style={{ marginBottom: 18 }}>
         <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-          <input type="text" placeholder="e.g. Langar" style={{ ...inputStyle, width: 220 }} value={name} onChange={(e) => setName(e.target.value)} />
-          <select style={inputStyle} value={eventTypeId} onChange={(e) => setEventTypeId(e.target.value)}>
-            <option value="">Event type…</option>
-            {eventTypes.map((et) => <option key={et.id} value={et.id}>{et.name}</option>)}
-          </select>
+          <label className="task8-field">
+            <span>Category name</span>
+            <input type="text" placeholder="e.g. Langar" style={{ ...inputStyle, width: 220 }} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="task8-field">
+            <span>Event type</span>
+            <select style={inputStyle} value={eventTypeId} onChange={(e) => setEventTypeId(e.target.value)}>
+              <option value="">Event type…</option>
+              {eventTypes.map((et) => <option key={et.id} value={et.id}>{et.name}</option>)}
+            </select>
+          </label>
           <button className="btn btn-primary" type="submit" disabled={create.isPending}>{create.isPending ? "Adding…" : "Add category"}</button>
         </div>
       </form>
+      {createError && <p className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} />{createError}</p>}
       {isLoading && <p className="faint">Loading…</p>}
       {!isLoading && tree.length === 0 && <p className="faint">No categories yet.</p>}
       <div className="col" style={{ gap: 22 }}>
@@ -161,11 +176,11 @@ function SevaAreaNodeRow({
   const [childName, setChildName] = React.useState("");
   const [renaming, setRenaming] = React.useState(false);
   const [nameDraft, setNameDraft] = React.useState(node.name);
+  const [actionError, setActionError] = React.useState<string | null>(null);
   const update = useUpdateSevaArea(node.id);
   const create = useCreateSevaArea();
   const hasChildren = node.children.length > 0;
   const canAddChild = node.depth < MAX_DEPTH;
-
   const isDescendant = (candidate: SevaAreaNode, targetId: string): boolean =>
     candidate.children.some(
       (child) => child.id === targetId || isDescendant(child, targetId),
@@ -180,15 +195,26 @@ function SevaAreaNodeRow({
   function saveRename(event: React.FormEvent) {
     event.preventDefault();
     if (!nameDraft.trim() || nameDraft === node.name) return setRenaming(false);
-    update.mutate({ name: nameDraft.trim() }, { onSuccess: () => { toast.success("Renamed"); setRenaming(false); }, onError: () => toast.error("Could not rename") });
+    setActionError(null);
+    update.mutate({ name: nameDraft.trim() }, {
+      onSuccess: () => { toast.success("Renamed"); setRenaming(false); },
+      onError: () => { setActionError("Could not rename. Check the name and try again."); toast.error("Could not rename"); },
+    });
   }
   function addChild(event: React.FormEvent) {
     event.preventDefault();
-    if (!childName.trim()) return;
-    create.mutate({ parent_centre_id: ownerId, parent_id: node.id, name: childName.trim() }, { onSuccess: () => { setChildName(""); setAdding(false); setExpanded(true); toast.success("Added"); }, onError: () => toast.error("Could not add") });
+    if (!childName.trim()) {
+      setActionError("Enter an area name, then try again.");
+      return;
+    }
+    setActionError(null);
+    create.mutate({ parent_centre_id: ownerId, parent_id: node.id, name: childName.trim() }, {
+      onSuccess: () => { setChildName(""); setAdding(false); setExpanded(true); toast.success("Added"); },
+      onError: () => { setActionError("Could not add area. Check the name and try again."); toast.error("Could not add"); },
+    });
   }
   return (
-    <div className="card" style={{ padding: "10px 14px", opacity: node.is_active ? 1 : 0.55 }}>
+    <div className={`card task8-catalogue-row${node.is_active ? "" : " is-inactive"}`} style={{ padding: "10px 14px", opacity: node.is_active ? 1 : 0.55 }}>
       <div className="row" style={{ gap: 8, alignItems: "center", justifyContent: "space-between" }}>
         <div className="row" style={{ gap: 8, alignItems: "center", minWidth: 0, flex: 1 }}>
           {hasChildren ? <button className="btn btn-ghost btn-sm" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? "Collapse" : "Expand"}><Icon name={expanded ? "chevDown" : "chevRight"} style={{ width: 14, height: 14 }} /></button> : <span style={{ width: 22 }} />}
@@ -196,20 +222,21 @@ function SevaAreaNodeRow({
           <code className="faint">{node.code}</code>
           {!node.is_active && <span className="faint">Inactive</span>}
         </div>
-        <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+        <div className="row task8-catalogue-actions" style={{ gap: 6, flexShrink: 0 }}>
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ reorder: "up" })} disabled={update.isPending} aria-label="Move up">↑</button>
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ reorder: "down" })} disabled={update.isPending} aria-label="Move down">↓</button>
-          <select aria-label={`Parent for ${node.name}`} style={{ ...inputStyle, maxWidth: 180 }} value={node.parent_id ?? ""} onChange={(event) => update.mutate({ parent_id: event.target.value || null }, { onError: () => toast.error("Could not move area") })} disabled={update.isPending}>
+          <select aria-label={`Parent for ${node.name}`} style={{ ...inputStyle, maxWidth: 180 }} value={node.parent_id ?? ""} onChange={(event) => update.mutate({ parent_id: event.target.value || null }, { onError: () => { setActionError("Could not move area. Choose a parent in the same event type."); toast.error("Could not move area"); } })} disabled={update.isPending}>
             <option value="">No parent</option>
             {parentOptions.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} ({candidate.code})</option>)}
           </select>
-          {canAddChild && <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAdding((v) => !v)}><Icon name="plus" style={{ width: 13, height: 13 }} /> Add</button>}
-          <button className="btn btn-ghost btn-sm" type="button" onClick={() => setRenaming(true)}>Edit</button>
-          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ is_active: !node.is_active }, { onError: () => toast.error("Deactivate active descendants first") })} disabled={update.isPending}>{node.is_active ? "Deactivate" : "Reactivate"}</button>
+          {canAddChild && <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setActionError(null); setAdding((v) => !v); }}><Icon name="plus" style={{ width: 13, height: 13 }} /> Add</button>}
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setActionError(null); setRenaming(true); }}>Edit</button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => update.mutate({ is_active: !node.is_active }, { onSuccess: () => setActionError(null), onError: () => { setActionError("Deactivate active descendants first, then try again."); toast.error("Deactivate active descendants first"); } })} disabled={update.isPending}>{node.is_active ? "Deactivate" : "Reactivate"}</button>
         </div>
       </div>
+      {actionError && <p className="task8-action-error" role="alert">{actionError}</p>}
       {adding && <form onSubmit={addChild} className="row" style={{ gap: 6, marginTop: 8, marginLeft: 30 }}><input autoFocus placeholder="New area name" style={{ ...inputStyle, width: 220 }} value={childName} onChange={(e) => setChildName(e.target.value)} /><button className="btn btn-primary btn-sm" type="submit" disabled={create.isPending}>Add</button></form>}
-      {expanded && hasChildren && <div className="col" style={{ gap: 6, marginTop: 8, marginLeft: 30 }}>{node.children.map((child) => <SevaAreaNodeRow key={child.id} node={child} ownerId={ownerId} allNodes={allNodes} />)}</div>}
+      {expanded && hasChildren && <div className="col task8-catalogue-children" style={{ gap: 6, marginTop: 8, marginLeft: 30 }}>{node.children.map((child) => <SevaAreaNodeRow key={child.id} node={child} ownerId={ownerId} allNodes={allNodes} />)}</div>}
     </div>
   );
 }

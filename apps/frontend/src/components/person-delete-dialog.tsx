@@ -58,52 +58,61 @@ export function PersonDeleteDialog({ open, type, personId, onOpenChange, onCompl
   const operationId = deletion.data?.operation_id || (deletion.error as DeletionError | null)?.response?.data?.detail?.operation_id;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="task8-dialog task8-delete-dialog">
         <DialogHeader>
           <DialogTitle>Delete {type === "SANGAT" ? "Sangat person" : "Sevadar"} permanently</DialogTitle>
           <DialogDescription>This removes the listed profile data. The action cannot be undone.</DialogDescription>
         </DialogHeader>
-        {preflight.isPending && <p>Loading deletion preflight...</p>}
-        {preflight.isError && <p role="alert">The deletion preflight could not be loaded. Try again.</p>}
-        {data && (
-          <>
-            <div aria-label="Deletion counts">
-              {data.groups.map((group) => (
-                <details key={group.key}>
-                  <summary>{group.key}: {group.count}</summary>
-                  {group.details.length > 0 && <ul>{group.details.map((detail, index) => <li key={index}>{Object.values(detail).join(" — ")}</li>)}</ul>}
-                </details>
-              ))}
+        <div className="task8-dialog-body">
+          {preflight.isPending && <p className="task8-dialog-status">Loading deletion preflight…</p>}
+          {preflight.isError && (
+            <div className="task8-error" role="alert">
+              <p>The deletion preflight could not be loaded.</p>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void preflight.refetch()}>Retry preflight</button>
             </div>
-            {data.blockers.map((blocker) => <p role="alert" key={blocker.code}>{blocker.message}</p>)}
-            {data.review_request_id && <p role="status">Duplicate review {data.review_request_id}: {data.review_request_status || "pending"}{data.review_request_action ? ` (${data.review_request_action})` : ""}</p>}
-            {data.required_confirmations.map((confirmation) => (
-              <label key={confirmation} style={{ display: "block" }}>
-                <input type="checkbox" checked={selected.includes(confirmation)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, confirmation] : current.filter((item) => item !== confirmation))} />
-                Confirm {confirmation.toLowerCase().replaceAll("_", " ")}
+          )}
+          {data && (
+            <>
+              <div className="task8-delete-groups" aria-label="Deletion counts">
+                {data.groups.map((group) => (
+                  <details key={group.key}>
+                    <summary>{group.key}: {group.count}</summary>
+                    {group.details.length > 0 && <ul>{group.details.map((detail, index) => <li key={index}>{Object.values(detail).join(" — ")}</li>)}</ul>}
+                  </details>
+                ))}
+              </div>
+              {data.blockers.map((blocker) => <p className="task8-error" role="alert" key={blocker.code}>{blocker.message}</p>)}
+              {data.review_request_id && <p className="task8-dialog-status" role="status">Duplicate review {data.review_request_id}: {data.review_request_status || "pending"}{data.review_request_action ? ` (${data.review_request_action})` : ""}</p>}
+              {data.required_confirmations.map((confirmation) => (
+                <label className="task8-check-row" key={confirmation}>
+                  <input type="checkbox" checked={selected.includes(confirmation)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, confirmation] : current.filter((item) => item !== confirmation))} />
+                  <span>Confirm {confirmation.toLowerCase().replaceAll("_", " ")}</span>
+                </label>
+              ))}
+              {requiresCardReturn && (
+                <fieldset className="task8-fieldset">
+                  <legend>Physical card return</legend>
+                  <label className="task8-check-row"><input type="radio" name="card-return" checked={returned === true} onChange={() => setReturned(true)} /> <span>Returned</span></label>
+                  <label className="task8-check-row"><input type="radio" name="card-return" checked={returned === false} onChange={() => setReturned(false)} /> <span>Not returned</span></label>
+                </fieldset>
+              )}
+              <label className="task8-field">
+                <span>Reason (optional)</span>
+                <select aria-label="Reason" value={reason} onChange={(event) => setReason(event.target.value)}>
+                  <option value="">No reason provided</option>
+                  {PERSON_DELETION_REASONS.map((code) => <option key={code} value={code}>{code.replaceAll("_", " ")}</option>)}
+                </select>
               </label>
-            ))}
-            {requiresCardReturn && (
-              <fieldset>
-                <legend>Physical card return</legend>
-                <label><input type="radio" name="card-return" checked={returned === true} onChange={() => setReturned(true)} /> Returned</label>
-                <label><input type="radio" name="card-return" checked={returned === false} onChange={() => setReturned(false)} /> Not returned</label>
-              </fieldset>
-            )}
-            <label>Reason (optional)
-              <select aria-label="Reason" value={reason} onChange={(event) => setReason(event.target.value)}>
-                <option value="">No reason provided</option>
-                {PERSON_DELETION_REASONS.map((code) => <option key={code} value={code}>{code.replaceAll("_", " ")}</option>)}
-              </select>
-            </label>
-            <label><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> I understand this permanently deletes the record.</label>
-          </>
-        )}
-        <DialogFooter>
-          {operationId && <p role="status">Operation {operationId} is pending physical purge.</p>}
-          {(deletion.error || retry.error) && <p role="alert">Deletion did not finish. Retry the physical purge if the database commit succeeded.</p>}
-          <button type="button" onClick={submit} disabled={!canSubmit}>Delete permanently</button>
-          {operationId && <button type="button" onClick={() => retry.mutate(operationId, { onSuccess: onComplete })} disabled={retry.isPending}>Retry purge</button>}
+              <label className="task8-check-row"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> <span>I understand this permanently deletes the record.</span></label>
+            </>
+          )}
+        </div>
+        <DialogFooter className="task8-dialog-footer">
+          {operationId && <p className="task8-dialog-status" role="status">Operation {operationId} is pending physical purge.</p>}
+          {(deletion.error || retry.error) && <p className="task8-error" role="alert">Deletion did not finish. Retry the physical purge below.</p>}
+          <button type="button" className="btn btn-ghost" onClick={() => onOpenChange(false)}>Cancel</button>
+          <button type="button" className="btn btn-danger" onClick={submit} disabled={!canSubmit}>{deletion.isPending ? "Deleting…" : "Delete permanently"}</button>
+          {operationId && <button type="button" className="btn btn-ghost" onClick={() => retry.mutate(operationId, { onSuccess: onComplete })} disabled={retry.isPending}>{retry.isPending ? "Retrying…" : "Retry purge"}</button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

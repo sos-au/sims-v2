@@ -311,6 +311,7 @@ function EditSevadarForm({
   const [contacts, setContacts] = React.useState<ContactRow[]>(() =>
     sevadarContactRows(s),
   );
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   // Under-14 emphasis: a parent/guardian contact is expected.
   const displayTimeZone =
@@ -351,6 +352,7 @@ function EditSevadarForm({
     setContacts((cur) => cur.filter((r) => r.key !== key));
 
   const onSave = async () => {
+    setSubmitError(null);
     const payload: SevadarUpdate = {
       ...form,
       title: form.title || null,
@@ -376,7 +378,9 @@ function EditSevadarForm({
     try {
       saved = await update.mutateAsync(payload);
     } catch {
-      toast.error("Could not save changes");
+      const message = "Could not save changes. Check the required fields and try again.";
+      setSubmitError(message);
+      toast.error(message);
       return;
     }
 
@@ -418,7 +422,9 @@ function EditSevadarForm({
           return fileId ? { ...r, file: null, existing_file_id: fileId } : r;
         }),
       );
-      toast.error(`Saved, but could not upload: ${failed.join(", ")}`);
+      const message = `Saved, but could not upload: ${failed.join(", ")}. Retry below.`;
+      setSubmitError(message);
+      toast.error(message);
       return;
     }
 
@@ -431,7 +437,7 @@ function EditSevadarForm({
   };
 
   return (
-    <div className="page fade-in">
+    <div className="page fade-in field-sheet field-sheet-form">
       <div className="row" style={{ gap: 8, marginBottom: 16, fontSize: 13 }}>
         <Link className="btn btn-ghost btn-sm" href={`/sevadars/${sevadarId}`}>
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Back to
@@ -448,15 +454,14 @@ function EditSevadarForm({
           </h1>
         </div>
       </div>
+      {submitError && <div className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} /><p>{submitError}</p><button type="button" className="btn btn-ghost btn-sm" onClick={onSave}>Try again</button></div>}
 
       {/* 1. Personal details */}
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <Field label="Title">
             <select
               style={inputStyle}
@@ -575,9 +580,7 @@ function EditSevadarForm({
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sevadar details
         </h2>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <div style={{ alignSelf: "end", width: "100%" }}>
             <Toggle
               label="Is initiated"
@@ -746,15 +749,7 @@ function EditSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {certs.map((row) => (
-              <div
-                key={row.key}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr 1fr 1.7fr auto",
-                  gap: 10,
-                  alignItems: "end",
-                }}
-              >
+              <div key={row.key} className="task8-repeatable-grid">
                 <Field label="Certificate type">
                   <select
                     style={inputStyle}
@@ -943,15 +938,7 @@ function EditSevadarForm({
         ) : (
           <div className="col" style={{ gap: 12 }}>
             {contacts.map((row) => (
-              <div
-                key={row.key}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr auto auto",
-                  gap: 10,
-                  alignItems: "end",
-                }}
-              >
+              <div key={row.key} className="task8-repeatable-grid">
                 <Field label="Name">
                   <input
                     style={inputStyle}

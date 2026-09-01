@@ -132,45 +132,60 @@ export function DuplicateReviewDialog({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="task8-dialog task8-duplicate-dialog">
         <DialogHeader>
           <DialogTitle>Possible duplicate person</DialogTitle>
           <DialogDescription>Compare the submitted details with the existing record before saving.</DialogDescription>
         </DialogHeader>
-        {conflictMessage && <p role="alert" style={{ color: "var(--danger, #b42318)" }}>{conflictMessage}</p>}
-        {candidateList.length > 1 && (
-          <label>
-            Candidate
-            <select aria-label="Duplicate candidate" value={candidate.candidate_id} onChange={(event) => {
-              setSelectedId(event.target.value);
-              const next = candidateList.find((item) => item.candidate_id === event.target.value);
-              if (next) onUseExisting?.(next);
-            }}>
-              {candidateList.map((item) => <option key={item.candidate_id} value={item.candidate_id}>{displayName(item)} ({item.score}/100)</option>)}
-            </select>
-          </label>
-        )}
-        <div style={{ display: "grid", gap: 8 }}>
-          <div><strong>Centre:</strong> {candidate.centre_name || candidate.centre_id || "Not recorded"}</div>
-          <div><strong>Score:</strong> {candidate.score}/100</div>
-          {FIELDS.map(([field, label]) => (
-            <div key={field} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <strong>{label}</strong><span>{valueFor(field, candidate)} / {valueFor(field, submitted)}</span>
-              {reviewMode && <select aria-label={`${label} decision`} value={decisions[field] || "LEAVE_UNCHANGED"} onChange={(event) => setDecisions((current) => ({ ...current, [field]: event.target.value }))}>
-                <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
-              </select>}
+        <div className="task8-dialog-body">
+          {conflictMessage && (
+            <div className="task8-error" role="alert">
+              <p>{conflictMessage}</p>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setReviewMode(false); setDecisions({}); setEmergencyDecisions({}); }}>Review comparison</button>
             </div>
-          ))}
-          <div><strong>Emergency contacts:</strong></div>
-          {contacts.map((contact, index) => {
-            const key = contactKey(contact, index);
-            return <div key={key}>{contact.name} {contact.phone || ""}{reviewMode && <select aria-label={`Emergency contact ${contact.name} decision`} value={emergencyDecisions[key] || "LEAVE_UNCHANGED"} onChange={(event) => setEmergencyDecisions((current) => ({ ...current, [key]: event.target.value }))}>
-              <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
-            </select>}</div>;
-          })}
+          )}
+          {candidateList.length > 1 && (
+            <label className="task8-field">
+              <span>Candidate</span>
+              <select aria-label="Duplicate candidate" value={candidate.candidate_id} onChange={(event) => {
+                setSelectedId(event.target.value);
+                const next = candidateList.find((item) => item.candidate_id === event.target.value);
+                if (next) onUseExisting?.(next);
+              }}>
+                {candidateList.map((item) => <option key={item.candidate_id} value={item.candidate_id}>{displayName(item)} ({item.score}/100)</option>)}
+              </select>
+            </label>
+          )}
+          <div className="task8-duplicate-summary">
+            <div><strong>Centre</strong><span>{candidate.centre_name || candidate.centre_id || "Not recorded"}</span></div>
+            <div><strong>Match score</strong><span>{candidate.score}/100</span></div>
           </div>
-        <DialogFooter>
-          {!reviewMode ? <><button type="button" onClick={() => { setReviewMode(true); onUseExisting?.(candidate); }}>Use existing</button><button type="button" onClick={confirm} disabled={submitting}>Confirm separate</button></> : <button type="button" onClick={confirm} disabled={submitting}>Confirm use existing</button>}
+          <div className="task8-duplicate-table" role="table" aria-label="Duplicate details comparison">
+            <div className="task8-duplicate-row task8-duplicate-heading" role="row">
+              <strong role="columnheader">Field</strong><strong role="columnheader">Existing / submitted</strong>{reviewMode && <strong>Decision</strong>}
+            </div>
+            {FIELDS.map(([field, label]) => (
+              <div className="task8-duplicate-row" role="row" key={field}>
+                <strong role="rowheader">{label}</strong><span role="cell">{valueFor(field, candidate)} / {valueFor(field, submitted)}</span>
+                {reviewMode && <select aria-label={`${label} decision`} value={decisions[field] || "LEAVE_UNCHANGED"} onChange={(event) => setDecisions((current) => ({ ...current, [field]: event.target.value }))}>
+                  <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
+                </select>}
+              </div>
+            ))}
+          </div>
+          <div className="task8-duplicate-contacts">
+            <strong>Emergency contacts</strong>
+            {contacts.length === 0 && <span className="task8-dialog-status">None recorded</span>}
+            {contacts.map((contact, index) => {
+              const key = contactKey(contact, index);
+              return <div className="task8-duplicate-contact" key={key}><span>{contact.name} {contact.phone || ""}</span>{reviewMode && <select aria-label={`Emergency contact ${contact.name} decision`} value={emergencyDecisions[key] || "LEAVE_UNCHANGED"} onChange={(event) => setEmergencyDecisions((current) => ({ ...current, [key]: event.target.value }))}>
+                <option value="KEEP_EXISTING">Keep existing</option><option value="USE_SUBMITTED">Use submitted</option><option value="LEAVE_UNCHANGED">Leave unchanged</option>
+              </select>}</div>;
+            })}
+          </div>
+        </div>
+        <DialogFooter className="task8-dialog-footer">
+          {!reviewMode ? <><button type="button" className="btn btn-ghost" onClick={() => { setReviewMode(true); onUseExisting?.(candidate); }}>Use existing</button><button type="button" className="btn btn-primary" onClick={confirm} disabled={submitting}>{submitting ? "Saving…" : "Confirm separate"}</button></> : <button type="button" className="btn btn-primary" onClick={confirm} disabled={submitting}>{submitting ? "Saving…" : "Confirm use existing"}</button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

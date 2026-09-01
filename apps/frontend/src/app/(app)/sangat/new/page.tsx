@@ -78,6 +78,7 @@ export default function AddSangatPage() {
   const [duplicateCandidates, setDuplicateCandidates] = React.useState<DuplicateCandidate[]>([]);
   const [duplicateConflict, setDuplicateConflict] = React.useState<string | null>(null);
   const [pendingBody, setPendingBody] = React.useState<SangatCreate | null>(null);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const create = useCreateSangat();
   const [pendingPhoneTree, setPendingPhoneTree] = React.useState<File | null>(
     null,
@@ -193,6 +194,7 @@ export default function AddSangatPage() {
       ? !!(form.new_suburb ?? "").trim()
       : !familyLookupError && !!familyId);
   const onSave = () => {
+    setSubmitError(null);
     if (!centreId) return toast.error("Select a centre first");
     if (familyMode === "existing" && familyLookupError)
       return toast.error("Family lookup must recover before saving");
@@ -277,6 +279,7 @@ export default function AddSangatPage() {
           setDuplicateConflict(null);
           return;
         }
+        setSubmitError(typeof detail === "string" ? detail : "Could not create sangat person. Check the fields and try again.");
         toast.error(typeof detail === "string" ? detail : "Could not create sangat person");
       },
     });
@@ -329,6 +332,7 @@ export default function AddSangatPage() {
               : "Save"}
         </button>
       </div>
+      {submitError && <div className="task8-form-error" role="alert"><Icon name="warning" style={{ width: 16, height: 16, flexShrink: 0 }} /><p>{submitError}</p><button type="button" className="btn btn-ghost btn-sm" onClick={onSave}>Try again</button></div>}
 
       <div
         className="row"
@@ -377,9 +381,7 @@ export default function AddSangatPage() {
         className="card col"
         style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
       >
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
-        >
+        <div className="task8-form-grid">
           <Field label="Title">
             <select
               style={inputStyle}
@@ -609,17 +611,8 @@ export default function AddSangatPage() {
           <span style={{ fontSize: 13.5 }}>Add to seva waitlist</span>
         </label>
         {form.waitlist.on_waitlist && (
-          <div
-            className="col"
-            style={{
-              gap: 12,
-              marginTop: 10,
-              padding: 12,
-              borderRadius: 9,
-              border: "1px solid var(--line)",
-            }}
-          >
-            <strong style={{ fontSize: 13 }}>Pipeline details</strong>
+          <div className="task8-pipeline-details">
+            <strong>Pipeline details</strong>
             <Field label="Email" required>
               <input
                 style={inputStyle}
