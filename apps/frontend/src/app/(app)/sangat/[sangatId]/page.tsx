@@ -21,6 +21,7 @@ import {
   surnameFromMembers,
 } from "@/lib/family-utils";
 import { PhoneTreeUpload } from "@/components/families/phone-tree-upload";
+import PersonDeleteDialog from "@/components/person-delete-dialog";
 
 const STATUS_LABEL: Record<string, string> = {
   ACTIVE: "Active",
@@ -79,6 +80,8 @@ export default function SangatProfilePage() {
   const assignFamily = useAssignFamily(params.sangatId);
   const [showFam, setShowFam] = React.useState(false);
   const [famChoice, setFamChoice] = React.useState("");
+  const [showDelete, setShowDelete] = React.useState(false);
+  const canDelete = canInCentre("person.delete", m?.centre_id);
   const [newSuburb, setNewSuburb] = React.useState("");
   if (!m) {
     return (
@@ -217,6 +220,11 @@ export default function SangatProfilePage() {
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
                   Sevadar profile
                 </Link>
+              )}
+              {canDelete && (
+                <button className="btn btn-sm" type="button" onClick={() => setShowDelete(true)}>
+                  Delete permanently
+                </button>
               )}
             </div>
           </div>
@@ -420,7 +428,12 @@ export default function SangatProfilePage() {
             </div>
           )}
         </div>
-      </div>
+      <PersonDeleteDialog
+        open={showDelete}
+        type="SANGAT"
+        personId={m.id}
+        onOpenChange={setShowDelete}
+        onComplete={() => router.push("/sangat")}
+      />
     </div>
   );
-}

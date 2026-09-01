@@ -86,3 +86,11 @@ from app.models.waitlist import (  # noqa: F401
     WaitlistSevaRestriction,
     WaitlistType,
 )
+from app.models.person_deletion import (  # noqa: F401
+    DeletionBlocker,
+    DeletionGroup,
+    DeletionOperation,
+    DeletionOperationStatus,
+    DeletionType,
+    PersonDeletionPreflight,
+)

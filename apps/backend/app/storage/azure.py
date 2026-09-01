@@ -64,6 +64,11 @@ class AzureBlobStorage:
             self._blob(key).delete_blob()
         except Exception:  # noqa: BLE001 — missing blob is not an error
             pass
+    def move(self, source_key: str, destination_key: str) -> None:
+        source = self._blob(source_key)
+        destination = self._blob(destination_key)
+        destination.start_copy_from_url(source.url)
+        source.delete_blob()
 
     def exists(self, key: str) -> bool:
         return self._blob(key).exists()

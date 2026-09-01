@@ -822,6 +822,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Record a duplicate review decision",
         ),
         _action(
+            "person.delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Record a permanent person deletion",
+        ),
+        _action(
             "duplicate_match_threshold.update",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Change duplicate matching threshold",

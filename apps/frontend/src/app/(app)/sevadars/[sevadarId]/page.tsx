@@ -9,7 +9,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 import { toast } from "sonner";
 import { Icon } from "@/components/icon";
@@ -69,6 +69,7 @@ import {
   HeadshotEditor,
   type HeadshotSelection,
 } from "@/components/sevadars/headshot-editor";
+import PersonDeleteDialog from "@/components/person-delete-dialog";
 import { CertificateVerifyToggle } from "@/components/sevadars/certificate-verify-toggle";
 import type {
   AttendanceRecord,
@@ -173,6 +174,8 @@ export default function SevadarProfilePage() {
   const { centre, centres } = useCentre();
   const { canInCentre } = useCurrentUser();
   const { data: s, isLoading, isError } = useSevadar(params.sevadarId);
+  const router = useRouter();
+  const [showDelete, setShowDelete] = React.useState(false);
   const search = useSearchParams();
   // Deep link to a specific tab (e.g. the Attendance screen's "Check in"
   // links land straight on ?tab=Attendance instead of Overview).
@@ -412,6 +415,11 @@ export default function SevadarProfilePage() {
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
+              {canInCentre("person.delete", s.centre_id) && (
+                <button type="button" className="btn btn-sm" onClick={() => setShowDelete(true)}>
+                  Delete permanently
+                </button>
+              )}
             </div>
           </div>
           <div
@@ -492,6 +500,13 @@ export default function SevadarProfilePage() {
           <IdQr s={s} name={name} centreName={centreName} />
         )}
       </div>
+      <PersonDeleteDialog
+        open={showDelete}
+        type="SEVADAR"
+        personId={s.id}
+        onOpenChange={setShowDelete}
+        onComplete={() => router.push(`/sangat/${s.sangat_id}`)}
+      />
     </div>
   );
 }
