@@ -105,7 +105,9 @@ describe("Sangat edit form", () => {
     );
     render(<EditSangatPage />);
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /on the seva waitlist/i }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
+    );
     expect(screen.getByText("Pipeline details")).toBeInTheDocument();
     fireEvent.change(
       screen.getByText("Email").closest("label")!.querySelector("input")!,
@@ -136,18 +138,21 @@ describe("Sangat edit form", () => {
       expect.any(Object),
     );
   });
+
   it("allows Active-Seva people to activate the waitlist without Pipeline fields", () => {
     updateMutate.mockImplementation(
       (_form: unknown, options: { onSuccess: () => void }) =>
         options.onSuccess(),
     );
     render(<EditSangatPage />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /on the seva waitlist/i }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /on the seva waitlist/i }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     expect(updateMutate).toHaveBeenCalled();
   });
 
-  it("preserves existing Pipeline fields for unrelated Sangat edits", () => {
+  it("does not overwrite existing Pipeline fields for unrelated Sangat edits", () => {
     useSangat.mockReturnValue({
       isLoading: false,
       data: {
@@ -177,12 +182,7 @@ describe("Sangat edit form", () => {
     expect(updateMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         first_name: "Aditi updated",
-        waitlist: {
-          on_waitlist: true,
-          email: "existing@example.com",
-          birth_year: 1985,
-          current_occupation: "Existing occupation",
-        },
+        waitlist: { on_waitlist: true },
       }),
       expect.any(Object),
     );

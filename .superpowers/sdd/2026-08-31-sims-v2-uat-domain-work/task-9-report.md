@@ -165,3 +165,89 @@ Repairs were limited to approved duplicate review, permanent deletion, Pipeline 
   - `apps/frontend/src/app/(app)/reports/allocation/page.tsx`
   These pre-date the Task 9 repair commit and were not changed or repaired in this pass. This is a branch-level blocker against the brief's no-allocation/no-placement review criterion.
 - `git diff --check`: no whitespace errors.
+
+
+## Final verification repairs
+
+- Restored the existing Icon imports in apps/frontend/src/components/rotation/board.tsx and feedback-dialog.tsx; rotation behaviour was not changed.
+- Updated resolve_sevadar_selection to recognise the approved visible Active status while retaining the existing selection semantics. This fixed the stale bulk-card fixture path, which now reaches the intended missing_photo preflight result.
+- Restored fractional SQLite updated_at trigger behaviour for check_in_rule in migration 0119_person_delete_triggers.py. The full migration path had replaced this trigger with whole-second precision, which made the existing timestamp invariant fail.
+- Updated the Sangat edit component test for the approved ownership contract: Sangat edits submit only the waitlist checkbox and do not resubmit Sevadar-owned Pipeline fields. Added npm argument forwarding so the brief's exact npm test -- --run command runs both suites under npm 12.
+
+## Final gate evidence
+
+
+do not interpret this as source code; exact evidence follows:
+
+uv run --locked ruff check .
+All checks passed!
+
+uv run --locked ruff format --check .
+412 files already formatted
+
+uv run --locked mypy app
+Success: no issues found in 386 source files
+
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests -q
+final run: all tests passed (100%); command exited 0
+
+uv run --project apps/backend --locked python scripts/verify_api_contract.py
+PASS: API contract artefacts are current
+
+uv run python scripts/validate_docs.py docs
+PASS: documentation validated at docs
+
+uv run python scripts/validate_schema_refs.py
+PASS: runtime SQL table references match SQLModel declarations
+
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test python -m app.cli verify-test-database
+PASS: disposable SQLite database path verified: .../.local/test-sims.db
+
+uv run --locked --env-file .env.test alembic heads
+0119_person_delete_triggers (head)
+
+Disposable upgrade/current check: 0119_person_delete_triggers (head)
+
+npm run contract:check
+exit 0
+
+npm run lint
+exit 0
+
+npm run typecheck
+exit 0
+
+npm test -- --run
+Test Files 8 passed (8); Tests 39 passed (39)
+Test Files 15 passed (15); Tests 68 passed (68)
+
+npm run format
+All matched files use Prettier code style!
+
+npm run build
+Compiled successfully; TypeScript and static page generation completed.
+
+Focused repair proof:
+uv run --locked --env-file .env.test pytest app/tests/test_bulk_operations.py::test_card_preflight_reports_missing_photo_without_writing app/tests/test_check_in_policy_migration.py::test_migration_enforces_unique_tour_rule_and_refreshes_updated_at -q
+2 passed
+
+npm run test:component -- --run
+Test Files 15 passed (15); Tests 68 passed (68)
+
+Browser smoke:
+npm run test:e2e:harness:install
+Chromium v1234, FFmpeg v1011 and Chromium headless shell v1234 downloaded.
+npm run test:e2e:harness
+24 passed (1.4m)
+
+The first browser harness attempt failed because the local Playwright Chromium executable was absent. The supported install command resolved this environment setup blocker before the passing rerun.
+
+The exact root command uv run python scripts/verify_api_contract.py remains unavailable without selecting the backend project dependency: it raises ModuleNotFoundError: No module named fastapi. The project-qualified command above passes and is the CI-compatible evidence.
+
+## Repair self-review
+
+- git diff --check was clean after the repairs.
+- No guardrail or instruction files were changed.
+- Retained deletion events contain only non-personal deletion metadata; no personal duplicate/deletion values are retained.
+- The migration graph has one head, and disposable migration checks used /tmp/task9-migration.db, not db.sqlite3.
+- Existing branch changes remain in allocation/report-allocation and operational-placement paths; they were not edited in Task 9. This remains a branch-scope warning against the no-allocation/no-placement review criterion.

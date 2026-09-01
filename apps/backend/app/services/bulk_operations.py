@@ -267,7 +267,7 @@ def resolve_sevadar_selection(
             exclusions.append(SelectionExclusion(record_id, "not_found"))
         elif row[3] != centre_id:
             exclusions.append(SelectionExclusion(record_id, "not_accessible"))
-        elif require_active and row[1] != "ACTIVE":
+        elif require_active and str(getattr(row[1], "value", row[1])).lower() != "active":
             exclusions.append(SelectionExclusion(record_id, "not_active"))
         else:
             included.append(record_id)
