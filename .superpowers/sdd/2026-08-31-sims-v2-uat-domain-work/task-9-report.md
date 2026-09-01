@@ -160,10 +160,10 @@ Repairs were limited to approved duplicate review, permanent deletion, Pipeline 
 - Guardrail/instruction file diff against `origin/main`: empty.
 - Retained deletion event code records only deletion type, grouped counts, actor, centre, reason and operation metadata; no personal old/new values are retained.
 - Migration graph has one head: `0119_person_delete_triggers`.
-- Allocation/placement scope check against `origin/main` found existing branch changes:
-  - `apps/frontend/src/app/(app)/allocation/page.tsx`
-  - `apps/frontend/src/app/(app)/reports/allocation/page.tsx`
-  These pre-date the Task 9 repair commit and were not changed or repaired in this pass. This is a branch-level blocker against the brief's no-allocation/no-placement review criterion.
+- Initial review against `origin/main` found allocation changes in:
+  `apps/frontend/src/app/(app)/allocation/page.tsx` and
+  `apps/frontend/src/app/(app)/reports/allocation/page.tsx`. The final
+  scope-correction pass restored both files exactly; see the evidence below.
 - `git diff --check`: no whitespace errors.
 
 
@@ -250,4 +250,118 @@ The exact root command uv run python scripts/verify_api_contract.py remains unav
 - No guardrail or instruction files were changed.
 - Retained deletion events contain only non-personal deletion metadata; no personal duplicate/deletion values are retained.
 - The migration graph has one head, and disposable migration checks used /tmp/task9-migration.db, not db.sqlite3.
-- Existing branch changes remain in allocation/report-allocation and operational-placement paths; they were not edited in Task 9. This remains a branch-scope warning against the no-allocation/no-placement review criterion.
+- This report's initial scope warning was resolved by the correction recorded
+  below: allocation pages now match `origin/main`; placement retains only the
+  required model-compatibility edits.
+
+## Scope correction after final review
+
+The reported allocation scope violation is removed. Both allocation page files
+now match `origin/main` exactly:
+
+```text
+git diff origin/main -- 'apps/frontend/src/app/(app)/allocation/page.tsx' 'apps/frontend/src/app/(app)/reports/allocation/page.tsx'
+<no output>
+```
+
+The shared `useSevaAreaFullTree` hook retains the approved centre-scoped
+callers while preserving the old omitted-argument contract. An omitted
+`centre_id` enables the legacy unscoped request without a `centre_id` query
+parameter; an explicit `null` remains disabled and uses a distinct query key
+to prevent reuse of unscoped cached data; a non-empty centre id remains enabled
+and is sent to the API. The reports/seva page and seva dialog still pass their
+centre id unchanged.
+
+`operational_placement.py` cannot be restored to `origin/main`: the origin
+version imports the misspelled, absent `SevdarStatus` and reads the removed
+`Sevadar.deleted_at` field. The current file therefore keeps only the required
+compatibility edits: `SevdarStatus` -> `SevadarStatus`, removal of the deleted
+field check, and no alias or soft-delete shim. The current model defines
+`SevadarStatus.ACTIVE` and has no `deleted_at` field. The exact remaining diff
+is six changed lines (three additions, three deletions); placement behaviour is
+unchanged for active records.
+
+## Scope-correction verification
+
+Focused affected caller test:
+
+```text
+npm run test:component -- --run src/components/sevadars/seva-dialog.test.tsx
+Test Files  1 passed (1)
+Tests  7 passed (7)
+```
+
+Repository checks:
+
+```text
+uv run --project apps/backend --locked python scripts/verify_api_contract.py
+PASS: API contract artefacts are current
+uv run python scripts/validate_docs.py docs
+PASS: documentation validated at docs
+uv run python scripts/validate_schema_refs.py
+PASS: runtime SQL table references match SQLModel declarations
+```
+
+Backend checks from `apps/backend`:
+
+```text
+uv run --locked ruff check .
+All checks passed!
+uv run --locked ruff format --check .
+412 files already formatted
+uv run --locked mypy app
+Success: no issues found in 386 source files
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test pytest app/tests -q
+[100%] (all tests passed)
+PYTEST_FAIL_ON_SKIP=1 uv run --locked --env-file .env.test python -m app.cli verify-test-database
+PASS: disposable SQLite database path verified: .../apps/backend/.local/test-sims.db
+uv run --locked --env-file .env.test alembic heads
+0119_person_delete_triggers (head)
+```
+
+Disposable migration check:
+
+```text
+rm -f /tmp/sims-task9-scope.db && DB_URL=sqlite:////tmp/sims-task9-scope.db APP_ENV=test uv run --locked --env-file .env.test alembic upgrade head
+... all migrations through 0119_person_delete_triggers ...
+DB_URL=sqlite:////tmp/sims-task9-scope.db APP_ENV=test uv run --locked --env-file .env.test alembic current
+0119_person_delete_triggers (head)
+```
+
+Frontend checks from `apps/frontend`:
+
+```text
+npm run contract:check
+exit 0
+npm run lint
+exit 0
+npm run typecheck
+exit 0
+npm test -- --run
+Test Files 8 passed (8); Tests 39 passed (39)
+Test Files 15 passed (15); Tests 68 passed (68)
+npm run format
+All matched files use Prettier code style!
+npm run build
+Compiled successfully; TypeScript and static page generation completed.
+```
+
+## Scope-correction self-review
+
+- `git diff origin/main` shows no allocation page changes.
+- `operational_placement.py` contains no `SevdarStatus`, `deleted_at`, alias,
+  or soft-delete compatibility path.
+- Centre-scoped reports/seva and seva-dialog callers remain explicit; omitted
+  full-tree callers retain the pre-change unscoped request.
+- No allocation or placement behaviour was changed.
+- The disposable migration used `/tmp/sims-task9-scope.db`; development
+  `db.sqlite3` was not used.
+- Existing unrelated worktree changes were not staged for this correction.
+
+Browser smoke after the correction:
+
+```text
+npm run test:e2e:harness
+Running 24 tests using 1 worker
+24 passed (1.9m)
+```

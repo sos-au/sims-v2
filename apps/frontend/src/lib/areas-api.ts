@@ -114,13 +114,16 @@ export function useSevaAreaFullTree(
   centreId?: string | null,
 ) {
   return useQuery({
-    queryKey: [...queryKeys.areas.full(eventType ?? ""), centreId ?? ""],
-    enabled: !!centreId,
+    queryKey: [
+      ...queryKeys.areas.full(eventType ?? ""),
+      centreId === undefined ? "" : centreId,
+    ],
+    enabled: centreId === undefined || !!centreId,
     staleTime: CACHE_POLICY.reference,
     queryFn: async () => {
       const { data } = await api.get<SevaAreaNode[]>("/api/v1/seva-areas", {
         params: {
-          centre_id: centreId,
+          ...(centreId ? { centre_id: centreId } : {}),
           ...(eventType ? { event_type: eventType } : {}),
         },
       });
